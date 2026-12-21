@@ -1,0 +1,107 @@
+# Roadmap
+
+Small increments. Each one ends green, documented, reviewed, and adds
+edge-to-edge tests that stay forever. An increment is not started before the
+previous one is established. Order within a later phase may change when
+measurements say so; the rules in `CLAUDE.md` do not.
+
+Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
+
+## Phase A: foundation
+
+1. ✅ **Globe foundation.** Zero-dependency workspace; hand-written Vulkan ABI
+   verified against the C header; run-time loader; counted GPU objects; frame
+   builder with fixed packets; exact WGS84 ellipsoid by ray casting;
+   graticule; single-scattering atmosphere with quality tiers; SDR / HDR10 /
+   linear output; 6-DoF fly camera (logic); measure mode and budgets;
+   adaptive tier controller (logic); independent f64 reference; ledger.
+2. ▶ **Window and presentation.** Platform layer (macOS: Cocoa through the
+   Objective-C runtime + `VK_EXT_metal_surface`; Android: `ANativeWindow` +
+   `VK_KHR_android_surface`), swapchain, deferred destruction, frame pacing,
+   keyboard/mouse/touch fly controls, adaptive tiers and resolution driven by
+   real frame time, HDR10 swapchain where the display offers it.
+   *Tests:* scripted input sequences rendered through the swapchain path and
+   read back; resize/rotate/suspend storms; pacing statistics.
+3. ◻ **Sky done properly.** Hillaire LUT atmosphere measured against the
+   marcher; multiple scattering; sun disc; stars and planets (port of the
+   stardroid catalogues and ephemerides); aurora (emissive curtains on the
+   auroral oval, driven by a Kp index); 8-bit dithering.
+   *Adoption rule:* LUT path ships only on devices where it measures faster.
+
+## Phase B: data and 2D
+
+4. ◻ **The gate (`atlas_gate`).** The single crate through which foreign
+   bytes enter and requests leave: bounded readers, per-format strict
+   grammars, size/count limits, conversion to engine types, allow-listed
+   request builder, fuzz-style tests with malformed input.
+5. ◻ **World container.** A custom, seekable, compressed tile container
+   addressed by a globe-native tiling (candidate: cube-sphere or
+   octahedral quadtree in ECEF to avoid Mercator's polar blow-up), designed
+   against the 100 GB whole-Earth budget (see below).
+6. ◻ **2D vector layers.** Tessellation-free area and line rendering on the
+   ellipsoid (lines as instanced quads with analytic antialiasing, polygons
+   pre-triangulated in the container), styling, label placement, many layers
+   with per-layer toggles. Base data: OpenStreetMap via Overture / Overpass
+   extracts, ingested offline through the gate.
+7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
+   behind the gate), SDF or direct coverage, measured.
+
+## Phase C: 3D world
+
+8. ◻ **Terrain.** Elevation from open DEMs (Copernicus GLO-30, national
+   LiDAR where licensed), geoid, quantised meshes with skirts or
+   clipmap/RTIN selected by measurement, relative-to-centre coordinates,
+   horizon culling.
+9. ◻ **Buildings and roads (the streets.gl port).** See
+   `docs/port/streets-gl.md` for the assessment. Roof shapes from OSM tags,
+   straight skeleton, road surfaces/markings/intersections, bridges,
+   tunnels, underpasses; all rewritten for a globe and for tile-based GPUs.
+10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
+    attachments keep the G-buffer on-tile), cascaded shadows, measured
+    against simpler options per device tier.
+11. ◻ **Water, vegetation, land cover.** Water surfaces and sea level /
+    flood scenarios, instanced trees and forests from land-cover data,
+    ecosystems and climate layers, sun and wind by season.
+12. ◻ **Interiors and transparency**, building entry, see-through.
+13. ◻ **Below the surface.** Crust, plates, mantle, core as layers; robust
+    geodesy near the centre.
+
+## Phase D: the living world
+
+14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
+    (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
+15. ◻ **World assembler.** The Earth split into independently buildable
+    areas; each gathers all sources, reconciles them and writes container
+    tiles; region-specific model sets (authored in Blender or procedural);
+    surveyed photogrammetry/LiDAR cities where available and current.
+16. ◻ **Space.** Planets and moons around the same camera and precision
+    scheme.
+
+## Cross-cutting, scheduled when measurements call for them
+
+- GPU sub-allocator, lazily allocated transient attachments, pipeline
+  warm-up and cache, timestamp-query timings, on-screen measure overlay.
+- Validation-layer runs and real-device runs (Mali, Adreno, PowerVR, Apple)
+  in the test matrix.
+- A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
+  shader permutations are generated in-process.
+- Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan
+  loader and KosmicKrisp.
+
+## The 100 GB budget
+
+The whole Earth within 100 GB is a target to design against, not a claim.
+Rough orders of magnitude that drive the container design:
+
+| layer | raw / common form | budget idea |
+|-------|-------------------|-------------|
+| OSM geometry + tags (planet) | ~80 GB PBF | ~35 GB: quantised deltas, tag dictionaries, entropy coding |
+| Elevation, 30 m global | ~0.5 TB as GeoTIFF | ~25 GB: hierarchical residuals, lossy within a stated error |
+| Land cover, 10 m | ~100+ GB | ~10 GB: class maps, run-length + context coding |
+| Buildings beyond OSM (Overture) | ~200+ GB GeoParquet | merged into the geometry budget; heights quantised |
+| Everything else (models, textures, labels) | | ~15 GB |
+
+Dense LiDAR ("as fine as possible") for the whole planet does not fit in
+100 GB at any honest quality; it will be an optional, regional, streamed
+layer on top of the 100 GB base. Every number here must be replaced by a
+measurement when the container exists.

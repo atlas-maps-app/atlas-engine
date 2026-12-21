@@ -1,0 +1,13 @@
+[package]
+name = "atlas_gpu"
+description = "Vulkan device, tracked memory and the few object kinds the engine needs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_vk.workspace = true
+
+[lints]
+workspace = true

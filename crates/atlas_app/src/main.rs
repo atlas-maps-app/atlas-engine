@@ -1,0 +1,272 @@
+//! `atlas`: renders the globe headless, writes a PNG and/or prints exactly
+//! what the frame cost.
+
+use atlas_camera::Camera;
+use atlas_engine::{Engine, EngineConfig, Settings, build_frame};
+use atlas_frame::{Features, Frame, OutputMode, View};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
+use atlas_measure::{AllocScope, FrameStats};
+use std::process::ExitCode;
+use std::time::Instant;
+
+#[cfg(feature = "measure")]
+#[global_allocator]
+static ALLOC: atlas_measure::CountingAlloc = atlas_measure::CountingAlloc;
+
+const USAGE: &str = "\
+atlas - globe renderer (headless)
+
+  --out FILE.png         write the frame (sdr: 8-bit sRGB, hdr10: 16-bit PQ with cICP)
+  --size WxH             target size                         [1280x720]
+  --output MODE          sdr | hdr10 | linear                [sdr]
+  --lat DEG --lon DEG    camera position                     [20, 10]
+  --alt METRES           height above the ellipsoid          [12000000]
+  --heading DEG          clockwise from north                [0]
+  --pitch DEG            up from the horizon, -90 = down     [-90]
+  --roll DEG             bank clockwise                      [0]
+  --fov DEG              vertical field of view              [45]
+  --time UNIX_SECONDS    moment (sun position)               [now]
+  --exposure X           linear exposure                     [1]
+  --tier N               quality tier 0..3                   [2]
+  --no-atmosphere        turn the atmosphere part off
+  --no-graticule         turn the graticule part off
+  --frames N             frames to render                    [1]
+  --measure              print what the frames cost
+  --vulkan PATH          Vulkan library (else ATLAS_VK_LIB, else bundled/system)
+";
+
+struct Args {
+    out: Option<String>,
+    width: u32,
+    height: u32,
+    output: OutputMode,
+    lat: f64,
+    lon: f64,
+    alt: f64,
+    heading: f64,
+    pitch: f64,
+    roll: f64,
+    fov: f64,
+    time: Option<f64>,
+    exposure: f32,
+    tier: u8,
+    features: Features,
+    frames: u32,
+    measure: bool,
+    vulkan: Option<String>,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut a = Args {
+        out: None,
+        width: 1280,
+        height: 720,
+        output: OutputMode::SdrSrgb,
+        lat: 20.0,
+        lon: 10.0,
+        alt: 12_000_000.0,
+        heading: 0.0,
+        pitch: -90.0,
+        roll: 0.0,
+        fov: 45.0,
+        time: None,
+        exposure: 1.0,
+        tier: 2,
+        features: Features::ALL,
+        frames: 1,
+        measure: false,
+        vulkan: std::env::var("ATLAS_VK_LIB").ok(),
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(flag) = it.next() {
+        let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
+        fn num<T: std::str::FromStr>(name: &str, v: String) -> Result<T, String> {
+            v.parse().map_err(|_| format!("{name}: cannot parse '{v}'"))
+        }
+        match flag.as_str() {
+            "--out" => a.out = Some(value("--out")?),
+            "--size" => {
+                let v = value("--size")?;
+                let (w, h) = v.split_once('x').ok_or("--size expects WxH")?;
+                a.width = num("--size", w.to_string())?;
+                a.height = num("--size", h.to_string())?;
+                if a.width == 0 || a.height == 0 || a.width > 16384 || a.height > 16384 {
+                    return Err("--size out of range".into());
+                }
+            }
+            "--output" => {
+                a.output = match value("--output")?.as_str() {
+                    "sdr" => OutputMode::SdrSrgb,
+                    "hdr10" => OutputMode::Hdr10Pq,
+                    "linear" => OutputMode::LinearHdr,
+                    other => return Err(format!("--output: unknown mode '{other}'")),
+                }
+            }
+            "--lat" => a.lat = num("--lat", value("--lat")?)?,
+            "--lon" => a.lon = num("--lon", value("--lon")?)?,
+            "--alt" => a.alt = num("--alt", value("--alt")?)?,
+            "--heading" => a.heading = num("--heading", value("--heading")?)?,
+            "--pitch" => a.pitch = num("--pitch", value("--pitch")?)?,
+            "--roll" => a.roll = num("--roll", value("--roll")?)?,
+            "--fov" => a.fov = num("--fov", value("--fov")?)?,
+            "--time" => a.time = Some(num("--time", value("--time")?)?),
+            "--exposure" => a.exposure = num("--exposure", value("--exposure")?)?,
+            "--tier" => a.tier = num("--tier", value("--tier")?)?,
+            "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
+            "--vulkan" => a.vulkan = Some(value("--vulkan")?),
+            "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
+            "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
+            "--measure" => a.measure = true,
+            "--help" | "-h" => return Err(String::new()),
+            other => return Err(format!("unknown option '{other}'")),
+        }
+    }
+    if !(1.0..=170.0).contains(&a.fov) {
+        return Err("--fov must be between 1 and 170 degrees".into());
+    }
+    if a.out.is_some() && a.output == OutputMode::LinearHdr {
+        return Err("--out cannot store linear float frames; use --output sdr or hdr10".into());
+    }
+    Ok(a)
+}
+
+fn save_png(path: &str, engine: &Engine) -> std::io::Result<()> {
+    let (w, h) = engine.size();
+    let px = engine.pixels();
+    let png = match engine.output() {
+        OutputMode::SdrSrgb => {
+            let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            atlas_png::encode_rgb8(w, h, &rgb)
+        }
+        OutputMode::Hdr10Pq => {
+            // A2B10G10R10: red in the low 10 bits. Expand 10 -> 16 bits.
+            let widen = |v: u32| ((v << 6) | (v >> 4)) as u16;
+            let rgb: Vec<u16> = px
+                .chunks_exact(4)
+                .flat_map(|p| {
+                    let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                    [widen(v & 0x3ff), widen((v >> 10) & 0x3ff), widen((v >> 20) & 0x3ff)]
+                })
+                .collect();
+            atlas_png::encode_rgb16_pq(w, h, &rgb)
+        }
+        OutputMode::LinearHdr => unreachable!("rejected while parsing arguments"),
+    };
+    std::fs::write(path, png)
+}
+
+fn median(values: &mut [u64]) -> u64 {
+    values.sort_unstable();
+    values[values.len() / 2]
+}
+
+fn run(a: &Args) -> Result<(), String> {
+    let mut engine = Engine::new(&EngineConfig { width: a.width, height: a.height, output: a.output, vulkan_library: a.vulkan.as_deref() })
+        .map_err(|e| e.to_string())?;
+    let now = a
+        .time
+        .unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));
+    let view = View {
+        camera: Camera::from_geodetic(
+            Geodetic::from_degrees(a.lat, a.lon, a.alt),
+            a.heading.to_radians(),
+            a.pitch.to_radians(),
+            a.roll.to_radians(),
+            a.fov.to_radians(),
+        ),
+        width: a.width,
+        height: a.height,
+        sun_dir: sun_direction_ecef(now),
+        // Scene unit: 1.0 = a white Lambertian surface lit head-on by the sun.
+        sun_illuminance: core::f32::consts::PI,
+        exposure: a.exposure,
+    };
+    let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output: a.output };
+
+    let mut frame = Frame::new();
+    let mut first = FrameStats::default();
+    let mut last = FrameStats::default();
+    let mut gpu_ns = Vec::with_capacity(a.frames as usize);
+    let mut build_ns = Vec::with_capacity(a.frames as usize);
+    let mut record_ns = Vec::with_capacity(a.frames as usize);
+    let mut steady_allocs = 0u64;
+    for i in 0..a.frames {
+        let scope = AllocScope::begin();
+        let t = Instant::now();
+        build_frame(&mut frame, &view, &settings).map_err(|_| "frame full".to_string())?;
+        let built = t.elapsed().as_nanos() as u64;
+        let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
+        stats.cpu_build_ns = built;
+        stats.heap_allocs = scope.allocs();
+        if i == 0 {
+            first = stats;
+        } else {
+            steady_allocs += stats.heap_allocs;
+        }
+        last = stats;
+        gpu_ns.push(stats.gpu_wait_ns);
+        build_ns.push(stats.cpu_build_ns);
+        record_ns.push(stats.cpu_record_ns);
+    }
+
+    if let Some(path) = &a.out {
+        save_png(path, &engine).map_err(|e| format!("{path}: {e}"))?;
+    }
+
+    if a.measure {
+        let mode = match a.output {
+            OutputMode::SdrSrgb => "sdr",
+            OutputMode::Hdr10Pq => "hdr10",
+            OutputMode::LinearHdr => "linear",
+        };
+        let g = engine.gpu_stats();
+        println!("device           {}", engine.device().name());
+        println!(
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}",
+            a.width,
+            a.height,
+            settings.tier,
+            if a.features.contains(Features::ATMOSPHERE) { "on" } else { "off" },
+            if a.features.contains(Features::GRATICULE) { "on" } else { "off" },
+        );
+        println!("frames           {}", a.frames);
+        println!("cpu build        {} ns (median)", median(&mut build_ns));
+        println!("cpu record       {} ns (median)", median(&mut record_ns));
+        if atlas_measure::heap_tracking_active() {
+            println!("heap allocs      first frame {}, later frames {} total", first.heap_allocs, steady_allocs);
+        } else {
+            println!("heap allocs      (not tracked: built without the `measure` feature)");
+        }
+        println!("passes           {}", last.passes);
+        println!("draw calls       {}", last.draw_calls);
+        println!("vertices         {}", last.vertices);
+        println!("pipeline binds   {}", last.pipeline_binds);
+        println!("pipelines built  first frame {}, last frame {}", first.pipelines_created, last.pipelines_created);
+        println!("push constants   {} bytes", last.push_constant_bytes);
+        println!("uploads          {} bytes", last.upload_bytes);
+        println!("shaded pixels    {}", last.shaded_pixels);
+        println!("gpu frame        {} ns (median, submit to completion incl. readback copy)", median(&mut gpu_ns));
+        println!("gpu memory       {} bytes in {} allocations ({} objects)", g.live_bytes, g.live_allocations, g.live_objects);
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args = match parse_args() {
+        Ok(a) => a,
+        Err(msg) => {
+            if !msg.is_empty() {
+                eprintln!("error: {msg}\n");
+            }
+            eprint!("{USAGE}");
+            return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
+        }
+    };
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "atlas_engine"
+description = "Executes frames on the GPU and reports exactly what they cost."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_vk.workspace = true
+atlas_gpu.workspace = true
+atlas_frame.workspace = true
+atlas_globe.workspace = true
+atlas_measure.workspace = true
+
+[lints]
+workspace = true

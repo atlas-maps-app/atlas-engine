@@ -1,0 +1,14 @@
+[package]
+name = "atlas_frame"
+description = "Frame builder: fixed-capacity draw packets, feature set, adaptive quality."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_math.workspace = true
+atlas_camera.workspace = true
+
+[lints]
+workspace = true

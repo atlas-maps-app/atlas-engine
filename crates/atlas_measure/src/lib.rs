@@ -1,0 +1,244 @@
+//! Measurement: simple, exact numbers for what the engine costs.
+//!
+//! * CPU heap: [`CountingAlloc`] counts every allocation. Binaries opt in with
+//!   `#[global_allocator]`; per-thread counters make "this code path performed
+//!   exactly N allocations" a testable statement even under parallel tests.
+//! * CPU -> GPU traffic and GPU memory: [`FrameStats`], filled by the engine.
+//! * Targets and limits: [`Budget`].
+
+use core::cell::Cell;
+use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::alloc::{GlobalAlloc, Layout, System};
+
+static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
+static PEAK_BYTES: AtomicU64 = AtomicU64::new(0);
+static TOTAL_ALLOCS: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    // `const` initialisers and no destructors: touching these from inside the
+    // allocator can neither allocate nor recurse.
+    static THREAD_ALLOCS: Cell<u64> = const { Cell::new(0) };
+    static THREAD_BYTES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Global allocator wrapper that counts. Install with
+/// `#[global_allocator] static A: CountingAlloc = CountingAlloc;`.
+pub struct CountingAlloc;
+
+#[inline]
+fn on_alloc(size: usize) {
+    TOTAL_ALLOCS.fetch_add(1, Relaxed);
+    let live = LIVE_BYTES.fetch_add(size as u64, Relaxed) + size as u64;
+    PEAK_BYTES.fetch_max(live, Relaxed);
+    let _ = THREAD_ALLOCS.try_with(|c| c.set(c.get() + 1));
+    let _ = THREAD_BYTES.try_with(|c| c.set(c.get() + size as u64));
+}
+
+#[inline]
+fn on_dealloc(size: usize) {
+    LIVE_BYTES.fetch_sub(size as u64, Relaxed);
+}
+
+// SAFETY: defers every operation to `System`; the bookkeeping only touches
+// atomics and const-initialised thread-locals.
+unsafe impl GlobalAlloc for CountingAlloc {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let p = unsafe { System.alloc(layout) };
+        if !p.is_null() {
+            on_alloc(layout.size());
+        }
+        p
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let p = unsafe { System.alloc_zeroed(layout) };
+        if !p.is_null() {
+            on_alloc(layout.size());
+        }
+        p
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        on_dealloc(layout.size());
+        unsafe { System.dealloc(ptr, layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let p = unsafe { System.realloc(ptr, layout, new_size) };
+        if !p.is_null() {
+            on_dealloc(layout.size());
+            on_alloc(new_size);
+        }
+        p
+    }
+}
+
+/// Process-wide heap numbers (zero unless [`CountingAlloc`] is installed).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeapStats {
+    pub live_bytes: u64,
+    pub peak_bytes: u64,
+    pub total_allocs: u64,
+}
+
+pub fn heap_stats() -> HeapStats {
+    HeapStats { live_bytes: LIVE_BYTES.load(Relaxed), peak_bytes: PEAK_BYTES.load(Relaxed), total_allocs: TOTAL_ALLOCS.load(Relaxed) }
+}
+
+/// True when [`CountingAlloc`] is the global allocator of this binary.
+pub fn heap_tracking_active() -> bool {
+    let scope = AllocScope::begin();
+    let b = std::hint::black_box(Box::new(0u64));
+    drop(b);
+    scope.allocs() > 0
+}
+
+/// Counts allocations made by the *current thread* since `begin()`.
+#[derive(Clone, Copy, Debug)]
+pub struct AllocScope {
+    allocs: u64,
+    bytes: u64,
+}
+
+impl AllocScope {
+    #[inline]
+    pub fn begin() -> Self {
+        Self { allocs: THREAD_ALLOCS.with(Cell::get), bytes: THREAD_BYTES.with(Cell::get) }
+    }
+    /// Number of allocations (including reallocations) since `begin()`.
+    #[inline]
+    pub fn allocs(&self) -> u64 {
+        THREAD_ALLOCS.with(Cell::get) - self.allocs
+    }
+    /// Bytes requested since `begin()`.
+    #[inline]
+    pub fn bytes(&self) -> u64 {
+        THREAD_BYTES.with(Cell::get) - self.bytes
+    }
+}
+
+/// Everything one frame cost. Every field is an exact count or a direct
+/// clock reading; nothing is estimated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameStats {
+    // --- CPU ---
+    /// Time to build the frame's packets (camera math, packing).
+    pub cpu_build_ns: u64,
+    /// Time to record and submit the command buffer.
+    pub cpu_record_ns: u64,
+    /// Heap allocations performed by the render thread during the frame.
+    pub heap_allocs: u64,
+    // --- CPU -> GPU traffic ---
+    pub passes: u32,
+    pub draw_calls: u32,
+    pub vertices: u32,
+    pub pipeline_binds: u32,
+    /// Pipelines compiled this frame (0 in steady state).
+    pub pipelines_created: u32,
+    /// Bytes of push constants sent.
+    pub push_constant_bytes: u32,
+    /// Bytes uploaded into GPU buffers/textures.
+    pub upload_bytes: u64,
+    // --- GPU ---
+    /// Time from submit until the GPU finished the frame (headless: fence wait).
+    pub gpu_wait_ns: u64,
+    /// Device memory currently allocated by the engine.
+    pub gpu_mem_bytes: u64,
+    /// Pixels the fragment stage is asked to shade (sum over passes).
+    pub shaded_pixels: u64,
+}
+
+/// Targets and limits. A value of `u64::MAX`/`u32::MAX` means "unlimited".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Budget {
+    pub max_draw_calls: u32,
+    pub max_pipeline_binds: u32,
+    pub max_push_constant_bytes: u32,
+    pub max_upload_bytes: u64,
+    pub max_gpu_mem_bytes: u64,
+    pub max_heap_allocs: u64,
+    pub max_pipelines_created: u32,
+}
+
+impl Budget {
+    pub const UNLIMITED: Self = Self {
+        max_draw_calls: u32::MAX,
+        max_pipeline_binds: u32::MAX,
+        max_push_constant_bytes: u32::MAX,
+        max_upload_bytes: u64::MAX,
+        max_gpu_mem_bytes: u64::MAX,
+        max_heap_allocs: u64::MAX,
+        max_pipelines_created: u32::MAX,
+    };
+
+    /// First limit the frame broke, if any.
+    pub fn check(&self, s: &FrameStats) -> Result<(), BudgetViolation> {
+        let checks: [(&'static str, u64, u64); 7] = [
+            ("draw_calls", s.draw_calls as u64, self.max_draw_calls as u64),
+            ("pipeline_binds", s.pipeline_binds as u64, self.max_pipeline_binds as u64),
+            ("push_constant_bytes", s.push_constant_bytes as u64, self.max_push_constant_bytes as u64),
+            ("upload_bytes", s.upload_bytes, self.max_upload_bytes),
+            ("gpu_mem_bytes", s.gpu_mem_bytes, self.max_gpu_mem_bytes),
+            ("heap_allocs", s.heap_allocs, self.max_heap_allocs),
+            ("pipelines_created", s.pipelines_created as u64, self.max_pipelines_created as u64),
+        ];
+        for (what, value, limit) in checks {
+            if value > limit {
+                return Err(BudgetViolation { what, value, limit });
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BudgetViolation {
+    pub what: &'static str,
+    pub value: u64,
+    pub limit: u64,
+}
+
+impl core::fmt::Display for BudgetViolation {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "budget exceeded: {} = {} > {}", self.what, self.value, self.limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[global_allocator]
+    static A: CountingAlloc = CountingAlloc;
+
+    #[test]
+    fn scope_counts_exactly_this_threads_allocations() {
+        assert!(heap_tracking_active());
+        let scope = AllocScope::begin();
+        assert_eq!(scope.allocs(), 0);
+        let v: Vec<u8> = Vec::with_capacity(100);
+        assert_eq!(scope.allocs(), 1);
+        assert_eq!(scope.bytes(), 100);
+        let mut v = std::hint::black_box(v);
+        v.resize(100, 0);
+        assert_eq!(scope.allocs(), 1, "no growth, no allocation");
+        v.push(1); // forces a realloc
+        assert_eq!(scope.allocs(), 2);
+        // Another thread's allocations do not leak into this scope.
+        std::thread::spawn(|| drop(std::hint::black_box(vec![0u8; 4096]))).join().unwrap();
+        let after_thread = scope.allocs();
+        // Spawning itself allocates on this thread; the 4096-byte vec does not.
+        let scope2 = AllocScope::begin();
+        let arr = [0u8; 64];
+        std::hint::black_box(&arr);
+        assert_eq!(scope2.allocs(), 0, "stack use is not heap use");
+        assert!(after_thread >= 2);
+    }
+
+    #[test]
+    fn budget_reports_first_violation() {
+        let s = FrameStats { draw_calls: 5, upload_bytes: 10, ..Default::default() };
+        assert_eq!(Budget::UNLIMITED.check(&s), Ok(()));
+        let b = Budget { max_draw_calls: 4, max_upload_bytes: 1, ..Budget::UNLIMITED };
+        assert_eq!(b.check(&s), Err(BudgetViolation { what: "draw_calls", value: 5, limit: 4 }));
+        let b = Budget { max_upload_bytes: 9, ..Budget::UNLIMITED };
+        assert_eq!(b.check(&s).unwrap_err().what, "upload_bytes");
+    }
+}

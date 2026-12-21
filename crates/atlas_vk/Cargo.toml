@@ -1,0 +1,20 @@
+[package]
+name = "atlas_vk"
+description = "Hand-written raw Vulkan ABI subset and dynamic loader. No bindgen, no crates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Exposes `abi_table()`: every struct size/alignment/field offset and every
+# constant, for cross-checking against the C header (see docs/parts/vk.md).
+abi-table = []
+
+[lints]
+workspace = true
+
+# Self dev-dependency: turns `abi-table` on whenever this crate's own tests
+# are built, so the ABI test can never be silently skipped.
+[dev-dependencies]
+atlas_vk = { path = ".", features = ["abi-table"] }
