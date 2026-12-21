@@ -307,3 +307,7 @@ tests/e2e/tests/order.rs::e2e_every_swapchain_image_carries_its_own_frame @ 3cbd
 tests/e2e/tests/order.rs::e2e_order_watch_accepts_correct_use @ 1db03696b96e6192
 tests/e2e/tests/order.rs::e2e_order_watch_notices_each_misuse @ 16f5f46eb5d8a7a6
 tests/e2e/tests/order.rs::e2e_presented_frames_follow_the_order_rules @ 42619346d2ef74ee
+crates/atlas_engine/src/lib.rs::overlapping_frames_are_not_counted_twice @ 77b2f2877708ef44
+tests/e2e/tests/timing.rs::e2e_gpu_time_measures_the_work_of_the_frame @ 0ec0658b90f4e44a
+tests/e2e/tests/timing.rs::e2e_gpu_time_of_a_presented_frame_arrives_two_frames_later @ 4e74a5f5dd8e3ec7
+tests/e2e/tests/timing.rs::e2e_gpu_timing_is_absent_until_asked_for @ e309675ee4398a91

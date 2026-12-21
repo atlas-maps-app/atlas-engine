@@ -1,0 +1,9 @@
+# The time a frame waited for the one before it to leave the GPU is counted as
+# its own work. With frames in flight the controller would then see twice the load.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_engine overlapping_frames_are_not_counted_twice
+--- find
+    last_end.map_or(since(begin), |last| since(begin).min(since(last)))
+--- replace
+    last_end.map_or(since(begin), |_| since(begin))
+--- end

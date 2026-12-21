@@ -24,6 +24,9 @@ const VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO 3
 const VK_STRUCTURE_TYPE_SUBMIT_INFO 4
 const VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO 5
 const VK_STRUCTURE_TYPE_FENCE_CREATE_INFO 8
+const VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO 11
+const VK_QUERY_TYPE_TIMESTAMP 2
+const VK_QUERY_RESULT_64_BIT 1
 const VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO 9
 const VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO 12
 const VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO 14
@@ -221,6 +224,8 @@ off VkPhysicalDeviceLimits.maxPushConstantsSize 32
 off VkPhysicalDeviceLimits.maxViewportDimensions 280
 off VkPhysicalDeviceLimits.maxFramebufferWidth 364
 off VkPhysicalDeviceLimits.maxFramebufferHeight 368
+off VkPhysicalDeviceLimits.timestampComputeAndGraphics 420
+off VkPhysicalDeviceLimits.timestampPeriod 424
 size VkPhysicalDeviceSparseProperties 20
 align VkPhysicalDeviceSparseProperties 4
 off VkPhysicalDeviceSparseProperties.residencyStandard2DBlockShape 0
@@ -612,6 +617,14 @@ align VkFenceCreateInfo 8
 off VkFenceCreateInfo.sType 0
 off VkFenceCreateInfo.pNext 8
 off VkFenceCreateInfo.flags 16
+size VkQueryPoolCreateInfo 32
+align VkQueryPoolCreateInfo 8
+off VkQueryPoolCreateInfo.sType 0
+off VkQueryPoolCreateInfo.pNext 8
+off VkQueryPoolCreateInfo.flags 16
+off VkQueryPoolCreateInfo.queryType 20
+off VkQueryPoolCreateInfo.queryCount 24
+off VkQueryPoolCreateInfo.pipelineStatistics 28
 size VkSemaphoreCreateInfo 24
 align VkSemaphoreCreateInfo 8
 off VkSemaphoreCreateInfo.sType 0

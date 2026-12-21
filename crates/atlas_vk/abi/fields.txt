@@ -41,6 +41,8 @@ field VkPhysicalDeviceLimits.maxPushConstantsSize u32
 field VkPhysicalDeviceLimits.maxViewportDimensions [u32; 2]
 field VkPhysicalDeviceLimits.maxFramebufferWidth u32
 field VkPhysicalDeviceLimits.maxFramebufferHeight u32
+field VkPhysicalDeviceLimits.timestampComputeAndGraphics VkBool32
+field VkPhysicalDeviceLimits.timestampPeriod f32
 field VkPhysicalDeviceSparseProperties.residencyStandard2DBlockShape VkBool32
 field VkPhysicalDeviceSparseProperties.residencyStandard2DMultisampleBlockShape VkBool32
 field VkPhysicalDeviceSparseProperties.residencyStandard3DBlockShape VkBool32
@@ -338,6 +340,12 @@ field VkSubmitInfo.pSignalSemaphores *const VkSemaphore
 field VkFenceCreateInfo.sType u32
 field VkFenceCreateInfo.pNext *const c_void
 field VkFenceCreateInfo.flags VkFlags
+field VkQueryPoolCreateInfo.sType u32
+field VkQueryPoolCreateInfo.pNext *const c_void
+field VkQueryPoolCreateInfo.flags VkFlags
+field VkQueryPoolCreateInfo.queryType u32
+field VkQueryPoolCreateInfo.queryCount u32
+field VkQueryPoolCreateInfo.pipelineStatistics VkFlags
 field VkSemaphoreCreateInfo.sType u32
 field VkSemaphoreCreateInfo.pNext *const c_void
 field VkSemaphoreCreateInfo.flags VkFlags

@@ -20,6 +20,16 @@ steady frame issues is exact, and nothing in it creates an object.
 `atlas --measure` says so if it was, because its numbers are then not the
 shipping program's.
 
+**GPU time.** `Engine::set_gpu_timing(true)` puts two timestamps around every
+frame and fills `FrameStats::gpu_ns`: how long the GPU worked on the newest
+frame known to be finished (offscreen this one, on a surface the one two
+frames back). The first timestamp is taken at the stage where rendering waits
+for the swapchain image, so waiting for the display is not counted; time spent
+finishing the frame before is not counted either. Off, which is the default,
+nothing of it exists: no query pool, no command, not even the functions are
+loaded. This is the number the adaptive controller needs: with vsync the
+interval between frames never shows that there is headroom.
+
 `atlas --measure` prints all of it; with `--present` it measures the swapchain
 path on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
 `measure` cargo feature (on by default); without it the app uses the system
@@ -32,6 +42,10 @@ allocator untouched.
 - GPU memory is what the engine allocated (`VkDeviceMemory`), not what the
   driver committed (lazily allocated memory, driver overhead).
 - No on-screen overlay yet (needs text rendering); numbers are printed.
-- No per-pass GPU timings (timestamp queries) yet.
+- GPU time is per frame, not per pass (there is one pass).
+- GPU timestamps have only been read from the CPU driver. Tile-based GPUs
+  overlap the work of neighbouring frames and may round timestamps to coarse
+  points; whether the number is good enough to steer by has to be checked on
+  each kind of GPU.
 - `upload_bytes` is always 0: nothing but push constants is uploaded yet, and
   those are counted as `push_constant_bytes`.

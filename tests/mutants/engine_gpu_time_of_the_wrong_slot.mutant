@@ -1,0 +1,13 @@
+# The timestamps are read from the other frame slot: the GPU time reported is a
+# different frame's, or none.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test timing
+--- find
+                index as u32 * TIMESTAMPS,
+                TIMESTAMPS,
+                size_of_val(&ticks),
+--- replace
+                (FRAMES_IN_FLIGHT - 1 - index) as u32 * TIMESTAMPS,
+                TIMESTAMPS,
+                size_of_val(&ticks),
+--- end

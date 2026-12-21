@@ -84,6 +84,7 @@ non_dispatchable!(
     VkDescriptorSetLayout,
     VkSurfaceKHR,
     VkSwapchainKHR,
+    VkQueryPool,
 );
 
 macro_rules! vk_consts {
@@ -185,6 +186,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(MetalSurfaceFns::signatures());
     raw.extend(AndroidSurfaceFns::signatures());
     raw.extend(SwapchainFns::signatures());
+    raw.extend(TimingFns::signatures());
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
@@ -241,6 +243,9 @@ vk_consts! {
     VK_STRUCTURE_TYPE_SUBMIT_INFO: u32 = 4;
     VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO: u32 = 5;
     VK_STRUCTURE_TYPE_FENCE_CREATE_INFO: u32 = 8;
+    VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO: u32 = 11;
+    VK_QUERY_TYPE_TIMESTAMP: u32 = 2;
+    VK_QUERY_RESULT_64_BIT: u32 = 0x1;
     VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO: u32 = 9;
     VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO: u32 = 12;
     VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO: u32 = 14;
@@ -434,9 +439,12 @@ vk_structs! {
         _c: [u32; 19],
         maxFramebufferWidth: u32,
         maxFramebufferHeight: u32,
-        _d: u32,
+        _d: [u32; 12],
+        timestampComputeAndGraphics: VkBool32,
+        timestampPeriod: f32,
+        _e: [u32; 12],
         // u64: the structure holds VkDeviceSize fields, so it is 8-aligned.
-        _e: [u64; 16],
+        _f: [u64; 3],
     }
     struct VkPhysicalDeviceSparseProperties {
         residencyStandard2DBlockShape: VkBool32, residencyStandard2DMultisampleBlockShape: VkBool32,
@@ -617,6 +625,9 @@ vk_structs! {
     }
     struct VkFenceCreateInfo = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
+    }
+    struct VkQueryPoolCreateInfo = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags, queryType: u32, queryCount: u32, pipelineStatistics: VkFlags,
     }
     struct VkSemaphoreCreateInfo = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
@@ -799,6 +810,17 @@ vk_fns! {
         vkEnumerateDeviceExtensionProperties: fn(VkPhysicalDevice, *const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult;
         vkCreateDevice: fn(VkPhysicalDevice, *const VkDeviceCreateInfo, Alloc, *mut VkDevice) -> VkResult;
         vkGetDeviceProcAddr: fn(VkDevice, *const c_char) -> PFN_vkVoidFunction;
+    }
+}
+
+vk_fns! {
+    /// Timestamp queries (device-level). Loaded only when GPU timing is on.
+    TimingFns {
+        vkCreateQueryPool: fn(VkDevice, *const VkQueryPoolCreateInfo, Alloc, *mut VkQueryPool) -> VkResult;
+        vkDestroyQueryPool: fn(VkDevice, VkQueryPool, Alloc);
+        vkCmdResetQueryPool: fn(VkCommandBuffer, VkQueryPool, u32, u32);
+        vkCmdWriteTimestamp: fn(VkCommandBuffer, u32, VkQueryPool, u32);
+        vkGetQueryPoolResults: fn(VkDevice, VkQueryPool, u32, u32, usize, *mut c_void, VkDeviceSize, VkFlags) -> VkResult;
     }
 }
 

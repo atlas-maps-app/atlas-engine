@@ -144,6 +144,11 @@ pub struct FrameStats {
     /// (the frame two back), for the next swapchain image, and in the
     /// present call.
     pub gpu_wait_ns: u64,
+    /// Time the GPU worked on the newest frame known to be finished, from its
+    /// own timestamps. Offscreen that is this frame, on a surface the one two
+    /// frames back. `None` unless the engine was asked to time the GPU
+    /// (`Engine::set_gpu_timing`) and the device can.
+    pub gpu_ns: Option<u64>,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,
     /// Pixels the passes cover (width x height each; every draw so far fills

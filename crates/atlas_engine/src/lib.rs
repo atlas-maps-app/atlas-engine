@@ -207,6 +207,35 @@ enum Readback {
     Ready,
 }
 
+/// Queries per frame slot: when the GPU starts on a frame and when it is done.
+const TIMESTAMPS: u32 = 2;
+
+/// GPU timing, while it is on: two timestamps around every frame.
+struct Timing {
+    t: TimingFns,
+    pool: VkQueryPool,
+    /// The bits of a timestamp that count.
+    mask: u64,
+    /// Nanoseconds per tick.
+    period: f64,
+    /// When the frame before was done.
+    last_end: Option<u64>,
+    /// Slots whose frame was submitted with timestamps that were not read yet.
+    submitted: [bool; FRAMES_IN_FLIGHT],
+    newest_ns: Option<u64>,
+}
+
+/// Ticks the GPU spent on a frame that began at `begin` and was done at
+/// `end`, when the frame before it was done at `last_end`. Timestamps count
+/// within `mask` and wrap around.
+///
+/// A GPU overlaps frames: this one may begin while the one before is still
+/// being shaded. That part of the time is not this frame's.
+fn busy_ticks(begin: u64, end: u64, last_end: Option<u64>, mask: u64) -> u64 {
+    let since = |t: u64| end.wrapping_sub(t) & mask;
+    last_end.map_or(since(begin), |last| since(begin).min(since(last)))
+}
+
 struct PresentState {
     w: SwapchainFns,
     surface_format: VkSurfaceFormatKHR,
@@ -244,6 +273,16 @@ const OFFSCREEN_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAG
 /// Whether this build counts every Vulkan command (the `trace` feature,
 /// meant for tests): a program built this way is not the one that ships.
 pub const CALL_TRACING: bool = cfg!(feature = "trace");
+
+/// The rules about the order of Vulkan calls that were broken since the last
+/// call of this function, by any engine in the process
+/// (`atlas_vk::trace::order`). Always empty unless [`CALL_TRACING`] is on.
+pub fn take_order_violations() -> Vec<String> {
+    #[cfg(feature = "trace")]
+    return atlas_vk::trace::order::take_violations();
+    #[cfg(not(feature = "trace"))]
+    return Vec::new();
+}
 
 /// Pipeline stages of the readback hand-over: after the copy, before the host.
 const READBACK_STAGES: (u32, u32) = (VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT);
@@ -292,6 +331,8 @@ pub struct Engine {
     /// number when the wait for its slot has succeeded.
     frame_index: u64,
     timeout_ns: u64,
+    /// `None` while the GPU is not timed: then nothing of it exists.
+    timing: Option<Timing>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -323,6 +364,7 @@ impl Engine {
             retired_len: 0,
             frame_index: 0,
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
+            timing: None,
             failed: false,
             gpu,
         };
@@ -674,7 +716,114 @@ impl Engine {
         if self.readback_state == Readback::Pending(index) {
             self.readback_state = Readback::Ready;
         }
-        Ok(())
+        self.read_timestamps(index)
+    }
+
+    /// Turns the timing of the GPU on or off ([`FrameStats::gpu_ns`]).
+    /// Returns whether frames are timed from now on: a device may not be able
+    /// to. Off (as an engine starts), nothing of it exists: no query, no
+    /// command in any frame.
+    pub fn set_gpu_timing(&mut self, on: bool) -> Result<bool, GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if on == self.timing.is_some() {
+            return Ok(on);
+        }
+        if on {
+            let info = *self.gpu.info();
+            self.timing = self.gpu.create_timestamp_pool(TIMESTAMPS * FRAMES_IN_FLIGHT as u32)?.map(|(pool, t)| Timing {
+                t,
+                pool,
+                mask: u64::MAX >> (64 - info.timestamp_bits.clamp(1, 64)),
+                period: info.timestamp_period as f64,
+                last_end: None,
+                submitted: [false; FRAMES_IN_FLIGHT],
+                newest_ns: None,
+            });
+            return Ok(self.timing.is_some());
+        }
+        self.gpu.wait_idle();
+        if let Some(t) = self.timing.take() {
+            // SAFETY: the engine's own pool; the device is idle.
+            unsafe { self.gpu.destroy_query_pool(t.pool) };
+        }
+        Ok(false)
+    }
+
+    /// Reads the timestamps of the frame that used slot `index`, which has
+    /// just been waited for.
+    fn read_timestamps(&mut self, index: usize) -> Result<(), GpuError> {
+        let Some(t) = &mut self.timing else { return Ok(()) };
+        if !core::mem::take(&mut t.submitted[index]) {
+            return Ok(());
+        }
+        let mut ticks = [0u64; TIMESTAMPS as usize];
+        // SAFETY: the pool is live and holds the slot's queries; the array
+        // has room for them at the stride given.
+        let result = unsafe {
+            (t.t.vkGetQueryPoolResults)(
+                self.gpu.device(),
+                t.pool,
+                index as u32 * TIMESTAMPS,
+                TIMESTAMPS,
+                size_of_val(&ticks),
+                ticks.as_mut_ptr().cast(),
+                size_of::<u64>() as u64,
+                VK_QUERY_RESULT_64_BIT,
+            )
+        };
+        match result {
+            VK_SUCCESS => {
+                let [begin, end] = ticks;
+                t.newest_ns = Some((busy_ticks(begin, end, t.last_end, t.mask) as f64 * t.period) as u64);
+                t.last_end = Some(end);
+                Ok(())
+            }
+            // The frame is finished, so its timestamps should be there. A
+            // driver that says otherwise costs a number, not the frame.
+            VK_NOT_READY => {
+                t.newest_ns = None;
+                Ok(())
+            }
+            result => Err(GpuError::Vk { call: "vkGetQueryPoolResults", result }),
+        }
+    }
+
+    /// Records the first timestamp of the frame in slot `index`.
+    ///
+    /// # Safety
+    /// `cmd` is recording outside a render pass, and slot `index` is not in
+    /// flight.
+    unsafe fn record_timing_begin(&self, cmd: VkCommandBuffer, index: usize) {
+        let Some(t) = &self.timing else { return };
+        let first = index as u32 * TIMESTAMPS;
+        // SAFETY: per the contract above; the queries exist in the pool.
+        unsafe {
+            (t.t.vkCmdResetQueryPool)(cmd, t.pool, first, TIMESTAMPS);
+            // At the stage where rendering waits for the swapchain image, so
+            // that waiting for the display does not count as work.
+            (t.t.vkCmdWriteTimestamp)(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, t.pool, first);
+        }
+    }
+
+    /// The frame in slot `index` was submitted: its fence is pending.
+    fn mark_submitted(&mut self, index: usize) {
+        self.slots[index].pending = true;
+        if let Some(t) = &mut self.timing {
+            t.submitted[index] = true;
+        }
+    }
+
+    /// Records the second timestamp.
+    ///
+    /// # Safety
+    /// As for [`record_timing_begin`](Self::record_timing_begin), which was
+    /// called for the same command buffer and slot.
+    unsafe fn record_timing_end(&self, cmd: VkCommandBuffer, index: usize) {
+        let Some(t) = &self.timing else { return };
+        // SAFETY: per the contract above.
+        unsafe { (t.t.vkCmdWriteTimestamp)(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, t.pool, index as u32 * TIMESTAMPS + 1) };
     }
 
     /// Rebuilds the swapchain for the surface's current size. Returns
@@ -738,6 +887,7 @@ impl Engine {
             }
         }
         stats.gpu_wait_ns = blocked_ns;
+        stats.gpu_ns = self.timing.as_ref().and_then(|t| t.newest_ns);
         stats.cpu_record_ns = (start.elapsed().as_nanos() as u64).saturating_sub(blocked_ns);
         stats.gpu_mem_bytes = self.gpu.stats().live_bytes;
         stats.heap_allocs = scope.allocs();
@@ -773,14 +923,16 @@ impl Engine {
         unsafe {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
+            self.record_timing_begin(cmd, 0);
             self.record_pass(cmd, framebuffer, frame, &resolved, stats);
             self.record_readback(cmd, image);
+            self.record_timing_end(cmd, 0);
             vk("vkEndCommandBuffer", (d.vkEndCommandBuffer)(cmd))?;
             let submit = VkSubmitInfo { commandBufferCount: 1, pCommandBuffers: &cmd, ..VkSubmitInfo::new() };
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, self.slots[0].fence));
         }
         submitted?;
-        self.slots[0].pending = true;
+        self.mark_submitted(0);
         self.readback_state = Readback::Pending(0);
         self.wait_slot(0, blocked_ns)?;
         stats.readback_bytes = self.frame_bytes();
@@ -874,6 +1026,7 @@ impl Engine {
         unsafe {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
+            self.record_timing_begin(cmd, slot_index);
             self.record_pass(cmd, framebuffer, frame, &resolved, stats);
             if capture {
                 // The render pass left the image ready to present, and its
@@ -926,6 +1079,7 @@ impl Engine {
                     &to_present,
                 );
             }
+            self.record_timing_end(cmd, slot_index);
             vk("vkEndCommandBuffer", (d.vkEndCommandBuffer)(cmd))?;
             // Rendering waits for the image at the stage that first writes it.
             let wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -942,7 +1096,7 @@ impl Engine {
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, slot.fence));
         }
         submitted?;
-        self.slots[slot_index].pending = true;
+        self.mark_submitted(slot_index);
         if capture {
             self.readback_state = Readback::Pending(slot_index);
         }
@@ -1176,6 +1330,9 @@ impl Drop for Engine {
                     self.gpu.destroy_pipeline(c.pipeline);
                 }
             }
+            if let Some(t) = self.timing.take() {
+                self.gpu.destroy_query_pool(t.pool);
+            }
             for slot in self.slots {
                 self.gpu.destroy_semaphore(slot.acquired);
                 self.gpu.destroy_fence(slot.fence);
@@ -1207,6 +1364,21 @@ impl Drop for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_frames_are_not_counted_twice() {
+        let all = u64::MAX;
+        // Alone on the GPU, or after a pause: its own beginning counts.
+        assert_eq!(busy_ticks(100, 250, None, all), 150);
+        assert_eq!(busy_ticks(100, 250, Some(60), all), 150);
+        // Begun while the frame before was still being shaded: only the time
+        // after that one was done.
+        assert_eq!(busy_ticks(100, 250, Some(220), all), 30);
+        // A counter of 36 bits that wraps between beginning and end.
+        let bits36 = (1u64 << 36) - 1;
+        assert_eq!(busy_ticks(bits36 - 9, 40, None, bits36), 50);
+        assert_eq!(busy_ticks(bits36 - 9, 40, Some(10), bits36), 30);
+    }
 
     /// SwiftShader shares memory with the host and does not need the
     /// dependency, so no image test can show a wrong one. This pins it to the

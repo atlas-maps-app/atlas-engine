@@ -115,6 +115,11 @@ pub struct DeviceInfo {
     pub max_target_dimension: u32,
     /// `maxPushConstantsSize` (at least 128).
     pub max_push_constants: u32,
+    /// Nanoseconds per tick of a GPU timestamp.
+    pub timestamp_period: f32,
+    /// How many bits of a timestamp count on the engine's queue; 0 when the
+    /// queue has no timestamps.
+    pub timestamp_bits: u32,
 }
 
 impl DeviceInfo {
@@ -287,6 +292,8 @@ pub struct Gpu {
     s: Option<SurfaceFns>,
     /// `VK_KHR_swapchain` commands; `None` when presentation is off.
     w: Option<SwapchainFns>,
+    /// Timestamp query commands; `None` until something is timed.
+    t: Option<TimingFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
 }
@@ -488,6 +495,7 @@ impl Gpu {
             score: u32,
             physical: VkPhysicalDevice,
             family: u32,
+            timestamp_bits: u32,
             props: VkPhysicalDeviceProperties,
             subset: bool,
         }
@@ -552,10 +560,17 @@ impl Gpu {
             };
             if best.as_ref().is_none_or(|b| score > b.score) {
                 // The specification requires enabling this extension when a device offers it.
-                best = Some(Candidate { score, physical: pd, family, props, subset: has(c"VK_KHR_portability_subset") });
+                best = Some(Candidate {
+                    score,
+                    physical: pd,
+                    family,
+                    timestamp_bits: families[family as usize].timestampValidBits.min(64),
+                    props,
+                    subset: has(c"VK_KHR_portability_subset"),
+                });
             }
         }
-        let Some(Candidate { physical, family: queue_family, props, subset, .. }) = best else {
+        let Some(Candidate { physical, family: queue_family, timestamp_bits, props, subset, .. }) = best else {
             return Err(if missing_swapchain {
                 GpuError::MissingExtension("VK_KHR_swapchain")
             } else if let (Some(version), false) = (too_old, saw_graphics_device) {
@@ -636,6 +651,8 @@ impl Gpu {
                 .min(props.limits.maxViewportDimensions[0])
                 .min(props.limits.maxViewportDimensions[1]),
             max_push_constants: props.limits.maxPushConstantsSize,
+            timestamp_period: props.limits.timestampPeriod,
+            timestamp_bits,
         };
         // Everything exists: ownership passes to the `Gpu` (see its `Drop`).
         core::mem::forget(unwind);
@@ -651,6 +668,7 @@ impl Gpu {
             surface: surface_handle,
             s,
             w,
+            t: None,
             mem_props,
             stats: GpuMemStats::default(),
         })
@@ -1263,6 +1281,44 @@ impl Gpu {
         if !fence.is_null() {
             // SAFETY: created from this device, not in use by a pending submission.
             unsafe { (self.d.vkDestroyFence)(self.device, fence, null()) };
+            self.stats.live_objects -= 1;
+        }
+    }
+
+    /// A pool of `count` (1 to 64) timestamp queries, and the commands to use
+    /// them. `None` when the device cannot time this queue.
+    pub fn create_timestamp_pool(&mut self, count: u32) -> Result<Option<(VkQueryPool, TimingFns)>, GpuError> {
+        if !(1..=64).contains(&count) {
+            return Err(GpuError::InvalidArgument("timestamp query count"));
+        }
+        if self.info.timestamp_bits == 0 {
+            return Ok(None);
+        }
+        let t = match self.t {
+            Some(t) => t,
+            None => {
+                // SAFETY: a live device; the names are those of the table.
+                let t = traced!(
+                    unsafe { TimingFns::load(|n| (self.i.vkGetDeviceProcAddr)(self.device, n)) }.map_err(GpuError::MissingCommand)?
+                );
+                *self.t.insert(t)
+            }
+        };
+        let ci = VkQueryPoolCreateInfo { queryType: VK_QUERY_TYPE_TIMESTAMP, queryCount: count, ..VkQueryPoolCreateInfo::new() };
+        let mut pool = VkQueryPool::NULL;
+        // SAFETY: valid device; pointers reference live locals.
+        check("vkCreateQueryPool", unsafe { (t.vkCreateQueryPool)(self.device, &ci, null(), &mut pool) })?;
+        self.stats.live_objects += 1;
+        Ok(Some((pool, t)))
+    }
+
+    /// # Safety
+    /// `pool` was created by this `Gpu` (or is null), has not been destroyed,
+    /// and no pending submission uses it.
+    pub unsafe fn destroy_query_pool(&mut self, pool: VkQueryPool) {
+        if let (Some(t), false) = (self.t, pool.is_null()) {
+            // SAFETY: created from this device, not in use by a pending submission.
+            unsafe { (t.vkDestroyQueryPool)(self.device, pool, null()) };
             self.stats.live_objects -= 1;
         }
     }
