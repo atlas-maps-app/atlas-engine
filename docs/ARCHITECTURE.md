@@ -47,7 +47,7 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ─�
    before anything is submitted. The frame records the size and output it was
    built for.
 2. **Execute** (`Engine::render`): check every packet and the target (nothing
-   of a refused frame reaches Vulkan), resolve keys to pipelines (compiled on
+   of a refused frame is recorded), resolve keys to pipelines (compiled on
    first use, LRU-bounded), record one render pass, submit. Offscreen it then
    waits and reads the picture back; on a surface two frames are in flight
    (`docs/parts/present.md`).

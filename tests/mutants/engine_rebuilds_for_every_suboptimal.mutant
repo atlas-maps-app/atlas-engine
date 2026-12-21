@@ -1,0 +1,10 @@
+# Every "suboptimal" leads to a new swapchain, as it did until the second review.
+# A driver that says it for as long as the phone is turned gets one per frame, with
+# a wait for the whole device each time.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_driver_that_always_says_suboptimal_costs_no_rebuild
+--- find
+        p.stale |= caps.map_or(true, |c| p.built_for != Some(surface_state(&c, p.requested)));
+--- replace
+        p.stale |= caps.is_ok() || p.built_for.is_some();
+--- end

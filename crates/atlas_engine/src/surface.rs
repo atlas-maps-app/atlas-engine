@@ -78,6 +78,11 @@ pub fn choose_present_mode(offered: &[u32], vsync: bool) -> u32 {
     VK_PRESENT_MODE_FIFO_KHR
 }
 
+/// Whether anything can be drawn on a target of this size.
+pub const fn has_area(extent: VkExtent2D) -> bool {
+    extent.width != 0 && extent.height != 0
+}
+
 /// The swapchain extent: the surface's own size when it has one, else the
 /// requested size clamped to what the surface allows. May be 0 x 0 (a
 /// minimised window): then no swapchain can exist.

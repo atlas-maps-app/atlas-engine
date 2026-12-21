@@ -1,0 +1,9 @@
+# A capture asked for before the surface lost the ability to be copied from is
+# carried out all the same.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_surface_that_can_no_longer_be_copied_ends_the_capture
+--- find
+    p.copyable = p.can_capture && (p.copyable || p.capture_next);
+--- replace
+    p.copyable = p.copyable || p.capture_next;
+--- end

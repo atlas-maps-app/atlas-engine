@@ -221,6 +221,7 @@ align VkPhysicalDeviceLimits 8
 off VkPhysicalDeviceLimits.maxImageDimension1D 0
 off VkPhysicalDeviceLimits.maxImageDimension2D 4
 off VkPhysicalDeviceLimits.maxPushConstantsSize 32
+off VkPhysicalDeviceLimits.maxMemoryAllocationCount 36
 off VkPhysicalDeviceLimits.maxViewportDimensions 280
 off VkPhysicalDeviceLimits.maxFramebufferWidth 364
 off VkPhysicalDeviceLimits.maxFramebufferHeight 368

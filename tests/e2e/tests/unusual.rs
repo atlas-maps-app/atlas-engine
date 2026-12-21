@@ -1,0 +1,365 @@
+//! What a CPU driver without a window never says: that a swapchain is
+//! suboptimal or out of date, that the surface is gone, that waiting failed.
+//! On a phone these are everyday life. The driver's answers are given in its
+//! place (`atlas_vk::trace::answers`); everything else is the real thing.
+//!
+//! Every test here also ends with the order watch: whatever the driver says,
+//! no object may be used or destroyed out of turn (`gpu_lock`).
+
+#![forbid(unsafe_code)]
+
+use atlas_engine::vulkan_trace::answers::{Answer, answer, change_surface_capabilities};
+use atlas_engine::vulkan_trace::{self, journal};
+use atlas_engine::{Engine, FRAMES_IN_FLIGHT, GpuError, SurfaceSource};
+use atlas_frame::{Features, Frame, OutputMode};
+use atlas_math::DVec3;
+use atlas_vk::*;
+use e2e::{decode_rgb8, globe_frame, gpu_lock, orbit_view, surface_engine};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+const SDR: OutputMode = OutputMode::SdrSrgb;
+
+/// The frame an application builds: for the size the engine has now.
+fn frame(eng: &Engine) -> Frame {
+    let (w, h) = eng.size();
+    globe_frame(&orbit_view(20.0, 10.0, 2.0, 45.0, w.max(1), h.max(1), DVec3::new(1.0, 0.2, 0.3)), Features::GRATICULE, 0, SDR)
+}
+
+fn says(command: &'static str, times: u64, result: VkResult, done: bool) -> Answer {
+    Answer { command, after: 0, times, result, done }
+}
+
+/// How often `name` was called while `f` ran.
+fn calls(name: &str, f: impl FnOnce()) -> u64 {
+    let before = vulkan_trace::counts();
+    f();
+    vulkan_trace::since(&before).iter().find(|(n, _)| *n == name).map_or(0, |(_, c)| *c)
+}
+
+fn shows(eng: &mut Engine) -> u32 {
+    let f = frame(eng);
+    eng.render(&f).expect("render").presents
+}
+
+#[test]
+fn e2e_a_driver_that_always_says_suboptimal_costs_no_rebuild() {
+    let _gpu = gpu_lock();
+    let mut eng = surface_engine(640, 360, SDR);
+    assert_eq!(shows(&mut eng), 1);
+    // A phone held sideways: true for every frame, and no new swapchain would
+    // change it.
+    for command in ["vkQueuePresentKHR", "vkAcquireNextImageKHR"] {
+        let _answers = answer(&[says(command, 1000, VK_SUBOPTIMAL_KHR, true)]);
+        let idle = calls("vkDeviceWaitIdle", || {
+            let built = calls("vkCreateSwapchainKHR", || (0..40).for_each(|n| assert_eq!(shows(&mut eng), 1, "{command}, frame {n}")));
+            assert_eq!(built, 0, "{command}: a swapchain was built for nothing");
+        });
+        assert_eq!(idle, 0, "{command}");
+    }
+}
+
+#[test]
+fn e2e_suboptimal_means_a_rebuild_when_the_surface_has_changed() {
+    let _gpu = gpu_lock();
+    static CHANGE: AtomicU32 = AtomicU32::new(0);
+    CHANGE.store(0, Ordering::Relaxed);
+    let _changed = change_surface_capabilities(|c| match CHANGE.load(Ordering::Relaxed) {
+        1 => c.currentExtent = VkExtent2D { width: 400, height: 240 },
+        2 => c.currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR << 1, // turned by 90 degrees
+        _ => {}
+    });
+    let mut eng = surface_engine(640, 360, SDR);
+    assert_eq!(shows(&mut eng), 1);
+    for change in [1, 2, 0] {
+        CHANGE.store(change, Ordering::Relaxed);
+        let _answers = answer(&[says("vkQueuePresentKHR", 1000, VK_SUBOPTIMAL_KHR, true)]);
+        // The first frame is told, the next is on a new swapchain (one may be
+        // skipped when it was built for the old size), then all is quiet.
+        let built = calls("vkCreateSwapchainKHR", || {
+            for _ in 0..3 {
+                shows(&mut eng);
+            }
+        });
+        assert_eq!(built, 1, "change {change}");
+        assert_eq!(eng.size() == (400, 240), change == 1);
+        assert_eq!(calls("vkCreateSwapchainKHR", || (0..10).for_each(|_| assert_eq!(shows(&mut eng), 1))), 0, "change {change}");
+    }
+}
+
+#[test]
+fn e2e_out_of_date_is_not_shown_and_the_next_frame_is() {
+    let _gpu = gpu_lock();
+    let mut eng = surface_engine(640, 360, SDR);
+    for command in ["vkAcquireNextImageKHR", "vkQueuePresentKHR"] {
+        assert_eq!(shows(&mut eng), 1);
+        let f = frame(&eng);
+        {
+            let _answers = answer(&[says(command, 1, VK_ERROR_OUT_OF_DATE_KHR, command == "vkQueuePresentKHR")]);
+            assert_eq!(eng.render(&f).expect(command).presents, 0, "{command}");
+        }
+        let next = eng.render(&f).expect("the frame after");
+        assert_eq!((next.presents, next.swapchain_recreations), (1, 1), "{command}");
+        assert_eq!(eng.render(&f).unwrap().swapchain_recreations, 0);
+    }
+}
+
+/// The size changes with every frame while a window is dragged larger. Each
+/// frame is built for the size the engine reports, and each is shown.
+#[test]
+fn e2e_every_frame_is_shown_while_the_window_changes_size() {
+    let _gpu = gpu_lock();
+    static STEP: AtomicU32 = AtomicU32::new(0);
+    STEP.store(0, Ordering::Relaxed);
+    let _changed = change_surface_capabilities(|c| {
+        let n = STEP.load(Ordering::Relaxed);
+        c.currentExtent = VkExtent2D { width: 400 + 8 * n, height: 300 + 4 * n };
+    });
+    let mut eng = surface_engine(400, 300, SDR);
+    for n in 1..=30 {
+        STEP.store(n, Ordering::Relaxed);
+        // The window system reports it; the numbers are the surface's own.
+        eng.resize(1, 1).expect("resize");
+        assert_eq!(eng.size(), (400 + 8 * n, 300 + 4 * n), "known before the frame is built");
+        assert_eq!(shows(&mut eng), 1, "step {n}");
+    }
+}
+
+#[test]
+fn e2e_a_lost_surface_is_replaced_and_nothing_is_compiled_again() {
+    let _gpu = gpu_lock();
+    let mut eng = surface_engine(640, 360, SDR);
+    assert!(eng.capture_next_frame());
+    let f = frame(&eng);
+    eng.render(&f).unwrap();
+    let picture = decode_rgb8(eng.pixel_layout(), eng.pixels());
+    let objects = eng.gpu_stats();
+    let size = eng.size();
+    // It can be noticed at any of these calls. The last two happen in a rebuild.
+    for (command, done, rebuild) in [
+        ("vkAcquireNextImageKHR", false, false),
+        ("vkQueuePresentKHR", true, false),
+        ("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", false, true),
+        ("vkCreateSwapchainKHR", false, true),
+    ] {
+        for _ in 0..FRAMES_IN_FLIGHT + 1 {
+            assert_eq!(eng.render(&f).unwrap().presents, 1);
+        }
+        if rebuild {
+            eng.resize(size.0, size.1).unwrap();
+        }
+        {
+            let _answers = answer(&[says(command, 1, VK_ERROR_SURFACE_LOST_KHR, done)]);
+            assert_eq!(eng.render(&f).err(), Some(GpuError::SurfaceLost), "{command}");
+        }
+        assert_eq!(eng.size(), (0, 0), "there is nothing to draw on");
+        // It stays lost, without bothering the driver.
+        let before = vulkan_trace::counts();
+        assert_eq!(eng.render(&f).err(), Some(GpuError::SurfaceLost));
+        assert_eq!(eng.resize(10, 10).err(), Some(GpuError::SurfaceLost));
+        assert!(!eng.capture_next_frame());
+        assert_eq!(vulkan_trace::since(&before), [], "{command}");
+
+        eng.attach_surface(SurfaceSource::HEADLESS).expect(command);
+        assert_eq!(eng.size(), size);
+        assert!(eng.capture_next_frame());
+        let stats = eng.render(&f).unwrap();
+        assert_eq!((stats.presents, stats.pipelines_created), (1, 0), "{command}: the programs were kept");
+        assert!(decode_rgb8(eng.pixel_layout(), eng.pixels()) == picture, "{command}: another picture");
+    }
+    assert_eq!(eng.gpu_stats().live_objects, objects.live_objects, "nothing was left behind");
+    assert_eq!(eng.gpu_stats().live_bytes, objects.live_bytes);
+}
+
+/// An application that leaves the screen lets go of the surface first and
+/// brings another when it is back.
+#[test]
+fn e2e_a_surface_can_be_let_go_and_another_attached() {
+    let _gpu = gpu_lock();
+    let created = |name| vulkan_trace::counts().iter().find(|(n, _)| *n == name).map_or(0, |(_, c)| *c);
+    let mut eng = surface_engine(640, 360, SDR);
+    let balance = created("vkCreateHeadlessSurfaceEXT") - created("vkDestroySurfaceKHR");
+    for round in 0..3 {
+        for _ in 0..3 {
+            assert_eq!(shows(&mut eng), 1, "round {round}");
+        }
+        // Frames are in flight here.
+        eng.detach_surface().expect("detach");
+        assert_eq!(created("vkCreateHeadlessSurfaceEXT") - created("vkDestroySurfaceKHR"), balance - 1);
+        assert_eq!(eng.render(&frame(&eng)).err(), Some(GpuError::SurfaceLost));
+        eng.detach_surface().expect("letting go twice is no mistake");
+        eng.attach_surface(SurfaceSource::HEADLESS).expect("attach");
+        assert_eq!(created("vkCreateHeadlessSurfaceEXT") - created("vkDestroySurfaceKHR"), balance);
+    }
+    // A new surface that fails leaves the engine without one, not broken.
+    {
+        let _answers = answer(&[says("vkCreateHeadlessSurfaceEXT", 1, VK_ERROR_OUT_OF_HOST_MEMORY, false)]);
+        assert!(eng.attach_surface(SurfaceSource::HEADLESS).is_err());
+        assert_eq!(eng.render(&frame(&eng)).err(), Some(GpuError::SurfaceLost));
+    }
+    eng.attach_surface(SurfaceSource::HEADLESS).expect("attach");
+    assert_eq!(shows(&mut eng), 1);
+    // An offscreen engine has none.
+    let mut offscreen = e2e::engine(64, 48, SDR);
+    assert_eq!(offscreen.detach_surface().err(), Some(GpuError::NoTarget));
+    assert_eq!(offscreen.attach_surface(SurfaceSource::HEADLESS).err(), Some(GpuError::NoTarget));
+}
+
+/// A wait that fails (out of memory, say) proves nothing about the frames in
+/// flight: what they use must stay.
+#[test]
+fn e2e_a_failed_wait_destroys_nothing() {
+    let _gpu = gpu_lock();
+    let mut eng = surface_engine(640, 360, SDR);
+    for _ in 0..3 {
+        shows(&mut eng);
+    }
+    eng.resize(640, 360).unwrap();
+    let f = frame(&eng);
+    let _answers = answer(&[says("vkDeviceWaitIdle", 1000, VK_ERROR_OUT_OF_HOST_MEMORY, false)]);
+    let before = vulkan_trace::counts();
+    let refused = Some(GpuError::Vk { call: "vkDeviceWaitIdle", result: VK_ERROR_OUT_OF_HOST_MEMORY });
+    assert_eq!(eng.render(&f).err(), refused);
+    assert_eq!(eng.render(&f).err(), Some(GpuError::Failed));
+    drop(eng);
+    let destroyed: Vec<_> =
+        vulkan_trace::since(&before).into_iter().filter(|(n, _)| n.starts_with("vkDestroy") || n.starts_with("vkFree")).collect();
+    assert_eq!(destroyed, [], "destroyed while the GPU may be using it");
+}
+
+#[test]
+fn e2e_a_surface_that_can_no_longer_be_copied_ends_the_capture() {
+    let _gpu = gpu_lock();
+    static COPYABLE: AtomicU32 = AtomicU32::new(1);
+    COPYABLE.store(1, Ordering::Relaxed);
+    let _changed = change_surface_capabilities(|c| {
+        if COPYABLE.load(Ordering::Relaxed) == 0 {
+            c.supportedUsageFlags &= !VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        }
+    });
+    let mut eng = surface_engine(640, 360, SDR);
+    assert!(eng.capture_next_frame());
+    COPYABLE.store(0, Ordering::Relaxed);
+    let copies = calls("vkCmdCopyImageToBuffer", || {
+        let stats = eng.render(&frame(&eng)).unwrap();
+        assert_eq!((stats.presents, stats.readback_bytes), (1, 0));
+    });
+    assert_eq!(copies, 0, "an image that cannot be copied from was copied");
+    assert!(eng.pixels().is_empty() && !eng.capture_next_frame());
+    // And once it can be again.
+    COPYABLE.store(1, Ordering::Relaxed);
+    eng.resize(640, 360).unwrap();
+    shows(&mut eng);
+    assert!(eng.capture_next_frame());
+    assert!(eng.render(&frame(&eng)).unwrap().readback_bytes > 0);
+}
+
+#[test]
+fn e2e_swapchain_images_are_made_for_copying_only_once_somebody_captures() {
+    let _gpu = gpu_lock();
+    let journal = journal::record();
+    let usage = |journal: &journal::Recording| -> Vec<bool> {
+        let lines = journal.take();
+        let made = lines.iter().filter(|l| l.starts_with("vkCreateSwapchainKHR("));
+        made.map(|l| {
+            let copied = format!("imageUsage: {},", VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+            let drawn = format!("imageUsage: {VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT},");
+            assert!(l.contains(&copied) || l.contains(&drawn), "{l}");
+            l.contains(&copied)
+        })
+        .collect()
+    };
+    let mut eng = surface_engine(640, 360, SDR);
+    shows(&mut eng);
+    eng.resize(640, 360).unwrap();
+    shows(&mut eng);
+    assert_eq!(usage(&journal), [false, false]);
+    assert!(eng.capture_next_frame());
+    shows(&mut eng);
+    shows(&mut eng);
+    assert!(eng.capture_next_frame());
+    shows(&mut eng);
+    assert_eq!(usage(&journal), [true], "one new swapchain for the first capture, none for the second");
+}
+
+#[test]
+fn e2e_a_surface_beyond_the_devices_limits_is_refused_until_it_fits() {
+    let _gpu = gpu_lock();
+    static WIDTH: AtomicU32 = AtomicU32::new(320);
+    WIDTH.store(320, Ordering::Relaxed);
+    let _changed = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: WIDTH.load(Ordering::Relaxed), height: 16 });
+    let mut eng = surface_engine(320, 16, SDR);
+    assert_eq!(shows(&mut eng), 1);
+    let max = eng.device().max_target_dimension;
+    WIDTH.store(max + 1, Ordering::Relaxed);
+    eng.resize(1, 1).unwrap();
+    let made = calls("vkCreateSwapchainKHR", || {
+        for _ in 0..3 {
+            assert_eq!(eng.render(&frame(&eng)).err(), Some(GpuError::TargetTooLarge { max }));
+        }
+    });
+    assert_eq!(made, 0);
+    WIDTH.store(320, Ordering::Relaxed);
+    eng.resize(1, 1).unwrap();
+    assert_eq!(shows(&mut eng), 1);
+}
+
+#[test]
+fn e2e_a_window_without_area_costs_nothing_and_comes_back() {
+    let _gpu = gpu_lock();
+    static AREA: AtomicU32 = AtomicU32::new(1);
+    AREA.store(1, Ordering::Relaxed);
+    let _changed = change_surface_capabilities(|c| {
+        if AREA.load(Ordering::Relaxed) == 0 {
+            c.currentExtent = VkExtent2D { width: 0, height: 0 };
+        }
+    });
+    let mut eng = surface_engine(640, 360, SDR);
+    let size = eng.size();
+    shows(&mut eng);
+    AREA.store(0, Ordering::Relaxed);
+    eng.resize(0, 0).unwrap();
+    assert_eq!(eng.size(), (0, 0));
+    assert_eq!(shows(&mut eng), 0);
+    // Minimised: the surface is asked for its size, and that is all.
+    let before = vulkan_trace::counts();
+    for _ in 0..5 {
+        assert_eq!(shows(&mut eng), 0);
+    }
+    assert_eq!(vulkan_trace::since(&before), [("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", 5)]);
+    AREA.store(1, Ordering::Relaxed);
+    assert_eq!(shows(&mut eng), 0, "built for nothing; from now on the size is known again");
+    assert_eq!(eng.size(), size);
+    assert_eq!(shows(&mut eng), 1);
+}
+
+/// The time limit is for the whole call, not for each wait in it.
+#[test]
+fn e2e_all_waits_of_a_frame_share_one_deadline() {
+    let _gpu = gpu_lock();
+    let mut eng = surface_engine(640, 360, SDR);
+    for _ in 0..FRAMES_IN_FLIGHT + 1 {
+        shows(&mut eng);
+    }
+    let limit = Duration::from_millis(700);
+    eng.set_frame_timeout(limit);
+    assert!(eng.capture_next_frame());
+    eng.resize(640, 360).unwrap();
+    let journal = journal::record();
+    shows(&mut eng);
+    // The timeouts handed to Vulkan, in order: both slots, the next image, the
+    // capture.
+    let given: Vec<u64> = journal
+        .take()
+        .iter()
+        .filter_map(|l| {
+            if let Some(rest) = l.strip_prefix("vkWaitForFences(") {
+                return rest.trim_end_matches(')').rsplit(", ").next()?.parse().ok();
+            }
+            l.strip_prefix("vkAcquireNextImageKHR(")?.split(", ").nth(2)?.parse().ok()
+        })
+        .collect();
+    assert!(given.len() >= 3, "{given:?}");
+    assert!(given[0] as u128 <= limit.as_nanos(), "{given:?}");
+    assert!(given.windows(2).all(|w| w[1] < w[0]), "each wait gets what is left: {given:?}");
+}

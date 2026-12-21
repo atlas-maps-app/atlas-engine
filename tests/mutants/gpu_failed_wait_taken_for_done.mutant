@@ -1,0 +1,9 @@
+# Waiting for the device failed, and what the GPU may still be using is destroyed
+# as if it had not.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_failed_wait_destroys_nothing
+--- find
+            result => Err(GpuError::Vk { call: "vkDeviceWaitIdle", result }),
+--- replace
+            _ => Ok(()),
+--- end

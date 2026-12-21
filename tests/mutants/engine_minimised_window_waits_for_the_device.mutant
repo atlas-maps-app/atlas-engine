@@ -1,0 +1,10 @@
+# A window without area waits for the whole device in every frame it does not draw.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_window_without_area_costs_nothing_and_comes_back
+--- find
+            if !p.swapchain.is_null() {
+                self.release_swapchain(blocked_ns)?;
+            }
+--- replace
+            self.release_swapchain(blocked_ns)?;
+--- end

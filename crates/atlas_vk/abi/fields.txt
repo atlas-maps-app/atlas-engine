@@ -38,6 +38,7 @@ field VkExtensionProperties.specVersion u32
 field VkPhysicalDeviceLimits.maxImageDimension1D u32
 field VkPhysicalDeviceLimits.maxImageDimension2D u32
 field VkPhysicalDeviceLimits.maxPushConstantsSize u32
+field VkPhysicalDeviceLimits.maxMemoryAllocationCount u32
 field VkPhysicalDeviceLimits.maxViewportDimensions [u32; 2]
 field VkPhysicalDeviceLimits.maxFramebufferWidth u32
 field VkPhysicalDeviceLimits.maxFramebufferHeight u32

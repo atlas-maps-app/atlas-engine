@@ -3,8 +3,11 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test order e2e_presented_frames_follow_the_order_rules
 --- find
-    // No frame may still be rendering into the images that go away.
-    gpu.wait_idle();
+        self.wait_for_all(blocked_ns)?;
+        self.release_after_idle();
+        let Target::Present(p) = &mut self.target else { unreachable!() };
 --- replace
-    // No frame may still be rendering into the images that go away.
+        let _ = blocked_ns;
+        self.release_after_idle();
+        let Target::Present(p) = &mut self.target else { unreachable!() };
 --- end

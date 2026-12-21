@@ -238,8 +238,19 @@ fn busy_ticks(begin: u64, end: u64, last_end: Option<u64>, mask: u64) -> u64 {
     last_end.map_or(since(begin), |last| since(begin).min(since(last)))
 }
 
+/// What a swapchain has to be built anew for when it changes: width, height and
+/// transform.
+type SurfaceState = (u32, u32, u32);
+
+fn surface_state(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> SurfaceState {
+    let extent = surface::choose_extent(caps, requested);
+    (extent.width, extent.height, caps.currentTransform)
+}
+
 struct PresentState {
     w: SwapchainFns,
+    /// What the application asked for, to choose again for another surface.
+    wanted: (OutputMode, bool, bool),
     surface_format: VkSurfaceFormatKHR,
     present_mode: u32,
     /// Null while the surface has no area.
@@ -253,10 +264,18 @@ struct PresentState {
     /// the present that follows it. Only acquiring the image again shows that
     /// the display is done with it, and so with the semaphore.
     rendered: [VkSemaphore; MAX_SWAPCHAIN_IMAGES],
+    /// The surface's images can be copied from.
     can_capture: bool,
+    /// The swapchain's images are made for it. Not before the first capture:
+    /// an image that can also be copied may be slower to draw into and show.
+    copyable: bool,
     capture_next: bool,
+    /// What the surface was like when the swapchain was built.
+    built_for: Option<SurfaceState>,
     /// Rebuild the swapchain before the next frame.
     stale: bool,
+    /// The surface is gone; nothing can be shown until another is attached.
+    lost: bool,
     /// Size to use when the surface does not dictate one.
     requested: (u32, u32),
 }
@@ -333,6 +352,8 @@ pub struct Engine {
     /// number when the wait for its slot has succeeded.
     frame_index: u64,
     timeout_ns: u64,
+    /// When the waits of the present call must be over; `None`: never.
+    deadline: Option<Instant>,
     /// `None` while the GPU is not timed: then nothing of it exists.
     timing: Option<Timing>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
@@ -366,6 +387,7 @@ impl Engine {
             retired_len: 0,
             frame_index: 0,
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
+            deadline: None,
             timing: None,
             failed: false,
             gpu,
@@ -381,20 +403,16 @@ impl Engine {
                 None
             }
             Some(_) => {
-                let mut formats = [VkSurfaceFormatKHR::zeroed(); 64];
-                let n = e.gpu.surface_formats(&mut formats)?;
-                let choice = surface::choose_surface_format(&formats[..n], cfg.output, cfg.deep_color, cfg!(target_vendor = "apple"))
-                    .filter(|c| e.gpu.can_render_to(c.format.format))
-                    .ok_or(GpuError::UnsupportedSurface)?;
-                let mut modes = [0u32; 16];
-                let m = e.gpu.surface_present_modes(&mut modes)?;
+                let wanted = (cfg.output, cfg.deep_color, cfg.vsync);
+                let (choice, present_mode) = choose_for_surface(&e.gpu, wanted)?;
                 e.output = choice.output;
                 e.format = choice.format.format;
                 e.bytes_per_pixel = choice.bytes_per_pixel;
                 Some(PresentState {
                     w: *e.gpu.swapchain_fns().expect("a Gpu with a surface has the swapchain commands"),
+                    wanted,
                     surface_format: choice.format,
-                    present_mode: surface::choose_present_mode(&modes[..m], cfg.vsync),
+                    present_mode,
                     swapchain: VkSwapchainKHR::NULL,
                     image_count: 0,
                     images: [VkImage::NULL; MAX_SWAPCHAIN_IMAGES],
@@ -402,8 +420,11 @@ impl Engine {
                     framebuffers: [VkFramebuffer::NULL; MAX_SWAPCHAIN_IMAGES],
                     rendered: [VkSemaphore::NULL; MAX_SWAPCHAIN_IMAGES],
                     can_capture: false,
+                    copyable: false,
                     capture_next: false,
+                    built_for: None,
                     stale: true,
+                    lost: false,
                     requested: (cfg.width, cfg.height),
                 })
             }
@@ -448,14 +469,16 @@ impl Engine {
                 }
                 // Now rather than in the first frame, so that a surface that
                 // cannot be presented to fails here.
-                e.update_swapchain()?;
+                e.update_swapchain(&mut 0)?;
             }
         }
         Ok(e)
     }
 
-    /// Size of the target in pixels. For a surface this is the size the
-    /// swapchain was last built with.
+    /// Size of the target in pixels, for which the next frame has to be built.
+    /// A surface's own size changes at any time; this follows with
+    /// [`resize`](Self::resize) and with every frame. (0, 0) while a surface
+    /// has no area (a minimised window) or was taken away.
     #[inline]
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
@@ -545,34 +568,140 @@ impl Engine {
         match &mut self.target {
             Target::Offscreen { .. } => true,
             Target::Present(p) => {
-                p.capture_next = p.can_capture;
-                p.can_capture
+                p.capture_next = p.can_capture && !p.lost;
+                // The first capture needs images that can be copied from.
+                p.stale |= p.capture_next && !p.copyable;
+                p.capture_next
             }
         }
+    }
+
+    /// Lets go of the surface: call it before the window goes away (on Android
+    /// that is whenever the application leaves the screen). Waits for the
+    /// frames in flight. The device, the compiled programs and everything
+    /// else stay, so coming back is quick. Until
+    /// [`attach_surface`](Self::attach_surface) there is nothing to draw on and
+    /// `render` returns [`GpuError::SurfaceLost`].
+    pub fn detach_surface(&mut self) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if !matches!(self.target, Target::Present(_)) {
+            return Err(GpuError::NoTarget);
+        }
+        self.start_clock();
+        self.release_swapchain(&mut 0)?;
+        // SAFETY: the engine makes one swapchain at a time, and that one is gone.
+        unsafe { self.gpu.destroy_surface() };
+        self.lose_surface();
+        Ok(())
+    }
+
+    /// Shows the following frames on `source`, a surface of the kind this
+    /// engine was created with, instead of the one that was detached or lost.
+    /// Its output and size may differ: ask [`output`](Self::output) and
+    /// [`size`](Self::size).
+    pub fn attach_surface(&mut self, source: SurfaceSource) -> Result<(), GpuError> {
+        self.detach_surface()?;
+        self.gpu.create_surface(source)?;
+        let Target::Present(p) = &mut self.target else { unreachable!("checked by detach_surface") };
+        let (choice, present_mode) = choose_for_surface(&self.gpu, p.wanted)?;
+        (p.surface_format, p.present_mode) = (choice.format, present_mode);
+        (p.stale, p.lost) = (true, false);
+        if choice.format.format != self.format {
+            // Pass and programs belong to a format. Rare: the same screen.
+            self.destroy_retired(u64::MAX);
+            // SAFETY: the engine's own objects, replaced by null; the device
+            // is idle (`detach_surface`), and pipelines go before their pass.
+            unsafe {
+                for slot in &mut self.pipelines {
+                    if let Some(c) = slot.take() {
+                        self.gpu.destroy_pipeline(c.pipeline);
+                    }
+                }
+                self.gpu.destroy_render_pass(core::mem::replace(&mut self.render_pass, VkRenderPass::NULL));
+            }
+            self.render_pass = self.gpu.create_color_render_pass(choice.format.format, PassEnd::Present)?;
+        }
+        (self.output, self.format, self.bytes_per_pixel) = (choice.output, choice.format.format, choice.bytes_per_pixel);
+        self.measure_surface()
+    }
+
+    /// Notes that the surface is gone.
+    fn lose_surface(&mut self) {
+        if let Target::Present(p) = &mut self.target {
+            (p.lost, p.capture_next) = (true, false);
+            (self.width, self.height) = (0, 0);
+        }
+    }
+
+    /// Asks the surface for its size, which the next frame will have.
+    fn measure_surface(&mut self) -> Result<(), GpuError> {
+        let Target::Present(p) = &self.target else { return Ok(()) };
+        match self.gpu.surface_capabilities() {
+            Ok(caps) => {
+                let extent = surface::choose_extent(&caps, p.requested);
+                (self.width, self.height) = if surface::has_area(extent) { (extent.width, extent.height) } else { (0, 0) };
+                Ok(())
+            }
+            Err(GpuError::SurfaceLost) => {
+                self.lose_surface();
+                Err(GpuError::SurfaceLost)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Starts the clock for the waits of one call.
+    fn start_clock(&mut self) {
+        self.deadline = Instant::now().checked_add(Duration::from_nanos(self.timeout_ns));
+    }
+
+    /// Nanoseconds that this call may still wait.
+    fn patience(&self) -> u64 {
+        self.deadline.map_or(u64::MAX, |d| d.saturating_duration_since(Instant::now()).as_nanos() as u64)
+    }
+
+    /// Waits for every frame in flight and then for the device: after this
+    /// nothing the engine owns is in use. An error leaves everything as it was.
+    fn wait_for_all(&mut self, blocked_ns: &mut u64) -> Result<(), GpuError> {
+        for slot in 0..FRAMES_IN_FLIGHT {
+            self.wait_slot(slot, blocked_ns)?;
+        }
+        // Vulkan offers no time limit for this one. With every frame done all
+        // that can be left is the display taking over the last images.
+        self.gpu.wait_idle()
     }
 
     /// Changes the target size. Offscreen: now; a size the device cannot
     /// provide is refused and the target stays as it was. Surface: the
     /// swapchain is rebuilt before the next frame, with the surface's own
-    /// size if it has one (a window) and with this size otherwise.
+    /// size if it has one (a window) and with this size otherwise; from this
+    /// call on [`size`](Self::size) says which. Call it whenever the window
+    /// system reports a new size: not every driver notices by itself.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), GpuError> {
         if self.failed {
             return Err(GpuError::Failed);
         }
-        match &mut self.target {
-            Target::Present(p) => {
-                p.requested = (width, height);
-                p.stale = true;
-                Ok(())
+        if let Target::Present(p) = &mut self.target {
+            if p.lost {
+                return Err(GpuError::SurfaceLost);
             }
+            p.requested = (width, height);
+            p.stale = true;
+            return self.measure_surface();
+        }
+        self.gpu.check_image(width, height, self.format, OFFSCREEN_USAGE)?;
+        // A frame that timed out may still be rendering into the target.
+        self.start_clock();
+        self.wait_for_all(&mut 0)?;
+        match &mut self.target {
+            Target::Present(_) => unreachable!("returned above"),
             Target::Offscreen { image, framebuffer } => {
-                self.gpu.check_image(width, height, self.format, OFFSCREEN_USAGE)?;
-                // A frame that timed out may still be rendering into the target.
-                self.gpu.wait_idle();
                 self.readback_state = Readback::Empty;
                 // SAFETY: the handles are the engine's own (or null) and are
-                // replaced by null as they are destroyed; after `wait_idle`
-                // no command buffer uses them.
+                // replaced by null as they are destroyed; after
+                // `wait_for_all` no command buffer uses them.
                 unsafe {
                     self.gpu.destroy_framebuffer(core::mem::replace(framebuffer, VkFramebuffer::NULL));
                     self.gpu.destroy_image(core::mem::replace(image, Image::NULL));
@@ -617,8 +746,8 @@ impl Engine {
                     .filter(|(_, c)| c.last_used != now)
                     .min_by_key(|(_, c)| c.last_used)
                     .expect("pipeline cache full of pipelines used by this frame");
+                self.retire(old.pipeline)?;
                 self.pipelines[victim] = None;
-                self.retire(old.pipeline);
                 victim
             }
         };
@@ -657,24 +786,26 @@ impl Engine {
         Ok(())
     }
 
-    /// Destroys an evicted pipeline, now if nothing can be using it, else
-    /// once the frames in flight are done.
-    fn retire(&mut self, pipeline: VkPipeline) {
+    /// Destroys a pipeline that leaves the cache, now if nothing can be using
+    /// it, else once the frames in flight are done. After an error it is
+    /// still where it was.
+    fn retire(&mut self, pipeline: VkPipeline) -> Result<(), GpuError> {
         if matches!(self.target, Target::Offscreen { .. }) {
-            // SAFETY: the pipeline came out of the cache, so it is live and
-            // now unreferenced. An offscreen frame resolves its pipelines
-            // only after the previous frame was waited for, so no command
-            // buffer in flight uses it.
+            // SAFETY: the pipeline is in the cache, so it is live, and the
+            // caller forgets it next. An offscreen frame resolves its
+            // pipelines only after the previous frame was waited for, so no
+            // command buffer in flight uses it.
             unsafe { self.gpu.destroy_pipeline(pipeline) };
-            return;
+            return Ok(());
         }
         if self.retired_len == MAX_RETIRED {
             // Not reachable (see MAX_RETIRED), but never leak or overflow.
-            self.gpu.wait_idle();
+            self.gpu.wait_idle()?;
             self.destroy_retired(u64::MAX);
         }
         self.retired[self.retired_len] = (pipeline, self.frame_index);
         self.retired_len += 1;
+        Ok(())
     }
 
     /// Destroys the retired pipelines that were evicted in frame `up_to` or
@@ -705,7 +836,7 @@ impl Engine {
         let fence = self.slots[index].fence;
         let before = Instant::now();
         // SAFETY: the fence is the slot's live fence and was given to a submission.
-        let waited = unsafe { (self.gpu.fns().vkWaitForFences)(self.gpu.device(), 1, &fence, VK_TRUE, self.timeout_ns) };
+        let waited = unsafe { (self.gpu.fns().vkWaitForFences)(self.gpu.device(), 1, &fence, VK_TRUE, self.patience()) };
         *blocked_ns += before.elapsed().as_nanos() as u64;
         match waited {
             VK_SUCCESS => {}
@@ -745,8 +876,14 @@ impl Engine {
             });
             return Ok(self.timing.is_some());
         }
-        self.gpu.wait_idle();
-        if let Some(t) = self.timing.take() {
+        // Out of the way first: nobody wants the times of the last frames.
+        let timing = self.timing.take();
+        self.start_clock();
+        if let Err(e) = self.wait_for_all(&mut 0) {
+            self.timing = timing;
+            return Err(e);
+        }
+        if let Some(t) = timing {
             // SAFETY: the engine's own pool; the device is idle.
             unsafe { self.gpu.destroy_query_pool(t.pool) };
         }
@@ -829,23 +966,64 @@ impl Engine {
     }
 
     /// Rebuilds the swapchain for the surface's current size. Returns
-    /// whether a swapchain exists afterwards.
-    fn update_swapchain(&mut self) -> Result<bool, GpuError> {
-        let Target::Present(p) = &mut self.target else { return Ok(false) };
-        let extent = rebuild_swapchain(&mut self.gpu, p, self.render_pass, self.format)?;
-        // That waited for the device: no frame is in flight any more, so the
-        // retired pipelines are free, and the capture buffer (sized for the
-        // old extent) is not being written.
+    /// whether a new one was made: a surface without area has none.
+    fn update_swapchain(&mut self, blocked_ns: &mut u64) -> Result<bool, GpuError> {
+        let Target::Present(p) = &self.target else { return Ok(false) };
+        // Everything that can be found out by asking comes first: an error
+        // here leaves the old swapchain in place.
+        let caps = self.gpu.surface_capabilities()?;
+        let extent = surface::choose_extent(&caps, p.requested);
+        if !surface::has_area(extent) {
+            // `stale` stays set, so every frame looks again.
+            (self.width, self.height) = (0, 0);
+            if !p.swapchain.is_null() {
+                self.release_swapchain(blocked_ns)?;
+            }
+            return Ok(false);
+        }
+        self.gpu.check_target_size(extent.width, extent.height)?;
+        self.wait_for_all(blocked_ns)?;
+        self.release_after_idle();
+        let Target::Present(p) = &mut self.target else { unreachable!() };
+        rebuild_swapchain(&mut self.gpu, p, self.render_pass, self.format, &caps, extent)?;
+        (self.width, self.height) = (extent.width, extent.height);
+        Ok(true)
+    }
+
+    /// Destroys what only waited for the frames in flight, and the capture
+    /// buffer, which has the size of the old swapchain. The device is idle.
+    fn release_after_idle(&mut self) {
         self.destroy_retired(u64::MAX);
         self.readback_state = Readback::Empty;
         // SAFETY: the engine's own buffer (or null), replaced by null; the
-        // device is idle.
+        // caller has waited for the device.
         unsafe { self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL)) };
-        if let Some(extent) = extent {
-            self.width = extent.width;
-            self.height = extent.height;
+    }
+
+    /// Destroys the swapchain, if there is one, with everything made for its
+    /// images.
+    fn release_swapchain(&mut self, blocked_ns: &mut u64) -> Result<(), GpuError> {
+        self.wait_for_all(blocked_ns)?;
+        self.release_after_idle();
+        if let Target::Present(p) = &mut self.target {
+            release_images(&mut self.gpu, p);
+            // SAFETY: the engine's own swapchain (or null), replaced by null;
+            // nothing made from its images is left and the device is idle.
+            unsafe { self.gpu.destroy_swapchain(core::mem::replace(&mut p.swapchain, VkSwapchainKHR::NULL)) };
+            (p.stale, p.built_for) = (true, None);
         }
-        Ok(extent.is_some())
+        Ok(())
+    }
+
+    /// The driver calls the swapchain "suboptimal". That is worth a new one
+    /// only if the surface has changed since this one was built: some drivers
+    /// say it for as long as the screen is turned or scaled, which no new
+    /// swapchain cures, and building one for every frame would be ruinous.
+    fn check_whether_stale(&mut self) {
+        let caps = self.gpu.surface_capabilities();
+        let Target::Present(p) = &mut self.target else { return };
+        // An error shows again, and is reported, when the next frame rebuilds.
+        p.stale |= caps.map_or(true, |c| p.built_for != Some(surface_state(&c, p.requested)));
     }
 
     /// Renders `frame`.
@@ -861,9 +1039,11 @@ impl Engine {
     /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
     /// (the frame was built for another output, or for another size of an
     /// offscreen target), [`GpuError::InvalidArgument`] (a packet no program
-    /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again)
-    /// and [`GpuError::NoTarget`]. Any other error is final: later calls
-    /// return [`GpuError::Failed`].
+    /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again),
+    /// [`GpuError::SurfaceLost`] (attach another surface),
+    /// [`GpuError::TargetTooLarge`] (the surface is larger than the device
+    /// can draw) and [`GpuError::NoTarget`]. Any other error is final: later
+    /// calls return [`GpuError::Failed`].
     pub fn render(&mut self, frame: &Frame) -> Result<FrameStats, GpuError> {
         if self.failed {
             return Err(GpuError::Failed);
@@ -875,6 +1055,7 @@ impl Engine {
         let start = Instant::now();
         let mut stats = FrameStats::default();
         let mut blocked_ns = 0u64;
+        self.start_clock();
         let result = if matches!(self.target, Target::Offscreen { .. }) {
             self.render_offscreen(frame, &mut stats, &mut blocked_ns)
         } else {
@@ -882,7 +1063,17 @@ impl Engine {
         };
         match result {
             Ok(()) => {}
-            Err(e @ (GpuError::Timeout | GpuError::FrameMismatch | GpuError::InvalidArgument(_) | GpuError::NoTarget)) => return Err(e),
+            Err(GpuError::SurfaceLost) => {
+                self.lose_surface();
+                return Err(GpuError::SurfaceLost);
+            }
+            Err(
+                e @ (GpuError::Timeout
+                | GpuError::FrameMismatch
+                | GpuError::InvalidArgument(_)
+                | GpuError::NoTarget
+                | GpuError::TargetTooLarge { .. }),
+            ) => return Err(e),
             Err(e) => {
                 self.failed = true;
                 return Err(e);
@@ -942,6 +1133,9 @@ impl Engine {
     }
 
     fn render_surface(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
+        if matches!(&self.target, Target::Present(p) if p.lost) {
+            return Err(GpuError::SurfaceLost);
+        }
         // The frame that used this slot, FRAMES_IN_FLIGHT frames ago, must be
         // done before its command buffer, fence and semaphore are reused. A
         // frame gets its number only once that wait has succeeded, so a
@@ -955,7 +1149,7 @@ impl Engine {
         // free once frame f - 1 is complete.
         self.destroy_retired((index + 1).saturating_sub(FRAMES_IN_FLIGHT as u64));
 
-        if matches!(&self.target, Target::Present(p) if p.stale) && self.update_swapchain()? {
+        if matches!(&self.target, Target::Present(p) if p.stale) && self.update_swapchain(blocked_ns)? {
             stats.swapchain_recreations = 1;
         }
         let Target::Present(p) = &self.target else { unreachable!() };
@@ -965,7 +1159,8 @@ impl Engine {
         if (frame.target.width, frame.target.height) != (self.width, self.height) {
             return Ok(()); // built for a size the surface no longer has
         }
-        let capture = p.capture_next;
+        // A surface may have lost the ability to be copied from meanwhile.
+        let capture = p.capture_next && p.copyable;
         let (w, swapchain) = (p.w, p.swapchain);
 
         // Everything that can fail on its own happens before an image is taken.
@@ -988,14 +1183,14 @@ impl Engine {
         // SAFETY: the engine's live swapchain; the semaphore has no pending
         // operation (its last wait finished with the slot's fence).
         let acquired = unsafe {
-            (w.vkAcquireNextImageKHR)(self.gpu.device(), swapchain, self.timeout_ns, slot.acquired, VkFence::NULL, &mut image_index)
+            (w.vkAcquireNextImageKHR)(self.gpu.device(), swapchain, self.patience(), slot.acquired, VkFence::NULL, &mut image_index)
         };
         *blocked_ns += before.elapsed().as_nanos() as u64;
         let Target::Present(p) = &mut self.target else { unreachable!() };
+        let mut suboptimal = false;
         match acquired {
             VK_SUCCESS => {}
-            // Still usable; rebuild before the next frame.
-            VK_SUBOPTIMAL_KHR => p.stale = true,
+            VK_SUBOPTIMAL_KHR => suboptimal = true, // still usable
             VK_ERROR_OUT_OF_DATE_KHR => {
                 // Nothing was acquired. The next frame rebuilds, and captures
                 // if this one was meant to.
@@ -1004,6 +1199,7 @@ impl Engine {
             }
             // Nothing was acquired and the semaphore is untouched.
             VK_TIMEOUT | VK_NOT_READY => return Err(GpuError::Timeout),
+            VK_ERROR_SURFACE_LOST_KHR => return Err(GpuError::SurfaceLost),
             result => return Err(GpuError::Vk { call: "vkAcquireNextImageKHR", result }),
         }
         if image_index as usize >= p.image_count {
@@ -1123,12 +1319,16 @@ impl Engine {
             VK_SUCCESS => stats.presents = 1,
             VK_SUBOPTIMAL_KHR => {
                 stats.presents = 1;
-                p.stale = true;
+                suboptimal = true;
             }
             // The frame was rendered but not shown; the semaphore wait still
             // happens, so the image's semaphore stays consistent.
             VK_ERROR_OUT_OF_DATE_KHR => p.stale = true,
+            VK_ERROR_SURFACE_LOST_KHR => return Err(GpuError::SurfaceLost),
             result => return Err(GpuError::Vk { call: "vkQueuePresentKHR", result }),
+        }
+        if suboptimal {
+            self.check_whether_stale();
         }
         if capture {
             // The caller reads the pixels as soon as this returns.
@@ -1235,16 +1435,29 @@ impl Engine {
     }
 }
 
-/// Replaces the swapchain by one that fits the surface now. Waits for the
-/// device first. Returns the new extent, or `None` when the surface has no
-/// area: then no swapchain exists and `stale` stays set, so every frame
-/// tries again.
-///
-/// `p` holds the engine's presentation objects (each null or live, created
-/// by `gpu`), `render_pass` is the engine's pass and `format` its format.
-fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderPass, format: u32) -> Result<Option<VkExtent2D>, GpuError> {
-    // No frame may still be rendering into the images that go away.
-    gpu.wait_idle();
+/// Output, format and present mode for the surface `gpu` has now.
+fn choose_for_surface(gpu: &Gpu, wanted: (OutputMode, bool, bool)) -> Result<(surface::SurfaceChoice, u32), GpuError> {
+    let (output, deep_color, vsync) = wanted;
+    let mut formats = [VkSurfaceFormatKHR::zeroed(); 64];
+    let n = gpu.surface_formats(&mut formats)?;
+    // A format may be offered for showing and still not be one the device can
+    // draw into: then the next best is taken, not none.
+    let mut usable = 0;
+    for i in 0..n {
+        if gpu.can_render_to(formats[i].format) {
+            formats[usable] = formats[i];
+            usable += 1;
+        }
+    }
+    let choice = surface::choose_surface_format(&formats[..usable], output, deep_color, cfg!(target_vendor = "apple"))
+        .ok_or(GpuError::UnsupportedSurface)?;
+    let mut modes = [0u32; 16];
+    let m = gpu.surface_present_modes(&mut modes)?;
+    Ok((choice, surface::choose_present_mode(&modes[..m], vsync)))
+}
+
+/// Destroys what was made for the swapchain's images. The device is idle.
+fn release_images(gpu: &mut Gpu, p: &mut PresentState) {
     for k in 0..p.image_count {
         // SAFETY: the engine's own objects, replaced by null; the device is
         // idle. (For the semaphore that is the best an application can know:
@@ -1256,25 +1469,36 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
         }
     }
     p.image_count = 0;
+}
 
-    let caps = gpu.surface_capabilities()?;
-    let extent = surface::choose_extent(&caps, p.requested);
+/// Replaces the swapchain by one of size `extent`, which is not empty and
+/// within the device's limits. The device is idle.
+///
+/// `p` holds the engine's presentation objects (each null or live, created
+/// by `gpu`), `render_pass` is the engine's pass and `format` its format;
+/// `caps` is what the surface has just said about itself.
+fn rebuild_swapchain(
+    gpu: &mut Gpu,
+    p: &mut PresentState,
+    render_pass: VkRenderPass,
+    format: u32,
+    caps: &VkSurfaceCapabilitiesKHR,
+    extent: VkExtent2D,
+) -> Result<(), GpuError> {
+    release_images(gpu, p);
     let old = core::mem::replace(&mut p.swapchain, VkSwapchainKHR::NULL);
-    if extent.width == 0 || extent.height == 0 {
-        // SAFETY: the engine's own swapchain (or null); its views are gone
-        // and the device is idle.
-        unsafe { gpu.destroy_swapchain(old) };
-        return Ok(None);
-    }
-    // Copying out of the images (capture) is optional for a surface.
-    let copy = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    p.can_capture = copy != 0;
+    // Copying out of the images (capture) is optional for a surface, and is
+    // asked for only once somebody wants it.
+    p.can_capture = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT != 0;
+    p.copyable = p.can_capture && (p.copyable || p.capture_next);
+    p.capture_next &= p.copyable;
+    let copy = if p.copyable { VK_IMAGE_USAGE_TRANSFER_SRC_BIT } else { 0 };
     let desc = SwapchainDesc {
         format: p.surface_format,
         extent,
-        min_image_count: surface::choose_image_count(&caps),
+        min_image_count: surface::choose_image_count(caps),
         usage: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | copy,
-        pre_transform: surface::choose_pre_transform(&caps),
+        pre_transform: surface::choose_pre_transform(caps),
         composite_alpha: surface::choose_composite_alpha(caps.supportedCompositeAlpha),
         present_mode: p.present_mode,
     };
@@ -1308,7 +1532,8 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
         p.rendered[k] = gpu.create_semaphore()?;
     }
     p.stale = false;
-    Ok(Some(extent))
+    p.built_for = Some(surface_state(caps, p.requested));
+    Ok(())
 }
 
 #[inline]
@@ -1318,8 +1543,20 @@ fn vk(call: &'static str, result: VkResult) -> Result<(), GpuError> {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // Nothing may still be executing what is destroyed below.
-        self.gpu.wait_idle();
+        // Nothing may still be executing what is destroyed below. If that
+        // cannot be made sure of, for example because the GPU hangs, all of it
+        // stays behind: a leak at the end is better than pulling objects from
+        // under a running GPU, or waiting for ever.
+        self.timeout_ns = self.timeout_ns.max(DEFAULT_FRAME_TIMEOUT.as_nanos() as u64);
+        self.start_clock();
+        let done = match self.wait_for_all(&mut 0) {
+            // A lost device works on nothing any more.
+            Err(GpuError::Vk { result: VK_ERROR_DEVICE_LOST, .. }) => self.gpu.wait_idle(),
+            other => other,
+        };
+        if done.is_err() {
+            return self.gpu.abandon();
+        }
         self.destroy_retired(u64::MAX);
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are

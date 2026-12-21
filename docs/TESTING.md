@@ -34,10 +34,11 @@ read back and judged. Four kinds of judgement, in order of preference:
    counts are asserted as equalities.
 4. **Counting from outside.** The engine's statistics are its own bookkeeping.
    In the tests every Vulkan command is also counted on its way into the
-   driver (`docs/parts/vk.md`, call tracing), and the exact list of commands
-   of a steady frame is asserted. Every test that uses the GPU also fails if
+   driver (`docs/parts/vk.md`, call tracing), and how often a steady frame
+   calls each command is asserted. Every test that uses the GPU also fails if
    a semaphore, a fence, a command buffer or a destroyed object was used out of
-   order (order watch).
+   order (order watch). What a driver rarely says (out of date, surface lost,
+   out of memory) is said in its place (answers).
 
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
@@ -155,6 +156,7 @@ mapped) so a failure can be looked at.
 | Window | a flight through the system's event queue ends at the camera worked out by the test, bit for bit, and shows its picture; drawing only when something changes; resizing, switching parts, closing |
 | Camera | every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
 | GPU time | absent until asked for; the right frame's; the size of the work |
+| Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |

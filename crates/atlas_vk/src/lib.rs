@@ -110,6 +110,18 @@ macro_rules! vk_structs {
                 pub const fn zeroed() -> Self { unsafe { core::mem::zeroed() } }
             }
             vk_structs!(@new $name $($st)?);
+            #[cfg(feature = "trace")]
+            impl $crate::trace::journal::Describe for $name {
+                unsafe fn describe(&self, j: &mut $crate::trace::journal::Journal) {
+                    let mut count = 0;
+                    j.open(stringify!($name));
+                    // SAFETY: the caller vouches for the structure, and so for
+                    // what its fields point to.
+                    $( unsafe { j.field(stringify!($f), &self.$f, &mut count) }; )*
+                    let _ = count;
+                    j.close();
+                }
+            }
         )*
         #[cfg(feature = "abi-table")]
         fn abi_structs(out: &mut Vec<(String, u64)>) {
@@ -436,7 +448,8 @@ vk_structs! {
         maxImageDimension2D: u32,
         _a: [u32; 6],
         maxPushConstantsSize: u32,
-        _b: [u32; 61],
+        maxMemoryAllocationCount: u32,
+        _b: [u32; 60],
         maxViewportDimensions: [u32; 2],
         _c: [u32; 19],
         maxFramebufferWidth: u32,
@@ -733,13 +746,17 @@ macro_rules! vk_fns {
             }
             /// The same table with every command wrapped in a call counter
             /// (see [`trace`](crate::trace)). Call it once per loaded table.
+            ///
+            /// # Safety
+            /// Every entry is the driver's command of that name.
             #[cfg(feature = "trace")]
             #[must_use]
-            pub fn traced(self) -> Self {
+            pub unsafe fn traced(self) -> Self {
                 #[allow(dead_code, clippy::enum_variant_names)]
                 #[repr(usize)]
                 enum Index { $($sym),* }
-                $( $crate::trace::install::<$table>(Index::$sym as usize, self.$sym as *mut c_void); )*
+                // SAFETY: per the contract above; the index is the entry's.
+                $( unsafe { $crate::trace::install::<$table>(Index::$sym as usize, self.$sym as *mut c_void) }; )*
                 Self { $( $sym: vk_fns!(@tramp $table, { Index::$sym as usize }, $($arg),*), )* }
             }
         }

@@ -20,9 +20,12 @@ interface is split by what a caller could get wrong:
   usages must be known bits; sizes must be non-zero and within the device's
   limits (`DeviceInfo::max_target_dimension` is the smallest of the image,
   framebuffer and viewport limits, and the image format is asked for its own
-  limit as well); push-constant ranges must be whole words within
-  `maxPushConstantsSize`. A request that fails a check that needs no driver
-  causes no Vulkan call at all.
+  limit as well); an image must be of use as more than a source or target of
+  copies, since every image here gets a view; push-constant ranges must be
+  whole words within `maxPushConstantsSize`; no buffer may be larger than the
+  device's memory, no allocation larger than its heap, and there are never
+  more allocations than the device allows. A request that fails a check that
+  needs no driver causes no Vulkan call at all.
 - **Every function that takes a raw handle, or data the driver trusts
   blindly, is `unsafe`** and states what the caller guarantees: all
   `destroy_*`, everything built from other objects (framebuffers, views,
@@ -34,6 +37,13 @@ interface is split by what a caller could get wrong:
 - **A `SurfaceSource` that names a native window can only be made by
   `unsafe` code** (`SurfaceSource::metal`, `::android`), which vouches for
   the pointer; `SurfaceSource::HEADLESS` is a safe constant.
+- **Waiting can fail**, and then says so: `wait_idle` returns an error unless
+  the device is idle or lost, and nothing that may be in use is destroyed on
+  the strength of a wait that failed.
+- **The Vulkan library is an exception.** Opening one runs its code; whoever
+  names a library to `Gpu::new` trusts it like the program itself. It is a
+  safe function all the same, as loading a plugin by name commonly is. A
+  bundled program cannot be told to open another one (`docs/DRIVERS.md`).
 - **A `Gpu` that still has children when it is dropped leaks its device**
   instead of destroying it (which would be undefined behaviour). Debug
   builds panic there, release builds leak silently; the tests count
@@ -58,6 +68,10 @@ Handles the macOS portability cases: enables
 `VK_KHR_portability_enumeration` when the loader offers it and
 `VK_KHR_portability_subset` when the device does (MoltenVK). Conformant
 drivers such as KosmicKrisp need neither.
+
+Memory comes from the first type that fits and is of the ordinary kind:
+protected memory and AMD's coherent, uncached and RDMA types need features that
+nobody enables, and are never chosen.
 
 ## Known flaws
 

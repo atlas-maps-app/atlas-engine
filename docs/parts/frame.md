@@ -16,7 +16,7 @@ trusted:
   specialization constants are values its shader accepts (a boolean is 0 or
   1, sample counts are within bounds), the push-constant block is exactly the
   one the program reads, the vertex count is the part's. Vulkan itself checks
-  none of this. A refused frame causes no Vulkan call
+  none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
 
 - `Features`: which parts are on.

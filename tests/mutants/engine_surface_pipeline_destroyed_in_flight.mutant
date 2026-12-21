@@ -4,8 +4,8 @@ file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test present e2e_evicted_pipelines_wait_for_the_frames_in_flight
 --- find
         if matches!(self.target, Target::Offscreen { .. }) {
-            // SAFETY: the pipeline came out of the cache, so it is live and
+            // SAFETY: the pipeline is in the cache, so it is live, and the
 --- replace
         if true {
-            // SAFETY: the pipeline came out of the cache, so it is live and
+            // SAFETY: the pipeline is in the cache, so it is live, and the
 --- end

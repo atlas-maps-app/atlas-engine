@@ -36,21 +36,37 @@ unchanged; which of the two an engine does is fixed when it is created
   still be waiting for it. No picture shows this on a CPU driver.)
 - **One render pass**, final layout `PRESENT_SRC_KHR`, shared by all swapchain
   images and by every pipeline, so a resize never recompiles a pipeline.
-- **Rebuild** on `resize`, on `VK_SUBOPTIMAL_KHR` and on
-  `VK_ERROR_OUT_OF_DATE_KHR`: wait for the device, pass the old swapchain as
-  `oldSwapchain`, destroy it. Any number of requests between two frames costs
-  one rebuild. A surface without area (minimised window) has no swapchain;
-  frames then report `presents = 0` and nothing is drawn.
+- **Rebuild** on `resize` and on `VK_ERROR_OUT_OF_DATE_KHR`: wait for the
+  frames in flight, pass the old swapchain as `oldSwapchain`, destroy it. Any
+  number of requests between two frames costs one rebuild. The size is known
+  as soon as `resize` returns (`Engine::size`), so a frame built for it is
+  shown, also while a window is being dragged larger.
+- **`VK_SUBOPTIMAL_KHR` is looked into, not obeyed.** Some drivers say it for as
+  long as a phone is held sideways or a layer is scaled, and no new swapchain
+  changes that. The surface is asked for its size and transform, and only if
+  one of them differs from what the swapchain was built for is it rebuilt.
+- **A surface without area** (a minimised window) has no swapchain: frames
+  report `presents = 0`, the size is (0, 0), and a frame costs one question to
+  the surface.
+- **Losing the surface is no error of the engine.** On Android it happens
+  whenever the application leaves the screen. `render` returns
+  `GpuError::SurfaceLost`; `detach_surface` lets go of it before the window
+  goes away, `attach_surface` brings the next one. Device, compiled programs
+  and everything else stay.
+- **A surface larger than the device can draw** is refused
+  (`TargetTooLarge`) until it fits again.
 - **Capture on request** (`capture_next_frame`): the next frame is also copied
   to memory. Two barriers borrow the presented image for the copy
   (`PRESENT_SRC` to `TRANSFER_SRC` and back), and a third hands the copy from
   the transfer stage to the host: a fence says that the commands finished,
   not that what they wrote is visible to the CPU. (Offscreen frames record
   the same hand-over.) The buffer is created by the first capture and
-  released by the next rebuild.
+  released by the next rebuild. The first capture also rebuilds the swapchain
+  once: until somebody captures, its images are not made to be copied from,
+  which on some GPUs costs compression or a faster path to the display.
 - **`pixels()` never shows memory the GPU may be writing**: it is empty until
-  a frame has been read back, after a resize, and while a frame that timed
-  out is still in flight.
+  a frame has been read back, after a rebuild or an offscreen resize, and
+  while a frame that timed out is still in flight.
 - **A frame says what it was built for** (`Frame::target`: size and output).
   Another output is an error (`FrameMismatch`). Another size is an error
   offscreen; on a surface, which can change size between the building of a
@@ -59,18 +75,25 @@ unchanged; which of the two an engine does is fixed when it is created
 - **Every packet is checked before anything of a frame reaches Vulkan**
   (`atlas_globe::check_packet`): the program must exist, a boolean
   specialization constant must be 0 or 1, sample counts must be within
-  bounds, the push-constant block must be the one the program reads. A
-  refused frame causes no Vulkan call.
-- **Timeouts.** `render` waits for the GPU at most `set_frame_timeout`
-  (30 s by default) and then returns `GpuError::Timeout`. The frame in
+  bounds, the push-constant block must be the one the program reads. Nothing
+  of a refused frame is recorded or submitted (offscreen it causes no Vulkan
+  call at all; on a surface the wait for the frame slot, and a rebuild that
+  was due, come first).
+- **Timeouts.** All waits of one call to `render`, `resize`, `detach_surface`
+  or `attach_surface` share one time limit (`set_frame_timeout`, 30 s by
+  default; an application on Android should choose far less, since the system
+  offers to close it after 5 s). When it is used up, `render` returns
+  `GpuError::Timeout`. The one wait without a limit is `vkDeviceWaitIdle`
+  before a rebuild, after every frame has been waited for. The frame in
   flight is not abandoned and nothing it uses is touched: the next `render`
   first waits for it again. A frame gets its number only when the wait for
   its slot has succeeded, so a timeout cannot make a later frame skip the
   wait that protects an evicted pipeline.
 - **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
-  packet) and `NoTarget` leave the engine usable. Any other error is final:
-  later calls return `GpuError::Failed`, and dropping the engine still
-  releases everything.
+  packet), `SurfaceLost`, `TargetTooLarge` and `NoTarget` leave the engine
+  usable. Any other error is final: later calls return `GpuError::Failed`, and
+  dropping the engine still releases everything, unless waiting for the GPU
+  fails: then everything is left behind rather than destroyed while in use.
 - **Deferred pipeline destruction**: a pipeline evicted from the cache may
   still be used by a frame in flight. It is destroyed at the start of a later
   frame, after the slot wait proves those frames complete.
@@ -90,7 +113,8 @@ reset. None of them creates anything.
 
 ## Budget
 
-A steady-state presented frame: 0 heap allocations, 0 Vulkan objects created,
+A steady-state presented frame, as long as the driver does not call the
+swapchain suboptimal: 0 heap allocations, 0 Vulkan objects created,
 0 bytes of device memory owned by the engine (the images belong to the
 surface), 0 bytes read back, 1 pass, and exactly the packets' draws and push
 bytes. A capture adds one copy of `width * height * bytes per pixel`.
@@ -130,7 +154,8 @@ extent, image count, alpha and transform choices.
 `tests/e2e/tests/soundness.rs`, with every Vulkan command counted at the
 driver:
 
-- the exact command list of steady offscreen, presented and captured frames;
+- the exact number of calls of every command in steady offscreen, presented
+  and captured frames;
 - every kind of object is destroyed exactly as often as it is created, over
   the life of an offscreen and of a presenting engine (evictions, resizes,
   captures, a drop with a frame in flight);
@@ -155,7 +180,14 @@ once and hands out image 0 for ever):
   that uses the GPU is checked the same way;
 - every swapchain image carries the picture that was drawn into it.
 
-22 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
+`tests/e2e/tests/unusual.rs`, with answers given in the driver's place
+(`docs/parts/vk.md`): suboptimal for ever, suboptimal because something
+changed, out of date, a size that changes with every frame, a surface lost at
+each of the four calls that can notice it, let go and replaced, a failed wait, a
+surface that can no longer be copied from, one too large, one without area, and
+the time limit shared by all waits of a call.
+
+33 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
 remove these guards one by one; each is killed by the test it names.
 
 ## Known flaws
@@ -168,12 +200,21 @@ remove these guards one by one; each is killed by the test it names.
   `VK_EXT_swapchain_colorspace`, so the HDR10 and scRGB choices are covered by
   unit tests of the decision only, not by pixels.
 - **No real GPU.** Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
-  benefit of two frames in flight are unmeasured.
+  benefit of two frames in flight are unmeasured. What a phone's driver
+  answers is known from documentation and played by the tests, not observed.
+- **More than 8 swapchain images** is an error at start-up.
+- **The command pool lets single buffers be reset**, which Arm advises
+  against in favour of resetting a pool per frame. Not changed, since the gain
+  cannot be measured here.
+- **The colour attachment is cleared** although the globe covers every pixel.
+  A clear at the start of a pass is close to free on tile-based GPUs, and
+  without it a frame that covers less would show garbage.
 - **A headless surface dictates its size** (1280 x 720 on SwiftShader), so the
   resize tests prove rebuilds, not different sizes.
 - **Pre-rotation is not done.** On Android the surface transform is accepted
   as `IDENTITY` or the current transform without rotating the camera, so a
-  rotated device costs the compositor a rotation pass.
+  rotated device costs the compositor a rotation pass (and one question to the
+  surface per frame, where the driver answers "suboptimal").
 - **No HDR metadata** (`VK_EXT_hdr_metadata`) is sent.
 - **No device-loss recovery.** An error that leaves the frame state unknown
   stops the engine for good (`GpuError::Failed`).

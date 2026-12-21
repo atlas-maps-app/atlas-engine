@@ -1,0 +1,17 @@
+# A lost surface ends the engine. On Android the surface is lost whenever the
+# application leaves the screen.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_lost_surface_is_replaced_and_nothing_is_compiled_again
+--- find
+                self.lose_surface();
+                return Err(GpuError::SurfaceLost);
+            }
+            Err(
+
+--- replace
+                self.failed = true;
+                return Err(GpuError::SurfaceLost);
+            }
+            Err(
+
+--- end

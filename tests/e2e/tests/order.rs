@@ -327,3 +327,101 @@ fn e2e_order_watch_notices_each_misuse() {
         assert_eq!(w.take_violations(), [expected], "{what}");
     }
 }
+
+#[test]
+fn e2e_order_watch_follows_command_buffers_pools_and_swapchains() {
+    type Misuse = fn(&mut Watch);
+    let cases: [(&str, Misuse, &str); 9] = [
+        (
+            "a command buffer recorded for one submission, submitted again",
+            |w| {
+                w.begin_once(COMMANDS[0]);
+                w.end(COMMANDS[0]);
+                w.submit(&[COMMANDS[0]], &[], &[], FENCES[0]);
+                w.submitted(QUEUE, &[COMMANDS[0]], &[], &[], FENCES[0]);
+                wait_for_slot(w, 0);
+                w.submit(&[COMMANDS[0]], &[], &[], FENCES[0]);
+            },
+            "vkQueueSubmit is given a command buffer that is not recorded",
+        ),
+        (
+            "recording begun twice",
+            |w| {
+                w.begin(COMMANDS[0]);
+                w.begin(COMMANDS[0]);
+            },
+            "vkBeginCommandBuffer is called twice without vkEndCommandBuffer",
+        ),
+        ("recording ended that never began", |w| w.end(COMMANDS[0]), "vkEndCommandBuffer without vkBeginCommandBuffer"),
+        (
+            "a pool destroyed with its commands in flight",
+            |w| {
+                w.allocated(50, COMMANDS[0]);
+                frame(w, 0, 0);
+                w.destroy_pool(50);
+            },
+            "a command pool is destroyed while its commands are in flight",
+        ),
+        (
+            "an image view destroyed under a frame",
+            |w| {
+                w.framebuffer_of(60, 61);
+                w.begin(COMMANDS[0]);
+                w.uses(COMMANDS[0], "framebuffer", 60);
+                w.end(COMMANDS[0]);
+                w.submit(&[COMMANDS[0]], &[], &[], FENCES[0]);
+                w.submitted(QUEUE, &[COMMANDS[0]], &[], &[], FENCES[0]);
+                w.destroy_view(61);
+            },
+            "an image view is destroyed while a frame in flight draws to it",
+        ),
+        (
+            "a swapchain destroyed under a frame",
+            |w| {
+                acquire(w, 0, 0);
+                draw(w, 0, RENDERED[0]);
+                w.destroy_swapchain(CHAIN);
+            },
+            "a swapchain is destroyed while a frame in flight draws to it",
+        ),
+        (
+            "a swapchain destroyed with a present on its way",
+            |w| {
+                frame(w, 0, 0);
+                w.passed(FENCES[0]);
+                w.destroy_swapchain(CHAIN);
+            },
+            "a swapchain is destroyed while an image of it may still be on its way to the display",
+        ),
+        (
+            "a device destroyed at work",
+            |w| {
+                frame(w, 0, 0);
+                w.device_destroyed(DEVICE);
+            },
+            "a device is destroyed while it is working",
+        ),
+        (
+            // The next device may get the same handles and must start clean.
+            "a queue taken over by another device",
+            |w| {
+                w.device_destroyed(DEVICE);
+                for device in 100..120 {
+                    w.queue_of(device, QUEUE);
+                    frame(w, 0, 0);
+                    w.idle(device);
+                    w.reset(FENCES[0]);
+                    w.device_destroyed(device);
+                }
+                w.reset(FENCES[1]);
+                w.wait(FENCES[1]);
+            },
+            "vkWaitForFences waits for a fence that nothing signals",
+        ),
+    ];
+    for (what, misuse, expected) in cases {
+        let mut w = app();
+        misuse(&mut w);
+        assert_eq!(w.take_violations(), [expected], "{what}");
+    }
+}

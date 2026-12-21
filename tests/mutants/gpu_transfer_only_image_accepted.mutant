@@ -1,0 +1,8 @@
+# An image that is only copied from gets a view, which Vulkan forbids.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test gpu_limits e2e_images_that_could_have_no_view_are_refused
+--- find
+        if usage & VIEWED == 0 || usage & !KNOWN_USAGE != 0 {
+--- replace
+        if usage == 0 || usage & !(KNOWN_USAGE | VIEWED) != 0 {
+--- end

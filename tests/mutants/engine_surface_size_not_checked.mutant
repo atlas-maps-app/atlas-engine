@@ -1,0 +1,9 @@
+# A surface larger than the device can draw is given a swapchain and framebuffers.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_surface_beyond_the_devices_limits_is_refused_until_it_fits
+--- find
+        self.gpu.check_target_size(extent.width, extent.height)?;
+        self.wait_for_all(blocked_ns)?;
+--- replace
+        self.wait_for_all(blocked_ns)?;
+--- end

@@ -18,7 +18,8 @@
 //! image for ever. [`hold_shown_images`] plays a display that behaves like a
 //! real one, so that tests see the images take turns.
 //!
-//! Not watched: image layouts, memory barriers, anything on several queues.
+//! Not watched: image layouts, memory barriers, device memory, query pools,
+//! anything on several queues.
 
 use super::super::*;
 use core::ffi::c_void;
@@ -81,10 +82,13 @@ struct Submission {
     signals: List,
 }
 
+/// What a command buffer is good for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Recording {
     Open,
     Closed,
+    /// Recorded for one submission, which has happened.
+    Spent,
 }
 
 /// See the module documentation.
@@ -93,6 +97,14 @@ pub struct Watch {
     /// Fences that are signalled.
     signalled: Vec<Handle>,
     commands: Vec<(Handle, Recording)>,
+    /// Command buffers recorded for one submission only.
+    one_time: Vec<Handle>,
+    /// `(command pool, command buffer)`.
+    pools: Vec<(Handle, Handle)>,
+    /// `(framebuffer, image view)`.
+    views: Vec<(Handle, Handle)>,
+    /// `(semaphore, swapchain)`: whose image it was last signalled for.
+    acquired_from: Vec<(Handle, Handle)>,
     /// `(command buffer, kind, object)`: what a recording refers to.
     uses: Vec<(Handle, &'static str, Handle)>,
     /// In submission order.
@@ -115,6 +127,10 @@ impl Default for Watch {
             semaphores: Vec::with_capacity(ROOM),
             signalled: Vec::with_capacity(ROOM),
             commands: Vec::with_capacity(ROOM),
+            one_time: Vec::with_capacity(ROOM),
+            pools: Vec::with_capacity(ROOM),
+            views: Vec::with_capacity(ROOM),
+            acquired_from: Vec::with_capacity(ROOM),
             uses: Vec::with_capacity(4 * ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
@@ -168,6 +184,19 @@ impl Watch {
         self.queues.push((queue, device));
     }
 
+    /// Before `vkDestroyDevice`. Its handle, and its queues', may be given to
+    /// the next device.
+    pub fn device_destroyed(&mut self, device: Handle) {
+        let queues = &self.queues;
+        let mine = |q: Handle| queues.contains(&(q, device));
+        if self.in_flight.iter().any(|s| mine(s.queue)) {
+            self.violations.push("a device is destroyed while it is working".into());
+        }
+        self.in_flight.retain(|s| !mine(s.queue));
+        self.presented.retain(|(q, ..)| !mine(*q));
+        self.queues.retain(|(_, d)| *d != device);
+    }
+
     /// Before `vkAcquireNextImageKHR`.
     pub fn acquire(&mut self, semaphore: Handle) {
         let state = self.semaphore(semaphore);
@@ -180,6 +209,8 @@ impl Watch {
     pub fn acquired(&mut self, swapchain: Handle, image: u32, semaphore: Handle) {
         self.images_acquired |= 1 << image.min(31);
         self.set(semaphore, Semaphore::SignalledByAcquire);
+        self.acquired_from.retain(|(s, _)| *s != semaphore);
+        self.acquired_from.push((semaphore, swapchain));
         // The display has given the image back, so the present that showed it
         // is over, and with it the wait for that present's semaphore.
         let mut i = 0;
@@ -204,13 +235,37 @@ impl Watch {
         if self.is_in_flight(command) {
             self.broken("vkBeginCommandBuffer records over a command buffer in flight".into());
         }
+        if self.commands.contains(&(command, Recording::Open)) {
+            self.broken("vkBeginCommandBuffer is called twice without vkEndCommandBuffer".into());
+        }
         self.uses.retain(|(c, ..)| *c != command);
+        self.one_time.retain(|c| *c != command);
         self.set_recording(command, Recording::Open);
+    }
+
+    /// `vkBeginCommandBuffer` with `ONE_TIME_SUBMIT`.
+    pub fn begin_once(&mut self, command: Handle) {
+        self.begin(command);
+        self.one_time.push(command);
     }
 
     /// `vkEndCommandBuffer`.
     pub fn end(&mut self, command: Handle) {
+        if !self.commands.contains(&(command, Recording::Open)) {
+            self.broken("vkEndCommandBuffer without vkBeginCommandBuffer".into());
+        }
         self.set_recording(command, Recording::Closed);
+    }
+
+    /// `command` was allocated from `pool`.
+    pub fn allocated(&mut self, pool: Handle, command: Handle) {
+        self.pools.retain(|(_, c)| *c != command);
+        self.pools.push((pool, command));
+    }
+
+    /// `framebuffer` was made for `view`.
+    pub fn framebuffer_of(&mut self, framebuffer: Handle, view: Handle) {
+        self.views.push((framebuffer, view));
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -265,6 +320,11 @@ impl Watch {
         for &s in signals {
             self.set(s, Semaphore::SignalledBySubmit);
         }
+        for &c in commands {
+            if self.one_time.contains(&c) {
+                self.set_recording(c, Recording::Spent);
+            }
+        }
         self.in_flight.push(Submission {
             queue,
             fence,
@@ -290,25 +350,21 @@ impl Watch {
         }
     }
 
-    /// `vkDeviceWaitIdle` succeeded.
+    /// `vkDeviceWaitIdle` succeeded, or the device was found to be lost: a lost
+    /// device works on nothing any more.
     ///
     /// Vulkan 1.1 has no way to learn that a present's semaphore wait is over
     /// other than acquiring the image again. Waiting for the device is what
     /// applications rely on when they replace a swapchain, and what the
     /// validation layers accept; so it counts here too.
     pub fn idle(&mut self, device: Handle) {
-        let queues: [Handle; 8] = {
-            let mut found = [0; 8];
-            for (slot, (q, _)) in found.iter_mut().zip(self.queues.iter().filter(|(_, d)| *d == device)) {
-                *slot = *q;
-            }
-            found
-        };
-        self.finish(|_, s| queues.contains(&s.queue));
+        // One queue per device is all this engine has; `queue_of` keeps the last.
+        let queue_of_device = self.queues.iter().rfind(|(_, d)| *d == device).map(|(q, _)| *q);
+        self.finish(|_, s| Some(s.queue) == queue_of_device);
         let mut i = 0;
         while i < self.presented.len() {
             let (queue, _, _, waited) = self.presented[i];
-            if queues.contains(&queue) {
+            if Some(queue) == queue_of_device {
                 self.presented.swap_remove(i);
                 self.set(waited, Semaphore::Free);
             } else {
@@ -375,6 +431,28 @@ impl Watch {
             self.broken(format!("a {kind} is destroyed while a frame in flight uses it"));
         }
         self.uses.retain(|(_, k, o)| (*k, *o) != (kind, object));
+        if kind == "framebuffer" {
+            self.views.retain(|(f, _)| *f != object);
+        }
+    }
+
+    /// Before `vkDestroyImageView`.
+    pub fn destroy_view(&mut self, view: Handle) {
+        let drawn_to = |f: Handle| self.uses.iter().any(|&(c, k, o)| (k, o) == ("framebuffer", f) && self.is_in_flight(c));
+        if self.views.iter().any(|(f, v)| *v == view && drawn_to(*f)) {
+            self.broken("an image view is destroyed while a frame in flight draws to it".into());
+        }
+        self.views.retain(|(_, v)| *v != view);
+    }
+
+    /// Before `vkDestroyCommandPool`.
+    pub fn destroy_pool(&mut self, pool: Handle) {
+        if self.pools.iter().any(|&(p, c)| p == pool && self.is_in_flight(c)) {
+            self.broken("a command pool is destroyed while its commands are in flight".into());
+        }
+        let gone: Vec<Handle> = self.pools.iter().filter(|(p, _)| *p == pool).map(|(_, c)| *c).collect();
+        self.pools.retain(|(p, _)| *p != pool);
+        self.commands.retain(|(c, _)| !gone.contains(c));
     }
 
     /// Before `vkDestroySemaphore`.
@@ -398,7 +476,16 @@ impl Watch {
 
     /// Before `vkDestroySwapchainKHR`.
     pub fn destroy_swapchain(&mut self, swapchain: Handle) {
+        let drawn_to = |s: &Submission| s.waits.iter().any(|w| self.acquired_from.contains(&(w, swapchain)));
+        if self.in_flight.iter().any(drawn_to) {
+            self.broken("a swapchain is destroyed while a frame in flight draws to it".into());
+        }
+        if self.presented.iter().any(|(_, sc, ..)| *sc == swapchain) {
+            self.broken("a swapchain is destroyed while an image of it may still be on its way to the display".into());
+        }
         self.taken.retain(|(sc, _)| *sc != swapchain);
+        self.presented.retain(|(_, sc, ..)| *sc != swapchain);
+        self.acquired_from.retain(|(_, sc)| *sc != swapchain);
     }
 }
 
@@ -417,6 +504,11 @@ fn watch() -> MutexGuard<'static, Watch> {
 /// The rules broken since the last call, by any engine in the process.
 pub fn take_violations() -> Vec<String> {
     watch().take_violations()
+}
+
+/// See [`Watch::device_destroyed`].
+pub fn device_destroyed(device: VkDevice) {
+    watch().device_destroyed(device.0 as Handle);
 }
 
 /// See [`Watch::take_images_acquired`].
@@ -484,8 +576,11 @@ fn next_swapchain() -> &'static SwapchainFns {
 ///
 /// Like the call counters, this supports one Vulkan driver per process: the
 /// commands of the first table are the ones called.
+///
+/// # Safety
+/// `table` holds the driver's commands.
 #[must_use]
-pub fn device(table: DeviceFns) -> DeviceFns {
+pub unsafe fn device(table: DeviceFns) -> DeviceFns {
     drop(watch());
     DEVICE.get_or_init(|| table);
     DeviceFns {
@@ -506,13 +601,20 @@ pub fn device(table: DeviceFns) -> DeviceFns {
         vkDestroyRenderPass: destroy_render_pass,
         vkDestroyBuffer: destroy_buffer,
         vkDestroyImage: destroy_image,
+        vkDestroyImageView: destroy_image_view,
+        vkDestroyCommandPool: destroy_command_pool,
+        vkAllocateCommandBuffers: allocate_command_buffers,
+        vkCreateFramebuffer: create_framebuffer,
         ..table
     }
 }
 
 /// The same for the swapchain commands.
+///
+/// # Safety
+/// `table` holds the driver's commands.
 #[must_use]
-pub fn swapchain(table: SwapchainFns) -> SwapchainFns {
+pub unsafe fn swapchain(table: SwapchainFns) -> SwapchainFns {
     drop(watch());
     SWAPCHAIN.get_or_init(|| table);
     SwapchainFns {
@@ -563,16 +665,72 @@ unsafe extern "system" fn device_wait_idle(device: VkDevice) -> VkResult {
         show_next(shown);
         (next().vkDeviceWaitIdle)(device)
     };
-    if result == VK_SUCCESS {
+    if matches!(result, VK_SUCCESS | VK_ERROR_DEVICE_LOST) {
         watch().idle(device.0 as Handle);
     }
     result
 }
 
-unsafe extern "system" fn begin_command_buffer(cmd: VkCommandBuffer, info: *const VkCommandBufferBeginInfo) -> VkResult {
-    watch().begin(command(cmd));
+unsafe extern "system" fn allocate_command_buffers(
+    device: VkDevice,
+    info: *const VkCommandBufferAllocateInfo,
+    out: *mut VkCommandBuffer,
+) -> VkResult {
+    // SAFETY: see above; `info` is readable, and the driver has written as many
+    // handles as it asks for when it reports success.
+    unsafe {
+        let result = (next().vkAllocateCommandBuffers)(device, info, out);
+        if result == VK_SUCCESS {
+            for i in 0..(*info).commandBufferCount as usize {
+                watch().allocated((*info).commandPool.0, command(*out.add(i)));
+            }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn create_framebuffer(
+    device: VkDevice,
+    info: *const VkFramebufferCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkFramebuffer,
+) -> VkResult {
+    // SAFETY: see above; `info` is readable with as many views as it states,
+    // and the driver has written `*out` when it reports success.
+    unsafe {
+        let result = (next().vkCreateFramebuffer)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+            let views = list((*info).pAttachments, (*info).attachmentCount, |v| v.0);
+            for view in views.iter() {
+                watch().framebuffer_of((*out).0, view);
+            }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn destroy_image_view(device: VkDevice, view: VkImageView, alloc: *const c_void) {
+    watch().destroy_view(view.0);
     // SAFETY: see above.
-    unsafe { (next().vkBeginCommandBuffer)(cmd, info) }
+    unsafe { (next().vkDestroyImageView)(device, view, alloc) }
+}
+
+unsafe extern "system" fn destroy_command_pool(device: VkDevice, pool: VkCommandPool, alloc: *const c_void) {
+    watch().destroy_pool(pool.0);
+    // SAFETY: see above.
+    unsafe { (next().vkDestroyCommandPool)(device, pool, alloc) }
+}
+
+unsafe extern "system" fn begin_command_buffer(cmd: VkCommandBuffer, info: *const VkCommandBufferBeginInfo) -> VkResult {
+    // SAFETY: see above; `info` is readable.
+    unsafe {
+        if (*info).flags & VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT != 0 {
+            watch().begin_once(command(cmd));
+        } else {
+            watch().begin(command(cmd));
+        }
+        (next().vkBeginCommandBuffer)(cmd, info)
+    }
 }
 
 unsafe extern "system" fn end_command_buffer(cmd: VkCommandBuffer) -> VkResult {
@@ -652,6 +810,9 @@ unsafe extern "system" fn wait_for_fences(device: VkDevice, count: u32, fences: 
         for f in waited.iter() {
             watch().passed(f);
         }
+    }
+    if result == VK_ERROR_DEVICE_LOST {
+        watch().idle(device.0 as Handle);
     }
     result
 }
@@ -746,7 +907,7 @@ unsafe extern "system" fn queue_present(queue: VkQueue, info: *const VkPresentIn
         // SAFETY: see above.
         unsafe { (next_swapchain().vkQueuePresentKHR)(queue, info) }
     };
-    if matches!(result, VK_SUCCESS | VK_SUBOPTIMAL_KHR | VK_ERROR_OUT_OF_DATE_KHR) {
+    if matches!(result, VK_SUCCESS | VK_SUBOPTIMAL_KHR | VK_ERROR_OUT_OF_DATE_KHR | VK_ERROR_SURFACE_LOST_KHR) {
         watch().presented(queue.0 as Handle, swapchain, image, waits);
     }
     result

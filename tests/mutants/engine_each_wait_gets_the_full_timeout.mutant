@@ -1,0 +1,9 @@
+# Every wait inside a call may take the full time limit, so a call can take several
+# times as long as promised.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_all_waits_of_a_frame_share_one_deadline
+--- find
+        self.deadline.map_or(u64::MAX, |d| d.saturating_duration_since(Instant::now()).as_nanos() as u64)
+--- replace
+        self.deadline.map_or(u64::MAX, |_| self.timeout_ns)
+--- end

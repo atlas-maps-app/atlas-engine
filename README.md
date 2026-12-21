@@ -18,7 +18,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 724 layouts and constants, 421 field types, 82
+  real `vulkan_core.h`: 725 layouts and constants, 422 field types, 82
   function signatures. The release binary is under 500 KB.
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
@@ -41,8 +41,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind
   ([docs/parts/window.md](docs/parts/window.md)).
-- **197 tests**, edge to edge where it matters, in an append-only ledger, and
-  **93 deliberate defects** that the tests are required to notice.
+- **217 tests**, edge to edge where it matters, in an append-only ledger, and
+  **107 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

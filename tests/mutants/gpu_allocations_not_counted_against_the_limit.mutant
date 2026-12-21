@@ -1,0 +1,12 @@
+# The device's limit on the number of allocations is ignored; beyond it anything
+# may happen.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test gpu_limits e2e_no_more_allocations_than_the_device_allows
+--- find
+        if self.stats.live_allocations >= self.info.max_allocations {
+            return Err(GpuError::TooManyAllocations);
+        }
+
+--- replace
+
+--- end

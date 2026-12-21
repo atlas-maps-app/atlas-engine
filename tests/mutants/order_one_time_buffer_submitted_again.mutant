@@ -1,0 +1,8 @@
+# The order watch forgets that a command buffer was recorded for one submission.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order e2e_order_watch_follows_command_buffers_pools_and_swapchains
+--- find
+            if self.one_time.contains(&c) {
+--- replace
+            if self.one_time.contains(&c) && commands.is_empty() {
+--- end

@@ -1,0 +1,10 @@
+# The size after `resize` is only known once a frame was rendered, which is then
+# thrown away because it was built for the old size: nothing is shown for as long
+# as a window changes its size.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_every_frame_is_shown_while_the_window_changes_size
+--- find
+            return self.measure_surface();
+--- replace
+            return Ok(());
+--- end

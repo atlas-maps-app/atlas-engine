@@ -11,7 +11,12 @@
 //! in statics), and the counters are process-wide, so tests that read them
 //! must not run Vulkan code concurrently.
 
+pub mod answers;
+pub mod journal;
 pub mod order;
+
+use answers::Returned;
+use journal::Describe;
 
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
@@ -30,7 +35,11 @@ static TABLES: Mutex<Vec<Registered>> = Mutex::new(Vec::new());
 
 /// Called by a table's `traced()`: remembers the driver's entry point of
 /// command `index` and makes the table's counters visible to [`counts`].
-pub fn install<T: Table>(index: usize, real: *mut c_void) {
+///
+/// # Safety
+/// `real` is the driver's command number `index` of table `T`: the trampoline
+/// will call it with that command's type.
+pub unsafe fn install<T: Table>(index: usize, real: *mut c_void) {
     let (slots, hits) = T::slots();
     if let Err(existing) = slots[index].compare_exchange(core::ptr::null_mut(), real, Ordering::Relaxed, Ordering::Relaxed) {
         let name = T::NAMES[index];
@@ -74,14 +83,22 @@ pub fn since(before: &[(&'static str, u64)]) -> Vec<(&'static str, u64)> {
 
 macro_rules! trampolines {
     ($( $name:ident ( $($a:ident : $A:ident),* ); )*) => {$(
-        /// Counts the call, then forwards it to the driver.
+        /// Counts the call, writes it down if a journal is kept, and
+        /// forwards it to the driver, unless a test answers in its place.
         ///
         /// # Safety
         /// The contract of the Vulkan command this trampoline stands for.
         #[allow(clippy::too_many_arguments, clippy::missing_transmute_annotations)]
-        pub unsafe extern "system" fn $name<T: Table, const I: usize, R, $($A),*>($($a: $A),*) -> R {
+        pub unsafe extern "system" fn $name<T: Table, const I: usize, R: Returned, $($A: Describe),*>($($a: $A),*) -> R {
             let (slots, hits) = T::slots();
             hits[I].fetch_add(1, Ordering::Relaxed);
+            // SAFETY: these are the command's arguments, and what the command
+            // may read behind them may be read here.
+            unsafe { journal::call(T::NAMES[I], |j| { $( j.argument(&$a); )* }) };
+            let answer = answers::due(T::NAMES[I]);
+            if let Some(r) = answer.filter(|a| !a.done).and_then(|a| R::from_result(a.result)) {
+                return r;
+            }
             // SAFETY: `slots[I]` holds the driver's entry point that this
             // trampoline replaced (`traced()` stored it before handing the
             // trampoline out). `traced()` instantiates the trampoline with
@@ -89,7 +106,8 @@ macro_rules! trampolines {
             // has this type; the caller upholds the command's own contract.
             unsafe {
                 let real: unsafe extern "system" fn($($A),*) -> R = core::mem::transmute(slots[I].load(Ordering::Relaxed));
-                real($($a),*)
+                let result = real($($a),*);
+                answer.and_then(|a| R::from_result(a.result)).unwrap_or(result)
             }
         }
     )*};

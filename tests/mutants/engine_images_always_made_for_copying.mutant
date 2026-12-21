@@ -1,0 +1,9 @@
+# Swapchain images are made to be copied from although nobody captures anything:
+# some drivers draw into and show such images more slowly.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_swapchain_images_are_made_for_copying_only_once_somebody_captures
+--- find
+    p.copyable = p.can_capture && (p.copyable || p.capture_next);
+--- replace
+    p.copyable = p.can_capture;
+--- end
