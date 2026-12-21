@@ -1,0 +1,10 @@
+# A mutant that merely edits a test fails the ledger's hash check, and the runner takes
+# that for a kill.
+file: xtask/src/main.rs
+killed-by: -p xtask the_ledgers_own_test_is_no_kill
+--- find
+            Verdict::Killed { by, .. } if !named && by == LEDGER_TEST => Verdict::Survived,
+
+--- replace
+
+--- end

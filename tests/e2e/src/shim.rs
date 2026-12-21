@@ -99,9 +99,8 @@ pub unsafe extern "C" fn vk_icdNegotiateLoaderICDInterfaceVersion(version: *mut 
 
 /// Compiles the stand-in in front of the driver at `real` and returns where it
 /// is. Every call makes a new file: a library is opened once per process.
-pub fn build(shim: Shim, real: &str, directory: &str) -> PathBuf {
-    let dir = PathBuf::from(directory).join(format!("shims-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("make a directory for the stand-ins");
+pub fn build(shim: Shim, real: &str) -> PathBuf {
+    let dir = crate::source::artefacts(&format!("shims-{}", std::process::id()));
     let source = dir.join(format!("{shim:?}.rs"));
     std::fs::write(&source, SOURCE).expect("write the stand-in");
     let out = dir.join(format!("lib{shim:?}.{}", if cfg!(target_os = "macos") { "dylib" } else { "so" }));

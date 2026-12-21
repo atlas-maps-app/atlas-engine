@@ -50,7 +50,7 @@ fn fly(name: &str, size: &str, script: &str) -> Option<String> {
 }
 
 fn file(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name)
+    e2e::source::artefacts("window").join(name)
 }
 
 /// The words after `label` in the line that starts with it.

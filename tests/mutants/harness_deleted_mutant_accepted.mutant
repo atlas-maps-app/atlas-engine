@@ -1,0 +1,8 @@
+# Mutant files that were in the history and are gone go unnoticed.
+file: xtask/src/history.rs
+killed-by: -p xtask a_committed_deletion_is_found_without_a_remote
+--- find
+    lost.extend(deleted.lines().chain(committed.lines()).filter(mutants).map(String::from));
+--- replace
+    let _ = (deleted, committed, mutants);
+--- end

@@ -1,0 +1,13 @@
+# The path towards the sun is marched to its end although the planet blocks it, and
+# the result thrown away: the same picture, and a night frame at more than twice
+# its cost.
+file: shaders/globe.frag
+killed-by: -p e2e --test timing e2e_a_night_frame_costs_far_less_than_a_day_frame
+--- find
+    if (!lit) {
+        return vec3(0.0); // nobody uses the depth of a blocked path
+    }
+    float t1
+--- replace
+    float t1
+--- end

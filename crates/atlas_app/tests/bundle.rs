@@ -3,8 +3,8 @@
 #![forbid(unsafe_code)]
 
 use e2e::shim::{Shim, build};
+use e2e::source::{artefacts, root};
 use e2e::{gpu_lock, vulkan_library};
-use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const PICTURE: [&str; 8] = ["--size", "160x120", "--time", "1700045000", "--alt", "9000000", "--measure", "--out"];
@@ -17,13 +17,12 @@ fn text(run: &Output) -> String {
 fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let _gpu = gpu_lock();
     let real = vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bundle");
-    std::fs::create_dir_all(&dir).expect("a place for the bundle");
+    let dir = artefacts("bundle");
     // The driver that ships is played by a stand-in of the newest kind.
-    let driver = build(Shim::Driver7, &real, env!("CARGO_TARGET_TMPDIR"));
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("the workspace");
+    let driver = build(Shim::Driver7, &real);
+    let root = root();
     let mut tool = Command::new("cargo");
-    tool.current_dir(root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"]);
+    tool.current_dir(&root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"]);
     let made = tool.arg(&driver).arg("--out").arg(&dir).output().expect("start cargo");
     if !cfg!(target_os = "macos") {
         assert!(!made.status.success() && text(&made).contains("application bundles are made on a Mac"), "{}", text(&made));
@@ -57,7 +56,7 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     // The tool replaces its own bundle, but nothing that merely has the name.
     std::fs::write(app.join("Contents/Info.plist"), "somebody else's").expect("write");
     let again = Command::new("cargo")
-        .current_dir(root)
+        .current_dir(&root)
         .args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"])
         .arg(&driver)
         .arg("--out")

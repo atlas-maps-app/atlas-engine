@@ -197,8 +197,23 @@ pub fn attribute<'t, 's>(tokens: &'t [Token<'s>], i: usize) -> Result<Option<Att
     Ok(Some(Attribute { inner, tokens: &tokens[open + 1..end - 1], end }))
 }
 
+/// The checkout the running test belongs to.
+///
+/// Asked for at run time. When two checkouts share a build directory, cargo may
+/// run the test binary it built for the other one, and a path baked into it at
+/// compile time would have the guards judge, and pass, the wrong tree.
 pub fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace root")
+    let package = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let package = PathBuf::from(package).canonicalize().expect("the package's directory");
+    let root = package.ancestors().find(|d| d.join("Cargo.lock").is_file());
+    root.expect("a directory with Cargo.lock above the package").to_path_buf()
+}
+
+/// Where a test may leave files: inside the checkout's build output.
+pub fn artefacts(directory: &str) -> PathBuf {
+    let dir = root().join("target/e2e-artifacts").join(directory);
+    std::fs::create_dir_all(&dir).expect("make a directory for artefacts");
+    dir
 }
 
 /// Every file of the working tree whose path satisfies `keep`, as sorted paths

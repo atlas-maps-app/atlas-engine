@@ -30,15 +30,19 @@ pub struct Sel(*mut c_void);
 unsafe extern "C" {
     fn objc_getClass(name: *const c_char) -> Id;
     fn sel_registerName(name: *const c_char) -> Sel;
-    fn object_getClass(object: Id) -> *const c_void;
-    fn class_getInstanceMethod(class: *const c_void, name: Sel) -> *const c_void;
-    fn method_getTypeEncoding(method: *const c_void) -> *const c_char;
     fn objc_autoreleasePoolPush() -> *mut c_void;
     fn objc_autoreleasePoolPop(pool: *mut c_void);
     fn objc_retain(object: Id) -> Id;
     fn objc_release(object: Id);
     /// Never called like this: cast to the message's own type first.
     pub fn objc_msgSend();
+}
+
+#[cfg(debug_assertions)]
+unsafe extern "C" {
+    fn object_getClass(object: Id) -> *const c_void;
+    fn class_getInstanceMethod(class: *const c_void, name: Sel) -> *const c_void;
+    fn method_getTypeEncoding(method: *const c_void) -> *const c_char;
 }
 
 /// The class `name`; null when it does not exist.
@@ -146,6 +150,10 @@ macro_rules! msg {
     ($object:expr, $name:literal $(, $arg:expr => $t:ty)* ; $ret:ty) => {{
         use core::sync::atomic::{AtomicPtr, Ordering};
         static NAME: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(core::ptr::null_mut());
+        // In every build, so that a type without a code does not compile.
+        let _types = [
+            <$ret as $crate::macos::objc::Encode>::CODE $(, <$t as $crate::macos::objc::Encode>::CODE)*
+        ];
         let object: $crate::macos::objc::Id = $object;
         let mut name = $crate::macos::objc::Sel::from_ptr(NAME.load(Ordering::Relaxed));
         if name.as_ptr().is_null() {
@@ -154,13 +162,7 @@ macro_rules! msg {
             // A message to null does nothing and shows no type to compare.
             if !object.is_null() {
                 #[cfg(debug_assertions)]
-                $crate::macos::objc::check(
-                    object,
-                    name,
-                    $name,
-                    <$ret as $crate::macos::objc::Encode>::CODE,
-                    &[$(<$t as $crate::macos::objc::Encode>::CODE),*],
-                );
+                $crate::macos::objc::check(object, name, $name, &_types);
                 NAME.store(name.as_ptr(), Ordering::Relaxed);
             }
         }
@@ -171,9 +173,10 @@ macro_rules! msg {
 }
 pub(crate) use msg;
 
-/// Panics unless the runtime declares the method with these types.
+/// Panics unless the runtime declares the method with these types: the
+/// returned one, then the arguments.
 #[cfg(debug_assertions)]
-pub fn check(object: Id, name: Sel, text: &str, ret: &str, args: &[&str]) {
+pub fn check(object: Id, name: Sel, text: &str, types: &[&str]) {
     // SAFETY: `object` is live (the contract of `msg!`); the returned
     // pointers are the runtime's, valid as long as the class exists.
     let actual = unsafe {
@@ -181,7 +184,7 @@ pub fn check(object: Id, name: Sel, text: &str, ret: &str, args: &[&str]) {
         assert!(!method.is_null(), "Objective-C: the object has no method `{text}`");
         CStr::from_ptr(method_getTypeEncoding(method)).to_str().expect("ASCII").to_string()
     };
-    let stated = format!("{ret}@:{}", args.concat());
+    let stated = format!("{}@:{}", types[0], types[1..].concat());
     assert_eq!(plain(&actual), stated, "Objective-C: `{text}` has other types than stated (runtime: {actual})");
 }
 

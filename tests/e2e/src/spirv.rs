@@ -462,6 +462,18 @@ impl Reachable<'_> {
         &self.blocks
     }
 
+    /// How many instructions can run.
+    pub fn instructions(&self) -> usize {
+        self.module.blocks_in(&self.blocks).map(|(_, b)| b.instructions.len()).sum()
+    }
+
+    /// How many loops can run.
+    pub fn loops(&self) -> usize {
+        const LOOP_MERGE: u16 = 246;
+        let instructions = self.module.blocks_in(&self.blocks).flat_map(|(_, b)| &b.instructions);
+        instructions.filter(|i| u32::from(i.op) == u32::from(LOOP_MERGE)).count()
+    }
+
     /// How many reachable instructions call this GLSL.std.450 function.
     pub fn count_glsl(&self, function: u32) -> usize {
         let instructions = self.module.blocks_in(&self.blocks).flat_map(|(_, b)| &b.instructions);

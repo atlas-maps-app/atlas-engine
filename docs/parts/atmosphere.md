@@ -135,8 +135,25 @@ error. Computing it once per view sample instead of per density sample would
 save about 1% and adds up to 0.11 points of error on long north-south sun
 paths; not adopted.
 
+**Blocked sun paths are not marched.** Where the planet hides the sun, the path
+towards it brings no light, so its depth is not computed. The pictures are the
+same, byte for byte (five views, four tiers, SDR and HDR10). CPU time per frame,
+smallest of four runs:
+
+| view | tier 2 before | after | tier 3 before | after |
+|------|------|------|------|------|
+| day side | 281 ms | 284 ms (+1%) | 718 ms | 725 ms (+1%) |
+| terminator | 282 ms | 252 ms (-11%) | 716 ms | 600 ms (-16%) |
+| night side | 282 ms | 166 ms (-41%) | 715 ms | 269 ms (-62%) |
+
 ## Known flaws
 
+- **A change of tier is a visible step in brightness.** Too few samples make
+  the haze too dark or too bright by a few percent (table above); in SDR over
+  the day side, going from tier 1 to 2 changes two thirds of the lit channels
+  by 2 or more codes, up to 18. The controller changes tiers in motion only,
+  but does not hide the step. Matching the tiers' mean brightness, or fading
+  between them, is not done yet.
 - **This is the baseline, not the destination.** Per-pixel marching costs
   fragment time proportional to resolution. The planned replacement
   (roadmap increment 3) is the Hillaire 2020 scheme: a 256x64 transmittance

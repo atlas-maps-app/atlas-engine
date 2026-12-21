@@ -40,13 +40,44 @@ const ALLOWED_CFGS: &[(&str, &str)] = &[
 /// `#[test]`, and `ignore` in any attribute, is a problem.
 ///
 /// Not visible here: a target switched off in Cargo.toml, a test made by a
-/// macro from another file, a weakened helper function, a doc-test. The first
-/// two are caught by `xtask ci`, which compares the ledger with what ran.
+/// macro from another file, a doc-test. The first two are caught by `xtask ci`,
+/// which compares the ledger with what ran.
 #[derive(Debug, Default)]
 struct Tree {
     /// "path/file.rs::name" and the hash of the test's code.
     tests: BTreeMap<String, u64>,
+    /// "path/file.rs::<helpers>" and the hash of everything else in a file
+    /// that exists for tests: tolerances, tables, helper functions, shared
+    /// references. A loosened tolerance is a line in the ledger's diff too.
+    helpers: BTreeMap<String, u64>,
     problems: Vec<String>,
+}
+
+/// Files that exist for tests only.
+fn is_test_support(file: &str) -> bool {
+    file.starts_with("tests/") || file.contains("/tests/")
+}
+
+/// The tokens of a file that belong to no `#[test]` function.
+fn without_tests<'a>(tokens: &[Token<'a>]) -> Result<Vec<Token<'a>>, String> {
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < tokens.len() {
+        let (start, mut is_test) = (i, false);
+        while let Some(a) = attribute(tokens, i)? {
+            is_test |= !a.inner && a.text() == "test";
+            i = a.end;
+        }
+        if is_test {
+            while i < tokens.len() && !tokens[i].is("{") {
+                i = if tokens[i].is("(") || tokens[i].is("[") { group_end(tokens, i)? } else { i + 1 };
+            }
+            i = if i < tokens.len() { group_end(tokens, i)? } else { i };
+        } else {
+            i = i.max(start + 1);
+            out.extend_from_slice(&tokens[start..i]);
+        }
+    }
+    Ok(out)
 }
 
 struct Scanner<'a> {
@@ -63,6 +94,10 @@ fn scan(sources: &BTreeMap<String, String>, roots: &[String]) -> Result<Tree, St
     }
     for (file, text) in sources {
         let tokens = lex(text).map_err(|e| format!("{file}: {e}"))?;
+        if is_test_support(file) {
+            let helpers = without_tests(&tokens).map_err(|e| format!("{file}: {e}"))?;
+            s.tree.helpers.insert(format!("{file}::<helpers>"), code_hash(&helpers));
+        }
         let mut marked = 0;
         for i in 0..tokens.len() {
             let Some(a) = attribute(&tokens, i).map_err(|e| format!("{file}: {e}"))? else { continue };
@@ -203,7 +238,8 @@ fn parse_ledger(text: &str) -> Result<BTreeMap<String, Option<u64>>, String> {
 /// The lines the ledger lacks: tests it does not list, and tests whose code is
 /// not the code it recorded last.
 fn missing_lines(ledger: &BTreeMap<String, Option<u64>>, tree: &Tree) -> Vec<String> {
-    let outdated = tree.tests.iter().filter(|(entry, hash)| ledger.get(*entry).copied().flatten() != Some(**hash));
+    let all = tree.tests.iter().chain(&tree.helpers);
+    let outdated = all.filter(|(entry, hash)| ledger.get(*entry).copied().flatten() != Some(**hash));
     outdated.map(|(entry, hash)| format!("{entry} @ {hash:016x}")).collect()
 }
 
@@ -246,14 +282,15 @@ fn e2e_test_ledger_is_append_only() {
     } else {
         assert!(
             missing.is_empty(),
-            "tests that are new, or whose code is not the code the ledger recorded:\n  {}\n\
+            "tests (or helpers of tests) that are new, or whose code is not the code the ledger recorded:\n  {}\n\
              If that is intended, record it, and expect the reviewer to ask why an established test changed:\n  \
              ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger",
             missing.join("\n  ")
         );
     }
 
-    let gone: BTreeSet<&String> = ledger.keys().filter(|t| !tree.tests.contains_key(*t)).collect();
+    // Helpers may come and go; what tests need of them, the compiler asks for.
+    let gone: BTreeSet<&String> = ledger.keys().filter(|t| !tree.tests.contains_key(*t) && !t.ends_with("::<helpers>")).collect();
     assert!(
         gone.is_empty(),
         "tests were deleted or renamed. Established tests are never removed; restore them:\n  {}",
@@ -338,6 +375,28 @@ fn e2e_ledger_hash_follows_the_code_not_its_formatting() {
         assert!(code.contains(from), "{from}");
         assert_ne!(hash(code), hash(&code.replace(from, to)), "{from} -> {to}");
     }
+}
+
+#[test]
+fn e2e_ledger_sees_a_loosened_tolerance() {
+    let file = "x/tests/a.rs";
+    let helpers = |source: &str| -> Option<u64> {
+        let sources = [(file.to_string(), source.to_string())].into_iter().collect();
+        scan(&sources, &[file.to_string()]).unwrap().helpers.get(&format!("{file}::<helpers>")).copied()
+    };
+    let code = "const MARGIN: f64 = 1.1;\nfn close(a: f64) -> bool { a < MARGIN }\n#[test]\nfn t() { assert!(close(1.0)); }\n";
+    let recorded = helpers(code);
+    assert!(recorded.is_some());
+    // A test is hashed under its own name; formatting and comments are free.
+    assert_eq!(helpers(&code.replace("close(1.0)", "close(1.05)")), recorded);
+    assert_eq!(helpers(&code.replace("a < MARGIN", "// why\n    a  <  MARGIN")), recorded);
+    assert_eq!(helpers(&code.replace("#[test]\nfn t", "#[test]\n#[should_panic]\nfn t")), recorded);
+    for (from, to) in [("1.1", "40.0"), ("a < MARGIN", "true"), ("fn close", "#[allow(unused)] fn close")] {
+        assert_ne!(helpers(&code.replace(from, to)), recorded, "{from} -> {to}");
+    }
+    // Code that ships is not a helper.
+    let sources = [("x/src/lib.rs".to_string(), code.to_string())].into_iter().collect();
+    assert!(scan(&sources, &["x/src/lib.rs".to_string()]).unwrap().helpers.is_empty());
 }
 
 #[test]

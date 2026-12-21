@@ -81,6 +81,9 @@ vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
     float b = dot(p, lu);
     float r2 = dot(p, p);
     lit = !(b < 0.0 && b * b - (r2 - 1.0) > 0.0);
+    if (!lit) {
+        return vec3(0.0); // nobody uses the depth of a blocked path
+    }
     float t1 = -b + sqrt(max(b * b - (r2 - R_TOP * R_TOP), 0.0));
     vec3 acc = vec3(0.0);
     // Samples are spaced quadratically: density is highest near p.

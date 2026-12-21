@@ -615,7 +615,7 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
 }
 
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace root")
+    e2e::source::root()
 }
 
 /// A source file without its `//` comments. (None of the files read here has

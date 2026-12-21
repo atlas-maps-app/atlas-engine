@@ -28,7 +28,7 @@ fn e2e_every_kind_of_vulkan_library_is_entered_the_right_way() {
         panic!("this test needs a driver named by ATLAS_VK_LIB or found by the tests");
     };
     let (_, expected) = picture(&real).expect("the driver the tests run on");
-    let through = |shim| picture(build(shim, &real, env!("CARGO_TARGET_TMPDIR")).to_str().expect("a UTF-8 path"));
+    let through = |shim| picture(build(shim, &real).to_str().expect("a UTF-8 path"));
 
     // Every one of these must give the picture the driver gives by itself. The
     // drivers that negotiate give nothing at all to a caller that does not.

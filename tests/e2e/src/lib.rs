@@ -191,9 +191,7 @@ impl Shot {
             .iter()
             .flat_map(|p| [0, 1, 2].map(|c| (reference::srgb_oetf(reference::tonemap_aces(p[c] as f64)) * 255.0 + 0.5) as u8))
             .collect();
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/e2e-artifacts");
-        std::fs::create_dir_all(&dir).expect("artifact dir");
-        let path = dir.join(format!("{name}.png"));
+        let path = source::artefacts("").join(format!("{name}.png"));
         std::fs::write(&path, atlas_png::encode_rgb8(self.width, self.height, &rgb)).expect("write artifact");
         path
     }

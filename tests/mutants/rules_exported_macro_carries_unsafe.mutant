@@ -1,0 +1,16 @@
+# An exported macro brings `unsafe` into crates that forbid it: the compiler does not
+# object to `unsafe` that comes out of another crate's macro.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p e2e --test rules e2e_no_macro_carries_unsafe_over_the_fence
+--- find
+/// Everything one frame cost.
+--- replace
+#[macro_export]
+macro_rules! peek {
+    ($p:expr) => {
+        unsafe { *$p }
+    };
+}
+
+/// Everything one frame cost.
+--- end

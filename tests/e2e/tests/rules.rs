@@ -7,7 +7,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::GLOBE_FRAG;
 use atlas_globe::{MAX_TIER, pipeline_key};
-use e2e::source::{attribute, files, is_crate_root, lex, package_dirs, parent, root};
+use e2e::source::{attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,6 +42,45 @@ fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {
         out.push(format!("{file}: this crate root lacks `#![forbid(unsafe_code)]`"));
     }
     out
+}
+
+/// Macros of a crate that may contain `unsafe` which carry it out of there: an
+/// exported macro is expanded in the crate that uses it, where neither
+/// `forbid(unsafe_code)` nor the check above sees it.
+fn unsafe_exports(file: &str, text: &str) -> Vec<String> {
+    let tokens = lex(text).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let mut out = Vec::new();
+    for i in 0..tokens.len() {
+        let Some(a) = attribute(&tokens, i).unwrap_or_else(|e| panic!("{file}: {e}")) else { continue };
+        if !a.mentions("macro_export") {
+            continue;
+        }
+        let Some(open) = (a.end..tokens.len()).find(|&k| tokens[k].is("{") || tokens[k].is("(")) else { continue };
+        let end = group_end(&tokens, open).unwrap_or_else(|e| panic!("{file}: {e}"));
+        if tokens[open..end].iter().any(|t| t.is("unsafe")) {
+            out.push(format!("{file}:{}: an exported macro contains `unsafe`", tokens[i].line));
+        }
+    }
+    out
+}
+
+#[test]
+fn e2e_no_macro_carries_unsafe_over_the_fence() {
+    let carried = "#[macro_export]\nmacro_rules! peek { ($p:expr) => { unsafe { *$p } } }";
+    assert_eq!(unsafe_exports("f", carried), ["f:1: an exported macro contains `unsafe`"]);
+    for harmless in [
+        "macro_rules! peek { ($p:expr) => { unsafe { *$p } } }",
+        "#[macro_export]\nmacro_rules! twice { ($p:expr) => { $p + $p } }\nfn f() { unsafe { g() } }",
+        "// #[macro_export]\nmacro_rules! peek { ($p:expr) => { unsafe { *$p } } }",
+    ] {
+        assert_eq!(unsafe_exports("f", harmless), [""; 0], "{harmless}");
+    }
+    let root = root();
+    let mut problems = Vec::new();
+    for file in files(&root, &|f| f.ends_with(".rs")) {
+        problems.extend(unsafe_exports(&file, &read(&root, &file)));
+    }
+    assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
 }
 
 #[test]
@@ -559,4 +598,29 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             }
         }
     }
+}
+
+/// The most a frame's program may consist of, for every set of parts, without
+/// output encoding: instructions and loops that can run. Budgets are contracts
+/// (rule 7): work that slips out of a part's `if` shows here whatever it is made
+/// of, where `e2e_disabled_parts_are_unreachable_in_the_gpu_program` knows a
+/// part only by the functions it calls. Raise a number only together with a
+/// measurement that justifies it.
+const PROGRAM_BUDGET: [(Features, usize, usize); 4] =
+    [(Features::NONE, 61, 0), (Features::GRATICULE, 105, 0), (Features::ATMOSPHERE, 334, 3), (Features::ALL, 378, 3)];
+
+#[test]
+fn e2e_the_gpu_program_stays_within_its_budget() {
+    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let actual = PROGRAM_BUDGET.map(|(features, ..)| {
+        let on = |part: Features| u32::from(features.contains(part));
+        let fixed = [(0, on(Features::ATMOSPHERE)), (1, on(Features::GRATICULE)), (OUTPUT_MODE, OutputMode::LinearHdr as u32)];
+        let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}: {e}"));
+        (features, program.instructions(), program.loops())
+    });
+    let within = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| a.1 <= b.1 && a.2 <= b.2);
+    assert!(within, "(parts, instructions, loops) that can run: {actual:?}, budget: {PROGRAM_BUDGET:?}");
+    // A budget far above the truth would let things slip in.
+    let tight = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| b.1 <= a.1 + a.1 / 50 && b.2 == a.2);
+    assert!(tight, "the program shrank, lower the budget with it: {actual:?}, budget: {PROGRAM_BUDGET:?}");
 }

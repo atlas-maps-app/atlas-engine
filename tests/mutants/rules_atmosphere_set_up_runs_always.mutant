@@ -1,0 +1,11 @@
+# The atmosphere's set-up has slipped out of the part's `if`: with the part off it
+# still runs, though it calls none of the functions the part is known by.
+file: shaders/globe.frag
+killed-by: -p e2e --test rules e2e_the_gpu_program_stays_within_its_budget
+--- find
+    vec3 radiance = ground;
+    if (F_ATMOSPHERE) {
+--- replace
+    vec3 radiance = ground + 1e-30 * normalize(l * vec3(1.0, 1.0, A_OVER_B)) * length(d * vec3(1.0, 1.0, B_OVER_A));
+    if (F_ATMOSPHERE) {
+--- end

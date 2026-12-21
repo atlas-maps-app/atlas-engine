@@ -32,16 +32,17 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   verified numerically.
 - **A frame builder with contracts.** One draw, three vertices, 80 bytes per
   frame. A steady frame allocates nothing and creates nothing, and that is
-  counted at the driver, not only by the engine. The code of parts that are
-  off is unreachable in the GPU program, proven on the shipped SPIR-V.
+  counted at the driver, not only by the engine. With a part off its code
+  cannot run, and what can run is held to an instruction budget; both are
+  checked on the shipped SPIR-V.
 - **A window to fly in** (macOS on Apple silicon so far), with six degrees of
   freedom, from orbit down to two metres above the ground. A frame is drawn
   only when it would differ from the one on show, so at rest the program
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind
   ([docs/parts/window.md](docs/parts/window.md)).
-- **188 tests**, edge to edge where it matters, in an append-only ledger, and
-  **87 deliberate defects** that the tests are required to notice.
+- **197 tests**, edge to edge where it matters, in an append-only ledger, and
+  **93 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

@@ -2,8 +2,9 @@
 
 ```
 cargo test --workspace          # every test
-cargo run -p xtask -- ci        # ledger against git, SPIR-V, every test,
-                                # release build, Android type-check
+cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
+                                # format, warnings, every test, release
+                                # build, Android type-check
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 ```
 
@@ -75,8 +76,12 @@ on the argument checks, on the asserted command lists and on the order watch.
 code and is append-only. `e2e_test_ledger_is_append_only` fails when a listed
 test disappears, is new, has changed since its newest hash line, or could be
 kept from running (`#[ignore]`, `#[cfg]`, a macro, a file no crate root
-reaches). `xtask ci` also fails when a line of the merge base with
-`origin/main` is missing, or when a listed test did not run and pass.
+reaches). Files that exist for tests only have one more line, `<helpers>`, with
+a hash of everything in them that is not a test: tolerances, tables, helper
+functions, the references. `xtask ci` also fails when a listed test did not run
+and pass, when a line of the merge base with `origin/main` is missing (without
+an `origin/main` it can only compare with HEAD, and says so), or when a test or
+a mutant that was ever committed is gone.
 
 Register new tests, and changed ones after justifying the change in the commit
 message, with:
@@ -87,9 +92,9 @@ ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger
 
 Run it once after merging branches as well.
 
-What it cannot see: a weakened helper function or constant that a test calls.
-The hash stops accidents, not a forger; whoever changes a test can append its
-new hash, which shows as a line in the diff.
+The hash stops accidents, not a forger: whoever changes a test can append its
+new hash, which shows as a line in the diff. Not covered: helper code inside a
+`mod tests` of a crate that ships.
 
 ## Mutants
 
@@ -98,10 +103,11 @@ A test that passes proves little unless it fails when the code is wrong.
 notice it. `xtask mutants [FILTER]` applies each one to a copy of the
 repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
-compiling. See `tests/mutants/README.md`.
+compiling. The ledger's own test is no kill unless the mutant names it: it
+fails for every edit of a test. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants, `cargo fmt` or `clippy`.
+run. `ci` does not run the mutants.
 
 ## Guard rails
 
@@ -111,9 +117,18 @@ run. `ci` does not run the mutants, `cargo fmt` or `clippy`.
   version that made them.
 - **Parts that are off.** `e2e_disabled_parts_are_unreachable_in_the_gpu_program`
   walks the shipped SPIR-V with a part's constant off and requires that no
-  path leads to the part's code. What a driver does with unreachable code is
-  not visible to it.
-- **`unsafe`.** Only five crates may contain it. Whether what is inside them is
+  path leads to the part's code, which it knows by the functions it calls and
+  the settings it reads. `e2e_the_gpu_program_stays_within_its_budget` holds
+  the number of instructions and loops that can run, for every set of parts, to
+  a contract: that catches work of any kind that slips out of a part's `if`.
+  What a driver does with unreachable code is not visible to either.
+- **Several checkouts.** With a build directory shared between checkouts,
+  cargo may run a test binary built from the other one's sources. The guards
+  ask at run time which checkout they belong to, and `ci` builds in the
+  checkout's own `target`. A plain `cargo test` with a shared directory can
+  still run stale tests.
+- **`unsafe`.** Only five crates may contain it, and none may export a macro
+  that contains it. Whether what is inside them is
   sound is a matter of review.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.

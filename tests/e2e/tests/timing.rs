@@ -109,6 +109,34 @@ fn e2e_gpu_time_measures_the_work_of_the_frame() {
     assert!(dear > 2 * cheap, "tier 3 took {dear} ns, tier 0 {cheap} ns");
 }
 
+/// On the night side the planet blocks every sun ray low down, and a blocked
+/// ray is not marched: it brings no light. Most of the work of a tier is
+/// marching towards the sun, so a frame at night costs well under a day's.
+#[test]
+fn e2e_a_night_frame_costs_far_less_than_a_day_frame() {
+    let _gpu = gpu_lock();
+    let (w, h) = (1280, 720);
+    let mut eng = engine(w, h, SDR);
+    assert_eq!(eng.set_gpu_timing(true), Ok(true));
+    let over = DVec3::new(1.0, 0.2, 0.1);
+    let from = |sun: DVec3| {
+        let mut v = view(w, h);
+        (v.camera, v.sun_dir) = (orbit_view(5.0, 11.0, 2.2, 50.0, w, h, sun).camera, sun.normalize());
+        globe_frame(&v, Features::ATMOSPHERE, 3, SDR)
+    };
+    let frames = [from(over), from(-over)];
+    eng.render(&frames[0]).unwrap(); // compiles
+    let mut fastest = [u64::MAX; 2];
+    for _ in 0..5 {
+        for (ns, f) in fastest.iter_mut().zip(&frames) {
+            *ns = (*ns).min(eng.render(f).unwrap().gpu_ns.expect("timed"));
+        }
+    }
+    let [day, night] = fastest;
+    // Measured: 0.38 of the day's.
+    assert!(10 * night < 6 * day, "day {day} ns, night {night} ns");
+}
+
 /// On a surface the engine does not wait for the frame it has just handed
 /// over, so what it reports is the frame that used the same slot before.
 #[test]
