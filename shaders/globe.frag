@@ -64,7 +64,7 @@ vec3 density(float h) {
 
 // Height above the ellipsoid of a unit-space point, in units of a. |p| - 1 is
 // stretched by up to a/b towards the poles (0.34%); the factor undoes that to
-// within 1e-4 of the height (docs/parts/atmosphere.md).
+// about 1e-4 of the height (docs/parts/atmosphere.md).
 float altitude(vec3 p) {
     return (length(p) - 1.0) * (1.0 - HALF_E2 * p.z * p.z);
 }
@@ -182,7 +182,7 @@ void main() {
                     depth += rho;
                 }
                 // Scattering angle between the real directions of view and of the sun.
-                float mu = dot(de, l) / k.x;
+                float mu = dot(normalize(de), l);
                 float phase_r = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
                 float phase_m = (1.0 - MIE_G * MIE_G) / (4.0 * PI * pow(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu, 1.5));
                 vec3 inscatter = sun_e * (sum_r * BETA_R * phase_r + sum_m * (BETA_M_SCA * phase_m));

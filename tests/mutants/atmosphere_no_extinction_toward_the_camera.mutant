@@ -1,0 +1,9 @@
+# Review mutant M5. Scattered light must still cross the air between the
+# scattering point and the camera.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
+--- find
+vec3 tr = extinction(depth + 0.5 * rho + to_sun);
+--- replace
+vec3 tr = extinction(to_sun);
+--- end

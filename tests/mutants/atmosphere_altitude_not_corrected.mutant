@@ -1,0 +1,9 @@
+# |p| - 1 is not the height above the ellipsoid: up to 0.34% too large toward
+# the poles, 336 m at the top of the atmosphere.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
+--- find
+return (length(p) - 1.0) * (1.0 - HALF_E2 * p.z * p.z);
+--- replace
+return length(p) - 1.0;
+--- end
