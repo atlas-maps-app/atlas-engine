@@ -1,5 +1,6 @@
 //! The globe on the GPU must be the WGS84 ellipsoid, pixel for pixel, from
 //! every position and attitude.
+#![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
 use atlas_frame::{Features, OutputMode, View};

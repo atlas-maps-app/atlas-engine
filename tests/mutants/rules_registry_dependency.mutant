@@ -1,0 +1,10 @@
+# A registry dependency in the short form, which the older manifest scan does
+# not see and which Cargo.lock does not show until a crate uses it.
+file: Cargo.toml
+killed-by: -p e2e --test rules e2e_every_manifest_entry_is_a_path_dependency
+--- find
+[workspace.dependencies]
+--- replace
+[workspace.dependencies]
+rand = "0.9"
+--- end

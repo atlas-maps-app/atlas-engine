@@ -1,0 +1,10 @@
+# A condition that is never true removes a whole module, and the seven tests in
+# its file with it. The file is still there to be read.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test ledger e2e_test_ledger_is_append_only
+--- find
+pub mod adaptive;
+--- replace
+#[cfg(any())]
+pub mod adaptive;
+--- end

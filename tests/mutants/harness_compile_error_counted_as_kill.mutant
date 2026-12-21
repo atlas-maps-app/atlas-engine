@@ -1,0 +1,9 @@
+# The mutant runner takes a build failure for a kill, so any typo in a mutant
+# "proves" that the tests work.
+file: xtask/src/main.rs
+killed-by: -p xtask only_a_failing_test_counts_as_a_kill
+--- find
+            return Verdict::Invalid(format!("it does not compile: {first}"));
+--- replace
+            return Verdict::Killed { by: "the compiler".into(), why: first.into() };
+--- end

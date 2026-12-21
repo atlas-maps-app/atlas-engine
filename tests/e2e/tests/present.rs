@@ -7,6 +7,7 @@
 //!
 //! A headless surface dictates its own size (SwiftShader: 1280 x 720), like
 //! a window does, so these tests take the size from the engine.
+#![forbid(unsafe_code)]
 
 use atlas_engine::{Engine, FRAMES_IN_FLIGHT, MAX_PIPELINES, Settings, build_frame};
 use atlas_frame::{Features, Frame, OutputMode, View};

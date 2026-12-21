@@ -1,0 +1,11 @@
+# The atmosphere is switched by a specialization constant *or* a push constant.
+# Its code then stays in the program when the part is off (CLAUDE.md rule 6),
+# while the image and the frame time look right as long as nobody sets the
+# push constant. The first review found that the suite accepted this.
+file: shaders/globe.frag
+killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
+--- find
+if (F_ATMOSPHERE) {
+--- replace
+if (F_ATMOSPHERE || pc.cam_f.w > 0.5) {
+--- end

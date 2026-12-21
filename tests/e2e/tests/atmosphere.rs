@@ -1,5 +1,6 @@
 //! The atmosphere part, judged on physical behaviour: where there is light,
 //! which colour it has, and that it never produces garbage.
+#![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
 use atlas_frame::{Features, OutputMode, View};

@@ -4,9 +4,12 @@
 //! does, execute it on a real Vulkan implementation, read the pixels back and
 //! judge *them*. GPU tests never skip: without a Vulkan driver they fail with
 //! instructions.
+#![forbid(unsafe_code)]
 
 pub mod atmosphere_reference;
 pub mod reference;
+pub mod source;
+pub mod spirv;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};

@@ -1,0 +1,9 @@
+# `shaders --check` goes back to trusting the recorded source hash: SPIR-V that
+# is older than the source passes if the hash was updated by hand.
+file: xtask/src/main.rs
+killed-by: -p xtask generated_spirv_is_compared_word_for_word
+--- find
+    match (0..words.len()).find(|&i| recorded[i] != words[i]) {
+--- replace
+    match (0..words.len()).find(|_| false) {
+--- end

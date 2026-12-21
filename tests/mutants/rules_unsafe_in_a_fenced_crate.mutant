@@ -1,0 +1,14 @@
+# `unsafe` in a crate that may not contain it (CLAUDE.md rule 8), with the
+# attribute that would have stopped it taken away in the same change.
+file: crates/atlas_png/src/lib.rs
+killed-by: -p e2e --test rules e2e_unsafe_is_fenced
+--- find
+#![forbid(unsafe_code)]
+--- replace
+
+/// A byte, without the bounds check.
+pub fn peek(bytes: &[u8], i: usize) -> u8 {
+    // SAFETY: the caller promises that `i` is in bounds.
+    unsafe { *bytes.get_unchecked(i) }
+}
+--- end
