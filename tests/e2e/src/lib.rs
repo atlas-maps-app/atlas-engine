@@ -12,7 +12,7 @@ pub mod source;
 pub mod spirv;
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
+use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, FrameTarget, OutputMode, View};
 use atlas_geo::WGS84_A;
 use atlas_math::{DVec3, f16_to_f32};
@@ -59,9 +59,28 @@ pub fn vulkan_library() -> Option<String> {
 }
 
 /// Serialises GPU work so timings and CPU-driver thread pools do not fight.
-pub fn gpu_lock() -> MutexGuard<'static, ()> {
+///
+/// Hold it for the whole test, engines included: when it is given back, every
+/// Vulkan call made in the meantime must have followed the order rules of
+/// `atlas_vk::trace::order` (semaphores, fences, objects in flight).
+pub fn gpu_lock() -> GpuLock {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    GpuLock { _guard: LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+}
+
+/// See [`gpu_lock`].
+pub struct GpuLock {
+    _guard: MutexGuard<'static, ()>,
+}
+
+impl Drop for GpuLock {
+    fn drop(&mut self) {
+        let violations = vulkan_trace::order::take_violations();
+        // A test that failed already says why.
+        if !std::thread::panicking() {
+            assert!(violations.is_empty(), "Vulkan calls out of order:\n  {}", violations.join("\n  "));
+        }
+    }
 }
 
 pub fn engine(width: u32, height: u32, output: OutputMode) -> Engine {

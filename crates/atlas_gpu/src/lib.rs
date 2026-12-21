@@ -603,9 +603,14 @@ impl Gpu {
         unwind.device = device;
         unwind.destroy_device = Some(destroy_device);
         let d = traced!(unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
+        #[cfg(feature = "trace")]
+        let d = atlas_vk::trace::order::device(d);
         let w = match surface {
             Some(_) => {
-                Some(traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?))
+                let w = traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
+                #[cfg(feature = "trace")]
+                let w = atlas_vk::trace::order::swapchain(w);
+                Some(w)
             }
             None => None,
         };

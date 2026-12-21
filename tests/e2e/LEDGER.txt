@@ -303,3 +303,7 @@ tests/e2e/tests/soundness.rs::e2e_raw_handles_enter_the_gpu_crate_only_through_u
 tests/e2e/tests/soundness.rs::e2e_steady_frames_send_exactly_these_commands_to_the_driver @ d892600294c04ded
 tests/e2e/tests/soundness.rs::e2e_the_gpu_crate_refuses_what_vulkan_would_not_check @ 99fc117411087e95
 tests/e2e/tests/budget.rs::e2e_parts_that_are_off_cost_nothing @ e0a4ef23856cbef0
+tests/e2e/tests/order.rs::e2e_every_swapchain_image_carries_its_own_frame @ 3cbd7f9bf88dd523
+tests/e2e/tests/order.rs::e2e_order_watch_accepts_correct_use @ 1db03696b96e6192
+tests/e2e/tests/order.rs::e2e_order_watch_notices_each_misuse @ 16f5f46eb5d8a7a6
+tests/e2e/tests/order.rs::e2e_presented_frames_follow_the_order_rules @ 42619346d2ef74ee

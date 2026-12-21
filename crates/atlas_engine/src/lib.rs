@@ -187,15 +187,12 @@ struct FrameSlot {
     fence: VkFence,
     /// Surface only: signalled when the swapchain image may be rendered to.
     acquired: VkSemaphore,
-    /// Surface only: signalled when rendering is done, awaited by the present.
-    rendered: VkSemaphore,
     /// The fence was handed to a submission and not waited for since.
     pending: bool,
 }
 
 impl FrameSlot {
-    const NULL: Self =
-        Self { cmd: VkCommandBuffer::NULL, fence: VkFence::NULL, acquired: VkSemaphore::NULL, rendered: VkSemaphore::NULL, pending: false };
+    const NULL: Self = Self { cmd: VkCommandBuffer::NULL, fence: VkFence::NULL, acquired: VkSemaphore::NULL, pending: false };
 }
 
 /// Who may touch the readback buffer.
@@ -220,6 +217,11 @@ struct PresentState {
     images: [VkImage; MAX_SWAPCHAIN_IMAGES],
     views: [VkImageView; MAX_SWAPCHAIN_IMAGES],
     framebuffers: [VkFramebuffer; MAX_SWAPCHAIN_IMAGES],
+    /// Signalled when rendering to image `k` is done, awaited by its present.
+    /// One per image, not per frame slot: a frame's fence says nothing about
+    /// the present that follows it. Only acquiring the image again shows that
+    /// the display is done with it, and so with the semaphore.
+    rendered: [VkSemaphore; MAX_SWAPCHAIN_IMAGES],
     can_capture: bool,
     capture_next: bool,
     /// Rebuild the swapchain before the next frame.
@@ -354,6 +356,7 @@ impl Engine {
                     images: [VkImage::NULL; MAX_SWAPCHAIN_IMAGES],
                     views: [VkImageView::NULL; MAX_SWAPCHAIN_IMAGES],
                     framebuffers: [VkFramebuffer::NULL; MAX_SWAPCHAIN_IMAGES],
+                    rendered: [VkSemaphore::NULL; MAX_SWAPCHAIN_IMAGES],
                     can_capture: false,
                     capture_next: false,
                     stale: true,
@@ -398,7 +401,6 @@ impl Engine {
                         e.slots[k].fence = e.gpu.create_fence()?;
                     }
                     e.slots[k].acquired = e.gpu.create_semaphore()?;
-                    e.slots[k].rendered = e.gpu.create_semaphore()?;
                 }
                 // Now rather than in the first frame, so that a surface that
                 // cannot be presented to fails here.
@@ -787,7 +789,7 @@ impl Engine {
 
     fn render_surface(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
         // The frame that used this slot, FRAMES_IN_FLIGHT frames ago, must be
-        // done before its command buffer, fence and semaphores are reused. A
+        // done before its command buffer, fence and semaphore are reused. A
         // frame gets its number only once that wait has succeeded, so a
         // timeout cannot make a later frame skip the wait for an earlier one.
         let index = self.frame_index + 1;
@@ -855,14 +857,17 @@ impl Engine {
         }
         p.capture_next = false;
         let (image, framebuffer) = (p.images[image_index as usize], p.framebuffers[image_index as usize]);
+        let rendered = p.rendered[image_index as usize];
 
         let d = self.gpu.fns();
         let cmd = slot.cmd;
         let submitted;
         // SAFETY: all handles are the engine's live objects; every pointer
         // references a local that outlives the call; the command buffer, the
-        // fence and both semaphores are not pending (the slot was waited for
-        // above); `image` was acquired above and belongs to `framebuffer`;
+        // fence and `slot.acquired` are not pending (the slot was waited for
+        // above), nor is `rendered`: its last use was the last present of
+        // `image`, which is over since `image` was acquired again above;
+        // `image` belongs to `framebuffer`;
         // the helpers' contracts hold as in `render_offscreen`, the capture
         // barriers putting the image in TRANSFER_SRC_OPTIMAL for the copy,
         // and no frame in flight writes the readback buffer (waited above).
@@ -931,7 +936,7 @@ impl Engine {
                 commandBufferCount: 1,
                 pCommandBuffers: &cmd,
                 signalSemaphoreCount: 1,
-                pSignalSemaphores: &slot.rendered,
+                pSignalSemaphores: &rendered,
                 ..VkSubmitInfo::new()
             };
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, slot.fence));
@@ -944,7 +949,7 @@ impl Engine {
 
         let info = VkPresentInfoKHR {
             waitSemaphoreCount: 1,
-            pWaitSemaphores: &slot.rendered,
+            pWaitSemaphores: &rendered,
             swapchainCount: 1,
             pSwapchains: &swapchain,
             pImageIndices: &image_index,
@@ -965,7 +970,7 @@ impl Engine {
                 p.stale = true;
             }
             // The frame was rendered but not shown; the semaphore wait still
-            // happens, so the slot stays consistent.
+            // happens, so the image's semaphore stays consistent.
             VK_ERROR_OUT_OF_DATE_KHR => p.stale = true,
             result => return Err(GpuError::Vk { call: "vkQueuePresentKHR", result }),
         }
@@ -1085,11 +1090,13 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
     // No frame may still be rendering into the images that go away.
     gpu.wait_idle();
     for k in 0..p.image_count {
-        // SAFETY: the engine's own framebuffer and view, replaced by null;
-        // the device is idle.
+        // SAFETY: the engine's own objects, replaced by null; the device is
+        // idle. (For the semaphore that is the best an application can know:
+        // Vulkan 1.1 has no way to ask whether a present is over.)
         unsafe {
             gpu.destroy_framebuffer(core::mem::replace(&mut p.framebuffers[k], VkFramebuffer::NULL));
             gpu.destroy_image_view(core::mem::replace(&mut p.views[k], VkImageView::NULL));
+            gpu.destroy_semaphore(core::mem::replace(&mut p.rendered[k], VkSemaphore::NULL));
         }
     }
     p.image_count = 0;
@@ -1142,6 +1149,7 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
             p.image_count = k + 1;
             p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
         }
+        p.rendered[k] = gpu.create_semaphore()?;
     }
     p.stale = false;
     Ok(Some(extent))
@@ -1169,7 +1177,6 @@ impl Drop for Engine {
                 }
             }
             for slot in self.slots {
-                self.gpu.destroy_semaphore(slot.rendered);
                 self.gpu.destroy_semaphore(slot.acquired);
                 self.gpu.destroy_fence(slot.fence);
             }
@@ -1187,6 +1194,7 @@ impl Drop for Engine {
                     for k in 0..p.image_count {
                         self.gpu.destroy_framebuffer(p.framebuffers[k]);
                         self.gpu.destroy_image_view(p.views[k]);
+                        self.gpu.destroy_semaphore(p.rendered[k]);
                     }
                     self.gpu.destroy_swapchain(p.swapchain);
                 }

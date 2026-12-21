@@ -34,7 +34,9 @@ read back and judged. Four kinds of judgement, in order of preference:
 4. **Counting from outside.** The engine's statistics are its own bookkeeping.
    In the tests every Vulkan command is also counted on its way into the
    driver (`docs/parts/vk.md`, call tracing), and the exact list of commands
-   of a steady frame is asserted.
+   of a steady frame is asserted. Every test that uses the GPU also fails if
+   a semaphore, a fence, a command buffer or a destroyed object was used out of
+   order (order watch).
 
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
@@ -60,7 +62,7 @@ another application's bundle is loaded into the test process. Set
 
 Not covered: validation layers (none installed here) and real GPUs of any
 kind. Both are roadmap items; until then correct Vulkan usage rests on review,
-on the argument checks and on the asserted command lists.
+on the argument checks, on the asserted command lists and on the order watch.
 
 ## The ledger
 
@@ -130,6 +132,6 @@ mapped) so a failure can be looked at.
 | Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve pinned to published numbers; highlights above reference white |
 | Budgets | 200 steady frames with 0 allocations; 1 draw, 3 vertices, 80 bytes; GPU memory = target + readback; pipeline cache bounded, eviction and recompilation |
 | Presentation | presented image identical to the offscreen one, resize storms, captures, deferred destruction |
-| Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs |
+| Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
 | Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

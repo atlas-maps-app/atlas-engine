@@ -25,9 +25,15 @@ unchanged; which of the two an engine does is fixed when it is created
   `_SRGB` attachment formats are never chosen: the shader already encodes
   sRGB, and a second encode by the attachment would be wrong.
 - **Frames in flight**: `FRAMES_IN_FLIGHT = 2` slots, each with a command
-  buffer, a fence and two semaphores. `render` returns after handing the frame
-  to the display; it waits only for the frame that used the same slot two
-  frames ago.
+  buffer, a fence and the semaphore that says "the image may be drawn to".
+  `render` returns after handing the frame to the display; it waits only for
+  the frame that used the same slot two frames ago.
+- **The semaphore a present waits for belongs to the swapchain image**, not to
+  the slot. A slot's fence covers the rendering, not the present after it;
+  only acquiring the image again shows that the display is done with both.
+  (It belonged to the slot at first. After a skipped frame, slots and images
+  pair up differently and the semaphore was signalled while the display could
+  still be waiting for it. No picture shows this on a CPU driver.)
 - **One render pass**, final layout `PRESENT_SRC_KHR`, shared by all swapchain
   images and by every pipeline, so a resize never recompiles a pipeline.
 - **Rebuild** on `resize`, on `VK_SUBOPTIMAL_KHR` and on
@@ -139,7 +145,17 @@ driver:
 - a frame built for another target, and twenty kinds of malformed packet, are
   refused without a Vulkan call.
 
-19 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
+`tests/e2e/tests/order.rs`, with a stand-in for a display that keeps the
+image it shows until the next one arrives (the CPU driver shows every frame at
+once and hands out image 0 for ever):
+
+- skipped frames, captures, evictions and rebuilds in turn, with every use of
+  a semaphore, a fence, a command buffer and a destroyed object checked
+  against Vulkan's rules (`docs/parts/vk.md`, order watch). Every other test
+  that uses the GPU is checked the same way;
+- every swapchain image carries the picture that was drawn into it.
+
+22 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
 remove these guards one by one; each is killed by the test it names.
 
 ## Known flaws
@@ -167,6 +183,10 @@ remove these guards one by one; each is killed by the test it names.
 - **Timeouts are only provoked offscreen.** On SwiftShader a present returns
   after the frame is rendered, so the presenting half of the timeout test
   shows that an impatient engine stays consistent, not that a wait gave up.
+- **Replacing a swapchain relies on waiting for the device.** Vulkan 1.1 has
+  no way to ask whether the last presents are over; their semaphores are
+  destroyed after `vkDeviceWaitIdle`, as applications commonly do.
+  `VK_EXT_swapchain_maintenance1` (a fence per present) would settle it.
 - **A timeout during the wait for a swapchain image** is reported like a
   timeout of the GPU (`Timeout`); the two are not told apart.
 - **`SwapchainInfo::bytes` is an estimate**: the driver does not report what

@@ -39,8 +39,8 @@ next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Free-fly camera** logic with six degrees of freedom, and an adaptive
   quality controller with a proven bound on how often it changes its mind
   (both tested; not yet attached to a window).
-- **158 tests**, edge to edge where it matters, in an append-only ledger, and
-  **69 deliberate defects** that the tests are required to notice.
+- **162 tests**, edge to edge where it matters, in an append-only ledger, and
+  **72 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

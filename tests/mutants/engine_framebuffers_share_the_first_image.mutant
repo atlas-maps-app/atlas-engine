@@ -1,0 +1,9 @@
+# Every framebuffer of the swapchain draws into the first image. With a driver
+# that always hands out image 0 nothing is wrong to be seen.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test order e2e_every_swapchain_image_carries_its_own_frame
+--- find
+            p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
+--- replace
+            p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[0], extent.width, extent.height)?;
+--- end

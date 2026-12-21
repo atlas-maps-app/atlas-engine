@@ -11,6 +11,8 @@
 //! in statics), and the counters are process-wide, so tests that read them
 //! must not run Vulkan code concurrently.
 
+pub mod order;
+
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::Mutex;

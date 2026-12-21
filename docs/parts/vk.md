@@ -70,6 +70,25 @@ by itself (`cargo build -p atlas_app`), and `atlas_engine::CALL_TRACING` says
 which kind of build a program is. Without the feature the tables hold the
 driver's own entry points and none of this code exists in the program.
 
+### Order watch
+
+In the same builds `src/trace/order.rs` sits between the engine and the
+driver and applies the rules a CPU driver never enforces: a semaphore must be
+free before it is signalled, a command buffer finished before it is recorded
+over, nothing in flight may use an object that is destroyed. "Finished" means
+what an application may know (a fence it waited for, an image it got back), not
+what the driver happens to have done. It is a small state machine in safe
+code, tested by itself with seventeen kinds of misuse; every GPU test ends by
+requiring that no rule was broken (`e2e::gpu_lock`).
+
+It can also play a display that keeps the shown image until the next present
+(`hold_shown_images`), without which a CPU driver uses only one swapchain
+image. The first thing it found was a real defect in the engine
+(`docs/parts/present.md`, frames in flight).
+
+It is not a validation layer: image layouts, barriers, formats and structure
+contents are not looked at.
+
 ## Known flaws
 
 - Enumerations are passed as `u32` (`VkResult` as `i32`). The C compiler

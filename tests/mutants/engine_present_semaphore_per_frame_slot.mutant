@@ -1,0 +1,11 @@
+# The semaphore a present waits for belongs to the frame slot again, as it did
+# until the second milestone. The slot's fence does not cover the present, so
+# after a skipped frame the semaphore is signalled while the display may still
+# be waiting for it. A CPU driver shows nothing of this.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test order e2e_presented_frames_follow_the_order_rules
+--- find
+        let rendered = p.rendered[image_index as usize];
+--- replace
+        let rendered = p.rendered[slot_index % p.image_count];
+--- end
