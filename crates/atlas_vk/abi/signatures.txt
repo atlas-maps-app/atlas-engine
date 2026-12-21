@@ -1,0 +1,75 @@
+# Each declaration below was accepted by a C compiler as the header's PFN_ type (#define VK_HEADER_VERSION 335).
+# Regenerate: cargo run -p xtask -- abi
+sig vkGetInstanceProcAddr fn(VkInstance, *const c_char) -> PFN_vkVoidFunction
+sig vkCreateInstance fn(*const VkInstanceCreateInfo, Alloc, *mut VkInstance) -> VkResult
+sig vkEnumerateInstanceExtensionProperties fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult
+sig vkDestroyInstance fn(VkInstance, Alloc)
+sig vkEnumeratePhysicalDevices fn(VkInstance, *mut u32, *mut VkPhysicalDevice) -> VkResult
+sig vkGetPhysicalDeviceProperties fn(VkPhysicalDevice, *mut VkPhysicalDeviceProperties)
+sig vkGetPhysicalDeviceQueueFamilyProperties fn(VkPhysicalDevice, *mut u32, *mut VkQueueFamilyProperties)
+sig vkGetPhysicalDeviceMemoryProperties fn(VkPhysicalDevice, *mut VkPhysicalDeviceMemoryProperties)
+sig vkGetPhysicalDeviceFormatProperties fn(VkPhysicalDevice, u32, *mut VkFormatProperties)
+sig vkEnumerateDeviceExtensionProperties fn(VkPhysicalDevice, *const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult
+sig vkCreateDevice fn(VkPhysicalDevice, *const VkDeviceCreateInfo, Alloc, *mut VkDevice) -> VkResult
+sig vkGetDeviceProcAddr fn(VkDevice, *const c_char) -> PFN_vkVoidFunction
+sig vkDestroyDevice fn(VkDevice, Alloc)
+sig vkGetDeviceQueue fn(VkDevice, u32, u32, *mut VkQueue)
+sig vkDeviceWaitIdle fn(VkDevice) -> VkResult
+sig vkAllocateMemory fn(VkDevice, *const VkMemoryAllocateInfo, Alloc, *mut VkDeviceMemory) -> VkResult
+sig vkFreeMemory fn(VkDevice, VkDeviceMemory, Alloc)
+sig vkMapMemory fn(VkDevice, VkDeviceMemory, VkDeviceSize, VkDeviceSize, VkFlags, *mut *mut c_void) -> VkResult
+sig vkUnmapMemory fn(VkDevice, VkDeviceMemory)
+sig vkCreateImage fn(VkDevice, *const VkImageCreateInfo, Alloc, *mut VkImage) -> VkResult
+sig vkDestroyImage fn(VkDevice, VkImage, Alloc)
+sig vkGetImageMemoryRequirements fn(VkDevice, VkImage, *mut VkMemoryRequirements)
+sig vkBindImageMemory fn(VkDevice, VkImage, VkDeviceMemory, VkDeviceSize) -> VkResult
+sig vkCreateImageView fn(VkDevice, *const VkImageViewCreateInfo, Alloc, *mut VkImageView) -> VkResult
+sig vkDestroyImageView fn(VkDevice, VkImageView, Alloc)
+sig vkCreateBuffer fn(VkDevice, *const VkBufferCreateInfo, Alloc, *mut VkBuffer) -> VkResult
+sig vkDestroyBuffer fn(VkDevice, VkBuffer, Alloc)
+sig vkGetBufferMemoryRequirements fn(VkDevice, VkBuffer, *mut VkMemoryRequirements)
+sig vkBindBufferMemory fn(VkDevice, VkBuffer, VkDeviceMemory, VkDeviceSize) -> VkResult
+sig vkCreateRenderPass fn(VkDevice, *const VkRenderPassCreateInfo, Alloc, *mut VkRenderPass) -> VkResult
+sig vkDestroyRenderPass fn(VkDevice, VkRenderPass, Alloc)
+sig vkCreateFramebuffer fn(VkDevice, *const VkFramebufferCreateInfo, Alloc, *mut VkFramebuffer) -> VkResult
+sig vkDestroyFramebuffer fn(VkDevice, VkFramebuffer, Alloc)
+sig vkCreateShaderModule fn(VkDevice, *const VkShaderModuleCreateInfo, Alloc, *mut VkShaderModule) -> VkResult
+sig vkDestroyShaderModule fn(VkDevice, VkShaderModule, Alloc)
+sig vkCreatePipelineLayout fn(VkDevice, *const VkPipelineLayoutCreateInfo, Alloc, *mut VkPipelineLayout) -> VkResult
+sig vkDestroyPipelineLayout fn(VkDevice, VkPipelineLayout, Alloc)
+sig vkCreateGraphicsPipelines fn(VkDevice, VkPipelineCache, u32, *const VkGraphicsPipelineCreateInfo, Alloc, *mut VkPipeline) -> VkResult
+sig vkDestroyPipeline fn(VkDevice, VkPipeline, Alloc)
+sig vkCreateCommandPool fn(VkDevice, *const VkCommandPoolCreateInfo, Alloc, *mut VkCommandPool) -> VkResult
+sig vkDestroyCommandPool fn(VkDevice, VkCommandPool, Alloc)
+sig vkAllocateCommandBuffers fn(VkDevice, *const VkCommandBufferAllocateInfo, *mut VkCommandBuffer) -> VkResult
+sig vkBeginCommandBuffer fn(VkCommandBuffer, *const VkCommandBufferBeginInfo) -> VkResult
+sig vkEndCommandBuffer fn(VkCommandBuffer) -> VkResult
+sig vkCmdBeginRenderPass fn(VkCommandBuffer, *const VkRenderPassBeginInfo, u32)
+sig vkCmdEndRenderPass fn(VkCommandBuffer)
+sig vkCmdBindPipeline fn(VkCommandBuffer, u32, VkPipeline)
+sig vkCmdSetViewport fn(VkCommandBuffer, u32, u32, *const VkViewport)
+sig vkCmdSetScissor fn(VkCommandBuffer, u32, u32, *const VkRect2D)
+sig vkCmdPushConstants fn(VkCommandBuffer, VkPipelineLayout, VkFlags, u32, u32, *const c_void)
+sig vkCmdDraw fn(VkCommandBuffer, u32, u32, u32, u32)
+sig vkCmdCopyImageToBuffer fn(VkCommandBuffer, VkImage, u32, VkBuffer, u32, *const VkBufferImageCopy)
+sig vkCreateFence fn(VkDevice, *const VkFenceCreateInfo, Alloc, *mut VkFence) -> VkResult
+sig vkDestroyFence fn(VkDevice, VkFence, Alloc)
+sig vkWaitForFences fn(VkDevice, u32, *const VkFence, VkBool32, u64) -> VkResult
+sig vkResetFences fn(VkDevice, u32, *const VkFence) -> VkResult
+sig vkQueueSubmit fn(VkQueue, u32, *const VkSubmitInfo, VkFence) -> VkResult
+sig vkCreateSemaphore fn(VkDevice, *const VkSemaphoreCreateInfo, Alloc, *mut VkSemaphore) -> VkResult
+sig vkDestroySemaphore fn(VkDevice, VkSemaphore, Alloc)
+sig vkCmdPipelineBarrier fn(VkCommandBuffer, VkFlags, VkFlags, VkFlags, u32, *const VkMemoryBarrier, u32, *const VkBufferMemoryBarrier, u32, *const VkImageMemoryBarrier)
+sig vkDestroySurfaceKHR fn(VkInstance, VkSurfaceKHR, Alloc)
+sig vkGetPhysicalDeviceSurfaceSupportKHR fn(VkPhysicalDevice, u32, VkSurfaceKHR, *mut VkBool32) -> VkResult
+sig vkGetPhysicalDeviceSurfaceCapabilitiesKHR fn(VkPhysicalDevice, VkSurfaceKHR, *mut VkSurfaceCapabilitiesKHR) -> VkResult
+sig vkGetPhysicalDeviceSurfaceFormatsKHR fn(VkPhysicalDevice, VkSurfaceKHR, *mut u32, *mut VkSurfaceFormatKHR) -> VkResult
+sig vkGetPhysicalDeviceSurfacePresentModesKHR fn(VkPhysicalDevice, VkSurfaceKHR, *mut u32, *mut u32) -> VkResult
+sig vkCreateHeadlessSurfaceEXT fn(VkInstance, *const VkHeadlessSurfaceCreateInfoEXT, Alloc, *mut VkSurfaceKHR) -> VkResult
+sig vkCreateMetalSurfaceEXT fn(VkInstance, *const VkMetalSurfaceCreateInfoEXT, Alloc, *mut VkSurfaceKHR) -> VkResult
+sig vkCreateAndroidSurfaceKHR fn(VkInstance, *const VkAndroidSurfaceCreateInfoKHR, Alloc, *mut VkSurfaceKHR) -> VkResult
+sig vkCreateSwapchainKHR fn(VkDevice, *const VkSwapchainCreateInfoKHR, Alloc, *mut VkSwapchainKHR) -> VkResult
+sig vkDestroySwapchainKHR fn(VkDevice, VkSwapchainKHR, Alloc)
+sig vkGetSwapchainImagesKHR fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkImage) -> VkResult
+sig vkAcquireNextImageKHR fn(VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, *mut u32) -> VkResult
+sig vkQueuePresentKHR fn(VkQueue, *const VkPresentInfoKHR) -> VkResult

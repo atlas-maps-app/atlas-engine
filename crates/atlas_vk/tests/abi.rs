@@ -37,3 +37,33 @@ fn e2e_vk_abi_matches_c_header() {
     }
     assert!(problems.is_empty(), "Vulkan ABI mismatch:\n{}", problems.join("\n"));
 }
+
+/// Struct layouts are not the whole ABI: a command declared with a missing
+/// argument or a wrong width is undefined behaviour at the first call.
+/// `abi/signatures.txt` lists every declaration that a C compiler accepted as
+/// the header's `PFN_` type; the declarations in the crate must be exactly
+/// those, so an edit without re-verification fails here.
+#[test]
+fn e2e_vk_signatures_match_c_header() {
+    let verified: BTreeMap<&str, &str> = include_str!("../abi/signatures.txt")
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(|l| l.strip_prefix("sig ").expect("malformed line").split_once(' ').expect("malformed line"))
+        .collect();
+    let declared = atlas_vk::abi_signatures();
+    assert!(declared.len() >= 60, "command tables look truncated: {} commands", declared.len());
+    let mut problems = Vec::new();
+    for (name, sig) in &declared {
+        match verified.get(name.as_str()) {
+            None => problems.push(format!("never verified (run `cargo run -p xtask -- abi`): {name}")),
+            Some(v) if v != sig => problems.push(format!("{name}: declared `{sig}`, verified `{v}`")),
+            _ => {}
+        }
+    }
+    for name in verified.keys() {
+        if !declared.iter().any(|(n, _)| n == name) {
+            problems.push(format!("in signatures.txt but no longer declared in Rust: {name}"));
+        }
+    }
+    assert!(problems.is_empty(), "Vulkan command signatures changed since they were verified:\n{}", problems.join("\n"));
+}

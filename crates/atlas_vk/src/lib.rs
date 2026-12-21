@@ -55,6 +55,8 @@ non_dispatchable!(
     VkFence,
     VkSemaphore,
     VkDescriptorSetLayout,
+    VkSurfaceKHR,
+    VkSwapchainKHR,
 );
 
 macro_rules! vk_consts {
@@ -119,6 +121,32 @@ pub fn abi_table() -> Vec<(String, u64)> {
     out
 }
 
+/// Every command of this crate as `("vkFoo", "fn(*const A, u32) -> VkResult")`,
+/// exactly as declared here with whitespace normalised. `xtask abi` has a C
+/// compiler confirm each one against the header's `PFN_vkFoo` type.
+#[cfg(feature = "abi-table")]
+pub fn abi_signatures() -> Vec<(String, String)> {
+    let mut raw = Vec::new();
+    raw.extend(LoaderFns::signatures());
+    raw.extend(GlobalFns::signatures());
+    raw.extend(InstanceFns::signatures());
+    raw.extend(DeviceFns::signatures());
+    raw.extend(SurfaceFns::signatures());
+    raw.extend(HeadlessSurfaceFns::signatures());
+    raw.extend(MetalSurfaceFns::signatures());
+    raw.extend(AndroidSurfaceFns::signatures());
+    raw.extend(SwapchainFns::signatures());
+    let norm = |s: &str| {
+        s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
+    };
+    raw.into_iter()
+        .map(|(name, args, ret)| {
+            let (args, ret) = (norm(args), norm(ret));
+            (name.to_string(), if ret.is_empty() { format!("fn({args})") } else { format!("fn({args}) -> {ret}") })
+        })
+        .collect()
+}
+
 pub const fn VK_MAKE_API_VERSION(variant: u32, major: u32, minor: u32, patch: u32) -> u32 {
     (variant << 29) | (major << 22) | (minor << 12) | patch
 }
@@ -145,6 +173,10 @@ vk_consts! {
     VK_ERROR_DEVICE_LOST: VkResult = -4;
     VK_ERROR_EXTENSION_NOT_PRESENT: VkResult = -7;
     VK_ERROR_INCOMPATIBLE_DRIVER: VkResult = -9;
+    VK_ERROR_SURFACE_LOST_KHR: VkResult = -1000000000;
+    VK_ERROR_NATIVE_WINDOW_IN_USE_KHR: VkResult = -1000000001;
+    VK_SUBOPTIMAL_KHR: VkResult = 1000001003;
+    VK_ERROR_OUT_OF_DATE_KHR: VkResult = -1000001004;
 
     VK_STRUCTURE_TYPE_APPLICATION_INFO: u32 = 0;
     VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO: u32 = 1;
@@ -153,6 +185,7 @@ vk_consts! {
     VK_STRUCTURE_TYPE_SUBMIT_INFO: u32 = 4;
     VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO: u32 = 5;
     VK_STRUCTURE_TYPE_FENCE_CREATE_INFO: u32 = 8;
+    VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO: u32 = 9;
     VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO: u32 = 12;
     VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO: u32 = 14;
     VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO: u32 = 15;
@@ -173,6 +206,14 @@ vk_consts! {
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO: u32 = 40;
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO: u32 = 42;
     VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO: u32 = 43;
+    VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER: u32 = 44;
+    VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER: u32 = 45;
+    VK_STRUCTURE_TYPE_MEMORY_BARRIER: u32 = 46;
+    VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR: u32 = 1000001000;
+    VK_STRUCTURE_TYPE_PRESENT_INFO_KHR: u32 = 1000001001;
+    VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR: u32 = 1000008000;
+    VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT: u32 = 1000217000;
+    VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT: u32 = 1000256000;
 
     VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR: u32 = 0x1;
 
@@ -222,6 +263,21 @@ vk_consts! {
     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL: u32 = 5;
     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL: u32 = 6;
     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL: u32 = 7;
+    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR: u32 = 1000001002;
+
+    VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: u32 = 0;
+    VK_COLOR_SPACE_HDR10_ST2084_EXT: u32 = 1000104008;
+
+    VK_PRESENT_MODE_IMMEDIATE_KHR: u32 = 0;
+    VK_PRESENT_MODE_MAILBOX_KHR: u32 = 1;
+    VK_PRESENT_MODE_FIFO_KHR: u32 = 2;
+    VK_PRESENT_MODE_FIFO_RELAXED_KHR: u32 = 3;
+
+    VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR: u32 = 0x1;
+    VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR: u32 = 0x1;
+    VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR: u32 = 0x2;
+    VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR: u32 = 0x4;
+    VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR: u32 = 0x8;
 
     VK_IMAGE_ASPECT_COLOR_BIT: u32 = 0x1;
     VK_IMAGE_ASPECT_DEPTH_BIT: u32 = 0x2;
@@ -246,6 +302,8 @@ vk_consts! {
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
     VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
     VK_ACCESS_TRANSFER_WRITE_BIT: u32 = 0x1000;
+    VK_ACCESS_MEMORY_READ_BIT: u32 = 0x8000;
+    VK_QUEUE_FAMILY_IGNORED: u32 = !0;
 
     VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
     VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
@@ -484,6 +542,48 @@ vk_structs! {
     struct VkFenceCreateInfo = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
     }
+    struct VkSemaphoreCreateInfo = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags,
+    }
+    struct VkMemoryBarrier = VK_STRUCTURE_TYPE_MEMORY_BARRIER {
+        sType: u32, pNext: *const c_void, srcAccessMask: VkFlags, dstAccessMask: VkFlags,
+    }
+    struct VkBufferMemoryBarrier = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER {
+        sType: u32, pNext: *const c_void, srcAccessMask: VkFlags, dstAccessMask: VkFlags,
+        srcQueueFamilyIndex: u32, dstQueueFamilyIndex: u32, buffer: VkBuffer, offset: VkDeviceSize, size: VkDeviceSize,
+    }
+    struct VkImageMemoryBarrier = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER {
+        sType: u32, pNext: *const c_void, srcAccessMask: VkFlags, dstAccessMask: VkFlags, oldLayout: u32, newLayout: u32,
+        srcQueueFamilyIndex: u32, dstQueueFamilyIndex: u32, image: VkImage, subresourceRange: VkImageSubresourceRange,
+    }
+
+    // --- VK_KHR_surface, VK_KHR_swapchain and the platform surfaces ---
+    struct VkSurfaceCapabilitiesKHR {
+        minImageCount: u32, maxImageCount: u32, currentExtent: VkExtent2D, minImageExtent: VkExtent2D,
+        maxImageExtent: VkExtent2D, maxImageArrayLayers: u32, supportedTransforms: VkFlags, currentTransform: u32,
+        supportedCompositeAlpha: VkFlags, supportedUsageFlags: VkFlags,
+    }
+    struct VkSurfaceFormatKHR { format: u32, colorSpace: u32 }
+    struct VkSwapchainCreateInfoKHR = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR {
+        sType: u32, pNext: *const c_void, flags: VkFlags, surface: VkSurfaceKHR, minImageCount: u32, imageFormat: u32,
+        imageColorSpace: u32, imageExtent: VkExtent2D, imageArrayLayers: u32, imageUsage: VkFlags, imageSharingMode: u32,
+        queueFamilyIndexCount: u32, pQueueFamilyIndices: *const u32, preTransform: u32, compositeAlpha: u32,
+        presentMode: u32, clipped: VkBool32, oldSwapchain: VkSwapchainKHR,
+    }
+    struct VkPresentInfoKHR = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR {
+        sType: u32, pNext: *const c_void, waitSemaphoreCount: u32, pWaitSemaphores: *const VkSemaphore,
+        swapchainCount: u32, pSwapchains: *const VkSwapchainKHR, pImageIndices: *const u32, pResults: *mut VkResult,
+    }
+    struct VkHeadlessSurfaceCreateInfoEXT = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT {
+        sType: u32, pNext: *const c_void, flags: VkFlags,
+    }
+    // `pLayer` is a `CAMetalLayer*`, `window` an `ANativeWindow*`.
+    struct VkMetalSurfaceCreateInfoEXT = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT {
+        sType: u32, pNext: *const c_void, flags: VkFlags, pLayer: *const c_void,
+    }
+    struct VkAndroidSurfaceCreateInfoKHR = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR {
+        sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut c_void,
+    }
 }
 
 /// `VkClearValue`: a union of a colour (as four floats) and depth/stencil.
@@ -494,8 +594,12 @@ pub union VkClearValue {
     pub depthStencil: VkClearDepthStencilValue,
 }
 
+/// `PFN_vkVoidFunction`: an untyped command pointer, kept as a data pointer
+/// until it is transmuted to its real type.
+pub type PFN_vkVoidFunction = *const c_void;
+
 /// `PFN_vkGetInstanceProcAddr`.
-pub type GetInstanceProcAddr = unsafe extern "system" fn(VkInstance, *const c_char) -> *const c_void;
+pub type GetInstanceProcAddr = unsafe extern "system" fn(VkInstance, *const c_char) -> PFN_vkVoidFunction;
 
 macro_rules! vk_fns {
     ($(#[$doc:meta])* $table:ident { $( $sym:ident : fn( $($arg:ty),* $(,)? ) $(-> $ret:ty)? ; )* }) => {
@@ -517,11 +621,23 @@ macro_rules! vk_fns {
                     unsafe { core::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $ret)?>(p) }
                 }, )* })
             }
+            /// `(name, arguments, return type)` of every entry, as written here.
+            #[cfg(feature = "abi-table")]
+            pub fn signatures() -> Vec<(&'static str, &'static str, &'static str)> {
+                vec![ $( (stringify!($sym), stringify!($($arg),*), stringify!($($ret)?)), )* ]
+            }
         }
     };
 }
 
 type Alloc = *const c_void; // VkAllocationCallbacks*: always null here.
+
+vk_fns! {
+    /// The one symbol looked up by name in the library itself.
+    LoaderFns {
+        vkGetInstanceProcAddr: fn(VkInstance, *const c_char) -> PFN_vkVoidFunction;
+    }
+}
 
 vk_fns! {
     /// Commands resolved with a null instance.
@@ -542,7 +658,50 @@ vk_fns! {
         vkGetPhysicalDeviceFormatProperties: fn(VkPhysicalDevice, u32, *mut VkFormatProperties);
         vkEnumerateDeviceExtensionProperties: fn(VkPhysicalDevice, *const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult;
         vkCreateDevice: fn(VkPhysicalDevice, *const VkDeviceCreateInfo, Alloc, *mut VkDevice) -> VkResult;
-        vkGetDeviceProcAddr: fn(VkDevice, *const c_char) -> *const c_void;
+        vkGetDeviceProcAddr: fn(VkDevice, *const c_char) -> PFN_vkVoidFunction;
+    }
+}
+
+vk_fns! {
+    /// `VK_KHR_surface` (instance-level). Loaded only when presentation is on.
+    SurfaceFns {
+        vkDestroySurfaceKHR: fn(VkInstance, VkSurfaceKHR, Alloc);
+        vkGetPhysicalDeviceSurfaceSupportKHR: fn(VkPhysicalDevice, u32, VkSurfaceKHR, *mut VkBool32) -> VkResult;
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR: fn(VkPhysicalDevice, VkSurfaceKHR, *mut VkSurfaceCapabilitiesKHR) -> VkResult;
+        vkGetPhysicalDeviceSurfaceFormatsKHR: fn(VkPhysicalDevice, VkSurfaceKHR, *mut u32, *mut VkSurfaceFormatKHR) -> VkResult;
+        vkGetPhysicalDeviceSurfacePresentModesKHR: fn(VkPhysicalDevice, VkSurfaceKHR, *mut u32, *mut u32) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// `VK_EXT_headless_surface`: a surface without a window (tests, servers).
+    HeadlessSurfaceFns {
+        vkCreateHeadlessSurfaceEXT: fn(VkInstance, *const VkHeadlessSurfaceCreateInfoEXT, Alloc, *mut VkSurfaceKHR) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// `VK_EXT_metal_surface`: macOS and iOS.
+    MetalSurfaceFns {
+        vkCreateMetalSurfaceEXT: fn(VkInstance, *const VkMetalSurfaceCreateInfoEXT, Alloc, *mut VkSurfaceKHR) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// `VK_KHR_android_surface`.
+    AndroidSurfaceFns {
+        vkCreateAndroidSurfaceKHR: fn(VkInstance, *const VkAndroidSurfaceCreateInfoKHR, Alloc, *mut VkSurfaceKHR) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// `VK_KHR_swapchain` (device-level). Loaded only when presentation is on.
+    SwapchainFns {
+        vkCreateSwapchainKHR: fn(VkDevice, *const VkSwapchainCreateInfoKHR, Alloc, *mut VkSwapchainKHR) -> VkResult;
+        vkDestroySwapchainKHR: fn(VkDevice, VkSwapchainKHR, Alloc);
+        vkGetSwapchainImagesKHR: fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkImage) -> VkResult;
+        vkAcquireNextImageKHR: fn(VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, *mut u32) -> VkResult;
+        vkQueuePresentKHR: fn(VkQueue, *const VkPresentInfoKHR) -> VkResult;
     }
 }
 
@@ -594,5 +753,11 @@ vk_fns! {
         vkWaitForFences: fn(VkDevice, u32, *const VkFence, VkBool32, u64) -> VkResult;
         vkResetFences: fn(VkDevice, u32, *const VkFence) -> VkResult;
         vkQueueSubmit: fn(VkQueue, u32, *const VkSubmitInfo, VkFence) -> VkResult;
+        vkCreateSemaphore: fn(VkDevice, *const VkSemaphoreCreateInfo, Alloc, *mut VkSemaphore) -> VkResult;
+        vkDestroySemaphore: fn(VkDevice, VkSemaphore, Alloc);
+        vkCmdPipelineBarrier: fn(
+            VkCommandBuffer, VkFlags, VkFlags, VkFlags,
+            u32, *const VkMemoryBarrier, u32, *const VkBufferMemoryBarrier, u32, *const VkImageMemoryBarrier,
+        );
     }
 }

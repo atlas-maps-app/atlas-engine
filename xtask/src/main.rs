@@ -165,7 +165,83 @@ fn abi(root: &Path) {
         std::os::unix::fs::symlink(include.join(dir), inc.join(dir)).expect("symlink headers");
     }
 
-    let mut c = String::from("#include <stdio.h>\n#include <stddef.h>\n#include <vulkan/vulkan_core.h>\nint main(void) {\n");
+    let cc = env::var("CC").unwrap_or_else(|_| "cc".into());
+    let includes = "#include <stdio.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <vulkan/vulkan_core.h>\n\
+                    #include <vulkan/vulkan_metal.h>\n#include <vulkan/vulkan_android.h>\n";
+
+    // Function signatures. Each Rust declaration, written out as a C function
+    // pointer type, initialises a variable of the header's `PFN_` type. With
+    // -Werror the compiler rejects any difference in arity, width, signedness,
+    // pointee type or constness.
+    let sigs = atlas_vk::abi_signatures();
+    let sig_source = |sigs: &[(String, String)]| {
+        let mut c = String::from(includes);
+        for (name, sig) in sigs {
+            writeln!(c, "static const PFN_{name} sig_{name} = ({})0;", c_fn_pointer(sig)).unwrap();
+        }
+        c.push_str("int main(void) {\n");
+        for (name, _) in sigs {
+            writeln!(c, "  (void)sig_{name};").unwrap();
+        }
+        c.push_str("  return 0;\n}\n");
+        c
+    };
+    let compiles = |name: &str, source: &str, quiet: bool| -> bool {
+        let path = tmp.join(name);
+        fs::write(&path, source).expect("write signature probe");
+        let mut cmd = Command::new(&cc);
+        cmd.args(["-std=c11", "-Wall", "-Werror", "-fsyntax-only", "-I"]).arg(&inc).arg(&path);
+        if quiet {
+            cmd.stderr(std::process::Stdio::null());
+        }
+        cmd.status().expect("start C compiler").success()
+    };
+    if !compiles("signatures.c", &sig_source(&sigs), false) {
+        eprintln!("abi: a function signature in atlas_vk disagrees with the Vulkan header (see the compiler output above)");
+        std::process::exit(1);
+    }
+    // The check must have teeth: three deliberately wrong signature sets have
+    // to be rejected, or an accepting compiler proves nothing.
+    type Mutate = fn(&str) -> Option<String>;
+    let mutants: [(&str, Mutate); 3] = [
+        ("an argument dropped", |sig| {
+            let (head, tail) = sig.split_once(')')?;
+            let (kept, _) = head.rsplit_once(", ")?;
+            Some(format!("{kept}){tail}"))
+        }),
+        ("u32 widened to u64", |sig| {
+            sig.contains("(u32, ")
+                .then(|| sig.replacen("(u32, ", "(u64, ", 1))
+                .or_else(|| sig.contains(", u32").then(|| sig.replacen(", u32", ", u64", 1)))
+        }),
+        ("*const turned into *mut", |sig| sig.contains("*const Vk").then(|| sig.replacen("*const Vk", "*mut Vk", 1))),
+    ];
+    for (what, mutate) in mutants {
+        let mut wrong = sigs.clone();
+        let target = wrong.iter_mut().find_map(|(_, sig)| mutate(sig).map(|m| *sig = m));
+        assert!(target.is_some(), "no signature to mutate for: {what}");
+        assert!(
+            !compiles("signatures_mutant.c", &sig_source(&wrong), true),
+            "the C compiler accepted a wrong signature ({what}): the check is void"
+        );
+    }
+    let header_version = fs::read_to_string(include.join("vulkan/vulkan_core.h"))
+        .ok()
+        .and_then(|h| h.lines().find(|l| l.starts_with("#define VK_HEADER_VERSION ")).map(|l| l.trim().to_string()))
+        .unwrap_or_default();
+    let mut text = format!(
+        "# Each declaration below was accepted by a C compiler as the header's PFN_ type ({header_version}).\n\
+         # Regenerate: cargo run -p xtask -- abi\n"
+    );
+    for (name, sig) in &sigs {
+        writeln!(text, "sig {name} {sig}").unwrap();
+    }
+    let dest = root.join("crates/atlas_vk/abi/signatures.txt");
+    fs::write(&dest, &text).expect("write signatures.txt");
+    println!("abi: wrote {} ({} signatures, 3 mutants rejected)", dest.display(), sigs.len());
+
+    let mut c = String::from(includes);
+    c.push_str("int main(void) {\n");
     for (key, _) in atlas_vk::abi_table() {
         let (kind, name) = key.split_once(' ').expect("kind name");
         match kind {
@@ -183,14 +259,9 @@ fn abi(root: &Path) {
     let c_path = tmp.join("probe.c");
     let exe = tmp.join("probe");
     fs::write(&c_path, c).expect("write probe");
-    let cc = env::var("CC").unwrap_or_else(|_| "cc".into());
-    run(Command::new(cc).arg("-std=c11").arg("-I").arg(&inc).arg("-o").arg(&exe).arg(&c_path));
+    run(Command::new(&cc).arg("-std=c11").arg("-I").arg(&inc).arg("-o").arg(&exe).arg(&c_path));
     let out = Command::new(&exe).output().expect("run probe");
     assert!(out.status.success(), "probe failed");
-    let header_version = fs::read_to_string(include.join("vulkan/vulkan_core.h"))
-        .ok()
-        .and_then(|h| h.lines().find(|l| l.starts_with("#define VK_HEADER_VERSION ")).map(|l| l.trim().to_string()))
-        .unwrap_or_default();
     let text = format!(
         "# Produced by a C compiler from vulkan_core.h ({header_version}), LP64.\n# Regenerate: cargo run -p xtask -- abi\n{}",
         String::from_utf8(out.stdout).expect("utf8")
@@ -198,6 +269,41 @@ fn abi(root: &Path) {
     let dest = root.join("crates/atlas_vk/abi/expected.txt");
     fs::write(&dest, &text).expect("write expected.txt");
     println!("abi: wrote {} ({} entries)", dest.display(), text.lines().count() - 2);
+}
+
+/// A Rust type from `atlas_vk`'s command tables as the C type it stands for.
+fn c_type(t: &str) -> String {
+    let t = t.trim();
+    if let Some(rest) = t.strip_prefix("*const ") {
+        return format!("{} const *", c_type(rest));
+    }
+    if let Some(rest) = t.strip_prefix("*mut ") {
+        return format!("{} *", c_type(rest));
+    }
+    match t {
+        "c_void" => "void",
+        "c_char" => "char",
+        "u8" => "uint8_t",
+        "u32" => "uint32_t",
+        "i32" => "int32_t",
+        "u64" => "uint64_t",
+        "usize" => "size_t",
+        "f32" => "float",
+        "Alloc" => "VkAllocationCallbacks const *",
+        vulkan_name => vulkan_name,
+    }
+    .to_string()
+}
+
+/// `fn(A, B) -> R` as the C type `R (VKAPI_PTR *)(A, B)`.
+fn c_fn_pointer(sig: &str) -> String {
+    let inner = sig.strip_prefix("fn(").expect("signature starts with fn(");
+    let (args, ret) = match inner.rsplit_once(") -> ") {
+        Some((args, ret)) => (args, c_type(ret)),
+        None => (inner.strip_suffix(')').expect("signature ends with )"), "void".to_string()),
+    };
+    let args: Vec<String> = args.split(',').map(c_type).filter(|a| !a.is_empty()).collect();
+    format!("{ret} (VKAPI_PTR *)({})", if args.is_empty() { "void".to_string() } else { args.join(", ") })
 }
 
 fn android(root: &Path) {

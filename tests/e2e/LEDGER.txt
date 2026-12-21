@@ -67,3 +67,4 @@ tests/e2e/tests/output.rs::e2e_exposure_scales_linear_output_linearly
 tests/e2e/tests/output.rs::e2e_hdr10_output_is_pq_bt2020_of_linear
 tests/e2e/tests/output.rs::e2e_linear_target_keeps_highlights_above_one
 tests/e2e/tests/output.rs::e2e_sdr_output_is_tonemapped_srgb_of_linear
+crates/atlas_vk/tests/abi.rs::e2e_vk_signatures_match_c_header

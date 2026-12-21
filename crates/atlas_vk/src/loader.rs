@@ -3,7 +3,7 @@
 //! Nothing links against Vulkan at build time: the engine binary starts on a
 //! machine without Vulkan and can report that cleanly.
 
-use crate::GetInstanceProcAddr;
+use crate::{GetInstanceProcAddr, LoaderFns};
 use core::ffi::{CStr, c_char, c_int, c_void};
 
 unsafe extern "C" {
@@ -35,16 +35,17 @@ impl Library {
         if handle.is_null() {
             return None;
         }
-        for name in [c"vkGetInstanceProcAddr", c"vk_icdGetInstanceProcAddr"] {
-            // SAFETY: `handle` is a live library handle, `name` is NUL-terminated.
-            let sym = unsafe { dlsym(handle, name.as_ptr()) };
-            if !sym.is_null() {
-                // SAFETY: both symbols have the PFN_vkGetInstanceProcAddr signature.
-                let f = unsafe { core::mem::transmute::<*mut c_void, GetInstanceProcAddr>(sym) };
-                return Some(Self { get_instance_proc_addr: f });
-            }
-        }
-        None
+        // SAFETY: `handle` is a live library handle and both names are
+        // NUL-terminated. A loader exports `vkGetInstanceProcAddr`, a bare
+        // driver `vk_icdGetInstanceProcAddr`; both have the same signature,
+        // the one `LoaderFns` declares (checked against the C header).
+        let fns = unsafe {
+            LoaderFns::load(|name| {
+                let sym = dlsym(handle, name);
+                if sym.is_null() { dlsym(handle, c"vk_icdGetInstanceProcAddr".as_ptr()) as *const c_void } else { sym as *const c_void }
+            })
+        };
+        fns.ok().map(|f| Self { get_instance_proc_addr: f.vkGetInstanceProcAddr })
     }
 
     /// Opens the first candidate that loads.

@@ -30,7 +30,7 @@ costs. There is no window, no map data and no 3D world yet; see
   byte; parts that are off are not in the GPU program.
 - **Free-fly camera** logic with six degrees of freedom, and an adaptive
   quality controller (both tested; not yet attached to a window).
-- **65 tests**, edge to edge where it matters, in an append-only ledger.
+- **66 tests**, edge to edge where it matters, in an append-only ledger.
 
 ## Try it
 
