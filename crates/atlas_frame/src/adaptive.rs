@@ -907,4 +907,302 @@ mod tests {
         }
         assert_eq!(a.tier(), 0);
     }
+
+    // --- The ratio between neighbouring tiers (second review, findings 2, 3,
+    // 5 and 7).
+
+    /// What the engine's tiers cost (14.4, 20.0, 29.4 and 68.1 ms, measured in
+    /// docs/parts/atmosphere.md) on a GPU where tier 2 takes `tier_2` T.
+    fn engine_costs(tier_2: f64) -> [f64; 4] {
+        [14.4, 20.0, 29.4, 68.1].map(|ms| ms / 29.4 * tier_2)
+    }
+
+    #[test]
+    fn a_stall_never_costs_a_tier_for_good() {
+        // Second review, finding 2: with tier 2 at 0.9 T, tier 1 takes 0.61 T.
+        // That is no headroom, and one stall cost tier 2 for ever.
+        for tier_2 in [0.85, 0.88, 0.90, 0.95, 1.0] {
+            let costs = engine_costs(tier_2);
+            for (begin, length, stall) in (1_000..1_016).flat_map(|b| (3..=8).flat_map(move |l| [(b, l, 3.0), (b, l, 600.0)])) {
+                let mut a = Adaptive::new(2, 3);
+                let log =
+                    simulate(&mut a, 10_000, |tier, f| t(if (begin..begin + length).contains(&f) { stall } else { costs[tier as usize] }));
+                let what = format!("tier 2 at {tier_2} T, {length} frames of {stall} T from {begin}: {log:?}");
+                assert_eq!((log.ups.len(), log.downs.len()), (length as usize / 3, length as usize / 3), "{what}");
+                assert_eq!(a.tier(), 2, "{what}");
+                let away = log.ups.last().unwrap() - log.downs[0];
+                // One tier: 16 frames to learn the ratio, 480 that fit. Two
+                // tiers: tier 1 was seen during the stall only, so its ratio
+                // to tier 2 is doubtful.
+                assert!(away <= if length < 6 { WATCH_FRAMES + FIT_FRAMES } else { 2_000 }, "away for {away} frames, {what}");
+            }
+        }
+    }
+
+    #[test]
+    fn stalls_in_a_noisy_load_cost_seconds() {
+        // The same with every frame time off by up to 10 %, and three frames
+        // of stall about every 5000. The controller before was away from the
+        // first one on: 1 to 19 % of the frames at tier 2, now 88 to 96 %.
+        for seed in 1..=8 {
+            let (mut rng, mut stall) = (Rng(seed), 0u32);
+            let log = simulate(&mut Adaptive::new(2, 3), 100_000, |tier, _| {
+                if stall == 0 && rng.unit() < 1.0 / 5_000.0 {
+                    stall = 3;
+                }
+                let more = if stall > 0 { 3.0 } else { 0.0 };
+                stall = stall.saturating_sub(1);
+                t(engine_costs(0.9)[tier as usize] * (0.9 + 0.2 * rng.unit()) + more)
+            });
+            assert!(log.frames_at[2] >= 80_000, "seed {seed}: {:?}", log.frames_at);
+        }
+    }
+
+    #[test]
+    fn a_load_that_jumps_is_not_taken_for_a_stall() {
+        // Tier 2 takes 1.55 times what tier 1 takes, which the step up to it
+        // has taught. Then the scene becomes 1.45 times heavier. The fastest
+        // frames of tier 2 are still from the light scene; compared with the
+        // heavy frames of tier 1 they would say that tier 2 costs no more.
+        let mut a = Adaptive::new(1, 2);
+        let log = simulate(&mut a, 10_000, |tier, f| t([0.4, 0.58, 0.9][tier as usize] * if f < 1_000 { 1.0 } else { 1.45 }));
+        assert_eq!((log.ups, log.downs), (vec![29], vec![1_002]), "tier 2 takes 1.3 T now: no further try");
+    }
+
+    #[test]
+    fn a_ratio_that_was_right_for_another_scene_heals() {
+        // From orbit tier 3 costs 2.3 times as much as tier 2, on the ground
+        // 1.24 times. Tier 2 costs the same in both: nothing but a try can
+        // tell. The doubt grows until there is one.
+        let mut a = Adaptive::new(2, 3);
+        let log = simulate(&mut a, 60_000, |tier, f| {
+            t(if f < 30_000 { [0.35, 0.50, 0.75, 1.70] } else { [0.55, 0.62, 0.75, 0.93] }[tier as usize])
+        });
+        assert_eq!(a.tier(), 3);
+        assert_eq!((log.ups.len(), log.downs.len()), (2, 1), "one try fails in orbit, one succeeds on the ground");
+        assert!(log.ups[1] - log.downs[0] < 17_000, "{log:?}");
+    }
+
+    #[test]
+    fn no_tier_is_lost_for_good_whatever_was_learnt() {
+        // The worst there is to know: full back-off, and the largest ratio.
+        for (load, limit) in [(0.5, 1_931), (0.7, 17_400), (0.8, 22_800), (0.9, 30_900)] {
+            let mut a = fully_backed_off(1);
+            assert_eq!(a.extra[0], percent(MAX_EXTRA));
+            let log = simulate(&mut a, 40_000, |_, _| t(load));
+            assert_eq!((log.ups.len(), log.downs.len()), (1, 0));
+            assert!(log.ups[0] < limit && log.ups[0] > limit * 9 / 10, "{load} T: next try after {} frames", log.ups[0] + 1);
+        }
+        // And whatever came before: random loads, then 0.9 T.
+        let mut rng = Rng(3);
+        for _ in 0..100 {
+            let mut a = Adaptive::new((rng.unit() * 4.0) as u8, 3);
+            let (mut left, mut load) = (0, 0.0);
+            simulate(&mut a, 20_000, |_, _| {
+                if left == 0 {
+                    left = (4.0 * 1_000f64.powf(rng.unit())) as u32;
+                    load = [0.0, 0.3, 0.55, 0.7, 0.95, 1.05, 1.3, 9.0][(rng.unit() * 8.0) as usize];
+                }
+                left -= 1;
+                t(load)
+            });
+            let log = simulate(&mut a, 3 * 30_900, |_, _| t(0.9));
+            assert_eq!((a.tier(), log.downs.len()), (3, 0), "{log:?}");
+        }
+    }
+
+    #[test]
+    fn a_tier_that_never_fits_is_tried_less_and_less() {
+        // Tier 3 takes 1.27 T where tier 2 takes 0.55 T. Six tries, then one
+        // every 4786 frames; the controller before made one every 1923.
+        let mut a = Adaptive::new(2, 3);
+        let log = simulate(&mut a, 100_000, |tier, _| t(engine_costs(0.55)[tier as usize]));
+        assert_eq!(log.ups[..6], [29, 92, 215, 458, 941, 1_904]);
+        assert!(log.ups[5..].windows(2).all(|w| w[1] - w[0] > 4_500), "{:?}", log.ups);
+        assert_eq!(log.ups.len(), 26);
+    }
+
+    #[test]
+    fn a_tier_above_a_load_in_the_dead_band_is_tried_only_when_it_may_fit() {
+        // Tier 1 at 0.7 T, tier 2 at 1.03 T or 1.62 T: a ratio of 1.47 needs
+        // little doubt to be tried, one of 2.32 a lot. The first try, before
+        // anything is known, comes after three minutes at 60 fps.
+        for (ratio, tries, apart) in [(1.47, 1, 0), (2.32, 7, 11_000)] {
+            let mut a = Adaptive::new(1, 2);
+            let log = simulate(&mut a, 100_000, |tier, _| t([0.5, 0.7, 0.7 * ratio][tier as usize]));
+            assert!((10_000..17_400).contains(&log.ups[0]), "{log:?}");
+            assert_eq!(log.ups.len(), tries, "{log:?}");
+            assert!(log.ups.windows(2).all(|w| w[1] - w[0] > apart), "{log:?}");
+        }
+    }
+
+    #[test]
+    fn a_tier_that_misses_every_other_frame_is_left() {
+        // Second review, finding 5: the average is fine, half the frames are
+        // late, and the first controllers never moved.
+        for (fast, slow) in [(0.2, 1.75), (0.4, 1.7), (0.6, 1.5), (0.7, 1.45)] {
+            let mut a = Adaptive::new(3, 3);
+            let log = simulate(&mut a, 10_000, |_, f| t(if f % 2 == 0 { fast } else { slow }));
+            assert_eq!((log.ups, log.downs), (vec![], vec![119, 239, 359]), "{fast} T and {slow} T");
+        }
+        // One frame in three, too. One in four is where it ends.
+        let judder = |period: u32| {
+            let mut a = Adaptive::new(3, 3);
+            let log = simulate(&mut a, 10_000, |_, f| t(if f % period == 0 { 1.6 } else { 0.5 }));
+            log.downs.first().copied()
+        };
+        assert_eq!([3, 4].map(judder), [Some(351), None]);
+    }
+
+    #[test]
+    fn a_tier_that_judders_is_known_not_to_fit() {
+        // Every other frame of tier 2 is late, the rest are faster than those
+        // of tier 1. Its fastest frames say that it fits. It does not.
+        let mut a = Adaptive::new(2, 2);
+        let log = simulate(&mut a, 100_000, |tier, f| t(if tier < 2 { 0.7 } else { [0.4, 1.7][f as usize % 2] }));
+        assert!(log.ups[0] - log.downs[0] > 3_000, "{log:?}");
+        assert!(log.ups.len() <= 22 && log.frames_at[2] < 2_700, "{log:?}");
+    }
+
+    #[test]
+    fn late_samples_of_another_tier_are_ignored() {
+        // Second review, finding 3: two frames of lag and a slow first frame
+        // of the new tier are free alone, but together cost an extra tier.
+        // (`drawn_at` says what each sample measured.)
+        for costs in [[0.3, 0.5, 0.9, 1.6], [0.44, 0.65, 0.95, 2.2]] {
+            for lag in 0..=8 {
+                let mut in_flight = vec![(3, costs[3]); lag];
+                let mut compiled = [false, false, false, true];
+                let mut a = Adaptive::new(3, 3);
+                let mut tiers = vec![3];
+                for _ in 0..5_000 {
+                    let tier = a.tier();
+                    let compile = if std::mem::replace(&mut compiled[tier as usize], true) { 0.0 } else { 7.2 };
+                    in_flight.push((tier, costs[tier as usize] + compile));
+                    let (drawn_at, time) = in_flight.remove(0);
+                    let next = a.update_drawn_at(drawn_at, t(time), TARGET);
+                    if next != tier {
+                        tiers.push(next);
+                    }
+                }
+                assert_eq!(tiers, [3, 2], "{costs:?}, {lag} frames late");
+            }
+        }
+        // An ignored sample leaves no trace at all.
+        let mut a = Adaptive::new(1, 3);
+        a.update(t(0.9), TARGET);
+        let before = a;
+        assert_eq!([0, 2, 3, 255].map(|other| a.update_drawn_at(other, u64::MAX, TARGET)), [1; 4]);
+        assert_eq!(a, before);
+    }
+
+    #[test]
+    fn the_first_tier_is_no_failed_step_up() {
+        // The initial tier was never entered from below, so leaving it at once
+        // raises no back-off: not on the boundary below it, nor on the next.
+        for tiers in 1..=2u8 {
+            let mut a = Adaptive::new(tiers, tiers);
+            let log = simulate(&mut a, 3 * tiers as u32, |_, _| t(2.0));
+            assert_eq!((a.tier(), log.downs.len()), (0, tiers as usize));
+            assert_eq!(a.backoff[..2], [0, 0]);
+            let log = simulate(&mut a, 200, |_, _| t(0.4));
+            assert_eq!(log.ups, [29, 59][..tiers as usize], "started at tier {tiers}");
+        }
+    }
+
+    #[test]
+    fn the_best_adversary_stays_within_the_bound() {
+        // Dynamic programming over every schedule of "wait below, hold above":
+        // `best[b][n]` is the most crossings in n frames from tier 0 with
+        // back-off b. A tier can be left after 3 frames at the earliest, which
+        // costs a level, or after 1920 k, which earns k. Anything in between is
+        // a waste of frames.
+        const N: usize = 100_000;
+        let holds = |b: usize| std::iter::once((3, (b + 1).min(6))).chain((1..=b).map(move |k| (1_920 * k, b - k)));
+        let mut best = vec![[0u32; 7]; N + 1];
+        for n in 0..=N {
+            for b in 0..7 {
+                let Some(left) = n.checked_sub(30 << b) else { continue };
+                let then = |(hold, next): (usize, usize)| left.checked_sub(hold).map_or(1, |n| 2 + best[n][next]);
+                best[n][b] = holds(b).map(then).max().unwrap_or(0);
+            }
+        }
+        // From the initial tier, which costs nothing to leave.
+        let predicted = 1 + best[N - 3][0];
+
+        // Play the best schedule against the controller.
+        let mut a = Adaptive::new(1, 1);
+        let (mut b, mut n, mut hold, mut since, mut crossings) = (0, N - 3, 3, 0, 0);
+        for f in 1..=N {
+            let tier = a.tier();
+            since += 1;
+            let next = a.update(if tier == 1 && since + 3 > hold { u64::MAX } else { 0 }, TARGET);
+            if next == tier {
+                continue;
+            }
+            crossings += 1;
+            assert!(crossings <= 15 + f as u32 / 480, "{crossings} crossings in {f} frames");
+            if next == 1 {
+                n -= 30 << b;
+                let value = |(h, to): (usize, usize)| n.checked_sub(h).map_or(1, |n| 2 + best[n][to]);
+                (hold, b) = holds(b).max_by_key(|h| value(*h)).unwrap_or((3, b));
+                n = n.saturating_sub(hold);
+            }
+            since = 0;
+        }
+        assert_eq!((crossings, predicted), (207, 207), "the bound is 223");
+    }
+
+    #[test]
+    fn tier_changes_are_bounded_whatever_the_ratios_say() {
+        // Loads that differ from tier to tier and change at random, so that
+        // the ratios learnt are wrong most of the time; every other load
+        // judders. Each boundary alone must stay within its bound.
+        let mut rng = Rng(11);
+        let mut by_fit = 0;
+        for _ in 0..200 {
+            let mut a = Adaptive::new((rng.unit() * 4.0) as u8, 3);
+            let (mut crossings, mut left, mut costs, mut slow) = ([0u32; 3], 0, [0.0f64; 4], 0.0);
+            for n in 1..=30_000u32 {
+                if left == 0 {
+                    left = (4.0 * 1_000f64.powf(rng.unit())) as u32;
+                    costs = [0.0; 4].map(|_| [0.0, 0.3, 0.55, 0.7, 0.8, 0.9, 1.2, 9.0][(rng.unit() * 8.0) as usize]);
+                    slow = [0.0, 1.5][(rng.unit() * 2.0) as usize];
+                }
+                left -= 1;
+                let (tier, headroom) = (a.tier(), a.under);
+                let next = a.update(t(costs[tier as usize].max(if n % 2 == 0 { slow } else { 0.0 })), TARGET);
+                if next != tier {
+                    crossings[next.min(tier) as usize] += 1;
+                    by_fit += (next > tier && headroom < UNDER_FRAMES - 1) as u32;
+                }
+                assert!(crossings.iter().all(|c| *c <= 15 + n / 480), "{crossings:?} in {n} frames");
+            }
+        }
+        assert!(by_fit > 50, "only {by_fit} steps up without headroom: the test tests nothing");
+    }
+
+    #[test]
+    fn a_ratio_stays_within_its_bounds_for_any_input() {
+        let extremes = [0, 1, 2, 3, TARGET, u64::MAX / 2, u64::MAX - 1, u64::MAX];
+        let mut rng = Rng(13);
+        let mut pick = || extremes[(rng.unit() * extremes.len() as f64) as usize];
+        let mut a = Adaptive::new(1, 3);
+        let mut learnt = 0;
+        for _ in 0..200_000 {
+            // Long enough at one load for every rule to act now and then.
+            let (frame, target) = (pick(), pick());
+            for _ in 0..40 {
+                a.update(frame, target);
+                assert!((0.0..=MAX_EXTRA).contains(&a.extra_now) && a.extra.iter().all(|e| *e <= percent(MAX_EXTRA)));
+                learnt += (a.lesson == Lesson::Learnt) as u32;
+            }
+        }
+        assert!(learnt > 1_000_000);
+        // Doubt never ends, and never passes 1.
+        let mut a = Adaptive::new(0, 1);
+        simulate(&mut a, 10_000_000, |_, _| t(1.05));
+        assert_eq!((a.tier(), a.fits), (0, 0));
+        assert!(a.extra_now >= 0.0 && a.extra_now < 1.0e-9);
+    }
 }
