@@ -1,5 +1,5 @@
 # The scattering angle taken between the two directions as unit space has them:
-# no longer a mixture, but angles do not survive the scaling (0.5%).
+# no longer a mixture, but angles do not survive the scaling (0.3%).
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
 --- find
