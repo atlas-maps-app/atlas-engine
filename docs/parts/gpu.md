@@ -6,6 +6,13 @@ offers exactly the object kinds the engine needs. Every allocation and every
 object is counted (`GpuMemStats`); `Gpu::drop` asserts (debug) that nothing
 is left.
 
+With a `SurfaceSource` it also creates the `VkSurfaceKHR` (headless, Metal or
+Android), picks a device whose graphics queue can present to it, enables
+`VK_KHR_swapchain`, and offers swapchains, image views for their images, and
+semaphores. Without one, no surface extension is enabled. A failed start-up
+unwinds: whatever was created (device, surface, instance) is destroyed in
+that order.
+
 Handles the macOS portability cases: enables
 `VK_KHR_portability_enumeration` when the loader offers it and
 `VK_KHR_portability_subset` when the device does (MoltenVK). Conformant

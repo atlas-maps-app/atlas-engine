@@ -15,13 +15,19 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    graticule; single-scattering atmosphere with quality tiers; SDR / HDR10 /
    linear output; 6-DoF fly camera (logic); measure mode and budgets;
    adaptive tier controller (logic); independent f64 reference; ledger.
-2. ▶ **Window and presentation.** Platform layer (macOS: Cocoa through the
-   Objective-C runtime + `VK_EXT_metal_surface`; Android: `ANativeWindow` +
-   `VK_KHR_android_surface`), swapchain, deferred destruction, frame pacing,
-   keyboard/mouse/touch fly controls, adaptive tiers and resolution driven by
-   real frame time, HDR10 swapchain where the display offers it.
-   *Tests:* scripted input sequences rendered through the swapchain path and
-   read back; resize/rotate/suspend storms; pacing statistics.
+2. **Window and presentation**, in two steps.
+   - 2a ✅ **Presentation.** Surface and swapchain, two frames in flight,
+     rebuild on resize / suboptimal / out-of-date, capture on request,
+     deferred pipeline destruction, surface format choice including HDR10
+     and scRGB. Established on a headless surface
+     (`docs/parts/present.md`).
+   - 2b ▶ **Window and fly controls.** Platform layer (macOS: Cocoa through
+     the Objective-C runtime + `VK_EXT_metal_surface`; Android:
+     `ANativeWindow` + `VK_KHR_android_surface`), keyboard/mouse/touch fly
+     controls, adaptive tiers and resolution driven by real frame time,
+     pre-rotation, frame pacing.
+     *Tests:* scripted input sequences rendered through a real window and
+     read back; resize/rotate/suspend storms; pacing statistics.
 3. ◻ **Sky done properly.** Hillaire LUT atmosphere measured against the
    marcher; multiple scattering; sun disc; stars and planets (port of the
    stardroid catalogues and ephemerides); aurora (emissive curtains on the

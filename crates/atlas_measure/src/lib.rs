@@ -137,12 +137,24 @@ pub struct FrameStats {
     /// Bytes uploaded into GPU buffers/textures.
     pub upload_bytes: u64,
     // --- GPU ---
-    /// Time from submit until the GPU finished the frame (headless: fence wait).
+    /// Time this thread was blocked on the GPU or the display. Offscreen: from
+    /// submit until the frame finished. Surface: waiting for the frame slot
+    /// (the frame two back), for the next swapchain image, and in the
+    /// present call.
     pub gpu_wait_ns: u64,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,
     /// Pixels the fragment stage is asked to shade (sum over passes).
     pub shaded_pixels: u64,
+    /// Bytes copied from the GPU back to memory this frame (offscreen
+    /// targets: the whole frame, every frame; surfaces: only captures).
+    pub readback_bytes: u64,
+    // --- presentation ---
+    /// Frames handed to the display this call: 1, or 0 when the surface had
+    /// no area or went out of date (and for offscreen targets).
+    pub presents: u32,
+    /// Swapchains created this frame (0 in steady state).
+    pub swapchain_recreations: u32,
 }
 
 /// Targets and limits. A value of `u64::MAX`/`u32::MAX` means "unlimited".

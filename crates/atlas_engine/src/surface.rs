@@ -1,0 +1,250 @@
+//! Decisions about a presentation surface, as pure functions of what the
+//! surface offers: testable without a surface.
+
+use atlas_frame::OutputMode;
+use atlas_vk::*;
+
+/// A surface format the engine can write, and what it then outputs.
+#[derive(Clone, Copy)]
+pub struct SurfaceChoice {
+    pub format: VkSurfaceFormatKHR,
+    pub output: OutputMode,
+    pub bytes_per_pixel: u32,
+}
+
+/// Bytes per pixel of the colour formats the engine renders to.
+pub const fn bytes_per_pixel(format: u32) -> Option<u32> {
+    match format {
+        VK_FORMAT_R8G8B8A8_UNORM | VK_FORMAT_B8G8R8A8_UNORM => Some(4),
+        VK_FORMAT_A2B10G10R10_UNORM_PACK32 | VK_FORMAT_A2R10G10B10_UNORM_PACK32 => Some(4),
+        VK_FORMAT_R16G16B16A16_SFLOAT => Some(8),
+        _ => None,
+    }
+}
+
+/// Picks the surface format for the wanted output.
+///
+/// * `Hdr10Pq`: a 10-bit or float format in the HDR10 (BT.2020, PQ) colour
+///   space. `hdr_float_first` prefers the float format (Apple: the Metal
+///   layer only enables extended range for float formats).
+/// * `LinearHdr`: 16-bit float in extended linear sRGB (scRGB; Apple EDR).
+/// * `SdrSrgb`, and the fallback when the surface has no HDR: an sRGB
+///   non-linear UNORM format, 10 bits per channel if `deep_color` and the
+///   surface offers it, else 8.
+///
+/// `*_SRGB` formats are never chosen: the engine encodes sRGB itself, so the
+/// attachment must store the values unchanged. Returns `None` when nothing
+/// fits.
+pub fn choose_surface_format(
+    offered: &[VkSurfaceFormatKHR],
+    want: OutputMode,
+    deep_color: bool,
+    hdr_float_first: bool,
+) -> Option<SurfaceChoice> {
+    let find = |formats: &[u32], color_space: u32, output: OutputMode| {
+        formats.iter().find_map(|&format| {
+            let hit = offered.iter().find(|o| o.format == format && o.colorSpace == color_space)?;
+            Some(SurfaceChoice { format: *hit, output, bytes_per_pixel: bytes_per_pixel(format)? })
+        })
+    };
+    const TEN_BIT: [u32; 2] = [VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2R10G10B10_UNORM_PACK32];
+    const EIGHT_BIT: [u32; 2] = [VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM];
+    const FLOAT: [u32; 1] = [VK_FORMAT_R16G16B16A16_SFLOAT];
+
+    let hdr = match want {
+        OutputMode::Hdr10Pq => {
+            let (first, second): (&[u32], &[u32]) = if hdr_float_first { (&FLOAT, &TEN_BIT) } else { (&TEN_BIT, &FLOAT) };
+            find(first, VK_COLOR_SPACE_HDR10_ST2084_EXT, OutputMode::Hdr10Pq)
+                .or_else(|| find(second, VK_COLOR_SPACE_HDR10_ST2084_EXT, OutputMode::Hdr10Pq))
+        }
+        OutputMode::LinearHdr => find(&FLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, OutputMode::LinearHdr),
+        OutputMode::SdrSrgb => None,
+    };
+    hdr.or_else(|| if deep_color { find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb) } else { None })
+        .or_else(|| find(&EIGHT_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb))
+        .or_else(|| find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb))
+}
+
+/// FIFO (always offered) with `vsync`; otherwise the first of mailbox,
+/// immediate, FIFO that the surface offers.
+pub fn choose_present_mode(offered: &[u32], vsync: bool) -> u32 {
+    if !vsync {
+        for mode in [VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR] {
+            if offered.contains(&mode) {
+                return mode;
+            }
+        }
+    }
+    VK_PRESENT_MODE_FIFO_KHR
+}
+
+/// The swapchain extent: the surface's own size when it has one, else the
+/// requested size clamped to what the surface allows. May be 0 x 0 (a
+/// minimised window): then no swapchain can exist.
+pub fn choose_extent(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> VkExtent2D {
+    if caps.currentExtent.width != u32::MAX {
+        return caps.currentExtent;
+    }
+    VkExtent2D {
+        width: requested.0.clamp(caps.minImageExtent.width, caps.maxImageExtent.width.max(caps.minImageExtent.width)),
+        height: requested.1.clamp(caps.minImageExtent.height, caps.maxImageExtent.height.max(caps.minImageExtent.height)),
+    }
+}
+
+/// One image more than the minimum, so acquiring does not wait for the
+/// display to release one; never more than the surface allows (0 = no limit).
+pub fn choose_image_count(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
+    let wanted = caps.minImageCount.saturating_add(1);
+    if caps.maxImageCount != 0 { wanted.min(caps.maxImageCount) } else { wanted }
+}
+
+/// Opaque when possible: the compositor then skips blending.
+pub fn choose_composite_alpha(supported: u32) -> u32 {
+    [
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+    ]
+    .into_iter()
+    .find(|bit| supported & bit != 0)
+    .unwrap_or(VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+}
+
+/// Identity when the surface supports it (the compositor rotates if the
+/// display is rotated), else whatever the surface currently uses.
+pub fn choose_pre_transform(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
+    if caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR != 0 {
+        VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+    } else {
+        caps.currentTransform
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn f(format: u32, color_space: u32) -> VkSurfaceFormatKHR {
+        VkSurfaceFormatKHR { format, colorSpace: color_space }
+    }
+    const SRGB: u32 = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    const PQ: u32 = VK_COLOR_SPACE_HDR10_ST2084_EXT;
+
+    fn pick(offered: &[VkSurfaceFormatKHR], want: OutputMode, deep: bool, float_first: bool) -> Option<(u32, u32, OutputMode, u32)> {
+        choose_surface_format(offered, want, deep, float_first).map(|c| (c.format.format, c.format.colorSpace, c.output, c.bytes_per_pixel))
+    }
+
+    #[test]
+    fn sdr_prefers_ten_bits_only_when_asked() {
+        let offered = [f(VK_FORMAT_B8G8R8A8_SRGB, SRGB), f(VK_FORMAT_B8G8R8A8_UNORM, SRGB), f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB)];
+        assert_eq!(
+            pick(&offered, OutputMode::SdrSrgb, true, false),
+            Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb, 4))
+        );
+        assert_eq!(pick(&offered, OutputMode::SdrSrgb, false, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        // Ten bits are still better than nothing when eight are not offered.
+        let only_ten = [f(VK_FORMAT_A2R10G10B10_UNORM_PACK32, SRGB)];
+        assert_eq!(
+            pick(&only_ten, OutputMode::SdrSrgb, false, false),
+            Some((VK_FORMAT_A2R10G10B10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb, 4))
+        );
+    }
+
+    #[test]
+    fn hdr10_is_chosen_when_offered_and_falls_back_to_sdr() {
+        let hdr = [
+            f(VK_FORMAT_B8G8R8A8_UNORM, SRGB),
+            f(VK_FORMAT_R16G16B16A16_SFLOAT, PQ),
+            f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, PQ),
+            f(VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT),
+        ];
+        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, false, false), Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, PQ, OutputMode::Hdr10Pq, 4)));
+        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, false, true), Some((VK_FORMAT_R16G16B16A16_SFLOAT, PQ, OutputMode::Hdr10Pq, 8)));
+        assert_eq!(
+            pick(&hdr, OutputMode::LinearHdr, false, false),
+            Some((VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, OutputMode::LinearHdr, 8))
+        );
+        // Asking for SDR on an HDR-capable surface stays SDR.
+        assert_eq!(pick(&hdr, OutputMode::SdrSrgb, false, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        // No HDR offered: both HDR requests fall back to SDR, and say so.
+        let sdr = [f(VK_FORMAT_R8G8B8A8_UNORM, SRGB)];
+        for want in [OutputMode::Hdr10Pq, OutputMode::LinearHdr] {
+            assert_eq!(pick(&sdr, want, false, false), Some((VK_FORMAT_R8G8B8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        }
+        // A PQ format in the wrong colour space is not HDR10.
+        let mislabeled = [f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB)];
+        assert_eq!(pick(&mislabeled, OutputMode::Hdr10Pq, false, false).map(|c| c.2), Some(OutputMode::SdrSrgb));
+    }
+
+    #[test]
+    fn srgb_attachment_formats_are_never_chosen() {
+        // The engine applies the sRGB curve itself; an _SRGB attachment would apply it twice.
+        let offered = [f(VK_FORMAT_B8G8R8A8_SRGB, SRGB), f(VK_FORMAT_R8G8B8A8_SRGB, SRGB)];
+        for want in [OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::LinearHdr] {
+            assert!(pick(&offered, want, true, true).is_none());
+        }
+        assert!(pick(&[], OutputMode::SdrSrgb, false, false).is_none());
+    }
+
+    #[test]
+    fn present_mode_follows_vsync() {
+        let all = [VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR];
+        assert_eq!(choose_present_mode(&all, true), VK_PRESENT_MODE_FIFO_KHR);
+        assert_eq!(choose_present_mode(&all, false), VK_PRESENT_MODE_MAILBOX_KHR);
+        assert_eq!(choose_present_mode(&[VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR], false), VK_PRESENT_MODE_IMMEDIATE_KHR);
+        assert_eq!(choose_present_mode(&[VK_PRESENT_MODE_FIFO_KHR], false), VK_PRESENT_MODE_FIFO_KHR);
+        assert_eq!(choose_present_mode(&[], false), VK_PRESENT_MODE_FIFO_KHR);
+    }
+
+    fn caps(current: (u32, u32), min: (u32, u32), max: (u32, u32), images: (u32, u32)) -> VkSurfaceCapabilitiesKHR {
+        VkSurfaceCapabilitiesKHR {
+            minImageCount: images.0,
+            maxImageCount: images.1,
+            currentExtent: VkExtent2D { width: current.0, height: current.1 },
+            minImageExtent: VkExtent2D { width: min.0, height: min.1 },
+            maxImageExtent: VkExtent2D { width: max.0, height: max.1 },
+            ..VkSurfaceCapabilitiesKHR::zeroed()
+        }
+    }
+
+    #[test]
+    fn extent_obeys_the_surface() {
+        let e = |c: &VkSurfaceCapabilitiesKHR, r| {
+            let x = choose_extent(c, r);
+            (x.width, x.height)
+        };
+        // The surface dictates its size (a window): the request is ignored.
+        assert_eq!(e(&caps((800, 600), (1, 1), (4096, 4096), (2, 0)), (1, 1)), (800, 600));
+        // A minimised window reports 0 x 0 and that is passed on.
+        assert_eq!(e(&caps((0, 0), (0, 0), (0, 0), (2, 0)), (640, 480)), (0, 0));
+        // The surface leaves it to the application: clamp the request.
+        let free = caps((u32::MAX, u32::MAX), (16, 16), (1024, 512), (2, 0));
+        assert_eq!(e(&free, (640, 480)), (640, 480));
+        assert_eq!(e(&free, (5000, 5000)), (1024, 512));
+        assert_eq!(e(&free, (0, 3)), (16, 16));
+        // Nonsensical caps (max < min) must not panic.
+        assert_eq!(e(&caps((u32::MAX, u32::MAX), (64, 64), (0, 0), (2, 0)), (10, 10)), (64, 64));
+    }
+
+    #[test]
+    fn image_count_is_min_plus_one_within_the_maximum() {
+        assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (2, 0))), 3);
+        assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (2, 8))), 3);
+        assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (3, 3))), 3);
+        assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (u32::MAX, 0))), u32::MAX);
+    }
+
+    #[test]
+    fn alpha_and_transform_prefer_the_free_options() {
+        assert_eq!(choose_composite_alpha(0xF), VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR);
+        assert_eq!(choose_composite_alpha(VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR | 0x4), VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR);
+        assert_eq!(choose_composite_alpha(VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR), VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR);
+        let mut c = caps((1, 1), (1, 1), (1, 1), (2, 0));
+        c.supportedTransforms = 0x1 | 0x2;
+        c.currentTransform = 0x2;
+        assert_eq!(choose_pre_transform(&c), VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
+        c.supportedTransforms = 0x2;
+        assert_eq!(choose_pre_transform(&c), 0x2);
+    }
+}

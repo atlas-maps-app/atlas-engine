@@ -28,6 +28,16 @@ pub enum GpuError {
     UnsupportedFormat(u32),
     /// The GPU did not finish a frame in time.
     Timeout,
+    /// Presentation was asked for but the driver lacks this extension.
+    MissingExtension(&'static str),
+    /// No device can present to the surface.
+    NoPresentationDevice,
+    /// The surface offers no format the engine can write (see `docs/parts/present.md`).
+    UnsupportedSurface,
+    /// The swapchain has more images than the engine keeps slots for.
+    TooManySwapchainImages(u32),
+    /// The render target could not be recreated after a resize.
+    NoTarget,
 }
 
 impl core::fmt::Display for GpuError {
@@ -41,6 +51,11 @@ impl core::fmt::Display for GpuError {
             Self::NoMemoryType => write!(f, "no suitable Vulkan memory type"),
             Self::UnsupportedFormat(fmt) => write!(f, "device cannot render to VkFormat {fmt}"),
             Self::Timeout => write!(f, "GPU did not finish the frame in time"),
+            Self::MissingExtension(name) => write!(f, "presentation needs the Vulkan extension {name}"),
+            Self::NoPresentationDevice => write!(f, "no Vulkan device can present to the surface"),
+            Self::UnsupportedSurface => write!(f, "the surface offers no supported format"),
+            Self::TooManySwapchainImages(n) => write!(f, "swapchain has {n} images, more than supported"),
+            Self::NoTarget => write!(f, "the render target could not be recreated"),
         }
     }
 }
@@ -112,6 +127,33 @@ impl HostBuffer {
     pub const NULL: Self = Self { buffer: VkBuffer::NULL, memory: VkDeviceMemory::NULL, bytes: 0, size: 0, mapped: null_mut() };
 }
 
+/// Where frames are shown. The native object must outlive the [`Gpu`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceSource {
+    /// `VK_EXT_headless_surface`: the whole presentation path without a
+    /// window (tests, servers).
+    Headless,
+    /// `VK_EXT_metal_surface`: a `CAMetalLayer*` (macOS, iOS).
+    Metal(*const c_void),
+    /// `VK_KHR_android_surface`: an `ANativeWindow*`.
+    Android(*mut c_void),
+}
+
+/// Most swapchain images the engine keeps views and framebuffers for.
+pub const MAX_SWAPCHAIN_IMAGES: usize = 8;
+
+/// Everything `vkCreateSwapchainKHR` needs that the caller decides.
+#[derive(Clone, Copy)]
+pub struct SwapchainDesc {
+    pub format: VkSurfaceFormatKHR,
+    pub extent: VkExtent2D,
+    pub min_image_count: u32,
+    pub usage: u32,
+    pub pre_transform: u32,
+    pub composite_alpha: u32,
+    pub present_mode: u32,
+}
+
 /// A pipeline that draws without vertex buffers, blending or depth: the
 /// shape of every screen-covering pass.
 pub struct ScreenPipelineDesc<'a> {
@@ -135,8 +177,63 @@ pub struct Gpu {
     /// Device-level commands, for direct use on hot paths.
     pub d: DeviceFns,
     pub info: DeviceInfo,
+    /// The surface frames are presented to; null when presentation is off.
+    pub surface: VkSurfaceKHR,
+    /// `VK_KHR_surface` commands; `None` when presentation is off.
+    pub s: Option<SurfaceFns>,
+    /// `VK_KHR_swapchain` commands; `None` when presentation is off.
+    pub w: Option<SwapchainFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
+}
+
+/// Destroys what [`Gpu::new`] created so far when it returns early.
+struct Unwind {
+    instance: VkInstance,
+    destroy_instance: Option<InstanceUnwindFns>,
+    surface: VkSurfaceKHR,
+    s: Option<SurfaceFns>,
+    device: VkDevice,
+    destroy_device: Option<DeviceUnwindFns>,
+}
+
+impl Drop for Unwind {
+    fn drop(&mut self) {
+        // SAFETY: each handle is destroyed with the command resolved for it,
+        // children before parents; nothing else refers to them yet.
+        unsafe {
+            if let Some(f) = self.destroy_device {
+                (f.vkDestroyDevice)(self.device, null());
+            }
+            if let Some(s) = self.s {
+                if !self.surface.is_null() {
+                    (s.vkDestroySurfaceKHR)(self.instance, self.surface, null());
+                }
+            }
+            if let Some(f) = self.destroy_instance {
+                (f.vkDestroyInstance)(self.instance, null());
+            }
+        }
+    }
+}
+
+/// A short list of extension names to enable.
+struct ExtList {
+    names: [*const c_char; 6],
+    len: u32,
+}
+
+impl ExtList {
+    fn new() -> Self {
+        Self { names: [null(); 6], len: 0 }
+    }
+    fn push(&mut self, name: &'static CStr) {
+        self.names[self.len as usize] = name.as_ptr();
+        self.len += 1;
+    }
+    fn ptr(&self) -> *const *const c_char {
+        if self.len == 0 { null() } else { self.names.as_ptr() }
+    }
 }
 
 fn ext_name(e: &VkExtensionProperties) -> &CStr {
@@ -147,7 +244,11 @@ fn ext_name(e: &VkExtensionProperties) -> &CStr {
 impl Gpu {
     /// Opens Vulkan and creates a device with one graphics queue.
     /// `library_path` overrides the default search (see `atlas_vk`).
-    pub fn new(library_path: Option<&str>) -> Result<Self, GpuError> {
+    ///
+    /// With `surface`, the presentation extensions are enabled, the surface
+    /// is created and the device is chosen among those that can present to
+    /// it. Without, none of that is loaded.
+    pub fn new(library_path: Option<&str>, surface: Option<SurfaceSource>) -> Result<Self, GpuError> {
         let lib = match library_path {
             Some(p) => {
                 let c = CString::new(p).map_err(|_| GpuError::BadLibraryPath)?;
@@ -171,10 +272,31 @@ impl Gpu {
             return Err(GpuError::Vk { call: "vkEnumerateInstanceExtensionProperties", result: r });
         }
         exts.truncate(count as usize);
+        let offered = |name: &CStr| exts.iter().any(|e| ext_name(e) == name);
+        let mut instance_exts = ExtList::new();
         // Non-conformant "portability" drivers (MoltenVK) are hidden by the
         // loader unless asked for. Conformant ones (KosmicKrisp) need nothing.
-        let portability = exts.iter().any(|e| ext_name(e) == c"VK_KHR_portability_enumeration");
-        let instance_exts: [*const c_char; 1] = [c"VK_KHR_portability_enumeration".as_ptr()];
+        let portability = offered(c"VK_KHR_portability_enumeration");
+        if portability {
+            instance_exts.push(c"VK_KHR_portability_enumeration");
+        }
+        if let Some(source) = surface {
+            let platform: &'static CStr = match source {
+                SurfaceSource::Headless => c"VK_EXT_headless_surface",
+                SurfaceSource::Metal(_) => c"VK_EXT_metal_surface",
+                SurfaceSource::Android(_) => c"VK_KHR_android_surface",
+            };
+            for required in [c"VK_KHR_surface", platform] {
+                if !offered(required) {
+                    return Err(GpuError::MissingExtension(required.to_str().unwrap_or("?")));
+                }
+                instance_exts.push(required);
+            }
+            // Lets the surface list HDR colour spaces. Optional.
+            if offered(c"VK_EXT_swapchain_colorspace") {
+                instance_exts.push(c"VK_EXT_swapchain_colorspace");
+            }
+        }
 
         let app = VkApplicationInfo {
             pApplicationName: c"atlas".as_ptr(),
@@ -185,41 +307,114 @@ impl Gpu {
         let ci = VkInstanceCreateInfo {
             flags: if portability { VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR } else { 0 },
             pApplicationInfo: &app,
-            enabledExtensionCount: portability as u32,
-            ppEnabledExtensionNames: if portability { instance_exts.as_ptr() } else { null() },
+            enabledExtensionCount: instance_exts.len,
+            ppEnabledExtensionNames: instance_exts.ptr(),
             ..VkInstanceCreateInfo::new()
         };
         let mut instance = VkInstance::NULL;
         check("vkCreateInstance", unsafe { (global.vkCreateInstance)(&ci, null(), &mut instance) })?;
-        let i = match unsafe { InstanceFns::load(|n| gipa(instance, n)) } {
-            Ok(i) => i,
-            Err(name) => return Err(GpuError::MissingCommand(name)), // cannot even destroy the instance
+        // Without vkDestroyInstance the instance cannot be released at all.
+        let destroy_instance = unsafe { InstanceUnwindFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+        // From here on, an early return destroys what exists (see `Unwind`).
+        let mut unwind = Unwind {
+            instance,
+            destroy_instance: Some(destroy_instance),
+            surface: VkSurfaceKHR::NULL,
+            s: None,
+            device: VkDevice::NULL,
+            destroy_device: None,
         };
-        // From here on, failure must destroy the instance.
-        let fail = |e: GpuError| -> GpuError {
-            unsafe { (i.vkDestroyInstance)(instance, null()) };
-            e
-        };
+        let i = unsafe { InstanceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+
+        // --- surface ---
+        let mut s = None;
+        let mut surface_handle = VkSurfaceKHR::NULL;
+        if let Some(source) = surface {
+            let fns = unsafe { SurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+            unwind.s = Some(fns);
+            s = Some(fns);
+            let (call, r) = match source {
+                SurfaceSource::Headless => {
+                    let f = unsafe { HeadlessSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+                    let ci = VkHeadlessSurfaceCreateInfoEXT::new();
+                    ("vkCreateHeadlessSurfaceEXT", unsafe { (f.vkCreateHeadlessSurfaceEXT)(instance, &ci, null(), &mut surface_handle) })
+                }
+                SurfaceSource::Metal(layer) => {
+                    let f = unsafe { MetalSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+                    let ci = VkMetalSurfaceCreateInfoEXT { pLayer: layer, ..VkMetalSurfaceCreateInfoEXT::new() };
+                    // SAFETY: the caller guarantees `layer` is a live CAMetalLayer.
+                    ("vkCreateMetalSurfaceEXT", unsafe { (f.vkCreateMetalSurfaceEXT)(instance, &ci, null(), &mut surface_handle) })
+                }
+                SurfaceSource::Android(window) => {
+                    let f = unsafe { AndroidSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+                    let ci = VkAndroidSurfaceCreateInfoKHR { window, ..VkAndroidSurfaceCreateInfoKHR::new() };
+                    // SAFETY: the caller guarantees `window` is a live ANativeWindow.
+                    ("vkCreateAndroidSurfaceKHR", unsafe { (f.vkCreateAndroidSurfaceKHR)(instance, &ci, null(), &mut surface_handle) })
+                }
+            };
+            check(call, r)?;
+            unwind.surface = surface_handle;
+        }
 
         // --- physical device: prefer real GPUs over software ---
         let mut devices = [VkPhysicalDevice::NULL; 8];
         let mut n = devices.len() as u32;
         let r = unsafe { (i.vkEnumeratePhysicalDevices)(instance, &mut n, devices.as_mut_ptr()) };
         if r != VK_SUCCESS && r != VK_INCOMPLETE {
-            return Err(fail(GpuError::Vk { call: "vkEnumeratePhysicalDevices", result: r }));
+            return Err(GpuError::Vk { call: "vkEnumeratePhysicalDevices", result: r });
         }
-        let mut best: Option<(u32, VkPhysicalDevice, u32, VkPhysicalDeviceProperties)> = None;
+        struct Candidate {
+            score: u32,
+            physical: VkPhysicalDevice,
+            family: u32,
+            props: VkPhysicalDeviceProperties,
+            subset: bool,
+        }
+        let mut best: Option<Candidate> = None;
+        let mut saw_graphics_device = false;
+        let mut missing_swapchain = false;
         for &pd in &devices[..n as usize] {
             let mut props = VkPhysicalDeviceProperties::zeroed();
             unsafe { (i.vkGetPhysicalDeviceProperties)(pd, &mut props) };
             let mut families = [VkQueueFamilyProperties::zeroed(); 16];
             let mut fam_count = families.len() as u32;
             unsafe { (i.vkGetPhysicalDeviceQueueFamilyProperties)(pd, &mut fam_count, families.as_mut_ptr()) };
-            let Some(family) =
-                families[..fam_count as usize].iter().position(|f| f.queueCount > 0 && f.queueFlags & VK_QUEUE_GRAPHICS_BIT != 0)
-            else {
+            let graphics = |f: &VkQueueFamilyProperties| f.queueCount > 0 && f.queueFlags & VK_QUEUE_GRAPHICS_BIT != 0;
+            let mut family = None;
+            for (idx, f) in families[..fam_count as usize].iter().enumerate() {
+                if !graphics(f) {
+                    continue;
+                }
+                saw_graphics_device = true;
+                // One queue both renders and presents: no cross-queue hand-over.
+                if let Some(s) = &s {
+                    let mut supported: VkBool32 = VK_FALSE;
+                    let r = unsafe { (s.vkGetPhysicalDeviceSurfaceSupportKHR)(pd, idx as u32, surface_handle, &mut supported) };
+                    if r != VK_SUCCESS || supported == VK_FALSE {
+                        continue;
+                    }
+                }
+                family = Some(idx as u32);
+                break;
+            }
+            let Some(family) = family else { continue };
+
+            let mut count = 0u32;
+            let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(pd, null(), &mut count, null_mut()) };
+            if r != VK_SUCCESS {
+                return Err(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result: r });
+            }
+            let mut dev_exts = vec![VkExtensionProperties::zeroed(); count as usize];
+            let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(pd, null(), &mut count, dev_exts.as_mut_ptr()) };
+            if r != VK_SUCCESS && r != VK_INCOMPLETE {
+                return Err(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result: r });
+            }
+            dev_exts.truncate(count as usize);
+            let has = |name: &CStr| dev_exts.iter().any(|e| ext_name(e) == name);
+            if surface.is_some() && !has(c"VK_KHR_swapchain") {
+                missing_swapchain = true;
                 continue;
-            };
+            }
             let score = match props.deviceType {
                 VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 4,
                 VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 3,
@@ -227,30 +422,29 @@ impl Gpu {
                 VK_PHYSICAL_DEVICE_TYPE_CPU => 1,
                 _ => 0,
             };
-            if best.as_ref().is_none_or(|b| score > b.0) {
-                best = Some((score, pd, family as u32, props));
+            if best.as_ref().is_none_or(|b| score > b.score) {
+                // The specification requires enabling this extension when a device offers it.
+                best = Some(Candidate { score, physical: pd, family, props, subset: has(c"VK_KHR_portability_subset") });
             }
         }
-        let Some((_, physical, queue_family, props)) = best else {
-            return Err(fail(GpuError::NoSuitableDevice));
+        let Some(Candidate { physical, family: queue_family, props, subset, .. }) = best else {
+            return Err(if missing_swapchain {
+                GpuError::MissingExtension("VK_KHR_swapchain")
+            } else if surface.is_some() && saw_graphics_device {
+                GpuError::NoPresentationDevice
+            } else {
+                GpuError::NoSuitableDevice
+            });
         };
 
         // --- device ---
-        let mut count = 0u32;
-        let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(physical, null(), &mut count, null_mut()) };
-        if r != VK_SUCCESS {
-            return Err(fail(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result: r }));
+        let mut device_exts = ExtList::new();
+        if subset {
+            device_exts.push(c"VK_KHR_portability_subset");
         }
-        let mut dev_exts = vec![VkExtensionProperties::zeroed(); count as usize];
-        let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(physical, null(), &mut count, dev_exts.as_mut_ptr()) };
-        if r != VK_SUCCESS && r != VK_INCOMPLETE {
-            return Err(fail(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result: r }));
+        if surface.is_some() {
+            device_exts.push(c"VK_KHR_swapchain");
         }
-        dev_exts.truncate(count as usize);
-        // The specification requires enabling this extension when a device offers it.
-        let subset = dev_exts.iter().any(|e| ext_name(e) == c"VK_KHR_portability_subset");
-        let device_ext_names: [*const c_char; 1] = [c"VK_KHR_portability_subset".as_ptr()];
-
         let priority = 1.0f32;
         let qci = VkDeviceQueueCreateInfo {
             queueFamilyIndex: queue_family,
@@ -261,18 +455,20 @@ impl Gpu {
         let dci = VkDeviceCreateInfo {
             queueCreateInfoCount: 1,
             pQueueCreateInfos: &qci,
-            enabledExtensionCount: subset as u32,
-            ppEnabledExtensionNames: if subset { device_ext_names.as_ptr() } else { null() },
+            enabledExtensionCount: device_exts.len,
+            ppEnabledExtensionNames: device_exts.ptr(),
             ..VkDeviceCreateInfo::new()
         };
         let mut device = VkDevice::NULL;
-        let r = unsafe { (i.vkCreateDevice)(physical, &dci, null(), &mut device) };
-        if r != VK_SUCCESS {
-            return Err(fail(GpuError::Vk { call: "vkCreateDevice", result: r }));
-        }
-        let d = match unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) } {
-            Ok(d) => d,
-            Err(name) => return Err(fail(GpuError::MissingCommand(name))),
+        check("vkCreateDevice", unsafe { (i.vkCreateDevice)(physical, &dci, null(), &mut device) })?;
+        // A device without vkDestroyDevice cannot be released; nothing to unwind then.
+        let destroy_device = unsafe { DeviceUnwindFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?;
+        unwind.device = device;
+        unwind.destroy_device = Some(destroy_device);
+        let d = unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?;
+        let w = match surface {
+            Some(_) => Some(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?),
+            None => None,
         };
         let mut queue = VkQueue::NULL;
         unsafe { (d.vkGetDeviceQueue)(device, queue_family, 0, &mut queue) };
@@ -289,7 +485,23 @@ impl Gpu {
             device_type: props.deviceType,
             max_image_dimension_2d: props.limits.maxImageDimension2D,
         };
-        Ok(Self { instance, physical, device, queue, queue_family, i, d, info, mem_props, stats: GpuMemStats::default() })
+        // Everything exists: ownership passes to the `Gpu` (see its `Drop`).
+        core::mem::forget(unwind);
+        Ok(Self {
+            instance,
+            physical,
+            device,
+            queue,
+            queue_family,
+            i,
+            d,
+            info,
+            surface: surface_handle,
+            s,
+            w,
+            mem_props,
+            stats: GpuMemStats::default(),
+        })
     }
 
     #[inline]
@@ -681,6 +893,31 @@ impl Gpu {
     /// A command pool whose buffers are reset individually, plus one primary
     /// command buffer from it (freed with the pool).
     pub fn create_command_pool(&mut self) -> Result<(VkCommandPool, VkCommandBuffer), GpuError> {
+        let pool = self.create_empty_command_pool()?;
+        match self.allocate_command_buffer(pool) {
+            Ok(cmd) => Ok((pool, cmd)),
+            Err(e) => {
+                self.destroy_command_pool(pool);
+                Err(e)
+            }
+        }
+    }
+
+    /// One more primary command buffer from `pool` (freed with the pool).
+    pub fn allocate_command_buffer(&mut self, pool: VkCommandPool) -> Result<VkCommandBuffer, GpuError> {
+        let ai = VkCommandBufferAllocateInfo {
+            commandPool: pool,
+            level: VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            commandBufferCount: 1,
+            ..VkCommandBufferAllocateInfo::new()
+        };
+        let mut cmd = VkCommandBuffer::NULL;
+        // SAFETY: valid device and pool; pointers reference live locals.
+        check("vkAllocateCommandBuffers", unsafe { (self.d.vkAllocateCommandBuffers)(self.device, &ai, &mut cmd) })?;
+        Ok(cmd)
+    }
+
+    fn create_empty_command_pool(&mut self) -> Result<VkCommandPool, GpuError> {
         let ci = VkCommandPoolCreateInfo {
             flags: VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
             queueFamilyIndex: self.queue_family,
@@ -690,18 +927,7 @@ impl Gpu {
         // SAFETY: valid device; pointers reference live locals.
         check("vkCreateCommandPool", unsafe { (self.d.vkCreateCommandPool)(self.device, &ci, null(), &mut pool) })?;
         self.stats.live_objects += 1;
-        let ai = VkCommandBufferAllocateInfo {
-            commandPool: pool,
-            level: VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-            commandBufferCount: 1,
-            ..VkCommandBufferAllocateInfo::new()
-        };
-        let mut cmd = VkCommandBuffer::NULL;
-        if let Err(e) = check("vkAllocateCommandBuffers", unsafe { (self.d.vkAllocateCommandBuffers)(self.device, &ai, &mut cmd) }) {
-            self.destroy_command_pool(pool);
-            return Err(e);
-        }
-        Ok((pool, cmd))
+        Ok(pool)
     }
 
     pub fn destroy_command_pool(&mut self, pool: VkCommandPool) {
@@ -729,6 +955,147 @@ impl Gpu {
         }
     }
 
+    pub fn create_semaphore(&mut self) -> Result<VkSemaphore, GpuError> {
+        let ci = VkSemaphoreCreateInfo::new();
+        let mut semaphore = VkSemaphore::NULL;
+        // SAFETY: valid device; pointers reference live locals.
+        check("vkCreateSemaphore", unsafe { (self.d.vkCreateSemaphore)(self.device, &ci, null(), &mut semaphore) })?;
+        self.stats.live_objects += 1;
+        Ok(semaphore)
+    }
+
+    pub fn destroy_semaphore(&mut self, semaphore: VkSemaphore) {
+        if !semaphore.is_null() {
+            // SAFETY: created from this device, no pending operation uses it.
+            unsafe { (self.d.vkDestroySemaphore)(self.device, semaphore, null()) };
+            self.stats.live_objects -= 1;
+        }
+    }
+
+    /// A colour view of an image the engine does not own (a swapchain image).
+    pub fn create_image_view(&mut self, image: VkImage, format: u32) -> Result<VkImageView, GpuError> {
+        let vi = VkImageViewCreateInfo {
+            image,
+            viewType: VK_IMAGE_VIEW_TYPE_2D,
+            format,
+            subresourceRange: VkImageSubresourceRange {
+                aspectMask: VK_IMAGE_ASPECT_COLOR_BIT,
+                baseMipLevel: 0,
+                levelCount: 1,
+                baseArrayLayer: 0,
+                layerCount: 1,
+            },
+            ..VkImageViewCreateInfo::new()
+        };
+        let mut view = VkImageView::NULL;
+        // SAFETY: valid device and image; pointers reference live locals.
+        check("vkCreateImageView", unsafe { (self.d.vkCreateImageView)(self.device, &vi, null(), &mut view) })?;
+        self.stats.live_objects += 1;
+        Ok(view)
+    }
+
+    pub fn destroy_image_view(&mut self, view: VkImageView) {
+        if !view.is_null() {
+            // SAFETY: created from this device, no longer in use.
+            unsafe { (self.d.vkDestroyImageView)(self.device, view, null()) };
+            self.stats.live_objects -= 1;
+        }
+    }
+
+    // --- presentation (all of it requires `Gpu::new` with a surface) ---
+
+    fn surface_fns(&self) -> &SurfaceFns {
+        self.s.as_ref().expect("Gpu was created without a surface")
+    }
+
+    fn swapchain_fns(&self) -> &SwapchainFns {
+        self.w.as_ref().expect("Gpu was created without a surface")
+    }
+
+    pub fn surface_capabilities(&self) -> Result<VkSurfaceCapabilitiesKHR, GpuError> {
+        let mut caps = VkSurfaceCapabilitiesKHR::zeroed();
+        // SAFETY: valid physical device and surface; out-pointer to a local.
+        check("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", unsafe {
+            (self.surface_fns().vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(self.physical, self.surface, &mut caps)
+        })?;
+        Ok(caps)
+    }
+
+    /// Fills `out` with the surface's formats; returns how many were written
+    /// (a longer list is cut off at `out.len()`).
+    pub fn surface_formats(&self, out: &mut [VkSurfaceFormatKHR]) -> Result<usize, GpuError> {
+        let mut count = out.len() as u32;
+        // SAFETY: `out` has room for `count` entries.
+        let r =
+            unsafe { (self.surface_fns().vkGetPhysicalDeviceSurfaceFormatsKHR)(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
+        if r != VK_SUCCESS && r != VK_INCOMPLETE {
+            return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfaceFormatsKHR", result: r });
+        }
+        Ok(count as usize)
+    }
+
+    /// Fills `out` with the surface's present modes; returns how many.
+    pub fn surface_present_modes(&self, out: &mut [u32]) -> Result<usize, GpuError> {
+        let mut count = out.len() as u32;
+        // SAFETY: `out` has room for `count` entries.
+        let r = unsafe {
+            (self.surface_fns().vkGetPhysicalDeviceSurfacePresentModesKHR)(self.physical, self.surface, &mut count, out.as_mut_ptr())
+        };
+        if r != VK_SUCCESS && r != VK_INCOMPLETE {
+            return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfacePresentModesKHR", result: r });
+        }
+        Ok(count as usize)
+    }
+
+    /// Creates a swapchain. `old` (may be null) is retired by Vulkan and must
+    /// still be destroyed by the caller.
+    pub fn create_swapchain(&mut self, desc: &SwapchainDesc, old: VkSwapchainKHR) -> Result<VkSwapchainKHR, GpuError> {
+        let ci = VkSwapchainCreateInfoKHR {
+            surface: self.surface,
+            minImageCount: desc.min_image_count,
+            imageFormat: desc.format.format,
+            imageColorSpace: desc.format.colorSpace,
+            imageExtent: desc.extent,
+            imageArrayLayers: 1,
+            imageUsage: desc.usage,
+            imageSharingMode: VK_SHARING_MODE_EXCLUSIVE,
+            preTransform: desc.pre_transform,
+            compositeAlpha: desc.composite_alpha,
+            presentMode: desc.present_mode,
+            clipped: VK_TRUE,
+            oldSwapchain: old,
+            ..VkSwapchainCreateInfoKHR::new()
+        };
+        let mut swapchain = VkSwapchainKHR::NULL;
+        // SAFETY: valid device and surface; pointers reference live locals.
+        check("vkCreateSwapchainKHR", unsafe { (self.swapchain_fns().vkCreateSwapchainKHR)(self.device, &ci, null(), &mut swapchain) })?;
+        self.stats.live_objects += 1;
+        Ok(swapchain)
+    }
+
+    pub fn destroy_swapchain(&mut self, swapchain: VkSwapchainKHR) {
+        if !swapchain.is_null() {
+            // SAFETY: created from this device; none of its images is in use.
+            unsafe { (self.swapchain_fns().vkDestroySwapchainKHR)(self.device, swapchain, null()) };
+            self.stats.live_objects -= 1;
+        }
+    }
+
+    /// The swapchain's images (owned by the swapchain). Fails if there are
+    /// more than `out.len()`.
+    pub fn swapchain_images(&self, swapchain: VkSwapchainKHR, out: &mut [VkImage]) -> Result<usize, GpuError> {
+        let get = self.swapchain_fns().vkGetSwapchainImagesKHR;
+        let mut count = 0u32;
+        // SAFETY: valid device and swapchain; a null array asks for the count.
+        check("vkGetSwapchainImagesKHR", unsafe { get(self.device, swapchain, &mut count, null_mut()) })?;
+        if count as usize > out.len() {
+            return Err(GpuError::TooManySwapchainImages(count));
+        }
+        // SAFETY: `out` has room for `count` handles.
+        check("vkGetSwapchainImagesKHR", unsafe { get(self.device, swapchain, &mut count, out.as_mut_ptr()) })?;
+        Ok(count as usize)
+    }
+
     /// Blocks until the device is idle (before destroying in-use objects).
     pub fn wait_idle(&self) {
         // SAFETY: valid device. A failure here (device lost) leaves nothing to wait for.
@@ -744,6 +1111,9 @@ impl Drop for Gpu {
         debug_assert_eq!(self.stats.live_allocations, 0, "Vulkan memory leaked");
         unsafe {
             (self.d.vkDestroyDevice)(self.device, null());
+            if let Some(s) = &self.s {
+                (s.vkDestroySurfaceKHR)(self.instance, self.surface, null());
+            }
             (self.i.vkDestroyInstance)(self.instance, null());
         }
     }

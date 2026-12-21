@@ -1,8 +1,9 @@
 //! `atlas`: renders the globe headless, writes a PNG and/or prints exactly
 //! what the frame cost.
+#![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Settings, build_frame};
+use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
@@ -32,6 +33,8 @@ atlas - globe renderer (headless)
   --no-graticule         turn the graticule part off
   --frames N             frames to render                    [1]
   --measure              print what the frames cost
+  --present              present to a headless surface (the swapchain path)
+                         instead of rendering offscreen; the surface sets the size
   --vulkan PATH          Vulkan library (else ATLAS_VK_LIB, else bundled/system)
 ";
 
@@ -53,6 +56,7 @@ struct Args {
     features: Features,
     frames: u32,
     measure: bool,
+    present: bool,
     vulkan: Option<String>,
 }
 
@@ -75,6 +79,7 @@ fn parse_args() -> Result<Args, String> {
         features: Features::ALL,
         frames: 1,
         measure: false,
+        present: false,
         vulkan: std::env::var("ATLAS_VK_LIB").ok(),
     };
     let mut it = std::env::args().skip(1);
@@ -117,6 +122,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--measure" => a.measure = true,
+            "--present" => a.present = true,
             "--help" | "-h" => return Err(String::new()),
             other => return Err(format!("unknown option '{other}'")),
         }
@@ -133,24 +139,31 @@ fn parse_args() -> Result<Args, String> {
 fn save_png(path: &str, engine: &Engine) -> std::io::Result<()> {
     let (w, h) = engine.size();
     let px = engine.pixels();
-    let png = match engine.output() {
-        OutputMode::SdrSrgb => {
+    let unsupported = |what: &str| std::io::Error::other(format!("cannot store {what} as PNG"));
+    // Ten bits per channel packed in a u32; `red_shift` is where red starts.
+    let ten_bit = |red_shift: u32| -> Vec<u16> {
+        let widen = |v: u32| (((v & 0x3ff) << 6) | ((v & 0x3ff) >> 4)) as u16;
+        px.chunks_exact(4)
+            .flat_map(|p| {
+                let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                [widen(v >> red_shift), widen(v >> 10), widen(v >> (20 - red_shift))]
+            })
+            .collect()
+    };
+    let png = match (engine.output(), engine.pixel_layout()) {
+        (OutputMode::SdrSrgb, PixelLayout::Rgba8) => {
             let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
             atlas_png::encode_rgb8(w, h, &rgb)
         }
-        OutputMode::Hdr10Pq => {
-            // A2B10G10R10: red in the low 10 bits. Expand 10 -> 16 bits.
-            let widen = |v: u32| ((v << 6) | (v >> 4)) as u16;
-            let rgb: Vec<u16> = px
-                .chunks_exact(4)
-                .flat_map(|p| {
-                    let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-                    [widen(v & 0x3ff), widen((v >> 10) & 0x3ff), widen((v >> 20) & 0x3ff)]
-                })
-                .collect();
+        (OutputMode::SdrSrgb, PixelLayout::Bgra8) => {
+            let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+            atlas_png::encode_rgb8(w, h, &rgb)
+        }
+        (OutputMode::Hdr10Pq, layout @ (PixelLayout::Rgb10A2 | PixelLayout::Bgr10A2)) => {
+            let rgb = ten_bit(if layout == PixelLayout::Rgb10A2 { 0 } else { 20 });
             atlas_png::encode_rgb16_pq(w, h, &rgb)
         }
-        OutputMode::LinearHdr => unreachable!("rejected while parsing arguments"),
+        (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
     std::fs::write(path, png)
 }
@@ -161,8 +174,17 @@ fn median(values: &mut [u64]) -> u64 {
 }
 
 fn run(a: &Args) -> Result<(), String> {
-    let mut engine = Engine::new(&EngineConfig { width: a.width, height: a.height, output: a.output, vulkan_library: a.vulkan.as_deref() })
-        .map_err(|e| e.to_string())?;
+    let config = EngineConfig {
+        surface: a.present.then_some(SurfaceSource::Headless),
+        ..EngineConfig::offscreen(a.width, a.height, a.output, a.vulkan.as_deref())
+    };
+    let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
+    // A surface has its own size and may not support the output asked for.
+    let (width, height) = engine.size();
+    let output = engine.output();
+    if width == 0 || height == 0 {
+        return Err("the surface has no area".into());
+    }
     let now = a
         .time
         .unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));
@@ -174,14 +196,14 @@ fn run(a: &Args) -> Result<(), String> {
             a.roll.to_radians(),
             a.fov.to_radians(),
         ),
-        width: a.width,
-        height: a.height,
+        width,
+        height,
         sun_dir: sun_direction_ecef(now),
         // Scene unit: 1.0 = a white Lambertian surface lit head-on by the sun.
         sun_illuminance: core::f32::consts::PI,
         exposure: a.exposure,
     };
-    let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output: a.output };
+    let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
     let mut first = FrameStats::default();
@@ -190,7 +212,12 @@ fn run(a: &Args) -> Result<(), String> {
     let mut build_ns = Vec::with_capacity(a.frames as usize);
     let mut record_ns = Vec::with_capacity(a.frames as usize);
     let mut steady_allocs = 0u64;
+    let mut presents = 0u32;
+    let mut interval_ns = Vec::with_capacity(a.frames as usize);
     for i in 0..a.frames {
+        if a.out.is_some() && i + 1 == a.frames && !engine.capture_next_frame() {
+            return Err("this surface cannot be read back, so --out has nothing to store".into());
+        }
         let scope = AllocScope::begin();
         let t = Instant::now();
         build_frame(&mut frame, &view, &settings).map_err(|_| "frame full".to_string())?;
@@ -207,6 +234,8 @@ fn run(a: &Args) -> Result<(), String> {
         gpu_ns.push(stats.gpu_wait_ns);
         build_ns.push(stats.cpu_build_ns);
         record_ns.push(stats.cpu_record_ns);
+        interval_ns.push(t.elapsed().as_nanos() as u64);
+        presents += stats.presents;
     }
 
     if let Some(path) = &a.out {
@@ -214,7 +243,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
 
     if a.measure {
-        let mode = match a.output {
+        let mode = match output {
             OutputMode::SdrSrgb => "sdr",
             OutputMode::Hdr10Pq => "hdr10",
             OutputMode::LinearHdr => "linear",
@@ -223,8 +252,8 @@ fn run(a: &Args) -> Result<(), String> {
         println!("device           {}", engine.device().name());
         println!(
             "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}",
-            a.width,
-            a.height,
+            width,
+            height,
             settings.tier,
             if a.features.contains(Features::ATMOSPHERE) { "on" } else { "off" },
             if a.features.contains(Features::GRATICULE) { "on" } else { "off" },
@@ -245,7 +274,21 @@ fn run(a: &Args) -> Result<(), String> {
         println!("push constants   {} bytes", last.push_constant_bytes);
         println!("uploads          {} bytes", last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
-        println!("gpu frame        {} ns (median, submit to completion incl. readback copy)", median(&mut gpu_ns));
+        println!("frame interval   {} ns (median, build to return)", median(&mut interval_ns));
+        if let Some(sc) = engine.swapchain() {
+            println!("blocked          {} ns (median: frame slot, next image, present)", median(&mut gpu_ns));
+            println!("presents         {presents} of {} frames", a.frames);
+            println!(
+                "swapchain        {} images, {:?}, present mode {}, {} bytes (owned by the surface)",
+                sc.images,
+                engine.pixel_layout(),
+                sc.present_mode,
+                sc.bytes
+            );
+        } else {
+            println!("gpu frame        {} ns (median, submit to completion incl. readback copy)", median(&mut gpu_ns));
+        }
+        println!("readback         {} bytes", last.readback_bytes);
         println!("gpu memory       {} bytes in {} allocations ({} objects)", g.live_bytes, g.live_allocations, g.live_objects);
     }
     Ok(())

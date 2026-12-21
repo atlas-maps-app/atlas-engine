@@ -129,6 +129,8 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     let mut raw = Vec::new();
     raw.extend(LoaderFns::signatures());
     raw.extend(GlobalFns::signatures());
+    raw.extend(InstanceUnwindFns::signatures());
+    raw.extend(DeviceUnwindFns::signatures());
     raw.extend(InstanceFns::signatures());
     raw.extend(DeviceFns::signatures());
     raw.extend(SurfaceFns::signatures());
@@ -139,12 +141,17 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
-    raw.into_iter()
-        .map(|(name, args, ret)| {
-            let (args, ret) = (norm(args), norm(ret));
-            (name.to_string(), if ret.is_empty() { format!("fn({args})") } else { format!("fn({args}) -> {ret}") })
-        })
-        .collect()
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (name, args, ret) in raw {
+        let (args, ret) = (norm(args), norm(ret));
+        let sig = if ret.is_empty() { format!("fn({args})") } else { format!("fn({args}) -> {ret}") };
+        // A command may sit in two tables; its declarations must then agree.
+        match out.iter().find(|(n, _)| n == name) {
+            Some((_, first)) => assert_eq!(*first, sig, "{name} is declared twice with different signatures"),
+            None => out.push((name.to_string(), sig)),
+        }
+    }
+    out
 }
 
 pub const fn VK_MAKE_API_VERSION(variant: u32, major: u32, minor: u32, patch: u32) -> u32 {
@@ -236,6 +243,7 @@ vk_consts! {
     VK_FORMAT_R8G8B8A8_SRGB: u32 = 43;
     VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
     VK_FORMAT_B8G8R8A8_SRGB: u32 = 50;
+    VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
     VK_FORMAT_A2B10G10R10_UNORM_PACK32: u32 = 64;
     VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
     VK_FORMAT_B10G11R11_UFLOAT_PACK32: u32 = 122;
@@ -266,6 +274,7 @@ vk_consts! {
     VK_IMAGE_LAYOUT_PRESENT_SRC_KHR: u32 = 1000001002;
 
     VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: u32 = 0;
+    VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: u32 = 1000104002;
     VK_COLOR_SPACE_HDR10_ST2084_EXT: u32 = 1000104008;
 
     VK_PRESENT_MODE_IMMEDIATE_KHR: u32 = 0;
@@ -644,6 +653,21 @@ vk_fns! {
     GlobalFns {
         vkCreateInstance: fn(*const VkInstanceCreateInfo, Alloc, *mut VkInstance) -> VkResult;
         vkEnumerateInstanceExtensionProperties: fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// Resolved before everything else of an instance, so that an instance
+    /// whose other commands turn out to be missing can still be destroyed.
+    InstanceUnwindFns {
+        vkDestroyInstance: fn(VkInstance, Alloc);
+    }
+}
+
+vk_fns! {
+    /// The same for a device.
+    DeviceUnwindFns {
+        vkDestroyDevice: fn(VkDevice, Alloc);
     }
 }
 

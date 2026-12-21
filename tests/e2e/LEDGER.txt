@@ -68,3 +68,15 @@ tests/e2e/tests/output.rs::e2e_hdr10_output_is_pq_bt2020_of_linear
 tests/e2e/tests/output.rs::e2e_linear_target_keeps_highlights_above_one
 tests/e2e/tests/output.rs::e2e_sdr_output_is_tonemapped_srgb_of_linear
 crates/atlas_vk/tests/abi.rs::e2e_vk_signatures_match_c_header
+crates/atlas_engine/src/surface.rs::alpha_and_transform_prefer_the_free_options
+crates/atlas_engine/src/surface.rs::extent_obeys_the_surface
+crates/atlas_engine/src/surface.rs::hdr10_is_chosen_when_offered_and_falls_back_to_sdr
+crates/atlas_engine/src/surface.rs::image_count_is_min_plus_one_within_the_maximum
+crates/atlas_engine/src/surface.rs::present_mode_follows_vsync
+crates/atlas_engine/src/surface.rs::sdr_prefers_ten_bits_only_when_asked
+crates/atlas_engine/src/surface.rs::srgb_attachment_formats_are_never_chosen
+tests/e2e/tests/present.rs::e2e_capture_costs_only_the_frames_that_ask_for_it
+tests/e2e/tests/present.rs::e2e_evicted_pipelines_wait_for_the_frames_in_flight
+tests/e2e/tests/present.rs::e2e_presented_frame_is_the_offscreen_frame
+tests/e2e/tests/present.rs::e2e_presenting_allocates_nothing_and_owns_no_device_memory
+tests/e2e/tests/present.rs::e2e_swapchain_rebuilds_on_request_and_leaks_nothing

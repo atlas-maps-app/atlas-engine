@@ -8,8 +8,8 @@
 pub mod reference;
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Settings, build_frame};
-use atlas_frame::{Features, Frame, OutputMode, View};
+use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
+use atlas_frame::{DrawPacket, Features, Frame, OutputMode, View};
 use atlas_geo::WGS84_A;
 use atlas_math::{DVec3, f16_to_f32};
 use atlas_measure::FrameStats;
@@ -62,7 +62,7 @@ pub fn gpu_lock() -> MutexGuard<'static, ()> {
 
 pub fn engine(width: u32, height: u32, output: OutputMode) -> Engine {
     let lib = vulkan_library();
-    match Engine::new(&EngineConfig { width, height, output, vulkan_library: lib.as_deref() }) {
+    match Engine::new(&EngineConfig::offscreen(width, height, output, lib.as_deref())) {
         Ok(e) => e,
         Err(e) => panic!(
             "cannot start Vulkan ({e}); library = {lib:?}.\n\
@@ -70,6 +70,61 @@ pub fn engine(width: u32, height: u32, output: OutputMode) -> Engine {
              (for example SwiftShader's libvk_swiftshader)."
         ),
     }
+}
+
+/// An engine that presents to a headless surface: the whole swapchain path
+/// (acquire, render with frames in flight, present, rebuild) without a window.
+pub fn surface_engine(width: u32, height: u32, output: OutputMode) -> Engine {
+    let lib = vulkan_library();
+    let cfg = EngineConfig {
+        width,
+        height,
+        output,
+        vulkan_library: lib.as_deref(),
+        surface: Some(SurfaceSource::Headless),
+        vsync: true,
+        deep_color: false,
+    };
+    match Engine::new(&cfg) {
+        Ok(e) => e,
+        Err(e) => panic!(
+            "cannot present on a headless surface ({e}); library = {lib:?}.\n\
+             The presentation tests need a Vulkan implementation with VK_KHR_surface, VK_EXT_headless_surface and \
+             VK_KHR_swapchain (SwiftShader has them): set ATLAS_VK_LIB."
+        ),
+    }
+}
+
+/// One globe frame, as an application builds it.
+pub fn globe_frame(view: &View, features: Features, tier: u8, output: OutputMode) -> Frame {
+    let mut frame = Frame::new();
+    build_frame(&mut frame, view, &Settings { features, tier, output }).expect("frame");
+    frame
+}
+
+/// A globe frame whose "atmosphere view steps" constant is `view_steps`: a
+/// distinct pipeline per value, for exercising the pipeline cache beyond the
+/// thirty programs the settings can ask for. With the atmosphere off the
+/// constant is unused, so these programs are cheap and draw the same image.
+pub fn stepped_frame(view: &View, features: Features, view_steps: u32, output: OutputMode) -> Frame {
+    let mut packet = DrawPacket::EMPTY;
+    packet.key = atlas_globe::pipeline_key(features, 0, output);
+    packet.key.spec[2] = view_steps;
+    packet.vertex_count = 3;
+    packet.set_push_f32(&atlas_globe::pack_push(view));
+    let mut frame = Frame::new();
+    frame.push(packet).expect("frame");
+    frame
+}
+
+/// 8-bit RGB of every pixel of an 8-bit target, whatever its channel order.
+pub fn decode_rgb8(layout: PixelLayout, bytes: &[u8]) -> Vec<[u8; 3]> {
+    let order: [usize; 3] = match layout {
+        PixelLayout::Rgba8 => [0, 1, 2],
+        PixelLayout::Bgra8 => [2, 1, 0],
+        other => panic!("decode_rgb8: {other:?} is not an 8-bit target"),
+    };
+    bytes.chunks_exact(4).map(|p| order.map(|c| p[c])).collect()
 }
 
 /// Camera at `distance_radii` equatorial radii from the Earth's centre, above

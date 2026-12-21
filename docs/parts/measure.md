@@ -7,7 +7,13 @@
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.
 
-`atlas --measure` prints all of it. The allocator is behind the app's
+Per frame, `FrameStats` also says what left the GPU and reached the display:
+`readback_bytes` (bytes copied back to memory: every offscreen frame, and
+only captured frames on a surface), `presents` (0 or 1) and
+`swapchain_recreations` (0 or 1).
+
+`atlas --measure` prints all of it; with `--present` it measures the swapchain
+path on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
 `measure` cargo feature (on by default); without it the app uses the system
 allocator untouched.
 
