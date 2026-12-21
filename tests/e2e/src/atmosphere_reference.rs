@@ -503,6 +503,28 @@ pub fn pixel(m: &Model, view: &View, x: u32, y: u32, q: Quadrature) -> Ray {
     r
 }
 
+/// [`pixel`] for many pixels, spread over the machine's cores.
+pub fn pixels(m: &Model, view: &View, at: &[(u32, u32)], q: Quadrature) -> Vec<Ray> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let mut out = vec![Ray::default(); at.len()];
+    let chunk = at.len().div_ceil(threads * 4).max(1);
+    let work = std::sync::Mutex::new(at.chunks(chunk).zip(out.chunks_mut(chunk)));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                loop {
+                    let next = work.lock().unwrap().next();
+                    let Some((at, out)) = next else { break };
+                    for (&(x, y), r) in at.iter().zip(out) {
+                        *r = pixel(m, view, x, y, q);
+                    }
+                }
+            });
+        }
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -546,6 +568,35 @@ mod tests {
             }
         }
         assert!(checked > 10_000 && inside > 1_000, "checked {checked}, in shadow {inside}");
+    }
+
+    #[test]
+    fn earth_follows_the_cited_formulas() {
+        // Bruneton 2017: Rayleigh scattering 1.24062e-6 / λ⁴ per metre (λ in
+        // µm) at 680, 550 and 440 nm; Mie extinction 5.328e-3 over a scale
+        // height of 1200 m, with single scattering albedo 0.9.
+        for (beta, lambda) in EARTH.rayleigh_scattering.iter().zip([0.680f64, 0.550, 0.440]) {
+            assert!((beta / (1.24062e-6 / lambda.powi(4)) - 1.0).abs() < 1e-3, "Rayleigh at {lambda} um: {beta}");
+        }
+        assert!((EARTH.mie_extinction / (5.328e-3 / EARTH.mie_scale_height) - 1.0).abs() < 1e-9);
+        assert!((EARTH.mie_scattering / (0.9 * EARTH.mie_extinction) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn phase_functions_are_normalised_and_point_forward() {
+        // Scattering only redistributes light: a phase function integrates to
+        // 1 over the sphere. The mean cosine of Henyey-Greenstein is g.
+        let n = 200_000;
+        let (mut rayleigh, mut mie, mut mean_mu) = (0.0, 0.0, 0.0);
+        for i in 0..n {
+            let mu = -1.0 + (i as f64 + 0.5) * 2.0 / n as f64;
+            let ring = 2.0 * PI * 2.0 / n as f64;
+            rayleigh += rayleigh_phase(mu) * ring;
+            mie += henyey_greenstein(EARTH.mie_g, mu) * ring;
+            mean_mu += henyey_greenstein(EARTH.mie_g, mu) * ring * mu;
+        }
+        assert!((rayleigh - 1.0).abs() < 1e-8 && (mie - 1.0).abs() < 1e-8, "{rayleigh} {mie}");
+        assert!((mean_mu - EARTH.mie_g).abs() < 1e-8, "{mean_mu}");
     }
 
     #[test]
