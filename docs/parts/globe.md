@@ -12,9 +12,13 @@ textures, no descriptor sets.
   root `t = c / (−b + √(b² − c))`.
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
   coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
-  covered, fading out over 1 px on each side). The antialiasing uses an
-  analytic pixel footprint instead of screen derivatives, so it does not
-  depend on how a GPU forms them. That does not make it bit-identical on
+  covered, fading out over 1 px on each side), in a neutral grey of
+  reflectance 0.9 laid over the ground at 60 %. Meridians stop at ±85°. The
+  antialiasing uses an analytic pixel footprint instead of screen derivatives,
+  so it does not depend on how a GPU forms them. The footprint grows with the
+  slant of the ground by up to 20 times, which is reached 2.9° above the
+  horizon; seen at a lower angle, lines across the view get thinner in
+  proportion, to 1 px at 1.4°. That does not make it bit-identical on
   every GPU: see the known flaws.
 - **Surface.** A constant ocean-like albedo until data layers exist.
 
@@ -57,6 +61,19 @@ their reference shares the pixel-ray model, the unit-sphere intersection and
 the antialiasing formula with the shader. The defects these tests must notice
 are in `tests/mutants/geometry_*.mutant`.
 
+And `tests/e2e/tests/graticule.rs`, under a second:
+
+| test | expectation comes from | result |
+|------|------------------------|--------|
+| `e2e_meridians_end_at_85_degrees` | the 85° stated above, projected | north and south: full width up to 2 px (0.0025°) before the end, nothing from 2 px beyond it |
+| `e2e_lines_across_the_view_keep_their_width_down_to_the_footprint_floor` | 2 px, times 20 sin(elevation) where that is below 1 | 30° to 1° above the horizon: within 0.6 % |
+| `e2e_lines_keep_their_width_near_the_corner_of_a_wide_picture` | 2 px | 90° field of view, up to 48° off the axis: 2.000 to 2.012 px |
+| `e2e_lines_are_a_neutral_grey_over_the_ground` | the reflectances stated above | all three channels within 0.2 %, on the line and beside it |
+
+`tests/e2e/tests/light.rs` renders with a sun of 2π, 10 and 1 instead of the
+usual π: ground and sky are proportional to it within 0.1 %, and right in
+absolute terms.
+
 ## Known flaws
 
 - The *hit point* is less exact than the silhouette, which the `f64` `c` term
@@ -86,14 +103,19 @@ are in `tests/mutants/geometry_*.mutant`.
 - The graticule is not the same on every GPU. Vulkan allows `atan` an error of
   4096 ULP, which at longitude 180° is up to 1e-3 rad, 6 km. Drivers are
   normally far better; only SwiftShader has been measured.
-- A camera below the ellipsoid (inside the Earth) is not handled: the globe
-  disappears. The free-fly floor prevents it; "into the Earth" is a roadmap
-  item.
+- A camera below the ellipsoid (inside the Earth) is not handled. Every ray
+  that points down shows the surface overhead, mirrored through the camera,
+  without graticule lines; every ray that points up misses the ground and is
+  black. With the atmosphere on, the sky shines through from just below the
+  surface, fades out within some 30 km, and from about 107 km down pixels are
+  NaN, because the density grows past what `f32` holds. (Seen by rendering
+  from 10 m to 1000 km below 40° N; no test pins it.) The free-fly floor
+  prevents it; "into the Earth" is a roadmap item.
 - Meridians stop at ±85°; the pole shows the 90° "parallel" as a dot.
 - Graticule lines that run away from the camera are too wide. The footprint is
   that of the foreshortened direction, for every line. Lines across the view
-  keep their 2 px at any slant (measured down to 30° above the horizon), but
-  receding ones grow as 1 / sin(elevation angle): 2.3 px at 60°, 2.9 px at
+  keep their 2 px at any slant down to 2.9° above the horizon, but receding
+  ones grow as 1 / sin(elevation angle): 2.3 px at 60°, 2.9 px at
   45°, 4.1 px at 30°, up to 20 times the width at the limb, where the factor is
   capped.
 - Night-side ground is exactly black (no ambient, no city lights yet), so a

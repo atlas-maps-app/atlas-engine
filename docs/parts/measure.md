@@ -7,6 +7,10 @@
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.
 
+`crates/atlas_measure/tests` holds live and peak bytes and the number of
+requests to exact values for every kind of request (plain, zeroed, growing,
+shrinking, freed), and checks that each field of a budget is compared.
+
 Per frame, `FrameStats` also says what left the GPU and reached the display:
 `readback_bytes` (bytes copied back to memory: every offscreen frame, and
 only captured frames on a surface), `presents` (0 or 1) and

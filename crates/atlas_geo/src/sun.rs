@@ -1,7 +1,8 @@
 //! Low-precision solar ephemeris (Astronomical Almanac "low precision
-//! formulas for the Sun"): about 0.01° between 1950 and 2050. Enough to place
-//! the terminator within ~1 km; a higher-order series can replace it behind
-//! the same function without touching callers.
+//! formulas for the Sun"). Between 1950 and 2050 it is within 0.014° of the
+//! true place, 0.005° in the root mean square (measured by `tests/sun.rs`):
+//! the terminator is at most 1.6 km off. A higher-order series can replace it
+//! behind the same function without touching callers.
 
 use atlas_math::DVec3;
 
