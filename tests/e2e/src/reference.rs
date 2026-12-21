@@ -85,9 +85,8 @@ pub fn render(view: &View, graticule: bool) -> Reference {
             let ray_len = ray.length();
             let dir = ray * (1.0 / ray_len);
             let mut px = RefPixel::default();
-            if let Some((t_near, _)) = ray_ellipsoid(cam.pos, dir)
-                && t_near > 0.0
-            {
+            let hit = ray_ellipsoid(cam.pos, dir).map(|(t_near, _)| t_near).filter(|&t_near| t_near > 0.0);
+            if let Some(t_near) = hit {
                 let p = cam.pos + dir * t_near;
                 let g = ecef_to_geodetic(p);
                 let n = surface_normal(g.lat, g.lon);

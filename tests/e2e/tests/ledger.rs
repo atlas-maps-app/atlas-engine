@@ -2,95 +2,355 @@
 //!
 //! * The test ledger is append-only: a test that ever passed on `main` must
 //!   keep existing. Deleting or renaming one fails here until `LEDGER.txt` is
-//!   edited by hand, which reviewers are told to refuse (see CLAUDE.md).
+//!   edited by hand, which reviewers are told to refuse (see CLAUDE.md), and
+//!   which `xtask ci` refuses too: it compares the ledger with git.
+//! * A test in the ledger is one that cargo builds and runs, and the ledger
+//!   records a hash of its code: nobody can silence, empty or loosen a test
+//!   without a line in the ledger's diff.
 //! * No external dependencies, ever.
 //! * Generated SPIR-V must match the shader sources.
+#![forbid(unsafe_code)]
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use e2e::source::{self, Attribute, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, root};
+use std::collections::{BTreeMap, BTreeSet};
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace root")
+/// File-level `#![cfg(…)]`s that may stand above tests, each with its reason.
+const ALLOWED_FILE_CFGS: &[(&str, &str)] = &[
+    // atlas_vk is its own dev-dependency with this feature on, so its tests
+    // cannot be built without it. `xtask ci` checks that they ran.
+    ("crates/atlas_vk/tests/abi.rs", "cfg(feature=\"abi-table\")"),
+];
+
+/// What the sources say about tests. The rule is textual and strict: a test is
+///
+/// ```text
+/// #[test]
+/// fn name() { … }
+/// ```
+///
+/// with no attributes other than `should_panic`, `allow` and `expect`, directly
+/// in a file or in (nested) `mod` blocks whose only attributes are
+/// `#[cfg(test)]`, `allow` and `expect`, in a file that `mod` declarations of
+/// the same kind reach from a crate root. Everything else that carries
+/// `#[test]`, and `ignore` in any attribute, is a problem.
+///
+/// Not visible here: a target switched off in Cargo.toml, a test made by a
+/// macro from another file, a weakened helper function, a doc-test. The first
+/// two are caught by `xtask ci`, which compares the ledger with what ran.
+#[derive(Debug, Default)]
+struct Tree {
+    /// "path/file.rs::name" and the hash of the test's code.
+    tests: BTreeMap<String, u64>,
+    problems: Vec<String>,
 }
 
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.filter_map(Result::ok) {
-        let p = e.path();
-        let name = e.file_name();
-        if p.is_dir() {
-            if name != "target" && name != ".git" {
-                rust_files(&p, out);
+struct Scanner<'a> {
+    sources: &'a BTreeMap<String, String>,
+    tree: Tree,
+    /// Files reached from a crate root, with the tests found in each.
+    reached: BTreeMap<String, usize>,
+}
+
+fn scan(sources: &BTreeMap<String, String>, roots: &[String]) -> Result<Tree, String> {
+    let mut s = Scanner { sources, tree: Tree::default(), reached: BTreeMap::new() };
+    for file in roots {
+        s.file(file, source::parent(file), None)?;
+    }
+    for (file, text) in sources {
+        let tokens = lex(text).map_err(|e| format!("{file}: {e}"))?;
+        let mut marked = 0;
+        for i in 0..tokens.len() {
+            let Some(a) = attribute(&tokens, i).map_err(|e| format!("{file}: {e}"))? else { continue };
+            marked += usize::from(a.text() == "test");
+            if a.mentions("ignore") {
+                s.tree.problems.push(format!("{file}:{}: `#[{}]`: established tests always run", tokens[i].line, a.text()));
             }
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
+        }
+        match s.reached.get(file) {
+            None if marked > 0 => {
+                s.tree.problems.push(format!("{file}: has {marked} tests but no crate root leads to it: it is never compiled"))
+            }
+            Some(&found) if found != marked => {
+                s.tree
+                    .problems
+                    .push(format!("{file}: {marked} `#[test]`s, but only {found} directly in a module (none may come from a macro)"));
+            }
+            _ => {}
         }
     }
+    Ok(s.tree)
 }
 
-/// Every `#[test]` function in the workspace as "relative/path.rs::name".
-fn tests_in_tree() -> BTreeSet<String> {
-    let root = root();
-    let mut files = Vec::new();
-    for dir in ["crates", "tests", "xtask"] {
-        rust_files(&root.join(dir), &mut files);
+impl Scanner<'_> {
+    /// `dir` is where the file's child modules live.
+    fn file(&mut self, file: &str, dir: &str, silenced: Option<String>) -> Result<(), String> {
+        if self.reached.contains_key(file) {
+            return Ok(());
+        }
+        let text = self.sources.get(file).ok_or_else(|| format!("{file}: no such source"))?;
+        let tokens = lex(text).map_err(|e| format!("{file}: {e}"))?;
+        self.reached.insert(file.to_string(), 0);
+        self.items(file, dir, &tokens, silenced).map_err(|e| format!("{file}: {e}"))
     }
-    let mut out = BTreeSet::new();
-    for file in files {
-        let text = std::fs::read_to_string(&file).expect("read source");
-        let rel = file.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
-        let mut pending = false;
-        for line in text.lines() {
-            let t = line.trim();
-            if t == "#[test]" {
-                pending = true;
-            } else if pending && !t.starts_with("#[") && !t.starts_with("//") {
-                if let Some(rest) = t.strip_prefix("fn ")
-                    && let Some(name) = rest.split('(').next()
-                {
-                    out.insert(format!("{rel}::{}", name.trim()));
+
+    /// The items of one module. `silenced` names what may keep it from being
+    /// compiled.
+    fn items(&mut self, file: &str, dir: &str, tokens: &[Token], mut silenced: Option<String>) -> Result<(), String> {
+        let mut i = 0;
+        while i < tokens.len() {
+            let start = i;
+            let mut attributes: Vec<Attribute> = Vec::new();
+            while let Some(a) = attribute(tokens, i)? {
+                i = a.end;
+                if !a.inner {
+                    attributes.push(a);
+                } else if (a.is("cfg") || a.is("cfg_attr")) && !ALLOWED_FILE_CFGS.contains(&(file, a.text().as_str())) {
+                    silenced = Some(format!("#![{}]", a.text()));
                 }
-                pending = false;
             }
+            let is = |i: usize, text: &str| tokens.get(i).is_some_and(|t| t.is(text));
+            if is(i, "pub") {
+                i += 1;
+                if is(i, "(") {
+                    i = group_end(tokens, i)?;
+                }
+            }
+            // The item ends with its first block, or with a semicolon.
+            let mut end = i;
+            while end < tokens.len() && !is(end, "{") && !is(end, ";") {
+                end = if is(end, "(") || is(end, "[") { group_end(tokens, end)? } else { end + 1 };
+            }
+            let body = end;
+            end = if is(body, "{") { group_end(tokens, body)? } else { (body + 1).min(tokens.len()) };
+
+            let foreign =
+                |allowed: &[&str]| attributes.iter().find(|a| !allowed.contains(&a.text().as_str()) && !a.is("allow") && !a.is("expect"));
+            if is(i, "mod") && body == i + 2 {
+                let name = tokens[i + 1].text;
+                let child = if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") };
+                let silenced = silenced.clone().or_else(|| foreign(&["cfg(test)"]).map(|a| format!("#[{}] mod {name}", a.text())));
+                if is(body, "{") {
+                    self.items(file, &child, &tokens[body + 1..end - 1], silenced)?;
+                } else {
+                    let candidates = [format!("{child}.rs"), format!("{child}/mod.rs")];
+                    if let Some(found) = candidates.iter().find(|c| self.sources.contains_key(*c)) {
+                        self.file(found, &child, silenced)?;
+                    }
+                }
+            } else if attributes.iter().any(|a| a.text() == "test") {
+                *self.reached.get_mut(file).expect("file is being scanned") += 1;
+                if !is(i, "fn") || !is(body, "{") || !is(i + 2, "(") {
+                    return Err(format!("line {}: `#[test]` is not followed by a plain function", tokens[start].line));
+                }
+                let entry = format!("{file}::{}", tokens[i + 1].text);
+                let foreign = foreign(&["test"]).filter(|a| !a.is("should_panic")).map(|a| format!("#[{}]", a.text()));
+                if let Some(why) = foreign.or_else(|| silenced.clone()) {
+                    self.tree.problems.push(format!("{entry}: `{why}` can keep it from running"));
+                }
+                if self.tree.tests.insert(entry.clone(), code_hash(&tokens[start..end])).is_some() {
+                    self.tree.problems.push(format!("{entry}: two tests of this name in one file"));
+                }
+            }
+            i = end;
+        }
+        Ok(())
+    }
+}
+
+/// Hash of code as the compiler sees it: comments and white space do not
+/// count, nor does a comma before a closing bracket (rustfmt adds and removes
+/// those when it wraps lines).
+fn code_hash(tokens: &[Token]) -> u64 {
+    let mut text = String::new();
+    for (i, t) in tokens.iter().enumerate() {
+        let closing = tokens.get(i + 1).is_some_and(|n| n.is(")") || n.is("]") || n.is("}"));
+        if !(t.is(",") && closing) {
+            text.push_str(t.text);
+            text.push('\u{1f}');
         }
     }
-    out
+    fnv1a64(text.as_bytes())
+}
+
+/// Every test of the ledger with its newest recorded hash. A line is
+/// `file::name` or `file::name @ hash`; parallel branches append to the file
+/// and git keeps the lines of both, so lines may repeat and come in any order,
+/// and the last hash of a test is the current one.
+fn parse_ledger(text: &str) -> Result<BTreeMap<String, Option<u64>>, String> {
+    let mut out: BTreeMap<String, Option<u64>> = BTreeMap::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let (entry, hash) = match line.split_once(" @ ") {
+            Some((entry, hex)) if hex.len() == 16 => (entry, Some(u64::from_str_radix(hex, 16).map_err(|e| format!("`{line}`: {e}"))?)),
+            Some(_) => return Err(format!("`{line}`: the hash is not 16 hexadecimal digits")),
+            None => (line, None),
+        };
+        if !entry.contains(".rs::") || entry.contains(char::is_whitespace) {
+            return Err(format!("`{line}` is not `file.rs::test`"));
+        }
+        let newest = out.entry(entry.to_string()).or_default();
+        *newest = hash.or(*newest);
+    }
+    Ok(out)
+}
+
+/// The lines the ledger lacks: tests it does not list, and tests whose code is
+/// not the code it recorded last.
+fn missing_lines(ledger: &BTreeMap<String, Option<u64>>, tree: &Tree) -> Vec<String> {
+    let outdated = tree.tests.iter().filter(|(entry, hash)| ledger.get(*entry).copied().flatten() != Some(**hash));
+    outdated.map(|(entry, hash)| format!("{entry} @ {hash:016x}")).collect()
+}
+
+/// Every test in the workspace. All of its Rust files are looked at, wherever
+/// they are.
+fn tests_in_tree() -> Tree {
+    let root = root();
+    let all = files(&root, &|_| true);
+    let read = |f: &String| std::fs::read_to_string(root.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    let sources: BTreeMap<String, String> = all.iter().filter(|f| f.ends_with(".rs")).map(|f| (f.clone(), read(f))).collect();
+    let mut roots = Vec::new();
+    for dir in package_dirs(&root, &all) {
+        let manifest = read(&format!("{dir}/Cargo.toml"));
+        roots.extend(sources.keys().filter(|f| is_crate_root(&dir, f, &manifest)).cloned());
+    }
+    scan(&sources, &roots).unwrap_or_else(|e| panic!("cannot tell which tests exist: {e}"))
 }
 
 #[test]
 fn e2e_test_ledger_is_append_only() {
     let ledger_path = root().join("tests/e2e/LEDGER.txt");
     let text = std::fs::read_to_string(&ledger_path).unwrap_or_default();
-    let ledger: BTreeSet<String> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();
+    let ledger = parse_ledger(&text).unwrap_or_else(|e| panic!("tests/e2e/LEDGER.txt: {e}"));
     let tree = tests_in_tree();
-    assert!(tree.len() >= 40, "test discovery is broken: found {} tests", tree.len());
+    assert!(tree.tests.len() >= 40, "test discovery is broken: found {} tests", tree.tests.len());
+    assert!(tree.problems.is_empty(), "tests that may not run (see `Tree` in this file for the rule):\n  {}", tree.problems.join("\n  "));
 
-    let new: Vec<&String> = tree.difference(&ledger).collect();
-    if std::env::var_os("ATLAS_LEDGER_UPDATE").is_some() && !new.is_empty() {
+    let missing = missing_lines(&ledger, &tree);
+    if std::env::var_os("ATLAS_LEDGER_UPDATE").is_some() && !missing.is_empty() {
         // Append only: existing lines are never rewritten.
         let mut appended = text.clone();
         if !appended.is_empty() && !appended.ends_with('\n') {
             appended.push('\n');
         }
-        for t in &new {
-            appended.push_str(t);
+        for line in &missing {
+            appended.push_str(line);
             appended.push('\n');
         }
         std::fs::write(&ledger_path, appended).expect("write ledger");
     } else {
         assert!(
-            new.is_empty(),
-            "tests not yet in the ledger (run `ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger`):\n  {}",
-            new.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  ")
+            missing.is_empty(),
+            "tests that are new, or whose code is not the code recorded in the ledger. If that is intended, record it (and expect \
+             the reviewer to ask why an established test changed) with\n  \
+             ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger\n\nmissing lines:\n  {}",
+            missing.join("\n  ")
         );
     }
 
-    let gone: Vec<&String> = ledger.difference(&tree).collect();
+    let gone: BTreeSet<&String> = ledger.keys().filter(|t| !tree.tests.contains_key(*t)).collect();
     assert!(
         gone.is_empty(),
         "tests were deleted or renamed. Established tests are never removed; restore them:\n  {}",
         gone.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  ")
     );
+}
+
+/// A tree of fixture files whose one crate root is `x/src/lib.rs`.
+fn scan_fixture(files: &[(&str, &str)]) -> Tree {
+    let sources = files.iter().map(|(f, s)| (f.to_string(), s.to_string())).collect();
+    scan(&sources, &["x/src/lib.rs".to_string()]).unwrap()
+}
+
+#[test]
+fn e2e_ledger_sees_every_way_to_silence_a_test() {
+    let honest = "/// Doc.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn a() { assert_eq!(f(), 1); }\n}\n\
+                  #[test]\n#[should_panic(expected = \"x\")]\n#[allow(unused)]\npub(crate) fn b() { panic!(\"x\") }\n";
+    let tree = scan_fixture(&[("x/src/lib.rs", honest)]);
+    assert_eq!(tree.problems, [""; 0]);
+    assert_eq!(tree.tests.keys().collect::<Vec<_>>(), ["x/src/lib.rs::a", "x/src/lib.rs::b"]);
+
+    // Still there for a reader, gone for cargo.
+    let gone = |source: &str| {
+        let tree = scan_fixture(&[("x/src/lib.rs", source)]);
+        assert!(tree.tests.is_empty() && tree.problems.is_empty(), "{source}: {tree:?}");
+    };
+    gone("/*\n#[test]\nfn a() {}\n*/");
+    gone("const S: &str = \"\n#[test]\nfn a() {}\n\";");
+    gone("fn a() {}");
+
+    let silenced = |files: &[(&str, &str)], why: &str| {
+        let tree = scan_fixture(files);
+        assert!(tree.problems.iter().any(|p| p.contains(why)), "expected `{why}` for {files:?}, got {:?}", tree.problems);
+    };
+    for (source, why) in [
+        ("#[test]\n#[ignore]\nfn a() {}", "`#[ignore]`"),
+        ("#[ignore = \"slow\"]\n#[test]\nfn a() {}", "`#[ignore=\"slow\"]`"),
+        ("#[test]\n#[cfg_attr(all(), ignore)]\nfn a() {}", "ignore"),
+        ("#[test] #[ignore] fn a() {}", "`#[ignore]`"),
+        ("#[test]\n#[cfg(any())]\nfn a() {}", "`#[cfg(any())]` can keep"),
+        ("#[cfg(feature = \"x\")]\nmod tests {\n#[test]\nfn a() {}\n}", "mod tests` can keep"),
+        ("#[cfg(any())]\nmod outer { mod inner {\n#[test]\nfn a() {}\n} }", "mod outer` can keep"),
+        ("mod tests {\n#![cfg(any())]\n#[test]\nfn a() {}\n}", "`#![cfg(any())]` can keep"),
+        ("#![cfg(any())]\n#[test]\nfn a() {}", "`#![cfg(any())]` can keep"),
+        ("macro_rules! m { () => { #[test] fn a() {} } }", "only 0 directly in a module"),
+        ("fn f() {\n#[test]\nfn a() {}\n}", "only 0 directly in a module"),
+        ("mod m {\n#[test]\nfn a() {}\n}\nmod n {\n#[test]\nfn a() {}\n}", "two tests of this name"),
+    ] {
+        silenced(&[("x/src/lib.rs", source)], why);
+    }
+
+    // Files: reached through `mod`, silenced by the declaration, never built.
+    let test = "#[test]\nfn a() {}";
+    let tree = scan_fixture(&[("x/src/lib.rs", "pub mod p;\nmod q { mod r; }"), ("x/src/p/mod.rs", test), ("x/src/q/r.rs", test)]);
+    assert_eq!(tree.problems, [""; 0]);
+    assert_eq!(tree.tests.keys().collect::<Vec<_>>(), ["x/src/p/mod.rs::a", "x/src/q/r.rs::a"]);
+    silenced(&[("x/src/lib.rs", "#[cfg(any())]\nmod p;"), ("x/src/p.rs", test)], "mod p` can keep");
+    silenced(&[("x/src/lib.rs", "#[cfg(any())]\nmod p;"), ("x/src/p.rs", "mod q;"), ("x/src/p/q.rs", test)], "mod p` can keep");
+    silenced(&[("x/src/lib.rs", ""), ("x/src/p.rs", test)], "never compiled");
+    silenced(&[("x/src/lib.rs", "// mod p;"), ("x/src/p.rs", test)], "never compiled");
+}
+
+#[test]
+fn e2e_ledger_hash_follows_the_code_not_its_formatting() {
+    let hash = |source: &str| *scan_fixture(&[("x/src/lib.rs", source)]).tests.values().next().expect("one test");
+    let code = "#[test]\nfn a() {\n    // Why.\n    assert_eq!(f(1, 2), \"a  b\");\n}";
+    for same in [
+        "#[test] fn a() { assert_eq!(f(1, 2), \"a  b\"); }",
+        "/// Doc.\n#[test]\nfn a() {\n    assert_eq!(\n        f(1, 2,),\n        \"a  b\", /* new */\n    );\n}",
+    ] {
+        assert_eq!(hash(code), hash(same), "{same}");
+    }
+    for (from, to) in [
+        ("    assert_eq!(f(1, 2), \"a  b\");\n", ""),
+        ("f(1, 2)", "f(1, 3)"),
+        ("a  b", "a b"),
+        ("assert_eq", "assert_ne"),
+        ("    assert", "    // assert"),
+        ("    assert", "    return;\n    assert"),
+        ("#[test]", "#[test]\n#[should_panic]"),
+    ] {
+        assert!(code.contains(from), "{from}");
+        assert_ne!(hash(code), hash(&code.replace(from, to)), "{from} -> {to}");
+    }
+}
+
+#[test]
+fn e2e_ledger_file_survives_parallel_branches() {
+    let mut tree = Tree::default();
+    tree.tests.insert("a.rs::x".into(), 0xaa);
+    tree.tests.insert("a.rs::y".into(), 0xbb);
+    let missing = |ledger: &str| missing_lines(&parse_ledger(ledger).unwrap(), &tree);
+    let (x, y) = ("a.rs::x @ 00000000000000aa", "a.rs::y @ 00000000000000bb");
+    // Unlisted, listed without a hash, changed since: each needs a line.
+    assert_eq!(missing("# comment\n"), [x, y]);
+    assert_eq!(missing("a.rs::x\na.rs::y\n"), [x, y]);
+    assert_eq!(missing(&format!("{x}\na.rs::y @ 0000000000000001\n")), [y]);
+    // Repeated lines, any order, old hashes before the current one.
+    assert_eq!(missing(&format!("a.rs::x\na.rs::y @ 0000000000000001\n{y}\n{x}\n{y}\na.rs::x\n")), [""; 0]);
+    // Only the newest hash counts.
+    assert_eq!(missing(&format!("{x}\n{y}\na.rs::x @ 0000000000000001\n")), [x]);
+    for bad in ["a.rs::x @ 12", "a.rs::x @ 00000000000000zz", "a.rs::x  00000000000000aa", "x", "<<<<<<< HEAD"] {
+        assert!(parse_ledger(bad).is_err(), "{bad}");
+    }
 }
 
 #[test]
