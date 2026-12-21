@@ -14,8 +14,10 @@
 use e2e::source::{self, Attribute, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, root};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// File-level `#![cfg(…)]`s that may stand above tests, each with its reason.
-const ALLOWED_FILE_CFGS: &[(&str, &str)] = &[
+/// Conditions other than `cfg(test)` that may stand above tests, as
+/// `#![cfg(…)]` of the file or `#[cfg(…)]` of a module declared in it, each
+/// with the reason why the tests are built all the same.
+const ALLOWED_CFGS: &[(&str, &str)] = &[
     // atlas_vk is its own dev-dependency with this feature on, so its tests
     // cannot be built without it. `xtask ci` checks that they ran.
     ("crates/atlas_vk/tests/abi.rs", "cfg(feature=\"abi-table\")"),
@@ -104,7 +106,7 @@ impl Scanner<'_> {
                 i = a.end;
                 if !a.inner {
                     attributes.push(a);
-                } else if (a.is("cfg") || a.is("cfg_attr")) && !ALLOWED_FILE_CFGS.contains(&(file, a.text().as_str())) {
+                } else if (a.is("cfg") || a.is("cfg_attr")) && !ALLOWED_CFGS.contains(&(file, a.text().as_str())) {
                     silenced = Some(format!("#![{}]", a.text()));
                 }
             }
@@ -123,12 +125,13 @@ impl Scanner<'_> {
             let body = end;
             end = if is(body, "{") { group_end(tokens, body)? } else { (body + 1).min(tokens.len()) };
 
-            let foreign =
-                |allowed: &[&str]| attributes.iter().find(|a| !allowed.contains(&a.text().as_str()) && !a.is("allow") && !a.is("expect"));
+            let lint = |a: &Attribute| a.is("allow") || a.is("expect");
             if is(i, "mod") && body == i + 2 {
                 let name = tokens[i + 1].text;
                 let child = if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") };
-                let silenced = silenced.clone().or_else(|| foreign(&["cfg(test)"]).map(|a| format!("#[{}] mod {name}", a.text())));
+                let harmless = |a: &&Attribute| lint(a) || a.text() == "cfg(test)" || ALLOWED_CFGS.contains(&(file, a.text().as_str()));
+                let condition = attributes.iter().find(|a| !harmless(a)).map(|a| format!("#[{}] mod {name}", a.text()));
+                let silenced = silenced.clone().or(condition);
                 if is(body, "{") {
                     self.items(file, &child, &tokens[body + 1..end - 1], silenced)?;
                 } else {
@@ -143,8 +146,9 @@ impl Scanner<'_> {
                     return Err(format!("line {}: `#[test]` is not followed by a plain function", tokens[start].line));
                 }
                 let entry = format!("{file}::{}", tokens[i + 1].text);
-                let foreign = foreign(&["test"]).filter(|a| !a.is("should_panic")).map(|a| format!("#[{}]", a.text()));
-                if let Some(why) = foreign.or_else(|| silenced.clone()) {
+                let harmless = |a: &&Attribute| lint(a) || a.text() == "test" || a.is("should_panic");
+                let condition = attributes.iter().find(|a| !harmless(a)).map(|a| format!("#[{}]", a.text()));
+                if let Some(why) = condition.or_else(|| silenced.clone()) {
                     self.tree.problems.push(format!("{entry}: `{why}` can keep it from running"));
                 }
                 if self.tree.tests.insert(entry.clone(), code_hash(&tokens[start..end])).is_some() {
