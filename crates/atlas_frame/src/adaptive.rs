@@ -31,13 +31,13 @@
 //!
 //! # The ratio
 //!
-//! Learnt at a change of tier, from the *fastest* of the last 16 to 32 frames
-//! before it and the fastest of the first 16 after it: stalls, compiles and
-//! noise only ever make a frame slower. The change is a step up, or a step down
-//! from a tier that held or juddered (then it cost at least 1.1 T, however fast
-//! its fastest frames). A step up that failed leaves the ratio it has just
-//! taught: what ended it may be a load that jumped, and then the fastest
-//! frames before the jump say too little.
+//! Learnt at a change of tier, from the *fastest* of the last frames before it
+//! (16 to 31, if there were as many) and the fastest of the first 16 after it:
+//! stalls, compiles and noise only ever make a frame slower. The change is a
+//! step up, or a step down from a tier that held or juddered (then it cost at
+//! least 1.1 T, however fast its fastest frames). A step up that failed leaves
+//! the ratio it has just taught: what ended it may be a load that jumped, and
+//! then the fastest frames before the jump say too little.
 //!
 //! A ratio lies between 1 and 3; 3 also stands for "never measured". While the
 //! controller waits below a boundary it doubts the ratio: what exceeds 1
@@ -71,8 +71,8 @@
 //! `30 << backoff[t]` frames have passed below that boundary since the last
 //! change: both counts start at 0 there, grow by at most one per frame and need
 //! that many. And every step down, by overload or by judder, applies the
-//! back-off rule. The ratio can only delay a step up, so a wrong one does no
-//! harm here.
+//! back-off rule. What the ratio decides comes on top of that wait, so the
+//! bound holds however wrong a ratio is.
 //!
 //! Take one boundary; let D be the number of times it is crossed downwards. At
 //! most one of them leaves a tier that was never entered from below (the
@@ -86,9 +86,10 @@
 //!
 //! # Why no tier is lost
 //!
-//! At x T per frame, x < 1, a frame fits once the ratio is at most 1/x. It
-//! starts at 3 or less, so that takes at most 10 000 ln(2 / (1/x - 1)) frames.
-//! From then on every frame counts, and 1920 are always enough.
+//! At x T per frame, x < 1, a frame fits once the ratio is at most 1/x. It is
+//! 3 or less when the last change has been understood, 16 frames after it, so
+//! that takes at most 10 000 ln(2 / (1/x - 1)) frames more. From then on every
+//! frame counts, and 1920 are always enough.
 
 /// Controller state. `tier` 0 is the cheapest.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1028,6 +1029,27 @@ mod tests {
             let log = simulate(&mut a, 3 * 30_900, |_, _| t(0.9));
             assert_eq!((a.tier(), log.downs.len()), (3, 0), "{log:?}");
         }
+    }
+
+    #[test]
+    fn a_governor_that_keeps_every_tier_busy_delays_but_does_not_stop() {
+        // Second review, finding 7: every other frame the GPU picks the lowest
+        // clock (in eighths, from a quarter up) that keeps it at most 80 %
+        // busy. So all tiers take about 0.8 T and there is never headroom. At
+        // full clock even tier 3 takes 0.55 T. The controller before: tier 1.
+        let (mut clock, mut work) = (1.0f64, 0.0f64);
+        let mut a = Adaptive::new(0, 3);
+        let log = simulate(&mut a, 60_000, |tier, f| {
+            let full_clock = [0.10, 0.18, 0.30, 0.55][tier as usize];
+            let time = full_clock / clock;
+            work += full_clock;
+            if f % 2 == 1 {
+                clock = ((work / 2.0 / 0.8 * 8.0).ceil() / 8.0).clamp(0.25, 1.0);
+                work = 0.0;
+            }
+            t(time)
+        });
+        assert_eq!((a.tier(), log.ups.len(), log.downs.len()), (3, 3, 0), "{log:?}");
     }
 
     #[test]
