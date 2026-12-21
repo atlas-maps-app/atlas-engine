@@ -1,0 +1,9 @@
+# Dragging turns the camera with the pointer instead of keeping the picture
+# under it.
+file: crates/atlas_camera/src/controls.rs
+killed-by: -p atlas_camera what_was_under_the_pointer_stays_under_it
+--- find
+        self.look[0] += dx * angle_per_point;
+--- replace
+        self.look[0] -= dx * angle_per_point;
+--- end

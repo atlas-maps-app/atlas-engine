@@ -4,6 +4,9 @@
 //! Camera-local axes: +X right, +Y up, -Z forward (right-handed).
 #![forbid(unsafe_code)]
 
+mod controls;
+pub use controls::{EASING, FAST, FlyControls, Motion, SLOW, TURN_RATE, level_roll};
+
 use atlas_geo::{Geodetic, ecef_to_geodetic, enu_basis, geodetic_to_ecef};
 use atlas_math::{DQuat, DVec3};
 
@@ -17,8 +20,9 @@ pub struct Camera {
     pub fov_y: f64,
 }
 
-/// One step of user intent. Translation axes are unitless in [-1, 1];
-/// rotations are radians to apply this step, about the camera's own axes.
+/// One step of user intent. Translation axes are fractions of the cruising
+/// speed (see [`FlyConfig`]); rotations are radians to apply this step, about
+/// the camera's own axes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FlyInput {
     pub right: f64,
@@ -41,11 +45,15 @@ pub struct FlyConfig {
     pub min_speed: f64,
     /// When set, the camera is kept at least this high above the ellipsoid.
     pub min_altitude: Option<f64>,
+    /// Fly around the Earth instead of past it: moving along the ground keeps
+    /// the height, and the view turns with the ground, so what was level
+    /// stays level. Off: straight lines through space.
+    pub follow_ground: bool,
 }
 
 impl Default for FlyConfig {
     fn default() -> Self {
-        Self { speed_per_altitude: 1.0, min_speed: 5.0, min_altitude: Some(2.0) }
+        Self { speed_per_altitude: 1.0, min_speed: 5.0, min_altitude: Some(2.0), follow_ground: false }
     }
 }
 
@@ -102,9 +110,26 @@ impl Camera {
             .mul(DQuat::from_axis_angle(DVec3::Z, -input.roll));
         self.orient = self.orient.mul(dq).normalize();
 
-        let speed = (self.altitude().abs() * cfg.speed_per_altitude).max(cfg.min_speed);
-        let step = self.right() * input.right + self.up() * input.up + self.forward() * input.forward;
-        self.pos += step * (speed * dt);
+        let from = ecef_to_geodetic(self.pos);
+        let speed = (from.height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
+        let step = (self.right() * input.right + self.up() * input.up + self.forward() * input.forward) * (speed * dt);
+        self.pos += step;
+
+        if cfg.follow_ground && step != DVec3::ZERO {
+            let (_, _, old_vertical) = enu_basis(from.lat, from.lon);
+            // The height changes by what the step climbs, not by the ground
+            // curving away under a straight line.
+            let to = Geodetic { height: from.height + step.dot(old_vertical), ..ecef_to_geodetic(self.pos) };
+            self.pos = geodetic_to_ecef(to);
+            // Turn the view as the vertical turned, the shortest way.
+            let (_, _, vertical) = enu_basis(to.lat, to.lon);
+            let axis = old_vertical.cross(vertical);
+            let sin = axis.length();
+            if sin > 0.0 {
+                let turn = DQuat::from_axis_angle(axis * (1.0 / sin), sin.atan2(old_vertical.dot(vertical)));
+                self.orient = turn.mul(self.orient).normalize();
+            }
+        }
 
         if let Some(min_alt) = cfg.min_altitude {
             let g = ecef_to_geodetic(self.pos);

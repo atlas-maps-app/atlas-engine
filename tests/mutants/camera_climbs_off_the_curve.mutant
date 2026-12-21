@@ -1,0 +1,9 @@
+# Following the ground turns the view but lets the height grow, as a straight
+# line does over a curved Earth.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera following_the_ground_circles_the_earth_at_one_height_and_attitude
+--- find
+            let to = Geodetic { height: from.height + step.dot(old_vertical), ..ecef_to_geodetic(self.pos) };
+--- replace
+            let to = ecef_to_geodetic(self.pos);
+--- end

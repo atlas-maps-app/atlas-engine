@@ -1,0 +1,8 @@
+# The key that levels the horizon banks away from level.
+file: crates/atlas_camera/src/controls.rs
+killed-by: -p atlas_camera the_horizon_comes_level_and_the_view_stays
+--- find
+    (r * r + u * u > 1.0e-6).then(|| r.atan2(u))
+--- replace
+    (r * r + u * u > 1.0e-6).then(|| (-r).atan2(u))
+--- end

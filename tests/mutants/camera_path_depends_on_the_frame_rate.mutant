@@ -1,0 +1,9 @@
+# Each step moves with the speed at its beginning instead of the exact average
+# over the step: the slower the frames, the further the same key press flies.
+file: crates/atlas_camera/src/controls.rs
+killed-by: -p atlas_camera a_straight_flight_is_exact_at_any_frame_rate
+--- find
+            *mean = if dt > 0.0 { wanted + gap * (EASING / dt) * (1.0 - fade) } else { 0.0 };
+--- replace
+            *mean = *speed;
+--- end

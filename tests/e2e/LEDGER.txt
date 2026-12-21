@@ -311,3 +311,10 @@ crates/atlas_engine/src/lib.rs::overlapping_frames_are_not_counted_twice @ 77b2f
 tests/e2e/tests/timing.rs::e2e_gpu_time_measures_the_work_of_the_frame @ 0ec0658b90f4e44a
 tests/e2e/tests/timing.rs::e2e_gpu_time_of_a_presented_frame_arrives_two_frames_later @ 4e74a5f5dd8e3ec7
 tests/e2e/tests/timing.rs::e2e_gpu_timing_is_absent_until_asked_for @ e309675ee4398a91
+crates/atlas_camera/src/controls.rs::a_straight_flight_is_exact_at_any_frame_rate @ 44ea843675cf4c01
+crates/atlas_camera/src/controls.rs::climbing_is_climbing_when_following_the_ground @ 5b4b0eea94b9cd2c
+crates/atlas_camera/src/controls.rs::following_the_ground_circles_the_earth_at_one_height_and_attitude @ 172bc77b1fcd2a3e
+crates/atlas_camera/src/controls.rs::letting_go_ends_in_exact_rest @ 0fef1507edd7dc79
+crates/atlas_camera/src/controls.rs::the_horizon_comes_level_and_the_view_stays @ d6b0af6304c2edbf
+crates/atlas_camera/src/controls.rs::the_path_does_not_depend_on_the_frame_rate @ 163d3963a5d32941
+crates/atlas_camera/src/controls.rs::what_was_under_the_pointer_stays_under_it @ 37d16c9ac4cdb0c9

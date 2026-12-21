@@ -1,0 +1,9 @@
+# The height is kept, but the view no longer turns with the ground: after a
+# quarter of the Earth the horizon stands upright.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera following_the_ground_circles_the_earth_at_one_height_and_attitude
+--- find
+                self.orient = turn.mul(self.orient).normalize();
+--- replace
+                let _ = turn;
+--- end
