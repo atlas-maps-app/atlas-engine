@@ -262,6 +262,13 @@ mod tests {
         assert!(frames_above <= 40, "{frames_above} frames spent above the sustainable tier");
     }
 
+    // The name of this test is from the first controller, whose one back-off
+    // was cleared by any step up that held for 16 frames: the defect the
+    // first review found (F9). Its assertions still hold, for another reason,
+    // and it is kept as it was (tests are never deleted or renamed): the last
+    // step crosses the next boundary (1 -> 2), whose back-off was never
+    // raised. The penalty on the boundary 0 -> 1 remains and decays one level
+    // per PROBATION_FRAMES held (`back_off_decays_one_level_per_probation_held`).
     #[test]
     fn backoff_resets_after_a_successful_step_up() {
         let mut a = Adaptive::new(0, 3);
@@ -279,7 +286,7 @@ mod tests {
             assert_eq!(a.update(TARGET / 4, TARGET), 0);
         }
         assert_eq!(a.update(TARGET / 4, TARGET), 1);
-        // ...and once that one sticks, the penalty is gone: 30 frames again.
+        // ...and the step from 1 to 2 was never penalised: 30 frames.
         for _ in 0..UNDER_FRAMES - 1 {
             assert_eq!(a.update(TARGET / 4, TARGET), 1);
         }

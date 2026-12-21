@@ -5,11 +5,29 @@ of push constants, vertex count). Parts append packets; `Engine::render`
 executes them. Building a frame performs no heap allocation and no Vulkan
 call, so its cost is known before submission.
 
+A frame is plain data that any safe code can write, so nothing in it is
+trusted:
+
+- `Frame::target` records the size and the output the packets were built for
+  (`build_frame` fills it in). The engine refuses a frame built for another
+  target: ray directions depend on the size, the program on the output.
+- Every packet is checked by the part it belongs to before anything of the
+  frame reaches Vulkan (`atlas_globe::check_packet`): the program exists, the
+  specialization constants are values its shader accepts (a boolean is 0 or
+  1, sample counts are within bounds), the push-constant block is exactly the
+  one the program reads, the vertex count is the part's. Vulkan itself checks
+  none of this. A refused frame causes no Vulkan call
+  (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
+
 - `Features`: which parts are on.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a
-  pipeline used by the frame being recorded.
+  pipeline used by the frame being recorded (a frame holds at most 32
+  packets, so one always remains to evict). Offscreen, an evicted pipeline is
+  destroyed at once; with frames in flight it waits for them
+  (`docs/parts/present.md`). Tested with frames that use a whole cache of
+  programs, alternating between two such sets.
 - `adaptive::Adaptive`: picks a quality tier from measured frame times; see
   "Adaptive quality controller" below.
 
@@ -87,9 +105,11 @@ tier lost before, none after.
 - One render pass, one colour target, screen-covering draws only. Vertex and
   index buffers, descriptor sets, depth, and multi-pass frames (with subpass
   input attachments to stay on-tile) come with the first mesh part.
-- The engine is headless and synchronous: each frame is waited for and read
-  back. Pipeline eviction relies on that; the windowed path needs deferred
-  destruction.
+- A new kind of packet needs a new arm in the engine (`resolve_pipelines`
+  and `pipeline_for` know the globe's program by name). A table of parts,
+  each with its shaders and its packet check, comes with the second part.
+- The packet check bounds what a program is asked to do, not what a frame
+  costs: thirty-two packets of the most expensive tier are accepted.
 - The adaptive controller is not connected to real frame timing yet, and
   resolution scaling is not an axis yet.
 - The controller must not be fed the interval between presented frames: with
