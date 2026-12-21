@@ -6,27 +6,54 @@
 //!
 //! T is the target. A frame is *slow* when it takes more than 1.1 T. The
 //! *average* is a moving average (weight 1/4) of the current tier's frames,
-//! each clamped to 3 T.
+//! each clamped to 3 T. The *ratio* of a boundary is what a frame above it
+//! costs, divided by what one below it costs (see "The ratio").
 //!
-//! - **Down** one tier: 3 slow frames since the last calm one, and the average
-//!   above 1.1 T. A frame is calm when neither it nor the average exceeds
-//!   1.1 T. Slow frames alone may be noise around an affordable average; a
-//!   high average alone may be the echo of one hiccup.
-//! - **Up** from tier t: `30 << backoff[t]` headroom frames. A frame with the
-//!   average below 0.6 T counts one, any other takes one back, a slow one 30.
+//! - **Down** one tier, by overload: 3 slow frames since the last calm one, and
+//!   the average above 1.1 T. A frame is calm when neither it nor the average
+//!   exceeds 1.1 T. Slow frames alone may be noise around an affordable
+//!   average; a high average alone may be the echo of one hiccup.
+//! - **Down** one tier, by judder: a count reaches 120. A slow frame adds 3,
+//!   any other takes 1 back. So it takes more than one slow frame in four:
+//!   120 frames if every other one is slow.
+//! - **Up** from tier t when one of two counts is full:
+//!   - *Headroom*, `30 << backoff[t]`. A frame with the average below 0.6 T
+//!     counts one, any other takes one back, a slow one 30. At full back-off
+//!     and above 0.51 T it is not enough if the average times the ratio
+//!     exceeds T: the tier above has failed often and would again.
+//!   - *Fit*, `30 << backoff[t]` but at least 480, or 1920 if the ratio is
+//!     below 1.2. A frame that would take at most T even times the ratio counts
+//!     one, any other takes 30 back.
 //! - **Back-off**, one exponent (0..=6) per boundary between two tiers. A tier
 //!   left less than 1920 frames after it was entered from below was a failed
 //!   step up: exponent + 1. A tier that held longer: exponent - 1 per whole
 //!   1920 frames held. Nothing else changes it.
+//!
+//! # The ratio
+//!
+//! Learnt at a change of tier, from the *fastest* of the last 16 to 32 frames
+//! before it and the fastest of the first 16 after it: stalls, compiles and
+//! noise only ever make a frame slower. The change is a step up, or a step down
+//! from a tier that held or juddered (then it cost at least 1.1 T, however fast
+//! its fastest frames). A step up that failed leaves the ratio it has just
+//! taught: what ended it may be a load that jumped, and then the fastest
+//! frames before the jump say too little.
+//!
+//! A ratio lies between 1 and 3; 3 also stands for "never measured". While the
+//! controller waits below a boundary it doubts the ratio: what exceeds 1
+//! shrinks by 1/10 000 per frame. So a wrong ratio, or one that was right for
+//! another scene, delays a try but never prevents it.
 //!
 //! # Guarantees
 //!
 //! - **Bounded changes.** In N frames, whatever the frame times, a boundary
 //!   between two tiers is crossed at most 15 + N/480 times; at most
 //!   15 + N/960 times if the upper tier never holds for 1920 frames, however
-//!   late it fails. Retries never stop: at full back-off there is one per
-//!   1920 frames or more. A tier that holds for longer than that and then
-//!   fails is treated as a load that changed, and followed.
+//!   late it fails. A tier that holds for longer than that and then fails is
+//!   treated as a load that changed, and followed.
+//! - **No tier is lost for good.** Below a boundary, with frames of at most
+//!   0.9 T, the next try comes after at most 30 900 frames, whatever came
+//!   before; at 0.8 T after 22 800, at 0.7 T after 17 400.
 //! - **Hiccups are free.** At a load up to 0.9 T, bursts of up to 2 slow
 //!   frames of any length, 9 or more frames apart, never cost a tier.
 //! - **Overload steps down.** Frames of 2 T or more: after 3 frames, whatever
@@ -35,9 +62,17 @@
 //! - **Recovery.** With frames of at most 0.5 T, one step up takes at most
 //!   `(30 << backoff) + 11` frames: 41 without back-off, 1931 at worst.
 //! - **Robust.** Counters saturate. Any `u64` is a valid frame time and a
-//!   valid target (0 is taken as 1 ns). The average is always finite.
+//!   valid target (0 is taken as 1 ns). The average is always finite, a ratio
+//!   always between 1 and 3.
 //!
 //! # Why the number of changes is bounded
+//!
+//! The proof uses two facts only. Before every step up from tier t at least
+//! `30 << backoff[t]` frames have passed below that boundary since the last
+//! change: both counts start at 0 there, grow by at most one per frame and need
+//! that many. And every step down, by overload or by judder, applies the
+//! back-off rule. The ratio can only delay a step up, so a wrong one does no
+//! harm here.
 //!
 //! Take one boundary; let D be the number of times it is crossed downwards. At
 //! most one of them leaves a tier that was never entered from below (the
@@ -48,6 +83,12 @@
 //! (F of them) had waited 1920 frames below the boundary. These spans do not
 //! overlap, so 1920 (C + F) <= N, and D <= 1 + C + (6 + C) + F <= 7 + N/960.
 //! Crossings alternate, so there are at most 2 D + 1.
+//!
+//! # Why no tier is lost
+//!
+//! At x T per frame, x < 1, a frame fits once the ratio is at most 1/x. It
+//! starts at 3 or less, so that takes at most 10 000 ln(2 / (1/x - 1)) frames.
+//! From then on every frame counts, and 1920 are always enough.
 
 /// Controller state. `tier` 0 is the cheapest.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,8 +103,13 @@ pub struct Adaptive {
     fresh: bool,
     /// Slow frames since the last calm one (saturating).
     over: u32,
+    /// Three times the slow frames less the others (saturating).
+    judder: u32,
     /// Headroom frames, less what other frames took back (saturating).
     under: u32,
+    /// Frames that would fit the tier above, less what other frames took back
+    /// (saturating).
+    fits: u32,
     /// Frames since the current tier was entered from below (saturating;
     /// `u32::MAX` for the initial tier, which was never entered).
     since_up: u32,
@@ -72,6 +118,27 @@ pub struct Adaptive {
     since_up_below: u32,
     /// `backoff[t]`: back-off exponent of the step up from `t` to `t + 1`.
     backoff: [u8; 255],
+    /// `extra[t]`: what a frame of tier `t + 1` costs more than one of tier
+    /// `t`, in percent of the latter: the ratio less one.
+    extra: [u8; 255],
+    /// `extra` of the current tier, as a fraction, less the doubt since.
+    extra_now: f64,
+    /// The fastest frame of the present and of the previous `WATCH_FRAMES`
+    /// frames of the current tier (infinite: none yet).
+    fastest_ns: [f64; 2],
+    /// Frames in the present lot, less than `WATCH_FRAMES`.
+    watched: u32,
+    /// The last tier change, as long as its ratio is still to be learnt.
+    lesson: Lesson,
+}
+
+/// A tier change whose ratio is learnt once the new tier's cost is known, and
+/// what the tier before it cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lesson {
+    Learnt,
+    Up { below_ns: f64 },
+    Down { above_ns: f64 },
 }
 
 /// Slow frames that step one tier down. A burst of `OVER_FRAMES - 1` is free.
@@ -81,7 +148,8 @@ pub const UNDER_FRAMES: u32 = 30;
 /// "Too slow" means longer than the target by this factor.
 pub const OVER_RATIO: f64 = 1.10;
 /// "Headroom" means the average is below this fraction of the target. The gap
-/// between the two ratios is the dead band, where the tier holds.
+/// between the two ratios is the dead band, where the tier holds unless the
+/// one above it is expected to fit.
 pub const UNDER_RATIO: f64 = 0.60;
 /// A tier left less than this many frames after it was entered from below was
 /// not affordable: that step up failed. Equal to the longest wait.
@@ -89,10 +157,29 @@ pub const PROBATION_FRAMES: u32 = UNDER_FRAMES << MAX_BACKOFF;
 /// Cap on the back-off exponent: at most `UNDER_FRAMES << 6` = 1920 headroom
 /// frames before a retry.
 pub const MAX_BACKOFF: u8 = 6;
+/// Frames that must fit the tier above before a step up without headroom.
+/// Longer than `UNDER_FRAMES`: an expectation is not a measurement.
+pub const FIT_FRAMES: u32 = UNDER_FRAMES << 4;
+/// The judder count that steps one tier down, and what a slow frame adds to it.
+pub const JUDDER_LIMIT: u32 = 120;
+const JUDDER_PER_SLOW_FRAME: u32 = 3;
 const EMA_ALPHA: f64 = 0.25;
 /// Samples enter the average clamped to this multiple of the target, so that
 /// a frame of any length is forgotten after the same few frames.
 const SAMPLE_CLAMP: f64 = 3.0;
+/// Up to here the recovery guarantee holds at any back-off, whatever the ratio
+/// says. A little above the 0.5 T it speaks of, which the average only nears.
+const SURE_RATIO: f64 = 0.51;
+/// The fastest of this many frames tells what a tier costs.
+const WATCH_FRAMES: u32 = 16;
+/// The largest ratio believed, less one, and the one assumed before any has
+/// been measured. The engine's tiers differ by 1.4 to 2.3.
+const MAX_EXTRA: f64 = 2.0;
+/// Tiers this close (ratio less one) are not worth telling apart. A load that
+/// fell or rose at the moment of the change looks like that.
+const DOUBTFUL_EXTRA: f64 = 0.2;
+/// The part of the ratio less one that is forgotten per frame below a boundary.
+const DOUBT: f64 = 1.0e-4;
 
 impl Adaptive {
     pub const fn new(initial_tier: u8, max_tier: u8) -> Self {
@@ -103,10 +190,17 @@ impl Adaptive {
             avg_ns: 0.0,
             fresh: true,
             over: 0,
+            judder: 0,
             under: 0,
+            fits: 0,
             since_up: u32::MAX,
             since_up_below: u32::MAX,
             backoff: [0; 255],
+            extra: [percent(MAX_EXTRA); 255],
+            extra_now: MAX_EXTRA,
+            fastest_ns: [f64::INFINITY; 2],
+            watched: 0,
+            lesson: Lesson::Learnt,
         }
     }
 
@@ -115,7 +209,16 @@ impl Adaptive {
         self.tier
     }
 
-    /// Feeds one measured frame time; returns the tier for the next frame.
+    /// `update` for a caller whose measurements arrive late, as they do with
+    /// frames in flight: says which tier the measured frame was drawn at. A
+    /// frame of another tier than the present one tells nothing about it and is
+    /// ignored; so are the frames on their way when the tier changes.
+    pub fn update_drawn_at(&mut self, drawn_at: u8, frame_ns: u64, target_ns: u64) -> u8 {
+        if drawn_at == self.tier { self.update(frame_ns, target_ns) } else { self.tier }
+    }
+
+    /// Feeds one measured frame time; returns the tier for the next frame. The
+    /// frame must have been drawn at the present tier (`update_drawn_at`).
     pub fn update(&mut self, frame_ns: u64, target_ns: u64) -> u8 {
         self.since_up = self.since_up.saturating_add(1);
         self.since_up_below = self.since_up_below.saturating_add(1);
@@ -125,6 +228,7 @@ impl Adaptive {
         let x = frame.min(target * SAMPLE_CLAMP);
         self.avg_ns = if self.fresh { x } else { self.avg_ns + EMA_ALPHA * (x - self.avg_ns) };
         self.fresh = false;
+        self.watch(x);
 
         let limit = target * OVER_RATIO;
         let overloaded = self.avg_ns > limit;
@@ -132,47 +236,109 @@ impl Adaptive {
             // Slow. It costs a first try's worth of headroom, not all of it:
             // else one hiccup per long back-off wait would block recovery.
             self.over = self.over.saturating_add(1);
+            self.judder = self.judder.saturating_add(JUDDER_PER_SLOW_FRAME);
             self.under = self.under.saturating_sub(UNDER_FRAMES);
         } else {
             if !overloaded {
                 self.over = 0;
             }
+            self.judder = self.judder.saturating_sub(1);
             if self.avg_ns < target * UNDER_RATIO {
                 self.under = self.under.saturating_add(1);
             } else {
                 self.under = self.under.saturating_sub(1);
             }
         }
+        if x * (1.0 + self.extra_now) <= target {
+            self.fits = self.fits.saturating_add(1);
+        } else {
+            self.fits = self.fits.saturating_sub(UNDER_FRAMES);
+        }
 
         // Slow frames alone may be a hiccup or noise around an affordable
         // average; a high average alone may be the echo of one hiccup.
         if overloaded && self.over >= OVER_FRAMES && self.tier > 0 {
-            self.step_down();
-        } else if self.tier < self.max_tier && self.under >= UNDER_FRAMES << self.backoff[self.tier as usize] {
+            self.step_down(None);
+        } else if self.judder >= JUDDER_LIMIT && self.tier > 0 {
+            self.step_down(Some(limit));
+        } else if self.tier < self.max_tier && self.upper_tier_deserves_a_try(target) {
             self.step_up();
         }
         self.tier
     }
 
+    fn upper_tier_deserves_a_try(&self, target: f64) -> bool {
+        let backoff = self.backoff[self.tier as usize];
+        let wait = UNDER_FRAMES << backoff;
+        let hopeless = backoff == MAX_BACKOFF && self.avg_ns > target * SURE_RATIO && self.avg_ns * (1.0 + self.extra_now) > target;
+        let patience = if self.extra_now < DOUBTFUL_EXTRA { PROBATION_FRAMES } else { FIT_FRAMES };
+        self.under >= wait && !hopeless || self.fits >= wait.max(patience)
+    }
+
+    /// Follows what the current tier costs, and learns the ratio of the last
+    /// change when enough of it has been seen.
+    fn watch(&mut self, x: f64) {
+        self.extra_now -= self.extra_now * DOUBT;
+        self.fastest_ns[0] = self.fastest_ns[0].min(x);
+        self.watched += 1;
+        if self.watched == WATCH_FRAMES {
+            self.learn();
+            self.fastest_ns = [f64::INFINITY, self.fastest_ns[0]];
+            self.watched = 0;
+        }
+    }
+
+    /// What the current tier costs: its fastest frame of late. Stalls, compiles
+    /// and noise only ever make frames slower.
+    fn cost_ns(&self) -> f64 {
+        self.fastest_ns[0].min(self.fastest_ns[1])
+    }
+
+    fn learn(&mut self) {
+        let extra = |above_ns: f64, below_ns: f64| (above_ns / below_ns.max(1.0) - 1.0).clamp(0.0, MAX_EXTRA);
+        match std::mem::replace(&mut self.lesson, Lesson::Learnt) {
+            Lesson::Learnt => {}
+            Lesson::Up { below_ns } => self.extra[self.tier as usize - 1] = percent(extra(self.cost_ns(), below_ns)),
+            Lesson::Down { above_ns } => self.extra_now = extra(above_ns, self.cost_ns()),
+        }
+    }
+
     fn step_up(&mut self) {
+        self.learn();
+        self.lesson = Lesson::Up { below_ns: self.cost_ns() };
         self.tier += 1;
         self.since_up_below = self.since_up;
         self.since_up = 0;
         self.settle();
+        self.start_watching();
     }
 
-    fn step_down(&mut self) {
+    /// `judder_ns`: the tier juddered, so it costs at least that, however fast
+    /// its fastest frames are.
+    fn step_down(&mut self, judder_ns: Option<f64>) {
+        self.learn();
+        let above_ns = self.cost_ns().max(judder_ns.unwrap_or(0.0));
+        if self.tier < self.max_tier {
+            self.extra[self.tier as usize] = percent(self.extra_now);
+        }
         self.tier -= 1;
+        let held = self.since_up >= PROBATION_FRAMES;
         let backoff = &mut self.backoff[self.tier as usize];
-        if self.since_up < PROBATION_FRAMES {
-            *backoff = (*backoff + 1).min(MAX_BACKOFF);
-        } else {
-            // The tier held: one level of credit per whole probation.
+        if held {
+            // One level of credit per whole probation.
             let credit = (self.since_up / PROBATION_FRAMES).min(MAX_BACKOFF as u32);
             *backoff = backoff.saturating_sub(credit as u8);
+        } else {
+            *backoff = (*backoff + 1).min(MAX_BACKOFF);
+        }
+        // A step up that failed has just taught the ratio. If the load has
+        // jumped since, the fastest frames before the jump would spoil it.
+        if held || judder_ns.is_some() {
+            self.lesson = Lesson::Down { above_ns };
         }
         self.since_up = self.since_up_below;
         self.settle();
+        self.start_watching();
     }
 
     /// After a tier change the average and the counts describe the old tier:
@@ -180,8 +346,22 @@ impl Adaptive {
     fn settle(&mut self) {
         self.fresh = true;
         self.over = 0;
+        self.judder = 0;
         self.under = 0;
+        self.fits = 0;
     }
+
+    fn start_watching(&mut self) {
+        self.fastest_ns = [f64::INFINITY; 2];
+        self.watched = 0;
+        if self.tier < self.max_tier {
+            self.extra_now = self.extra[self.tier as usize] as f64 / 100.0;
+        }
+    }
+}
+
+const fn percent(fraction: f64) -> u8 {
+    (fraction * 100.0 + 0.5) as u8
 }
 
 #[cfg(test)]
