@@ -1,0 +1,13 @@
+# An established test is switched off with #[ignore]: cargo reports success and
+# the test no longer runs. CLAUDE.md rule 2 forbids it; the first review found
+# that nothing enforced it.
+file: tests/e2e/tests/budget.rs
+killed-by: -p e2e --test ledger e2e_test_ledger_is_append_only
+--- find
+#[test]
+fn e2e_steady_state_frames_allocate_nothing() {
+--- replace
+#[test]
+#[ignore]
+fn e2e_steady_state_frames_allocate_nothing() {
+--- end

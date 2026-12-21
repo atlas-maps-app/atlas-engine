@@ -1,0 +1,12 @@
+# A test keeps its name and its place in the ledger, but no longer tests
+# anything. Only the recorded hash of its code can show that.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p e2e --test ledger e2e_test_ledger_is_append_only
+--- find
+    fn julian_date_of_j2000() {
+        // 2000-01-01T12:00:00Z
+        assert_eq!(julian_date(946_728_000.0), 2_451_545.0);
+    }
+--- replace
+    fn julian_date_of_j2000() {}
+--- end

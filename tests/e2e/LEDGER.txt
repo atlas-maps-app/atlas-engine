@@ -183,3 +183,16 @@ xtask/src/main.rs::ledger_is_compared_with_the_merge_base @ 3202fe85c7287920
 xtask/src/main.rs::ledger_lines_may_be_added_but_not_lost @ a855af574f482458
 xtask/src/main.rs::test_binaries_are_read_from_cargo_messages @ 4fba0de66d0f0c2c
 xtask/src/main.rs::test_names_lead_to_the_files_in_the_ledger @ 088fd8148079385e
+tests/e2e/src/spirv.rs::a_fixed_condition_takes_one_side @ ce5b840b37061a63
+tests/e2e/src/spirv.rs::loops_calls_and_switches_are_followed @ 2079b4d42b88b50e
+tests/e2e/src/spirv.rs::short_circuits_are_followed_through_phi @ 9cd7437a89967787
+tests/e2e/src/spirv.rs::unknown_shapes_are_errors @ a3ab07ac6ea618e4
+tests/e2e/tests/rules.rs::e2e_disabled_parts_are_unreachable_in_the_gpu_program @ 74fda346d8c68239
+tests/e2e/tests/rules.rs::e2e_every_manifest_entry_is_a_path_dependency @ 83053345c4bfdaf5
+tests/e2e/tests/rules.rs::e2e_manifest_check_knows_every_form_of_a_dependency @ a9e4148342888276
+tests/e2e/tests/rules.rs::e2e_unsafe_is_fenced @ 394c88bfbbf6a378
+xtask/src/main.rs::ledger_is_compared_with_the_merge_base @ bf4ed6ff3c7b6c12
+xtask/src/main.rs::ledger_is_compared_with_the_merge_base @ b6e14ae35efe4d81
+xtask/src/main.rs::only_a_failing_test_counts_as_a_kill @ 932fb1e06edf86ab
+xtask/src/main.rs::runner_judges_mutants_and_never_touches_the_working_tree @ 109e83aa26bba31d
+tests/e2e/tests/ledger.rs::e2e_test_ledger_is_append_only @ 485b9f97e20e68fe

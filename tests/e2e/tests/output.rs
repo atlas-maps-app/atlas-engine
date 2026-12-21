@@ -1,5 +1,6 @@
 //! Output transforms: the SDR and HDR10 targets must be exactly the documented
 //! encodings of the scene-linear image.
+#![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
 use atlas_math::DVec3;

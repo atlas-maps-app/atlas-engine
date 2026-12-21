@@ -8,6 +8,7 @@
 
 pub mod reference;
 pub mod source;
+pub mod spirv;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};

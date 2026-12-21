@@ -1,0 +1,9 @@
+# The ledger is compared with the last commit and not with the merge base: a
+# deleted line passes as soon as the deletion is committed.
+file: xtask/src/main.rs
+killed-by: -p xtask ledger_is_compared_with_the_merge_base
+--- find
+git(&["merge-base", "HEAD", main])?
+--- replace
+git(&["rev-parse", "HEAD"])?
+--- end

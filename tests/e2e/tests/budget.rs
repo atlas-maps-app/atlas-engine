@@ -1,5 +1,6 @@
 //! Targets and limits: exactly what a frame sends to the CPU heap, across to
 //! the GPU, and holds in GPU memory. These are equalities, not estimates.
+#![forbid(unsafe_code)]
 
 use atlas_engine::{MAX_PIPELINES, Settings, build_frame, target_format};
 use atlas_frame::{Features, Frame, OutputMode};

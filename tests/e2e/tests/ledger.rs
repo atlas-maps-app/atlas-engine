@@ -239,9 +239,9 @@ fn e2e_test_ledger_is_append_only() {
     } else {
         assert!(
             missing.is_empty(),
-            "tests that are new, or whose code is not the code recorded in the ledger. If that is intended, record it (and expect \
-             the reviewer to ask why an established test changed) with\n  \
-             ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger\n\nmissing lines:\n  {}",
+            "tests that are new, or whose code is not the code the ledger recorded:\n  {}\n\
+             If that is intended, record it, and expect the reviewer to ask why an established test changed:\n  \
+             ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger",
             missing.join("\n  ")
         );
     }

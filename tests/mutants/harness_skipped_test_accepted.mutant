@@ -1,0 +1,8 @@
+# `ci` no longer minds that a test of the ledger did not run at all.
+file: xtask/src/main.rs
+killed-by: -p xtask every_ledger_entry_must_have_run_and_passed
+--- find
+            out.push(format!("did not run: {entry}"));
+--- replace
+            println!("did not run: {entry}");
+--- end

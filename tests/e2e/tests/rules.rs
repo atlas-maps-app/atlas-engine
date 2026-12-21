@@ -1,0 +1,561 @@
+//! Rules of CLAUDE.md that can be proven from the repository alone, without
+//! running the engine: where `unsafe` may appear (rule 8), what a manifest may
+//! depend on (rule 1), and that a part that is off is not in the GPU program,
+//! whatever the driver does (rule 6).
+#![forbid(unsafe_code)]
+
+use atlas_frame::{Features, OutputMode};
+use atlas_globe::shaders_gen::GLOBE_FRAG;
+use atlas_globe::{MAX_TIER, pipeline_key};
+use e2e::source::{attribute, files, is_crate_root, lex, package_dirs, parent, root};
+use e2e::spirv::{Module, Reachable, glsl};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+fn read(root: &Path, file: &str) -> String {
+    std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
+}
+
+// ---------------------------------------------------------------- rule 8 --
+
+/// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
+/// is a change of that rule.
+const UNSAFE_PACKAGES: &[&str] = &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure"];
+
+/// What is wrong with one source file of a fenced package.
+fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {
+    let tokens = lex(text).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let mut out: Vec<String> = tokens
+        .iter()
+        .filter(|t| t.is("unsafe"))
+        .map(|t| format!("{file}:{}: `unsafe` in a crate that may not contain it", t.line))
+        .collect();
+    // The attribute protects what the compiler sees; it has to come before the
+    // first item, where it covers the whole crate.
+    let (mut i, mut forbidden) = (0, false);
+    while let Some(a) = attribute(&tokens, i).unwrap_or_else(|e| panic!("{file}: {e}")).filter(|a| a.inner) {
+        forbidden |= a.is("forbid") && a.mentions("unsafe_code");
+        i = a.end;
+    }
+    if is_root && !forbidden {
+        out.push(format!("{file}: this crate root lacks `#![forbid(unsafe_code)]`"));
+    }
+    out
+}
+
+#[test]
+fn e2e_unsafe_is_fenced() {
+    // The check itself first.
+    let fence = "//! Doc.\n#![allow(dead_code)]\n#![forbid(unsafe_code)]\n";
+    assert_eq!(fence_problems("f", &format!("{fence}// unsafe\nconst S: &str = \"unsafe {{\";"), true), [""; 0]);
+    assert_eq!(fence_problems("f", "mod a;", false), [""; 0]);
+    for lacking in [
+        "mod a;",
+        "// #![forbid(unsafe_code)]",
+        "#![deny(unsafe_code)]",
+        "mod a { #![forbid(unsafe_code)] }",
+        "#[forbid(unsafe_code)] mod a;",
+    ] {
+        assert_eq!(fence_problems("f", lacking, true), ["f: this crate root lacks `#![forbid(unsafe_code)]`"], "{lacking}");
+    }
+    for hidden in [
+        "fn f() {\n unsafe { g() } }",
+        "#[cfg(target_os = \"android\")]\nunsafe extern \"C\" {}",
+        "macro_rules! m { () => {\nunsafe { } } }",
+    ] {
+        assert_eq!(fence_problems("f", hidden, false).len(), 1, "{hidden}");
+    }
+
+    let root = root();
+    let all = files(&root, &|_| true);
+    let packages = package_dirs(&root, &all);
+    assert!(packages.len() >= 12, "package discovery is broken: {packages:?}");
+    for p in UNSAFE_PACKAGES {
+        assert!(packages.iter().any(|d| d == p), "{p} may contain `unsafe`, but there is no such package");
+    }
+    let (mut problems, mut roots) = (Vec::new(), 0);
+    for file in all.iter().filter(|f| f.ends_with(".rs")) {
+        // The innermost package owns the file. One that belongs to none is
+        // held to the rule as well.
+        let owner = packages.iter().filter(|d| file.starts_with(&format!("{d}/"))).max_by_key(|d| d.len());
+        if owner.is_some_and(|d| UNSAFE_PACKAGES.contains(&d.as_str())) {
+            continue;
+        }
+        let is_root = owner.is_some_and(|d| is_crate_root(d, file, &read(&root, &format!("{d}/Cargo.toml"))));
+        roots += usize::from(is_root);
+        problems.extend(fence_problems(file, &read(&root, file), is_root));
+    }
+    assert!(roots >= 15, "crate root discovery is broken: {roots} roots");
+    assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
+}
+
+// ---------------------------------------------------------------- rule 1 --
+
+/// A value of the TOML that Cargo.toml files are written in.
+#[derive(Clone, Debug, PartialEq)]
+enum Toml {
+    String(String),
+    /// Numbers, booleans and dates, as written.
+    Bare(String),
+    Array(Vec<Toml>),
+    Table(Table),
+}
+
+type Table = BTreeMap<String, Toml>;
+
+/// Parses a manifest. Multi-line strings are the one TOML form it refuses.
+fn parse_toml(text: &str) -> Result<Table, String> {
+    let mut p = TomlParser { rest: text };
+    let mut top = Table::new();
+    let mut section: Vec<String> = Vec::new();
+    loop {
+        p.space(true);
+        if p.rest.is_empty() {
+            return Ok(top);
+        }
+        if p.eat("[") {
+            let array = p.eat("[");
+            section = p.key()?;
+            p.expect(if array { "]]" } else { "]" })?;
+            if array {
+                let (last, path) = section.split_last().ok_or("empty header")?;
+                match table_at(&mut top, path)?.entry(last.clone()).or_insert_with(|| Toml::Array(Vec::new())) {
+                    Toml::Array(items) => items.push(Toml::Table(Table::new())),
+                    _ => return Err(format!("[[{}]] is not an array", section.join("."))),
+                }
+            } else {
+                table_at(&mut top, &section)?;
+            }
+        } else {
+            let key = p.key()?;
+            p.expect("=")?;
+            let value = p.value()?;
+            let (last, path) = key.split_last().ok_or("empty key")?;
+            let table = table_at(table_at(&mut top, &section)?, path)?;
+            if table.insert(last.clone(), value).is_some() {
+                return Err(format!("{} is defined twice", key.join(".")));
+            }
+        }
+        p.space(false);
+        if !p.rest.is_empty() && !p.rest.starts_with('\n') {
+            return Err(format!("unexpected text: {}", p.rest.lines().next().unwrap_or_default()));
+        }
+    }
+}
+
+/// The table at `path`, made if missing; in an array of tables, its last one.
+fn table_at<'t>(table: &'t mut Table, path: &[String]) -> Result<&'t mut Table, String> {
+    let Some((first, rest)) = path.split_first() else { return Ok(table) };
+    match table.entry(first.clone()).or_insert_with(|| Toml::Table(Table::new())) {
+        Toml::Table(t) => table_at(t, rest),
+        Toml::Array(items) => match items.last_mut() {
+            Some(Toml::Table(t)) => table_at(t, rest),
+            _ => Err(format!("{first} is not a table")),
+        },
+        _ => Err(format!("{first} is not a table")),
+    }
+}
+
+struct TomlParser<'a> {
+    rest: &'a str,
+}
+
+impl TomlParser<'_> {
+    /// Skips blanks and comments, and line ends if asked to.
+    fn space(&mut self, lines: bool) {
+        loop {
+            self.rest = self.rest.trim_start_matches(|c| matches!(c, ' ' | '\t' | '\r') || (lines && c == '\n'));
+            if !self.rest.starts_with('#') {
+                return;
+            }
+            self.rest = &self.rest[self.rest.find('\n').unwrap_or(self.rest.len())..];
+        }
+    }
+    fn eat(&mut self, token: &str) -> bool {
+        self.space(false);
+        let rest = self.rest.strip_prefix(token);
+        self.rest = rest.unwrap_or(self.rest);
+        rest.is_some()
+    }
+    fn expect(&mut self, token: &str) -> Result<(), String> {
+        if self.eat(token) { Ok(()) } else { Err(format!("expected `{token}` before: {}", self.rest.lines().next().unwrap_or_default())) }
+    }
+
+    /// `a`, `"a"` or `'a'`, joined by dots.
+    fn key(&mut self) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        loop {
+            self.space(false);
+            if self.rest.starts_with(['"', '\'']) {
+                out.push(self.string()?);
+            } else {
+                let bare = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+                let len = self.rest.find(|c| !bare(c)).unwrap_or(self.rest.len());
+                if len == 0 {
+                    return Err(format!("expected a key before: {}", self.rest.lines().next().unwrap_or_default()));
+                }
+                out.push(self.rest[..len].to_string());
+                self.rest = &self.rest[len..];
+            }
+            if !self.eat(".") {
+                return Ok(out);
+            }
+        }
+    }
+
+    fn string(&mut self) -> Result<String, String> {
+        let quote = &self.rest[..1];
+        if self.rest.starts_with(&quote.repeat(3)) {
+            return Err("multi-line strings are not supported here".into());
+        }
+        let mut out = String::new();
+        let mut chars = self.rest.char_indices().skip(1);
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '\n' => break,
+                '\\' if quote == "\"" => match chars.next().map(|(_, c)| c) {
+                    Some(c @ ('"' | '\\')) => out.push(c),
+                    Some(c @ ('n' | 't' | 'r')) => out.push(if c == 'n' {
+                        '\n'
+                    } else if c == 't' {
+                        '\t'
+                    } else {
+                        '\r'
+                    }),
+                    _ => return Err("unsupported escape in a string".into()),
+                },
+                c if quote.starts_with(c) => {
+                    self.rest = &self.rest[i + 1..];
+                    return Ok(out);
+                }
+                c => out.push(c),
+            }
+        }
+        Err("unterminated string".into())
+    }
+
+    fn value(&mut self) -> Result<Toml, String> {
+        self.space(false);
+        if self.rest.starts_with(['"', '\'']) {
+            return self.string().map(Toml::String);
+        }
+        if self.eat("[") {
+            let mut items = Vec::new();
+            loop {
+                self.space(true);
+                if self.eat("]") {
+                    return Ok(Toml::Array(items));
+                }
+                items.push(self.value()?);
+                self.space(true);
+                if !self.eat(",") {
+                    self.expect("]")?;
+                    return Ok(Toml::Array(items));
+                }
+            }
+        }
+        if self.eat("{") {
+            let mut table = Table::new();
+            loop {
+                self.space(true);
+                if self.eat("}") {
+                    return Ok(Toml::Table(table));
+                }
+                let key = self.key()?;
+                self.expect("=")?;
+                let value = self.value()?;
+                let (last, path) = key.split_last().ok_or("empty key")?;
+                if table_at(&mut table, path)?.insert(last.clone(), value).is_some() {
+                    return Err(format!("{} is defined twice", key.join(".")));
+                }
+                self.space(true);
+                if !self.eat(",") {
+                    self.expect("}")?;
+                    return Ok(Toml::Table(table));
+                }
+            }
+        }
+        let len = self.rest.find([',', ']', '}', '#', '\n', ' ', '\t', '\r']).unwrap_or(self.rest.len());
+        if len == 0 {
+            return Err(format!("expected a value before: {}", self.rest.lines().next().unwrap_or_default()));
+        }
+        let bare = self.rest[..len].to_string();
+        self.rest = &self.rest[len..];
+        Ok(Toml::Bare(bare))
+    }
+}
+
+/// Every dependency a manifest declares: section, name, value. Cargo also
+/// reads the section names with an underscore.
+fn dependencies(manifest: &Table) -> Vec<(String, &str, &Toml)> {
+    const SECTIONS: [&str; 5] = ["dependencies", "dev-dependencies", "dev_dependencies", "build-dependencies", "build_dependencies"];
+    fn table<'a>(holder: &'a Table, key: &str) -> Option<&'a Table> {
+        if let Some(Toml::Table(t)) = holder.get(key) { Some(t) } else { None }
+    }
+    let mut holders = vec![(String::new(), manifest)];
+    holders.extend(table(manifest, "workspace").map(|w| ("workspace.".to_string(), w)));
+    if let Some(targets) = table(manifest, "target") {
+        holders.extend(targets.keys().filter_map(|name| Some((format!("target.{name}."), table(targets, name)?))));
+    }
+    let mut out = Vec::new();
+    for (prefix, holder) in holders {
+        for section in SECTIONS {
+            for (name, value) in table(holder, section).into_iter().flatten() {
+                out.push((format!("{prefix}{section}"), name.as_str(), value));
+            }
+        }
+    }
+    out
+}
+
+/// What is wrong with a manifest's dependencies. `workspace` is the root
+/// manifest, `is_package` tells whether a path (as written in this manifest)
+/// is a package of this repository.
+fn manifest_problems(text: &str, workspace: &Table, is_package: &dyn Fn(&str) -> bool) -> Result<Vec<String>, String> {
+    const KEYS: [&str; 7] = ["path", "workspace", "features", "default-features", "default_features", "optional", "package"];
+    let manifest = parse_toml(text)?;
+    let mut out = Vec::new();
+    for forbidden in ["patch", "replace"] {
+        if manifest.contains_key(forbidden) {
+            out.push(format!("a [{forbidden}] section can put foreign code in place of a path dependency"));
+        }
+    }
+    let shared = dependencies(workspace);
+    for (section, name, value) in dependencies(&manifest) {
+        let mut problem = |why: String| out.push(format!("[{section}] {name}: {why}"));
+        let Toml::Table(entry) = value else {
+            problem("a bare version comes from a registry".into());
+            continue;
+        };
+        for key in entry.keys().filter(|k| !KEYS.contains(&k.as_str())) {
+            problem(format!("`{key}` has no place in a path dependency"));
+        }
+        match (entry.get("path"), entry.get("workspace")) {
+            (Some(Toml::String(path)), None) if is_package(path) => {}
+            (Some(Toml::String(path)), None) => problem(format!("`{path}` is not a package of this repository")),
+            (None, Some(Toml::Bare(yes))) if yes == "true" => {
+                // The definition itself is checked with the root manifest.
+                let defined = shared.iter().find(|(s, n, _)| s == "workspace.dependencies" && *n == name);
+                if !defined.is_some_and(|(_, _, v)| matches!(v, Toml::Table(t) if t.contains_key("path"))) {
+                    problem("the workspace does not define it as a path dependency".into());
+                }
+            }
+            _ => problem("neither a path nor `workspace = true`".into()),
+        }
+    }
+    Ok(out)
+}
+
+#[test]
+fn e2e_every_manifest_entry_is_a_path_dependency() {
+    let root = root();
+    let all = files(&root, &|_| true);
+    let packages = package_dirs(&root, &all);
+    let workspace = parse_toml(&read(&root, "Cargo.toml")).expect("root manifest");
+    let (mut problems, mut manifests, mut entries) = (Vec::new(), 0, 0);
+    for file in all.iter().filter(|f| *f == "Cargo.toml" || f.ends_with("/Cargo.toml")) {
+        let dir = root.join(parent(file));
+        // Only a directory whose own manifest this loop reads will do.
+        let is_package = |path: &str| {
+            let real = dir.join(path).canonicalize();
+            let inside = real.as_deref().ok().and_then(|p| p.strip_prefix(&root).ok()).map(|p| p.to_string_lossy().replace('\\', "/"));
+            Path::new(path).is_relative() && inside.is_some_and(|p| packages.contains(&p))
+        };
+        let text = read(&root, file);
+        let found = manifest_problems(&text, &workspace, &is_package).unwrap_or_else(|e| panic!("{file}: {e}"));
+        problems.extend(found.into_iter().map(|p| format!("{file}: {p}")));
+        manifests += 1;
+        entries += dependencies(&parse_toml(&text).expect("parsed above")).len();
+    }
+    assert!(manifests >= 13 && entries >= 40, "manifest discovery is broken: {entries} dependencies in {manifests} manifests");
+
+    // Cargo's own configuration can redirect dependencies as well.
+    for dir in packages.iter().map(String::as_str).chain([""]) {
+        for file in ["config.toml", "config"] {
+            let Ok(text) = std::fs::read_to_string(root.join(dir).join(".cargo").join(file)) else { continue };
+            let config = parse_toml(&text).unwrap_or_else(|e| panic!("{dir}/.cargo/{file}: {e}"));
+            for key in ["patch", "source", "registry", "registries", "paths"].into_iter().filter(|k| config.contains_key(*k)) {
+                problems.push(format!("{dir}/.cargo/{file}: `{key}` can bring in foreign code"));
+            }
+        }
+    }
+    for file in all.iter().filter(|f| f.ends_with("Cargo.lock")) {
+        for line in read(&root, file).lines().filter(|l| l.trim_start().starts_with("source")) {
+            problems.push(format!("{file}: a package from outside: {line}"));
+        }
+    }
+    assert!(problems.is_empty(), "CLAUDE.md rule 1:\n  {}", problems.join("\n  "));
+}
+
+#[test]
+fn e2e_manifest_check_knows_every_form_of_a_dependency() {
+    let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
+    let check = |text: &str| manifest_problems(text, &workspace, &|p| p == "crates/here" || p == ".").unwrap();
+    for fine in [
+        "[package]\nname = \"x\"\nversion = \"0.1.0\" # not a dependency\n[features]\nrand = []\n",
+        "[dependencies]\nhere.workspace = true\n",
+        "[dependencies]\nhere = { workspace = true, features = [\"trace\"] }\n",
+        "[dependencies.here]\npath = \"crates/here\"\nfeatures = [\n  \"a\", # one\n  \"b\",\n]\noptional = true\n",
+        "[dev-dependencies]\nme = { path = \".\", default-features = false }\n[lints]\nworkspace = true\n",
+        "[target.'cfg(unix)'.dependencies]\nhere = { path = 'crates/here' }\n",
+        "[dependencies]\n",
+    ] {
+        assert_eq!(check(fine), [""; 0], "{fine}");
+    }
+    for (foreign, why) in [
+        ("[dependencies]\nrand = \"1\"", "[dependencies] rand: a bare version"),
+        ("[dependencies]\nrand='1'", "a bare version"),
+        ("[dependencies]\n\"rand\" = \"1\"", "a bare version"),
+        ("dependencies.rand = \"1\"", "a bare version"),
+        ("dependencies = { rand = \"1\" }", "a bare version"),
+        ("[dependencies]\nrand = { version = \"1\" }", "`version` has no place"),
+        ("[dependencies]\nrand.version = \"1\"", "`version` has no place"),
+        ("[dependencies.rand]\nversion = \"1\"", "`version` has no place"),
+        ("[dependencies]\nhere = { path = \"crates/here\", version = \"1\" }", "`version` has no place"),
+        ("[dependencies]\nrand = { git = \"https://example.org/rand\" }", "`git` has no place"),
+        ("[dependencies]\nrand = { path = \"../rand\" }", "`../rand` is not a package"),
+        ("[dependencies]\nrand = { path = \"/usr/src/rand\" }", "is not a package"),
+        ("[dependencies]\nrand = {}", "neither a path"),
+        ("[dependencies]\nhere.workspace = false", "neither a path"),
+        ("[dependencies]\nthere.workspace = true", "the workspace does not define"),
+        ("[dependencies]\nnowhere.workspace = true", "the workspace does not define"),
+        ("[dev-dependencies]\nrand = \"1\"", "[dev-dependencies] rand"),
+        ("[dev_dependencies]\nrand = \"1\"", "[dev_dependencies] rand"),
+        ("[build-dependencies]\ncc = \"1\"", "[build-dependencies] cc"),
+        ("[target.'cfg(windows)'.dependencies]\nrand = \"1\"", "[target.cfg(windows).dependencies] rand"),
+        ("[target.x86_64-pc-windows-msvc.build-dependencies.cc]\nversion = \"1\"", "build-dependencies] cc"),
+        ("[workspace.dependencies]\nrand = \"1\"", "[workspace.dependencies] rand"),
+        ("[patch.crates-io]\nhere = { path = \"crates/here\" }", "a [patch] section"),
+        ("[replace]\n\"a:0.1.0\" = { path = \"crates/here\" }", "a [replace] section"),
+    ] {
+        let found = check(foreign);
+        assert!(found.iter().any(|p| p.contains(why)), "expected `{why}` for {foreign}, got {found:?}");
+    }
+    // What the parser does not understand is an error, never an empty table.
+    for bad in [
+        "[dependencies",
+        "[dependencies]\nrand",
+        "[dependencies]\nrand = ",
+        "a = \"b",
+        "a = \"\"\"\nb\"\"\"",
+        "a = 1 b = 2",
+        "a = 1\na = 2",
+        "a = [1",
+        "a = { b = 1",
+    ] {
+        assert!(manifest_problems(bad, &workspace, &|_| true).is_err(), "{bad}");
+    }
+}
+
+// ---------------------------------------------------------------- rule 6 --
+
+/// An optional part of the globe shader: the specialization constant that
+/// switches it, and how its code is recognised.
+struct Part {
+    name: &'static str,
+    feature: Features,
+    /// `constant_id`, which is also the index in `PipelineKey::spec`.
+    switch: u32,
+    /// GLSL.std.450 functions that only this part calls, as far as the
+    /// scene-linear image goes (the SDR and HDR10 encodings use `pow`).
+    calls: &'static [u32],
+    /// Some of them that it certainly calls.
+    certain: &'static [u32],
+    /// `constant_id`s of settings that only this part reads.
+    settings: &'static [u32],
+}
+
+const PARTS: &[Part] = &[
+    // Densities and transmittances are exponentials, the Mie phase function is
+    // a power; the settings are the two step counts.
+    Part {
+        name: "atmosphere",
+        feature: Features::ATMOSPHERE,
+        switch: 0,
+        calls: &[glsl::EXP, glsl::EXP2, glsl::POW],
+        certain: &[glsl::EXP],
+        settings: &[2, 3],
+    },
+    // Latitude and longitude are arc tangents, distances to the nearest line
+    // are rounded, meridians converge with the cosine of the latitude.
+    Part {
+        name: "graticule",
+        feature: Features::GRATICULE,
+        switch: 1,
+        calls: &[glsl::ATAN, glsl::ATAN2, glsl::ROUND, glsl::ROUND_EVEN, glsl::COS],
+        certain: &[glsl::ATAN2, glsl::COS],
+        settings: &[],
+    },
+];
+const OUTPUT_MODE: u32 = 4;
+
+/// Rule 6 for the SPIR-V that ships, whatever the driver does with it: when a
+/// part's constant says "off", no path leads to the part's code. (That a
+/// driver then leaves unreachable code out cannot be tested from here; that it
+/// never runs follows.)
+#[test]
+fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
+    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let switches: Vec<u32> = PARTS.iter().map(|p| p.switch).collect();
+    assert_eq!(
+        module.switches().into_iter().collect::<Vec<_>>(),
+        switches,
+        "every boolean specialization constant switches a part listed here"
+    );
+    let reachable =
+        |fixed: &[(u32, u32)]| -> Reachable { module.reachable(fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}")) };
+
+    for part in PARTS {
+        let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
+        let mut vanishing = Vec::new();
+        for combination in 0..1u32 << others.len() {
+            // Step counts and the output mode are left open: this holds for
+            // every value they can have.
+            let with = |on: u32| -> Vec<(u32, u32)> {
+                let others = others.iter().enumerate().map(|(i, s)| (*s, combination >> i & 1));
+                others.chain([(part.switch, on)]).collect()
+            };
+            let (off, on) = (reachable(&with(0)), reachable(&with(1)));
+            for &setting in part.settings {
+                assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
+                assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
+            }
+            vanishing.push(on.blocks().difference(off.blocks()).copied().collect::<Vec<_>>());
+        }
+        assert!(!vanishing[0].is_empty(), "{}: switching the part off removes no code", part.name);
+        assert!(
+            vanishing.iter().all(|v| *v == vanishing[0]),
+            "{}: what disappears with it depends on another part: {vanishing:?}",
+            part.name
+        );
+
+        // Its calls, with every other part off and no output encoding.
+        let alone = |on: u32| {
+            let others = others.iter().map(|s| (*s, 0));
+            reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, OutputMode::LinearHdr as u32)]).collect::<Vec<_>>())
+        };
+        let (off, on) = (alone(0), alone(1));
+        for &f in part.calls {
+            assert_eq!(
+                off.count_glsl(f),
+                0,
+                "{}: with the part off its code can still run (GLSL.std.450 function {f} is reachable)",
+                part.name
+            );
+        }
+        for &f in part.certain {
+            assert!(on.count_glsl(f) > 0, "{}: with the part on its code must be reachable (GLSL.std.450 function {f} is not)", part.name);
+        }
+
+        // And "off" is what the engine really asks for, in every configuration.
+        for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL] {
+            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+                for tier in 0..=MAX_TIER {
+                    let key = pipeline_key(features, tier, output);
+                    assert!(u32::from(key.spec_len) > part.switch);
+                    assert_eq!(key.spec[part.switch as usize], u32::from(features.contains(part.feature)), "{}: {features:?}", part.name);
+                }
+            }
+        }
+    }
+}

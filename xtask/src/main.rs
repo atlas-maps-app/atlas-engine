@@ -857,8 +857,14 @@ mod mutants {
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum Verdict {
-        /// The suite noticed; the tests that failed (or how the run died).
-        Killed(String),
+        /// The suite noticed.
+        Killed {
+            /// The tests that failed, or how the test process died.
+            by: String,
+            /// The first words of the first failure: a kill counts for the
+            /// reader only if the test failed for the right reason.
+            why: String,
+        },
         /// Every test passed on defective code.
         Survived,
         /// The text to mutate occurs this many times, not once.
@@ -875,7 +881,7 @@ mod mutants {
         }
         let verdicts = run(root, &repository_files(root)?, &mutants)?;
         let count = |f: fn(&Verdict) -> bool| verdicts.iter().filter(|v| f(v)).count();
-        let killed = count(|v| matches!(v, Verdict::Killed(_)));
+        let killed = count(|v| matches!(v, Verdict::Killed { .. }));
         let summary = format!(
             "mutants: {} mutants, {killed} killed, {} survived, {} stale, {} invalid, in {:.0} s",
             verdicts.len(),
@@ -987,17 +993,28 @@ mod mutants {
         failed.sort_unstable();
         failed.dedup();
         if !failed.is_empty() {
-            return Verdict::Killed(failed.join(", "));
+            return Verdict::Killed { by: failed.join(", "), why: first_panic(stdout) };
         }
         // A test process that dies (abort, stack overflow, crash) prints no
         // FAILED line; cargo reports the signal.
         if stderr.lines().any(|l| l.starts_with("error: test failed")) {
             let how = stderr.lines().map(str::trim).find(|l| l.contains("process didn't exit successfully"));
             let how = how.and_then(|l| l.rsplit_once('(')).map_or("no test result", |(_, h)| h.trim_end_matches(')'));
-            return Verdict::Killed(format!("the test process died: {how}"));
+            return Verdict::Killed { by: format!("a test process that died ({how})"), why: first_panic(stdout) };
         }
         let first = stderr.lines().find(|l| l.starts_with("error")).unwrap_or("cargo failed without a message");
         Verdict::Invalid(format!("no test ran: {first}"))
+    }
+
+    /// The message of the first panic in a test's captured output, on one line.
+    fn first_panic(stdout: &str) -> String {
+        let message = stdout.lines().skip_while(|l| !l.contains(" panicked at ")).skip(1);
+        let message: Vec<&str> = message.map(str::trim).take_while(|l| !l.is_empty() && !l.starts_with("note: ")).take(3).collect();
+        let message = message.join(" ");
+        match message.char_indices().nth(160) {
+            Some((end, _)) => format!("{}...", &message[..end]),
+            None => message,
+        }
     }
 
     /// The files that make up the repository as it is in the working tree:
@@ -1119,7 +1136,7 @@ mod mutants {
             let verdict = judge(&scratch, m)?;
             let secs = start.elapsed().as_secs_f64();
             match &verdict {
-                Verdict::Killed(by) => println!("killed    {} by {by} ({secs:.1} s)", m.name),
+                Verdict::Killed { by, why } => println!("killed    {} by {by} ({secs:.1} s): {why}", m.name),
                 Verdict::Survived => {
                     println!("SURVIVED  {}: `cargo test {}` passes on the defect ({secs:.1} s)", m.name, m.killed_by.join(" "))
                 }
@@ -1222,20 +1239,23 @@ mod tests {
 
     #[test]
     fn only_a_failing_test_counts_as_a_kill() {
+        let killed = |by: &str, why: &str| Verdict::Killed { by: by.into(), why: why.into() };
         let ok = "running 2 tests\ntest a ... ok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n";
         assert_eq!(mutants::classify(true, ok, ""), Verdict::Survived);
 
-        let failed = "test m::b ... FAILED\ntest a ... ok\ntest c - should panic ... FAILED\ntest result: FAILED. 1 passed; 2 failed\n";
+        let failed = "test m::b ... FAILED\ntest a ... ok\ntest c - should panic ... FAILED\n\n---- m::b stdout ----\n\n\
+                      thread 'm::b' (1) panicked at src/lib.rs:1:1:\nassertion failed:\n  x == 1\nnote: run with `RUST_BACKTRACE=1`\n\n\
+                      test result: FAILED. 1 passed; 2 failed\n";
         let rerun = "error: test failed, to rerun pass `-p x --lib`\n";
-        assert_eq!(mutants::classify(false, failed, rerun), Verdict::Killed("c, m::b".into()));
+        assert_eq!(mutants::classify(false, failed, rerun), killed("c, m::b", "assertion failed: x == 1"));
         // A failing test may print anything, a compiler message included.
         let noisy = format!("{failed}error: could not compile `x`\n");
-        assert_eq!(mutants::classify(false, &noisy, rerun), Verdict::Killed("c, m::b".into()));
+        assert_eq!(mutants::classify(false, &noisy, rerun), killed("c, m::b", "assertion failed: x == 1"));
 
         let crash = "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/t/x-1` (signal: 6, SIGABRT: process abort signal)\n";
         assert_eq!(
             mutants::classify(false, "running 1 test\n", crash),
-            Verdict::Killed("the test process died: signal: 6, SIGABRT: process abort signal".into())
+            killed("a test process that died (signal: 6, SIGABRT: process abort signal)", "")
         );
 
         let compile = "error[E0308]: mismatched types\nerror: could not compile `x` (lib test) due to 1 previous error\n";
@@ -1256,6 +1276,24 @@ mod tests {
         assert_eq!(libtest::line("tests are ... ok"), None);
         assert_eq!(libtest::passed("test result: ok. 3 passed; 0 failed\nx\ntest result: FAILED. 4 passed; 1 failed\n"), 7);
         assert_eq!(libtest::passed("test result: ok. 0 passed; 0 failed; 5 filtered out\n"), 0);
+    }
+
+    /// An empty directory, removed again whether or not the test passes.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = env::temp_dir().join(format!("atlas-xtask-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     /// Path, contents and modification time of every file under `dir`.
@@ -1283,8 +1321,8 @@ mod tests {
     /// that stops half way.
     #[test]
     fn runner_judges_mutants_and_never_touches_the_working_tree() {
-        let root = env::temp_dir().join(format!("atlas-xtask-fixture-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let dir = TempDir::new("fixture");
+        let root = dir.0.clone();
         fs::create_dir_all(root.join("src")).unwrap();
         let manifest = "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n";
         let source = "pub fn double(x: u32) -> u32 {\n    x * 2\n}\n\npub fn untested() -> u32 {\n    7\n}\n\n\
@@ -1311,11 +1349,15 @@ mod tests {
             mutant("survivor_again", "    7", "    9", &["--lib", "doubles"]),
         ];
         let verdicts = mutants::run(&root, &files, &set).unwrap();
-        assert_eq!(verdicts[0], Verdict::Killed("doubles".into()));
+        assert!(
+            matches!(&verdicts[0], Verdict::Killed { by, why } if by == "doubles" && why.contains("left: 12") && why.contains("right: 8")),
+            "{:?}",
+            verdicts[0]
+        );
         assert_eq!(verdicts[1], Verdict::Survived);
         assert_eq!(verdicts[2], Verdict::Stale(0));
         assert!(matches!(&verdicts[3], Verdict::Invalid(why) if why.contains("does not compile")), "{:?}", verdicts[3]);
-        assert!(matches!(&verdicts[4], Verdict::Killed(by) if by.contains("SIGABRT")), "{:?}", verdicts[4]);
+        assert!(matches!(&verdicts[4], Verdict::Killed { by, .. } if by.contains("SIGABRT")), "{:?}", verdicts[4]);
         assert_eq!(verdicts[5], Verdict::Survived);
         assert!(snapshot(&root) == before, "the runner changed the working tree");
         assert_eq!(copies_of_this_process(), 0, "the runner left its copy behind");
@@ -1335,7 +1377,6 @@ mod tests {
         assert!(snapshot(&root) == before, "a planted defect reached the working tree");
         drop(scratch);
         assert_eq!(copies_of_this_process(), 0);
-        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1443,8 +1484,8 @@ mod tests {
     /// The comparison with git, on a real repository.
     #[test]
     fn ledger_is_compared_with_the_merge_base() {
-        let root = env::temp_dir().join(format!("atlas-xtask-git-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let dir = TempDir::new("git");
+        let root = dir.0.clone();
         let path = root.join("tests/e2e/LEDGER.txt");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let git = |args: &[&str]| {
@@ -1488,6 +1529,8 @@ mod tests {
         for no_git in [false, true] {
             assert!(check("b\nmine\n", no_git).unwrap_err().contains("  a"));
         }
-        fs::remove_dir_all(&root).unwrap();
+        // Committing the deletion does not hide it.
+        commit("b\nmine\n");
+        assert!(check("b\nmine\n", false).unwrap_err().contains("  a"));
     }
 }
