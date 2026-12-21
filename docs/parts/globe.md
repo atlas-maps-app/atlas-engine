@@ -11,8 +11,11 @@ textures, no descriptor sets.
   `c = |o|² − 1` computed in `f64`; the shader uses the cancellation-free near
   root `t = c / (−b + √(b² − c))`.
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
-  coordinates, antialiased with an analytic pixel footprint (no screen
-  derivatives, so it is identical on every GPU and stable at the limb).
+  coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
+  covered, fading out over 1 px on each side). The antialiasing uses an
+  analytic pixel footprint instead of screen derivatives, so it does not
+  depend on how a GPU forms them. That does not make it bit-identical on
+  every GPU: see the known flaws.
 - **Surface.** A constant ocean-like albedo until data layers exist.
 
 ## Budget (asserted by tests)
@@ -36,18 +39,63 @@ configurations; they are not GPU frame times.
 | CPU: build packets | 0.3 - 0.7 µs |
 | CPU: record + submit | 13 - 15 µs |
 
+## What the geometry tests prove
+
+`tests/e2e/tests/geometry_strict.rs`, about 4 s on SwiftShader. Every number
+was measured there.
+
+| test | expectation comes from | result |
+|------|------------------------|--------|
+| `e2e_horizon_is_exact_under_a_telephoto_lens` | geodetic altitude along the ray, `f64` | 0.25° field of view, 2 m up, 5 places: horizon 0 px off. `f32` `c` would be 4 to 6 px off, and the test asserts at least 2 px at each place |
+| `e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel` | the same | 75 poses, 2 m to 30 000 km, sun behind the camera so that no ground is black: 99.94 % of the pixels judged, none wrong |
+| `e2e_limb_has_the_closed_form_size` | tan θ = a / √(d² − b²) from the polar axis, semi-axes a, b / √(d² − a²) from the equatorial plane; no ray casting | 6 views: centre and semi-axes within 0.046 px, no judged pixel wrong |
+| `e2e_graticule_lines_have_true_places_and_one_width` | forward projection of the geodetic line; the 2 px stated above | from above, latitudes 0° to 80°: centres within 0.04 px, widths 1.994 to 2.013 px |
+
+"Judged" leaves out pixels whose expected value changes within 0.05 px of the
+pixel centre. The older tests in `globe_geometry.rs` compare colours too, but
+their reference shares the pixel-ray model, the unit-sphere intersection and
+the antialiasing formula with the shader. The defects these tests must notice
+are in `tests/mutants/geometry_*.mutant`.
+
 ## Known flaws
 
-- Camera position reaches the shader as `f32` in unit space (~0.4 m). The
-  horizon and silhouette are protected by the `f64` `c` term, but the hit
-  *point* jitters by up to ~0.5 m. Irrelevant for the base globe; real
+- The *hit point* is less exact than the silhouette, which the `f64` `c` term
+  protects. The shader's `f32` arithmetic, repeated on the CPU from the real
+  push constants for 200 000 near-vertical rays per altitude and compared with
+  `f64`, puts it off by:
+
+  | camera altitude | rms | worst | worst across the ray |
+  |-----------------|-----|-------|----------------------|
+  | 2 m to 10 km | 0.2 m | 0.6 m | 0.5 m |
+  | 1 000 km | 0.3 m | 0.8 m | 0.6 m |
+  | 10 000 km | 1.7 m | 7.3 m | 1.9 m |
+  | 30 000 km | 12 m | 49 m | 5.3 m |
+
+  Narrowing the camera position explains up to 0.4 m near the surface and
+  2.1 m at 30 000 km. The rest is rounding in the shader's root, mostly along
+  the ray, where it does not show. Irrelevant for the base globe; real
   geometry (tiles, buildings) must use relative-to-centre coordinates.
+- **Graticule lines break up close to the ground.** One step of
+  `f32` longitude is 0.8 m at the equator beyond 57° east or west, 1.5 m
+  beyond 115°. Seen from 200 m, straight down, at 36 meridians
+  and 8 latitudes: at 0.4 m per pixel 8 of 288 lines were missing, at 0.1 m
+  per pixel 135, at 0.05 m per pixel 186; lines still drawn were up to
+  1.6 m out of place. At 0.8 m per pixel none was missing, but 38 were not
+  2 ± 0.5 px wide. With a 50° field
+  of view and 1080 rows, 0.4 m per pixel is an altitude of about 460 m.
+- The graticule is not the same on every GPU. Vulkan allows `atan` an error of
+  4096 ULP, which at longitude 180° is up to 1e-3 rad, 6 km. Drivers are
+  normally far better; only SwiftShader has been measured.
 - A camera below the ellipsoid (inside the Earth) is not handled: the globe
   disappears. The free-fly floor prevents it; "into the Earth" is a roadmap
   item.
 - Meridians stop at ±85°; the pole shows the 90° "parallel" as a dot.
-- The graticule line width uses the conservative (tangential) pixel
-  footprint, so lines are slightly wider than 1.5 px away from the image
-  centre at wide fields of view.
-- Night-side ground is exactly black (no ambient, no city lights yet), so
-  tests cannot tell night ground from space without the atmosphere.
+- Graticule lines that run away from the camera are too wide. The footprint is
+  that of the foreshortened direction, for every line. Lines across the view
+  keep their 2 px at any slant (measured down to 30° above the horizon), but
+  receding ones grow as 1 / sin(elevation angle): 2.3 px at 60°, 2.9 px at
+  45°, 4.1 px at 30°, up to 20 times the width at the limb, where the factor is
+  capped.
+- Night-side ground is exactly black (no ambient, no city lights yet), so a
+  test can tell it from space without the atmosphere only by putting the sun
+  behind the camera, as the silhouette test does.
