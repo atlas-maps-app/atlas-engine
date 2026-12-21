@@ -375,30 +375,36 @@ mod tests {
     #[test]
     fn delayed_failures_back_off_whatever_the_delay() {
         // The upper tier holds for `delay` frames, then takes 2 T. As long as
-        // it fails within the probation, every wait doubles up to the cap.
-        for delay in (0..=PROBATION_FRAMES - 4).step_by(7) {
+        // it fails within 1920 frames, every wait doubles, up to 1920.
+        for delay in (0..=1_916).step_by(4) {
             let mut a = Adaptive::new(0, 1);
             let log = simulate(&mut a, 10_000, delayed(0.5, |since| if since < delay { 0.9 } else { 2.0 }));
             assert!(log.changes() <= 15 + 10_000 / 960, "delay {delay}: {} changes", log.changes());
             for (i, (down, up)) in log.downs.iter().zip(&log.ups[1..]).enumerate() {
-                assert_eq!(up - down, UNDER_FRAMES << (i + 1).min(MAX_BACKOFF as usize), "delay {delay}, retry {i}");
+                assert_eq!(up - down, 30 << (i + 1).min(6), "delay {delay}, retry {i}");
             }
         }
     }
 
     #[test]
     fn a_failure_two_tiers_up_counts_for_both_steps() {
-        // Tiers 1 and 2 are affordable for 100 frames after leaving tier 0,
-        // then neither is. Tier 2 is left first; that must not hide that tier
-        // 1 did not hold either.
-        let mut since_0 = 0;
-        let mut a = Adaptive::new(0, 2);
-        let log = simulate(&mut a, 10_000, |tier, _| {
-            since_0 = if tier == 0 { 0 } else { since_0 + 1 };
-            t(if since_0 <= 100 { 0.5 } else { 2.0 })
+        // The load turns heavy when the controller has climbed 1, 2, 1, 3, 1,
+        // 2, 1, 3, ... tiers, and stays so until tier 0. Tier 1 never holds,
+        // but every other time a higher tier is left first. If that hid the
+        // failure of tier 1, there would be 35 falls instead of 9.
+        let (mut heavy, mut falls) = (false, 0u32);
+        let mut a = Adaptive::new(0, 3);
+        simulate(&mut a, 10_000, |tier, _| {
+            let height = 1 + (falls + 1).trailing_zeros().min(2) as u8;
+            if tier == 0 {
+                falls += heavy as u32;
+                heavy = false;
+            } else if tier >= height {
+                heavy = true;
+            }
+            t(if heavy { 2.0 } else { 0.25 })
         });
-        assert_eq!(a.backoff[0], MAX_BACKOFF);
-        assert!(log.changes() <= 32, "{} changes", log.changes());
+        assert_eq!((falls, a.backoff[0]), (9, MAX_BACKOFF));
     }
 
     #[test]
@@ -588,8 +594,8 @@ mod tests {
             let heavy = if (2_000..2_200).contains(&(f % 3_000)) { 3.0 } else { 1.0 };
             t([0.3, 0.4, 0.5, 1.3][tier as usize] * heavy)
         });
-        assert_eq!(log.changes(), 34);
         assert!(log.frames_at[2] >= 10_900, "{:?}", log.frames_at);
+        assert_eq!(log.changes(), 34);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+# One good frame clears the overload count although the average is still too
+# high: frames that alternate between 1 T and 2 T never step down.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::overload_with_good_frames_in_between_steps_down
+--- find
+            if !overloaded {
+                self.over = 0;
+            }
+--- replace
+            self.over = 0;
+--- end

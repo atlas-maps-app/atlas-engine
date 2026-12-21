@@ -1,0 +1,10 @@
+# After a step down the age of the tier below is forgotten, so that tier counts
+# as one that held. A load that fails after a climb of varying height wipes the
+# back-off of the lower tiers again and again.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_failure_two_tiers_up_counts_for_both_steps
+--- find
+self.since_up = self.since_up_below;
+--- replace
+self.since_up = u32::MAX;
+--- end

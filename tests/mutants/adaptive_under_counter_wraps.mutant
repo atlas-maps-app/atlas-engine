@@ -1,0 +1,9 @@
+# Review finding F11: the headroom count is not saturating. Pinned at the top
+# tier it overflows after 2^32 fast frames.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::counters_saturate
+--- find
+self.under = self.under.saturating_add(1);
+--- replace
+self.under += 1;
+--- end

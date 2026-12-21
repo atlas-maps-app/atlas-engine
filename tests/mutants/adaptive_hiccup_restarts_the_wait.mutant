@@ -1,0 +1,9 @@
+# A slow frame throws away all the headroom counted so far. With a hiccup more
+# often than the back-off wait is long, quality never comes back.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::hiccups_do_not_block_recovery
+--- find
+self.under.saturating_sub(UNDER_FRAMES)
+--- replace
+0
+--- end
