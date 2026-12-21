@@ -52,10 +52,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    LiDAR where licensed), geoid, quantised meshes with skirts or
    clipmap/RTIN selected by measurement, relative-to-centre coordinates,
    horizon culling.
-9. ◻ **Buildings and roads (the streets.gl port).** See
-   `docs/port/streets-gl.md` for the assessment. Roof shapes from OSM tags,
-   straight skeleton, road surfaces/markings/intersections, bridges,
-   tunnels, underpasses; all rewritten for a globe and for tile-based GPUs.
+9. ◻ **Buildings and roads (the streets.gl port).** Assessed in
+   `docs/port/streets-gl.md`: a partial port. Its OSM tag rules and geometry
+   builders (roofs, walls, road intersections, power lines) are rewritten in
+   Rust on the globe; its flat Mercator world, desktop deferred renderer,
+   elevation service, skeleton library and assets are not taken. Nine
+   sub-increments from footprint prisms to far levels of detail, with its
+   known problems (buildings on slopes, bridges, tunnels, building parts) as
+   acceptance tests.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
