@@ -1,0 +1,12 @@
+# A step up does not teach what the upper tier costs. After a stall the
+# controller waits for minutes, as if it had never seen the tier that it came
+# from, instead of 480 frames.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::every_boundary_waits_on_its_own
+--- find
+self.extra[self.tier as usize - 1] = percent(extra(self.cost_ns(), below_ns)),
+--- replace
+{
+                let _ = below_ns;
+            }
+--- end

@@ -1,0 +1,9 @@
+# The frame in which a pipeline was compiled is fed to the controller: 120 ms
+# that say nothing about the tier.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app a_frame_that_compiled_a_pipeline_does_not_count_for_quality
+--- find
+(stats.pipelines_created == 0).then_some((timed_tier?, work))
+--- replace
+Some((timed_tier?, work))
+--- end

@@ -1,0 +1,9 @@
+# A ratio is believed for ever. One that was learnt in another scene, or was
+# never measured, keeps the tier above out of reach although it fits.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_ratio_that_was_right_for_another_scene_heals
+--- find
+const DOUBT: f64 = 1.0e-4;
+--- replace
+const DOUBT: f64 = 0.0;
+--- end

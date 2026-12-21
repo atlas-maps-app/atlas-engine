@@ -1,0 +1,10 @@
+# The initial tier has an age of 0 instead of "never entered from below":
+# leaving it at once counts as a failed step up, and recovery takes twice as
+# long.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::the_first_tier_is_no_failed_step_up
+--- find
+            since_up: u32::MAX,
+--- replace
+            since_up: 0,
+--- end

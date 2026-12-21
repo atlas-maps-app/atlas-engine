@@ -1,0 +1,9 @@
+# A tier that is expected to fit is tried every 480 frames however often it has
+# failed: the number of changes exceeds the bound.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::tier_changes_are_bounded_for_any_load
+--- find
+self.fits >= wait.max(patience)
+--- replace
+self.fits >= patience
+--- end

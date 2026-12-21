@@ -1,0 +1,9 @@
+# The same for the tier below the initial one, which an overload reaches three
+# frames later.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::the_first_tier_is_no_failed_step_up
+--- find
+            since_up_below: u32::MAX,
+--- replace
+            since_up_below: 0,
+--- end

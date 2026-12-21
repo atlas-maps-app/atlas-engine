@@ -1,0 +1,9 @@
+# A tier that was left because every other frame was late is judged by the
+# frames in between. They are fast, so it is tried again and again.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_tier_that_judders_is_known_not_to_fit
+--- find
+self.cost_ns().max(judder_ns.unwrap_or(0.0))
+--- replace
+self.cost_ns()
+--- end

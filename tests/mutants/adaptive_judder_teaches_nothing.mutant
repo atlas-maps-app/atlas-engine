@@ -1,0 +1,9 @@
+# A step up that ends in judder keeps the ratio from its first 16 frames, the
+# fastest of which was fine. The tier is taken to fit and tried twice as often.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_tier_that_judders_is_known_not_to_fit
+--- find
+if held || judder_ns.is_some() {
+--- replace
+if held {
+--- end

@@ -306,13 +306,20 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
         let timed_tier = tiers_in_flight[0];
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
-        // Only a frame drawn with the present tier says whether it fits.
-        if let (true, Some(gpu)) = (timed && moving && app.fixed_tier.is_none() && timed_tier == Some(quality.tier()), stats.gpu_ns) {
+        if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
             let target = GPU_SHARE * 1.0e9 / app.window.refresh_rate();
-            quality.update(gpu.max(stats.cpu_build_ns + stats.cpu_record_ns), target as u64);
+            quality.update_drawn_at(drawn_at, ns, target as u64);
         }
         title.show(app, tier, stats.gpu_ns, moving);
     }
+}
+
+/// What a frame tells the quality controller: the tier it measured and the
+/// time. Nothing if a pipeline was compiled in it, which happens once and says
+/// nothing about the tier.
+fn sample_for_quality(stats: &FrameStats, timed_tier: Option<u8>) -> Option<(u8, u64)> {
+    let work = stats.gpu_ns?.max(stats.cpu_build_ns + stats.cpu_record_ns);
+    (stats.pipelines_created == 0).then_some((timed_tier?, work))
 }
 
 /// The window title: where the camera is and what a frame costs, refreshed
@@ -544,6 +551,19 @@ mod tests {
         let after = |seconds: f64| !worth_drawing(Some(&old), &Scene { time: old.time + seconds, ..old }, true);
         assert!(after(1.0) && after(2.0), "the sun has not moved by a hundredth of a degree yet");
         assert!(!after(3.0));
+    }
+
+    #[test]
+    fn a_frame_that_compiled_a_pipeline_does_not_count_for_quality() {
+        let steady = FrameStats { cpu_build_ns: 1, cpu_record_ns: 2, gpu_ns: Some(9_000_000), ..FrameStats::default() };
+        assert_eq!(sample_for_quality(&steady, Some(2)), Some((2, 9_000_000)));
+        // The slower of the two processors counts.
+        assert_eq!(sample_for_quality(&FrameStats { cpu_record_ns: 9_999_999, ..steady }, Some(2)), Some((2, 10_000_000)));
+        let compiled = FrameStats { cpu_record_ns: 120_000_000, pipelines_created: 1, ..steady };
+        assert_eq!(sample_for_quality(&compiled, Some(2)), None);
+        // Nothing measured yet.
+        assert_eq!(sample_for_quality(&steady, None), None);
+        assert_eq!(sample_for_quality(&FrameStats { gpu_ns: None, ..steady }, Some(2)), None);
     }
 
     #[test]

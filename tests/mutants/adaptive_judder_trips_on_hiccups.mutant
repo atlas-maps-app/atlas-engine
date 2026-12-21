@@ -1,0 +1,9 @@
+# A slow frame weighs so much that two in eleven add up: the hiccups that are
+# promised to be free cost a tier after a while.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::bursts_of_two_slow_frames_never_cost_a_tier
+--- find
+const JUDDER_PER_SLOW_FRAME: u32 = 3;
+--- replace
+const JUDDER_PER_SLOW_FRAME: u32 = 5;
+--- end

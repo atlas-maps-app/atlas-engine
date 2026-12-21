@@ -1,0 +1,10 @@
+# A ratio of about 1 is believed like any other. That is also what a load that
+# changed together with the tier looks like, so the tier just left is tried
+# again after seconds.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::bursts_of_two_slow_frames_never_cost_a_tier
+--- find
+const DOUBTFUL_EXTRA: f64 = 0.2;
+--- replace
+const DOUBTFUL_EXTRA: f64 = 0.0;
+--- end

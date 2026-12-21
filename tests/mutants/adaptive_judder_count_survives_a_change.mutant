@@ -1,0 +1,10 @@
+# The judder count is not cleared by the step down it causes: the next slow
+# frame costs the next tier.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_tier_that_misses_every_other_frame_is_left
+--- find
+        self.judder = 0;
+
+--- replace
+
+--- end

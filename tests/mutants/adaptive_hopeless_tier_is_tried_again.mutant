@@ -1,0 +1,10 @@
+# At full back-off the ratio is not asked. A tier that has failed six times and
+# is known to take 1.3 T is tried every 1923 frames for ever, and every try is a
+# blink.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_tier_that_never_fits_is_tried_less_and_less
+--- find
+self.under >= wait && !hopeless
+--- replace
+self.under >= wait
+--- end
