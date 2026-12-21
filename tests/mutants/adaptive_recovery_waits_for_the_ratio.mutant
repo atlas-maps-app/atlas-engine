@@ -1,0 +1,10 @@
+# At full back-off a tier that is expected not to fit is not tried even at half
+# the target. One wrong ratio breaks the promise that quality is back after at
+# most 1931 frames.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::quality_comes_back_in_time
+--- find
+self.avg_ns > target * SURE_RATIO && 
+--- replace
+
+--- end

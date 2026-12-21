@@ -1,0 +1,10 @@
+# Second review, finding 2: a step up needs headroom (an average below 0.6 T),
+# whatever is known about the tier above. If the tier below costs 0.6 T or more,
+# one stall costs a tier for ever.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_stall_never_costs_a_tier_for_good
+--- find
+self.under >= wait && !hopeless || self.fits >= wait.max(patience)
+--- replace
+self.under >= wait && !hopeless
+--- end

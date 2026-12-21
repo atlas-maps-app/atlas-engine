@@ -1,0 +1,10 @@
+# What a tier costs is its average, not its fastest frame. The stall that costs
+# a tier is in that average, so the tier looks three times as dear as it is and
+# is not tried again for minutes.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_stall_never_costs_a_tier_for_good
+--- find
+self.fastest_ns[0].min(self.fastest_ns[1])
+--- replace
+self.avg_ns
+--- end

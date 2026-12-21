@@ -1,0 +1,12 @@
+# The ratio is learnt anew at every step down. When a load jumps, the fastest
+# frames of the upper tier are those before the jump: it seems to cost no more
+# than the lower one, and a tier that cannot fit is tried again.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_load_that_jumps_is_not_taken_for_a_stall
+--- find
+        if held || judder_ns.is_some() {
+            self.lesson = Lesson::Down { above_ns };
+        }
+--- replace
+        self.lesson = Lesson::Down { above_ns };
+--- end

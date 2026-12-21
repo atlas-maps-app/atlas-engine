@@ -1,0 +1,10 @@
+# The frames that fitted the tier above are not forgotten at a change of tier.
+# They count for the next boundary, which is then crossed without a wait.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::every_boundary_waits_on_its_own
+--- find
+        self.fits = 0;
+
+--- replace
+
+--- end

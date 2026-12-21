@@ -1,0 +1,9 @@
+# Second review, finding 5: only the average is judged. Every other frame may
+# miss the target for ever.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_tier_that_misses_every_other_frame_is_left
+--- find
+JUDDER_LIMIT: u32 = 120;
+--- replace
+JUDDER_LIMIT: u32 = u32::MAX;
+--- end

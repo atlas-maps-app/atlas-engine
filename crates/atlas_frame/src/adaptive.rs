@@ -172,6 +172,7 @@ const SAMPLE_CLAMP: f64 = 3.0;
 const SURE_RATIO: f64 = 0.51;
 /// The fastest of this many frames tells what a tier costs.
 const WATCH_FRAMES: u32 = 16;
+const _: () = assert!(WATCH_FRAMES <= UNDER_FRAMES, "a step up must not come before the last change has been understood");
 /// The largest ratio believed, less one, and the one assumed before any has
 /// been measured. The engine's tiers differ by 1.4 to 2.3.
 const MAX_EXTRA: f64 = 2.0;
@@ -260,6 +261,7 @@ impl Adaptive {
         if overloaded && self.over >= OVER_FRAMES && self.tier > 0 {
             self.step_down(None);
         } else if self.judder >= JUDDER_LIMIT && self.tier > 0 {
+            // A fine average of fast and slow frames is no fine picture.
             self.step_down(Some(limit));
         } else if self.tier < self.max_tier && self.upper_tier_deserves_a_try(target) {
             self.step_up();
@@ -270,6 +272,8 @@ impl Adaptive {
     fn upper_tier_deserves_a_try(&self, target: f64) -> bool {
         let backoff = self.backoff[self.tier as usize];
         let wait = UNDER_FRAMES << backoff;
+        // Headroom alone led to one failure after the other, and the ratio
+        // says why.
         let hopeless = backoff == MAX_BACKOFF && self.avg_ns > target * SURE_RATIO && self.avg_ns * (1.0 + self.extra_now) > target;
         let patience = if self.extra_now < DOUBTFUL_EXTRA { PROBATION_FRAMES } else { FIT_FRAMES };
         self.under >= wait && !hopeless || self.fits >= wait.max(patience)
@@ -304,7 +308,7 @@ impl Adaptive {
     }
 
     fn step_up(&mut self) {
-        self.learn();
+        // Every lesson has been learnt by now: see `WATCH_FRAMES`.
         self.lesson = Lesson::Up { below_ns: self.cost_ns() };
         self.tier += 1;
         self.since_up_below = self.since_up;
@@ -956,6 +960,21 @@ mod tests {
             });
             assert!(log.frames_at[2] >= 80_000, "seed {seed}: {:?}", log.frames_at);
         }
+    }
+
+    #[test]
+    fn every_boundary_waits_on_its_own() {
+        // The climb teaches both ratios, 1.27 and 1.24. Then the load grows
+        // until no tier has headroom, and a stall costs both upper tiers. They
+        // fit, and come back one after the other: 480 frames each.
+        let mut a = Adaptive::new(0, 2);
+        let log = simulate(&mut a, 3_000, |tier, f| match f {
+            0..300 => t([0.44, 0.56, 0.70][tier as usize]),
+            300..306 => t(5.0),
+            _ => t([0.605, 0.77, 0.957][tier as usize]),
+        });
+        assert_eq!((&log.ups[..2], &log.downs[..]), (&[29, 59][..], &[302, 305][..]));
+        assert_eq!(log.ups[2..], [305 + FIT_FRAMES, 305 + 2 * FIT_FRAMES]);
     }
 
     #[test]

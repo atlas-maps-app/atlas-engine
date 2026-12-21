@@ -1,0 +1,9 @@
+# Only the frames since the last multiple of 16 tell what a tier costs. If the
+# stall begins with such a lot, there is nothing but the stall in it.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_stall_never_costs_a_tier_for_good
+--- find
+self.fastest_ns[0].min(self.fastest_ns[1])
+--- replace
+self.fastest_ns[0]
+--- end
