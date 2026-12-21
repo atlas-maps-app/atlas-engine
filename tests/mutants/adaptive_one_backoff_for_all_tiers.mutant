@@ -1,0 +1,9 @@
+# All boundaries share one back-off: a top tier that never fits slows the way
+# back to the tiers that do.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_top_tier_that_fails_does_not_slow_the_way_back_to_the_others
+--- find
+&mut self.backoff[self.tier as usize]
+--- replace
+&mut self.backoff[0]
+--- end

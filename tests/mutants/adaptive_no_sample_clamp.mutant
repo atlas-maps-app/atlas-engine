@@ -1,0 +1,10 @@
+# Samples enter the average unclamped: after a resume from suspend it stays
+# above the target for a hundred frames, in which two more slow frames cost a
+# tier.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::bursts_of_two_slow_frames_never_cost_a_tier
+--- find
+frame.min(target * SAMPLE_CLAMP)
+--- replace
+frame
+--- end

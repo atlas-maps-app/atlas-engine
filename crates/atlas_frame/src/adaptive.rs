@@ -1,41 +1,113 @@
-//! Closed-loop quality control: keeps the frame time on target by moving a
-//! quality tier down quickly when frames run long and up cautiously when there
-//! is headroom. Deterministic: same timings in, same tiers out.
+//! Closed-loop quality control: picks a quality tier (0 = cheapest) from
+//! measured frame times. Deterministic: same timings in, same tiers out.
+//! O(1) per frame, no heap.
+//!
+//! # Rules
+//!
+//! T is the target. A frame is *slow* when it takes more than 1.1 T. The
+//! *average* is a moving average (weight 1/4) of the current tier's frames,
+//! each clamped to 3 T.
+//!
+//! - **Down** one tier: 3 slow frames since the last calm one, and the average
+//!   above 1.1 T. A frame is calm when neither it nor the average exceeds
+//!   1.1 T. Slow frames alone may be noise around an affordable average; a
+//!   high average alone may be the echo of one hiccup.
+//! - **Up** from tier t: `30 << backoff[t]` headroom frames. A frame with the
+//!   average below 0.6 T counts one, any other takes one back, a slow one 30.
+//! - **Back-off**, one exponent (0..=6) per boundary between two tiers. A tier
+//!   left less than 1920 frames after it was entered from below was a failed
+//!   step up: exponent + 1. A tier that held longer: exponent - 1 per whole
+//!   1920 frames held. Nothing else changes it.
+//!
+//! # Guarantees
+//!
+//! - **Bounded changes.** In N frames, whatever the frame times, a boundary
+//!   between two tiers is crossed at most 15 + N/480 times; at most
+//!   15 + N/960 times if the upper tier never holds for 1920 frames, however
+//!   late it fails. Retries never stop: at full back-off there is one per
+//!   1920 frames or more. A tier that holds for longer than that and then
+//!   fails is treated as a load that changed, and followed.
+//! - **Hiccups are free.** At a load up to 0.9 T, bursts of up to 2 slow
+//!   frames of any length, 9 or more frames apart, never cost a tier.
+//! - **Overload steps down.** Frames of 2 T or more: after 3 frames, whatever
+//!   came before. Frames of 1.2 T or more: after at most 9. Then one tier
+//!   every 3 frames until the load fits or tier 0 is reached.
+//! - **Recovery.** With frames of at most 0.5 T, one step up takes at most
+//!   `(30 << backoff) + 11` frames: 41 without back-off, 1931 at worst.
+//! - **Robust.** Counters saturate. Any `u64` is a valid frame time and a
+//!   valid target (0 is taken as 1 ns). The average is always finite.
+//!
+//! # Why the number of changes is bounded
+//!
+//! Take one boundary; let D be the number of times it is crossed downwards. At
+//! most one of them leaves a tier that was never entered from below (the
+//! initial one). C is the sum of the levels earned by tiers that held: they
+//! number at most C and lasted at least 1920 C frames. A failure below full
+//! back-off raises the exponent, which starts at 0, ends at 6 or less and is
+//! lowered by at most C: at most 6 + C of them. A failure at full back-off
+//! (F of them) had waited 1920 frames below the boundary. These spans do not
+//! overlap, so 1920 (C + F) <= N, and D <= 1 + C + (6 + C) + F <= 7 + N/960.
+//! Crossings alternate, so there are at most 2 D + 1.
 
 /// Controller state. `tier` 0 is the cheapest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adaptive {
     tier: u8,
     max_tier: u8,
-    /// Exponential moving average of the frame time, nanoseconds.
-    ema_ns: f64,
+    /// Moving average of the current tier's frame times in ns, each sample
+    /// clamped to `SAMPLE_CLAMP` × target. Always finite.
+    avg_ns: f64,
+    /// `avg_ns` holds no sample of the current tier yet. A flag, not a 0 ns
+    /// sentinel: 0 ns is a valid sample and must not discard the history.
+    fresh: bool,
+    /// Slow frames since the last calm one (saturating).
     over: u32,
+    /// Headroom frames, less what other frames took back (saturating).
     under: u32,
-    /// Frames since the last step up (saturating).
+    /// Frames since the current tier was entered from below (saturating;
+    /// `u32::MAX` for the initial tier, which was never entered).
     since_up: u32,
-    /// Each failed step up doubles the headroom time required for the next.
-    up_backoff: u8,
+    /// The same for the tier below the current one. After two steps down in a
+    /// row it is a lower bound, which can only judge more steps up as failed.
+    since_up_below: u32,
+    /// `backoff[t]`: back-off exponent of the step up from `t` to `t + 1`.
+    backoff: [u8; 255],
 }
 
-/// Frames above target before stepping down.
+/// Slow frames that step one tier down. A burst of `OVER_FRAMES - 1` is free.
 pub const OVER_FRAMES: u32 = 3;
-/// Frames with headroom before stepping up (doubles per failed attempt).
+/// Headroom frames before a step up; doubles per back-off level.
 pub const UNDER_FRAMES: u32 = 30;
-/// "Too slow" means the average exceeds the target by this factor.
+/// "Too slow" means longer than the target by this factor.
 pub const OVER_RATIO: f64 = 1.10;
 /// "Headroom" means the average is below this fraction of the target. The gap
-/// between the two ratios is the dead band that prevents oscillation.
+/// between the two ratios is the dead band, where the tier holds.
 pub const UNDER_RATIO: f64 = 0.60;
-/// A step down this soon after a step up means the step up was a mistake.
-pub const PROBATION_FRAMES: u32 = 16;
-/// Cap on the backoff exponent: at most `UNDER_FRAMES << 6` frames between tries.
+/// A tier left less than this many frames after it was entered from below was
+/// not affordable: that step up failed. Equal to the longest wait.
+pub const PROBATION_FRAMES: u32 = UNDER_FRAMES << MAX_BACKOFF;
+/// Cap on the back-off exponent: at most `UNDER_FRAMES << 6` = 1920 headroom
+/// frames before a retry.
 pub const MAX_BACKOFF: u8 = 6;
 const EMA_ALPHA: f64 = 0.25;
+/// Samples enter the average clamped to this multiple of the target, so that
+/// a frame of any length is forgotten after the same few frames.
+const SAMPLE_CLAMP: f64 = 3.0;
 
 impl Adaptive {
     pub const fn new(initial_tier: u8, max_tier: u8) -> Self {
         let tier = if initial_tier > max_tier { max_tier } else { initial_tier };
-        Self { tier, max_tier, ema_ns: 0.0, over: 0, under: 0, since_up: u32::MAX, up_backoff: 0 }
+        Self {
+            tier,
+            max_tier,
+            avg_ns: 0.0,
+            fresh: true,
+            over: 0,
+            under: 0,
+            since_up: u32::MAX,
+            since_up_below: u32::MAX,
+            backoff: [0; 255],
+        }
     }
 
     #[inline]
@@ -45,45 +117,68 @@ impl Adaptive {
 
     /// Feeds one measured frame time; returns the tier for the next frame.
     pub fn update(&mut self, frame_ns: u64, target_ns: u64) -> u8 {
-        let x = frame_ns as f64;
-        self.ema_ns = if self.ema_ns == 0.0 { x } else { self.ema_ns + EMA_ALPHA * (x - self.ema_ns) };
         self.since_up = self.since_up.saturating_add(1);
-        if self.since_up == PROBATION_FRAMES {
-            // The last step up survived its probation: it was affordable.
-            self.up_backoff = 0;
-        }
-        let target = target_ns as f64;
-        if self.ema_ns > target * OVER_RATIO {
-            self.under = 0;
-            self.over += 1;
-            if self.over >= OVER_FRAMES && self.tier > 0 {
-                self.tier -= 1;
-                if self.since_up < PROBATION_FRAMES && self.up_backoff < MAX_BACKOFF {
-                    self.up_backoff += 1;
-                }
-                // Probation is over (failed or irrelevant): it must not be
-                // counted as survived a few frames from now.
-                self.since_up = u32::MAX;
-                self.settle();
-            }
-        } else if self.ema_ns < target * UNDER_RATIO {
-            self.over = 0;
-            self.under += 1;
-            if self.under >= UNDER_FRAMES << self.up_backoff && self.tier < self.max_tier {
-                self.tier += 1;
-                self.since_up = 0;
-                self.settle();
-            }
+        self.since_up_below = self.since_up_below.saturating_add(1);
+
+        let frame = frame_ns as f64;
+        let target = target_ns.max(1) as f64;
+        let x = frame.min(target * SAMPLE_CLAMP);
+        self.avg_ns = if self.fresh { x } else { self.avg_ns + EMA_ALPHA * (x - self.avg_ns) };
+        self.fresh = false;
+
+        let limit = target * OVER_RATIO;
+        let overloaded = self.avg_ns > limit;
+        if frame > limit {
+            // Slow. It costs a first try's worth of headroom, not all of it:
+            // else one hiccup per long back-off wait would block recovery.
+            self.over = self.over.saturating_add(1);
+            self.under = self.under.saturating_sub(UNDER_FRAMES);
         } else {
-            self.over = 0;
-            self.under = 0;
+            if !overloaded {
+                self.over = 0;
+            }
+            if self.avg_ns < target * UNDER_RATIO {
+                self.under = self.under.saturating_add(1);
+            } else {
+                self.under = self.under.saturating_sub(1);
+            }
+        }
+
+        // Slow frames alone may be a hiccup or noise around an affordable
+        // average; a high average alone may be the echo of one hiccup.
+        if overloaded && self.over >= OVER_FRAMES && self.tier > 0 {
+            self.step_down();
+        } else if self.tier < self.max_tier && self.under >= UNDER_FRAMES << self.backoff[self.tier as usize] {
+            self.step_up();
         }
         self.tier
     }
 
-    /// After a tier change the old average describes the old tier: forget it.
+    fn step_up(&mut self) {
+        self.tier += 1;
+        self.since_up_below = self.since_up;
+        self.since_up = 0;
+        self.settle();
+    }
+
+    fn step_down(&mut self) {
+        self.tier -= 1;
+        let backoff = &mut self.backoff[self.tier as usize];
+        if self.since_up < PROBATION_FRAMES {
+            *backoff = (*backoff + 1).min(MAX_BACKOFF);
+        } else {
+            // The tier held: one level of credit per whole probation.
+            let credit = (self.since_up / PROBATION_FRAMES).min(MAX_BACKOFF as u32);
+            *backoff = backoff.saturating_sub(credit as u8);
+        }
+        self.since_up = self.since_up_below;
+        self.settle();
+    }
+
+    /// After a tier change the average and the counts describe the old tier:
+    /// forget them.
     fn settle(&mut self) {
-        self.ema_ns = 0.0;
+        self.fresh = true;
         self.over = 0;
         self.under = 0;
     }
@@ -194,5 +289,435 @@ mod tests {
     #[test]
     fn initial_tier_is_clamped() {
         assert_eq!(Adaptive::new(9, 3).tier(), 3);
+    }
+
+    // --- Simulations: a load model answers with the time of a frame rendered
+    // at the given tier; the controller answers with the next tier.
+
+    /// Multiples of the target, in ns.
+    fn t(x: f64) -> u64 {
+        (TARGET as f64 * x) as u64
+    }
+
+    /// Small deterministic generator (LCG); uniform in [0, 1).
+    struct Rng(u64);
+
+    impl Rng {
+        fn unit(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    #[derive(Debug, Default)]
+    struct Log {
+        /// Frame index of every step up and of every step down.
+        ups: Vec<u32>,
+        downs: Vec<u32>,
+        /// Frames rendered at each tier.
+        frames_at: [u32; 4],
+    }
+
+    impl Log {
+        fn changes(&self) -> usize {
+            self.ups.len() + self.downs.len()
+        }
+    }
+
+    /// `cost(tier, frame)` is the time of that frame.
+    fn simulate(a: &mut Adaptive, frames: u32, mut cost: impl FnMut(u8, u32) -> u64) -> Log {
+        let mut log = Log::default();
+        for f in 0..frames {
+            let tier = a.tier();
+            log.frames_at[tier as usize] += 1;
+            let next = a.update(cost(tier, f), TARGET);
+            assert!(next.abs_diff(tier) <= 1, "one tier at a time");
+            if next > tier {
+                log.ups.push(f);
+            } else if next < tier {
+                log.downs.push(f);
+            }
+        }
+        log
+    }
+
+    /// Tier 0 costs `low`; higher tiers cost `cost(frames since the last tier
+    /// change)`: an upper tier that is affordable at first and fails later.
+    fn delayed(low: f64, cost: impl Fn(u32) -> f64) -> impl FnMut(u8, u32) -> u64 {
+        let (mut since, mut last) = (0, 0);
+        move |tier, _| {
+            since = if tier == last { since + 1 } else { 0 };
+            last = tier;
+            t(if tier == 0 { low } else { cost(since) })
+        }
+    }
+
+    /// A controller at tier 0 of `max_tier` whose first step up has failed
+    /// until its back-off reached the cap.
+    fn fully_backed_off(max_tier: u8) -> Adaptive {
+        let mut a = Adaptive::new(0, max_tier);
+        simulate(&mut a, 6_000, |tier, _| if tier == 0 { t(0.25) } else { t(2.0) });
+        assert_eq!((a.tier(), a.backoff[0]), (0, MAX_BACKOFF));
+        a.settle();
+        a
+    }
+
+    #[test]
+    fn gradual_rise_after_a_step_up_backs_off() {
+        // Review finding F9: tier 1 creeps from 1.0 to 1.2 T within 40 frames
+        // of every step up. The first controller changed tier 357 times.
+        let mut a = Adaptive::new(0, 3);
+        let log = simulate(&mut a, 10_000, delayed(0.5, |since| 1.0 + 0.2 * since.min(40) as f64 / 40.0));
+        assert_eq!(log.ups, [29, 113, 257, 521, 1025, 2009, 3953, 5897, 7841, 9785]);
+        assert_eq!(log.changes(), 20);
+    }
+
+    #[test]
+    fn delayed_failures_back_off_whatever_the_delay() {
+        // The upper tier holds for `delay` frames, then takes 2 T. As long as
+        // it fails within 1920 frames, every wait doubles, up to 1920.
+        for delay in (0..=1_916).step_by(4) {
+            let mut a = Adaptive::new(0, 1);
+            let log = simulate(&mut a, 10_000, delayed(0.5, |since| if since < delay { 0.9 } else { 2.0 }));
+            assert!(log.changes() <= 15 + 10_000 / 960, "delay {delay}: {} changes", log.changes());
+            for (i, (down, up)) in log.downs.iter().zip(&log.ups[1..]).enumerate() {
+                assert_eq!(up - down, 30 << (i + 1).min(6), "delay {delay}, retry {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failure_two_tiers_up_counts_for_both_steps() {
+        // The load turns heavy when the controller has climbed 1, 2, 1, 3, 1,
+        // 2, 1, 3, ... tiers, and stays so until tier 0. Tier 1 never holds,
+        // but every other time a higher tier is left first. If that hid the
+        // failure of tier 1, there would be 35 falls instead of 9.
+        let (mut heavy, mut falls) = (false, 0u32);
+        let mut a = Adaptive::new(0, 3);
+        simulate(&mut a, 10_000, |tier, _| {
+            let height = 1 + (falls + 1).trailing_zeros().min(2) as u8;
+            if tier == 0 {
+                falls += heavy as u32;
+                heavy = false;
+            } else if tier >= height {
+                heavy = true;
+            }
+            t(if heavy { 2.0 } else { 0.25 })
+        });
+        assert_eq!((falls, a.backoff[0]), (9, MAX_BACKOFF));
+    }
+
+    #[test]
+    fn tier_changes_are_bounded_for_any_load() {
+        // Adversaries that hold a tier for d1, then d2 frames, then stall.
+        let mut worst = 0;
+        let holds = [0, 1, 27, 200, 1_000, 1_916, 1_917, 1_920, 2_500, 3_837, 11_520];
+        for i in 0..2 * holds.len() * holds.len() {
+            let (start, d1, d2) = ((i % 2) as u8, holds[i / 2 % holds.len()], holds[i / 2 / holds.len()]);
+            let mut a = Adaptive::new(start, 1);
+            let (mut since, mut changes, mut downs) = (0, 0, 0);
+            for n in 1..=50_000u32 {
+                let tier = a.tier();
+                let hold = if downs % 2 == 0 { d1 } else { d2 };
+                let next = a.update(if tier == 0 || since < hold { 0 } else { u64::MAX }, TARGET);
+                since += 1;
+                if next != tier {
+                    since = 0;
+                    changes += 1;
+                    downs += (next == 0) as u32;
+                }
+                assert!(changes <= 15 + n / 480, "start {start}, holds {d1}/{d2}: {changes} changes in {n} frames");
+            }
+            worst = worst.max(changes);
+        }
+        assert!(worst >= 95, "the bound (119) is not far from what an adversary reaches: {worst}");
+
+        // Random regimes of random length over four tiers, each boundary alone.
+        let mut rng = Rng(1);
+        for _ in 0..50 {
+            let mut a = Adaptive::new((rng.unit() * 4.0) as u8, 3);
+            let (mut crossings, mut left, mut load) = ([0u32; 3], 0, 0);
+            for n in 1..=20_000u32 {
+                if left == 0 {
+                    left = (4.0 * 1_000f64.powf(rng.unit())) as u32;
+                    load = [0, t(0.5), t(0.9), t(1.2), t(3.0), u64::MAX][(rng.unit() * 6.0) as usize];
+                }
+                left -= 1;
+                let tier = a.tier();
+                let next = a.update(load, TARGET);
+                if next != tier {
+                    crossings[next.min(tier) as usize] += 1;
+                }
+                assert!(crossings.iter().all(|c| *c <= 15 + n / 480), "{crossings:?} in {n} frames");
+            }
+        }
+    }
+
+    #[test]
+    fn one_slow_frame_never_costs_a_tier() {
+        // Review finding F10: at a steady 0.9 T, one frame above 2.3 T cost
+        // the first controller a tier.
+        for spike in [t(2.3), t(2.4), t(4.0), t(600.0), u64::MAX] {
+            let mut a = Adaptive::new(2, 3);
+            let log = simulate(&mut a, 1_000, |_, f| if f == 2 { spike } else { t(0.9) });
+            assert_eq!(log.frames_at, [0, 0, 1_000, 0], "spike of {spike} ns");
+        }
+    }
+
+    #[test]
+    fn bursts_of_two_slow_frames_never_cost_a_tier() {
+        // Endless bursts, 9 frames apart, from the first frame of a tier on.
+        for slow in [t(1.2), t(2.0), t(4.0), u64::MAX] {
+            let mut a = Adaptive::new(2, 3);
+            let log = simulate(&mut a, 11_000, |_, f| if f % 11 < 2 { slow } else { t(0.9) });
+            assert_eq!(log.frames_at, [0, 0, 11_000, 0], "bursts of {slow} ns");
+        }
+        // Three slow frames in a row are overload: exactly one tier.
+        let mut a = Adaptive::new(2, 3);
+        let log = simulate(&mut a, 1_000, |_, f| if (10..13).contains(&f) { t(2.0) } else { t(0.9) });
+        assert_eq!((log.ups.len(), log.downs), (0, vec![12]));
+    }
+
+    #[test]
+    fn a_pipeline_compile_on_first_use_of_a_tier_is_free() {
+        // The first frame ever rendered at a tier takes 120 ms.
+        let mut seen = [true, false, false, false];
+        let mut a = Adaptive::new(0, 3);
+        let log = simulate(&mut a, 2_000, |tier, _| {
+            let compiled = std::mem::replace(&mut seen[tier as usize], true);
+            if compiled { t([0.5, 0.9, 1.3, 2.0][tier as usize]) } else { 120_000_000 }
+        });
+        assert_eq!((log.ups, log.downs), (vec![29], vec![]));
+    }
+
+    #[test]
+    fn samples_that_lag_two_frames_cost_no_extra_tier() {
+        // With two frames in flight, the first two samples after a change
+        // still show the old tier. Only tier 3 is too slow.
+        let mut in_flight = [3u8; 2];
+        let mut a = Adaptive::new(3, 3);
+        let log = simulate(&mut a, 5_000, |tier, _| {
+            let measured = in_flight[0];
+            in_flight = [in_flight[1], tier];
+            t([0.3, 0.5, 0.9, 1.6][measured as usize])
+        });
+        assert_eq!((log.ups, log.downs), (vec![], vec![2]));
+    }
+
+    #[test]
+    fn sustained_overload_steps_down_in_time() {
+        for before in 0..=110 {
+            for (load, limit) in [(1.2, 9), (1.5, 5), (2.0, 3), (100.0, 3)] {
+                let mut a = Adaptive::new(3, 3);
+                for _ in 0..200 {
+                    a.update(t(before as f64 / 100.0), TARGET);
+                }
+                let log = simulate(&mut a, 30, |_, _| t(load));
+                let first = log.downs[0];
+                assert!(first < limit, "0.{before} -> {load} T: first step after {} frames", first + 1);
+                assert_eq!(log.downs, [first, first + 3, first + 6], "then one tier per 3 frames");
+                assert!(log.ups.is_empty());
+            }
+        }
+        // It stops at the first tier that fits.
+        let mut a = Adaptive::new(3, 3);
+        let log = simulate(&mut a, 5_000, |tier, _| t([0.5, 0.9, 1.4, 2.0][tier as usize]));
+        assert_eq!((log.ups, log.downs), (vec![], vec![2, 5]));
+    }
+
+    #[test]
+    fn overload_with_good_frames_in_between_steps_down() {
+        // Averages of 1.5 T and 2.3 T, but never three slow frames in a row.
+        for (period, slow) in [(2, 2.0), (3, 3.0)] {
+            let mut a = Adaptive::new(3, 3);
+            let log = simulate(&mut a, 1_000, |_, f| if f % period == 0 { t(1.0) } else { t(slow) });
+            assert_eq!((log.ups.len(), log.downs.len()), (0, 3), "period {period}");
+            assert!(log.downs[2] < 18, "period {period}: {:?}", log.downs);
+        }
+    }
+
+    #[test]
+    fn noise_around_an_affordable_average_holds() {
+        // Tier 1 takes 0.9 T +- 30 %: one frame in six is slow, the average is
+        // not. Judging raw frames alone spends 86 % of the time at tier 0.
+        let mut rng = Rng(12345);
+        let mut a = Adaptive::new(0, 1);
+        let log = simulate(&mut a, 10_000, |tier, _| if tier == 0 { t(0.45) } else { t(0.9 + 0.6 * (rng.unit() - 0.5)) });
+        assert!(log.changes() <= 7, "{} changes", log.changes());
+        assert!(log.frames_at[1] >= 9_700, "{:?}", log.frames_at);
+    }
+
+    #[test]
+    fn quality_comes_back_in_time() {
+        // Worst case: full back-off, and the average starts at its maximum.
+        let mut a = fully_backed_off(3);
+        a.avg_ns = SAMPLE_CLAMP * TARGET as f64;
+        a.fresh = false;
+        let log = simulate(&mut a, 3_000, |_, _| t(0.5));
+        assert_eq!(log.ups, [1_930, 1_960, 1_990], "only the boundary that failed waits");
+        // Without back-off.
+        let mut a = Adaptive { avg_ns: SAMPLE_CLAMP * TARGET as f64, fresh: false, ..Adaptive::new(0, 3) };
+        assert_eq!(simulate(&mut a, 3_000, |_, _| t(0.5)).ups, [40, 70, 100]);
+    }
+
+    #[test]
+    fn hiccups_do_not_block_recovery() {
+        // A wait of 1920 frames is longer than the time between hiccups.
+        for (period, limit) in [(500, 2_100), (200, 2_400), (60, 5_500)] {
+            let mut a = fully_backed_off(1);
+            let log = simulate(&mut a, 20_000, |_, f| if f % period == period - 1 { t(4.0) } else { t(0.4) });
+            assert_eq!(log.changes(), 1, "every {period} frames");
+            assert!(log.ups[0] < limit, "every {period} frames: back after {} frames", log.ups[0] + 1);
+        }
+    }
+
+    #[test]
+    fn back_off_decays_one_level_per_probation_held() {
+        for (held, expected) in [(1_000, 6), (1_919, 6), (1_920, 5), (3_839, 5), (3_840, 4), (11_520, 0), (100_000, 0)] {
+            let mut a = fully_backed_off(1);
+            simulate(&mut a, 1_920, |_, _| t(0.4));
+            assert_eq!(a.tier(), 1);
+            simulate(&mut a, held - 3, |_, _| t(0.9));
+            simulate(&mut a, 3, |_, _| t(2.0));
+            assert_eq!(a.tier(), 0, "held {held}");
+            let log = simulate(&mut a, 2_000, |_, _| t(0.4));
+            assert_eq!(log.ups[0] + 1, UNDER_FRAMES << expected, "held {held}");
+        }
+    }
+
+    #[test]
+    fn a_top_tier_that_fails_does_not_slow_the_way_back_to_the_others() {
+        // Tier 3 never fits. A heavy scene of 200 frames forces tier 0; after
+        // it, tier 2 must be back at once although tier 3 is fully backed off.
+        let mut a = Adaptive::new(2, 3);
+        let log = simulate(&mut a, 12_000, |tier, f| {
+            let heavy = if (2_000..2_200).contains(&(f % 3_000)) { 3.0 } else { 1.0 };
+            t([0.3, 0.4, 0.5, 1.3][tier as usize] * heavy)
+        });
+        assert!(log.frames_at[2] >= 10_900, "{:?}", log.frames_at);
+        assert_eq!(log.changes(), 34);
+    }
+
+    #[test]
+    fn thermal_sawtooth_backs_off() {
+        // Closed loop: heat follows power with a time constant of 600 frames,
+        // the clock drops to 70 % above 0.75 and returns below 0.60.
+        // The first controller: 26 changes.
+        let (mut heat, mut clock) = (0.3, 1.0);
+        let mut a = Adaptive::new(0, 3);
+        let log = simulate(&mut a, 10_000, |tier, _| {
+            heat += ([0.5, 0.9, 1.0, 1.0][tier as usize] * clock - heat) / 600.0;
+            if heat > 0.75 {
+                clock = 0.7;
+            } else if heat < 0.60 {
+                clock = 1.0;
+            }
+            t([0.45, 0.85, 1.3, 1.6][tier as usize] / clock)
+        });
+        assert_eq!(log.changes(), 14);
+        let waits: Vec<u32> = log.downs.iter().zip(&log.ups[1..]).map(|(down, up)| up - down).collect();
+        assert!(waits.is_sorted(), "every wait is at least as long as the one before: {waits:?}");
+
+        // Open loop: the whole GPU slows by 30 % over 1000 frames, then
+        // recovers at once, for ever. The first controller: 80 changes.
+        let mut a = Adaptive::new(0, 3);
+        let log = simulate(&mut a, 10_000, |tier, f| t([0.45, 0.9, 1.3, 1.6][tier as usize] * (1.0 + 0.3 * (f % 1_000) as f64 / 1_000.0)));
+        assert_eq!(log.changes(), 18);
+    }
+
+    #[test]
+    fn random_walk_load_changes_tier_rarely() {
+        // The scene cost wanders in [0.5, 1.8] with +-10 % jitter on top. The
+        // first controller: 71 changes on average, 94 at worst.
+        let (mut total, mut worst) = (0, 0);
+        for seed in 1..=200 {
+            let (mut rng, mut scene) = (Rng(seed * 7919), 1.0);
+            let mut a = Adaptive::new(0, 3);
+            let log = simulate(&mut a, 10_000, |tier, _| {
+                scene += 0.3 * (rng.unit() - 0.5);
+                if scene < 0.5 {
+                    scene = 1.0 - scene;
+                }
+                if scene > 1.8 {
+                    scene = 3.6 - scene;
+                }
+                t([0.4, 0.6, 0.85, 1.2][tier as usize] * scene * (1.0 + 0.2 * (rng.unit() - 0.5)))
+            });
+            total += log.changes();
+            worst = worst.max(log.changes());
+        }
+        assert!(worst <= 19, "{worst} changes in the worst walk");
+        assert!(total <= 200 * 12, "{} changes on average", total as f64 / 200.0);
+    }
+
+    #[test]
+    fn loads_exactly_on_a_threshold_hold() {
+        // 10 ms: both thresholds are whole nanoseconds.
+        const TARGET: u64 = 10_000_000;
+        let run = |load: u64, frames: u32| {
+            let mut a = Adaptive::new(1, 2);
+            (0..frames).map(|_| a.update(load, TARGET)).collect::<Vec<u8>>()
+        };
+        assert!(run(11_000_000, 10_000).iter().all(|tier| *tier == 1), "1.1 T is not slow");
+        assert_eq!(run(11_000_001, 4), [1, 1, 0, 0]);
+        assert!(run(6_000_000, 10_000).iter().all(|tier| *tier == 1), "0.6 T is not headroom");
+        assert_eq!(run(5_999_999, 30)[28..], [1, 2]);
+    }
+
+    #[test]
+    fn counters_saturate() {
+        // Review finding F11: 2^32 frames pinned at tier 0 overflowed `over`.
+        // Start a few frames before the counters would wrap.
+        let old = u32::MAX - 2;
+        let mut a = Adaptive { over: old, since_up: old, since_up_below: old, ..Adaptive::new(0, 3) };
+        assert_eq!(simulate(&mut a, 10, |_, _| t(2.0)).frames_at, [10, 0, 0, 0]);
+        assert_eq!((a.over, a.since_up, a.since_up_below), (u32::MAX, u32::MAX, u32::MAX));
+        // Once the load drops, the way up is as short as ever.
+        assert_eq!(simulate(&mut a, 100, |_, _| t(0.25)).ups, [34, 64, 94]);
+
+        let mut a = Adaptive { under: old, since_up: old, since_up_below: old, ..Adaptive::new(3, 3) };
+        assert_eq!(simulate(&mut a, 10, |_, _| t(0.25)).frames_at, [0, 0, 0, 10]);
+        assert_eq!((a.under, a.since_up, a.since_up_below), (u32::MAX, u32::MAX, u32::MAX));
+        // And overload still steps down at once.
+        assert_eq!(simulate(&mut a, 9, |_, _| t(3.0)).downs, [2, 5, 8]);
+    }
+
+    #[test]
+    fn a_zero_sample_is_a_sample() {
+        // The first controller used an average of 0 to mean "no history".
+        let mut a = Adaptive::new(1, 1);
+        for _ in 0..10 {
+            a.update(0, TARGET);
+        }
+        a.update(TARGET, TARGET);
+        assert_eq!(a.avg_ns, TARGET as f64 / 4.0);
+    }
+
+    #[test]
+    fn absurd_inputs_are_harmless() {
+        let extremes = [0, 1, 2, 3, TARGET, u64::MAX / 2, u64::MAX - 1, u64::MAX];
+        let mut rng = Rng(7);
+        let mut pick = || extremes[(rng.unit() * extremes.len() as f64) as usize];
+        for max in [0, 1, 3, 255] {
+            let mut a = Adaptive::new(max, max);
+            for _ in 0..100_000 {
+                let target = pick();
+                assert!(a.update(pick(), target) <= max);
+                assert!(a.avg_ns >= 0.0 && a.avg_ns <= SAMPLE_CLAMP * u64::MAX as f64);
+            }
+        }
+        // A target of 0 ns cannot be met: down to tier 0.
+        let mut a = Adaptive::new(3, 3);
+        assert_eq!([TARGET; 9].map(|f| a.update(f, 0)), [3, 3, 2, 2, 2, 1, 1, 1, 0]);
+        // A target that is always met: up to the last tier there is.
+        let mut a = Adaptive::new(0, 255);
+        for _ in 0..255 * UNDER_FRAMES {
+            a.update(TARGET, u64::MAX);
+        }
+        assert_eq!(a.tier(), 255);
+        for _ in 0..255 * OVER_FRAMES {
+            a.update(u64::MAX, TARGET);
+        }
+        assert_eq!(a.tier(), 0);
     }
 }

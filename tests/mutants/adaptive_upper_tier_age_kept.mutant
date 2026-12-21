@@ -1,0 +1,11 @@
+# After a step down the controller keeps the age of the tier it has just left. A
+# tier that had held for a long time then counts as failed when the tier above
+# it was tried shortly before, and quality comes back late.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::a_top_tier_that_fails_does_not_slow_the_way_back_to_the_others
+--- find
+        self.since_up = self.since_up_below;
+        self.settle();
+--- replace
+        self.settle();
+--- end

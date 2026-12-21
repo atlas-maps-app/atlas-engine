@@ -1,0 +1,10 @@
+# Review finding F10: overload is judged on the smoothed time instead of the
+# raw samples. The average smears one hiccup over several frames, so a single
+# pipeline compile costs a tier.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::one_slow_frame_never_costs_a_tier
+--- find
+        if frame > limit {
+--- replace
+        if overloaded {
+--- end

@@ -1,0 +1,10 @@
+# The probation is a first try's wait instead of the longest one: a tier that
+# fails after more than 30 frames counts as one that held, and is retried for
+# ever at the same pace.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::delayed_failures_back_off_whatever_the_delay
+--- find
+PROBATION_FRAMES: u32 = UNDER_FRAMES << MAX_BACKOFF;
+--- replace
+PROBATION_FRAMES: u32 = UNDER_FRAMES;
+--- end

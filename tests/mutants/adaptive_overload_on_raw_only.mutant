@@ -1,0 +1,9 @@
+# Overload is judged on raw samples without asking whether the average is too
+# high: ordinary noise around an affordable average keeps costing the tier.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::noise_around_an_affordable_average_holds
+--- find
+if overloaded && self.over >= OVER_FRAMES
+--- replace
+if self.over >= OVER_FRAMES
+--- end

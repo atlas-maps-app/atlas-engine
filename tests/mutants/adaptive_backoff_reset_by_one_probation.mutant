@@ -1,0 +1,10 @@
+# One tier that held for one probation wipes the whole back-off instead of
+# earning one level: a load that holds a little longer now and then is retried
+# at full speed again.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::back_off_decays_one_level_per_probation_held
+--- find
+backoff.saturating_sub(credit as u8)
+--- replace
+0
+--- end

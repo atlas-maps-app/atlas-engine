@@ -1,0 +1,13 @@
+# Review finding F9: the back-off is forgotten as soon as a step up has survived
+# 16 frames. A tier that fails later than that is retried every 55 frames for
+# ever, as in the first controller.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame --lib adaptive::tests::gradual_rise_after_a_step_up_backs_off
+--- find
+        self.since_up = self.since_up.saturating_add(1);
+--- replace
+        self.since_up = self.since_up.saturating_add(1);
+        if self.since_up == 16 {
+            self.backoff = [0; 255];
+        }
+--- end
