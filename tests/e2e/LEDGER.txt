@@ -80,3 +80,9 @@ tests/e2e/tests/present.rs::e2e_evicted_pipelines_wait_for_the_frames_in_flight
 tests/e2e/tests/present.rs::e2e_presented_frame_is_the_offscreen_frame
 tests/e2e/tests/present.rs::e2e_presenting_allocates_nothing_and_owns_no_device_memory
 tests/e2e/tests/present.rs::e2e_swapchain_rebuilds_on_request_and_leaks_nothing
+xtask/src/main.rs::generated_spirv_is_compared_word_for_word
+xtask/src/main.rs::libtest_lines_are_understood
+xtask/src/main.rs::mutant_files_parse_and_malformed_ones_are_rejected
+xtask/src/main.rs::mutant_text_must_occur_exactly_once
+xtask/src/main.rs::only_a_failing_test_counts_as_a_kill
+xtask/src/main.rs::runner_judges_mutants_and_never_touches_the_working_tree

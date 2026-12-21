@@ -1,37 +1,58 @@
 //! Developer tasks. Nothing here ships: the engine builds with `cargo` alone.
 //!
-//!   cargo run -p xtask -- shaders   compile shaders/*.{vert,frag} into Rust source
-//!   cargo run -p xtask -- abi       regenerate the Vulkan ABI truth table from the C header
-//!   cargo run -p xtask -- android   type-check the engine for aarch64 Android
-//!   cargo run -p xtask -- ci        everything a change must pass
+//!   cargo run -p xtask -- shaders           compile shaders/*.{vert,frag} into Rust source
+//!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
+//!   cargo run -p xtask -- abi               regenerate the Vulkan ABI truth table from the C header
+//!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
+//!   cargo run -p xtask -- mutants [FILTER]  prove the tests notice every defect in tests/mutants/
+//!   cargo run -p xtask -- ci                everything a change must pass
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_VAL /
 //! ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
+#![forbid(unsafe_code)]
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::{env, fs};
 
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root").to_path_buf();
     let args: Vec<String> = env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("shaders") => shaders(&root),
-        Some("abi") => abi(&root),
-        Some("android") => android(&root),
-        Some("ci") => {
-            run(Command::new("cargo").current_dir(&root).args(["test", "--workspace"]));
-            run(Command::new("cargo").current_dir(&root).args(["build", "--release", "-p", "atlas_app"]));
-            android(&root);
-            println!("ci: all green");
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let outcome = match args[..] {
+        ["shaders"] => generate_shaders(&root).map(|report| println!("{report}")),
+        ["shaders", "--check"] => check_shaders(&root),
+        ["abi"] => {
+            abi(&root);
+            Ok(())
         }
+        ["android"] => {
+            android(&root);
+            Ok(())
+        }
+        ["mutants"] => mutants::command(&root, ""),
+        ["mutants", filter] => mutants::command(&root, filter),
+        ["ci"] => ci(&root),
         _ => {
-            eprintln!("usage: cargo run -p xtask -- <shaders|abi|android|ci>");
+            eprintln!("usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci>");
             std::process::exit(2);
         }
+    };
+    if let Err(e) = outcome {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
+}
+
+fn ci(root: &Path) -> Result<(), String> {
+    run(Command::new("cargo").current_dir(root).args(["test", "--workspace"]));
+    run(Command::new("cargo").current_dir(root).args(["build", "--release", "-p", "atlas_app"]));
+    android(root);
+    println!("ci: all green");
+    Ok(())
 }
 
 fn run(cmd: &mut Command) {
@@ -107,35 +128,66 @@ const SHADERS: &[(&str, &str, &str)] = &[
     ("globe.frag", "GLOBE_FRAG", "crates/atlas_globe/src/shaders_gen.rs"),
 ];
 
-fn shaders(root: &Path) {
+/// Compiles one shader: the FNV-1a of its source and its validated SPIR-V.
+/// Nothing is written to disk.
+fn compile_shader(root: &Path, file: &str) -> Result<(u64, Vec<u32>), String> {
+    let missing = |tool: &Path, var: &str, e: std::io::Error| {
+        format!("shaders: cannot start {}: {e} (install the Android NDK or set {var})", tool.display())
+    };
     let glslc = tool("ATLAS_GLSLC", "glslc");
     let spirv_val = tool("ATLAS_SPIRV_VAL", "spirv-val");
-    let tmp = root.join("target/xtask-shaders");
-    fs::create_dir_all(&tmp).expect("create temp dir");
+    let path = root.join("shaders").join(file);
+    let source = fs::read(&path).map_err(|e| format!("shaders: {}: {e}", path.display()))?;
 
+    let compiled = Command::new(&glslc)
+        .args(["--target-env=vulkan1.1", "-O", "-Werror", "-o", "-"])
+        .arg(&path)
+        .output()
+        .map_err(|e| missing(&glslc, "ATLAS_GLSLC", e))?;
+    if !compiled.status.success() {
+        return Err(format!("shaders: {file} does not compile:\n{}", String::from_utf8_lossy(&compiled.stderr)));
+    }
+    let bytes = compiled.stdout;
+    if bytes.len() % 4 != 0 || bytes.len() < 20 {
+        return Err(format!("shaders: {file}: glslc produced {} bytes, which is not SPIR-V", bytes.len()));
+    }
+    let words: Vec<u32> = bytes.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    if words[0] != 0x0723_0203 {
+        return Err(format!("shaders: {file}: bad SPIR-V magic 0x{:08x}", words[0]));
+    }
+
+    let mut validator = Command::new(&spirv_val)
+        .args(["--target-env", "vulkan1.1"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| missing(&spirv_val, "ATLAS_SPIRV_VAL", e))?;
+    let fed = validator.stdin.take().expect("piped stdin").write_all(&bytes);
+    let valid = validator.wait().map_err(|e| format!("shaders: spirv-val: {e}"))?.success();
+    if !valid || fed.is_err() {
+        return Err(format!("shaders: {file}: spirv-val rejects the compiled module"));
+    }
+    Ok((fnv1a64(&source), words))
+}
+
+/// Compiles every shader into its owning crate; returns what was written.
+fn generate_shaders(root: &Path) -> Result<String, String> {
+    let mut report = Vec::new();
     let mut outputs: Vec<(&str, String)> = Vec::new();
     for &(file, ident, dest) in SHADERS {
-        let src_path = root.join("shaders").join(file);
-        let src = fs::read(&src_path).unwrap_or_else(|e| panic!("{}: {e}", src_path.display()));
-        let spv_path = tmp.join(format!("{file}.spv"));
-        run(Command::new(&glslc).args(["--target-env=vulkan1.1", "-O", "-Werror", "-o"]).arg(&spv_path).arg(&src_path));
-        run(Command::new(&spirv_val).args(["--target-env", "vulkan1.1"]).arg(&spv_path));
-        let bytes = fs::read(&spv_path).expect("read spv");
-        assert!(bytes.len() % 4 == 0 && bytes.len() >= 20, "bad SPIR-V size");
-        let words: Vec<u32> = bytes.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-        assert_eq!(words[0], 0x0723_0203, "bad SPIR-V magic");
+        let (source_fnv, words) = compile_shader(root, file)?;
+        let bytes = words.len() * 4;
 
         let mut text = String::new();
         writeln!(text, "/// FNV-1a 64 of `shaders/{file}`; a test fails when the source changes without regenerating.").unwrap();
-        writeln!(text, "pub const {ident}_SOURCE_FNV: u64 = 0x{:016x};", fnv1a64(&src)).unwrap();
-        writeln!(text, "/// SPIR-V of `shaders/{file}` ({} bytes).", bytes.len()).unwrap();
+        writeln!(text, "pub const {ident}_SOURCE_FNV: u64 = 0x{source_fnv:016x};").unwrap();
+        writeln!(text, "/// SPIR-V of `shaders/{file}` ({bytes} bytes).").unwrap();
         writeln!(text, "pub static {ident}: [u32; {}] = [", words.len()).unwrap();
         for chunk in words.chunks(8) {
             let line: Vec<String> = chunk.iter().map(|w| format!("0x{w:08x}")).collect();
             writeln!(text, "    {},", line.join(", ")).unwrap();
         }
         writeln!(text, "];\n").unwrap();
-        println!("shaders: {file} -> {} bytes of SPIR-V", bytes.len());
+        report.push(format!("shaders: {file} -> {bytes} bytes of SPIR-V"));
 
         match outputs.iter_mut().find(|(d, _)| *d == dest) {
             Some((_, t)) => t.push_str(&text),
@@ -144,8 +196,80 @@ fn shaders(root: &Path) {
     }
     for (dest, body) in outputs {
         let header = "// @generated by `cargo run -p xtask -- shaders`. Do not edit.\n#![allow(clippy::unreadable_literal)]\n\n";
-        fs::write(root.join(dest), format!("{header}{}", body.trim_end().to_string() + "\n")).expect("write generated shaders");
-        println!("shaders: wrote {dest}");
+        fs::write(root.join(dest), format!("{header}{}", body.trim_end().to_string() + "\n"))
+            .map_err(|e| format!("shaders: cannot write {dest}: {e}"))?;
+        report.push(format!("shaders: wrote {dest}"));
+    }
+    Ok(report.join("\n"))
+}
+
+/// `shaders --check`: compiles every shader in memory and compares it with the
+/// checked-in module, word for word. The source hash alone (which is all that
+/// `cargo test` can check without glslc) says nothing about the words.
+fn check_shaders(root: &Path) -> Result<(), String> {
+    for &(file, ident, dest) in SHADERS {
+        let (source_fnv, words) = compile_shader(root, file)?;
+        let text = fs::read_to_string(root.join(dest)).map_err(|e| format!("shaders: {dest}: {e}"))?;
+        let expected = SHADERS.iter().filter(|(_, _, d)| *d == dest).count();
+        let found = text.matches("pub static ").count();
+        if found != expected {
+            return Err(format!("shaders: {dest} holds {found} modules, {expected} are generated into it"));
+        }
+        compare_generated(&text, ident, source_fnv, &words).map_err(|e| {
+            let version = Command::new(tool("ATLAS_GLSLC", "glslc")).arg("--version").output();
+            let version = version.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            format!(
+                "shaders: {dest} is not what shaders/{file} compiles to: {e}\n\
+                 Run `cargo run -p xtask -- shaders`. If the source did not change, this glslc differs from the one used before:\n{version}"
+            )
+        })?;
+        println!("shaders: {file}: {} words identical to {dest}", words.len());
+    }
+    Ok(())
+}
+
+/// The module `ident` in a generated file: its source hash and its words.
+fn parse_generated(text: &str, ident: &str) -> Result<(u64, Vec<u32>), String> {
+    let after = |marker: &str| -> Result<&str, String> {
+        let mut parts = text.split(marker);
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(_), Some(rest), None) => Ok(rest),
+            (_, None, _) => Err(format!("`{marker}` is missing")),
+            _ => Err(format!("`{marker}` occurs more than once")),
+        }
+    };
+    let hex = |s: &str| -> Result<u64, String> {
+        let digits = s.trim().strip_prefix("0x").ok_or_else(|| format!("`{}` is not a hexadecimal word", s.trim()))?;
+        u64::from_str_radix(&digits.replace('_', ""), 16).map_err(|e| format!("`{digits}`: {e}"))
+    };
+    let fnv = after(&format!("pub const {ident}_SOURCE_FNV: u64 = "))?;
+    let fnv = hex(fnv.split(';').next().unwrap_or_default())?;
+    let array = after(&format!("pub static {ident}: [u32; "))?;
+    let (len, body) = array.split_once("] = [").ok_or("malformed array")?;
+    let len: usize = len.trim().parse().map_err(|e| format!("array length `{len}`: {e}"))?;
+    let (body, _) = body.split_once("];").ok_or("unterminated array")?;
+    let mut words = Vec::with_capacity(len);
+    for w in body.split(',').filter(|w| !w.trim().is_empty()) {
+        words.push(u32::try_from(hex(w)?).map_err(|_| format!("`{}` does not fit 32 bits", w.trim()))?);
+    }
+    if words.len() != len {
+        return Err(format!("{ident} declares {len} words and holds {}", words.len()));
+    }
+    Ok((fnv, words))
+}
+
+/// The checked-in module must equal the freshly compiled one: hash and words.
+fn compare_generated(text: &str, ident: &str, source_fnv: u64, words: &[u32]) -> Result<(), String> {
+    let (recorded_fnv, recorded) = parse_generated(text, ident)?;
+    if recorded_fnv != source_fnv {
+        return Err(format!("recorded source hash 0x{recorded_fnv:016x}, the source has 0x{source_fnv:016x}"));
+    }
+    if recorded.len() != words.len() {
+        return Err(format!("{} words are checked in, {} were compiled", recorded.len(), words.len()));
+    }
+    match (0..words.len()).find(|&i| recorded[i] != words[i]) {
+        Some(i) => Err(format!("word {i} is 0x{:08x}, compiled 0x{:08x} (the recorded source hash is right)", recorded[i], words[i])),
+        None => Ok(()),
     }
 }
 
@@ -319,4 +443,560 @@ fn android(root: &Path) {
         "atlas_app",
     ]));
     println!("android: aarch64-linux-android type-checks");
+}
+
+/// What libtest and cargo print about a test run.
+mod libtest {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Outcome {
+        Ok,
+        Failed,
+        Ignored,
+    }
+
+    /// `test <name> ... ok|FAILED|ignored[, reason]`, the line libtest prints
+    /// for each test. The name loses the ` - should panic` libtest adds.
+    pub fn line(line: &str) -> Option<(&str, Outcome)> {
+        let (name, outcome) = line.strip_prefix("test ")?.rsplit_once(" ... ")?;
+        let outcome = match outcome.split([',', ' ']).next()? {
+            "ok" => Outcome::Ok,
+            "FAILED" => Outcome::Failed,
+            "ignored" => Outcome::Ignored,
+            _ => return None,
+        };
+        Some((name.strip_suffix(" - should panic").unwrap_or(name), outcome))
+    }
+
+    /// Number of tests that passed, over every `test result:` line.
+    pub fn passed(stdout: &str) -> usize {
+        let count = |l: &str| l.strip_prefix("test result: ")?.split_once(" passed")?.0.rsplit(' ').next()?.parse::<usize>().ok();
+        stdout.lines().filter_map(count).sum()
+    }
+}
+
+/// `mutants`: proof that the tests have teeth. The format and the rules are in
+/// `tests/mutants/README.md`.
+///
+/// The working tree is only ever read. Its files are copied into a temporary
+/// directory outside the repository; every mutant is applied, built and tested
+/// in that copy, with the copy's own target directory. Whatever interrupts a
+/// run, the working tree has no defect planted in it.
+mod mutants {
+    use super::{SHADERS, generate_shaders, libtest};
+    use std::io::Write as _;
+    use std::path::{Component, Path, PathBuf};
+    use std::process::Command;
+    use std::time::Instant;
+    use std::{env, fs};
+
+    const DIR: &str = "tests/mutants";
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Mutant {
+        pub name: String,
+        pub file: String,
+        pub killed_by: Vec<String>,
+        pub find: String,
+        pub replace: String,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum Verdict {
+        /// The suite noticed; the tests that failed (or how the run died).
+        Killed(String),
+        /// Every test passed on defective code.
+        Survived,
+        /// The text to mutate occurs this many times, not once.
+        Stale(usize),
+        /// No test judged the mutant: it did not build, for instance.
+        Invalid(String),
+    }
+
+    pub fn command(root: &Path, filter: &str) -> Result<(), String> {
+        let start = Instant::now();
+        let mutants: Vec<Mutant> = load(&root.join(DIR))?.into_iter().filter(|m| m.name.contains(filter)).collect();
+        if mutants.is_empty() {
+            return Err(format!("mutants: no mutant in {DIR} matches `{filter}`"));
+        }
+        let verdicts = run(root, &repository_files(root)?, &mutants)?;
+        let count = |f: fn(&Verdict) -> bool| verdicts.iter().filter(|v| f(v)).count();
+        let killed = count(|v| matches!(v, Verdict::Killed(_)));
+        let summary = format!(
+            "mutants: {} mutants, {killed} killed, {} survived, {} stale, {} invalid, in {:.0} s",
+            verdicts.len(),
+            count(|v| matches!(v, Verdict::Survived)),
+            count(|v| matches!(v, Verdict::Stale(_))),
+            count(|v| matches!(v, Verdict::Invalid(_))),
+            start.elapsed().as_secs_f64()
+        );
+        if killed == verdicts.len() {
+            println!("{summary}");
+            Ok(())
+        } else {
+            Err(format!("{summary}\nmutants: FAILED: every mutant must be killed"))
+        }
+    }
+
+    /// Every mutant in `dir`, by name.
+    fn load(dir: &Path) -> Result<Vec<Mutant>, String> {
+        let entries = fs::read_dir(dir).map_err(|e| format!("mutants: {}: {e}", dir.display()))?;
+        let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+        paths.sort();
+        let mut out = Vec::new();
+        for path in paths {
+            let file_name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            match file_name.strip_suffix(".mutant") {
+                Some(name) => {
+                    let text = fs::read_to_string(&path).map_err(|e| format!("mutants: {file_name}: {e}"))?;
+                    out.push(parse(name, &text).map_err(|e| format!("mutants: {file_name}: {e}"))?);
+                }
+                None if file_name == "README.md" || file_name.starts_with('.') => {}
+                None => return Err(format!("mutants: {DIR}/{file_name} is neither a .mutant file nor the README")),
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn parse(name: &str, text: &str) -> Result<Mutant, String> {
+        let mut lines = text.lines();
+        let (mut described, mut file, mut killed_by) = (false, None, None);
+        loop {
+            let line = lines.next().ok_or("no `--- find` line")?;
+            if line == "--- find" {
+                break;
+            } else if let Some(comment) = line.strip_prefix('#') {
+                described |= !comment.trim().is_empty();
+            } else if let Some(v) = line.strip_prefix("file:") {
+                if file.replace(v.trim().to_string()).is_some() {
+                    return Err("more than one `file:`".into());
+                }
+            } else if let Some(v) = line.strip_prefix("killed-by:") {
+                if killed_by.replace(v.split_whitespace().map(String::from).collect::<Vec<_>>()).is_some() {
+                    return Err("more than one `killed-by:`".into());
+                }
+            } else if !line.trim().is_empty() {
+                return Err(format!("unexpected line before `--- find`: {line}"));
+            }
+        }
+        let mut block = |end: &str| -> Result<String, String> {
+            let mut out = Vec::new();
+            loop {
+                match lines.next() {
+                    None => return Err(format!("no `{end}` line")),
+                    Some(l) if l == end => return Ok(out.join("\n")),
+                    Some(l) => out.push(l),
+                }
+            }
+        };
+        let find = block("--- replace")?;
+        let replace = block("--- end")?;
+        if let Some(rest) = lines.find(|l| !l.trim().is_empty()) {
+            return Err(format!("unexpected line after `--- end`: {rest}"));
+        }
+        let file = file.filter(|f| !f.is_empty()).ok_or("no `file:`")?;
+        let killed_by = killed_by.filter(|k| !k.is_empty()).ok_or("no `killed-by:`")?;
+        if !Path::new(&file).components().all(|c| matches!(c, Component::Normal(_))) {
+            return Err(format!("`file: {file}` is not a path from the repository root"));
+        }
+        if !described {
+            return Err("no `#` line says what the defect is".into());
+        }
+        if find.trim().is_empty() {
+            return Err("nothing to find".into());
+        }
+        if find == replace {
+            return Err("`find` and `replace` are the same: that is not a defect".into());
+        }
+        Ok(Mutant { name: name.to_string(), file, killed_by, find, replace })
+    }
+
+    /// The mutated source, or how often `find` occurs when that is not once.
+    pub fn apply(source: &str, m: &Mutant) -> Result<String, usize> {
+        let found = source.as_bytes().windows(m.find.len()).filter(|w| *w == m.find.as_bytes()).count();
+        if found == 1 { Ok(source.replacen(&m.find, &m.replace, 1)) } else { Err(found) }
+    }
+
+    /// Judges a finished `cargo test`. Cargo's own messages are on stderr and
+    /// the tests' on stdout, so a test that prints a compiler message is not
+    /// mistaken for a compiler error, or the other way round.
+    pub fn classify(success: bool, stdout: &str, stderr: &str) -> Verdict {
+        if success {
+            return Verdict::Survived;
+        }
+        if stderr.lines().any(|l| l.starts_with("error: could not compile")) {
+            let first = stderr.lines().find(|l| l.starts_with("error")).unwrap_or_default();
+            return Verdict::Invalid(format!("it does not compile: {first}"));
+        }
+        let mut failed: Vec<&str> =
+            stdout.lines().filter_map(libtest::line).filter(|(_, o)| *o == libtest::Outcome::Failed).map(|(name, _)| name).collect();
+        failed.sort_unstable();
+        failed.dedup();
+        if !failed.is_empty() {
+            return Verdict::Killed(failed.join(", "));
+        }
+        // A test process that dies (abort, stack overflow, crash) prints no
+        // FAILED line; cargo reports the signal.
+        if stderr.lines().any(|l| l.starts_with("error: test failed")) {
+            let how = stderr.lines().map(str::trim).find(|l| l.contains("process didn't exit successfully"));
+            let how = how.and_then(|l| l.rsplit_once('(')).map_or("no test result", |(_, h)| h.trim_end_matches(')'));
+            return Verdict::Killed(format!("the test process died: {how}"));
+        }
+        let first = stderr.lines().find(|l| l.starts_with("error")).unwrap_or("cargo failed without a message");
+        Verdict::Invalid(format!("no test ran: {first}"))
+    }
+
+    /// The files that make up the repository as it is in the working tree:
+    /// tracked files, and new files that are not ignored.
+    fn repository_files(root: &Path) -> Result<Vec<String>, String> {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+            .output()
+            .map_err(|e| format!("mutants: cannot start git: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("mutants: git ls-files failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        }
+        let names = String::from_utf8(out.stdout).map_err(|e| format!("mutants: a file name is not UTF-8: {e}"))?;
+        let mut files: Vec<String> = names.split('\0').filter(|n| !n.is_empty()).map(String::from).collect();
+        files.sort_unstable();
+        files.dedup();
+        // A tracked file deleted in the working tree is not part of it.
+        files.retain(|f| root.join(f).is_file());
+        Ok(files)
+    }
+
+    /// A copy of the repository in a temporary directory outside of it, removed
+    /// when this value is dropped. Everything the runner writes goes through it.
+    pub struct Scratch {
+        dir: PathBuf,
+    }
+
+    impl Scratch {
+        pub fn create(root: &Path, files: &[String]) -> Result<Self, String> {
+            let real = |p: &Path| p.canonicalize().map_err(|e| format!("mutants: {}: {e}", p.display()));
+            let (root, temp) = (real(root)?, real(&env::temp_dir())?);
+            if temp.starts_with(&root) {
+                return Err(format!("mutants: the temporary directory {} is inside the repository; set TMPDIR", temp.display()));
+            }
+            // The process id and the time keep two runners apart.
+            let unique = std::time::UNIX_EPOCH.elapsed().map(|d| d.as_nanos()).unwrap_or_default();
+            let dir = temp.join(format!("atlas-mutants-{}-{unique}", std::process::id()));
+            fs::create_dir(&dir).map_err(|e| format!("mutants: {}: {e}", dir.display()))?;
+            let scratch = Self { dir };
+            for file in files {
+                // Contents, not links or attributes: nothing in the copy can
+                // lead back to the working tree.
+                let bytes = fs::read(root.join(file)).map_err(|e| format!("mutants: cannot copy {file}: {e}"))?;
+                scratch.write(file, &bytes)?;
+            }
+            Ok(scratch)
+        }
+
+        pub fn repo(&self) -> PathBuf {
+            self.dir.join("repo")
+        }
+
+        fn read(&self, file: &str) -> Result<Vec<u8>, String> {
+            fs::read(self.repo().join(file)).map_err(|e| format!("mutants: copy of {file}: {e}"))
+        }
+
+        pub fn write(&self, file: &str, bytes: &[u8]) -> Result<(), String> {
+            let path = self.repo().join(file);
+            let made = path.parent().map_or(Ok(()), fs::create_dir_all);
+            made.and_then(|()| fs::write(&path, bytes)).map_err(|e| format!("mutants: copy of {file}: {e}"))
+        }
+
+        /// `cargo test <args>` in the copy.
+        fn test(&self, args: &[String]) -> Result<(bool, String, String), String> {
+            let out = Command::new("cargo")
+                .current_dir(self.repo())
+                .arg("test")
+                .args(args)
+                .env("CARGO_TARGET_DIR", self.dir.join("target"))
+                .env("CARGO_TERM_COLOR", "never")
+                .env("CARGO_NET_OFFLINE", "true")
+                .env_remove("ATLAS_LEDGER_UPDATE")
+                .env_remove("RUST_TEST_NOCAPTURE")
+                .output()
+                .map_err(|e| format!("mutants: cannot start cargo: {e}"))?;
+            let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+            Ok((out.status.success(), text(&out.stdout), text(&out.stderr)))
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if let Err(e) = fs::remove_dir_all(&self.dir) {
+                eprintln!("mutants: could not remove {}: {e}", self.dir.display());
+            }
+        }
+    }
+
+    /// Runs `mutants` against a copy of `files` of the repository at `root`.
+    pub fn run(root: &Path, files: &[String], mutants: &[Mutant]) -> Result<Vec<Verdict>, String> {
+        let scratch = Scratch::create(root, files)?;
+        println!("mutants: {} files copied to {}; the working tree is not touched", files.len(), scratch.dir.display());
+
+        // A kill means something only if the same command passes, and tests
+        // something, on the code without the defect.
+        let mut commands: Vec<&Vec<String>> = mutants.iter().map(|m| &m.killed_by).collect();
+        commands.sort_unstable();
+        commands.dedup();
+        for args in commands {
+            let start = Instant::now();
+            let (success, stdout, stderr) = scratch.test(args)?;
+            let shown = args.join(" ");
+            if !success {
+                return Err(format!(
+                    "mutants: `cargo test {shown}` fails without any mutant; no kill would mean anything\n{stdout}\n{stderr}"
+                ));
+            }
+            let passed = libtest::passed(&stdout);
+            if passed == 0 {
+                return Err(format!("mutants: `cargo test {shown}` runs no test, so it cannot kill anything"));
+            }
+            println!("baseline  cargo test {shown}: {passed} passed ({:.1} s)", start.elapsed().as_secs_f64());
+        }
+
+        let mut verdicts = Vec::new();
+        for m in mutants {
+            let start = Instant::now();
+            let verdict = judge(&scratch, m)?;
+            let secs = start.elapsed().as_secs_f64();
+            match &verdict {
+                Verdict::Killed(by) => println!("killed    {} by {by} ({secs:.1} s)", m.name),
+                Verdict::Survived => {
+                    println!("SURVIVED  {}: `cargo test {}` passes on the defect ({secs:.1} s)", m.name, m.killed_by.join(" "))
+                }
+                Verdict::Stale(n) => println!("STALE     {}: the text to find occurs {n} times in {}, not once", m.name, m.file),
+                Verdict::Invalid(why) => println!("INVALID   {}: {why} ({secs:.1} s)", m.name),
+            }
+            let _ = std::io::stdout().flush();
+            verdicts.push(verdict);
+        }
+        Ok(verdicts)
+    }
+
+    /// Plants one defect in the copy, tests it, and restores the copy.
+    fn judge(scratch: &Scratch, m: &Mutant) -> Result<Verdict, String> {
+        if !scratch.repo().join(&m.file).is_file() {
+            return Ok(Verdict::Invalid(format!("there is no file {}", m.file)));
+        }
+        let source = String::from_utf8(scratch.read(&m.file)?).map_err(|_| format!("mutants: {} is not UTF-8", m.file))?;
+        let mutated = match apply(&source, m) {
+            Ok(text) => text,
+            Err(found) => return Ok(Verdict::Stale(found)),
+        };
+        let mut restore = vec![(m.file.as_str(), source.into_bytes())];
+        let is_shader = m.file.starts_with("shaders/");
+        if is_shader {
+            for &(_, _, generated) in SHADERS {
+                if restore.iter().all(|(f, _)| *f != generated) {
+                    restore.push((generated, scratch.read(generated)?));
+                }
+            }
+        }
+        scratch.write(&m.file, mutated.as_bytes())?;
+        let built = if is_shader { generate_shaders(&scratch.repo()) } else { Ok(String::new()) };
+        let verdict = match built {
+            Ok(_) => {
+                let (success, stdout, stderr) = scratch.test(&m.killed_by)?;
+                classify(success, &stdout, &stderr)
+            }
+            Err(e) => Verdict::Invalid(e),
+        };
+        // Written, not renamed or copied back: cargo rebuilds what is newer
+        // than its last build, so the restored files must be new.
+        for (file, bytes) in restore {
+            scratch.write(file, &bytes)?;
+        }
+        Ok(verdict)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::libtest::{self, Outcome};
+    use super::mutants::{self, Mutant, Scratch, Verdict};
+    use super::*;
+
+    const MUTANT: &str =
+        "# The sign is wrong.\nfile: src/lib.rs\nkilled-by: -p fixture  --lib\n--- find\na + b\n\n  c\n--- replace\na - b\n--- end\n";
+
+    #[test]
+    fn mutant_files_parse_and_malformed_ones_are_rejected() {
+        let m = mutants::parse("sign", MUTANT).unwrap();
+        assert_eq!((m.name.as_str(), m.file.as_str()), ("sign", "src/lib.rs"));
+        assert_eq!(m.killed_by, ["-p", "fixture", "--lib"]);
+        assert_eq!((m.find.as_str(), m.replace.as_str()), ("a + b\n\n  c", "a - b"));
+        // Deleting the text is a defect too.
+        assert_eq!(mutants::parse("x", &MUTANT.replace("a - b\n", "")).unwrap().replace, "");
+
+        for (from, to, why) in [
+            ("# The sign is wrong.\n", "", "what the defect is"),
+            ("file: src/lib.rs\n", "", "no `file:`"),
+            ("file: src/lib.rs", "file: ../elsewhere.rs", "not a path from the repository root"),
+            ("file: src/lib.rs", "file: /etc/hosts", "not a path from the repository root"),
+            ("file: src/lib.rs", "file: a.rs\nfile: b.rs", "more than one `file:`"),
+            ("killed-by: -p fixture  --lib\n", "", "no `killed-by:`"),
+            ("killed-by:", "killed by:", "unexpected line"),
+            ("--- find\n", "", "unexpected line"),
+            ("--- replace\n", "", "no `--- replace` line"),
+            ("--- end\n", "", "no `--- end` line"),
+            ("--- end\n", "--- end\nmore\n", "unexpected line after"),
+            ("a + b\n\n  c", "", "nothing to find"),
+            ("a - b", "a + b\n\n  c", "the same"),
+        ] {
+            assert!(MUTANT.contains(from), "{from}");
+            let error = mutants::parse("x", &MUTANT.replacen(from, to, 1)).expect_err(why);
+            assert!(error.contains(why), "expected `{why}`, got `{error}`");
+        }
+    }
+
+    #[test]
+    fn mutant_text_must_occur_exactly_once() {
+        let m = Mutant { name: "m".into(), file: "f".into(), killed_by: vec!["x".into()], find: "aa".into(), replace: "b".into() };
+        assert_eq!(mutants::apply("-aa-", &m).unwrap(), "-b-");
+        assert_eq!(mutants::apply("-a-", &m), Err(0));
+        assert_eq!(mutants::apply("aa aa", &m), Err(2));
+        // Overlapping occurrences are ambiguous as well.
+        assert_eq!(mutants::apply("aaa", &m), Err(2));
+        assert_eq!(mutants::apply("", &m), Err(0));
+    }
+
+    #[test]
+    fn only_a_failing_test_counts_as_a_kill() {
+        let ok = "running 2 tests\ntest a ... ok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n";
+        assert_eq!(mutants::classify(true, ok, ""), Verdict::Survived);
+
+        let failed = "test m::b ... FAILED\ntest a ... ok\ntest c - should panic ... FAILED\ntest result: FAILED. 1 passed; 2 failed\n";
+        let rerun = "error: test failed, to rerun pass `-p x --lib`\n";
+        assert_eq!(mutants::classify(false, failed, rerun), Verdict::Killed("c, m::b".into()));
+        // A failing test may print anything, a compiler message included.
+        let noisy = format!("{failed}error: could not compile `x`\n");
+        assert_eq!(mutants::classify(false, &noisy, rerun), Verdict::Killed("c, m::b".into()));
+
+        let crash = "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/t/x-1` (signal: 6, SIGABRT: process abort signal)\n";
+        assert_eq!(
+            mutants::classify(false, "running 1 test\n", crash),
+            Verdict::Killed("the test process died: signal: 6, SIGABRT: process abort signal".into())
+        );
+
+        let compile = "error[E0308]: mismatched types\nerror: could not compile `x` (lib test) due to 1 previous error\n";
+        assert!(matches!(mutants::classify(false, "", compile), Verdict::Invalid(why) if why.contains("E0308")));
+        let usage = "error: no test target named `nope` in `x` package\n";
+        assert!(matches!(mutants::classify(false, "", usage), Verdict::Invalid(why) if why.contains("no test ran")));
+        assert!(matches!(mutants::classify(false, "", ""), Verdict::Invalid(_)));
+    }
+
+    #[test]
+    fn libtest_lines_are_understood() {
+        assert_eq!(libtest::line("test a::b ... ok"), Some(("a::b", Outcome::Ok)));
+        assert_eq!(libtest::line("test a ... FAILED"), Some(("a", Outcome::Failed)));
+        assert_eq!(libtest::line("test a ... ignored"), Some(("a", Outcome::Ignored)));
+        assert_eq!(libtest::line("test a ... ignored, too slow"), Some(("a", Outcome::Ignored)));
+        assert_eq!(libtest::line("test a - should panic ... ok"), Some(("a", Outcome::Ok)));
+        assert_eq!(libtest::line("test result: ok. 1 passed; 0 failed"), None);
+        assert_eq!(libtest::line("tests are ... ok"), None);
+        assert_eq!(libtest::passed("test result: ok. 3 passed; 0 failed\nx\ntest result: FAILED. 4 passed; 1 failed\n"), 7);
+        assert_eq!(libtest::passed("test result: ok. 0 passed; 0 failed; 5 filtered out\n"), 0);
+    }
+
+    /// Path, contents and modification time of every file under `dir`.
+    fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(dir).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(snapshot(&path));
+            } else {
+                out.push((path.clone(), fs::read(&path).unwrap(), entry.metadata().unwrap().modified().unwrap()));
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn copies_of_this_process() -> usize {
+        let prefix = format!("atlas-mutants-{}-", std::process::id());
+        fs::read_dir(env::temp_dir()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&prefix)).count()
+    }
+
+    /// The runner itself, on a small crate: each verdict is reached for real,
+    /// and the tree it is started from is never written to, not even by a run
+    /// that stops half way.
+    #[test]
+    fn runner_judges_mutants_and_never_touches_the_working_tree() {
+        let root = env::temp_dir().join(format!("atlas-xtask-fixture-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("src")).unwrap();
+        let manifest = "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n";
+        let source = "pub fn double(x: u32) -> u32 {\n    x * 2\n}\n\npub fn untested() -> u32 {\n    7\n}\n\n\
+                      #[test]\nfn doubles() {\n    assert_eq!(double(4), 8);\n}\n";
+        fs::write(root.join("Cargo.toml"), manifest).unwrap();
+        fs::write(root.join("src/lib.rs"), source).unwrap();
+        let files = ["Cargo.toml", "src/lib.rs"].map(String::from);
+        let before = snapshot(&root);
+
+        let mutant = |name: &str, find: &str, replace: &str, killed_by: &[&str]| Mutant {
+            name: name.into(),
+            file: "src/lib.rs".into(),
+            killed_by: killed_by.iter().map(|a| a.to_string()).collect(),
+            find: find.into(),
+            replace: replace.into(),
+        };
+        let set = [
+            mutant("wrong_factor", "x * 2", "x * 3", &["--lib"]),
+            mutant("survivor", "    7", "    8", &["--lib"]),
+            mutant("stale", "x * 5", "x * 6", &["--lib"]),
+            mutant("does_not_compile", "x * 2", "x * \"2\"", &["--lib"]),
+            mutant("aborts", "x * 2", "std::process::abort()", &["--lib"]),
+            // After all of these the copy must be back in its original state.
+            mutant("survivor_again", "    7", "    9", &["--lib", "doubles"]),
+        ];
+        let verdicts = mutants::run(&root, &files, &set).unwrap();
+        assert_eq!(verdicts[0], Verdict::Killed("doubles".into()));
+        assert_eq!(verdicts[1], Verdict::Survived);
+        assert_eq!(verdicts[2], Verdict::Stale(0));
+        assert!(matches!(&verdicts[3], Verdict::Invalid(why) if why.contains("does not compile")), "{:?}", verdicts[3]);
+        assert!(matches!(&verdicts[4], Verdict::Killed(by) if by.contains("SIGABRT")), "{:?}", verdicts[4]);
+        assert_eq!(verdicts[5], Verdict::Survived);
+        assert!(snapshot(&root) == before, "the runner changed the working tree");
+        assert_eq!(copies_of_this_process(), 0, "the runner left its copy behind");
+
+        // A command that tests nothing, or fails without a mutant, is an error.
+        let error = mutants::run(&root, &files, &[mutant("typo", "x * 2", "x * 3", &["--lib", "no_such_test"])]).unwrap_err();
+        assert!(error.contains("runs no test"), "{error}");
+        let error = mutants::run(&root, &files, &[mutant("typo", "x * 2", "x * 3", &["--test", "nope"])]).unwrap_err();
+        assert!(error.contains("fails without any mutant"), "{error}");
+
+        // Interrupted between planting a defect and restoring it: the defect
+        // is in the copy only.
+        let scratch = Scratch::create(&root, &files).unwrap();
+        scratch.write("src/lib.rs", b"planted defect").unwrap();
+        assert!(!scratch.repo().starts_with(&root));
+        assert_eq!(fs::read(scratch.repo().join("src/lib.rs")).unwrap(), b"planted defect");
+        assert!(snapshot(&root) == before, "a planted defect reached the working tree");
+        drop(scratch);
+        assert_eq!(copies_of_this_process(), 0);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn generated_spirv_is_compared_word_for_word() {
+        let text = "pub const A_SOURCE_FNV: u64 = 0x00000000000000aa;\npub static A: [u32; 3] = [\n    0x07230203, 0x00000001,\n    0x00000002,\n];\n\
+                    pub const B_SOURCE_FNV: u64 = 0xbb;\npub static B: [u32; 1] = [0x3];\n";
+        let words = [0x0723_0203, 1, 2];
+        assert_eq!(parse_generated(text, "A"), Ok((0xaa, words.to_vec())));
+        assert_eq!(parse_generated(text, "B"), Ok((0xbb, vec![3])));
+        assert_eq!(compare_generated(text, "A", 0xaa, &words), Ok(()));
+        // The reviewer's hole: a stale module under an up-to-date source hash.
+        assert!(compare_generated(text, "A", 0xaa, &[0x0723_0203, 1, 9]).unwrap_err().contains("word 2"));
+        assert!(compare_generated(text, "A", 0xab, &words).unwrap_err().contains("source hash"));
+        assert!(compare_generated(text, "A", 0xaa, &words[..2]).unwrap_err().contains("3 words are checked in"));
+        assert!(parse_generated(text, "C").is_err());
+        assert!(parse_generated(&text.replace("[u32; 3]", "[u32; 4]"), "A").unwrap_err().contains("declares 4"));
+        assert!(parse_generated(&text.replace("0x00000001", "1"), "A").is_err());
+        assert!(parse_generated(&format!("{text}{text}"), "A").unwrap_err().contains("more than once"));
+    }
 }
