@@ -1,0 +1,9 @@
+# Review mutant M12. All scattered light 30% too bright: every colour ratio and
+# every trend is right, only the amount is wrong.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
+--- find
+vec3 inscatter = sun_e * (
+--- replace
+vec3 inscatter = 1.3 * sun_e * (
+--- end

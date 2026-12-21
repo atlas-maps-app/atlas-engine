@@ -6,8 +6,12 @@
 // them when it compiles the pipeline, so a part that is off costs nothing: its
 // code is not in the generated program.
 //
-// Space: "unit space" = ECEF scaled by (1/a, 1/a, 1/b), in which the ellipsoid
-// is the unit sphere. Lengths are in units of the semi-major axis a.
+// Space: "unit space" = ECEF scaled by S = (1/a, 1/a, 1/b), in which the
+// ellipsoid is the unit sphere. Positions in unit space are dimensionless; the
+// atmosphere's lengths and heights are in units of the semi-major axis a. A
+// direction u in ECEF is S u (normalised) in unit space, and a length t along a
+// unit-space unit vector d is t |S^-1 d| in ECEF: the factor lies between b and
+// a and belongs to the ray, so view and sun rays each carry their own.
 
 layout(constant_id = 0) const bool F_ATMOSPHERE = true;
 layout(constant_id = 1) const bool F_GRATICULE = true;
@@ -30,6 +34,8 @@ layout(location = 0) out vec4 o_color;
 const float PI = 3.14159265358979;
 const float WGS84_A = 6378137.0;
 const float A_OVER_B = 1.0033640898209764;
+const float B_OVER_A = 0.9966471893352525;
+const float HALF_E2 = 0.0033471899950706583; // half the first eccentricity squared
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140);
@@ -56,14 +62,22 @@ vec3 density(float h) {
     return vec3(exp(-h * INV_H_R), exp(-h * INV_H_M), max(0.0, 1.0 - abs(h - OZONE_CENTER) * INV_OZONE_HALF));
 }
 
+// Height above the ellipsoid of a unit-space point, in units of a. |p| - 1 is
+// stretched by up to a/b towards the poles (0.34%); the factor undoes that to
+// about 1e-4 of the height (docs/parts/atmosphere.md).
+float altitude(vec3 p) {
+    return (length(p) - 1.0) * (1.0 - HALF_E2 * p.z * p.z);
+}
+
 vec3 extinction(vec3 depth) {
     return exp(-(BETA_R * depth.x + vec3(BETA_M_EXT * depth.y) + BETA_O * depth.z));
 }
 
-// Optical depth from p towards the sun, to the top of the atmosphere.
+// Optical depth from p towards the sun, to the top of the atmosphere. `lu` is
+// the sun direction in unit space, `k` the length of one unit of it (in a).
 // `lit` is false when the planet blocks the sun.
-vec3 sun_depth(vec3 p, vec3 l, out bool lit) {
-    float b = dot(p, l);
+vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
+    float b = dot(p, lu);
     float r2 = dot(p, p);
     lit = !(b < 0.0 && b * b - (r2 - 1.0) > 0.0);
     float t1 = -b + sqrt(max(b * b - (r2 - R_TOP * R_TOP), 0.0));
@@ -74,10 +88,10 @@ vec3 sun_depth(vec3 p, vec3 l, out bool lit) {
         float u0 = float(j) * inv_n;
         float u1 = float(j + 1) * inv_n;
         float um = (float(j) + 0.5) * inv_n;
-        vec3 q = p + l * (t1 * um * um);
-        acc += density(length(q) - 1.0) * (u1 * u1 - u0 * u0);
+        vec3 q = p + lu * (t1 * um * um);
+        acc += density(altitude(q)) * (u1 * u1 - u0 * u0);
     }
-    return acc * t1;
+    return acc * (t1 * k);
 }
 
 vec3 tonemap_aces(vec3 x) {
@@ -137,6 +151,13 @@ void main() {
 
     vec3 radiance = ground;
     if (F_ATMOSPHERE) {
+        // The sun in unit space: marching and the planet's shadow use it.
+        vec3 ls = l * vec3(1.0, 1.0, A_OVER_B);
+        vec3 lu = normalize(ls);
+        // The real (ECEF) direction of view, |S^-1 d| / a long.
+        vec3 de = d * vec3(1.0, 1.0, B_OVER_A);
+        // Length of one unit-space unit, in a: along the view ray, along the sun ray.
+        vec2 k = vec2(length(de), 1.0 / length(ls));
         // Segment of the ray inside the atmosphere shell.
         float disc_top = b * b - (c - R_TOP2_M1);
         if (disc_top > 0.0) {
@@ -150,9 +171,9 @@ void main() {
                 vec3 sum_m = vec3(0.0);
                 for (int i = 0; i < VIEW_STEPS; ++i) {
                     vec3 p = o + d * (t0 + (float(i) + 0.5) * ds);
-                    vec3 rho = density(length(p) - 1.0) * ds;
+                    vec3 rho = density(altitude(p)) * (ds * k.x);
                     bool lit;
-                    vec3 to_sun = sun_depth(p, l, lit);
+                    vec3 to_sun = sun_depth(p, lu, k.y, lit);
                     if (lit) {
                         vec3 tr = extinction(depth + 0.5 * rho + to_sun);
                         sum_r += tr * rho.x;
@@ -160,14 +181,15 @@ void main() {
                     }
                     depth += rho;
                 }
-                float mu = dot(d, l);
+                // Scattering angle between the real directions of view and of the sun.
+                float mu = dot(normalize(de), l);
                 float phase_r = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
                 float phase_m = (1.0 - MIE_G * MIE_G) / (4.0 * PI * pow(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu, 1.5));
                 vec3 inscatter = sun_e * (sum_r * BETA_R * phase_r + sum_m * (BETA_M_SCA * phase_m));
                 if (hit) {
                     // Sunlight is attenuated on its way down to the ground too.
                     bool lit;
-                    vec3 to_sun = sun_depth(s, l, lit);
+                    vec3 to_sun = sun_depth(s, lu, k.y, lit);
                     ground *= lit ? extinction(to_sun) : vec3(0.0);
                 }
                 radiance = inscatter + ground * extinction(depth);

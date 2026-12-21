@@ -1,0 +1,9 @@
+# Review mutant M1. Sunlight reaches the ground as if there were no air on its
+# way down: the ground is too bright, most of all under a low sun.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_ground_radiance_follows_beer_lambert
+--- find
+ground *= lit ? extinction(to_sun) : vec3(0.0);
+--- replace
+ground *= lit ? vec3(1.0) : vec3(0.0);
+--- end

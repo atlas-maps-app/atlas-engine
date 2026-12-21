@@ -5,6 +5,7 @@
 //! judge *them*. GPU tests never skip: without a Vulkan driver they fail with
 //! instructions.
 
+pub mod atmosphere_reference;
 pub mod reference;
 
 use atlas_camera::Camera;

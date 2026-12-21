@@ -1,0 +1,10 @@
+# Finding F8. The ECEF sun direction used unchanged in unit space is up to
+# 0.096 degrees off for the shadow and the sun paths: the terminator in the air
+# stands up to 10.7 km from where it is.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
+--- find
+vec3 lu = normalize(ls);
+--- replace
+vec3 lu = l;
+--- end

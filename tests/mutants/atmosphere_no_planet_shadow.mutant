@@ -1,0 +1,9 @@
+# Review mutant M11. The planet does not block the sun for the air: red light
+# leaks through the ground into the lowest part of the night sky.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_sky_in_the_planets_shadow_is_black
+--- find
+lit = !(b < 0.0 && b * b - (r2 - 1.0) > 0.0);
+--- replace
+lit = true;
+--- end

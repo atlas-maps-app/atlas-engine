@@ -1,0 +1,10 @@
+# Finding F8. The scattering angle taken between the unit-space direction of
+# view and the ECEF direction of the sun, up to 0.096 degrees off: 0.6% of the
+# radiance near the forward peak.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
+--- find
+float mu = dot(normalize(de), l);
+--- replace
+float mu = dot(d, l);
+--- end

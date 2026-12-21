@@ -1,0 +1,9 @@
+# Review mutant M2. Without ozone absorption every long path is too bright, most
+# of all in green.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
+--- find
+const vec3 BETA_O = vec3(0.650e-6, 1.881e-6, 0.085e-6) * WGS84_A;
+--- replace
+const vec3 BETA_O = vec3(0.0);
+--- end

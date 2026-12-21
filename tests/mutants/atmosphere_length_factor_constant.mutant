@@ -1,0 +1,9 @@
+# One unit of unit space is between b and a long, depending on the direction.
+# Taking a for all rays makes polar paths up to 0.34% too long.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
+--- find
+vec2 k = vec2(length(de), 1.0 / length(ls));
+--- replace
+vec2 k = vec2(1.0);
+--- end
