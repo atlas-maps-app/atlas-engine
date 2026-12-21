@@ -4,6 +4,7 @@ description = "Free-fly 6-DoF camera in ECEF."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

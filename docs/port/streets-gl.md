@@ -57,7 +57,7 @@ problems streets.gl is known for (list below) instead of inheriting them.
 
 | dependency | role | note |
 |------------|------|------|
-| `straight-skeleton` 2+ | Hipped, gabled, mansard, gambrel roofs | A WebAssembly build of CGAL's `Straight_skeleton_2` plus Boost, GMP, MPFR. CGAL packages of that kind are normally GPL; the MIT label on the wrapper probably does not cover the binary. **Not usable**, and not needed: see "Redesign" |
+| `straight-skeleton` 2+ | Hipped, gabled, mansard, gambrel roofs | A WebAssembly build of CGAL's `Straight_skeleton_2` plus Boost, GMP, MPFR. CGAL packages of that kind are normally GPL; the MIT label on the wrapper probably does not cover the binary. The GPL is no obstacle since this engine is GPL 3 itself, but a C++ binary is (rule 1). **Not used**, and not needed: see "Redesign" |
 | earcut, polybooljs, polylabel, rbush, simplify-js, pbf | Triangulation, polygon boolean operations, label point, spatial index, simplification, protobuf | Small algorithms; each gets an own Rust implementation where needed (rule 1: no dependencies) |
 | lerc (WebAssembly) | Esri elevation decoding | Dropped with the Esri source |
 
@@ -97,12 +97,18 @@ starts.
 | Each building part gets its own terrain offset | One base height per building or building relation | Fixes broken buildings on slopes (their issue 58), floating and sinking buildings |
 | Ground geometry clipped on the CPU against the terrain triangle grid | Measured choice between draping in the vertex stage from the terrain height data and a decal pass | CPU clipping per tile is expensive and tied to one terrain resolution |
 | Flat clipmap rings, Esri heights | Globe-aware terrain from open elevation data (increment 8) | Licence, globe |
-| CGAL straight skeleton in WebAssembly | Own straight skeleton in Rust, f64, with a robust fallback (hipped falls back to pyramidal or flat when the skeleton fails a validity check) | Licence; no dependencies; their version 1 was a pure implementation that was faster but less robust, so robustness is the thing to test |
+| CGAL straight skeleton in WebAssembly | Own straight skeleton in Rust, f64, with a robust fallback (hipped falls back to pyramidal or flat when the skeleton fails a validity check) | No dependencies (rule 1); their version 1 was a pure implementation that was faster but less robust, so robustness is the thing to test |
 | Deferred shading, six render targets + depth, RGBA32F HDR, full-resolution TAA history, SSAO, SSR, DoF | One render pass; either forward+ or a small G-buffer kept on-tile through subpass inputs (at most 128 bits per pixel); 16-bit float or 10/11-bit HDR; chosen by measurement on mobile GPUs | Tile memory and bandwidth on mobile; each extra full-screen target is paid on every frame |
 | 3 shadow cascades at 2048 or 4096, 32-bit depth | 1 or 2 cascades, 16-bit depth, sized by measurement, off by default on the lowest tier | Same |
 | Bitmap font atlas (about 3 MB) | Own glyph pipeline (increment 7) | Size and sharpness |
 | PNG textures, no licence | Own or openly licensed materials in GPU-compressed formats (ASTC, ETC2) | Licence; memory |
 | Game-derived models | Own models (procedural or authored) per region | Licence |
+
+## Licence of ported code
+
+streets.gl is MIT, which may be part of a GPL 3 program as long as its notice
+stays. A ported file names the upstream file it comes from and keeps the
+upstream copyright notice.
 
 ## What to drop
 

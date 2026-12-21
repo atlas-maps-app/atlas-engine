@@ -4,6 +4,7 @@ description = "Minimal PNG writer (8-bit SDR and 16-bit HDR10 with cICP)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

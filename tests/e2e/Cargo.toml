@@ -4,6 +4,7 @@ description = "Edge-to-edge tests: the whole engine, from camera input to pixels
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
