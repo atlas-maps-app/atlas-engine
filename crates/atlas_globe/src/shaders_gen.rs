@@ -41,7 +41,7 @@ pub static GLOBE_VERT: [u32; 355] = [
 ];
 
 /// FNV-1a 64 of `shaders/globe.frag`; a test fails when the source changes without regenerating.
-pub const GLOBE_FRAG_SOURCE_FNV: u64 = 0xde19afb8a92e70f9;
+pub const GLOBE_FRAG_SOURCE_FNV: u64 = 0x4ca99c7ccaf339ed;
 /// SPIR-V of `shaders/globe.frag` (10648 bytes).
 pub static GLOBE_FRAG: [u32; 2662] = [
     0x07230203, 0x00010300, 0x000d000a, 0x000004c0, 0x00000000, 0x00020011, 0x00000001, 0x0006000b, 0x00000001, 0x4c534c47, 0x6474732e,

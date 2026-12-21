@@ -16,6 +16,8 @@
 //! Errors are relative to the reference, worst of the three channels, with
 //! the denominator floored at `FLOOR`.
 
+#![forbid(unsafe_code)]
+
 use atlas_camera::Camera;
 use atlas_engine::Engine;
 use atlas_frame::{Features, OutputMode, View};

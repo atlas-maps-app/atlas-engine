@@ -1,26 +1,40 @@
 # Testing
 
 ```
-cargo test --workspace          # everything
-cargo run -p xtask -- ci        # tests + release build + Android type-check
+cargo test --workspace          # every test
+cargo run -p xtask -- ci        # ledger against git, SPIR-V, every test,
+                                # release build, Android type-check
+cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 ```
 
 ## Edge to edge
 
 `tests/e2e` drives the engine the way an application does: a camera goes in, a
 frame is built, executed on a real Vulkan implementation, and the pixels are
-read back and judged. Three kinds of judgement, in order of preference:
+read back and judged. Four kinds of judgement, in order of preference:
 
-1. **Independent reference.** `tests/e2e/src/reference.rs` renders the globe
-   on the CPU in `f64`, in real ECEF space, through `atlas_geo`. It shares no
-   code and no coordinate system with the shader path (which works in scaled
-   unit space from packed `f32`). Agreement is evidence of geometric truth.
-2. **Physical property.** Where no closed form exists (atmosphere): the limb
-   is blue by day and dark by night, sunsets are red low and blue high, the
-   midnight sky is exactly black, nadir radiance matches the single-scattering
-   estimate, quality tiers converge.
-3. **Exact accounting.** Draw calls, bytes, allocations, GPU memory and
-   object counts are asserted as equalities.
+1. **Independent expectation.** What the picture must be is worked out in
+   `f64` without the engine:
+   - `geometry_strict.rs`: hit or miss from the geodetic altitude along the
+     ray, limb sizes from closed forms, graticule lines from the forward
+     projection of geodetic positions.
+   - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
+     The converged shader matches it within 0.14%, tier 3 within 2% to 18%
+     depending on the regime.
+   - `reference.rs` renders whole pictures with colours. It shares no code
+     with the shader but three methods: the unit-sphere intersection (in
+     `f64`), the pinhole ray model and the graticule's antialiasing formula.
+     That is why `geometry_strict.rs` exists, which uses none of them.
+   - What all of them share with the engine is `atlas_geo` (geodetic
+     conversion) and the axes of `atlas_camera`.
+2. **Physical property.** The limb is blue by day and dark by night, sunsets
+   are red low and blue high, the midnight sky is exactly black.
+3. **Exact accounting.** Draw calls, bytes, allocations, GPU memory and object
+   counts are asserted as equalities.
+4. **Counting from outside.** The engine's statistics are its own bookkeeping.
+   In the tests every Vulkan command is also counted on its way into the
+   driver (`docs/parts/vk.md`, call tracing), and the exact list of commands
+   of a steady frame is asserted.
 
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
@@ -36,21 +50,69 @@ GPU tests never skip. They look for, in order:
 
 SwiftShader is a complete, deterministic CPU implementation of Vulkan, which
 makes the suite runnable on machines and CI runners without a GPU. Timings
-from it say nothing about real GPUs; only *ratios between configurations* are
+from it say nothing about real GPUs; only a *ratio between configurations* is
 asserted (`e2e_parts_that_are_off_cost_nothing`).
 
-Not covered yet: validation layers (none installed here), real mobile GPUs.
-Both are roadmap items; until then Vulkan usage is checked by review.
+Known flaw: the second step loads whichever application's library comes first
+by name, so what the tests run on depends on what is installed, and code from
+another application's bundle is loaded into the test process. Set
+`ATLAS_VK_LIB` to choose.
+
+Not covered: validation layers (none installed here) and real GPUs of any
+kind. Both are roadmap items; until then correct Vulkan usage rests on review,
+on the argument checks and on the asserted command lists.
 
 ## The ledger
 
-`tests/e2e/LEDGER.txt` lists every test in the workspace and is append-only.
-`e2e_test_ledger_is_append_only` fails when a listed test disappears and when
-a new test is not listed yet. Register new tests with:
+`tests/e2e/LEDGER.txt` lists every test in the workspace with a hash of its
+code and is append-only. `e2e_test_ledger_is_append_only` fails when a listed
+test disappears, is new, has changed since its newest hash line, or could be
+kept from running (`#[ignore]`, `#[cfg]`, a macro, a file no crate root
+reaches). `xtask ci` also fails when a line of the merge base with
+`origin/main` is missing, or when a listed test did not run and pass.
+
+Register new tests, and changed ones after justifying the change in the commit
+message, with:
 
 ```
 ATLAS_LEDGER_UPDATE=1 cargo test -p e2e --test ledger
 ```
+
+Run it once after merging branches as well.
+
+What it cannot see: a weakened helper function or constant that a test calls.
+The hash stops accidents, not a forger; whoever changes a test can append its
+new hash, which shows as a line in the diff.
+
+## Mutants
+
+A test that passes proves little unless it fails when the code is wrong.
+`tests/mutants/` holds deliberate defects, each naming the test that must
+notice it. `xtask mutants [FILTER]` applies each one to a copy of the
+repository in a temporary directory (the working tree is never written to),
+runs that test and fails if a defect survives, or if it kills only by not
+compiling. See `tests/mutants/README.md`.
+
+There is no time limit yet: a defect that makes a test loop for ever hangs the
+run. `ci` does not run the mutants, `cargo fmt` or `clippy`.
+
+## Guard rails
+
+- **SPIR-V.** `cargo test` checks that the checked-in SPIR-V was generated from
+  the present shader sources (by a hash); `xtask shaders --check`, part of
+  `ci`, compiles them again and compares every word. It needs the same `glslc`
+  version that made them.
+- **Parts that are off.** `e2e_disabled_parts_are_unreachable_in_the_gpu_program`
+  walks the shipped SPIR-V with a part's constant off and requires that no
+  path leads to the part's code. What a driver does with unreachable code is
+  not visible to it.
+- **`unsafe`.** Only four crates may contain it. Whether what is inside them is
+  sound is a matter of review.
+- **Dependencies.** Every manifest entry must be a path inside the repository.
+  Foreign code pasted into a crate would not be noticed.
+- **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
+  edition, not a tested claim: the suite runs on the installed toolchain only
+  (1.100).
 
 ## Artefacts
 
@@ -61,10 +123,13 @@ mapped) so a failure can be looked at.
 
 | area | tests |
 |------|-------|
-| Vulkan ABI | `e2e_vk_abi_matches_c_header`: 570 entries against `vulkan_core.h` |
-| Ellipsoid | reference match from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude; horizon within 1 px from 2 m |
-| Graticule | lines on *geodetic* parallels/meridians (geocentric fails by ~11 px) |
-| Atmosphere | limb colours day/night, orbital sunset by altitude, nadir magnitude, sky from the ground, 64 random poses finite and bounded, tier convergence |
-| Output | SDR = sRGB(ACES(linear)) within 1.5 codes; HDR10 = PQ(BT.2020(linear)) within 1.5 codes; highlights above reference white; exposure linear |
-| Budgets | 200 steady frames with 0 allocations; 1 draw / 3 vertices / 80 bytes; GPU memory = target + readback; disabled parts absent; pipeline cache bounded; clean teardown |
-| Repository | no external dependencies; SPIR-V matches sources; ledger append-only |
+| Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
+| Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
+| Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above |
+| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
+| Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve pinned to published numbers; highlights above reference white |
+| Budgets | 200 steady frames with 0 allocations; 1 draw, 3 vertices, 80 bytes; GPU memory = target + readback; pipeline cache bounded, eviction and recompilation |
+| Presentation | presented image identical to the offscreen one, resize storms, captures, deferred destruction |
+| Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs |
+| Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
+| Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

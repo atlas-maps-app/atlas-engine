@@ -107,16 +107,25 @@ fn e2e_parts_that_are_off_cost_nothing() {
     assert!(off_low.rgba == off_high.rgba, "a disabled part's setting changed the image");
 
     // And its code is gone from the GPU program: the frame is several times
-    // cheaper than with the part on at its highest tier. (Median of 7 frames
-    // each; the real ratio on a CPU driver is far beyond 3x.)
-    let mut time = |features: Features, tier: u8| {
-        let mut ns: Vec<u64> = (0..7).map(|_| shoot(&mut eng, &v, features, tier).stats.gpu_wait_ns).collect();
-        ns.sort_unstable();
-        ns[3]
-    };
-    let _warm = (time(Features::ALL, 3), time(Features::GRATICULE, 3));
-    let on = time(Features::ALL, 3);
-    let off = time(Features::GRATICULE, 3);
+    // cheaper than with the part on at its highest tier.
+    //
+    // Whatever else runs on the machine can only make a frame slower, so each
+    // side is judged by its fastest frame, and the two take turns. The frame
+    // is a large one: on a busy machine a CPU driver's threads wait a whole
+    // scheduler time slice (10 ms) for a core, and a frame shorter than that
+    // measures the wait. (With 256 x 192 pixels, as this was first written,
+    // the test failed on a busy machine with nothing wrong. The ratio asked
+    // for is the same.)
+    let (w, h) = (1280, 720);
+    let mut eng = engine(w, h, OutputMode::LinearHdr);
+    let v = orbit_view(30.0, 45.0, 1.6, 60.0, w, h, DVec3::new(0.6, 0.6, 0.5));
+    let mut fastest = [u64::MAX; 2];
+    for _ in 0..6 {
+        for (ns, features) in fastest.iter_mut().zip([Features::ALL, Features::GRATICULE]) {
+            *ns = (*ns).min(shoot(&mut eng, &v, features, 3).stats.gpu_wait_ns);
+        }
+    }
+    let [on, off] = fastest;
     assert!(on > 3 * off, "atmosphere on: {on} ns, off: {off} ns - is the disabled part still executing?");
 }
 

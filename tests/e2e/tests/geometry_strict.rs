@@ -1,6 +1,8 @@
 //! Strict geometry: tests that close the holes the milestone-1 review found
 //! in `globe_geometry.rs`.
 
+#![forbid(unsafe_code)]
+
 use atlas_camera::Camera;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{Geodetic, WGS84_A, WGS84_B, geodetic_to_ecef};

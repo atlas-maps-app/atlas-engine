@@ -38,8 +38,10 @@ pub struct AtmosphereTier {
     pub sun_steps: u8,
 }
 
-/// Tier 0 is the cheapest. Density evaluations per atmosphere pixel are
-/// `view_steps * (1 + sun_steps)`: 18, 40, 80, 288.
+/// Tier 0 is the cheapest. Density evaluations per sky pixel are
+/// `view_steps * (1 + sun_steps)`: 18, 40, 80, 288. A ground pixel costs
+/// `sun_steps` more, for the sunlight that reaches the ground: 20, 43, 84,
+/// 296. How far each tier is from the truth: `docs/parts/atmosphere.md`.
 pub const ATMOSPHERE_TIERS: [AtmosphereTier; 4] = [
     AtmosphereTier { view_steps: 6, sun_steps: 2 },
     AtmosphereTier { view_steps: 10, sun_steps: 3 },
@@ -63,12 +65,16 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
-/// Largest sample counts a pipeline key may ask for with the atmosphere on:
-/// far above every tier, but a bound, so that a hand-built key cannot ask
-/// for a program that never finishes a frame. With the atmosphere off the
-/// two constants are not part of the program and may hold anything.
-pub const MAX_VIEW_STEPS: u32 = 256;
-pub const MAX_SUN_STEPS: u32 = 64;
+/// Largest sample counts a pipeline key may ask for with the atmosphere on.
+/// They bound what the program's arithmetic is asked to do (a count of zero
+/// divides by zero, a huge one is a negative `int`), not what a frame costs:
+/// that is the tiers' job, and `pipeline_key` asks for nothing else. They are
+/// this large because measuring the shader's model apart from its few samples
+/// takes that many (`tests/e2e/tests/atmosphere_reference.rs`). With the
+/// atmosphere off the two constants are not part of the program and may hold
+/// anything.
+pub const MAX_VIEW_STEPS: u32 = 8192;
+pub const MAX_SUN_STEPS: u32 = 128;
 
 /// Whether `packet` is one the globe program can execute. The engine asks
 /// before it compiles a pipeline or records a draw, because the driver
@@ -107,8 +113,10 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
 /// This is the single place where the globe narrows `f64` to `f32`. The
 /// camera is expressed in "unit space" (ECEF scaled so the ellipsoid is the
 /// unit sphere) and the cancellation-prone term `|o|² − 1` is computed here in
-/// `f64`, so the shader's ray/ellipsoid intersection keeps ~0.5 m accuracy
-/// from orbit down to the surface.
+/// `f64`, so the shader's ray/ellipsoid intersection stays within a metre from
+/// the surface up to 1000 km of altitude. Higher up the `f32` camera position
+/// limits it: 7 m at 10 000 km, 49 m at 30 000 km, far below a pixel there
+/// (measured, `docs/parts/globe.md`).
 pub fn pack_push(view: &View) -> [f32; PUSH_BYTES / 4] {
     let cam = &view.camera;
     let to_unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);

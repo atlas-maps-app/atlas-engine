@@ -3,11 +3,12 @@
 A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
-**Status: increment 1 of the roadmap (globe foundation).** It renders the
-WGS84 ellipsoid with a graticule and a physically based atmosphere, headless,
-in SDR, HDR10 or scene-linear float, and reports exactly what each frame
-costs. There is no window, no map data and no 3D world yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: the foundation.** It renders the WGS84 ellipsoid with a graticule
+and a physically based atmosphere, offscreen or to a Vulkan surface, in SDR,
+HDR10 or scene-linear float, and reports what each frame costs. There is no
+window, no map data and no 3D world yet, and it has not run on a real GPU: every
+picture and number here comes from a CPU implementation of Vulkan. What comes
+next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
@@ -16,21 +17,33 @@ costs. There is no window, no map data and no 3D world yet; see
 ## What exists
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
-  Vulkan bindings are written by hand and verified, 570 entries, against the
-  real `vulkan_core.h`. The release binary is about 400 KB.
-- **An exact globe.** The ellipsoid is ray cast per pixel; the equatorial
-  bulge, geodetic (not geocentric) coordinates and the horizon from 2 m above
-  the ground are all tested against an independent `f64` reference.
-- **Atmosphere.** Rayleigh, Mie and ozone single scattering with four quality
-  tiers: blue limb, red orbital sunsets, black midnight sky.
-- **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10-bit) and SDR outputs
+  Vulkan bindings are written by hand and verified by a C compiler against the
+  real `vulkan_core.h`: 711 layouts and constants, 413 field types, 75
+  function signatures. The release binary is about 420 KB.
+- **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
+  tenth of a pixel), the closed-form size of its limb, geodetic (not
+  geocentric) coordinates and the horizon from 2 m above the ground, also
+  through a 0.25° lens, are tested in `f64` without the shader's own method.
+- **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
+  tiers. The model agrees with an independent `f64` reference within 0.14%;
+  what each tier gives up is measured, regime by regime
+  ([docs/parts/atmosphere.md](docs/parts/atmosphere.md)).
+- **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR outputs
   verified numerically.
 - **A frame builder with contracts.** One draw, three vertices, 80 bytes per
-  frame; zero heap allocations in steady state; GPU memory accounted to the
-  byte; parts that are off are not in the GPU program.
+  frame. A steady frame allocates nothing and creates nothing, and that is
+  counted at the driver, not only by the engine. The code of parts that are
+  off is unreachable in the GPU program, proven on the shipped SPIR-V.
+- **Presentation**: swapchain, two frames in flight, resizing, capture on
+  request, on a surface without a window.
 - **Free-fly camera** logic with six degrees of freedom, and an adaptive
-  quality controller (both tested; not yet attached to a window).
-- **78 tests**, edge to edge where it matters, in an append-only ledger.
+  quality controller with a proven bound on how often it changes its mind
+  (both tested; not yet attached to a window).
+- **158 tests**, edge to edge where it matters, in an append-only ledger, and
+  **69 deliberate defects** that the tests are required to notice.
+
+Every part has a document with its budget, its measurements and a list of
+known flaws. They are worth reading before relying on anything.
 
 ## Try it
 
@@ -43,12 +56,14 @@ target/release/atlas --help
 
 `ATLAS_VK_LIB` may name a Vulkan loader or a bare driver; without it the
 engine looks for a bundled, then a system `libvulkan`. On macOS the intended
-driver is KosmicKrisp bundled with the application; the test suite runs on
-SwiftShader (see [docs/TESTING.md](docs/TESTING.md)).
+driver is KosmicKrisp bundled with the application
+([docs/DRIVERS.md](docs/DRIVERS.md)); the test suite runs on SwiftShader
+([docs/TESTING.md](docs/TESTING.md)).
 
 ```
 cargo test --workspace
 cargo run -p xtask -- ci
+cargo run -p xtask -- mutants
 ```
 
 ## Documents
@@ -58,8 +73,11 @@ cargo run -p xtask -- ci
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
 - [docs/TESTING.md](docs/TESTING.md)
-- [docs/parts/](docs/parts): one document per part, each with its budget,
-  measurements and known flaws.
+- [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
+  choice of language.
+- [docs/parts/](docs/parts): one document per part.
+- [docs/port/streets-gl.md](docs/port/streets-gl.md): what will be ported from
+  streets.gl, and what will not.
 
 ## Licence
 

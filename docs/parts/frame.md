@@ -109,7 +109,8 @@ tier lost before, none after.
   and `pipeline_for` know the globe's program by name). A table of parts,
   each with its shaders and its packet check, comes with the second part.
 - The packet check bounds what a program is asked to do, not what a frame
-  costs: thirty-two packets of the most expensive tier are accepted.
+  costs: a hand-built frame may hold thirty-two packets of 8192 x 128
+  samples. `build_frame` never asks for more than one packet of 32 x 8.
 - The adaptive controller is not connected to real frame timing yet, and
   resolution scaling is not an axis yet.
 - The controller must not be fed the interval between presented frames: with

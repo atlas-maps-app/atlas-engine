@@ -10,19 +10,23 @@ head-on by the sun in space (sun illuminance = π).
 | `Hdr10Pq` | A2B10G10R10 | BT.709 -> BT.2020, 1.0 = 203 cd/m² (BT.2408), SMPTE ST 2084 |
 
 Tests compare the encoded targets with the transforms recomputed on the CPU
-from the linear target: within 1.5 code values in both 8 and 10 bit.
+from the linear target: within 1.5 code values in both 8 and 10 bit. The CPU
+copy of the tone curve is itself pinned to exact fractions of the published
+fit (`e2e_sdr_transform_is_pinned_to_published_numbers`), so the same slip in
+both copies cannot pass.
 `atlas --output hdr10 --out x.png` writes a 16-bit PNG with a `cICP` chunk
 (BT.2020 / PQ) that HDR-aware viewers show as HDR.
 
 ## Known flaws
 
-- **No display yet.** HDR10 is verified numerically on an off-screen target.
-  Presenting it needs the swapchain path with
-  `VK_COLOR_SPACE_HDR10_ST2084_EXT` and HDR metadata (roadmap increment 2).
-- **Dolby Vision** is a licensed format negotiated by the platform's video
-  and display stack, not a Vulkan surface format. The realistic path is
-  HDR10 (PQ) output, which Dolby Vision displays accept; this needs
-  confirming per platform when the swapchain path exists.
+- **HDR has not been seen on a display.** The encodings are verified
+  numerically on offscreen targets. The swapchain path chooses an HDR10 or
+  scRGB surface when one is offered (`docs/parts/present.md`), but the only
+  surface available here offers neither. No HDR metadata is sent.
+- **Dolby Vision cannot be produced from a Vulkan surface** on Android, macOS
+  or iOS: it is a path of the platforms' video players. HDR10 is what an
+  application can deliver, and a Dolby Vision display shows it as HDR10
+  (`docs/DRIVERS.md`, with sources).
 - HDR10 highlights are not tone-mapped to the display's peak luminance yet
   (values up to 10 000 cd/m² are encoded as-is).
 - The SDR path has no dithering: gradients in the atmosphere can band in

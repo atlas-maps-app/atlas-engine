@@ -2,9 +2,10 @@
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
 // graticule, optional atmosphere, and the output transform.
 //
-// Every optional part is behind a specialization constant. The driver folds
-// them when it compiles the pipeline, so a part that is off costs nothing: its
-// code is not in the generated program.
+// Every optional part is behind a specialization constant. With a part's
+// constant off no path in the SPIR-V leads to its code, so it never runs
+// (tests/e2e/tests/rules.rs proves it on the shipped binary). Whether the
+// driver also drops the dead code from the compiled program is up to it.
 //
 // Space: "unit space" = ECEF scaled by S = (1/a, 1/a, 1/b), in which the
 // ellipsoid is the unit sphere. Positions in unit space are dimensionless; the
@@ -136,8 +137,8 @@ void main() {
         if (F_GRATICULE) {
             float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
             float lon = atan(s.y, s.x);
-            // Analytic pixel footprint on the sphere (no screen derivatives, so
-            // lines are stable at the limb and identical on every GPU).
+            // Analytic pixel footprint on the sphere: no screen derivatives,
+            // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
             float w = max(t_ground * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);

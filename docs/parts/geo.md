@@ -11,7 +11,9 @@ stable ray/ellipsoid intersection, and a low-precision solar ephemeris
   form (e.g. Vermeille 2011).
 - Sun direction is accurate to ~0.01° (1950-2050): no nutation, aberration
   or polar motion, and it uses UTC as UT1. The terminator is placed to about
-  a kilometre.
+  a kilometre, on the ground and in the air; in the air a quality tier
+  resolves the shadow's edge only to its view step
+  (`docs/parts/atmosphere.md`).
 - Heights are ellipsoidal. No geoid (EGM2008) yet, so "sea level" is not
   available.
 - No Moon, planets or stars yet (planned port of the stardroid catalogue).

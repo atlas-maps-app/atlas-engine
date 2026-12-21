@@ -114,8 +114,9 @@ impl AllocScope {
     }
 }
 
-/// Everything one frame cost. Every field is an exact count or a direct
-/// clock reading; nothing is estimated.
+/// Everything one frame cost. Every field is a count the engine keeps as it
+/// issues the work, or a direct clock reading. None is read back from the GPU:
+/// the edge-to-edge tests compare them with the commands counted at the driver.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
     // --- CPU ---
@@ -134,7 +135,8 @@ pub struct FrameStats {
     pub pipelines_created: u32,
     /// Bytes of push constants sent.
     pub push_constant_bytes: u32,
-    /// Bytes uploaded into GPU buffers/textures.
+    /// Bytes uploaded into GPU buffers/textures. Always 0 so far: push
+    /// constants are the only data the engine sends.
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from
@@ -144,7 +146,8 @@ pub struct FrameStats {
     pub gpu_wait_ns: u64,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,
-    /// Pixels the fragment stage is asked to shade (sum over passes).
+    /// Pixels the passes cover (width x height each; every draw so far fills
+    /// the target). Not a GPU counter.
     pub shaded_pixels: u64,
     /// Bytes copied from the GPU back to memory this frame (offscreen
     /// targets: the whole frame, every frame; surfaces: only captures).

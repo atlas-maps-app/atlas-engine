@@ -13,21 +13,29 @@ atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_png       screenshot writer                             (no unsafe)
-atlas_app       `atlas` command-line binary
-tests/e2e       edge-to-edge tests + independent f64 reference
-xtask           dev tasks (shaders, ABI probe, ci)
+atlas_app       `atlas` command-line binary                   (no unsafe)
+tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
+tests/mutants   deliberate defects the tests must notice
+xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
 Dependencies point downwards only. Parts (`atlas_globe`, later vector tiles,
 terrain, buildings, ...) never see Vulkan: they turn a `View` into
-`DrawPacket`s. The engine never knows what a globe is: it executes packets.
+`DrawPacket`s and say which packets their program can execute. The engine
+executes packets. With a single part it still names the globe's program and
+its packet check directly; a table of parts replaces that when the second one
+arrives.
+
+"No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
+`e2e_unsafe_is_fenced` fails when a crate outside the list of four does not.
 
 ## One frame
 
 ```
-Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ──► Engine::render ──► pixels
-                       parts emit        fixed arrays,            pipelines from a
-                       packets           no heap, no GPU          bounded cache;
+Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ──► Engine::render ──► display
+                       parts emit        fixed arrays,            check packets;       or
+                       packets           no heap, no GPU          pipelines from a     pixels
+                                                                  bounded cache;
                                                                   record; submit
 ```
 
@@ -35,11 +43,17 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ─�
    packets to a `Frame`. A packet is a pipeline key (shader id +
    specialization constants), up to 128 bytes of push constants and a vertex
    count. No allocation, no Vulkan calls. What the frame will cost is known
-   before anything is submitted.
-2. **Execute** (`Engine::render`): resolve keys to pipelines (compiled on
-   first use, LRU-bounded), record one render pass, submit, wait.
-3. **Report**: `FrameStats` with exact counts: draws, binds, push bytes,
-   uploads, pipelines compiled, heap allocations, GPU memory, timings.
+   before anything is submitted. The frame records the size and output it was
+   built for.
+2. **Execute** (`Engine::render`): check every packet and the target (nothing
+   of a refused frame reaches Vulkan), resolve keys to pipelines (compiled on
+   first use, LRU-bounded), record one render pass, submit. Offscreen it then
+   waits and reads the picture back; on a surface two frames are in flight
+   (`docs/parts/present.md`).
+3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
+   heap allocations, GPU memory, presents, timings. The engine counts these
+   itself; the tests count the Vulkan commands once more on their way into
+   the driver and require the two to agree (`docs/parts/measure.md`).
 
 ## Precision
 
@@ -51,8 +65,9 @@ The Earth is 6.4e6 m; `f32` resolves 0.5 m there. So:
 - The globe uses *unit space* (ECEF scaled so the ellipsoid is the unit
   sphere) and ships the cancellation-prone term `|o|² − 1` precomputed in
   `f64`. The shader's ray/ellipsoid intersection then stays exact enough to
-  place the horizon within 1 px from 2 m above the ground
-  (`e2e_horizon_is_exact_from_two_metres`).
+  place the horizon within 1 px from 2 m above the ground, even at 0.25° field
+  of view, where `f32` would be 4 to 6 px off
+  (`e2e_horizon_is_exact_under_a_telephoto_lens`).
 - Future mesh parts (tiles, buildings) will use relative-to-centre
   coordinates per tile for the same reason.
 
@@ -62,8 +77,11 @@ Three levels, all in use:
 
 1. **Frame level**: a disabled part emits no packets.
 2. **Program level**: optional code inside a shader is behind specialization
-   constants. They are part of the pipeline key; the driver folds them when it
-   compiles the pipeline, so disabled code is not in the GPU program.
+   constants, which are part of the pipeline key. With a part's constant off,
+   no path in the shipped SPIR-V leads to its code
+   (`e2e_disabled_parts_are_unreachable_in_the_gpu_program`), so it never
+   runs; whether a driver also drops it from the compiled program is up to the
+   driver.
 3. **Key normalisation**: settings of a disabled part are removed from the key
    (`atlas_globe::pipeline_key`), so they can never cause a recompile.
 
@@ -73,11 +91,12 @@ When parts become separate crates they also get a cargo feature in
 ## Adaptive quality
 
 `atlas_frame::adaptive::Adaptive` is a deterministic controller: quick to
-step a quality tier down when frames run long, slow to step up, with a dead
-band and exponential backoff so it cannot oscillate. Parts map tiers to
-concrete costs (the atmosphere maps them to ray-march sample counts). The
-controller is tested on synthetic timings; wiring it to the presentation loop
-arrives with the windowed path.
+step a quality tier down when frames run long, slow to step up. A dead band
+and a back-off per tier boundary bound the number of tier changes: at most
+15 + N/480 per boundary in N frames, whatever the load
+(`docs/parts/frame.md`). Parts map tiers to concrete costs (the atmosphere
+maps them to ray-march sample counts). The controller is tested on simulated
+loads; wiring it to the presentation loop arrives with the window.
 
 ## Output and HDR
 
@@ -98,14 +117,17 @@ pass needs the linear image.
 
 ## Vulkan
 
-- Baseline: Vulkan 1.1, classic render passes (best fit for tile-based mobile
-  GPUs: explicit load/store, subpasses stay on-tile).
-- No link-time dependency: the library is opened at run time; a loader or a
-  bare driver both work, so a driver bundled in the app needs no loader.
-- Bindings are hand-written (`atlas_vk`) and verified against the real
-  `vulkan_core.h` by a C probe: 570 sizes, alignments, offsets and constants.
-- `atlas_gpu` owns every object and counts every byte; teardown asserts
-  nothing leaked.
+- Baseline: Vulkan 1.1 (older is refused), classic render passes (best fit
+  for tile-based mobile GPUs: explicit load/store, subpasses stay on-tile).
+- No link-time dependency: the library is opened at run time, either a Vulkan
+  loader or a driver by itself. What may be bundled: `docs/DRIVERS.md`.
+- Bindings are hand-written (`atlas_vk`) and verified by a C compiler against
+  the real `vulkan_core.h`: sizes, offsets, constants, the type of every field
+  and every function signature (`docs/parts/vk.md`).
+- `atlas_gpu` owns every object and counts every byte. Its safe functions
+  check their arguments before the driver sees them; everything that takes a
+  raw handle is `unsafe` (`docs/parts/gpu.md`). The tests count creations
+  against destructions at the driver.
 
 ## Data in, requests out (planned: `atlas_gate`)
 

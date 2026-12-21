@@ -1,0 +1,165 @@
+# Drivers, bundling, HDR displays and the language
+
+What the engine runs on, what may ship next to it, and what has and has not
+been run. Facts about other projects were read on 2026-12-21 from the sources
+listed at the end; they are marked **read**, **read in source** (their code,
+not their documentation) or **unverified**. Nothing here was measured on a
+real GPU.
+
+## What has been run
+
+| driver | where | status |
+|---|---|---|
+| SwiftShader (CPU, Vulkan 1.3) | development machine | every test runs on it |
+| KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | **never run**: see below |
+| MoltenVK | macOS before 26, Intel Macs, iOS | never run |
+| Android drivers (Mali, Adreno, PowerVR, ...) | devices | never run; the code type-checks for `aarch64-linux-android` |
+
+The development machine is a virtual Mac. Its only Metal device is the
+paravirtual one, which reports Metal families up to Apple5 and neither Metal 3
+nor Metal 4 (probed locally). KosmicKrisp takes the first device that supports
+Metal 4 (**read in source**, [6]), so it lists no device here, and the same is
+reported for hosted macOS CI runners ([9]). It can only be tried on a physical
+Apple silicon Mac.
+
+## KosmicKrisp (the intended driver on Apple silicon)
+
+- Vulkan 1.4 conformant; Khronos recommends it over MoltenVK on Apple silicon
+  with macOS 26 or later, and has deprecated MoltenVK (**read**, [1]).
+- Needs Metal 4: macOS 26+, Apple silicon. No Intel, and no iOS yet
+  (**read**, [2][4]). On iOS the only choice today is MoltenVK.
+- Needs no portability extension: no `VK_KHR_portability_subset`, and the
+  portability enumeration flag is "not needed or supported" (**read**, [4]).
+  The engine enables the enumeration extension and the subset extension only
+  when they are offered, so both drivers are handled by the same code
+  (`atlas_gpu`).
+- Present modes: FIFO and IMMEDIATE only (**read in source**, [6]). The
+  engine's choice (`choose_present_mode`) falls back to FIFO when MAILBOX is
+  missing.
+- Licence: MIT, which may ship with a GPL 3 program. Whether LLVM or
+  SPIRV-Tools code inside the built library needs further notices is
+  **unverified**.
+- Reported speed against MoltenVK is mixed (faster uncapped, slower under
+  FIFO until frame latency was tuned, in one public report [10]). Rule 5
+  applies: whichever is faster for this engine has to be measured.
+
+## Bundling (allowed by the project rules: the loader and the driver)
+
+Two ways to ship. Neither has been built or run here.
+
+**With the Vulkan loader** (the documented way, **read**, [2][4][7]):
+
+```
+Atlas.app/Contents/
+  MacOS/atlas
+  Frameworks/libvulkan.1.dylib            the loader
+  Frameworks/libvulkan_kosmickrisp.dylib  the driver
+  Resources/vulkan/icd.d/kosmickrisp.json manifest; "library_path" is
+                                          relative to the manifest:
+                                          ../../../Frameworks/libvulkan_kosmickrisp.dylib
+```
+
+The loader looks in the bundle's `Resources/vulkan/icd.d` first, then in user
+and system directories. `VK_LOADER_SEARCH_ONLY_IN_BUNDLE` (loader 1.4.363 or
+later) restricts it to the bundle, which is what an isolated application
+wants. Applications started from the Finder do not inherit shell variables,
+so such a variable is set by the program itself before the library is opened.
+Bundled libraries are signed with the application's own identity (the
+hardened runtime loads no others), with code in `Contents/Frameworks` and
+manifests in `Contents/Resources` ([12]).
+
+**Without the loader** (smaller; **read in source** only, [6]): KosmicKrisp
+exports `vk_icdGetInstanceProcAddr`, `vk_icdNegotiateLoaderICDInterfaceVersion`
+and `vk_icdGetPhysicalDeviceProcAddr`, and no `vkGetInstanceProcAddr`.
+`atlas_vk::Library::open` already accepts a library with only
+`vk_icdGetInstanceProcAddr` (that is how the tests open SwiftShader), so the
+driver can be opened directly: no loader, no manifest, no search path, no
+layers.
+
+Open points before either is shipped:
+
+- The engine does not call `vk_icdNegotiateLoaderICDInterfaceVersion` before
+  using a bare driver. SwiftShader works without it; whether KosmicKrisp does
+  is **unverified** (`docs/parts/vk.md`, known flaws).
+- The default search (`default_library_candidates`) ends with bare names and
+  system directories (`libvulkan.1.dylib`, `/usr/local/lib`,
+  `/opt/homebrew/lib`). That is right for development and wrong for a shipped
+  application, which must open only what is inside its own bundle. A
+  bundle-only mode belongs to the packaging increment.
+- The test suite finds SwiftShader inside other applications' bundles when
+  `ATLAS_VK_LIB` is not set (the first match in `/Applications`, in name
+  order). Results therefore depend on what is installed, and the tests load
+  code from a third-party bundle. Naming the driver with `ATLAS_VK_LIB` avoids
+  both.
+
+## HDR on a display
+
+Reachable from a Vulkan surface (the engine's format choice is in
+`docs/parts/present.md`; none of it has been seen on a display):
+
+- **HDR10** (BT.2020, PQ): `VK_COLOR_SPACE_HDR10_ST2084_EXT` with a 10-bit or
+  16-bit float format, through `VK_EXT_swapchain_colorspace`, on Android and
+  on Apple platforms (**read**, [13][12]).
+- **HLG**: `VK_COLOR_SPACE_HDR10_HLG_EXT`. Not implemented in the engine.
+- **scRGB / Apple EDR**: 16-bit float in extended linear sRGB.
+- On KosmicKrisp the Metal layer is switched to extended range only for
+  float formats, so HDR10 there needs `R16G16B16A16_SFLOAT`; a 10-bit PQ
+  swapchain would not be shown as HDR (**read in source**, [6]). The engine
+  therefore asks for the float format first on Apple platforms
+  (`choose_surface_format`, `hdr_float_first`), and for the 10-bit format
+  first elsewhere, where it costs half the bandwidth.
+- Static metadata (mastering display, content light level) goes through
+  `VK_EXT_hdr_metadata`. Not sent by the engine yet.
+
+**Dolby Vision cannot be produced by an application that renders to a Vulkan
+surface**, on Android, macOS or iOS. Android's Vulkan layer does not offer
+`VK_COLOR_SPACE_DOLBYVISION_EXT` and treats it as plain BT.2020 PQ (**read in
+source**, [13]); the Vulkan specification marks that colour space as legacy
+and says there is no swapchain extension to signal Dolby Vision metadata
+([14]); on both platforms Dolby Vision is a path of the video player, and
+Dolby's kit for games names only Xbox ([15]). What the engine can deliver is
+HDR10, which a Dolby Vision display shows as HDR10.
+
+"Highest possible colour depth" therefore means: 16-bit float scene-linear
+inside the engine; 10 bits per channel PQ or 16-bit float on the display.
+
+## The language: Rust, and why not Rattle yet
+
+Rattle exists: `github.com/anthropics/rattle`, published 2026-12-17,
+Apache-2.0. It is a Rust-like language whose contracts are proved down to
+machine code. Its README calls it a research preview that is not maintained,
+and it compiles only for x86-64 Linux without glibc (**read**, [16]). There is
+no ARM, macOS, iOS or Android target, so it cannot build this engine for a
+phone or an Apple silicon Mac today. The engine is Rust. The parts that would
+gain most from proved contracts are the ones that already keep their
+invariants in one place: the foreign-data gate (planned), the frame checks
+and the GPU crate's argument checks. They are the candidates if Rattle gains
+an AArch64 target.
+
+## Sources
+
+Read on 2026-12-21. Statements marked "read in source" refer to the tags named
+here; later versions may differ.
+
+1. Khronos blog, 2026-11-25, "From portability to conformance":
+   khronos.org/blog/from-portability-to-conformance-a-new-chapter-for-layered-vulkan-on-apple
+2. LunarG, "The State of Vulkan on Apple", 2026-10-15:
+   lunarg.com/the-state-of-vulkan-on-apple-oct-2026/
+4. Vulkan SDK for macOS, Getting Started (SDK 1.4.370.0):
+   vulkan.lunarg.com/doc/view/latest/mac/getting_started.html
+6. KosmicKrisp source at tag `vulkan-sdk-1.4.370.0`:
+   github.com/LunarG/KosmicKrisp (`src/kosmickrisp/bridge/mtl_device.m`,
+   `src/vulkan/wsi/wsi_common_metal.c`, `wsi_common_metal_layer.m`)
+7. Vulkan loader, driver interface:
+   github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md
+9. Reports of the paravirtual GPU lacking Metal 4: public issue threads of
+   several projects, September to December 2026.
+10. vkQuake issue 814 (comments to 2026-11-25): github.com/Novum/vkQuake/issues/814
+12. Apple: "Placing content in a bundle";
+    `CAMetalLayer.wantsExtendedDynamicRangeContent`; `CAEDRMetadata`.
+13. Android: `frameworks/native/vulkan/libvulkan/swapchain.cpp`
+    (android17-release); source.android.com/docs/core/display/hdr
+14. Vulkan specification, `VkColorSpaceKHR`:
+    docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
+15. Dolby, Dolby Vision for games: professional.dolby.com (page dated 2025)
+16. Rattle: github.com/anthropics/rattle

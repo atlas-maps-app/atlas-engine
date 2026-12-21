@@ -45,7 +45,9 @@ The ground's Lambert term uses the true normal and the true sun direction.
 ## Quality tiers
 
 `ATMOSPHERE_TIERS` sets the sample counts through specialization constants;
-with the part off the code is not in the program. A pixel that shows sky costs
+with the part off no path in the shipped SPIR-V leads to its code
+(`e2e_disabled_parts_are_unreachable_in_the_gpu_program`). A pixel that shows
+sky costs
 `view * (1 + sun)` density evaluations; one that shows ground costs `sun` more,
 for the sunlight on the ground.
 

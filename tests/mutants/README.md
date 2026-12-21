@@ -3,11 +3,13 @@
 A test that passes proves little unless it would fail when the code is wrong.
 Each file here describes one deliberate defect (a *mutant*) and names the
 tests that must notice it. `cargo run -p xtask -- mutants` applies every
-mutant to a scratch copy of the repository and fails if any of them survives.
+mutant to a copy of the repository in a temporary directory outside it (the
+working tree is never written to) and fails if any of them survives.
 
 The first independent review found eight defects that the suite of the time
-did not notice. Those eight, and every defect found since, live here, so the
-same hole cannot open twice. Like tests, mutants are never deleted.
+did not notice. Those eight, the holes found since, and one mutant for each
+new guard live here, so the same hole cannot open twice. Like tests, mutants
+are never deleted.
 
 ## File format
 

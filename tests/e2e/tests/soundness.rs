@@ -9,6 +9,8 @@
 //! device cannot execute. Vulkan checks nothing, so such input must be
 //! refused before any of it gets there, and the engine must be unharmed.
 
+#![forbid(unsafe_code)]
+
 use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
 use atlas_gpu::{Gpu, PassEnd};
