@@ -1,0 +1,9 @@
+# The size of a render target is no longer compared with the device's limits
+# before the driver is asked (review finding F5).
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test soundness e2e_a_target_the_device_cannot_provide_is_refused
+--- find
+        self.check_target_size(width, height)?;
+--- replace
+        let _ = (width, height);
+--- end

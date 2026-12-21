@@ -1,0 +1,9 @@
+# The engine executes a frame that was built for another output (review finding
+# F6): for example linear values written into an 8-bit sRGB target.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_a_frame_built_for_another_target_is_not_executed
+--- find
+        if frame.target.output != self.output {
+--- replace
+        if false {
+--- end

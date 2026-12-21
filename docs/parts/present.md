@@ -37,15 +37,50 @@ unchanged; which of the two an engine does is fixed when it is created
   frames then report `presents = 0` and nothing is drawn.
 - **Capture on request** (`capture_next_frame`): the next frame is also copied
   to memory. Two barriers borrow the presented image for the copy
-  (`PRESENT_SRC` to `TRANSFER_SRC` and back). The buffer is created by the
-  first capture and released by the next rebuild.
+  (`PRESENT_SRC` to `TRANSFER_SRC` and back), and a third hands the copy from
+  the transfer stage to the host: a fence says that the commands finished,
+  not that what they wrote is visible to the CPU. (Offscreen frames record
+  the same hand-over.) The buffer is created by the first capture and
+  released by the next rebuild.
+- **`pixels()` never shows memory the GPU may be writing**: it is empty until
+  a frame has been read back, after a resize, and while a frame that timed
+  out is still in flight.
+- **A frame says what it was built for** (`Frame::target`: size and output).
+  Another output is an error (`FrameMismatch`). Another size is an error
+  offscreen; on a surface, which can change size between the building of a
+  frame and its rendering, such a frame is skipped (`presents = 0`, nothing
+  drawn) and the caller builds the next one for `Engine::size()`.
+- **Every packet is checked before anything of a frame reaches Vulkan**
+  (`atlas_globe::check_packet`): the program must exist, a boolean
+  specialization constant must be 0 or 1, sample counts must be within
+  bounds, the push-constant block must be the one the program reads. A
+  refused frame causes no Vulkan call.
+- **Timeouts.** `render` waits for the GPU at most `set_frame_timeout`
+  (30 s by default) and then returns `GpuError::Timeout`. The frame in
+  flight is not abandoned and nothing it uses is touched: the next `render`
+  first waits for it again. A frame gets its number only when the wait for
+  its slot has succeeded, so a timeout cannot make a later frame skip the
+  wait that protects an evicted pipeline.
+- **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
+  packet) and `NoTarget` leave the engine usable. Any other error is final:
+  later calls return `GpuError::Failed`, and dropping the engine still
+  releases everything.
 - **Deferred pipeline destruction**: a pipeline evicted from the cache may
   still be used by a frame in flight. It is destroyed at the start of a later
   frame, after the slot wait proves those frames complete.
 
 Order inside a surface frame: wait for the slot, destroy what earlier frames
-retired, rebuild the swapchain if stale, resolve pipelines and the capture
-buffer (everything that can fail by itself), acquire, record, submit, present.
+retired, rebuild the swapchain if stale, check the packets, resolve pipelines
+and the capture buffer (everything that can fail by itself), acquire, record,
+submit, present.
+
+What a steady frame sends to the driver, counted at the driver
+(`e2e_steady_frames_send_exactly_these_commands_to_the_driver`): 14 commands
+offscreen (begin, pass, viewport, scissor, bind, push, draw, end pass, copy,
+hand-over, end, submit, wait, reset) and 14 presented (wait, reset, acquire,
+begin, pass, viewport, scissor, bind, push, draw, end pass, end, submit,
+present); a captured frame adds three barriers, one copy, one wait and one
+reset. None of them creates anything.
 
 ## Budget
 
@@ -86,6 +121,27 @@ what the path costs the engine, not what a GPU gains from it.
 `crates/atlas_engine/src/surface.rs` unit-tests the format, present mode,
 extent, image count, alpha and transform choices.
 
+`tests/e2e/tests/soundness.rs`, with every Vulkan command counted at the
+driver:
+
+- the exact command list of steady offscreen, presented and captured frames;
+- every kind of object is destroyed exactly as often as it is created, over
+  the life of an offscreen and of a presenting engine (evictions, resizes,
+  captures, a drop with a frame in flight);
+- the offscreen pipeline cache evicts and recompiles the identical program;
+  frames that use a whole cache of programs, with frames in flight;
+- a frame that times out is waited for: while it is in flight nothing but the
+  wait reaches the driver, no pixels are handed out, and the next frame is
+  bit-identical to a fresh engine's;
+- a target larger than the device supports, or empty, is refused when an
+  engine starts and on resize, without a Vulkan call, and the engine keeps
+  working; the device's own maximum is accepted;
+- a frame built for another target, and twenty kinds of malformed packet, are
+  refused without a Vulkan call.
+
+19 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
+remove these guards one by one; each is killed by the test it names.
+
 ## Known flaws
 
 - **No window yet.** Only the headless surface has been run. The Metal and
@@ -102,7 +158,16 @@ extent, image count, alpha and transform choices.
   as `IDENTITY` or the current transform without rotating the camera, so a
   rotated device costs the compositor a rotation pass.
 - **No HDR metadata** (`VK_EXT_hdr_metadata`) is sent.
-- **Errors other than a timeout are fatal** for the engine: there is no
-  device-loss recovery.
+- **No device-loss recovery.** An error that leaves the frame state unknown
+  stops the engine for good (`GpuError::Failed`).
+- **The readback hand-over cannot be shown by a picture here.** SwiftShader
+  shares its memory with the host and works without it. Its presence is
+  established by the command list, its arguments by a unit test pinned to
+  the specification's numbers, not by a failing image on a real GPU.
+- **Timeouts are only provoked offscreen.** On SwiftShader a present returns
+  after the frame is rendered, so the presenting half of the timeout test
+  shows that an impatient engine stays consistent, not that a wait gave up.
+- **A timeout during the wait for a swapchain image** is reported like a
+  timeout of the GPU (`Timeout`); the two are not told apart.
 - **`SwapchainInfo::bytes` is an estimate**: the driver does not report what
   the surface really allocates.

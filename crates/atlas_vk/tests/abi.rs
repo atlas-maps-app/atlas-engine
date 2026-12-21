@@ -67,3 +67,33 @@ fn e2e_vk_signatures_match_c_header() {
     }
     assert!(problems.is_empty(), "Vulkan command signatures changed since they were verified:\n{}", problems.join("\n"));
 }
+
+/// Sizes and offsets are blind to the kind of a field: a `float` declared as
+/// `u32`, a pointer declared as a handle, `*const f32` declared as
+/// `*const u64` all have the layout of the real thing. `abi/fields.txt` lists
+/// the type of every field as a C compiler accepted it; the declarations in
+/// the crate must be exactly those.
+#[test]
+fn e2e_vk_field_types_match_c_header() {
+    let verified: BTreeMap<&str, &str> = include_str!("../abi/fields.txt")
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(|l| l.strip_prefix("field ").expect("malformed line").split_once(' ').expect("malformed line"))
+        .collect();
+    let declared = atlas_vk::abi_field_types();
+    assert!(declared.len() >= 300, "structure tables look truncated: {} fields", declared.len());
+    let mut problems = Vec::new();
+    for (key, ty) in &declared {
+        match verified.get(key.as_str()) {
+            None => problems.push(format!("never verified (run `cargo run -p xtask -- abi`): {key}")),
+            Some(v) if v != ty => problems.push(format!("{key}: declared `{ty}`, verified `{v}`")),
+            _ => {}
+        }
+    }
+    for key in verified.keys() {
+        if !declared.iter().any(|(k, _)| k == key) {
+            problems.push(format!("in fields.txt but no longer declared in Rust: {key}"));
+        }
+    }
+    assert!(problems.is_empty(), "Vulkan field types changed since they were verified:\n{}", problems.join("\n"));
+}

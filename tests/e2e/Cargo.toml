@@ -12,9 +12,14 @@ atlas_geo.workspace = true
 atlas_camera.workspace = true
 atlas_frame.workspace = true
 atlas_globe.workspace = true
-atlas_engine.workspace = true
+# `trace`: every Vulkan command is counted, so budgets are checked against
+# what really reached the driver and not only against the engine's own numbers.
+atlas_engine = { workspace = true, features = ["trace"] }
 atlas_measure.workspace = true
 atlas_png.workspace = true
+# For tests of the safe part of the GPU crate's own interface.
+atlas_gpu.workspace = true
+atlas_vk.workspace = true
 
 [lints]
 workspace = true

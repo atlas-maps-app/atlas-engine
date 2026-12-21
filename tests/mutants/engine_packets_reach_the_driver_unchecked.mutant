@@ -1,0 +1,9 @@
+# The engine no longer asks the part whether a packet is one its program can
+# execute, so whatever safe code wrote into a packet reaches Vulkan.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
+--- find
+                atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
+--- replace
+                atlas_globe::SHADER_ID => {}
+--- end

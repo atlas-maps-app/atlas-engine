@@ -10,6 +10,9 @@ publish.workspace = true
 # Exposes `abi_table()`: every struct size/alignment/field offset and every
 # constant, for cross-checking against the C header (see docs/parts/vk.md).
 abi-table = []
+# Wraps every Vulkan command in a call counter (see src/trace.rs). For tests:
+# nothing that ships enables it.
+trace = []
 
 [lints]
 workspace = true

@@ -1,5 +1,6 @@
 # Produced by a C compiler from vulkan_core.h (#define VK_HEADER_VERSION 335), LP64.
 # Regenerate: cargo run -p xtask -- abi
+const VK_API_VERSION_1_0 4194304
 const VK_API_VERSION_1_1 4198400
 const VK_SUCCESS 0
 const VK_NOT_READY 1
@@ -11,6 +12,7 @@ const VK_ERROR_INITIALIZATION_FAILED 18446744073709551613
 const VK_ERROR_DEVICE_LOST 18446744073709551612
 const VK_ERROR_EXTENSION_NOT_PRESENT 18446744073709551609
 const VK_ERROR_INCOMPATIBLE_DRIVER 18446744073709551607
+const VK_ERROR_FORMAT_NOT_SUPPORTED 18446744073709551605
 const VK_ERROR_SURFACE_LOST_KHR 18446744072709551616
 const VK_ERROR_NATIVE_WINDOW_IN_USE_KHR 18446744072709551615
 const VK_SUBOPTIMAL_KHR 1000001003
@@ -120,10 +122,12 @@ const VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT 128
 const VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT 1024
 const VK_PIPELINE_STAGE_TRANSFER_BIT 4096
 const VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT 8192
+const VK_PIPELINE_STAGE_HOST_BIT 16384
 const VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 128
 const VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 256
 const VK_ACCESS_TRANSFER_READ_BIT 2048
 const VK_ACCESS_TRANSFER_WRITE_BIT 4096
+const VK_ACCESS_HOST_READ_BIT 8192
 const VK_ACCESS_MEMORY_READ_BIT 32768
 const VK_QUEUE_FAMILY_IGNORED 4294967295
 const VK_SHADER_STAGE_VERTEX_BIT 1
@@ -213,6 +217,10 @@ size VkPhysicalDeviceLimits 504
 align VkPhysicalDeviceLimits 8
 off VkPhysicalDeviceLimits.maxImageDimension1D 0
 off VkPhysicalDeviceLimits.maxImageDimension2D 4
+off VkPhysicalDeviceLimits.maxPushConstantsSize 32
+off VkPhysicalDeviceLimits.maxViewportDimensions 280
+off VkPhysicalDeviceLimits.maxFramebufferWidth 364
+off VkPhysicalDeviceLimits.maxFramebufferHeight 368
 size VkPhysicalDeviceSparseProperties 20
 align VkPhysicalDeviceSparseProperties 4
 off VkPhysicalDeviceSparseProperties.residencyStandard2DBlockShape 0
@@ -256,6 +264,13 @@ align VkFormatProperties 4
 off VkFormatProperties.linearTilingFeatures 0
 off VkFormatProperties.optimalTilingFeatures 4
 off VkFormatProperties.bufferFeatures 8
+size VkImageFormatProperties 32
+align VkImageFormatProperties 8
+off VkImageFormatProperties.maxExtent 0
+off VkImageFormatProperties.maxMipLevels 12
+off VkImageFormatProperties.maxArrayLayers 16
+off VkImageFormatProperties.sampleCounts 20
+off VkImageFormatProperties.maxResourceSize 24
 size VkDeviceQueueCreateInfo 40
 align VkDeviceQueueCreateInfo 8
 off VkDeviceQueueCreateInfo.sType 0

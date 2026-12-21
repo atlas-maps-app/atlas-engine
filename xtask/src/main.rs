@@ -240,6 +240,50 @@ fn abi(root: &Path) {
     fs::write(&dest, &text).expect("write signatures.txt");
     println!("abi: wrote {} ({} signatures, 3 mutants rejected)", dest.display(), sigs.len());
 
+    // Field types. Sizes and offsets cannot tell a float from a uint32_t, a
+    // pointer from a handle, or `const float*` from `const uint64_t*`. For
+    // every field, a pointer to it initialises a pointer to the C type that
+    // the Rust declaration stands for; with -Werror any other type is rejected.
+    let fields = atlas_vk::abi_field_types();
+    let field_source = |fields: &[(String, String)]| {
+        let mut c = String::from(includes);
+        for (n, (key, ty)) in fields.iter().enumerate() {
+            let (st, field) = key.split_once('.').expect("Struct.field");
+            writeln!(c, "__attribute__((unused)) static void field_{n}({st} *s) {{ {} = &s->{field}; (void)p; }}", c_pointer_to(ty))
+                .unwrap();
+        }
+        c.push_str("int main(void) { return 0; }\n");
+        c
+    };
+    if !compiles("fields.c", &field_source(&fields), false) {
+        eprintln!("abi: a structure field in atlas_vk has another type than in the Vulkan header (see the compiler output above)");
+        std::process::exit(1);
+    }
+    let field_mutants: [(&str, &str, &str); 3] = [
+        ("a float declared as u32", "f32", "u32"),
+        ("a pointee changed", "*const f32", "*const u64"),
+        ("a pointer declared as the handle itself", "*const VkSemaphore", "VkSemaphore"),
+    ];
+    for (what, from, to) in field_mutants {
+        let mut wrong = fields.clone();
+        let target = wrong.iter_mut().find(|(_, ty)| ty == from).map(|(_, ty)| *ty = to.to_string());
+        assert!(target.is_some(), "no field to mutate for: {what}");
+        assert!(
+            !compiles("fields_mutant.c", &field_source(&wrong), true),
+            "the C compiler accepted a wrong field type ({what}): the check is void"
+        );
+    }
+    let mut text = format!(
+        "# The type of each field below was accepted by a C compiler as the header's ({header_version}).\n\
+         # Regenerate: cargo run -p xtask -- abi\n"
+    );
+    for (key, ty) in &fields {
+        writeln!(text, "field {key} {ty}").unwrap();
+    }
+    let dest = root.join("crates/atlas_vk/abi/fields.txt");
+    fs::write(&dest, &text).expect("write fields.txt");
+    println!("abi: wrote {} ({} fields, 3 mutants rejected)", dest.display(), fields.len());
+
     let mut c = String::from(includes);
     c.push_str("int main(void) {\n");
     for (key, _) in atlas_vk::abi_table() {
@@ -284,6 +328,10 @@ fn c_type(t: &str) -> String {
         "c_void" => "void",
         "c_char" => "char",
         "u8" => "uint8_t",
+        "u16" => "uint16_t",
+        "i64" => "int64_t",
+        "f64" => "double",
+        "ANativeWindow" => "struct ANativeWindow",
         "u32" => "uint32_t",
         "i32" => "int32_t",
         "u64" => "uint64_t",
@@ -293,6 +341,14 @@ fn c_type(t: &str) -> String {
         vulkan_name => vulkan_name,
     }
     .to_string()
+}
+
+/// The C declaration of `p`, a pointer to a field of Rust type `ty`.
+fn c_pointer_to(ty: &str) -> String {
+    match ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')).and_then(|t| t.rsplit_once(';')) {
+        Some((element, len)) => format!("{} (*p)[{}]", c_type(element), len.trim()),
+        None => format!("{} *p", c_type(ty)),
+    }
 }
 
 /// `fn(A, B) -> R` as the C type `R (VKAPI_PTR *)(A, B)`.

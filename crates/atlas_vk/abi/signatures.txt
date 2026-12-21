@@ -3,6 +3,7 @@
 sig vkGetInstanceProcAddr fn(VkInstance, *const c_char) -> PFN_vkVoidFunction
 sig vkCreateInstance fn(*const VkInstanceCreateInfo, Alloc, *mut VkInstance) -> VkResult
 sig vkEnumerateInstanceExtensionProperties fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult
+sig vkEnumerateInstanceVersion fn(*mut u32) -> VkResult
 sig vkDestroyInstance fn(VkInstance, Alloc)
 sig vkDestroyDevice fn(VkDevice, Alloc)
 sig vkEnumeratePhysicalDevices fn(VkInstance, *mut u32, *mut VkPhysicalDevice) -> VkResult
@@ -10,6 +11,7 @@ sig vkGetPhysicalDeviceProperties fn(VkPhysicalDevice, *mut VkPhysicalDeviceProp
 sig vkGetPhysicalDeviceQueueFamilyProperties fn(VkPhysicalDevice, *mut u32, *mut VkQueueFamilyProperties)
 sig vkGetPhysicalDeviceMemoryProperties fn(VkPhysicalDevice, *mut VkPhysicalDeviceMemoryProperties)
 sig vkGetPhysicalDeviceFormatProperties fn(VkPhysicalDevice, u32, *mut VkFormatProperties)
+sig vkGetPhysicalDeviceImageFormatProperties fn(VkPhysicalDevice, u32, u32, u32, VkFlags, VkFlags, *mut VkImageFormatProperties) -> VkResult
 sig vkEnumerateDeviceExtensionProperties fn(VkPhysicalDevice, *const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult
 sig vkCreateDevice fn(VkPhysicalDevice, *const VkDeviceCreateInfo, Alloc, *mut VkDevice) -> VkResult
 sig vkGetDeviceProcAddr fn(VkDevice, *const c_char) -> PFN_vkVoidFunction

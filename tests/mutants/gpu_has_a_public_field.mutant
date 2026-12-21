@@ -1,0 +1,9 @@
+# A field of `Gpu` is public again (review finding F2): safe code could then swap
+# what the safe functions rely on.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test soundness e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions
+--- find
+    mem_props: VkPhysicalDeviceMemoryProperties,
+--- replace
+    pub mem_props: VkPhysicalDeviceMemoryProperties,
+--- end

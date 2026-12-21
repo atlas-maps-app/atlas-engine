@@ -7,12 +7,31 @@ run-time loader. Names are the verbatim C names.
 
 ## How it is kept honest
 
-`abi_table()` (feature `abi-table`) lists every struct size, alignment and
-field offset and every constant value. `cargo run -p xtask -- abi` turns that
-list into a C program, compiles it against the real `vulkan_core.h` (from the
-Android NDK) and writes `abi/expected.txt`. `e2e_vk_abi_matches_c_header`
-compares the two, entry for entry, in both directions: 694 entries today.
-A misdeclared field or constant cannot pass.
+Three checks, each made by a C compiler against the real `vulkan_core.h`
+(from the Android NDK) when `cargo run -p xtask -- abi` runs. Their results
+are checked in, and three tests require the crate to declare exactly what
+was verified, so an edit without re-verification fails the suite.
+
+**Layout and values.** `abi_table()` (feature `abi-table`) lists every struct
+size, alignment and field offset and every constant value. `xtask abi` turns
+that list into a C program and writes what the header says to
+`abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
+entry, in both directions: 711 entries today. This catches a field at the
+wrong place or of the wrong size, and a wrong constant. It cannot tell a
+`float` from a `uint32_t` (same size), or a handle from a pointer to one.
+
+**Field types.** That is what the second check is for. `abi_field_types()`
+lists the type of every named field as declared in Rust. For each one,
+`xtask abi` has the C compiler initialise a pointer to the C type that the
+Rust type stands for with the address of the header's field
+(`const float *p = &s->minDepth;`), which fails on any difference in base
+type, signedness, pointer depth, pointee type, constness or array length.
+Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
+`*const u64`, a pointer to a handle as the handle) must be rejected, or the
+run stops. The accepted list goes to `abi/fields.txt` (413 fields today),
+and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
+first run of this check found six fields declared `*const c_void` whose C
+type is a pointer to a structure; they now name their pointee.
 
 Commands are checked the same way. `abi_signatures()` lists every command as
 declared in Rust; `xtask abi` writes each one out as a C function pointer
@@ -22,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (73 today) and
+declarations go to `abi/signatures.txt` (75 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -34,13 +53,36 @@ Search order when no path is given: bundled next to the executable, then the
 system. Device-level commands are resolved with `vkGetDeviceProcAddr`, so
 calls skip the loader's trampoline.
 
+## Call tracing (`trace` feature, tests only)
+
+The engine's `FrameStats` are counted by the engine itself. To judge a budget
+from outside, the `trace` feature replaces every command in every table by a
+trampoline that counts the call and jumps to the driver
+(`src/trace.rs`; one generic trampoline per number of arguments, so nothing
+is written per command). `trace::counts()` and `trace::since()` give the
+calls by name. `tests/e2e/tests/soundness.rs` uses them to assert the exact
+list of commands a steady frame sends to the driver, and that every object
+created is destroyed exactly once.
+
+Only `tests/e2e` asks for the feature
+(`e2e_call_tracing_is_asked_for_by_the_tests_only`); the application is built
+by itself (`cargo build -p atlas_app`), and `atlas_engine::CALL_TRACING` says
+which kind of build a program is. Without the feature the tables hold the
+driver's own entry points and none of this code exists in the program.
+
 ## Known flaws
 
 - Enumerations are passed as `u32` (`VkResult` as `i32`). The C compiler
   accepts that because those are the enums' underlying types on the
   supported targets; it would not notice two *different* enums being
-  swapped in an argument list. Enum *values* are covered by the constant
-  check.
+  swapped in an argument list or in two fields. (Pointers to enums are the
+  exception: C does tell those apart, so such fields name their enum.) Enum
+  *values* are covered by the constant check.
+- Structures the engine only ever points at with a null pointer
+  (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
+  declared as opaque types: their names are verified, they have no layout.
+- Call tracing supports one Vulkan driver per process, and its counters are
+  process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the
   calls (valid usage). That needs validation layers, which are not
   available on the development machine yet.
@@ -50,6 +92,9 @@ calls skip the loader's trampoline.
 - No Windows loader yet (`LoadLibrary`).
 - Opening a bare driver skips `vk_icdNegotiateLoaderICDInterfaceVersion`;
   fine for SwiftShader, to be confirmed for KosmicKrisp.
-- `VkPhysicalDeviceLimits` names only its first two fields; the rest is
-  opaque padding of the right size.
+- `VkPhysicalDeviceLimits` names only the limits the engine reads (image,
+  framebuffer and viewport dimensions, push-constant size); the rest is
+  opaque padding, with the named fields' offsets verified.
+- The header is the Android NDK's (version 335). Another platform's header
+  has not been compared; the core structures used here do not differ.
 - The library is never unloaded (deliberate: drivers keep process state).

@@ -9,7 +9,7 @@ pub mod reference;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
-use atlas_frame::{DrawPacket, Features, Frame, OutputMode, View};
+use atlas_frame::{DrawPacket, Features, Frame, FrameTarget, OutputMode, View};
 use atlas_geo::WGS84_A;
 use atlas_math::{DVec3, f16_to_f32};
 use atlas_measure::FrameStats;
@@ -81,7 +81,7 @@ pub fn surface_engine(width: u32, height: u32, output: OutputMode) -> Engine {
         height,
         output,
         vulkan_library: lib.as_deref(),
-        surface: Some(SurfaceSource::Headless),
+        surface: Some(SurfaceSource::HEADLESS),
         vsync: true,
         deep_color: false,
     };
@@ -113,6 +113,7 @@ pub fn stepped_frame(view: &View, features: Features, view_steps: u32, output: O
     packet.vertex_count = 3;
     packet.set_push_f32(&atlas_globe::pack_push(view));
     let mut frame = Frame::new();
+    frame.target = FrameTarget { width: view.width, height: view.height, output };
     frame.push(packet).expect("frame");
     frame
 }

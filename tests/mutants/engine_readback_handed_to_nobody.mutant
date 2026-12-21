@@ -1,0 +1,10 @@
+# The dependency after the readback copy is still recorded, but it no longer names
+# host reads as what comes next, so it orders nothing. Only the pinned values of
+# the hand-over can see this (no driver available here needs the dependency).
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_engine readback_is_handed_to_the_host_after_the_copy
+--- find
+        dstAccessMask: VK_ACCESS_HOST_READ_BIT,
+--- replace
+        dstAccessMask: 0,
+--- end

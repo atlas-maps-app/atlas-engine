@@ -1,0 +1,11 @@
+# After a timeout the next offscreen frame no longer waits for the frame in flight
+# before it records into the same command buffer and reuses its fence (review
+# finding F3).
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_a_frame_that_times_out_is_waited_for_and_nothing_is_lost
+--- find
+        self.wait_slot(0, blocked_ns)?;
+        self.frame_index += 1;
+--- replace
+        self.frame_index += 1;
+--- end

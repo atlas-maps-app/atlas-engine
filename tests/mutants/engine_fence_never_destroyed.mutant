@@ -1,0 +1,10 @@
+# The engine no longer destroys its fences. (In a debug build the GPU crate's own
+# leak check panics first; the balance of create and destroy commands is what
+# also sees it in a release build.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_every_vulkan_object_is_destroyed_exactly_once
+--- find
+                self.gpu.destroy_fence(slot.fence);
+--- replace
+                let _ = slot.fence;
+--- end

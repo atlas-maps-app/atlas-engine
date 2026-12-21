@@ -1,0 +1,11 @@
+# The copy into the readback buffer is no longer followed by the dependency that
+# makes it visible to the host (review finding F1: no TRANSFER -> HOST barrier).
+# SwiftShader shares its memory with the host, so no picture can show this; the
+# list of commands that reach the driver does.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_steady_frames_send_exactly_these_commands_to_the_driver
+--- find
+            (d.vkCmdPipelineBarrier)(cmd, after, before, 0, 0, null(), 1, &to_host, 0, null());
+--- replace
+            let _ = (after, before, &to_host);
+--- end

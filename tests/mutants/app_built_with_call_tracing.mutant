@@ -1,0 +1,9 @@
+# The application asks for the engine's call tracing, which is test
+# instrumentation: every Vulkan command would go through a counting trampoline.
+file: crates/atlas_app/Cargo.toml
+killed-by: -p e2e --test soundness e2e_call_tracing_is_asked_for_by_the_tests_only
+--- find
+atlas_engine.workspace = true
+--- replace
+atlas_engine = { workspace = true, features = ["trace"] }
+--- end

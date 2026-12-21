@@ -1,0 +1,415 @@
+# The type of each field below was accepted by a C compiler as the header's (#define VK_HEADER_VERSION 335).
+# Regenerate: cargo run -p xtask -- abi
+field VkExtent2D.width u32
+field VkExtent2D.height u32
+field VkExtent3D.width u32
+field VkExtent3D.height u32
+field VkExtent3D.depth u32
+field VkOffset2D.x i32
+field VkOffset2D.y i32
+field VkOffset3D.x i32
+field VkOffset3D.y i32
+field VkOffset3D.z i32
+field VkRect2D.offset VkOffset2D
+field VkRect2D.extent VkExtent2D
+field VkViewport.x f32
+field VkViewport.y f32
+field VkViewport.width f32
+field VkViewport.height f32
+field VkViewport.minDepth f32
+field VkViewport.maxDepth f32
+field VkApplicationInfo.sType u32
+field VkApplicationInfo.pNext *const c_void
+field VkApplicationInfo.pApplicationName *const c_char
+field VkApplicationInfo.applicationVersion u32
+field VkApplicationInfo.pEngineName *const c_char
+field VkApplicationInfo.engineVersion u32
+field VkApplicationInfo.apiVersion u32
+field VkInstanceCreateInfo.sType u32
+field VkInstanceCreateInfo.pNext *const c_void
+field VkInstanceCreateInfo.flags VkFlags
+field VkInstanceCreateInfo.pApplicationInfo *const VkApplicationInfo
+field VkInstanceCreateInfo.enabledLayerCount u32
+field VkInstanceCreateInfo.ppEnabledLayerNames *const *const c_char
+field VkInstanceCreateInfo.enabledExtensionCount u32
+field VkInstanceCreateInfo.ppEnabledExtensionNames *const *const c_char
+field VkExtensionProperties.extensionName [c_char; 256]
+field VkExtensionProperties.specVersion u32
+field VkPhysicalDeviceLimits.maxImageDimension1D u32
+field VkPhysicalDeviceLimits.maxImageDimension2D u32
+field VkPhysicalDeviceLimits.maxPushConstantsSize u32
+field VkPhysicalDeviceLimits.maxViewportDimensions [u32; 2]
+field VkPhysicalDeviceLimits.maxFramebufferWidth u32
+field VkPhysicalDeviceLimits.maxFramebufferHeight u32
+field VkPhysicalDeviceSparseProperties.residencyStandard2DBlockShape VkBool32
+field VkPhysicalDeviceSparseProperties.residencyStandard2DMultisampleBlockShape VkBool32
+field VkPhysicalDeviceSparseProperties.residencyStandard3DBlockShape VkBool32
+field VkPhysicalDeviceSparseProperties.residencyAlignedMipSize VkBool32
+field VkPhysicalDeviceSparseProperties.residencyNonResidentStrict VkBool32
+field VkPhysicalDeviceProperties.apiVersion u32
+field VkPhysicalDeviceProperties.driverVersion u32
+field VkPhysicalDeviceProperties.vendorID u32
+field VkPhysicalDeviceProperties.deviceID u32
+field VkPhysicalDeviceProperties.deviceType u32
+field VkPhysicalDeviceProperties.deviceName [c_char; 256]
+field VkPhysicalDeviceProperties.pipelineCacheUUID [u8; 16]
+field VkPhysicalDeviceProperties.limits VkPhysicalDeviceLimits
+field VkPhysicalDeviceProperties.sparseProperties VkPhysicalDeviceSparseProperties
+field VkQueueFamilyProperties.queueFlags VkFlags
+field VkQueueFamilyProperties.queueCount u32
+field VkQueueFamilyProperties.timestampValidBits u32
+field VkQueueFamilyProperties.minImageTransferGranularity VkExtent3D
+field VkMemoryType.propertyFlags VkFlags
+field VkMemoryType.heapIndex u32
+field VkMemoryHeap.size VkDeviceSize
+field VkMemoryHeap.flags VkFlags
+field VkPhysicalDeviceMemoryProperties.memoryTypeCount u32
+field VkPhysicalDeviceMemoryProperties.memoryTypes [VkMemoryType; 32]
+field VkPhysicalDeviceMemoryProperties.memoryHeapCount u32
+field VkPhysicalDeviceMemoryProperties.memoryHeaps [VkMemoryHeap; 16]
+field VkFormatProperties.linearTilingFeatures VkFlags
+field VkFormatProperties.optimalTilingFeatures VkFlags
+field VkFormatProperties.bufferFeatures VkFlags
+field VkImageFormatProperties.maxExtent VkExtent3D
+field VkImageFormatProperties.maxMipLevels u32
+field VkImageFormatProperties.maxArrayLayers u32
+field VkImageFormatProperties.sampleCounts VkFlags
+field VkImageFormatProperties.maxResourceSize VkDeviceSize
+field VkDeviceQueueCreateInfo.sType u32
+field VkDeviceQueueCreateInfo.pNext *const c_void
+field VkDeviceQueueCreateInfo.flags VkFlags
+field VkDeviceQueueCreateInfo.queueFamilyIndex u32
+field VkDeviceQueueCreateInfo.queueCount u32
+field VkDeviceQueueCreateInfo.pQueuePriorities *const f32
+field VkDeviceCreateInfo.sType u32
+field VkDeviceCreateInfo.pNext *const c_void
+field VkDeviceCreateInfo.flags VkFlags
+field VkDeviceCreateInfo.queueCreateInfoCount u32
+field VkDeviceCreateInfo.pQueueCreateInfos *const VkDeviceQueueCreateInfo
+field VkDeviceCreateInfo.enabledLayerCount u32
+field VkDeviceCreateInfo.ppEnabledLayerNames *const *const c_char
+field VkDeviceCreateInfo.enabledExtensionCount u32
+field VkDeviceCreateInfo.ppEnabledExtensionNames *const *const c_char
+field VkDeviceCreateInfo.pEnabledFeatures *const VkPhysicalDeviceFeatures
+field VkMemoryRequirements.size VkDeviceSize
+field VkMemoryRequirements.alignment VkDeviceSize
+field VkMemoryRequirements.memoryTypeBits u32
+field VkMemoryAllocateInfo.sType u32
+field VkMemoryAllocateInfo.pNext *const c_void
+field VkMemoryAllocateInfo.allocationSize VkDeviceSize
+field VkMemoryAllocateInfo.memoryTypeIndex u32
+field VkImageCreateInfo.sType u32
+field VkImageCreateInfo.pNext *const c_void
+field VkImageCreateInfo.flags VkFlags
+field VkImageCreateInfo.imageType u32
+field VkImageCreateInfo.format u32
+field VkImageCreateInfo.extent VkExtent3D
+field VkImageCreateInfo.mipLevels u32
+field VkImageCreateInfo.arrayLayers u32
+field VkImageCreateInfo.samples u32
+field VkImageCreateInfo.tiling u32
+field VkImageCreateInfo.usage VkFlags
+field VkImageCreateInfo.sharingMode u32
+field VkImageCreateInfo.queueFamilyIndexCount u32
+field VkImageCreateInfo.pQueueFamilyIndices *const u32
+field VkImageCreateInfo.initialLayout u32
+field VkComponentMapping.r u32
+field VkComponentMapping.g u32
+field VkComponentMapping.b u32
+field VkComponentMapping.a u32
+field VkImageSubresourceRange.aspectMask VkFlags
+field VkImageSubresourceRange.baseMipLevel u32
+field VkImageSubresourceRange.levelCount u32
+field VkImageSubresourceRange.baseArrayLayer u32
+field VkImageSubresourceRange.layerCount u32
+field VkImageViewCreateInfo.sType u32
+field VkImageViewCreateInfo.pNext *const c_void
+field VkImageViewCreateInfo.flags VkFlags
+field VkImageViewCreateInfo.image VkImage
+field VkImageViewCreateInfo.viewType u32
+field VkImageViewCreateInfo.format u32
+field VkImageViewCreateInfo.components VkComponentMapping
+field VkImageViewCreateInfo.subresourceRange VkImageSubresourceRange
+field VkBufferCreateInfo.sType u32
+field VkBufferCreateInfo.pNext *const c_void
+field VkBufferCreateInfo.flags VkFlags
+field VkBufferCreateInfo.size VkDeviceSize
+field VkBufferCreateInfo.usage VkFlags
+field VkBufferCreateInfo.sharingMode u32
+field VkBufferCreateInfo.queueFamilyIndexCount u32
+field VkBufferCreateInfo.pQueueFamilyIndices *const u32
+field VkAttachmentDescription.flags VkFlags
+field VkAttachmentDescription.format u32
+field VkAttachmentDescription.samples u32
+field VkAttachmentDescription.loadOp u32
+field VkAttachmentDescription.storeOp u32
+field VkAttachmentDescription.stencilLoadOp u32
+field VkAttachmentDescription.stencilStoreOp u32
+field VkAttachmentDescription.initialLayout u32
+field VkAttachmentDescription.finalLayout u32
+field VkAttachmentReference.attachment u32
+field VkAttachmentReference.layout u32
+field VkSubpassDescription.flags VkFlags
+field VkSubpassDescription.pipelineBindPoint u32
+field VkSubpassDescription.inputAttachmentCount u32
+field VkSubpassDescription.pInputAttachments *const VkAttachmentReference
+field VkSubpassDescription.colorAttachmentCount u32
+field VkSubpassDescription.pColorAttachments *const VkAttachmentReference
+field VkSubpassDescription.pResolveAttachments *const VkAttachmentReference
+field VkSubpassDescription.pDepthStencilAttachment *const VkAttachmentReference
+field VkSubpassDescription.preserveAttachmentCount u32
+field VkSubpassDescription.pPreserveAttachments *const u32
+field VkSubpassDependency.srcSubpass u32
+field VkSubpassDependency.dstSubpass u32
+field VkSubpassDependency.srcStageMask VkFlags
+field VkSubpassDependency.dstStageMask VkFlags
+field VkSubpassDependency.srcAccessMask VkFlags
+field VkSubpassDependency.dstAccessMask VkFlags
+field VkSubpassDependency.dependencyFlags VkFlags
+field VkRenderPassCreateInfo.sType u32
+field VkRenderPassCreateInfo.pNext *const c_void
+field VkRenderPassCreateInfo.flags VkFlags
+field VkRenderPassCreateInfo.attachmentCount u32
+field VkRenderPassCreateInfo.pAttachments *const VkAttachmentDescription
+field VkRenderPassCreateInfo.subpassCount u32
+field VkRenderPassCreateInfo.pSubpasses *const VkSubpassDescription
+field VkRenderPassCreateInfo.dependencyCount u32
+field VkRenderPassCreateInfo.pDependencies *const VkSubpassDependency
+field VkFramebufferCreateInfo.sType u32
+field VkFramebufferCreateInfo.pNext *const c_void
+field VkFramebufferCreateInfo.flags VkFlags
+field VkFramebufferCreateInfo.renderPass VkRenderPass
+field VkFramebufferCreateInfo.attachmentCount u32
+field VkFramebufferCreateInfo.pAttachments *const VkImageView
+field VkFramebufferCreateInfo.width u32
+field VkFramebufferCreateInfo.height u32
+field VkFramebufferCreateInfo.layers u32
+field VkShaderModuleCreateInfo.sType u32
+field VkShaderModuleCreateInfo.pNext *const c_void
+field VkShaderModuleCreateInfo.flags VkFlags
+field VkShaderModuleCreateInfo.codeSize usize
+field VkShaderModuleCreateInfo.pCode *const u32
+field VkPushConstantRange.stageFlags VkFlags
+field VkPushConstantRange.offset u32
+field VkPushConstantRange.size u32
+field VkPipelineLayoutCreateInfo.sType u32
+field VkPipelineLayoutCreateInfo.pNext *const c_void
+field VkPipelineLayoutCreateInfo.flags VkFlags
+field VkPipelineLayoutCreateInfo.setLayoutCount u32
+field VkPipelineLayoutCreateInfo.pSetLayouts *const VkDescriptorSetLayout
+field VkPipelineLayoutCreateInfo.pushConstantRangeCount u32
+field VkPipelineLayoutCreateInfo.pPushConstantRanges *const VkPushConstantRange
+field VkSpecializationMapEntry.constantID u32
+field VkSpecializationMapEntry.offset u32
+field VkSpecializationMapEntry.size usize
+field VkSpecializationInfo.mapEntryCount u32
+field VkSpecializationInfo.pMapEntries *const VkSpecializationMapEntry
+field VkSpecializationInfo.dataSize usize
+field VkSpecializationInfo.pData *const c_void
+field VkPipelineShaderStageCreateInfo.sType u32
+field VkPipelineShaderStageCreateInfo.pNext *const c_void
+field VkPipelineShaderStageCreateInfo.flags VkFlags
+field VkPipelineShaderStageCreateInfo.stage u32
+field VkPipelineShaderStageCreateInfo.module VkShaderModule
+field VkPipelineShaderStageCreateInfo.pName *const c_char
+field VkPipelineShaderStageCreateInfo.pSpecializationInfo *const VkSpecializationInfo
+field VkPipelineVertexInputStateCreateInfo.sType u32
+field VkPipelineVertexInputStateCreateInfo.pNext *const c_void
+field VkPipelineVertexInputStateCreateInfo.flags VkFlags
+field VkPipelineVertexInputStateCreateInfo.vertexBindingDescriptionCount u32
+field VkPipelineVertexInputStateCreateInfo.pVertexBindingDescriptions *const VkVertexInputBindingDescription
+field VkPipelineVertexInputStateCreateInfo.vertexAttributeDescriptionCount u32
+field VkPipelineVertexInputStateCreateInfo.pVertexAttributeDescriptions *const VkVertexInputAttributeDescription
+field VkPipelineInputAssemblyStateCreateInfo.sType u32
+field VkPipelineInputAssemblyStateCreateInfo.pNext *const c_void
+field VkPipelineInputAssemblyStateCreateInfo.flags VkFlags
+field VkPipelineInputAssemblyStateCreateInfo.topology u32
+field VkPipelineInputAssemblyStateCreateInfo.primitiveRestartEnable VkBool32
+field VkPipelineViewportStateCreateInfo.sType u32
+field VkPipelineViewportStateCreateInfo.pNext *const c_void
+field VkPipelineViewportStateCreateInfo.flags VkFlags
+field VkPipelineViewportStateCreateInfo.viewportCount u32
+field VkPipelineViewportStateCreateInfo.pViewports *const VkViewport
+field VkPipelineViewportStateCreateInfo.scissorCount u32
+field VkPipelineViewportStateCreateInfo.pScissors *const VkRect2D
+field VkPipelineRasterizationStateCreateInfo.sType u32
+field VkPipelineRasterizationStateCreateInfo.pNext *const c_void
+field VkPipelineRasterizationStateCreateInfo.flags VkFlags
+field VkPipelineRasterizationStateCreateInfo.depthClampEnable VkBool32
+field VkPipelineRasterizationStateCreateInfo.rasterizerDiscardEnable VkBool32
+field VkPipelineRasterizationStateCreateInfo.polygonMode u32
+field VkPipelineRasterizationStateCreateInfo.cullMode VkFlags
+field VkPipelineRasterizationStateCreateInfo.frontFace u32
+field VkPipelineRasterizationStateCreateInfo.depthBiasEnable VkBool32
+field VkPipelineRasterizationStateCreateInfo.depthBiasConstantFactor f32
+field VkPipelineRasterizationStateCreateInfo.depthBiasClamp f32
+field VkPipelineRasterizationStateCreateInfo.depthBiasSlopeFactor f32
+field VkPipelineRasterizationStateCreateInfo.lineWidth f32
+field VkPipelineMultisampleStateCreateInfo.sType u32
+field VkPipelineMultisampleStateCreateInfo.pNext *const c_void
+field VkPipelineMultisampleStateCreateInfo.flags VkFlags
+field VkPipelineMultisampleStateCreateInfo.rasterizationSamples u32
+field VkPipelineMultisampleStateCreateInfo.sampleShadingEnable VkBool32
+field VkPipelineMultisampleStateCreateInfo.minSampleShading f32
+field VkPipelineMultisampleStateCreateInfo.pSampleMask *const u32
+field VkPipelineMultisampleStateCreateInfo.alphaToCoverageEnable VkBool32
+field VkPipelineMultisampleStateCreateInfo.alphaToOneEnable VkBool32
+field VkPipelineColorBlendAttachmentState.blendEnable VkBool32
+field VkPipelineColorBlendAttachmentState.srcColorBlendFactor u32
+field VkPipelineColorBlendAttachmentState.dstColorBlendFactor u32
+field VkPipelineColorBlendAttachmentState.colorBlendOp u32
+field VkPipelineColorBlendAttachmentState.srcAlphaBlendFactor u32
+field VkPipelineColorBlendAttachmentState.dstAlphaBlendFactor u32
+field VkPipelineColorBlendAttachmentState.alphaBlendOp u32
+field VkPipelineColorBlendAttachmentState.colorWriteMask VkFlags
+field VkPipelineColorBlendStateCreateInfo.sType u32
+field VkPipelineColorBlendStateCreateInfo.pNext *const c_void
+field VkPipelineColorBlendStateCreateInfo.flags VkFlags
+field VkPipelineColorBlendStateCreateInfo.logicOpEnable VkBool32
+field VkPipelineColorBlendStateCreateInfo.logicOp u32
+field VkPipelineColorBlendStateCreateInfo.attachmentCount u32
+field VkPipelineColorBlendStateCreateInfo.pAttachments *const VkPipelineColorBlendAttachmentState
+field VkPipelineColorBlendStateCreateInfo.blendConstants [f32; 4]
+field VkPipelineDynamicStateCreateInfo.sType u32
+field VkPipelineDynamicStateCreateInfo.pNext *const c_void
+field VkPipelineDynamicStateCreateInfo.flags VkFlags
+field VkPipelineDynamicStateCreateInfo.dynamicStateCount u32
+field VkPipelineDynamicStateCreateInfo.pDynamicStates *const VkDynamicState
+field VkGraphicsPipelineCreateInfo.sType u32
+field VkGraphicsPipelineCreateInfo.pNext *const c_void
+field VkGraphicsPipelineCreateInfo.flags VkFlags
+field VkGraphicsPipelineCreateInfo.stageCount u32
+field VkGraphicsPipelineCreateInfo.pStages *const VkPipelineShaderStageCreateInfo
+field VkGraphicsPipelineCreateInfo.pVertexInputState *const VkPipelineVertexInputStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pInputAssemblyState *const VkPipelineInputAssemblyStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pTessellationState *const VkPipelineTessellationStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pViewportState *const VkPipelineViewportStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pRasterizationState *const VkPipelineRasterizationStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pMultisampleState *const VkPipelineMultisampleStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pDepthStencilState *const VkPipelineDepthStencilStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pColorBlendState *const VkPipelineColorBlendStateCreateInfo
+field VkGraphicsPipelineCreateInfo.pDynamicState *const VkPipelineDynamicStateCreateInfo
+field VkGraphicsPipelineCreateInfo.layout VkPipelineLayout
+field VkGraphicsPipelineCreateInfo.renderPass VkRenderPass
+field VkGraphicsPipelineCreateInfo.subpass u32
+field VkGraphicsPipelineCreateInfo.basePipelineHandle VkPipeline
+field VkGraphicsPipelineCreateInfo.basePipelineIndex i32
+field VkCommandPoolCreateInfo.sType u32
+field VkCommandPoolCreateInfo.pNext *const c_void
+field VkCommandPoolCreateInfo.flags VkFlags
+field VkCommandPoolCreateInfo.queueFamilyIndex u32
+field VkCommandBufferAllocateInfo.sType u32
+field VkCommandBufferAllocateInfo.pNext *const c_void
+field VkCommandBufferAllocateInfo.commandPool VkCommandPool
+field VkCommandBufferAllocateInfo.level u32
+field VkCommandBufferAllocateInfo.commandBufferCount u32
+field VkCommandBufferBeginInfo.sType u32
+field VkCommandBufferBeginInfo.pNext *const c_void
+field VkCommandBufferBeginInfo.flags VkFlags
+field VkCommandBufferBeginInfo.pInheritanceInfo *const VkCommandBufferInheritanceInfo
+field VkClearDepthStencilValue.depth f32
+field VkClearDepthStencilValue.stencil u32
+field VkRenderPassBeginInfo.sType u32
+field VkRenderPassBeginInfo.pNext *const c_void
+field VkRenderPassBeginInfo.renderPass VkRenderPass
+field VkRenderPassBeginInfo.framebuffer VkFramebuffer
+field VkRenderPassBeginInfo.renderArea VkRect2D
+field VkRenderPassBeginInfo.clearValueCount u32
+field VkRenderPassBeginInfo.pClearValues *const VkClearValue
+field VkImageSubresourceLayers.aspectMask VkFlags
+field VkImageSubresourceLayers.mipLevel u32
+field VkImageSubresourceLayers.baseArrayLayer u32
+field VkImageSubresourceLayers.layerCount u32
+field VkBufferImageCopy.bufferOffset VkDeviceSize
+field VkBufferImageCopy.bufferRowLength u32
+field VkBufferImageCopy.bufferImageHeight u32
+field VkBufferImageCopy.imageSubresource VkImageSubresourceLayers
+field VkBufferImageCopy.imageOffset VkOffset3D
+field VkBufferImageCopy.imageExtent VkExtent3D
+field VkSubmitInfo.sType u32
+field VkSubmitInfo.pNext *const c_void
+field VkSubmitInfo.waitSemaphoreCount u32
+field VkSubmitInfo.pWaitSemaphores *const VkSemaphore
+field VkSubmitInfo.pWaitDstStageMask *const VkFlags
+field VkSubmitInfo.commandBufferCount u32
+field VkSubmitInfo.pCommandBuffers *const VkCommandBuffer
+field VkSubmitInfo.signalSemaphoreCount u32
+field VkSubmitInfo.pSignalSemaphores *const VkSemaphore
+field VkFenceCreateInfo.sType u32
+field VkFenceCreateInfo.pNext *const c_void
+field VkFenceCreateInfo.flags VkFlags
+field VkSemaphoreCreateInfo.sType u32
+field VkSemaphoreCreateInfo.pNext *const c_void
+field VkSemaphoreCreateInfo.flags VkFlags
+field VkMemoryBarrier.sType u32
+field VkMemoryBarrier.pNext *const c_void
+field VkMemoryBarrier.srcAccessMask VkFlags
+field VkMemoryBarrier.dstAccessMask VkFlags
+field VkBufferMemoryBarrier.sType u32
+field VkBufferMemoryBarrier.pNext *const c_void
+field VkBufferMemoryBarrier.srcAccessMask VkFlags
+field VkBufferMemoryBarrier.dstAccessMask VkFlags
+field VkBufferMemoryBarrier.srcQueueFamilyIndex u32
+field VkBufferMemoryBarrier.dstQueueFamilyIndex u32
+field VkBufferMemoryBarrier.buffer VkBuffer
+field VkBufferMemoryBarrier.offset VkDeviceSize
+field VkBufferMemoryBarrier.size VkDeviceSize
+field VkImageMemoryBarrier.sType u32
+field VkImageMemoryBarrier.pNext *const c_void
+field VkImageMemoryBarrier.srcAccessMask VkFlags
+field VkImageMemoryBarrier.dstAccessMask VkFlags
+field VkImageMemoryBarrier.oldLayout u32
+field VkImageMemoryBarrier.newLayout u32
+field VkImageMemoryBarrier.srcQueueFamilyIndex u32
+field VkImageMemoryBarrier.dstQueueFamilyIndex u32
+field VkImageMemoryBarrier.image VkImage
+field VkImageMemoryBarrier.subresourceRange VkImageSubresourceRange
+field VkSurfaceCapabilitiesKHR.minImageCount u32
+field VkSurfaceCapabilitiesKHR.maxImageCount u32
+field VkSurfaceCapabilitiesKHR.currentExtent VkExtent2D
+field VkSurfaceCapabilitiesKHR.minImageExtent VkExtent2D
+field VkSurfaceCapabilitiesKHR.maxImageExtent VkExtent2D
+field VkSurfaceCapabilitiesKHR.maxImageArrayLayers u32
+field VkSurfaceCapabilitiesKHR.supportedTransforms VkFlags
+field VkSurfaceCapabilitiesKHR.currentTransform u32
+field VkSurfaceCapabilitiesKHR.supportedCompositeAlpha VkFlags
+field VkSurfaceCapabilitiesKHR.supportedUsageFlags VkFlags
+field VkSurfaceFormatKHR.format u32
+field VkSurfaceFormatKHR.colorSpace u32
+field VkSwapchainCreateInfoKHR.sType u32
+field VkSwapchainCreateInfoKHR.pNext *const c_void
+field VkSwapchainCreateInfoKHR.flags VkFlags
+field VkSwapchainCreateInfoKHR.surface VkSurfaceKHR
+field VkSwapchainCreateInfoKHR.minImageCount u32
+field VkSwapchainCreateInfoKHR.imageFormat u32
+field VkSwapchainCreateInfoKHR.imageColorSpace u32
+field VkSwapchainCreateInfoKHR.imageExtent VkExtent2D
+field VkSwapchainCreateInfoKHR.imageArrayLayers u32
+field VkSwapchainCreateInfoKHR.imageUsage VkFlags
+field VkSwapchainCreateInfoKHR.imageSharingMode u32
+field VkSwapchainCreateInfoKHR.queueFamilyIndexCount u32
+field VkSwapchainCreateInfoKHR.pQueueFamilyIndices *const u32
+field VkSwapchainCreateInfoKHR.preTransform u32
+field VkSwapchainCreateInfoKHR.compositeAlpha u32
+field VkSwapchainCreateInfoKHR.presentMode u32
+field VkSwapchainCreateInfoKHR.clipped VkBool32
+field VkSwapchainCreateInfoKHR.oldSwapchain VkSwapchainKHR
+field VkPresentInfoKHR.sType u32
+field VkPresentInfoKHR.pNext *const c_void
+field VkPresentInfoKHR.waitSemaphoreCount u32
+field VkPresentInfoKHR.pWaitSemaphores *const VkSemaphore
+field VkPresentInfoKHR.swapchainCount u32
+field VkPresentInfoKHR.pSwapchains *const VkSwapchainKHR
+field VkPresentInfoKHR.pImageIndices *const u32
+field VkPresentInfoKHR.pResults *mut VkResult
+field VkHeadlessSurfaceCreateInfoEXT.sType u32
+field VkHeadlessSurfaceCreateInfoEXT.pNext *const c_void
+field VkHeadlessSurfaceCreateInfoEXT.flags VkFlags
+field VkMetalSurfaceCreateInfoEXT.sType u32
+field VkMetalSurfaceCreateInfoEXT.pNext *const c_void
+field VkMetalSurfaceCreateInfoEXT.flags VkFlags
+field VkMetalSurfaceCreateInfoEXT.pLayer *const c_void
+field VkAndroidSurfaceCreateInfoKHR.sType u32
+field VkAndroidSurfaceCreateInfoKHR.pNext *const c_void
+field VkAndroidSurfaceCreateInfoKHR.flags VkFlags
+field VkAndroidSurfaceCreateInfoKHR.window *mut ANativeWindow

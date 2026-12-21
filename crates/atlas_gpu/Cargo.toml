@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Counts every Vulkan command (see atlas_vk/src/trace.rs). Tests only.
+trace = ["atlas_vk/trace"]
+
 [dependencies]
 atlas_vk.workspace = true
 

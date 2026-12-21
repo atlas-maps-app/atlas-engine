@@ -1,0 +1,9 @@
+# A buffer of zero bytes is requested from the driver, which Vulkan forbids and
+# does not check.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test soundness e2e_the_gpu_crate_refuses_what_vulkan_would_not_check
+--- find
+        if size == 0 {
+--- replace
+        if false {
+--- end

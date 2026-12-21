@@ -10,18 +10,40 @@
 //!
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
+//!
+//! # Safety boundary
+//!
+//! Everything public here is safe, whatever a caller passes in: a frame is
+//! data, and every packet is checked before it reaches Vulkan. The engine
+//! owns every Vulkan object it uses and is the only code that passes their
+//! handles on, so the `unsafe` contracts of `atlas_gpu` are met by
+//! construction; each block below says which invariant it relies on:
+//!
+//! * a handle stored in the engine is null or a live object of `self.gpu`;
+//! * `slots[k].pending` is set from the submission of slot `k` until its
+//!   fence was waited for; frame `n` uses slot `n % FRAMES_IN_FLIGHT` and
+//!   starts by waiting for it, so when frame `n` records, every frame up to
+//!   `n - FRAMES_IN_FLIGHT` is complete;
+//!   nothing a frame in flight uses is destroyed before that frame was
+//!   waited for or the whole device was;
+//! * while `readback_state` is `Pending`, the GPU may be writing the
+//!   readback buffer and nobody reads it.
 
 pub mod surface;
 
-use atlas_frame::{Features, Frame, FrameFull, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, View};
-use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, ScreenPipelineDesc, SwapchainDesc};
+use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, View};
+use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
+/// Counts of every Vulkan command issued so far (tests only; see
+/// `atlas_vk::trace`).
+#[cfg(feature = "trace")]
+pub use atlas_vk::trace as vulkan_trace;
 
 /// Distinct pipelines kept alive. At least `MAX_PACKETS`, so one frame can
 /// never evict a pipeline it is itself using.
@@ -37,8 +59,9 @@ pub const FRAMES_IN_FLIGHT: usize = 2;
 /// ones from before, so this is never reached.
 const MAX_RETIRED: usize = MAX_PACKETS * FRAMES_IN_FLIGHT;
 
-/// How long to wait for the GPU before reporting [`GpuError::Timeout`].
-const FRAME_TIMEOUT_NS: u64 = 30_000_000_000;
+/// How long to wait for the GPU before reporting [`GpuError::Timeout`],
+/// unless [`Engine::set_frame_timeout`] says otherwise.
+pub const DEFAULT_FRAME_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What to draw and how well. The frame builder turns this plus a [`View`]
 /// into packets.
@@ -47,13 +70,16 @@ pub struct Settings {
     pub features: Features,
     /// Quality tier, 0 = cheapest (see `atlas_globe::ATMOSPHERE_TIERS`).
     pub tier: u8,
+    /// Must be the engine's output ([`Engine::output`]).
     pub output: OutputMode,
 }
 
 /// Builds the frame: asks every enabled part for its packets. Never
-/// allocates, never touches the GPU.
+/// allocates, never touches the GPU. The frame is built for a target of the
+/// view's size and the settings' output, and only such an engine renders it.
 pub fn build_frame(frame: &mut Frame, view: &View, settings: &Settings) -> Result<(), FrameFull> {
     frame.reset();
+    frame.target = FrameTarget { width: view.width, height: view.height, output: settings.output };
     atlas_globe::emit(frame, view, settings.features, settings.tier, settings.output)
 }
 
@@ -67,7 +93,8 @@ pub struct EngineConfig<'a> {
     /// wanted; the engine falls back to SDR when the surface cannot show it
     /// (ask [`Engine::output`]).
     pub output: OutputMode,
-    /// Vulkan library to open instead of the default search.
+    /// Vulkan library to open instead of the default search. It is loaded
+    /// into the process and trusted like the program itself.
     pub vulkan_library: Option<&'a str>,
     /// Present to this surface instead of rendering offscreen.
     pub surface: Option<SurfaceSource>,
@@ -171,6 +198,18 @@ impl FrameSlot {
         Self { cmd: VkCommandBuffer::NULL, fence: VkFence::NULL, acquired: VkSemaphore::NULL, rendered: VkSemaphore::NULL, pending: false };
 }
 
+/// Who may touch the readback buffer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readback {
+    /// No frame has been copied into the buffer (or there is no buffer).
+    Empty,
+    /// The frame submitted in this slot copies into it and has not been
+    /// waited for: the buffer is the GPU's.
+    Pending(usize),
+    /// A whole frame is in the buffer and visible to the host.
+    Ready,
+}
+
 struct PresentState {
     w: SwapchainFns,
     surface_format: VkSurfaceFormatKHR,
@@ -197,6 +236,36 @@ enum Target {
     Present(PresentState),
 }
 
+/// Usage of the offscreen target: rendered to, then copied out.
+const OFFSCREEN_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+
+/// Whether this build counts every Vulkan command (the `trace` feature,
+/// meant for tests): a program built this way is not the one that ships.
+pub const CALL_TRACING: bool = cfg!(feature = "trace");
+
+/// Pipeline stages of the readback hand-over: after the copy, before the host.
+const READBACK_STAGES: (u32, u32) = (VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT);
+
+/// The dependency that hands a readback buffer from the copy that wrote it
+/// to the host that reads it.
+///
+/// A fence says that the commands finished, not that what they wrote is
+/// visible to the CPU: that takes a dependency from the copy's write to host
+/// reads. Without it a GPU may leave the pixels in a cache when the fence
+/// signals.
+const fn readback_to_host(buffer: VkBuffer) -> VkBufferMemoryBarrier {
+    VkBufferMemoryBarrier {
+        srcAccessMask: VK_ACCESS_TRANSFER_WRITE_BIT,
+        dstAccessMask: VK_ACCESS_HOST_READ_BIT,
+        srcQueueFamilyIndex: VK_QUEUE_FAMILY_IGNORED,
+        dstQueueFamilyIndex: VK_QUEUE_FAMILY_IGNORED,
+        buffer,
+        offset: 0,
+        size: VK_WHOLE_SIZE,
+        ..VkBufferMemoryBarrier::new()
+    }
+}
+
 pub struct Engine {
     width: u32,
     height: u32,
@@ -207,6 +276,7 @@ pub struct Engine {
     target: Target,
     /// Offscreen: always there. Surface: created by the first capture.
     readback: HostBuffer,
+    readback_state: Readback,
     globe_vert: VkShaderModule,
     globe_frag: VkShaderModule,
     layout: VkPipelineLayout,
@@ -216,7 +286,13 @@ pub struct Engine {
     /// Evicted pipelines and the frame that evicted them.
     retired: [(VkPipeline, u64); MAX_RETIRED],
     retired_len: usize,
+    /// Number of the frame being built, or of the last one. A frame gets its
+    /// number when the wait for its slot has succeeded.
     frame_index: u64,
+    timeout_ns: u64,
+    /// A Vulkan call failed in a way that leaves the frame state unknown.
+    /// Nothing more is rendered; dropping the engine still cleans up.
+    failed: bool,
     // Declared last: dropped after `Drop::drop` destroyed everything above.
     gpu: Gpu,
 }
@@ -234,6 +310,7 @@ impl Engine {
             render_pass: VkRenderPass::NULL,
             target: Target::Offscreen { image: Image::NULL, framebuffer: VkFramebuffer::NULL },
             readback: HostBuffer::NULL,
+            readback_state: Readback::Empty,
             globe_vert: VkShaderModule::NULL,
             globe_frag: VkShaderModule::NULL,
             layout: VkPipelineLayout::NULL,
@@ -243,17 +320,18 @@ impl Engine {
             retired: [(VkPipeline::NULL, 0); MAX_RETIRED],
             retired_len: 0,
             frame_index: 0,
+            timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
+            failed: false,
             gpu,
         };
 
         // What the target stores.
         let present = match cfg.surface {
             None => {
-                assert!(cfg.width > 0 && cfg.height > 0, "target must not be empty");
                 (e.format, e.bytes_per_pixel) = target_format(cfg.output);
-                if !e.gpu.can_render_to(e.format) {
-                    return Err(GpuError::UnsupportedFormat(e.format));
-                }
+                // Refuse a target the device cannot provide before anything
+                // is created (size, format and usage together).
+                e.gpu.check_image(cfg.width, cfg.height, e.format, OFFSCREEN_USAGE)?;
                 None
             }
             Some(_) => {
@@ -268,7 +346,7 @@ impl Engine {
                 e.format = choice.format.format;
                 e.bytes_per_pixel = choice.bytes_per_pixel;
                 Some(PresentState {
-                    w: e.gpu.w.expect("a Gpu with a surface has the swapchain commands"),
+                    w: *e.gpu.swapchain_fns().expect("a Gpu with a surface has the swapchain commands"),
                     surface_format: choice.format,
                     present_mode: surface::choose_present_mode(&modes[..m], cfg.vsync),
                     swapchain: VkSwapchainKHR::NULL,
@@ -285,13 +363,16 @@ impl Engine {
         };
 
         // One render pass for the engine's lifetime: pipelines depend on it,
-        // not on the target's size. Its dependencies order each frame after
-        // the previous use of the image (a copy, or the wait for the
-        // swapchain image at the colour output stage).
-        let final_layout = if present.is_some() { VK_IMAGE_LAYOUT_PRESENT_SRC_KHR } else { VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL };
-        e.render_pass = e.gpu.create_color_render_pass(e.format, final_layout, true)?;
-        e.globe_vert = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_VERT)?;
-        e.globe_frag = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_FRAG)?;
+        // not on the target's size.
+        let end = if present.is_some() { PassEnd::Present } else { PassEnd::CopySource };
+        e.render_pass = e.gpu.create_color_render_pass(e.format, end)?;
+        // SAFETY: both modules are what `glslc` produced from this
+        // repository's shader sources for Vulkan 1.1 (`xtask shaders`), and
+        // the device was checked to be Vulkan 1.1 or newer.
+        unsafe {
+            e.globe_vert = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_VERT)?;
+            e.globe_frag = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_FRAG)?;
+        }
         // One layout for every push-constant-only pipeline: the full
         // guaranteed block, visible to both stages.
         e.layout = e.gpu.create_push_layout(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, MAX_PUSH_BYTES as u32)?;
@@ -300,10 +381,11 @@ impl Engine {
 
         match present {
             None => {
-                let usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-                let image = e.gpu.create_image(cfg.width, cfg.height, e.format, usage)?;
+                let image = e.gpu.create_image(cfg.width, cfg.height, e.format, OFFSCREEN_USAGE)?;
                 e.target = Target::Offscreen { image, framebuffer: VkFramebuffer::NULL };
-                let fb = e.gpu.create_framebuffer(e.render_pass, image.view, cfg.width, cfg.height)?;
+                // SAFETY: the pass and the image's view were created above
+                // from this `Gpu` with the same format and this size.
+                let fb = unsafe { e.gpu.create_framebuffer(e.render_pass, image.view, cfg.width, cfg.height)? };
                 e.target = Target::Offscreen { image, framebuffer: fb };
                 e.readback = e.gpu.create_host_buffer(e.frame_bytes(), VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
             }
@@ -311,7 +393,8 @@ impl Engine {
                 e.target = Target::Present(p);
                 for k in 0..FRAMES_IN_FLIGHT {
                     if k > 0 {
-                        e.slots[k].cmd = e.gpu.allocate_command_buffer(e.pool)?;
+                        // SAFETY: `e.pool` is the live pool created above.
+                        e.slots[k].cmd = unsafe { e.gpu.allocate_command_buffer(e.pool)? };
                         e.slots[k].fence = e.gpu.create_fence()?;
                     }
                     e.slots[k].acquired = e.gpu.create_semaphore()?;
@@ -343,7 +426,7 @@ impl Engine {
     }
     #[inline]
     pub fn device(&self) -> &DeviceInfo {
-        &self.gpu.info
+        self.gpu.info()
     }
     #[inline]
     pub fn gpu_stats(&self) -> GpuMemStats {
@@ -374,6 +457,14 @@ impl Engine {
         }
     }
 
+    /// How long a frame may make the caller wait for the GPU before
+    /// [`render`](Self::render) gives up with [`GpuError::Timeout`]. A frame
+    /// that was handed over is not lost: the next `render` waits for it
+    /// again before it does anything else.
+    pub fn set_frame_timeout(&mut self, timeout: Duration) {
+        self.timeout_ns = timeout.as_nanos().min(u64::MAX as u128) as u64;
+    }
+
     #[inline]
     fn frame_bytes(&self) -> u64 {
         self.width as u64 * self.height as u64 * self.bytes_per_pixel as u64
@@ -382,15 +473,21 @@ impl Engine {
     /// The pixels of the last frame that was read back: tightly packed rows
     /// in the target's layout (see [`pixel_layout`](Self::pixel_layout)).
     /// Offscreen: every frame. Surface: frames asked for with
-    /// [`capture_next_frame`](Self::capture_next_frame); empty before the
-    /// first one and after a resize.
+    /// [`capture_next_frame`](Self::capture_next_frame).
+    ///
+    /// Empty when there is nothing to read: before the first frame was read
+    /// back, after a resize, and while a frame that timed out is still being
+    /// written by the GPU.
     pub fn pixels(&self) -> &[u8] {
-        if self.readback.mapped.is_null() {
+        if self.readback_state != Readback::Ready || self.readback.mapped.is_null() {
             return &[];
         }
         // SAFETY: `mapped` points to `size` bytes that stay mapped while the
-        // buffer lives; the GPU writes to it only inside `render`
-        // (`&mut self`), which waits for that write before returning.
+        // buffer lives, and the buffer lives as long as this borrow (it is
+        // only destroyed through `&mut self`). `Ready` means that the frame
+        // that wrote the buffer was waited for and no later one writes it;
+        // the barrier recorded after the copy made the GPU's writes visible
+        // to the host.
         unsafe { core::slice::from_raw_parts(self.readback.mapped, self.readback.size as usize) }
     }
 
@@ -408,10 +505,14 @@ impl Engine {
         }
     }
 
-    /// Changes the target size. Offscreen: now. Surface: the swapchain is
-    /// rebuilt before the next frame, with the surface's own size if it has
-    /// one (a window) and with this size otherwise.
+    /// Changes the target size. Offscreen: now; a size the device cannot
+    /// provide is refused and the target stays as it was. Surface: the
+    /// swapchain is rebuilt before the next frame, with the surface's own
+    /// size if it has one (a window) and with this size otherwise.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
         match &mut self.target {
             Target::Present(p) => {
                 p.requested = (width, height);
@@ -419,14 +520,21 @@ impl Engine {
                 Ok(())
             }
             Target::Offscreen { image, framebuffer } => {
-                assert!(width > 0 && height > 0, "target must not be empty");
-                // Offscreen frames are synchronous: nothing is in flight.
-                self.gpu.destroy_framebuffer(core::mem::replace(framebuffer, VkFramebuffer::NULL));
-                self.gpu.destroy_image(core::mem::replace(image, Image::NULL));
-                self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL));
-                let usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-                *image = self.gpu.create_image(width, height, self.format, usage)?;
-                *framebuffer = self.gpu.create_framebuffer(self.render_pass, image.view, width, height)?;
+                self.gpu.check_image(width, height, self.format, OFFSCREEN_USAGE)?;
+                // A frame that timed out may still be rendering into the target.
+                self.gpu.wait_idle();
+                self.readback_state = Readback::Empty;
+                // SAFETY: the handles are the engine's own (or null) and are
+                // replaced by null as they are destroyed; after `wait_idle`
+                // no command buffer uses them.
+                unsafe {
+                    self.gpu.destroy_framebuffer(core::mem::replace(framebuffer, VkFramebuffer::NULL));
+                    self.gpu.destroy_image(core::mem::replace(image, Image::NULL));
+                    self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL));
+                }
+                *image = self.gpu.create_image(width, height, self.format, OFFSCREEN_USAGE)?;
+                // SAFETY: the engine's pass and the view just created, same format and size.
+                *framebuffer = unsafe { self.gpu.create_framebuffer(self.render_pass, image.view, width, height)? };
                 self.width = width;
                 self.height = height;
                 let bytes = width as u64 * height as u64 * self.bytes_per_pixel as u64;
@@ -437,6 +545,9 @@ impl Engine {
     }
 
     /// Returns the pipeline for `key`, creating it on first use.
+    ///
+    /// The caller has checked the packet the key belongs to with its part's
+    /// `check_packet`, so the specialization constants are valid.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
@@ -445,7 +556,7 @@ impl Engine {
         }
         let (vert, frag) = match key.shader {
             atlas_globe::SHADER_ID => (self.globe_vert, self.globe_frag),
-            other => panic!("unknown shader id {other}"),
+            _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
         };
         // A free slot, else the least recently used pipeline that the current
         // frame is not using (one always exists: MAX_PIPELINES >= MAX_PACKETS).
@@ -465,18 +576,33 @@ impl Engine {
                 victim
             }
         };
-        let pipeline = self.gpu.create_screen_pipeline(&ScreenPipelineDesc {
-            vert,
-            frag,
-            layout: self.layout,
-            render_pass: self.render_pass,
-            spec: &key.spec[..key.spec_len as usize],
-        })?;
+        // SAFETY: the modules, the layout and the pass are the engine's own
+        // live objects; the globe's shaders have an entry point `main`, use
+        // only the push-constant block of that layout and write one colour;
+        // the part's `check_packet` accepted the specialization constants
+        // (see above), and `spec_len` is the number the program declares.
+        let pipeline = unsafe {
+            self.gpu.create_screen_pipeline(&ScreenPipelineDesc {
+                vert,
+                frag,
+                layout: self.layout,
+                render_pass: self.render_pass,
+                spec: &key.spec[..key.spec_len as usize],
+            })?
+        };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
     }
 
+    /// Checks every packet of `frame` and finds its pipeline. Nothing of a
+    /// frame reaches Vulkan before this has accepted all of it.
     fn resolve_pipelines(&mut self, frame: &Frame, out: &mut [VkPipeline; MAX_PACKETS], stats: &mut FrameStats) -> Result<(), GpuError> {
+        for packet in frame.packets() {
+            match packet.key.shader {
+                atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
+                _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
+            }
+        }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
             let (pipeline, created) = self.pipeline_for(&packet.key)?;
             *slot = pipeline;
@@ -489,8 +615,11 @@ impl Engine {
     /// once the frames in flight are done.
     fn retire(&mut self, pipeline: VkPipeline) {
         if matches!(self.target, Target::Offscreen { .. }) {
-            // Offscreen frames are synchronous: nothing on the GPU uses it.
-            self.gpu.destroy_pipeline(pipeline);
+            // SAFETY: the pipeline came out of the cache, so it is live and
+            // now unreferenced. An offscreen frame resolves its pipelines
+            // only after the previous frame was waited for, so no command
+            // buffer in flight uses it.
+            unsafe { self.gpu.destroy_pipeline(pipeline) };
             return;
         }
         if self.retired_len == MAX_RETIRED {
@@ -503,13 +632,17 @@ impl Engine {
     }
 
     /// Destroys the retired pipelines that were evicted in frame `up_to` or
-    /// earlier.
+    /// earlier. The caller knows that every frame before `up_to` is complete
+    /// (or that the device is idle).
     fn destroy_retired(&mut self, up_to: u64) {
         let mut kept = 0;
         for k in 0..self.retired_len {
             let (pipeline, frame) = self.retired[k];
             if frame <= up_to {
-                self.gpu.destroy_pipeline(pipeline);
+                // SAFETY: a retired pipeline is live and referenced only by
+                // this list; it was last bound before frame `frame`, and per
+                // the contract above those frames are complete.
+                unsafe { self.gpu.destroy_pipeline(pipeline) };
             } else {
                 self.retired[kept] = (pipeline, frame);
                 kept += 1;
@@ -525,17 +658,20 @@ impl Engine {
         }
         let fence = self.slots[index].fence;
         let before = Instant::now();
-        // SAFETY: the fence belongs to this device and was given to a submission.
-        let waited = unsafe { (self.gpu.d.vkWaitForFences)(self.gpu.device, 1, &fence, VK_TRUE, FRAME_TIMEOUT_NS) };
+        // SAFETY: the fence is the slot's live fence and was given to a submission.
+        let waited = unsafe { (self.gpu.fns().vkWaitForFences)(self.gpu.device(), 1, &fence, VK_TRUE, self.timeout_ns) };
         *blocked_ns += before.elapsed().as_nanos() as u64;
         match waited {
             VK_SUCCESS => {}
             VK_TIMEOUT => return Err(GpuError::Timeout),
             result => return Err(GpuError::Vk { call: "vkWaitForFences", result }),
         }
-        // SAFETY: the fence is signalled and no longer in use by the queue.
-        vk("vkResetFences", unsafe { (self.gpu.d.vkResetFences)(self.gpu.device, 1, &fence) })?;
+        // SAFETY: the fence is signalled, so the queue no longer uses it.
+        vk("vkResetFences", unsafe { (self.gpu.fns().vkResetFences)(self.gpu.device(), 1, &fence) })?;
         self.slots[index].pending = false;
+        if self.readback_state == Readback::Pending(index) {
+            self.readback_state = Readback::Ready;
+        }
         Ok(())
     }
 
@@ -548,7 +684,10 @@ impl Engine {
         // retired pipelines are free, and the capture buffer (sized for the
         // old extent) is not being written.
         self.destroy_retired(u64::MAX);
-        self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL));
+        self.readback_state = Readback::Empty;
+        // SAFETY: the engine's own buffer (or null), replaced by null; the
+        // device is idle.
+        unsafe { self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL)) };
         if let Some(extent) = extent {
             self.width = extent.width;
             self.height = extent.height;
@@ -561,20 +700,40 @@ impl Engine {
     /// Offscreen: waits for the GPU; the pixels are then in
     /// [`pixels`](Self::pixels). Surface: hands the frame to the display and
     /// returns while the GPU may still be working on it; `presents` in the
-    /// result is 0 when there was nothing to present to (no area, or the
-    /// surface changed: the next frame adapts).
+    /// result is 0 when nothing was presented: the surface has no area, it
+    /// changed (the next frame adapts), or the frame was built for a size
+    /// the surface no longer has (build the next one for
+    /// [`size`](Self::size)).
     ///
-    /// After an error other than [`GpuError::Timeout`] the engine must not
-    /// be used for further frames.
+    /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
+    /// (the frame was built for another output, or for another size of an
+    /// offscreen target), [`GpuError::InvalidArgument`] (a packet no program
+    /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again)
+    /// and [`GpuError::NoTarget`]. Any other error is final: later calls
+    /// return [`GpuError::Failed`].
     pub fn render(&mut self, frame: &Frame) -> Result<FrameStats, GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if frame.target.output != self.output {
+            return Err(GpuError::FrameMismatch);
+        }
         let scope = AllocScope::begin();
         let start = Instant::now();
-        self.frame_index += 1;
         let mut stats = FrameStats::default();
         let mut blocked_ns = 0u64;
-        match self.target {
-            Target::Offscreen { .. } => self.render_offscreen(frame, &mut stats, &mut blocked_ns)?,
-            Target::Present(_) => self.render_surface(frame, &mut stats, &mut blocked_ns)?,
+        let result = if matches!(self.target, Target::Offscreen { .. }) {
+            self.render_offscreen(frame, &mut stats, &mut blocked_ns)
+        } else {
+            self.render_surface(frame, &mut stats, &mut blocked_ns)
+        };
+        match result {
+            Ok(()) => {}
+            Err(e @ (GpuError::Timeout | GpuError::FrameMismatch | GpuError::InvalidArgument(_) | GpuError::NoTarget)) => return Err(e),
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
         }
         stats.gpu_wait_ns = blocked_ns;
         stats.cpu_record_ns = (start.elapsed().as_nanos() as u64).saturating_sub(blocked_ns);
@@ -584,71 +743,96 @@ impl Engine {
     }
 
     fn render_offscreen(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
+        if (frame.target.width, frame.target.height) != (self.width, self.height) {
+            return Err(GpuError::FrameMismatch);
+        }
         let Target::Offscreen { image, framebuffer } = &self.target else { unreachable!() };
         let (image, framebuffer) = (image.image, *framebuffer);
-        if framebuffer.is_null() {
+        if framebuffer.is_null() || self.readback.buffer.is_null() {
             return Err(GpuError::NoTarget);
         }
+        // A frame that timed out earlier must finish before its command
+        // buffer, its fence and the pipelines it uses are touched.
+        self.wait_slot(0, blocked_ns)?;
+        self.frame_index += 1;
         let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
 
-        let d = &self.gpu.d;
+        let d = self.gpu.fns();
         let cmd = self.slots[0].cmd;
         let submitted;
-        // SAFETY: all handles are live objects of this device; every pointer
-        // references a local that outlives the call; the command buffer is
-        // not pending (the previous frame was waited for).
+        // SAFETY: all handles are the engine's live objects; every pointer
+        // references a local that outlives the call; the command buffer and
+        // the fence are not pending (slot 0 was waited for above); the
+        // helpers' contracts hold: `framebuffer` is the current target's,
+        // `resolved` holds this frame's pipelines and its packets were
+        // checked, the pass leaves the image in TRANSFER_SRC_OPTIMAL and the
+        // readback buffer holds one frame and is not being read (`&mut self`).
         unsafe {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_pass(cmd, framebuffer, frame, &resolved, stats);
-            // The render pass left the image in TRANSFER_SRC_OPTIMAL.
             self.record_readback(cmd, image);
             vk("vkEndCommandBuffer", (d.vkEndCommandBuffer)(cmd))?;
             let submit = VkSubmitInfo { commandBufferCount: 1, pCommandBuffers: &cmd, ..VkSubmitInfo::new() };
-            submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue, 1, &submit, self.slots[0].fence));
+            submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, self.slots[0].fence));
         }
         submitted?;
         self.slots[0].pending = true;
+        self.readback_state = Readback::Pending(0);
         self.wait_slot(0, blocked_ns)?;
         stats.readback_bytes = self.frame_bytes();
         Ok(())
     }
 
     fn render_surface(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
-        let slot_index = (self.frame_index % FRAMES_IN_FLIGHT as u64) as usize;
         // The frame that used this slot, FRAMES_IN_FLIGHT frames ago, must be
-        // done before its command buffer, fence and semaphores are reused.
+        // done before its command buffer, fence and semaphores are reused. A
+        // frame gets its number only once that wait has succeeded, so a
+        // timeout cannot make a later frame skip the wait for an earlier one.
+        let index = self.frame_index + 1;
+        let slot_index = (index % FRAMES_IN_FLIGHT as u64) as usize;
         self.wait_slot(slot_index, blocked_ns)?;
-        // That proves every frame up to `frame_index - FRAMES_IN_FLIGHT`
-        // complete. A pipeline evicted during frame f was last used before
-        // f, so it is free once frame f - 1 is complete.
-        self.destroy_retired((self.frame_index + 1).saturating_sub(FRAMES_IN_FLIGHT as u64));
+        self.frame_index = index;
+        // Every frame up to `index - FRAMES_IN_FLIGHT` is now complete. A
+        // pipeline evicted during frame f was last used before f, so it is
+        // free once frame f - 1 is complete.
+        self.destroy_retired((index + 1).saturating_sub(FRAMES_IN_FLIGHT as u64));
 
         if matches!(&self.target, Target::Present(p) if p.stale) && self.update_swapchain()? {
             stats.swapchain_recreations = 1;
         }
-        let Target::Present(p) = &mut self.target else { unreachable!() };
+        let Target::Present(p) = &self.target else { unreachable!() };
         if p.swapchain.is_null() {
             return Ok(()); // a surface without area: nothing to draw on
         }
-        let capture = core::mem::take(&mut p.capture_next);
+        if (frame.target.width, frame.target.height) != (self.width, self.height) {
+            return Ok(()); // built for a size the surface no longer has
+        }
+        let capture = p.capture_next;
         let (w, swapchain) = (p.w, p.swapchain);
 
         // Everything that can fail on its own happens before an image is taken.
         let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
-        if capture && self.readback.buffer.is_null() {
-            self.readback = self.gpu.create_host_buffer(self.frame_bytes(), VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+        if capture {
+            // An earlier capture that timed out may still be writing the buffer.
+            if let Readback::Pending(busy) = self.readback_state {
+                self.wait_slot(busy, blocked_ns)?;
+            }
+            if self.readback.buffer.is_null() {
+                self.readback = self.gpu.create_host_buffer(self.frame_bytes(), VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+                self.readback_state = Readback::Empty;
+            }
         }
 
         let slot = self.slots[slot_index];
         let mut image_index = 0u32;
         let before = Instant::now();
-        // SAFETY: live swapchain of this device; the semaphore has no pending
+        // SAFETY: the engine's live swapchain; the semaphore has no pending
         // operation (its last wait finished with the slot's fence).
         let acquired = unsafe {
-            (w.vkAcquireNextImageKHR)(self.gpu.device, swapchain, FRAME_TIMEOUT_NS, slot.acquired, VkFence::NULL, &mut image_index)
+            (w.vkAcquireNextImageKHR)(self.gpu.device(), swapchain, self.timeout_ns, slot.acquired, VkFence::NULL, &mut image_index)
         };
         *blocked_ns += before.elapsed().as_nanos() as u64;
         let Target::Present(p) = &mut self.target else { unreachable!() };
@@ -657,22 +841,31 @@ impl Engine {
             // Still usable; rebuild before the next frame.
             VK_SUBOPTIMAL_KHR => p.stale = true,
             VK_ERROR_OUT_OF_DATE_KHR => {
-                // Nothing was acquired. The next frame rebuilds and captures.
+                // Nothing was acquired. The next frame rebuilds, and captures
+                // if this one was meant to.
                 p.stale = true;
-                p.capture_next = capture;
                 return Ok(());
             }
+            // Nothing was acquired and the semaphore is untouched.
             VK_TIMEOUT | VK_NOT_READY => return Err(GpuError::Timeout),
             result => return Err(GpuError::Vk { call: "vkAcquireNextImageKHR", result }),
         }
+        if image_index as usize >= p.image_count {
+            return Err(GpuError::Vk { call: "vkAcquireNextImageKHR", result: VK_ERROR_INITIALIZATION_FAILED });
+        }
+        p.capture_next = false;
         let (image, framebuffer) = (p.images[image_index as usize], p.framebuffers[image_index as usize]);
 
-        let d = &self.gpu.d;
+        let d = self.gpu.fns();
         let cmd = slot.cmd;
         let submitted;
-        // SAFETY: all handles are live objects of this device; every pointer
-        // references a local that outlives the call; the command buffer is
-        // not pending (its slot was waited for above).
+        // SAFETY: all handles are the engine's live objects; every pointer
+        // references a local that outlives the call; the command buffer, the
+        // fence and both semaphores are not pending (the slot was waited for
+        // above); `image` was acquired above and belongs to `framebuffer`;
+        // the helpers' contracts hold as in `render_offscreen`, the capture
+        // barriers putting the image in TRANSFER_SRC_OPTIMAL for the copy,
+        // and no frame in flight writes the readback buffer (waited above).
         unsafe {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
@@ -741,10 +934,13 @@ impl Engine {
                 pSignalSemaphores: &slot.rendered,
                 ..VkSubmitInfo::new()
             };
-            submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue, 1, &submit, slot.fence));
+            submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, slot.fence));
         }
         submitted?;
         self.slots[slot_index].pending = true;
+        if capture {
+            self.readback_state = Readback::Pending(slot_index);
+        }
 
         let info = VkPresentInfoKHR {
             waitSemaphoreCount: 1,
@@ -757,9 +953,9 @@ impl Engine {
         // A present may block (on the display's queue, or, with a CPU driver,
         // until the frame is rendered): that is waiting, not CPU work.
         let before = Instant::now();
-        // SAFETY: live queue and swapchain; `image_index` was acquired above;
-        // the semaphore is signalled by the submission just made.
-        let presented = unsafe { (w.vkQueuePresentKHR)(self.gpu.queue, &info) };
+        // SAFETY: the engine's queue and live swapchain; `image_index` was
+        // acquired above; the semaphore is signalled by the submission just made.
+        let presented = unsafe { (w.vkQueuePresentKHR)(self.gpu.queue(), &info) };
         *blocked_ns += before.elapsed().as_nanos() as u64;
         let Target::Present(p) = &mut self.target else { unreachable!() };
         match presented {
@@ -785,8 +981,8 @@ impl Engine {
     ///
     /// # Safety
     /// `cmd` is recording; `framebuffer` belongs to this engine's render
-    /// pass and has its current size; `resolved[i]` is the live pipeline of
-    /// packet `i`.
+    /// pass and has its current size; `resolve_pipelines` accepted `frame`
+    /// and `resolved[i]` is the live pipeline it found for packet `i`.
     unsafe fn record_pass(
         &self,
         cmd: VkCommandBuffer,
@@ -795,9 +991,12 @@ impl Engine {
         resolved: &[VkPipeline; MAX_PACKETS],
         stats: &mut FrameStats,
     ) {
-        let d = &self.gpu.d;
+        let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
-        // SAFETY: per the contract above; pointers reference live locals.
+        // SAFETY: per the contract above; pointers reference live locals; a
+        // checked packet's push constants are a multiple of four bytes, lie
+        // inside the packet's array and inside the layout's range, and cover
+        // what its program reads.
         unsafe {
             let clear = VkClearValue { color: frame.clear_color };
             let pass = VkRenderPassBeginInfo {
@@ -843,13 +1042,15 @@ impl Engine {
         stats.shaded_pixels += self.width as u64 * self.height as u64;
     }
 
-    /// Records the copy of the whole target into the readback buffer.
+    /// Records the copy of the whole target into the readback buffer and
+    /// hands the result over to the host.
     ///
     /// # Safety
     /// `cmd` is recording outside a render pass; `image` is the target that
     /// was just rendered, in `TRANSFER_SRC_OPTIMAL`; the readback buffer
-    /// exists and holds a full frame.
+    /// exists, holds a full frame, and no other frame in flight writes it.
     unsafe fn record_readback(&self, cmd: VkCommandBuffer, image: VkImage) {
+        let d = self.gpu.fns();
         let region = VkBufferImageCopy {
             bufferOffset: 0,
             bufferRowLength: 0,
@@ -863,9 +1064,12 @@ impl Engine {
             imageOffset: VkOffset3D { x: 0, y: 0, z: 0 },
             imageExtent: VkExtent3D { width: self.width, height: self.height, depth: 1 },
         };
-        // SAFETY: per the contract above.
+        let to_host = readback_to_host(self.readback.buffer);
+        let (after, before) = READBACK_STAGES;
+        // SAFETY: per the contract above; pointers reference live locals.
         unsafe {
-            (self.gpu.d.vkCmdCopyImageToBuffer)(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, self.readback.buffer, 1, &region);
+            (d.vkCmdCopyImageToBuffer)(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, self.readback.buffer, 1, &region);
+            (d.vkCmdPipelineBarrier)(cmd, after, before, 0, 0, null(), 1, &to_host, 0, null());
         }
     }
 }
@@ -874,12 +1078,19 @@ impl Engine {
 /// device first. Returns the new extent, or `None` when the surface has no
 /// area: then no swapchain exists and `stale` stays set, so every frame
 /// tries again.
+///
+/// `p` holds the engine's presentation objects (each null or live, created
+/// by `gpu`), `render_pass` is the engine's pass and `format` its format.
 fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderPass, format: u32) -> Result<Option<VkExtent2D>, GpuError> {
     // No frame may still be rendering into the images that go away.
     gpu.wait_idle();
     for k in 0..p.image_count {
-        gpu.destroy_framebuffer(core::mem::replace(&mut p.framebuffers[k], VkFramebuffer::NULL));
-        gpu.destroy_image_view(core::mem::replace(&mut p.views[k], VkImageView::NULL));
+        // SAFETY: the engine's own framebuffer and view, replaced by null;
+        // the device is idle.
+        unsafe {
+            gpu.destroy_framebuffer(core::mem::replace(&mut p.framebuffers[k], VkFramebuffer::NULL));
+            gpu.destroy_image_view(core::mem::replace(&mut p.views[k], VkImageView::NULL));
+        }
     }
     p.image_count = 0;
 
@@ -887,7 +1098,9 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
     let extent = surface::choose_extent(&caps, p.requested);
     let old = core::mem::replace(&mut p.swapchain, VkSwapchainKHR::NULL);
     if extent.width == 0 || extent.height == 0 {
-        gpu.destroy_swapchain(old);
+        // SAFETY: the engine's own swapchain (or null); its views are gone
+        // and the device is idle.
+        unsafe { gpu.destroy_swapchain(old) };
         return Ok(None);
     }
     // Copying out of the images (capture) is optional for a surface.
@@ -902,18 +1115,33 @@ fn rebuild_swapchain(gpu: &mut Gpu, p: &mut PresentState, render_pass: VkRenderP
         composite_alpha: surface::choose_composite_alpha(caps.supportedCompositeAlpha),
         present_mode: p.present_mode,
     };
-    let created = gpu.create_swapchain(&desc, old);
-    // Vulkan retires `old` whether or not the creation succeeded.
-    gpu.destroy_swapchain(old);
+    // SAFETY: the format and the present mode were chosen from the surface's
+    // own lists; extent, image count, transform, alpha and usage are derived
+    // from `caps`, which was just queried (`surface::choose_*` only return
+    // supported values; colour attachment usage is always supported); `old`
+    // is the engine's live swapchain for the same surface, or null. Vulkan
+    // retires `old` whether or not the creation succeeds, so it is destroyed
+    // either way, with the device idle and its views gone.
+    let created = unsafe {
+        let created = gpu.create_swapchain(&desc, old);
+        gpu.destroy_swapchain(old);
+        created
+    };
     p.swapchain = created?;
 
-    let count = gpu.swapchain_images(p.swapchain, &mut p.images)?;
+    // SAFETY: the swapchain was just created by `gpu`.
+    let count = unsafe { gpu.swapchain_images(p.swapchain, &mut p.images)? };
     for k in 0..count {
-        p.views[k] = gpu.create_image_view(p.images[k], format)?;
-        // Counted as soon as the view exists, so a failure below is cleaned
-        // up by the next rebuild or by `Drop`.
-        p.image_count = k + 1;
-        p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
+        // SAFETY: `p.images[k]` is an image of the live swapchain, which has
+        // `format`; the view then matches the engine's pass, and `extent` is
+        // the swapchain's.
+        unsafe {
+            p.views[k] = gpu.create_image_view(p.images[k], format)?;
+            // Counted as soon as the view exists, so a failure below is
+            // cleaned up by the next rebuild or by `Drop`.
+            p.image_count = k + 1;
+            p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
+        }
     }
     p.stale = false;
     Ok(Some(extent))
@@ -926,36 +1154,64 @@ fn vk(call: &'static str, result: VkResult) -> Result<(), GpuError> {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        // Nothing may still be executing what is destroyed below.
         self.gpu.wait_idle();
         self.destroy_retired(u64::MAX);
-        for slot in &mut self.pipelines {
-            if let Some(c) = slot.take() {
-                self.gpu.destroy_pipeline(c.pipeline);
-            }
-        }
-        for slot in self.slots {
-            self.gpu.destroy_semaphore(slot.rendered);
-            self.gpu.destroy_semaphore(slot.acquired);
-            self.gpu.destroy_fence(slot.fence);
-        }
-        self.gpu.destroy_command_pool(self.pool);
-        self.gpu.destroy_pipeline_layout(self.layout);
-        self.gpu.destroy_shader_module(self.globe_frag);
-        self.gpu.destroy_shader_module(self.globe_vert);
-        self.gpu.destroy_host_buffer(self.readback);
-        match &self.target {
-            Target::Offscreen { image, framebuffer } => {
-                self.gpu.destroy_framebuffer(*framebuffer);
-                self.gpu.destroy_image(*image);
-            }
-            Target::Present(p) => {
-                for k in 0..p.image_count {
-                    self.gpu.destroy_framebuffer(p.framebuffers[k]);
-                    self.gpu.destroy_image_view(p.views[k]);
+        // SAFETY: every handle is the engine's own, null or live, and is
+        // destroyed exactly once here; the device is idle; users are
+        // destroyed before what they use (pipelines before layout, modules
+        // and pass; framebuffers before views; views before their images or
+        // swapchain).
+        unsafe {
+            for slot in &mut self.pipelines {
+                if let Some(c) = slot.take() {
+                    self.gpu.destroy_pipeline(c.pipeline);
                 }
-                self.gpu.destroy_swapchain(p.swapchain);
             }
+            for slot in self.slots {
+                self.gpu.destroy_semaphore(slot.rendered);
+                self.gpu.destroy_semaphore(slot.acquired);
+                self.gpu.destroy_fence(slot.fence);
+            }
+            self.gpu.destroy_command_pool(self.pool);
+            self.gpu.destroy_pipeline_layout(self.layout);
+            self.gpu.destroy_shader_module(self.globe_frag);
+            self.gpu.destroy_shader_module(self.globe_vert);
+            self.gpu.destroy_host_buffer(self.readback);
+            match &self.target {
+                Target::Offscreen { image, framebuffer } => {
+                    self.gpu.destroy_framebuffer(*framebuffer);
+                    self.gpu.destroy_image(*image);
+                }
+                Target::Present(p) => {
+                    for k in 0..p.image_count {
+                        self.gpu.destroy_framebuffer(p.framebuffers[k]);
+                        self.gpu.destroy_image_view(p.views[k]);
+                    }
+                    self.gpu.destroy_swapchain(p.swapchain);
+                }
+            }
+            self.gpu.destroy_render_pass(self.render_pass);
         }
-        self.gpu.destroy_render_pass(self.render_pass);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SwiftShader shares memory with the host and does not need the
+    /// dependency, so no image test can show a wrong one. This pins it to the
+    /// numbers of the Vulkan specification (not to the constants it is built
+    /// from): the copy's transfer write, then host reads, whole buffer.
+    #[test]
+    fn readback_is_handed_to_the_host_after_the_copy() {
+        let b = readback_to_host(VkBuffer::NULL);
+        assert_eq!(b.sType, 44, "VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER");
+        assert_eq!(b.srcAccessMask, 0x1000, "VK_ACCESS_TRANSFER_WRITE_BIT");
+        assert_eq!(b.dstAccessMask, 0x2000, "VK_ACCESS_HOST_READ_BIT");
+        assert_eq!((b.srcQueueFamilyIndex, b.dstQueueFamilyIndex), (u32::MAX, u32::MAX), "no ownership transfer");
+        assert_eq!((b.offset, b.size), (0, u64::MAX), "the whole buffer");
+        assert_eq!(READBACK_STAGES, (0x1000, 0x4000), "VK_PIPELINE_STAGE_TRANSFER_BIT, then VK_PIPELINE_STAGE_HOST_BIT");
     }
 }

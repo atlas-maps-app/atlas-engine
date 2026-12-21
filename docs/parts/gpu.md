@@ -3,15 +3,56 @@
 The only crate that creates or destroys Vulkan objects. Chooses a device
 (discrete > integrated > virtual > CPU), creates one graphics queue, and
 offers exactly the object kinds the engine needs. Every allocation and every
-object is counted (`GpuMemStats`); `Gpu::drop` asserts (debug) that nothing
-is left.
+object is counted (`GpuMemStats`).
+
+Vulkan 1.1 is the baseline (the shaders are SPIR-V 1.3): an older loader or
+device is refused with `GpuError::VulkanTooOld`, not handed a shader it
+cannot take.
+
+## Safety boundary
+
+Vulkan checks nothing: a stale, foreign or doubly destroyed handle, an
+unknown enumerant or a size beyond a limit is undefined behaviour. So the
+interface is split by what a caller could get wrong:
+
+- **Safe functions take plain numbers and check them first.** Formats must be
+  ones this crate knows and the device can render to; image and buffer
+  usages must be known bits; sizes must be non-zero and within the device's
+  limits (`DeviceInfo::max_target_dimension` is the smallest of the image,
+  framebuffer and viewport limits, and the image format is asked for its own
+  limit as well); push-constant ranges must be whole words within
+  `maxPushConstantsSize`. A request that fails a check that needs no driver
+  causes no Vulkan call at all.
+- **Every function that takes a raw handle, or data the driver trusts
+  blindly, is `unsafe`** and states what the caller guarantees: all
+  `destroy_*`, everything built from other objects (framebuffers, views,
+  pipelines, swapchains) and `create_shader_module` (SPIR-V is not
+  validated by drivers).
+- **`Gpu` has no public field**, so safe code cannot swap a handle under the
+  safe functions. Commands for hot paths are reached through `Gpu::fns()`;
+  calling one is `unsafe` by its type.
+- **A `SurfaceSource` that names a native window can only be made by
+  `unsafe` code** (`SurfaceSource::metal`, `::android`), which vouches for
+  the pointer; `SurfaceSource::HEADLESS` is a safe constant.
+- **A `Gpu` that still has children when it is dropped leaks its device**
+  instead of destroying it (which would be undefined behaviour). Debug
+  builds panic there, release builds leak silently; the tests count
+  creations against destructions at the driver, in either kind of build.
+
+`tests/e2e/tests/soundness.rs` holds this in place:
+`e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions` reads
+this crate's source and fails for a safe public function that takes a handle,
+a pointer or a structure carrying one, and for a public field in `Gpu`;
+`e2e_the_gpu_crate_refuses_what_vulkan_would_not_check` calls the safe
+functions with hostile values and requires a refusal without a Vulkan call.
 
 With a `SurfaceSource` it also creates the `VkSurfaceKHR` (headless, Metal or
 Android), picks a device whose graphics queue can present to it, enables
 `VK_KHR_swapchain`, and offers swapchains, image views for their images, and
 semaphores. Without one, no surface extension is enabled. A failed start-up
 unwinds: whatever was created (device, surface, instance) is destroyed in
-that order.
+that order. If the driver does not even provide `vkDestroyDevice`, device
+and instance are leaked rather than destroyed in the wrong order.
 
 Handles the macOS portability cases: enables
 `VK_KHR_portability_enumeration` when the loader offers it and
@@ -24,7 +65,14 @@ drivers such as KosmicKrisp need neither.
   (per-usage arenas, lazily allocated memory for transient attachments) is
   needed before tiles and textures arrive.
 - No validation layers are available on the development machine, so Vulkan
-  usage rules are enforced by review, not by the validator.
+  usage rules are enforced by review, by the argument checks above and by
+  the command lists the tests assert, not by the validator.
+- The refusal of Vulkan 1.0 is tested at the level of the version comparison
+  only: no implementation older than 1.1 is available to run against.
+- The `unsafe` rule is checked by reading the source text, not by the
+  compiler: it would miss a handle hidden behind a type alias or a generic.
+- Extension names are compared inside the driver's fixed-size array, but the
+  count of extensions and devices is taken as the driver reports it.
 - Requests no device features and no extensions beyond portability; feature
   and limit negotiation (and the "adaptive" device tiers built on it) are
   not written yet.

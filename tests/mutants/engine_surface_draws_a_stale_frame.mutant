@@ -1,0 +1,11 @@
+# A presenting engine draws and presents a frame that was built for a size the
+# surface no longer has.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_a_frame_built_for_another_target_is_not_executed
+--- find
+        if (frame.target.width, frame.target.height) != (self.width, self.height) {
+            return Ok(()); // built for a size the surface no longer has
+--- replace
+        if false {
+            return Ok(()); // built for a size the surface no longer has
+--- end

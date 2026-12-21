@@ -175,7 +175,7 @@ fn median(values: &mut [u64]) -> u64 {
 
 fn run(a: &Args) -> Result<(), String> {
     let config = EngineConfig {
-        surface: a.present.then_some(SurfaceSource::Headless),
+        surface: a.present.then_some(SurfaceSource::HEADLESS),
         ..EngineConfig::offscreen(a.width, a.height, a.output, a.vulkan.as_deref())
     };
     let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
@@ -250,6 +250,9 @@ fn run(a: &Args) -> Result<(), String> {
         };
         let g = engine.gpu_stats();
         println!("device           {}", engine.device().name());
+        if atlas_engine::CALL_TRACING {
+            println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
+        }
         println!(
             "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}",
             width,

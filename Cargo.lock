@@ -95,9 +95,11 @@ dependencies = [
  "atlas_frame",
  "atlas_geo",
  "atlas_globe",
+ "atlas_gpu",
  "atlas_math",
  "atlas_measure",
  "atlas_png",
+ "atlas_vk",
 ]
 
 [[package]]

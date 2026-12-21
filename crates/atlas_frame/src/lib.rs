@@ -110,11 +110,24 @@ impl DrawPacket {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FrameFull;
 
+/// The render target a frame is built for. Packets depend on it (ray
+/// directions on the size, the program on the output), so the engine refuses
+/// to execute a frame on any other target.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FrameTarget {
+    pub width: u32,
+    pub height: u32,
+    pub output: OutputMode,
+}
+
 /// A frame under construction. Allocate once, [`reset`](Frame::reset) per frame.
 pub struct Frame {
     len: usize,
     packets: [DrawPacket; MAX_PACKETS],
     pub clear_color: [f32; 4],
+    /// What the packets were built for. A fresh frame is built for nothing
+    /// (zero size); whoever fills it says what for.
+    pub target: FrameTarget,
 }
 
 impl Default for Frame {
@@ -125,7 +138,12 @@ impl Default for Frame {
 
 impl Frame {
     pub const fn new() -> Self {
-        Self { len: 0, packets: [DrawPacket::EMPTY; MAX_PACKETS], clear_color: [0.0, 0.0, 0.0, 1.0] }
+        Self {
+            len: 0,
+            packets: [DrawPacket::EMPTY; MAX_PACKETS],
+            clear_color: [0.0, 0.0, 0.0, 1.0],
+            target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
+        }
     }
     #[inline]
     pub fn reset(&mut self) {

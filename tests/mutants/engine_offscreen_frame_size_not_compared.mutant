@@ -1,0 +1,11 @@
+# An offscreen engine executes a frame that was built for a target of another size
+# (review finding F6): the picture is silently wrong.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_a_frame_built_for_another_target_is_not_executed
+--- find
+        if (frame.target.width, frame.target.height) != (self.width, self.height) {
+            return Err(GpuError::FrameMismatch);
+--- replace
+        if false {
+            return Err(GpuError::FrameMismatch);
+--- end

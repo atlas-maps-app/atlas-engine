@@ -1,0 +1,11 @@
+# A number that is no format is passed on to the driver, where an unknown
+# enumerant is undefined behaviour.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test soundness e2e_the_gpu_crate_refuses_what_vulkan_would_not_check
+--- find
+        if !known_format(format) {
+            return false;
+--- replace
+        if false {
+            return false;
+--- end

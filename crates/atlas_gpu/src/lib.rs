@@ -3,7 +3,17 @@
 //! Every object and every byte of device memory is counted, so "the engine
 //! holds exactly N bytes of GPU memory" and "nothing leaked" are facts the
 //! tests can assert. Per-frame command recording is not wrapped: callers use
-//! the raw command table [`Gpu::d`] directly (no overhead, no hidden work).
+//! the raw command table [`Gpu::fns`] directly (no overhead, no hidden work).
+//!
+//! # Safety boundary
+//!
+//! A function here is safe only if no argument a safe caller can construct
+//! makes Vulkan misbehave: such functions take plain numbers and check them
+//! (formats, usages and sizes are validated against the device before they
+//! reach the driver). Every function that takes a raw Vulkan handle, or data
+//! the driver trusts blindly (SPIR-V, specialization constants), is `unsafe`
+//! and states what the caller must guarantee. Vulkan does not check handles:
+//! a stale, foreign or doubly destroyed one is undefined behaviour.
 
 use atlas_vk::*;
 use core::ffi::{CStr, c_char, c_void};
@@ -38,6 +48,17 @@ pub enum GpuError {
     TooManySwapchainImages(u32),
     /// The render target could not be recreated after a resize.
     NoTarget,
+    /// The Vulkan implementation is older than 1.1 (the value is the version
+    /// found, as `VK_MAKE_API_VERSION`).
+    VulkanTooOld(u32),
+    /// A render target larger than the device supports, in either direction.
+    TargetTooLarge { max: u32 },
+    /// An argument that Vulkan would not accept was refused before the call.
+    InvalidArgument(&'static str),
+    /// The frame was built for another target size or output than the engine's.
+    FrameMismatch,
+    /// An earlier error left the engine in a state it cannot continue from.
+    Failed,
 }
 
 impl core::fmt::Display for GpuError {
@@ -56,6 +77,11 @@ impl core::fmt::Display for GpuError {
             Self::UnsupportedSurface => write!(f, "the surface offers no supported format"),
             Self::TooManySwapchainImages(n) => write!(f, "swapchain has {n} images, more than supported"),
             Self::NoTarget => write!(f, "the render target could not be recreated"),
+            Self::VulkanTooOld(v) => write!(f, "Vulkan 1.1 is required, found {}.{}", VK_API_VERSION_MAJOR(*v), VK_API_VERSION_MINOR(*v)),
+            Self::TargetTooLarge { max } => write!(f, "render target too large: this device supports at most {max} pixels per side"),
+            Self::InvalidArgument(what) => write!(f, "invalid argument: {what}"),
+            Self::FrameMismatch => write!(f, "the frame was built for another target size or output"),
+            Self::Failed => write!(f, "the engine stopped after an earlier Vulkan error"),
         }
     }
 }
@@ -84,6 +110,11 @@ pub struct DeviceInfo {
     pub api_version: u32,
     pub device_type: u32,
     pub max_image_dimension_2d: u32,
+    /// Largest width or height of a render target: the smallest of the
+    /// image, framebuffer and viewport limits.
+    pub max_target_dimension: u32,
+    /// `maxPushConstantsSize` (at least 128).
+    pub max_push_constants: u32,
 }
 
 impl DeviceInfo {
@@ -127,16 +158,87 @@ impl HostBuffer {
     pub const NULL: Self = Self { buffer: VkBuffer::NULL, memory: VkDeviceMemory::NULL, bytes: 0, size: 0, mapped: null_mut() };
 }
 
-/// Where frames are shown. The native object must outlive the [`Gpu`].
+/// Where frames are shown.
+///
+/// A value that names a native window object can only be made by `unsafe`
+/// code (a platform crate), which vouches for the pointer; everything that
+/// accepts a `SurfaceSource` can therefore be safe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SurfaceSource {
+pub struct SurfaceSource(Native);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Native {
+    Headless,
+    Metal(*const c_void),
+    Android(*mut ANativeWindow),
+}
+
+impl SurfaceSource {
     /// `VK_EXT_headless_surface`: the whole presentation path without a
     /// window (tests, servers).
-    Headless,
-    /// `VK_EXT_metal_surface`: a `CAMetalLayer*` (macOS, iOS).
-    Metal(*const c_void),
-    /// `VK_KHR_android_surface`: an `ANativeWindow*`.
-    Android(*mut c_void),
+    pub const HEADLESS: Self = Self(Native::Headless);
+
+    /// `VK_EXT_metal_surface` (macOS, iOS).
+    ///
+    /// # Safety
+    /// `layer` points to a `CAMetalLayer` that stays alive until every
+    /// [`Gpu`] created from this value has been dropped.
+    pub const unsafe fn metal(layer: *const c_void) -> Self {
+        Self(Native::Metal(layer))
+    }
+
+    /// `VK_KHR_android_surface`.
+    ///
+    /// # Safety
+    /// `window` points to an `ANativeWindow` that stays alive until every
+    /// [`Gpu`] created from this value has been dropped, and no other
+    /// graphics API is connected to it.
+    pub const unsafe fn android(window: *mut c_void) -> Self {
+        Self(Native::Android(window as *mut ANativeWindow))
+    }
+}
+
+/// How a colour pass leaves its image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassEnd {
+    /// Ready to be copied from (`TRANSFER_SRC_OPTIMAL`).
+    CopySource,
+    /// Ready to be presented (`PRESENT_SRC_KHR`). Needs a surface.
+    Present,
+}
+
+/// Formats this crate can create and render to. Any other number is refused
+/// before it reaches Vulkan, where an unknown enumerant is undefined.
+const fn known_format(format: u32) -> bool {
+    matches!(
+        format,
+        VK_FORMAT_R8G8B8A8_UNORM
+            | VK_FORMAT_R8G8B8A8_SRGB
+            | VK_FORMAT_B8G8R8A8_UNORM
+            | VK_FORMAT_B8G8R8A8_SRGB
+            | VK_FORMAT_A2R10G10B10_UNORM_PACK32
+            | VK_FORMAT_A2B10G10R10_UNORM_PACK32
+            | VK_FORMAT_R16G16B16A16_SFLOAT
+            | VK_FORMAT_B10G11R11_UFLOAT_PACK32
+    )
+}
+
+/// Vulkan 1.1 is the baseline: the shaders are SPIR-V 1.3.
+const fn at_least_1_1(version: u32) -> bool {
+    let (major, minor) = (VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version));
+    major > 1 || (major == 1 && minor >= 1)
+}
+
+/// With the `trace` feature, wraps a freshly loaded command table in call
+/// counters (see `atlas_vk::trace`); otherwise the table itself.
+macro_rules! traced {
+    ($table:expr) => {{
+        #[cfg(feature = "trace")]
+        let table = $table.traced();
+        #[cfg(not(feature = "trace"))]
+        let table = $table;
+        table
+    }};
 }
 
 /// Most swapchain images the engine keeps views and framebuffers for.
@@ -166,23 +268,25 @@ pub struct ScreenPipelineDesc<'a> {
     pub spec: &'a [u32],
 }
 
+/// A Vulkan device with one graphics queue. Its fields are private: a safe
+/// caller must not be able to swap a handle under the safe functions.
 pub struct Gpu {
-    pub instance: VkInstance,
-    pub physical: VkPhysicalDevice,
-    pub device: VkDevice,
-    pub queue: VkQueue,
-    pub queue_family: u32,
+    instance: VkInstance,
+    physical: VkPhysicalDevice,
+    device: VkDevice,
+    queue: VkQueue,
+    queue_family: u32,
     /// Instance-level commands.
-    pub i: InstanceFns,
-    /// Device-level commands, for direct use on hot paths.
-    pub d: DeviceFns,
-    pub info: DeviceInfo,
+    i: InstanceFns,
+    /// Device-level commands.
+    d: DeviceFns,
+    info: DeviceInfo,
     /// The surface frames are presented to; null when presentation is off.
-    pub surface: VkSurfaceKHR,
+    surface: VkSurfaceKHR,
     /// `VK_KHR_surface` commands; `None` when presentation is off.
-    pub s: Option<SurfaceFns>,
+    s: Option<SurfaceFns>,
     /// `VK_KHR_swapchain` commands; `None` when presentation is off.
-    pub w: Option<SwapchainFns>,
+    w: Option<SwapchainFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
 }
@@ -236,14 +340,21 @@ impl ExtList {
     }
 }
 
-fn ext_name(e: &VkExtensionProperties) -> &CStr {
-    // SAFETY: Vulkan guarantees extensionName is NUL-terminated within 256 bytes.
-    unsafe { CStr::from_ptr(e.extensionName.as_ptr()) }
+/// Whether `e` names the extension `name`. Compares inside the fixed array
+/// only, so a driver that forgot the terminating NUL cannot cause an
+/// out-of-bounds read.
+fn ext_is(e: &VkExtensionProperties, name: &CStr) -> bool {
+    let name = name.to_bytes_with_nul();
+    name.len() <= e.extensionName.len() && name.iter().zip(e.extensionName.iter()).all(|(a, b)| *a == *b as u8)
 }
 
 impl Gpu {
     /// Opens Vulkan and creates a device with one graphics queue.
     /// `library_path` overrides the default search (see `atlas_vk`).
+    ///
+    /// The library is trusted like the program itself: it is loaded into the
+    /// process and called. Choosing it is the operator's decision (a bundled
+    /// driver, the system's, or `ATLAS_VK_LIB`), never one made from data.
     ///
     /// With `surface`, the presentation extensions are enabled, the surface
     /// is created and the device is chosen among those that can present to
@@ -259,7 +370,17 @@ impl Gpu {
         let gipa = lib.get_instance_proc_addr;
         // SAFETY (all blocks below): arguments follow the Vulkan specification
         // for each command; pointers reference live locals for the call.
-        let global = unsafe { GlobalFns::load(|n| gipa(VkInstance::NULL, n)) }.map_err(GpuError::MissingCommand)?;
+        let global = traced!(unsafe { GlobalFns::load(|n| gipa(VkInstance::NULL, n)) }.map_err(GpuError::MissingCommand)?);
+
+        // Vulkan 1.1 is the baseline. A 1.0 implementation lacks the command
+        // that reports the version, and would reject the 1.1 instance below
+        // with an error that says nothing useful.
+        let version = unsafe { VersionFns::load(|n| gipa(VkInstance::NULL, n)) }.map_err(|_| GpuError::VulkanTooOld(VK_API_VERSION_1_0))?;
+        let mut instance_version = 0u32;
+        check("vkEnumerateInstanceVersion", unsafe { (version.vkEnumerateInstanceVersion)(&mut instance_version) })?;
+        if !at_least_1_1(instance_version) {
+            return Err(GpuError::VulkanTooOld(instance_version));
+        }
 
         // --- instance ---
         let mut count = 0u32;
@@ -272,7 +393,7 @@ impl Gpu {
             return Err(GpuError::Vk { call: "vkEnumerateInstanceExtensionProperties", result: r });
         }
         exts.truncate(count as usize);
-        let offered = |name: &CStr| exts.iter().any(|e| ext_name(e) == name);
+        let offered = |name: &CStr| exts.iter().any(|e| ext_is(e, name));
         let mut instance_exts = ExtList::new();
         // Non-conformant "portability" drivers (MoltenVK) are hidden by the
         // loader unless asked for. Conformant ones (KosmicKrisp) need nothing.
@@ -281,10 +402,10 @@ impl Gpu {
             instance_exts.push(c"VK_KHR_portability_enumeration");
         }
         if let Some(source) = surface {
-            let platform: &'static CStr = match source {
-                SurfaceSource::Headless => c"VK_EXT_headless_surface",
-                SurfaceSource::Metal(_) => c"VK_EXT_metal_surface",
-                SurfaceSource::Android(_) => c"VK_KHR_android_surface",
+            let platform: &'static CStr = match source.0 {
+                Native::Headless => c"VK_EXT_headless_surface",
+                Native::Metal(_) => c"VK_EXT_metal_surface",
+                Native::Android(_) => c"VK_KHR_android_surface",
             };
             for required in [c"VK_KHR_surface", platform] {
                 if !offered(required) {
@@ -314,7 +435,7 @@ impl Gpu {
         let mut instance = VkInstance::NULL;
         check("vkCreateInstance", unsafe { (global.vkCreateInstance)(&ci, null(), &mut instance) })?;
         // Without vkDestroyInstance the instance cannot be released at all.
-        let destroy_instance = unsafe { InstanceUnwindFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+        let destroy_instance = traced!(unsafe { InstanceUnwindFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
         // From here on, an early return destroys what exists (see `Unwind`).
         let mut unwind = Unwind {
             instance,
@@ -324,31 +445,31 @@ impl Gpu {
             device: VkDevice::NULL,
             destroy_device: None,
         };
-        let i = unsafe { InstanceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+        let i = traced!(unsafe { InstanceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
 
         // --- surface ---
         let mut s = None;
         let mut surface_handle = VkSurfaceKHR::NULL;
         if let Some(source) = surface {
-            let fns = unsafe { SurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+            let fns = traced!(unsafe { SurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
             unwind.s = Some(fns);
             s = Some(fns);
-            let (call, r) = match source {
-                SurfaceSource::Headless => {
-                    let f = unsafe { HeadlessSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+            let (call, r) = match source.0 {
+                Native::Headless => {
+                    let f = traced!(unsafe { HeadlessSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
                     let ci = VkHeadlessSurfaceCreateInfoEXT::new();
                     ("vkCreateHeadlessSurfaceEXT", unsafe { (f.vkCreateHeadlessSurfaceEXT)(instance, &ci, null(), &mut surface_handle) })
                 }
-                SurfaceSource::Metal(layer) => {
-                    let f = unsafe { MetalSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+                Native::Metal(layer) => {
+                    let f = traced!(unsafe { MetalSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
                     let ci = VkMetalSurfaceCreateInfoEXT { pLayer: layer, ..VkMetalSurfaceCreateInfoEXT::new() };
-                    // SAFETY: the caller guarantees `layer` is a live CAMetalLayer.
+                    // SAFETY: whoever made the `SurfaceSource` vouched that `layer` is a live CAMetalLayer.
                     ("vkCreateMetalSurfaceEXT", unsafe { (f.vkCreateMetalSurfaceEXT)(instance, &ci, null(), &mut surface_handle) })
                 }
-                SurfaceSource::Android(window) => {
-                    let f = unsafe { AndroidSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?;
+                Native::Android(window) => {
+                    let f = traced!(unsafe { AndroidSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
                     let ci = VkAndroidSurfaceCreateInfoKHR { window, ..VkAndroidSurfaceCreateInfoKHR::new() };
-                    // SAFETY: the caller guarantees `window` is a live ANativeWindow.
+                    // SAFETY: whoever made the `SurfaceSource` vouched that `window` is a live ANativeWindow.
                     ("vkCreateAndroidSurfaceKHR", unsafe { (f.vkCreateAndroidSurfaceKHR)(instance, &ci, null(), &mut surface_handle) })
                 }
             };
@@ -373,9 +494,16 @@ impl Gpu {
         let mut best: Option<Candidate> = None;
         let mut saw_graphics_device = false;
         let mut missing_swapchain = false;
+        // The newest version among devices that are too old, if any.
+        let mut too_old: Option<u32> = None;
         for &pd in &devices[..n as usize] {
             let mut props = VkPhysicalDeviceProperties::zeroed();
             unsafe { (i.vkGetPhysicalDeviceProperties)(pd, &mut props) };
+            if !at_least_1_1(props.apiVersion) {
+                // A 1.0 driver behind a 1.1 loader: it cannot take SPIR-V 1.3.
+                too_old = Some(too_old.map_or(props.apiVersion, |v| v.max(props.apiVersion)));
+                continue;
+            }
             let mut families = [VkQueueFamilyProperties::zeroed(); 16];
             let mut fam_count = families.len() as u32;
             unsafe { (i.vkGetPhysicalDeviceQueueFamilyProperties)(pd, &mut fam_count, families.as_mut_ptr()) };
@@ -410,7 +538,7 @@ impl Gpu {
                 return Err(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result: r });
             }
             dev_exts.truncate(count as usize);
-            let has = |name: &CStr| dev_exts.iter().any(|e| ext_name(e) == name);
+            let has = |name: &CStr| dev_exts.iter().any(|e| ext_is(e, name));
             if surface.is_some() && !has(c"VK_KHR_swapchain") {
                 missing_swapchain = true;
                 continue;
@@ -430,6 +558,8 @@ impl Gpu {
         let Some(Candidate { physical, family: queue_family, props, subset, .. }) = best else {
             return Err(if missing_swapchain {
                 GpuError::MissingExtension("VK_KHR_swapchain")
+            } else if let (Some(version), false) = (too_old, saw_graphics_device) {
+                GpuError::VulkanTooOld(version)
             } else if surface.is_some() && saw_graphics_device {
                 GpuError::NoPresentationDevice
             } else {
@@ -461,13 +591,22 @@ impl Gpu {
         };
         let mut device = VkDevice::NULL;
         check("vkCreateDevice", unsafe { (i.vkCreateDevice)(physical, &dci, null(), &mut device) })?;
-        // A device without vkDestroyDevice cannot be released; nothing to unwind then.
-        let destroy_device = unsafe { DeviceUnwindFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?;
+        let destroy_device = match unsafe { DeviceUnwindFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) } {
+            Ok(f) => traced!(f),
+            Err(name) => {
+                // A device without vkDestroyDevice cannot be released, and an
+                // instance must not be destroyed before its devices: leak both.
+                core::mem::forget(unwind);
+                return Err(GpuError::MissingCommand(name));
+            }
+        };
         unwind.device = device;
         unwind.destroy_device = Some(destroy_device);
-        let d = unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?;
+        let d = traced!(unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
         let w = match surface {
-            Some(_) => Some(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?),
+            Some(_) => {
+                Some(traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?))
+            }
             None => None,
         };
         let mut queue = VkQueue::NULL;
@@ -484,6 +623,14 @@ impl Gpu {
             api_version: props.apiVersion,
             device_type: props.deviceType,
             max_image_dimension_2d: props.limits.maxImageDimension2D,
+            max_target_dimension: props
+                .limits
+                .maxImageDimension2D
+                .min(props.limits.maxFramebufferWidth)
+                .min(props.limits.maxFramebufferHeight)
+                .min(props.limits.maxViewportDimensions[0])
+                .min(props.limits.maxViewportDimensions[1]),
+            max_push_constants: props.limits.maxPushConstantsSize,
         };
         // Everything exists: ownership passes to the `Gpu` (see its `Drop`).
         core::mem::forget(unwind);
@@ -508,13 +655,51 @@ impl Gpu {
     pub fn stats(&self) -> GpuMemStats {
         self.stats
     }
+    #[inline]
+    pub fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+    /// The device handle, for recording commands through [`fns`](Self::fns).
+    #[inline]
+    pub fn device(&self) -> VkDevice {
+        self.device
+    }
+    /// The one graphics (and present) queue.
+    #[inline]
+    pub fn queue(&self) -> VkQueue {
+        self.queue
+    }
+    /// Device-level commands, for direct use on hot paths. Calling one is
+    /// `unsafe`: the caller owns the Vulkan rules for it.
+    #[inline]
+    pub fn fns(&self) -> &DeviceFns {
+        &self.d
+    }
+    /// `VK_KHR_swapchain` commands; `None` when presentation is off.
+    #[inline]
+    pub fn swapchain_fns(&self) -> Option<&SwapchainFns> {
+        self.w.as_ref()
+    }
 
-    /// Whether `format` can be a colour attachment (optimal tiling).
+    /// Whether `format` can be a colour attachment (optimal tiling). `false`
+    /// for a number that is not a format this crate knows.
     pub fn can_render_to(&self, format: u32) -> bool {
+        if !known_format(format) {
+            return false;
+        }
         let mut props = VkFormatProperties::zeroed();
-        // SAFETY: valid physical device and out-pointer.
+        // SAFETY: valid physical device, a valid format and an out-pointer.
         unsafe { (self.i.vkGetPhysicalDeviceFormatProperties)(self.physical, format, &mut props) };
         props.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT != 0
+    }
+
+    /// Fails unless a `width` x `height` render target fits the device.
+    pub fn check_target_size(&self, width: u32, height: u32) -> Result<(), GpuError> {
+        if width == 0 || height == 0 {
+            return Err(GpuError::InvalidArgument("a render target must not be empty"));
+        }
+        let max = self.info.max_target_dimension;
+        if width > max || height > max { Err(GpuError::TargetTooLarge { max }) } else { Ok(()) }
     }
 
     fn memory_type(&self, type_bits: u32, required: u32, preferred: u32) -> Option<u32> {
@@ -550,8 +735,56 @@ impl Gpu {
         }
     }
 
-    /// Creates a single-mip 2D colour image, its memory and a view.
+    /// Whether [`create_image`](Self::create_image) would accept these
+    /// arguments: a known format the device can use this way, at this size.
+    pub fn check_image(&self, width: u32, height: u32, format: u32, usage: u32) -> Result<(), GpuError> {
+        const KNOWN_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+            | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+            | VK_IMAGE_USAGE_SAMPLED_BIT;
+        if usage == 0 || usage & !KNOWN_USAGE != 0 {
+            return Err(GpuError::InvalidArgument("image usage"));
+        }
+        if !known_format(format) {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
+        // The checks that need no driver come first: a request that fails
+        // them causes no Vulkan call at all.
+        self.check_target_size(width, height)?;
+        if usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT != 0 && !self.can_render_to(format) {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
+        // What the device supports for exactly this combination.
+        let mut limits = VkImageFormatProperties::zeroed();
+        // SAFETY: valid physical device; format and usage were checked to be
+        // values Vulkan defines; out-pointer to a local.
+        let supported = unsafe {
+            (self.i.vkGetPhysicalDeviceImageFormatProperties)(
+                self.physical,
+                format,
+                VK_IMAGE_TYPE_2D,
+                VK_IMAGE_TILING_OPTIMAL,
+                usage,
+                0,
+                &mut limits,
+            )
+        };
+        match supported {
+            VK_SUCCESS => {}
+            VK_ERROR_FORMAT_NOT_SUPPORTED => return Err(GpuError::UnsupportedFormat(format)),
+            result => return Err(GpuError::Vk { call: "vkGetPhysicalDeviceImageFormatProperties", result }),
+        }
+        if width > limits.maxExtent.width || height > limits.maxExtent.height {
+            return Err(GpuError::TargetTooLarge { max: limits.maxExtent.width.min(limits.maxExtent.height) });
+        }
+        Ok(())
+    }
+
+    /// Creates a single-mip 2D colour image, its memory and a view. Format,
+    /// usage and size are checked against the device first
+    /// ([`check_image`](Self::check_image)).
     pub fn create_image(&mut self, width: u32, height: u32, format: u32, usage: u32) -> Result<Image, GpuError> {
+        self.check_image(width, height, format, usage)?;
         let ci = VkImageCreateInfo {
             imageType: VK_IMAGE_TYPE_2D,
             format,
@@ -595,14 +828,19 @@ impl Gpu {
         match result {
             Ok(()) => Ok(out),
             Err(e) => {
-                self.destroy_image(out);
+                // SAFETY: `out` holds what was created above and nothing uses it.
+                unsafe { self.destroy_image(out) };
                 Err(e)
             }
         }
     }
 
-    pub fn destroy_image(&mut self, img: Image) {
-        // SAFETY: handles came from this device (or are null) and are unused.
+    /// # Safety
+    /// `img` came from [`create_image`](Self::create_image) of this `Gpu`
+    /// (or is [`Image::NULL`]), has not been destroyed, and no pending
+    /// command buffer, framebuffer or view still uses it.
+    pub unsafe fn destroy_image(&mut self, img: Image) {
+        // SAFETY: per the contract above.
         unsafe {
             if !img.view.is_null() {
                 (self.d.vkDestroyImageView)(self.device, img.view, null());
@@ -617,7 +855,14 @@ impl Gpu {
     }
 
     /// Creates a host-visible buffer and maps it for its whole lifetime.
+    /// `usage` is any of the transfer-source and transfer-destination bits.
     pub fn create_host_buffer(&mut self, size: u64, usage: u32) -> Result<HostBuffer, GpuError> {
+        if size == 0 {
+            return Err(GpuError::InvalidArgument("a buffer must not be empty"));
+        }
+        if usage == 0 || usage & !(VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT) != 0 {
+            return Err(GpuError::InvalidArgument("buffer usage"));
+        }
         let ci = VkBufferCreateInfo { size, usage, sharingMode: VK_SHARING_MODE_EXCLUSIVE, ..VkBufferCreateInfo::new() };
         let mut out = HostBuffer { size, ..HostBuffer::NULL };
         // SAFETY: valid device and create infos; partial results are destroyed on failure.
@@ -641,15 +886,20 @@ impl Gpu {
         match result {
             Ok(()) => Ok(out),
             Err(e) => {
-                self.destroy_host_buffer(out);
+                // SAFETY: `out` holds what was created above and nothing uses it.
+                unsafe { self.destroy_host_buffer(out) };
                 Err(e)
             }
         }
     }
 
-    pub fn destroy_host_buffer(&mut self, buf: HostBuffer) {
-        // SAFETY: handles came from this device (or are null) and are unused.
-        // Freeing memory implicitly unmaps it.
+    /// # Safety
+    /// `buf` came from [`create_host_buffer`](Self::create_host_buffer) of
+    /// this `Gpu` (or is [`HostBuffer::NULL`]), has not been destroyed, no
+    /// pending command buffer uses it, and nothing reads `buf.mapped` after
+    /// this call.
+    pub unsafe fn destroy_host_buffer(&mut self, buf: HostBuffer) {
+        // SAFETY: per the contract above. Freeing memory implicitly unmaps it.
         unsafe {
             if !buf.buffer.is_null() {
                 (self.d.vkDestroyBuffer)(self.device, buf.buffer, null());
@@ -659,10 +909,20 @@ impl Gpu {
         self.free(buf.memory, buf.bytes);
     }
 
-    /// One colour attachment, cleared on load, stored, left in `final_layout`.
-    /// `sync_transfer` adds the dependencies needed when the image is copied
-    /// out (read back) between frames.
-    pub fn create_color_render_pass(&mut self, format: u32, final_layout: u32, sync_transfer: bool) -> Result<VkRenderPass, GpuError> {
+    /// One colour attachment, cleared on load, stored, left as `end` says.
+    /// Its two dependencies order a frame after the previous use of the
+    /// image (a copy, or the wait for a swapchain image) and before the next
+    /// copy out of it.
+    pub fn create_color_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
+        if !self.can_render_to(format) {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
+        let final_layout = match end {
+            PassEnd::CopySource => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            // The layout exists only with the swapchain extension enabled.
+            PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            PassEnd::Present => return Err(GpuError::InvalidArgument("a presenting pass needs a surface")),
+        };
         let attachment = VkAttachmentDescription {
             flags: 0,
             format,
@@ -708,8 +968,8 @@ impl Gpu {
             pAttachments: &attachment,
             subpassCount: 1,
             pSubpasses: &subpass,
-            dependencyCount: if sync_transfer { deps.len() as u32 } else { 0 },
-            pDependencies: if sync_transfer { deps.as_ptr() } else { null() },
+            dependencyCount: deps.len() as u32,
+            pDependencies: deps.as_ptr(),
             ..VkRenderPassCreateInfo::new()
         };
         let mut pass = VkRenderPass::NULL;
@@ -719,7 +979,10 @@ impl Gpu {
         Ok(pass)
     }
 
-    pub fn destroy_render_pass(&mut self, pass: VkRenderPass) {
+    /// # Safety
+    /// `pass` was created by this `Gpu` (or is null), has not been destroyed,
+    /// and no framebuffer, pipeline or pending command buffer still uses it.
+    pub unsafe fn destroy_render_pass(&mut self, pass: VkRenderPass) {
         if !pass.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyRenderPass)(self.device, pass, null()) };
@@ -727,7 +990,11 @@ impl Gpu {
         }
     }
 
-    pub fn create_framebuffer(
+    /// # Safety
+    /// `pass` and `view` are live objects of this `Gpu`; `view` has the
+    /// pass's format and is at least `width` x `height`, which are within
+    /// [`check_target_size`](Self::check_target_size).
+    pub unsafe fn create_framebuffer(
         &mut self,
         pass: VkRenderPass,
         view: VkImageView,
@@ -750,7 +1017,10 @@ impl Gpu {
         Ok(fb)
     }
 
-    pub fn destroy_framebuffer(&mut self, fb: VkFramebuffer) {
+    /// # Safety
+    /// `fb` was created by this `Gpu` (or is null), has not been destroyed,
+    /// and no pending command buffer uses it.
+    pub unsafe fn destroy_framebuffer(&mut self, fb: VkFramebuffer) {
         if !fb.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyFramebuffer)(self.device, fb, null()) };
@@ -758,7 +1028,10 @@ impl Gpu {
         }
     }
 
-    pub fn create_shader_module(&mut self, spirv: &[u32]) -> Result<VkShaderModule, GpuError> {
+    /// # Safety
+    /// `spirv` is a valid SPIR-V module for Vulkan 1.1. Drivers do not
+    /// validate it: anything else is undefined behaviour.
+    pub unsafe fn create_shader_module(&mut self, spirv: &[u32]) -> Result<VkShaderModule, GpuError> {
         let ci =
             VkShaderModuleCreateInfo { codeSize: core::mem::size_of_val(spirv), pCode: spirv.as_ptr(), ..VkShaderModuleCreateInfo::new() };
         let mut module = VkShaderModule::NULL;
@@ -768,7 +1041,10 @@ impl Gpu {
         Ok(module)
     }
 
-    pub fn destroy_shader_module(&mut self, module: VkShaderModule) {
+    /// # Safety
+    /// `module` was created by this `Gpu` (or is null) and has not been
+    /// destroyed.
+    pub unsafe fn destroy_shader_module(&mut self, module: VkShaderModule) {
         if !module.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyShaderModule)(self.device, module, null()) };
@@ -776,8 +1052,15 @@ impl Gpu {
         }
     }
 
-    /// A layout with no descriptor sets and one push-constant range.
+    /// A layout with no descriptor sets and one push-constant range of
+    /// `bytes` bytes for the vertex and/or fragment stage.
     pub fn create_push_layout(&mut self, stages: u32, bytes: u32) -> Result<VkPipelineLayout, GpuError> {
+        if stages == 0 || stages & !(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT) != 0 {
+            return Err(GpuError::InvalidArgument("push-constant stages"));
+        }
+        if bytes == 0 || bytes % 4 != 0 || bytes > self.info.max_push_constants {
+            return Err(GpuError::InvalidArgument("push-constant size"));
+        }
         let range = VkPushConstantRange { stageFlags: stages, offset: 0, size: bytes };
         let ci = VkPipelineLayoutCreateInfo { pushConstantRangeCount: 1, pPushConstantRanges: &range, ..VkPipelineLayoutCreateInfo::new() };
         let mut layout = VkPipelineLayout::NULL;
@@ -787,7 +1070,10 @@ impl Gpu {
         Ok(layout)
     }
 
-    pub fn destroy_pipeline_layout(&mut self, layout: VkPipelineLayout) {
+    /// # Safety
+    /// `layout` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and no pending command buffer uses it.
+    pub unsafe fn destroy_pipeline_layout(&mut self, layout: VkPipelineLayout) {
         if !layout.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyPipelineLayout)(self.device, layout, null()) };
@@ -795,7 +1081,13 @@ impl Gpu {
         }
     }
 
-    pub fn create_screen_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+    /// # Safety
+    /// The handles in `desc` are live objects of this `Gpu`; the modules are
+    /// a vertex and a fragment shader with an entry point `main` whose
+    /// interfaces match each other, the layout and the pass; `desc.spec`
+    /// holds a valid value for every specialization constant it covers
+    /// (0 or 1 for a boolean).
+    pub unsafe fn create_screen_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
         const MAX_SPEC: usize = 16;
         assert!(desc.spec.len() <= MAX_SPEC, "too many specialization constants");
         let mut entries = [VkSpecializationMapEntry { constantID: 0, offset: 0, size: 4 }; MAX_SPEC];
@@ -882,7 +1174,10 @@ impl Gpu {
         Ok(pipeline)
     }
 
-    pub fn destroy_pipeline(&mut self, pipeline: VkPipeline) {
+    /// # Safety
+    /// `pipeline` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and no pending command buffer uses it.
+    pub unsafe fn destroy_pipeline(&mut self, pipeline: VkPipeline) {
         if !pipeline.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyPipeline)(self.device, pipeline, null()) };
@@ -894,17 +1189,23 @@ impl Gpu {
     /// command buffer from it (freed with the pool).
     pub fn create_command_pool(&mut self) -> Result<(VkCommandPool, VkCommandBuffer), GpuError> {
         let pool = self.create_empty_command_pool()?;
-        match self.allocate_command_buffer(pool) {
-            Ok(cmd) => Ok((pool, cmd)),
-            Err(e) => {
-                self.destroy_command_pool(pool);
-                Err(e)
+        // SAFETY: `pool` was just created here and nothing else knows it.
+        unsafe {
+            match self.allocate_command_buffer(pool) {
+                Ok(cmd) => Ok((pool, cmd)),
+                Err(e) => {
+                    self.destroy_command_pool(pool);
+                    Err(e)
+                }
             }
         }
     }
 
     /// One more primary command buffer from `pool` (freed with the pool).
-    pub fn allocate_command_buffer(&mut self, pool: VkCommandPool) -> Result<VkCommandBuffer, GpuError> {
+    ///
+    /// # Safety
+    /// `pool` is a live command pool of this `Gpu`.
+    pub unsafe fn allocate_command_buffer(&mut self, pool: VkCommandPool) -> Result<VkCommandBuffer, GpuError> {
         let ai = VkCommandBufferAllocateInfo {
             commandPool: pool,
             level: VK_COMMAND_BUFFER_LEVEL_PRIMARY,
@@ -930,7 +1231,10 @@ impl Gpu {
         Ok(pool)
     }
 
-    pub fn destroy_command_pool(&mut self, pool: VkCommandPool) {
+    /// # Safety
+    /// `pool` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and none of its command buffers is pending.
+    pub unsafe fn destroy_command_pool(&mut self, pool: VkCommandPool) {
         if !pool.is_null() {
             // SAFETY: created from this device; its buffers are not executing.
             unsafe { (self.d.vkDestroyCommandPool)(self.device, pool, null()) };
@@ -947,7 +1251,10 @@ impl Gpu {
         Ok(fence)
     }
 
-    pub fn destroy_fence(&mut self, fence: VkFence) {
+    /// # Safety
+    /// `fence` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and no pending submission uses it.
+    pub unsafe fn destroy_fence(&mut self, fence: VkFence) {
         if !fence.is_null() {
             // SAFETY: created from this device, not in use by a pending submission.
             unsafe { (self.d.vkDestroyFence)(self.device, fence, null()) };
@@ -964,7 +1271,10 @@ impl Gpu {
         Ok(semaphore)
     }
 
-    pub fn destroy_semaphore(&mut self, semaphore: VkSemaphore) {
+    /// # Safety
+    /// `semaphore` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and no pending operation uses it.
+    pub unsafe fn destroy_semaphore(&mut self, semaphore: VkSemaphore) {
         if !semaphore.is_null() {
             // SAFETY: created from this device, no pending operation uses it.
             unsafe { (self.d.vkDestroySemaphore)(self.device, semaphore, null()) };
@@ -973,7 +1283,10 @@ impl Gpu {
     }
 
     /// A colour view of an image the engine does not own (a swapchain image).
-    pub fn create_image_view(&mut self, image: VkImage, format: u32) -> Result<VkImageView, GpuError> {
+    ///
+    /// # Safety
+    /// `image` is a live 2D colour image of this device with format `format`.
+    pub unsafe fn create_image_view(&mut self, image: VkImage, format: u32) -> Result<VkImageView, GpuError> {
         let vi = VkImageViewCreateInfo {
             image,
             viewType: VK_IMAGE_VIEW_TYPE_2D,
@@ -994,7 +1307,10 @@ impl Gpu {
         Ok(view)
     }
 
-    pub fn destroy_image_view(&mut self, view: VkImageView) {
+    /// # Safety
+    /// `view` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and no framebuffer or pending command buffer uses it.
+    pub unsafe fn destroy_image_view(&mut self, view: VkImageView) {
         if !view.is_null() {
             // SAFETY: created from this device, no longer in use.
             unsafe { (self.d.vkDestroyImageView)(self.device, view, null()) };
@@ -1004,30 +1320,29 @@ impl Gpu {
 
     // --- presentation (all of it requires `Gpu::new` with a surface) ---
 
-    fn surface_fns(&self) -> &SurfaceFns {
-        self.s.as_ref().expect("Gpu was created without a surface")
+    fn surface_fns(&self) -> Result<&SurfaceFns, GpuError> {
+        self.s.as_ref().ok_or(GpuError::InvalidArgument("this Gpu was created without a surface"))
     }
 
-    fn swapchain_fns(&self) -> &SwapchainFns {
-        self.w.as_ref().expect("Gpu was created without a surface")
+    fn swap_fns(&self) -> Result<&SwapchainFns, GpuError> {
+        self.w.as_ref().ok_or(GpuError::InvalidArgument("this Gpu was created without a surface"))
     }
 
     pub fn surface_capabilities(&self) -> Result<VkSurfaceCapabilitiesKHR, GpuError> {
+        let get = self.surface_fns()?.vkGetPhysicalDeviceSurfaceCapabilitiesKHR;
         let mut caps = VkSurfaceCapabilitiesKHR::zeroed();
         // SAFETY: valid physical device and surface; out-pointer to a local.
-        check("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", unsafe {
-            (self.surface_fns().vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(self.physical, self.surface, &mut caps)
-        })?;
+        check("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", unsafe { get(self.physical, self.surface, &mut caps) })?;
         Ok(caps)
     }
 
     /// Fills `out` with the surface's formats; returns how many were written
     /// (a longer list is cut off at `out.len()`).
     pub fn surface_formats(&self, out: &mut [VkSurfaceFormatKHR]) -> Result<usize, GpuError> {
+        let get = self.surface_fns()?.vkGetPhysicalDeviceSurfaceFormatsKHR;
         let mut count = out.len() as u32;
         // SAFETY: `out` has room for `count` entries.
-        let r =
-            unsafe { (self.surface_fns().vkGetPhysicalDeviceSurfaceFormatsKHR)(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
+        let r = unsafe { get(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
         if r != VK_SUCCESS && r != VK_INCOMPLETE {
             return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfaceFormatsKHR", result: r });
         }
@@ -1036,11 +1351,10 @@ impl Gpu {
 
     /// Fills `out` with the surface's present modes; returns how many.
     pub fn surface_present_modes(&self, out: &mut [u32]) -> Result<usize, GpuError> {
+        let get = self.surface_fns()?.vkGetPhysicalDeviceSurfacePresentModesKHR;
         let mut count = out.len() as u32;
         // SAFETY: `out` has room for `count` entries.
-        let r = unsafe {
-            (self.surface_fns().vkGetPhysicalDeviceSurfacePresentModesKHR)(self.physical, self.surface, &mut count, out.as_mut_ptr())
-        };
+        let r = unsafe { get(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
         if r != VK_SUCCESS && r != VK_INCOMPLETE {
             return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfacePresentModesKHR", result: r });
         }
@@ -1049,7 +1363,13 @@ impl Gpu {
 
     /// Creates a swapchain. `old` (may be null) is retired by Vulkan and must
     /// still be destroyed by the caller.
-    pub fn create_swapchain(&mut self, desc: &SwapchainDesc, old: VkSwapchainKHR) -> Result<VkSwapchainKHR, GpuError> {
+    ///
+    /// # Safety
+    /// Every value in `desc` is one the surface reported as supported
+    /// (format and colour space, present mode, usage, transform, alpha) and
+    /// the extent and image count are within its capabilities; `old` is null
+    /// or a live swapchain of this `Gpu` for the same surface.
+    pub unsafe fn create_swapchain(&mut self, desc: &SwapchainDesc, old: VkSwapchainKHR) -> Result<VkSwapchainKHR, GpuError> {
         let ci = VkSwapchainCreateInfoKHR {
             surface: self.surface,
             minImageCount: desc.min_image_count,
@@ -1066,25 +1386,35 @@ impl Gpu {
             oldSwapchain: old,
             ..VkSwapchainCreateInfoKHR::new()
         };
+        let create = self.swap_fns()?.vkCreateSwapchainKHR;
         let mut swapchain = VkSwapchainKHR::NULL;
         // SAFETY: valid device and surface; pointers reference live locals.
-        check("vkCreateSwapchainKHR", unsafe { (self.swapchain_fns().vkCreateSwapchainKHR)(self.device, &ci, null(), &mut swapchain) })?;
+        check("vkCreateSwapchainKHR", unsafe { create(self.device, &ci, null(), &mut swapchain) })?;
         self.stats.live_objects += 1;
         Ok(swapchain)
     }
 
-    pub fn destroy_swapchain(&mut self, swapchain: VkSwapchainKHR) {
-        if !swapchain.is_null() {
+    /// # Safety
+    /// `swapchain` was created by this `Gpu` (or is null), has not been
+    /// destroyed, and none of its images is in use by a pending command
+    /// buffer, a view or a framebuffer.
+    pub unsafe fn destroy_swapchain(&mut self, swapchain: VkSwapchainKHR) {
+        // A swapchain can only have come from a `Gpu` with these commands.
+        if let (false, Ok(fns)) = (swapchain.is_null(), self.swap_fns()) {
+            let destroy = fns.vkDestroySwapchainKHR;
             // SAFETY: created from this device; none of its images is in use.
-            unsafe { (self.swapchain_fns().vkDestroySwapchainKHR)(self.device, swapchain, null()) };
+            unsafe { destroy(self.device, swapchain, null()) };
             self.stats.live_objects -= 1;
         }
     }
 
     /// The swapchain's images (owned by the swapchain). Fails if there are
     /// more than `out.len()`.
-    pub fn swapchain_images(&self, swapchain: VkSwapchainKHR, out: &mut [VkImage]) -> Result<usize, GpuError> {
-        let get = self.swapchain_fns().vkGetSwapchainImagesKHR;
+    ///
+    /// # Safety
+    /// `swapchain` is a live swapchain of this `Gpu`.
+    pub unsafe fn swapchain_images(&self, swapchain: VkSwapchainKHR, out: &mut [VkImage]) -> Result<usize, GpuError> {
+        let get = self.swap_fns()?.vkGetSwapchainImagesKHR;
         let mut count = 0u32;
         // SAFETY: valid device and swapchain; a null array asks for the count.
         check("vkGetSwapchainImagesKHR", unsafe { get(self.device, swapchain, &mut count, null_mut()) })?;
@@ -1105,10 +1435,17 @@ impl Gpu {
 
 impl Drop for Gpu {
     fn drop(&mut self) {
-        // SAFETY: the owner destroyed every child object first (asserted in
-        // debug builds through the object counter).
-        debug_assert_eq!(self.stats.live_objects, 0, "Vulkan objects leaked");
-        debug_assert_eq!(self.stats.live_allocations, 0, "Vulkan memory leaked");
+        if self.stats.live_objects != 0 || self.stats.live_allocations != 0 {
+            // Destroying a device that still has children is undefined
+            // behaviour; leaking the device is merely a bug. Loud in debug
+            // builds, unless a panic is already on its way.
+            if !std::thread::panicking() {
+                debug_assert!(false, "{} Vulkan objects and {} allocations leaked", self.stats.live_objects, self.stats.live_allocations);
+            }
+            return;
+        }
+        // SAFETY: no child object is left (checked above); the handles are
+        // this struct's own and are destroyed children first.
         unsafe {
             (self.d.vkDestroyDevice)(self.device, null());
             if let Some(s) = &self.s {
@@ -1116,5 +1453,50 @@ impl Drop for Gpu {
             }
             (self.i.vkDestroyInstance)(self.instance, null());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vulkan_1_1_is_the_baseline() {
+        assert!(!at_least_1_1(VK_API_VERSION_1_0));
+        assert!(!at_least_1_1(VK_MAKE_API_VERSION(0, 1, 0, 300)));
+        assert!(at_least_1_1(VK_API_VERSION_1_1));
+        assert!(at_least_1_1(VK_MAKE_API_VERSION(0, 1, 3, 250)));
+        assert!(at_least_1_1(VK_MAKE_API_VERSION(0, 2, 0, 0)));
+        // The variant bits are not part of the comparison.
+        assert!(at_least_1_1(VK_MAKE_API_VERSION(1, 1, 2, 0)));
+        assert!(!at_least_1_1(0));
+    }
+
+    #[test]
+    fn only_known_formats_reach_the_driver() {
+        for format in
+            [VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT]
+        {
+            assert!(known_format(format));
+        }
+        for not_a_format in [VK_FORMAT_UNDEFINED, 185, 1_000_000, u32::MAX] {
+            assert!(!known_format(not_a_format));
+        }
+    }
+
+    #[test]
+    fn extension_names_are_compared_inside_the_array() {
+        let mut e = VkExtensionProperties::zeroed();
+        for (dst, src) in e.extensionName.iter_mut().zip(b"VK_KHR_swapchain\0") {
+            *dst = *src as _;
+        }
+        assert!(ext_is(&e, c"VK_KHR_swapchain"));
+        assert!(!ext_is(&e, c"VK_KHR_swapchai"));
+        assert!(!ext_is(&e, c"VK_KHR_swapchain2"));
+        // A name that fills the array without a terminating NUL matches nothing
+        // and reads nothing beyond the array.
+        let mut full = VkExtensionProperties::zeroed();
+        full.extensionName.iter_mut().for_each(|c| *c = b'x' as _);
+        assert!(!ext_is(&full, c"x"));
     }
 }

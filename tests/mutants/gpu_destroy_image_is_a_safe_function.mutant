@@ -1,0 +1,9 @@
+# `destroy_image` is safe again (review finding F2): a crate that forbids unsafe
+# code could then destroy an image twice, which Vulkan does not check.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test soundness e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions
+--- find
+    pub unsafe fn destroy_image(&mut self, img: Image) {
+--- replace
+    pub fn destroy_image(&mut self, img: Image) {
+--- end

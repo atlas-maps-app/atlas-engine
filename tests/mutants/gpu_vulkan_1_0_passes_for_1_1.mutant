@@ -1,0 +1,9 @@
+# A Vulkan 1.0 implementation is accepted although the shaders are SPIR-V 1.3
+# (review finding F4).
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu vulkan_1_1_is_the_baseline
+--- find
+    major > 1 || (major == 1 && minor >= 1)
+--- replace
+    major >= 1
+--- end

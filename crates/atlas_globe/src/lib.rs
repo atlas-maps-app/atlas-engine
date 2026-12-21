@@ -63,6 +63,45 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
+/// Largest sample counts a pipeline key may ask for with the atmosphere on:
+/// far above every tier, but a bound, so that a hand-built key cannot ask
+/// for a program that never finishes a frame. With the atmosphere off the
+/// two constants are not part of the program and may hold anything.
+pub const MAX_VIEW_STEPS: u32 = 256;
+pub const MAX_SUN_STEPS: u32 = 64;
+
+/// Whether `packet` is one the globe program can execute. The engine asks
+/// before it compiles a pipeline or records a draw, because the driver
+/// checks none of this: a boolean specialization constant must be 0 or 1,
+/// and the program reads the whole push-constant block.
+pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
+    if packet.key.shader != SHADER_ID {
+        return Err("not a globe packet");
+    }
+    if packet.key.spec_len as usize != SPEC_WORDS {
+        return Err("the globe program takes five specialization constants");
+    }
+    let [atmosphere, graticule, view_steps, sun_steps, output] = packet.key.spec[..SPEC_WORDS] else {
+        unreachable!("SPEC_WORDS is five");
+    };
+    if atmosphere > 1 || graticule > 1 {
+        return Err("a globe feature constant is not a boolean");
+    }
+    if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
+        return Err("globe atmosphere sample counts out of range");
+    }
+    if output > OutputMode::Hdr10Pq as u32 {
+        return Err("unknown output mode");
+    }
+    if packet.push_len as usize != PUSH_BYTES {
+        return Err("the globe program reads exactly its push-constant block");
+    }
+    if packet.vertex_count != 3 {
+        return Err("the globe is one screen-covering triangle");
+    }
+    Ok(())
+}
+
 /// Packs the view into the shader's push-constant block.
 ///
 /// This is the single place where the globe narrows `f64` to `f32`. The

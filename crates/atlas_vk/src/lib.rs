@@ -7,6 +7,8 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 mod loader;
+#[cfg(feature = "trace")]
+pub mod trace;
 pub use loader::{Library, default_library_candidates};
 
 use core::ffi::{c_char, c_void};
@@ -15,6 +17,31 @@ pub type VkFlags = u32;
 pub type VkBool32 = u32;
 pub type VkDeviceSize = u64;
 pub type VkResult = i32;
+/// Enumerations are `u32` here. The ones that sit behind a pointer in a
+/// structure keep their C name, so that the field check can name the pointee.
+pub type VkDynamicState = u32;
+pub type VkPresentModeKHR = u32;
+macro_rules! opaque {
+    ($($(#[$doc:meta])* $n:ident),* $(,)?) => {$(
+        $(#[$doc])*
+        #[repr(C)]
+        pub struct $n {
+            _opaque: [u8; 0],
+        }
+    )*};
+}
+// Types the engine only ever points at (always with a null pointer so far).
+// Named so that a field's pointee is the C one.
+opaque!(
+    /// `ANativeWindow` of the Android NDK.
+    ANativeWindow,
+    VkPhysicalDeviceFeatures,
+    VkVertexInputBindingDescription,
+    VkVertexInputAttributeDescription,
+    VkPipelineTessellationStateCreateInfo,
+    VkPipelineDepthStencilStateCreateInfo,
+    VkCommandBufferInheritanceInfo,
+);
 
 macro_rules! dispatchable {
     ($($n:ident),* $(,)?) => {$(
@@ -91,6 +118,10 @@ macro_rules! vk_structs {
                 $( out.push((format!("off {}.{}", stringify!($name), stringify!($f)), core::mem::offset_of!($name, $f) as u64)); )*
             )*
         }
+        #[cfg(feature = "abi-table")]
+        fn abi_struct_fields(out: &mut Vec<(String, String)>) {
+            $( $( out.push((format!("{}.{}", stringify!($name), stringify!($f)), stringify!($t).to_string())); )* )*
+        }
     };
     (@new $name:ident $st:ident) => {
         impl Default for $name {
@@ -121,6 +152,21 @@ pub fn abi_table() -> Vec<(String, u64)> {
     out
 }
 
+/// The type of every structure field as `("VkFoo.bar", "*const f32")`, exactly
+/// as declared here with whitespace normalised. Sizes and offsets do not tell
+/// a `float` from a `uint32_t` or a handle from a pointer; `xtask abi` has a
+/// C compiler confirm each type against the header.
+#[cfg(feature = "abi-table")]
+pub fn abi_field_types() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    abi_struct_fields(&mut out);
+    out.retain(|(k, _)| !k.contains("._"));
+    for (_, ty) in &mut out {
+        *ty = ty.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut");
+    }
+    out
+}
+
 /// Every command of this crate as `("vkFoo", "fn(*const A, u32) -> VkResult")`,
 /// exactly as declared here with whitespace normalised. `xtask abi` has a C
 /// compiler confirm each one against the header's `PFN_vkFoo` type.
@@ -129,6 +175,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     let mut raw = Vec::new();
     raw.extend(LoaderFns::signatures());
     raw.extend(GlobalFns::signatures());
+    raw.extend(VersionFns::signatures());
     raw.extend(InstanceUnwindFns::signatures());
     raw.extend(DeviceUnwindFns::signatures());
     raw.extend(InstanceFns::signatures());
@@ -168,6 +215,7 @@ pub const fn VK_API_VERSION_PATCH(v: u32) -> u32 {
 }
 
 vk_consts! {
+    VK_API_VERSION_1_0: u32 = VK_MAKE_API_VERSION(0, 1, 0, 0);
     VK_API_VERSION_1_1: u32 = VK_MAKE_API_VERSION(0, 1, 1, 0);
 
     VK_SUCCESS: VkResult = 0;
@@ -180,6 +228,7 @@ vk_consts! {
     VK_ERROR_DEVICE_LOST: VkResult = -4;
     VK_ERROR_EXTENSION_NOT_PRESENT: VkResult = -7;
     VK_ERROR_INCOMPATIBLE_DRIVER: VkResult = -9;
+    VK_ERROR_FORMAT_NOT_SUPPORTED: VkResult = -11;
     VK_ERROR_SURFACE_LOST_KHR: VkResult = -1000000000;
     VK_ERROR_NATIVE_WINDOW_IN_USE_KHR: VkResult = -1000000001;
     VK_SUBOPTIMAL_KHR: VkResult = 1000001003;
@@ -306,11 +355,13 @@ vk_consts! {
     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT: u32 = 0x400;
     VK_PIPELINE_STAGE_TRANSFER_BIT: u32 = 0x1000;
     VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT: u32 = 0x2000;
+    VK_PIPELINE_STAGE_HOST_BIT: u32 = 0x4000;
 
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT: u32 = 0x80;
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
     VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
     VK_ACCESS_TRANSFER_WRITE_BIT: u32 = 0x1000;
+    VK_ACCESS_HOST_READ_BIT: u32 = 0x2000;
     VK_ACCESS_MEMORY_READ_BIT: u32 = 0x8000;
     VK_QUEUE_FAMILY_IGNORED: u32 = !0;
 
@@ -373,7 +424,20 @@ vk_structs! {
 
     // Only the first two limits are named; the remainder is opaque padding of
     // the exact C size (checked by the ABI test through the enclosing struct).
-    struct VkPhysicalDeviceLimits { maxImageDimension1D: u32, maxImageDimension2D: u32, _rest: [u64; 62] }
+    struct VkPhysicalDeviceLimits {
+        maxImageDimension1D: u32,
+        maxImageDimension2D: u32,
+        _a: [u32; 6],
+        maxPushConstantsSize: u32,
+        _b: [u32; 61],
+        maxViewportDimensions: [u32; 2],
+        _c: [u32; 19],
+        maxFramebufferWidth: u32,
+        maxFramebufferHeight: u32,
+        _d: u32,
+        // u64: the structure holds VkDeviceSize fields, so it is 8-aligned.
+        _e: [u64; 16],
+    }
     struct VkPhysicalDeviceSparseProperties {
         residencyStandard2DBlockShape: VkBool32, residencyStandard2DMultisampleBlockShape: VkBool32,
         residencyStandard3DBlockShape: VkBool32, residencyAlignedMipSize: VkBool32,
@@ -393,6 +457,9 @@ vk_structs! {
         memoryTypeCount: u32, memoryTypes: [VkMemoryType; 32], memoryHeapCount: u32, memoryHeaps: [VkMemoryHeap; 16],
     }
     struct VkFormatProperties { linearTilingFeatures: VkFlags, optimalTilingFeatures: VkFlags, bufferFeatures: VkFlags }
+    struct VkImageFormatProperties {
+        maxExtent: VkExtent3D, maxMipLevels: u32, maxArrayLayers: u32, sampleCounts: VkFlags, maxResourceSize: VkDeviceSize,
+    }
 
     struct VkDeviceQueueCreateInfo = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, queueFamilyIndex: u32, queueCount: u32,
@@ -403,7 +470,7 @@ vk_structs! {
         queueCreateInfoCount: u32, pQueueCreateInfos: *const VkDeviceQueueCreateInfo,
         enabledLayerCount: u32, ppEnabledLayerNames: *const *const c_char,
         enabledExtensionCount: u32, ppEnabledExtensionNames: *const *const c_char,
-        pEnabledFeatures: *const c_void,
+        pEnabledFeatures: *const VkPhysicalDeviceFeatures,
     }
 
     struct VkMemoryRequirements { size: VkDeviceSize, alignment: VkDeviceSize, memoryTypeBits: u32 }
@@ -476,8 +543,8 @@ vk_structs! {
     }
     struct VkPipelineVertexInputStateCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
-        vertexBindingDescriptionCount: u32, pVertexBindingDescriptions: *const c_void,
-        vertexAttributeDescriptionCount: u32, pVertexAttributeDescriptions: *const c_void,
+        vertexBindingDescriptionCount: u32, pVertexBindingDescriptions: *const VkVertexInputBindingDescription,
+        vertexAttributeDescriptionCount: u32, pVertexAttributeDescriptions: *const VkVertexInputAttributeDescription,
     }
     struct VkPipelineInputAssemblyStateCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, topology: u32, primitiveRestartEnable: VkBool32,
@@ -506,18 +573,18 @@ vk_structs! {
         attachmentCount: u32, pAttachments: *const VkPipelineColorBlendAttachmentState, blendConstants: [f32; 4],
     }
     struct VkPipelineDynamicStateCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO {
-        sType: u32, pNext: *const c_void, flags: VkFlags, dynamicStateCount: u32, pDynamicStates: *const u32,
+        sType: u32, pNext: *const c_void, flags: VkFlags, dynamicStateCount: u32, pDynamicStates: *const VkDynamicState,
     }
     struct VkGraphicsPipelineCreateInfo = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
         stageCount: u32, pStages: *const VkPipelineShaderStageCreateInfo,
         pVertexInputState: *const VkPipelineVertexInputStateCreateInfo,
         pInputAssemblyState: *const VkPipelineInputAssemblyStateCreateInfo,
-        pTessellationState: *const c_void,
+        pTessellationState: *const VkPipelineTessellationStateCreateInfo,
         pViewportState: *const VkPipelineViewportStateCreateInfo,
         pRasterizationState: *const VkPipelineRasterizationStateCreateInfo,
         pMultisampleState: *const VkPipelineMultisampleStateCreateInfo,
-        pDepthStencilState: *const c_void,
+        pDepthStencilState: *const VkPipelineDepthStencilStateCreateInfo,
         pColorBlendState: *const VkPipelineColorBlendStateCreateInfo,
         pDynamicState: *const VkPipelineDynamicStateCreateInfo,
         layout: VkPipelineLayout, renderPass: VkRenderPass, subpass: u32,
@@ -531,7 +598,7 @@ vk_structs! {
         sType: u32, pNext: *const c_void, commandPool: VkCommandPool, level: u32, commandBufferCount: u32,
     }
     struct VkCommandBufferBeginInfo = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO {
-        sType: u32, pNext: *const c_void, flags: VkFlags, pInheritanceInfo: *const c_void,
+        sType: u32, pNext: *const c_void, flags: VkFlags, pInheritanceInfo: *const VkCommandBufferInheritanceInfo,
     }
     struct VkClearDepthStencilValue { depth: f32, stencil: u32 }
     struct VkRenderPassBeginInfo = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO {
@@ -591,7 +658,7 @@ vk_structs! {
         sType: u32, pNext: *const c_void, flags: VkFlags, pLayer: *const c_void,
     }
     struct VkAndroidSurfaceCreateInfoKHR = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR {
-        sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut c_void,
+        sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut ANativeWindow,
     }
 }
 
@@ -611,6 +678,22 @@ pub type PFN_vkVoidFunction = *const c_void;
 pub type GetInstanceProcAddr = unsafe extern "system" fn(VkInstance, *const c_char) -> PFN_vkVoidFunction;
 
 macro_rules! vk_fns {
+    (@tramp $T:ident, $i:tt, $a:ty) => { $crate::trace::t1::<$T, $i, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty) => { $crate::trace::t2::<$T, $i, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty) => { $crate::trace::t3::<$T, $i, _, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty) => { $crate::trace::t4::<$T, $i, _, _, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty) => { $crate::trace::t5::<$T, $i, _, _, _, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty, $f:ty) => { $crate::trace::t6::<$T, $i, _, _, _, _, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty, $f:ty, $g:ty) => { $crate::trace::t7::<$T, $i, _, _, _, _, _, _, _, _> };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty, $f:ty, $g:ty, $h:ty) => {
+        $crate::trace::t8::<$T, $i, _, _, _, _, _, _, _, _, _>
+    };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty, $f:ty, $g:ty, $h:ty, $j:ty) => {
+        $crate::trace::t9::<$T, $i, _, _, _, _, _, _, _, _, _, _>
+    };
+    (@tramp $T:ident, $i:tt, $a:ty, $b:ty, $c:ty, $d:ty, $e:ty, $f:ty, $g:ty, $h:ty, $j:ty, $k:ty) => {
+        $crate::trace::t10::<$T, $i, _, _, _, _, _, _, _, _, _, _, _>
+    };
     ($(#[$doc:meta])* $table:ident { $( $sym:ident : fn( $($arg:ty),* $(,)? ) $(-> $ret:ty)? ; )* }) => {
         $(#[$doc])*
         #[derive(Clone, Copy)]
@@ -635,6 +718,31 @@ macro_rules! vk_fns {
             pub fn signatures() -> Vec<(&'static str, &'static str, &'static str)> {
                 vec![ $( (stringify!($sym), stringify!($($arg),*), stringify!($($ret)?)), )* ]
             }
+            /// The same table with every command wrapped in a call counter
+            /// (see [`trace`](crate::trace)). Call it once per loaded table.
+            #[cfg(feature = "trace")]
+            #[must_use]
+            pub fn traced(self) -> Self {
+                #[allow(dead_code, clippy::enum_variant_names)]
+                #[repr(usize)]
+                enum Index { $($sym),* }
+                $( $crate::trace::install::<$table>(Index::$sym as usize, self.$sym as *mut c_void); )*
+                Self { $( $sym: vk_fns!(@tramp $table, { Index::$sym as usize }, $($arg),*), )* }
+            }
+        }
+        #[cfg(feature = "trace")]
+        impl $crate::trace::Table for $table {
+            const NAMES: &'static [&'static str] = &[$(stringify!($sym)),*];
+            fn slots() -> (
+                &'static [core::sync::atomic::AtomicPtr<c_void>],
+                &'static [core::sync::atomic::AtomicU64],
+            ) {
+                use core::sync::atomic::{AtomicPtr, AtomicU64};
+                const N: usize = [$(stringify!($sym)),*].len();
+                static REAL: [AtomicPtr<c_void>; N] = [const { AtomicPtr::new(core::ptr::null_mut()) }; N];
+                static HITS: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
+                (&REAL, &HITS)
+            }
         }
     };
 }
@@ -653,6 +761,13 @@ vk_fns! {
     GlobalFns {
         vkCreateInstance: fn(*const VkInstanceCreateInfo, Alloc, *mut VkInstance) -> VkResult;
         vkEnumerateInstanceExtensionProperties: fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// Vulkan 1.1 and later. A 1.0 implementation lacks it.
+    VersionFns {
+        vkEnumerateInstanceVersion: fn(*mut u32) -> VkResult;
     }
 }
 
@@ -680,6 +795,7 @@ vk_fns! {
         vkGetPhysicalDeviceQueueFamilyProperties: fn(VkPhysicalDevice, *mut u32, *mut VkQueueFamilyProperties);
         vkGetPhysicalDeviceMemoryProperties: fn(VkPhysicalDevice, *mut VkPhysicalDeviceMemoryProperties);
         vkGetPhysicalDeviceFormatProperties: fn(VkPhysicalDevice, u32, *mut VkFormatProperties);
+        vkGetPhysicalDeviceImageFormatProperties: fn(VkPhysicalDevice, u32, u32, u32, VkFlags, VkFlags, *mut VkImageFormatProperties) -> VkResult;
         vkEnumerateDeviceExtensionProperties: fn(VkPhysicalDevice, *const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult;
         vkCreateDevice: fn(VkPhysicalDevice, *const VkDeviceCreateInfo, Alloc, *mut VkDevice) -> VkResult;
         vkGetDeviceProcAddr: fn(VkDevice, *const c_char) -> PFN_vkVoidFunction;
