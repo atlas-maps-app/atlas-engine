@@ -330,3 +330,6 @@ crates/atlas_window/src/macos/mod.rs::windows_stay_on_the_main_thread @ 74a7476e
 crates/atlas_window/src/macos/objc.rs::a_message_with_the_right_types_is_sent @ 81c5dc6fee199e7f
 crates/atlas_window/src/macos/objc.rs::a_message_with_wrong_types_is_stopped @ 9f75e447a162353a
 crates/atlas_window/src/macos/objc.rs::encodings_are_reduced_to_their_types @ 2d1f5cf3102f8c64
+crates/atlas_app/tests/bundle.rs::e2e_a_bundle_runs_on_its_own_driver_and_no_other @ 2378b050d020c7aa
+tests/e2e/tests/entry.rs::e2e_a_program_in_a_bundle_looks_nowhere_else @ fdf3eefc589de818
+tests/e2e/tests/entry.rs::e2e_every_kind_of_vulkan_library_is_entered_the_right_way @ 87f32e6169fa51e0

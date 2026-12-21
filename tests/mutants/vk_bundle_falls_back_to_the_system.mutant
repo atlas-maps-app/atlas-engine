@@ -1,0 +1,9 @@
+# A program in an application bundle looks for a driver outside it when its own
+# is missing, and runs code nobody shipped.
+file: crates/atlas_vk/src/loader.rs
+killed-by: -p e2e --test entry e2e_a_program_in_a_bundle_looks_nowhere_else
+--- find
+c"@executable_path/../Frameworks/libvulkan.1.dylib"
+--- replace
+c"/usr/local/lib/libvulkan.1.dylib"
+--- end

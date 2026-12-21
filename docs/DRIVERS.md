@@ -45,9 +45,27 @@ Apple silicon Mac.
 
 ## Bundling (allowed by the project rules: the loader and the driver)
 
-Two ways to ship. Neither has been built or run here.
+**Without the loader** is what this engine does. KosmicKrisp exports
+`vk_icdGetInstanceProcAddr`, `vk_icdNegotiateLoaderICDInterfaceVersion` and
+`vk_icdGetPhysicalDeviceProcAddr`, and no `vkGetInstanceProcAddr` (**read in
+source**, [6]). The engine enters such a driver directly
+(`docs/parts/vk.md`, Loader): no loader, no manifest, no search path, no
+layers.
 
-**With the Vulkan loader** (the documented way, **read**, [2][4][7]):
+```
+cargo run -p xtask -- bundle --driver /path/to/libvulkan_kosmickrisp.dylib \
+                             --notice /path/to/its/licence
+```
+
+makes `target/Atlas.app` with the program, the driver, both licences and an
+ad hoc signature. The program in it opens that driver and no other; neither
+`ATLAS_VK_LIB` nor an option can name another one. Started from the Finder it
+opens its window. `crates/atlas_app/tests/bundle.rs` makes such a bundle with a
+stand-in for the driver and runs it. Giving a bundle to other people takes a
+developer certificate and notarisation, which this project does not have.
+
+**With the Vulkan loader** (the way LunarG documents, **read**, [2][4][7]; not
+needed here, listed for the case that layers are wanted):
 
 ```
 Atlas.app/Contents/
@@ -68,24 +86,9 @@ Bundled libraries are signed with the application's own identity (the
 hardened runtime loads no others), with code in `Contents/Frameworks` and
 manifests in `Contents/Resources` ([12]).
 
-**Without the loader** (smaller; **read in source** only, [6]): KosmicKrisp
-exports `vk_icdGetInstanceProcAddr`, `vk_icdNegotiateLoaderICDInterfaceVersion`
-and `vk_icdGetPhysicalDeviceProcAddr`, and no `vkGetInstanceProcAddr`.
-`atlas_vk::Library::open` already accepts a library with only
-`vk_icdGetInstanceProcAddr` (that is how the tests open SwiftShader), so the
-driver can be opened directly: no loader, no manifest, no search path, no
-layers.
+Open points:
 
-Open points before either is shipped:
-
-- The engine does not call `vk_icdNegotiateLoaderICDInterfaceVersion` before
-  using a bare driver. SwiftShader works without it; whether KosmicKrisp does
-  is **unverified** (`docs/parts/vk.md`, known flaws).
-- The default search (`default_library_candidates`) ends with bare names and
-  system directories (`libvulkan.1.dylib`, `/usr/local/lib`,
-  `/opt/homebrew/lib`). That is right for development and wrong for a shipped
-  application, which must open only what is inside its own bundle. A
-  bundle-only mode belongs to the packaging increment.
+- KosmicKrisp has not been opened by this engine yet: it needs a physical Mac.
 - The test suite finds SwiftShader inside other applications' bundles when
   `ATLAS_VK_LIB` is not set (the first match in `/Applications`, in name
   order). Results therefore depend on what is installed, and the tests load

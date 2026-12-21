@@ -26,11 +26,12 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      by GPU timestamps; a frame is drawn only when it would differ from the
      one on show (`docs/parts/window.md`). Tests post scripted input through
      the system's event queue.
-   - 2c ▶ **On a real GPU, and in a bundle.** KosmicKrisp opened directly
-     (interface negotiation), an application bundle that opens only its own
-     driver, first numbers from Apple silicon; validation layers in the test
-     matrix. Needs a physical Mac.
-   - 2d ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
+   - 2c ✅ **An application bundle** that carries its own driver, enters it
+     without a loader and opens no other (`docs/DRIVERS.md`).
+   - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
+     Apple silicon, validation layers in the test matrix. Needs a physical Mac
+     and tools that are not on the development machine.
+   - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
      pre-rotation, surface loss and return, frame pacing; first numbers from
      Mali and Adreno; resolution as a second axis of the controller.
 3. ◻ **Sky done properly.** Hillaire LUT atmosphere measured against the

@@ -1,0 +1,69 @@
+//! The application bundle: made by the developer tool, run as it would ship.
+
+#![forbid(unsafe_code)]
+
+use e2e::shim::{Shim, build};
+use e2e::{gpu_lock, vulkan_library};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const PICTURE: [&str; 8] = ["--size", "160x120", "--time", "1700045000", "--alt", "9000000", "--measure", "--out"];
+
+fn text(run: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr))
+}
+
+#[test]
+fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
+    let _gpu = gpu_lock();
+    let real = vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bundle");
+    std::fs::create_dir_all(&dir).expect("a place for the bundle");
+    // The driver that ships is played by a stand-in of the newest kind.
+    let driver = build(Shim::Driver7, &real, env!("CARGO_TARGET_TMPDIR"));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("the workspace");
+    let mut tool = Command::new("cargo");
+    tool.current_dir(root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"]);
+    let made = tool.arg(&driver).arg("--out").arg(&dir).output().expect("start cargo");
+    if !cfg!(target_os = "macos") {
+        assert!(!made.status.success() && text(&made).contains("application bundles are made on a Mac"), "{}", text(&made));
+        return;
+    }
+    assert!(made.status.success(), "{}", text(&made));
+    let app = dir.join("Atlas.app");
+    let program = app.join("Contents/MacOS/atlas");
+    let verified = Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(&app).output().expect("codesign");
+    assert!(verified.status.success(), "{}", text(&verified));
+
+    // The bundled program needs nothing from outside and lets nothing in:
+    // here the environment names a library that does not exist.
+    let (bundled, plain) = (dir.join("bundled.png"), dir.join("plain.png"));
+    let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
+    assert!(run.status.success(), "{}", text(&run));
+    assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
+    let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real).output().expect("start");
+    assert!(run.status.success(), "{}", text(&run));
+    assert!(std::fs::read(&bundled).unwrap() == std::fs::read(&plain).unwrap(), "the bundle draws another picture");
+
+    let run = Command::new(&program).args(["--vulkan", &real]).output().expect("start");
+    assert!(!run.status.success() && text(&run).contains("uses its own driver only"), "{}", text(&run));
+
+    // Without its driver it does not go looking for one, not even for the
+    // working one the environment names.
+    std::fs::remove_file(app.join("Contents/Frameworks/libvulkan_driver.dylib")).expect("take the driver out");
+    let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", &real).output().expect("start");
+    assert!(!run.status.success() && text(&run).contains("no Vulkan library found"), "{}", text(&run));
+
+    // The tool replaces its own bundle, but nothing that merely has the name.
+    std::fs::write(app.join("Contents/Info.plist"), "somebody else's").expect("write");
+    let again = Command::new("cargo")
+        .current_dir(root)
+        .args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"])
+        .arg(&driver)
+        .arg("--out")
+        .arg(&dir)
+        .output()
+        .expect("start cargo");
+    assert!(!again.status.success() && text(&again).contains("was not made by this command"), "{}", text(&again));
+    std::fs::remove_dir_all(&app).expect("clean up");
+}

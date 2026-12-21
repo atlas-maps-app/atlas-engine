@@ -121,7 +121,8 @@ pass needs the linear image.
 - Baseline: Vulkan 1.1 (older is refused), classic render passes (best fit
   for tile-based mobile GPUs: explicit load/store, subpasses stay on-tile).
 - No link-time dependency: the library is opened at run time, either a Vulkan
-  loader or a driver by itself. What may be bundled: `docs/DRIVERS.md`.
+  loader or a driver by itself. A program in an application bundle opens the
+  driver in its bundle and nothing else (`docs/DRIVERS.md`).
 - Bindings are hand-written (`atlas_vk`) and verified by a C compiler against
   the real `vulkan_core.h`: sizes, offsets, constants, the type of every field
   and every function signature (`docs/parts/vk.md`).

@@ -140,6 +140,7 @@ mapped) so a failure can be looked at.
 | Window | a flight through the system's event queue ends at the camera worked out by the test, bit for bit, and shows its picture; drawing only when something changes; resizing, switching parts, closing |
 | Camera | every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
 | GPU time | absent until asked for; the right frame's; the size of the work |
+| Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
 | Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

@@ -9,7 +9,7 @@
 mod loader;
 #[cfg(feature = "trace")]
 pub mod trace;
-pub use loader::{Library, default_library_candidates};
+pub use loader::{Entry, Library, OpenError, default_library_candidates, in_bundle};
 
 use core::ffi::{c_char, c_void};
 
@@ -175,6 +175,8 @@ pub fn abi_field_types() -> Vec<(String, String)> {
 pub fn abi_signatures() -> Vec<(String, String)> {
     let mut raw = Vec::new();
     raw.extend(LoaderFns::signatures());
+    raw.extend(DriverFns::signatures());
+    raw.extend(NegotiateFns::signatures());
     raw.extend(GlobalFns::signatures());
     raw.extend(VersionFns::signatures());
     raw.extend(InstanceUnwindFns::signatures());
@@ -764,6 +766,21 @@ vk_fns! {
     /// The one symbol looked up by name in the library itself.
     LoaderFns {
         vkGetInstanceProcAddr: fn(VkInstance, *const c_char) -> PFN_vkVoidFunction;
+    }
+}
+
+vk_fns! {
+    /// What a driver exports instead (`vk_icd.h`).
+    DriverFns {
+        vk_icdGetInstanceProcAddr: fn(VkInstance, *const c_char) -> PFN_vkVoidFunction;
+    }
+}
+
+vk_fns! {
+    /// The first call into a driver: agrees on a version of the interface
+    /// between loader and driver. Old drivers lack it.
+    NegotiateFns {
+        vk_icdNegotiateLoaderICDInterfaceVersion: fn(*mut u32) -> VkResult;
     }
 }
 

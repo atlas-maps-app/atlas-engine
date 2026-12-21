@@ -1,0 +1,13 @@
+# A driver opened by itself is used without agreeing on an interface version
+# first, as this engine did at the start. SwiftShader then creates no instance;
+# another driver may do anything.
+file: crates/atlas_vk/src/loader.rs
+killed-by: -p e2e --test entry e2e_every_kind_of_vulkan_library_is_entered_the_right_way
+--- find
+                    Err(_) => 0,
+                    Ok(f) => {
+--- replace
+                    Err(_) => 0,
+                    Ok(_) if true => 0,
+                    Ok(f) => {
+--- end

@@ -41,17 +41,36 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (80 today) and
+declarations go to `abi/signatures.txt` (82 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
 ## Loader
 
-`Library::open` uses `dlopen` and accepts a Vulkan loader
-(`vkGetInstanceProcAddr`) or a bare driver (`vk_icdGetInstanceProcAddr`).
-Search order when no path is given: bundled next to the executable, then the
-system. Device-level commands are resolved with `vkGetDeviceProcAddr`, so
-calls skip the loader's trampoline.
+`Library::open` uses `dlopen` and accepts two kinds of library:
+
+- **A driver by itself** (it exports `vk_icdGetInstanceProcAddr`; a loader
+  never does). It is entered the way a loader enters it: first
+  `vk_icdNegotiateLoaderICDInterfaceVersion` agrees on a version of the
+  interface between them, up to 7. This is not a formality: SwiftShader
+  answers `vkCreateInstance` with `VK_ERROR_INCOMPATIBLE_DRIVER` when it is
+  skipped. A driver that refuses is reported as `GpuError::DriverRefused`.
+- **A Vulkan loader** (`vkGetInstanceProcAddr`).
+
+`DeviceInfo::entry` says which it was, and `atlas --measure` prints it. The
+kinds that are not on the development machine are played by stand-ins compiled
+by the tests (`tests/e2e/tests/entry.rs`): a loader, a driver that knows
+version 5, one that knows 7 and hides the negotiation behind its own function,
+as version 7 allows, one from before there was a negotiation, one that
+refuses, and a library that has nothing to do with Vulkan.
+
+**Where it looks** when no library is named: a program inside an application
+bundle opens the driver in its bundle and nothing else, whatever is installed
+or set in the environment. Outside a bundle (development) it looks next to the
+program and then in the system.
+
+Device-level commands are resolved with `vkGetDeviceProcAddr`, so calls skip
+the loader's trampoline.
 
 ## Call tracing (`trace` feature, tests only)
 
@@ -109,8 +128,8 @@ structure contents are not looked at.
   bytes; the ABI test asserts it). `extern "system"` is correct for
   aarch64/x86_64; 32-bit ARM hard-float would need `aapcs-vfp`.
 - No Windows loader yet (`LoadLibrary`).
-- Opening a bare driver skips `vk_icdNegotiateLoaderICDInterfaceVersion`;
-  fine for SwiftShader, to be confirmed for KosmicKrisp.
+- Entering KosmicKrisp and MoltenVK directly has not been tried; their part
+  of the interface was read, not run (`docs/DRIVERS.md`).
 - `VkPhysicalDeviceLimits` names only the limits the engine reads (image,
   framebuffer and viewport dimensions, push-constant size); the rest is
   opaque padding, with the named fields' offsets verified.

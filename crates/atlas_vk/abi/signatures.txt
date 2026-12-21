@@ -1,6 +1,8 @@
 # Each declaration below was accepted by a C compiler as the header's PFN_ type (#define VK_HEADER_VERSION 335).
 # Regenerate: cargo run -p xtask -- abi
 sig vkGetInstanceProcAddr fn(VkInstance, *const c_char) -> PFN_vkVoidFunction
+sig vk_icdGetInstanceProcAddr fn(VkInstance, *const c_char) -> PFN_vkVoidFunction
+sig vk_icdNegotiateLoaderICDInterfaceVersion fn(*mut u32) -> VkResult
 sig vkCreateInstance fn(*const VkInstanceCreateInfo, Alloc, *mut VkInstance) -> VkResult
 sig vkEnumerateInstanceExtensionProperties fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> VkResult
 sig vkEnumerateInstanceVersion fn(*mut u32) -> VkResult

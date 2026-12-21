@@ -22,6 +22,11 @@ use std::ffi::CString;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuError {
+    /// The library is there but is neither a Vulkan loader nor a driver.
+    NotVulkan,
+    /// The driver does not speak this engine's version of the interface
+    /// between loader and driver.
+    DriverRefused(VkResult),
     /// No Vulkan library could be opened.
     NoVulkanLibrary,
     /// The library path contains a NUL byte.
@@ -64,6 +69,8 @@ pub enum GpuError {
 impl core::fmt::Display for GpuError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::NotVulkan => write!(f, "the library is neither a Vulkan loader nor a Vulkan driver"),
+            Self::DriverRefused(r) => write!(f, "the Vulkan driver refused to work without a newer or older loader (VkResult {r})"),
             Self::NoVulkanLibrary => write!(f, "no Vulkan library found (set ATLAS_VK_LIB or bundle libvulkan)"),
             Self::BadLibraryPath => write!(f, "Vulkan library path contains a NUL byte"),
             Self::MissingCommand(name) => write!(f, "Vulkan library lacks {name}"),
@@ -107,6 +114,8 @@ pub struct GpuMemStats {
 #[derive(Clone, Copy, Debug)]
 pub struct DeviceInfo {
     pub name: [u8; 256],
+    /// Whether the library is a Vulkan loader or a driver by itself.
+    pub entry: Entry,
     pub api_version: u32,
     pub device_type: u32,
     pub max_image_dimension_2d: u32,
@@ -370,10 +379,18 @@ impl Gpu {
         let lib = match library_path {
             Some(p) => {
                 let c = CString::new(p).map_err(|_| GpuError::BadLibraryPath)?;
-                Library::open(&c).ok_or(GpuError::NoVulkanLibrary)?
+                Library::open(&c)
             }
-            None => Library::open_first(default_library_candidates()).ok_or(GpuError::NoVulkanLibrary)?,
+            None => {
+                let bundled = std::env::current_exe().is_ok_and(|exe| in_bundle(&exe));
+                Library::open_first(default_library_candidates(bundled))
+            }
         };
+        let lib = lib.map_err(|e| match e {
+            OpenError::NotLoaded => GpuError::NoVulkanLibrary,
+            OpenError::NotVulkan => GpuError::NotVulkan,
+            OpenError::Refused(r) => GpuError::DriverRefused(r),
+        })?;
         let gipa = lib.get_instance_proc_addr;
         // SAFETY (all blocks below): arguments follow the Vulkan specification
         // for each command; pointers reference live locals for the call.
@@ -640,6 +657,7 @@ impl Gpu {
         }
         let info = DeviceInfo {
             name,
+            entry: lib.entry,
             api_version: props.apiVersion,
             device_type: props.deviceType,
             max_image_dimension_2d: props.limits.maxImageDimension2D,

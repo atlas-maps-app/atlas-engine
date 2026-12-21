@@ -8,6 +8,7 @@
 
 pub mod atmosphere_reference;
 pub mod reference;
+pub mod shim;
 pub mod source;
 pub mod spirv;
 

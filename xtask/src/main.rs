@@ -6,11 +6,14 @@
 //!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
 //!   cargo run -p xtask -- mutants [FILTER]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
+//!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_VAL /
 //! ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
+
+mod bundle;
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -37,8 +40,9 @@ fn main() {
         ["mutants"] => mutants::command(&root, ""),
         ["mutants", filter] => mutants::command(&root, filter),
         ["ci"] => ci(&root),
+        ["bundle", ref options @ ..] => bundle::command(&root, options),
         _ => {
-            eprintln!("usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci>");
+            eprintln!("usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci|bundle --driver FILE>");
             std::process::exit(2);
         }
     };
@@ -311,7 +315,7 @@ fn abi(root: &Path) {
 
     let cc = env::var("CC").unwrap_or_else(|_| "cc".into());
     let includes = "#include <stdio.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <vulkan/vulkan_core.h>\n\
-                    #include <vulkan/vulkan_metal.h>\n#include <vulkan/vulkan_android.h>\n";
+                    #include <vulkan/vulkan_metal.h>\n#include <vulkan/vulkan_android.h>\n#include <vulkan/vk_icd.h>\n";
 
     // Function signatures. Each Rust declaration, written out as a C function
     // pointer type, initialises a variable of the header's `PFN_` type. With

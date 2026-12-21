@@ -5,7 +5,7 @@
 mod fly;
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Settings, SurfaceSource, build_frame};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
@@ -40,7 +40,8 @@ atlas - globe renderer
                          instead of rendering offscreen; the surface sets the size
   --high-density         window: draw every pixel of a high-density display
   --script FILE          window: take the input from a file (for tests)
-  --vulkan PATH          Vulkan library (else ATLAS_VK_LIB, else bundled/system)
+  --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
+                         system's; inside an app bundle always the bundle's)
 ";
 
 struct Args {
@@ -101,6 +102,7 @@ fn view_from(camera: Camera, (width, height): (u32, u32), unix_time: f64, exposu
 }
 
 fn parse_args() -> Result<Args, String> {
+    let bundled = std::env::current_exe().is_ok_and(|exe| atlas_engine::in_bundle(&exe));
     let mut a = Args {
         out: None,
         width: 1280,
@@ -124,8 +126,12 @@ fn parse_args() -> Result<Args, String> {
         window: false,
         high_density: false,
         script: None,
-        vulkan: std::env::var("ATLAS_VK_LIB").ok(),
+        // Inside an application bundle the bundle's own driver is the only
+        // one: nothing in the environment can put another in its place.
+        vulkan: if bundled { None } else { std::env::var("ATLAS_VK_LIB").ok() },
     };
+    // Started from the Finder there are no options: open the window.
+    a.window = bundled && std::env::args().len() == 1;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
@@ -162,6 +168,7 @@ fn parse_args() -> Result<Args, String> {
             "--exposure" => a.exposure = num("--exposure", value("--exposure")?)?,
             "--tier" => (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true),
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
+            "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
@@ -286,6 +293,10 @@ fn run(a: &Args) -> Result<(), String> {
         };
         let g = engine.gpu_stats();
         println!("device           {}", engine.device().name());
+        match engine.device().entry {
+            Entry::Loader => println!("entered through  a Vulkan loader"),
+            Entry::Driver { interface } => println!("entered through  the driver itself (interface version {interface})"),
+        }
         if atlas_engine::CALL_TRACING {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }

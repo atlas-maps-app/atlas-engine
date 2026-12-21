@@ -44,6 +44,7 @@ pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
 /// `atlas_vk::trace`).
 #[cfg(feature = "trace")]
 pub use atlas_vk::trace as vulkan_trace;
+pub use atlas_vk::{Entry, in_bundle};
 
 /// Distinct pipelines kept alive. At least `MAX_PACKETS`, so one frame can
 /// never evict a pipeline it is itself using.
@@ -93,8 +94,9 @@ pub struct EngineConfig<'a> {
     /// wanted; the engine falls back to SDR when the surface cannot show it
     /// (ask [`Engine::output`]).
     pub output: OutputMode,
-    /// Vulkan library to open instead of the default search. It is loaded
-    /// into the process and trusted like the program itself.
+    /// Vulkan library to open instead of the default search
+    /// (`atlas_vk::default_library_candidates`): a loader or a driver. It is
+    /// loaded into the process and trusted like the program itself.
     pub vulkan_library: Option<&'a str>,
     /// Present to this surface instead of rendering offscreen.
     pub surface: Option<SurfaceSource>,
