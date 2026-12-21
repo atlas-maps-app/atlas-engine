@@ -175,8 +175,7 @@ fn sun_angle(v: &View, x: u32, y: u32) -> f64 {
 
 /// Pixels of a 3-pixel grid, without those next to the silhouette of the
 /// ground: there a sub-pixel shift decides between ground and sky, which
-/// `globe_geometry.rs` judges. Rays above `TOP_REGION` are left out too; they
-/// have a test of their own.
+/// `globe_geometry.rs` judges.
 fn judged_pixels(v: &View) -> Vec<(u32, u32)> {
     let hits = |x: i64, y: i64| {
         let d = truth::pixel_dir(v, x as f64 + 0.5, y as f64 + 0.5);
@@ -195,7 +194,8 @@ fn judged_pixels(v: &View) -> Vec<(u32, u32)> {
     out
 }
 
-/// Scenes with their reference values, computed once for all tests.
+/// Scenes with their reference values, computed once for all tests. Rays that
+/// stay above `TOP_REGION` are left out; they have a test of their own.
 fn samples() -> &'static [(Scene, Vec<Sample>)] {
     static ALL: OnceLock<Vec<(Scene, Vec<Sample>)>> = OnceLock::new();
     ALL.get_or_init(|| {
