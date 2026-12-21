@@ -177,3 +177,9 @@ xtask/src/main.rs::mutant_files_parse_and_malformed_ones_are_rejected @ 496d136d
 xtask/src/main.rs::mutant_text_must_occur_exactly_once @ 2ea815c04952bbd0
 xtask/src/main.rs::only_a_failing_test_counts_as_a_kill @ 152f34800dfdf605
 xtask/src/main.rs::runner_judges_mutants_and_never_touches_the_working_tree @ 3b95f73522f5c8e3
+xtask/src/main.rs::every_ledger_entry_must_have_run_and_passed @ e5371e6a5b12b561
+xtask/src/main.rs::json_messages_parse @ b667df6ffb299b3c
+xtask/src/main.rs::ledger_is_compared_with_the_merge_base @ 3202fe85c7287920
+xtask/src/main.rs::ledger_lines_may_be_added_but_not_lost @ a855af574f482458
+xtask/src/main.rs::test_binaries_are_read_from_cargo_messages @ 4fba0de66d0f0c2c
+xtask/src/main.rs::test_names_lead_to_the_files_in_the_ledger @ 088fd8148079385e

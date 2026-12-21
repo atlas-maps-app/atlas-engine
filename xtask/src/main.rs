@@ -16,6 +16,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Instant;
 use std::{env, fs};
 
 fn main() {
@@ -47,11 +48,30 @@ fn main() {
     }
 }
 
+/// Everything a change must pass, cheapest first; stops at the first failure.
 fn ci(root: &Path) -> Result<(), String> {
-    run(Command::new("cargo").current_dir(root).args(["test", "--workspace"]));
-    run(Command::new("cargo").current_dir(root).args(["build", "--release", "-p", "atlas_app"]));
-    android(root);
-    println!("ci: all green");
+    let start = Instant::now();
+    let mut report = Vec::new();
+    let mut step = |name: &str, run: &dyn Fn() -> Result<String, String>| -> Result<(), String> {
+        println!("ci: {name}");
+        let start = Instant::now();
+        let found = run().map_err(|e| format!("{e}\nci: FAILED: {name}"))?;
+        report.push(format!("ci: {name}: {found} ({:.1} s)", start.elapsed().as_secs_f64()));
+        Ok(())
+    };
+    let no_git = env::var_os("ATLAS_NO_GIT").is_some_and(|v| v == "1");
+    step("ledger is append-only", &|| ledger::check_against_git(root, no_git))?;
+    step("SPIR-V is what the shaders compile to", &|| check_shaders(root).map(|()| format!("{} modules identical", SHADERS.len())))?;
+    step("tests", &|| ledger::run_tests(root))?;
+    step("release build", &|| {
+        run(Command::new("cargo").current_dir(root).args(["build", "--release", "-p", "atlas_app"]));
+        Ok("built".into())
+    })?;
+    step("Android type-check", &|| {
+        android(root);
+        Ok("passed".into())
+    })?;
+    println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -474,6 +494,341 @@ mod libtest {
     }
 }
 
+/// The test ledger against git (nothing was taken out of it) and against
+/// reality (every test in it ran, and passed). What the ledger's own test
+/// (`tests/e2e/tests/ledger.rs`) cannot know: that test only reads sources.
+mod ledger {
+    use super::json::{self, Json};
+    use super::libtest::{self, Outcome};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::io::{BufRead as _, BufReader};
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    const PATH: &str = "tests/e2e/LEDGER.txt";
+
+    /// The tests the ledger lists, without their hashes.
+    pub fn entries(text: &str) -> BTreeSet<String> {
+        let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+        lines.map(|l| l.split_once(" @ ").map_or(l, |(entry, _)| entry).to_string()).collect()
+    }
+
+    /// The first line of `base` that `current` does not have, in order.
+    /// Branches merged in parallel may have put lines in between.
+    pub fn lost_line<'a>(base: &'a str, current: &str) -> Option<&'a str> {
+        let mut current = current.lines().map(str::trim_end);
+        base.lines().map(str::trim_end).find(|line| !current.any(|c| c == *line))
+    }
+
+    /// Everything the ledger held where this branch left `origin/main` (or at
+    /// `HEAD` without that ref) must still be in the working tree's ledger.
+    /// Returns what it was compared with.
+    pub fn check_against_git(root: &Path, no_git: bool) -> Result<String, String> {
+        let git = |args: &[&str]| -> Result<String, String> {
+            let out = Command::new("git").current_dir(root).args(args).output().map_err(|e| format!("cannot start git: {e}"))?;
+            if out.status.success() {
+                Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+            } else {
+                Err(format!("`git {}` failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()))
+            }
+        };
+        let base = || -> Result<(String, String), String> {
+            git(&["rev-parse", "--verify", "HEAD^{commit}"])?;
+            let main = "refs/remotes/origin/main";
+            let (what, commit) = match git(&["rev-parse", "--verify", "--quiet", &format!("{main}^{{commit}}")]) {
+                Ok(_) => ("the merge base with origin/main", git(&["merge-base", "HEAD", main])?),
+                Err(_) => ("HEAD (there is no origin/main)", git(&["rev-parse", "HEAD"])?),
+            };
+            let commit = commit.trim();
+            let text = git(&["show", &format!("{commit}:{PATH}")])?;
+            Ok((format!("{what}, {}", &commit[..commit.len().min(10)]), text))
+        };
+        let (what, base) = match base() {
+            Ok(found) => found,
+            Err(e) if no_git => {
+                let warning = "NOT CHECKED against git (ATLAS_NO_GIT=1): lines may have been deleted from it";
+                eprintln!("\n{0}\nWARNING: the ledger was {warning}\n         {e}\n{0}\n", "*".repeat(78));
+                return Ok(warning.into());
+            }
+            Err(e) => {
+                return Err(format!(
+                    "ledger: cannot tell whether lines were deleted: {e}\nSet ATLAS_NO_GIT=1 to go on without this check."
+                ));
+            }
+        };
+        let current = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
+        match lost_line(&base, &current) {
+            None => Ok(format!("all {} lines of {what} are there", base.lines().count())),
+            Some(line) => Err(format!("ledger: {PATH} is append-only, but this line of {what} is gone or was moved:\n  {line}")),
+        }
+    }
+
+    /// One test executable and the source file of its crate root.
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Binary {
+        /// Path from the repository root.
+        pub crate_root: String,
+        pub package_dir: PathBuf,
+        pub executable: PathBuf,
+    }
+
+    /// The test executables among cargo's `--message-format=json` messages.
+    pub fn binaries(messages: &str, root: &Path) -> Result<Vec<Binary>, String> {
+        let mut out = Vec::new();
+        for line in messages.lines().filter(|l| l.starts_with('{')) {
+            let message = json::parse(line).map_err(|e| format!("cargo's JSON: {e}: {line}"))?;
+            let is_test = message.at(&["profile", "test"]) == Some(&Json::Bool(true));
+            let Some(executable) = message.at(&["executable"]).and_then(Json::str).filter(|_| is_test) else { continue };
+            let path = |keys: &[&str]| {
+                message.at(keys).and_then(Json::str).map(Path::new).ok_or_else(|| format!("cargo's JSON: no {keys:?}: {line}"))
+            };
+            let crate_root = path(&["target", "src_path"])?;
+            let crate_root = crate_root.strip_prefix(root).map_err(|_| format!("{} is outside the repository", crate_root.display()))?;
+            out.push(Binary {
+                crate_root: crate_root.to_string_lossy().replace('\\', "/"),
+                package_dir: path(&["manifest_path"])?.parent().unwrap_or(root).to_path_buf(),
+                executable: executable.into(),
+            });
+        }
+        Ok(out)
+    }
+
+    /// The ledger entry of a test as libtest names it (`module::path::name`):
+    /// the module path is followed from the binary's crate root through the
+    /// files that hold the modules; a module without a file is inline.
+    pub fn entry(crate_root: &str, test: &str, exists: &dyn Fn(&str) -> bool) -> String {
+        let (modules, name) = test.rsplit_once("::").unwrap_or(("", test));
+        let mut file = crate_root.to_string();
+        let mut dir = crate_root.rsplit_once('/').map_or("", |(d, _)| d).to_string();
+        for module in modules.split("::").filter(|m| !m.is_empty()) {
+            dir = format!("{dir}/{module}");
+            if let Some(found) = [format!("{dir}.rs"), format!("{dir}/mod.rs")].into_iter().find(|f| exists(f)) {
+                file = found;
+            }
+        }
+        format!("{file}::{name}")
+    }
+
+    /// Every way in which what ran is not what the ledger promises.
+    pub fn problems(ledger: &BTreeSet<String>, ran: &[(String, Outcome)]) -> Vec<String> {
+        let mut outcomes: BTreeMap<&str, Vec<Outcome>> = BTreeMap::new();
+        for (entry, outcome) in ran {
+            outcomes.entry(entry).or_default().push(*outcome);
+        }
+        let mut out = Vec::new();
+        for entry in ledger.iter().filter(|e| !outcomes.contains_key(e.as_str())) {
+            out.push(format!("did not run: {entry}"));
+        }
+        for (entry, outcomes) in outcomes {
+            if outcomes.contains(&Outcome::Failed) {
+                out.push(format!("failed: {entry}"));
+            }
+            if outcomes.contains(&Outcome::Ignored) {
+                out.push(format!("ignored: {entry}"));
+            }
+            if !ledger.contains(entry) {
+                out.push(format!("ran, but is not in the ledger: {entry}"));
+            }
+        }
+        out
+    }
+
+    /// Runs a command that prints libtest output, shows it, and returns each
+    /// test's name and outcome, and whether the command succeeded.
+    fn run_libtest(cmd: &mut Command) -> Result<(Vec<(String, Outcome)>, bool), String> {
+        cmd.env_remove("ATLAS_LEDGER_UPDATE").env_remove("RUST_TEST_NOCAPTURE").stdout(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("cannot start {cmd:?}: {e}"))?;
+        let mut tests = Vec::new();
+        let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        for line in stdout.split(b'\n') {
+            let line = line.map_err(|e| format!("{cmd:?}: {e}"))?;
+            let line = String::from_utf8_lossy(&line);
+            println!("{line}");
+            tests.extend(libtest::line(&line).map(|(name, outcome)| (name.to_string(), outcome)));
+        }
+        let status = child.wait().map_err(|e| format!("{cmd:?}: {e}"))?;
+        Ok((tests, status.success()))
+    }
+
+    /// `cargo test --workspace`, binary by binary, so that each result line is
+    /// known to come from one crate: two crates may have tests, or whole test
+    /// files, of the same name.
+    pub fn run_tests(root: &Path) -> Result<String, String> {
+        let built = Command::new("cargo")
+            .current_dir(root)
+            .args(["test", "--workspace", "--no-run", "--message-format=json-render-diagnostics"])
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|e| format!("cannot start cargo: {e}"))?;
+        if !built.status.success() {
+            return Err("tests: they do not build".into());
+        }
+        let binaries = binaries(&String::from_utf8_lossy(&built.stdout), root)?;
+        let exists = |f: &str| root.join(f).is_file();
+        let (mut ran, mut broken) = (Vec::new(), Vec::new());
+        for b in &binaries {
+            println!("\n     Running {}", b.crate_root);
+            // As cargo starts them: in the package's directory.
+            let mut cmd = Command::new(&b.executable);
+            let (tests, success) = run_libtest(cmd.current_dir(&b.package_dir).env("CARGO_MANIFEST_DIR", &b.package_dir))?;
+            if !success {
+                broken.push(format!("the test binary of {} failed", b.crate_root));
+            }
+            ran.extend(tests.into_iter().map(|(name, outcome)| (entry(&b.crate_root, &name, &exists), outcome)));
+        }
+        // Doc-tests are not in the ledger, but they too must pass and run.
+        let (doc_tests, success) = run_libtest(Command::new("cargo").current_dir(root).args(["test", "--workspace", "--doc"]))?;
+        if !success {
+            broken.push("the doc-tests failed".into());
+        }
+        broken.extend(doc_tests.iter().filter(|(_, o)| *o == Outcome::Ignored).map(|(name, _)| format!("ignored doc-test: {name}")));
+
+        let text = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
+        let ledger = entries(&text);
+        broken.extend(problems(&ledger, &ran));
+        if !broken.is_empty() {
+            return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}", broken.join("\n  ")));
+        }
+        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries", ran.len(), ledger.len(), binaries.len()))
+    }
+}
+
+/// As much JSON as cargo's messages need.
+mod json {
+    #[derive(Clone, Debug, PartialEq)]
+    pub enum Json {
+        Null,
+        Bool(bool),
+        /// Unparsed: no number in cargo's messages is of interest.
+        Number(String),
+        String(String),
+        Array(Vec<Json>),
+        Object(Vec<(String, Json)>),
+    }
+
+    impl Json {
+        pub fn at(&self, keys: &[&str]) -> Option<&Json> {
+            keys.iter().try_fold(self, |v, key| match v {
+                Json::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+                _ => None,
+            })
+        }
+        pub fn str(&self) -> Option<&str> {
+            if let Json::String(s) = self { Some(s) } else { None }
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Json, String> {
+        let mut p = Parser { text, at: 0 };
+        let value = p.value()?;
+        p.space();
+        if p.at == text.len() { Ok(value) } else { Err(format!("trailing text at byte {}", p.at)) }
+    }
+
+    struct Parser<'a> {
+        text: &'a str,
+        at: usize,
+    }
+
+    impl Parser<'_> {
+        fn space(&mut self) {
+            self.at = self.text.len() - self.text[self.at..].trim_start().len();
+        }
+        fn eat(&mut self, token: &str) -> bool {
+            self.space();
+            let found = self.text[self.at..].starts_with(token);
+            self.at += if found { token.len() } else { 0 };
+            found
+        }
+        fn expect(&mut self, token: &str) -> Result<(), String> {
+            if self.eat(token) { Ok(()) } else { Err(format!("expected `{token}` at byte {}", self.at)) }
+        }
+
+        fn value(&mut self) -> Result<Json, String> {
+            for (word, value) in [("null", Json::Null), ("true", Json::Bool(true)), ("false", Json::Bool(false))] {
+                if self.eat(word) {
+                    return Ok(value);
+                }
+            }
+            if self.eat("[") {
+                let mut items = Vec::new();
+                if self.eat("]") {
+                    return Ok(Json::Array(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    if !self.eat(",") {
+                        self.expect("]")?;
+                        return Ok(Json::Array(items));
+                    }
+                }
+            }
+            if self.eat("{") {
+                let mut members = Vec::new();
+                if self.eat("}") {
+                    return Ok(Json::Object(members));
+                }
+                loop {
+                    self.expect("\"")?;
+                    let key = self.string()?;
+                    self.expect(":")?;
+                    members.push((key, self.value()?));
+                    if !self.eat(",") {
+                        self.expect("}")?;
+                        return Ok(Json::Object(members));
+                    }
+                }
+            }
+            if self.eat("\"") {
+                return self.string().map(Json::String);
+            }
+            let rest = &self.text[self.at..];
+            let len = rest.find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.' | 'e' | 'E')).unwrap_or(rest.len());
+            if len == 0 {
+                return Err(format!("expected a value at byte {}", self.at));
+            }
+            self.at += len;
+            Ok(Json::Number(rest[..len].to_string()))
+        }
+
+        /// The rest of a string whose opening quote was read.
+        fn string(&mut self) -> Result<String, String> {
+            let mut units: Vec<u16> = Vec::new();
+            let mut chars = self.text[self.at..].char_indices();
+            while let Some((i, c)) = chars.next() {
+                let mut buffer = [0; 2];
+                match c {
+                    '"' => {
+                        self.at += i + 1;
+                        return String::from_utf16(&units).map_err(|e| e.to_string());
+                    }
+                    '\\' => match chars.next().map(|(_, c)| c) {
+                        Some('u') => {
+                            let hex: String = chars.by_ref().take(4).map(|(_, c)| c).collect();
+                            units.push(u16::from_str_radix(&hex, 16).map_err(|e| format!("\\u{hex}: {e}"))?);
+                        }
+                        Some(c) => {
+                            let c = match c {
+                                'n' => '\n',
+                                't' => '\t',
+                                'r' => '\r',
+                                'b' => '\u{8}',
+                                'f' => '\u{c}',
+                                '"' | '\\' | '/' => c,
+                                _ => return Err(format!("unknown escape \\{c}")),
+                            };
+                            units.extend_from_slice(c.encode_utf16(&mut buffer));
+                        }
+                        None => break,
+                    },
+                    c => units.extend_from_slice(c.encode_utf16(&mut buffer)),
+                }
+            }
+            Err("unterminated string".into())
+        }
+    }
+}
+
 /// `mutants`: proof that the tests have teeth. The format and the rules are in
 /// `tests/mutants/README.md`.
 ///
@@ -816,6 +1171,7 @@ mod mutants {
 
 #[cfg(test)]
 mod tests {
+    use super::json::Json;
     use super::libtest::{self, Outcome};
     use super::mutants::{self, Mutant, Scratch, Verdict};
     use super::*;
@@ -998,5 +1354,140 @@ mod tests {
         assert!(parse_generated(&text.replace("[u32; 3]", "[u32; 4]"), "A").unwrap_err().contains("declares 4"));
         assert!(parse_generated(&text.replace("0x00000001", "1"), "A").is_err());
         assert!(parse_generated(&format!("{text}{text}"), "A").unwrap_err().contains("more than once"));
+    }
+    #[test]
+    fn json_messages_parse() {
+        let v =
+            json::parse(r#" {"a": [1, -2.5e3, true, null], "b": {"c": "x\\y \"q\" \u00e9 \ud83d\ude00 é"}, "d": {}, "e": []} "#).unwrap();
+        assert_eq!(v.at(&["b", "c"]).and_then(Json::str), Some("x\\y \"q\" é 😀 é"));
+        assert_eq!(
+            v.at(&["a"]),
+            Some(&Json::Array(vec![Json::Number("1".into()), Json::Number("-2.5e3".into()), Json::Bool(true), Json::Null]))
+        );
+        assert_eq!((v.at(&["d"]), v.at(&["e"])), (Some(&Json::Object(vec![])), Some(&Json::Array(vec![]))));
+        assert_eq!((v.at(&["b", "x"]), v.at(&["a", "c"])), (None, None));
+        for bad in ["", "{", "[1", "{\"a\" 1}", "\"a", "{} x", "[1 2]", "\"\\q\""] {
+            assert!(json::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn test_names_lead_to_the_files_in_the_ledger() {
+        let files =
+            ["c/src/lib.rs", "c/src/adaptive.rs", "c/src/deep/mod.rs", "c/src/deep/er.rs", "c/tests/abi.rs", "c/src/outer/inner.rs"];
+        let entry = |root: &str, test: &str| ledger::entry(root, test, &|f| files.contains(&f));
+        assert_eq!(entry("c/src/lib.rs", "top"), "c/src/lib.rs::top");
+        assert_eq!(entry("c/src/lib.rs", "tests::a"), "c/src/lib.rs::a");
+        assert_eq!(entry("c/src/lib.rs", "adaptive::tests::a"), "c/src/adaptive.rs::a");
+        assert_eq!(entry("c/src/lib.rs", "deep::a"), "c/src/deep/mod.rs::a");
+        assert_eq!(entry("c/src/lib.rs", "deep::er::tests::more::a"), "c/src/deep/er.rs::a");
+        // `mod outer { mod inner; }`
+        assert_eq!(entry("c/src/lib.rs", "outer::inner::a"), "c/src/outer/inner.rs::a");
+        // Test files of the same name in two packages stay apart.
+        assert_eq!(entry("c/tests/abi.rs", "a"), "c/tests/abi.rs::a");
+        assert_eq!(entry("d/tests/abi.rs", "a"), "d/tests/abi.rs::a");
+    }
+
+    #[test]
+    fn test_binaries_are_read_from_cargo_messages() {
+        let message = |test: bool, exe: &str| {
+            format!(
+                r#"{{"reason":"compiler-artifact","manifest_path":"/r/crates/x/Cargo.toml","target":{{"name":"x","src_path":"/r/crates/x/src/lib.rs","test":true}},"profile":{{"opt_level":"2","test":{test}}},"executable":{exe},"fresh":true}}"#
+            )
+        };
+        let text = [
+            message(true, r#""/r/t/x-1""#),
+            message(false, "null"),
+            message(false, r#""/r/t/bin""#),
+            r#"{"reason":"build-finished","success":true}"#.into(),
+        ];
+        let found = ledger::binaries(&text.join("\n"), Path::new("/r")).unwrap();
+        assert_eq!(
+            found,
+            [ledger::Binary { crate_root: "crates/x/src/lib.rs".into(), package_dir: "/r/crates/x".into(), executable: "/r/t/x-1".into() }]
+        );
+        assert!(ledger::binaries(&text[0], Path::new("/elsewhere")).is_err());
+    }
+
+    #[test]
+    fn every_ledger_entry_must_have_run_and_passed() {
+        let ledger = ledger::entries("# comment\n\na.rs::x\na.rs::y @ 0123456789abcdef\na.rs::x @ 0123456789abcdef\n");
+        assert_eq!(ledger.iter().collect::<Vec<_>>(), ["a.rs::x", "a.rs::y"]);
+        let judge = |ran: &[(&str, Outcome)]| ledger::problems(&ledger, &ran.iter().map(|(n, o)| (n.to_string(), *o)).collect::<Vec<_>>());
+        assert_eq!(judge(&[("a.rs::x", Outcome::Ok), ("a.rs::y", Outcome::Ok)]), [""; 0]);
+        assert_eq!(judge(&[("a.rs::x", Outcome::Ok)]), ["did not run: a.rs::y"]);
+        assert_eq!(judge(&[("a.rs::x", Outcome::Ignored), ("a.rs::y", Outcome::Failed)]), ["ignored: a.rs::x", "failed: a.rs::y"]);
+        // Same name in another file is not the same test.
+        assert_eq!(
+            judge(&[("a.rs::x", Outcome::Ok), ("b.rs::y", Outcome::Ok)]),
+            ["did not run: a.rs::y", "ran, but is not in the ledger: b.rs::y"]
+        );
+        // One passing run does not excuse another that was skipped.
+        assert_eq!(judge(&[("a.rs::x", Outcome::Ok), ("a.rs::x", Outcome::Ignored), ("a.rs::y", Outcome::Ok)]), ["ignored: a.rs::x"]);
+    }
+
+    #[test]
+    fn ledger_lines_may_be_added_but_not_lost() {
+        let base = "# head\na\nb\nb\nc\n";
+        for fine in [base, "# head\na\nb\nb\nc", "# head\na\nb\nnew\nb\nc\nnew\n", "# head\nnew\na\nb\nb\nc\n"] {
+            assert_eq!(ledger::lost_line(base, fine), None, "{fine}");
+        }
+        assert_eq!(ledger::lost_line(base, "# head\na\nb\nb\n"), Some("c"));
+        assert_eq!(ledger::lost_line(base, "# head\na\nb\nc\n"), Some("b"), "one of two equal lines");
+        assert_eq!(ledger::lost_line(base, "# head\nb\na\nb\nc\n"), Some("b"), "reordered");
+        assert_eq!(ledger::lost_line(base, "# head\na\nb @ 1\nb\nc\n"), Some("b"), "rewritten");
+        assert_eq!(ledger::lost_line(base, ""), Some("# head"));
+        assert_eq!(ledger::lost_line("", "a\n"), None);
+    }
+
+    /// The comparison with git, on a real repository.
+    #[test]
+    fn ledger_is_compared_with_the_merge_base() {
+        let root = env::temp_dir().join(format!("atlas-xtask-git-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let path = root.join("tests/e2e/LEDGER.txt");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let git = |args: &[&str]| {
+            let mut cmd = Command::new("git");
+            cmd.current_dir(&root).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1");
+            let out = cmd.args(["-c", "user.name=t", "-c", "user.email=t@localhost"]).args(args).output().expect("this test needs git");
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |text: &str| {
+            fs::write(&path, text).unwrap();
+            git(&["add", "-A"]);
+            git(&["commit", "-q", "-m", "x"]);
+        };
+        let check = |text: &str, no_git: bool| {
+            fs::write(&path, text).unwrap();
+            ledger::check_against_git(&root, no_git)
+        };
+
+        // No repository: an error that says how to go on, or a warning.
+        let error = check("a\n", false).unwrap_err();
+        assert!(error.contains("cannot tell") && error.contains("ATLAS_NO_GIT=1"), "{error}");
+        assert!(check("a\n", true).unwrap().contains("NOT CHECKED"));
+
+        // Without origin/main: against HEAD.
+        git(&["init", "-q"]);
+        commit("a\nb\n");
+        assert!(check("a\nb\nc\n", false).unwrap().contains("HEAD"));
+        assert!(check("a\n", false).unwrap_err().contains("  b"));
+
+        // With it: against the merge base, so what a branch added itself it
+        // may still take back, and what main gained since does not matter.
+        git(&["branch", "main-line"]);
+        git(&["checkout", "-q", "-b", "topic"]);
+        commit("a\nb\nmine\n");
+        git(&["checkout", "-q", "main-line"]);
+        commit("a\nb\ntheirs\n");
+        git(&["update-ref", "refs/remotes/origin/main", "main-line"]);
+        git(&["checkout", "-q", "topic"]);
+        assert!(check("a\nb\nother\n", false).unwrap().contains("merge base with origin/main"));
+        // The variable excuses a missing git, not a deleted line.
+        for no_git in [false, true] {
+            assert!(check("b\nmine\n", no_git).unwrap_err().contains("  a"));
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 }
