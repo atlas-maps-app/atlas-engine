@@ -47,11 +47,11 @@ target frame time:
   if it is every other one).
 - **Up** when there is headroom (average below 0.6 T) or when the tier above is
   expected to *fit*: the present frame time times the *cost ratio* of the two
-  tiers is at most T, for 480 frames. The controller learns that ratio, one per
-  boundary, whenever it changes tier, from the fastest frames on both sides: a
-  stall only ever makes a frame slower. What it learnt fades by 1/10 000 per
-  frame spent below the boundary, so a wrong ratio delays a try and never
-  prevents it.
+  tiers is at most T, for 480 to 1920 frames. The controller learns that
+  ratio, one per boundary, when it changes tier, from the fastest frames on
+  both sides: a stall only ever makes a frame slower. What it learnt fades by
+  1/10 000 per frame spent below the boundary, so a wrong ratio delays a try
+  and never prevents it.
 - **Back-off** per boundary: a step up that does not hold for 1920 frames
   doubles the next wait, up to 1920 frames; each 1920 frames held take one
   doubling back. At full back-off, headroom no longer earns a try if the ratio
