@@ -1,0 +1,14 @@
+# M9 of the milestone-1 review. The cancellation-prone |o|^2 - 1 is computed
+# in single precision. At 2 degrees field of view the horizon moves by less
+# than a pixel, so the first horizon test did not notice; under a telephoto
+# lens it is 4 to 6 pixels off.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test geometry_strict e2e_horizon_is_exact_under_a_telephoto_lens
+--- find
+    let c = o.dot(o) - 1.0;
+--- replace
+    let c = {
+        let (x, y, z) = (o.x as f32, o.y as f32, o.z as f32);
+        (x * x + y * y + z * z - 1.0) as f64
+    };
+--- end

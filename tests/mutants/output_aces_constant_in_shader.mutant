@@ -1,0 +1,8 @@
+# Two digits of a constant of the published ACES fit swapped in the shader.
+file: shaders/globe.frag
+killed-by: -p e2e --test output e2e_sdr_output_is_tonemapped_srgb_of_linear
+--- find
+(2.43 * x + 0.59)
+--- replace
+(2.34 * x + 0.59)
+--- end

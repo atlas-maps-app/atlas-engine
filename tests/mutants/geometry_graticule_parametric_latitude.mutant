@@ -1,0 +1,9 @@
+# M8 of the milestone-1 review. Parallels are drawn at parametric instead of
+# geodetic latitude: up to 0.096 degrees (11 km) from where they belong.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_graticule_lines_have_true_places_and_one_width
+--- find
+float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
+--- replace
+float lat = atan(s.z, length(s.xy));
+--- end

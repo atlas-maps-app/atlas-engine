@@ -95,3 +95,41 @@ fn e2e_exposure_scales_linear_output_linearly() {
     }
     assert!(judged > 10_000);
 }
+
+#[test]
+fn e2e_sdr_transform_is_pinned_to_published_numbers() {
+    // `e2e_sdr_output_is_tonemapped_srgb_of_linear` shows GPU = CPU transform;
+    // this shows CPU transform = published curve, so a constant that is wrong
+    // in both places cannot pass.
+    //
+    // Narkowicz' fit x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14), worked out in
+    // exact fractions from the published constants. Example, x = 1:
+    // 2.54 / 3.16 = 127/158. From x = 7.3 on the curve is above 1 and clamps.
+    let aces = [
+        (0.0, 0.0),
+        (0.01, 551.0 / 146_143.0),   // 0.003770
+        (0.05, 311.0 / 7_023.0),     // 0.044283
+        (0.18, 21_681.0 / 81_233.0), // 0.266899
+        (0.5, 257.0 / 417.0),        // 0.616307
+        (1.0, 127.0 / 158.0),        // 0.803797
+        (2.0, 505.0 / 552.0),        // 0.914855
+        (4.0, 2_014.0 / 2_069.0),    // 0.973417
+        (10.0, 1.0),
+    ];
+    for (x, expected) in aces {
+        let y = tonemap_aces(x);
+        assert!((y - expected).abs() < 1.0e-12, "aces({x}) = {y}, published fit gives {expected}");
+    }
+    // IEC 61966-2-1: the end points, the linear segment, its end at code value
+    // 0.04045, and points of the power segment (0.5 linear is 8-bit code 188,
+    // an 18 % grey card is code 118).
+    let srgb = [(0.0, 0.0), (0.001, 0.012_92), (0.003_130_8, 0.040_45), (0.18, 0.461_356), (0.214_041, 0.5), (0.5, 0.735_357), (1.0, 1.0)];
+    for (x, expected) in srgb {
+        let y = srgb_oetf(x);
+        assert!((y - expected).abs() < 1.0e-6, "srgb({x}) = {y}, IEC 61966-2-1 gives {expected}");
+    }
+    assert_eq!((srgb_oetf(0.5) * 255.0).round(), 188.0);
+    assert_eq!((srgb_oetf(0.18) * 255.0).round(), 118.0);
+    // Both together: scene mid grey ends up at 8-bit code 141.
+    assert_eq!((srgb_oetf(tonemap_aces(0.18)) * 255.0).round(), 141.0);
+}

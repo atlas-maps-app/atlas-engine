@@ -152,8 +152,12 @@ fn e2e_fly_every_angle_matches_reference() {
 fn e2e_horizon_is_exact_from_two_metres() {
     let _gpu = gpu_lock();
     // Standing on the ellipsoid (eye at 2 m) looking at the horizon: the dip
-    // of the horizon is only 0.045°. Naive f32 maths misplaces it by many
-    // pixels; the engine must put it within 1 px of the f64 reference.
+    // of the horizon is only 0.045°. The engine must put it within 1 px of the
+    // f64 reference. What this proves: the horizon is where it belongs at an
+    // ordinary scale. What it does not prove: that the f64 `c` term is needed.
+    // At 2° over 256 px naive f32 maths is only 0.39 px off here, and at most
+    // 0.75 px anywhere on the globe. The telephoto test in geometry_strict.rs
+    // (`e2e_horizon_is_exact_under_a_telephoto_lens`) settles that.
     let (w, h) = (256, 256);
     let g = Geodetic::from_degrees(52.0, 4.0, 2.0);
     let view = View {

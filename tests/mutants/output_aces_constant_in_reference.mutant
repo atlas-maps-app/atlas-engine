@@ -1,0 +1,10 @@
+# The same slip in the CPU copy that the SDR test compares the GPU with. Made
+# in both places it would pass that test, so the copy is pinned to numbers
+# worked out from the published fit.
+file: tests/e2e/src/reference.rs
+killed-by: -p e2e --test output e2e_sdr_transform_is_pinned_to_published_numbers
+--- find
+(2.43 * x + 0.59)
+--- replace
+(2.34 * x + 0.59)
+--- end

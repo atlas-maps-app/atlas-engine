@@ -1,0 +1,10 @@
+# The polar stretch of the ray directions a/b = 1/(1 - f) is replaced by its
+# first-order form 1 + f: wrong by 1.1e-5, which tilts rays by up to 6e-6 rad.
+# Only a silhouette judged to a tenth of a pixel through a long lens shows it.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test geometry_strict e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel
+--- find
+    let dir_scale = DVec3::new(1.0, 1.0, WGS84_A / WGS84_B);
+--- replace
+    let dir_scale = DVec3::new(1.0, 1.0, 1.0 + atlas_geo::WGS84_F);
+--- end

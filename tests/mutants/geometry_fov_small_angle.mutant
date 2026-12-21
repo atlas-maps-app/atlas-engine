@@ -1,0 +1,10 @@
+# tan(fov/2) replaced by fov/2: right only for narrow lenses.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test geometry_strict e2e_limb_has_the_closed_form_size
+--- find
+    let tan_y = (cam.fov_y * 0.5).tan();
+    let tan_x
+--- replace
+    let tan_y = cam.fov_y * 0.5;
+    let tan_x
+--- end

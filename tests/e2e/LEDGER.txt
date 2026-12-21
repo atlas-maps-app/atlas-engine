@@ -116,3 +116,8 @@ crates/atlas_frame/src/adaptive.rs::samples_that_lag_two_frames_cost_no_extra_ti
 crates/atlas_frame/src/adaptive.rs::sustained_overload_steps_down_in_time
 crates/atlas_frame/src/adaptive.rs::thermal_sawtooth_backs_off
 crates/atlas_frame/src/adaptive.rs::tier_changes_are_bounded_for_any_load
+tests/e2e/tests/geometry_strict.rs::e2e_horizon_is_exact_under_a_telephoto_lens
+tests/e2e/tests/geometry_strict.rs::e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel
+tests/e2e/tests/geometry_strict.rs::e2e_graticule_lines_have_true_places_and_one_width
+tests/e2e/tests/geometry_strict.rs::e2e_limb_has_the_closed_form_size
+tests/e2e/tests/output.rs::e2e_sdr_transform_is_pinned_to_published_numbers
