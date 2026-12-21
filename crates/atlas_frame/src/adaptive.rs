@@ -1,41 +1,67 @@
-//! Closed-loop quality control: keeps the frame time on target by moving a
-//! quality tier down quickly when frames run long and up cautiously when there
-//! is headroom. Deterministic: same timings in, same tiers out.
+//! Closed-loop quality control: picks a quality tier (0 = cheapest) from
+//! measured frame times. Deterministic: same timings in, same tiers out.
+//!
+//! DRAFT: documentation follows once the numbers are measured.
 
 /// Controller state. `tier` 0 is the cheapest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adaptive {
     tier: u8,
     max_tier: u8,
-    /// Exponential moving average of the frame time, nanoseconds.
-    ema_ns: f64,
+    /// Moving average of the current tier's frame times in ns, each sample
+    /// clamped to `SAMPLE_CLAMP` × target. Always finite.
+    avg_ns: f64,
+    /// `avg_ns` holds no sample of the current tier yet. A flag, not a 0 ns
+    /// sentinel: 0 ns is a valid sample and must not discard the history.
+    fresh: bool,
+    /// Slow frames since the last calm one (saturating).
     over: u32,
+    /// Headroom frames, less what other frames took back (saturating).
     under: u32,
-    /// Frames since the last step up (saturating).
+    /// Frames since the current tier was entered from below (saturating;
+    /// `u32::MAX` for the initial tier, which was never entered).
     since_up: u32,
-    /// Each failed step up doubles the headroom time required for the next.
-    up_backoff: u8,
+    /// The same for the tier below the current one. After two steps down in a
+    /// row it is a lower bound, which can only judge more steps up as failed.
+    since_up_below: u32,
+    /// `backoff[t]`: back-off exponent of the step up from `t` to `t + 1`.
+    backoff: [u8; 255],
 }
 
-/// Frames above target before stepping down.
+/// Slow frames that step one tier down. A burst of `OVER_FRAMES - 1` is free.
 pub const OVER_FRAMES: u32 = 3;
-/// Frames with headroom before stepping up (doubles per failed attempt).
+/// Headroom frames before a step up; doubles per back-off level.
 pub const UNDER_FRAMES: u32 = 30;
-/// "Too slow" means the average exceeds the target by this factor.
+/// "Too slow" means longer than the target by this factor.
 pub const OVER_RATIO: f64 = 1.10;
 /// "Headroom" means the average is below this fraction of the target. The gap
-/// between the two ratios is the dead band that prevents oscillation.
+/// between the two ratios is the dead band, where the tier holds.
 pub const UNDER_RATIO: f64 = 0.60;
-/// A step down this soon after a step up means the step up was a mistake.
-pub const PROBATION_FRAMES: u32 = 16;
-/// Cap on the backoff exponent: at most `UNDER_FRAMES << 6` frames between tries.
+/// A tier left less than this many frames after it was entered from below was
+/// not affordable: that step up failed. Equal to the longest wait.
+pub const PROBATION_FRAMES: u32 = UNDER_FRAMES << MAX_BACKOFF;
+/// Cap on the back-off exponent: at most `UNDER_FRAMES << 6` = 1920 headroom
+/// frames before a retry.
 pub const MAX_BACKOFF: u8 = 6;
 const EMA_ALPHA: f64 = 0.25;
+/// Samples enter the average clamped to this multiple of the target, so that
+/// a frame of any length is forgotten after the same few frames.
+const SAMPLE_CLAMP: f64 = 3.0;
 
 impl Adaptive {
     pub const fn new(initial_tier: u8, max_tier: u8) -> Self {
         let tier = if initial_tier > max_tier { max_tier } else { initial_tier };
-        Self { tier, max_tier, ema_ns: 0.0, over: 0, under: 0, since_up: u32::MAX, up_backoff: 0 }
+        Self {
+            tier,
+            max_tier,
+            avg_ns: 0.0,
+            fresh: true,
+            over: 0,
+            under: 0,
+            since_up: u32::MAX,
+            since_up_below: u32::MAX,
+            backoff: [0; 255],
+        }
     }
 
     #[inline]
@@ -45,45 +71,68 @@ impl Adaptive {
 
     /// Feeds one measured frame time; returns the tier for the next frame.
     pub fn update(&mut self, frame_ns: u64, target_ns: u64) -> u8 {
-        let x = frame_ns as f64;
-        self.ema_ns = if self.ema_ns == 0.0 { x } else { self.ema_ns + EMA_ALPHA * (x - self.ema_ns) };
         self.since_up = self.since_up.saturating_add(1);
-        if self.since_up == PROBATION_FRAMES {
-            // The last step up survived its probation: it was affordable.
-            self.up_backoff = 0;
-        }
-        let target = target_ns as f64;
-        if self.ema_ns > target * OVER_RATIO {
-            self.under = 0;
-            self.over += 1;
-            if self.over >= OVER_FRAMES && self.tier > 0 {
-                self.tier -= 1;
-                if self.since_up < PROBATION_FRAMES && self.up_backoff < MAX_BACKOFF {
-                    self.up_backoff += 1;
-                }
-                // Probation is over (failed or irrelevant): it must not be
-                // counted as survived a few frames from now.
-                self.since_up = u32::MAX;
-                self.settle();
-            }
-        } else if self.ema_ns < target * UNDER_RATIO {
-            self.over = 0;
-            self.under += 1;
-            if self.under >= UNDER_FRAMES << self.up_backoff && self.tier < self.max_tier {
-                self.tier += 1;
-                self.since_up = 0;
-                self.settle();
-            }
+        self.since_up_below = self.since_up_below.saturating_add(1);
+
+        let frame = frame_ns as f64;
+        let target = target_ns.max(1) as f64;
+        let x = frame.min(target * SAMPLE_CLAMP);
+        self.avg_ns = if self.fresh { x } else { self.avg_ns + EMA_ALPHA * (x - self.avg_ns) };
+        self.fresh = false;
+
+        let limit = target * OVER_RATIO;
+        let overloaded = self.avg_ns > limit;
+        if frame > limit {
+            // Slow. It costs a first try's worth of headroom, not all of it:
+            // else one hiccup per long back-off wait would block recovery.
+            self.over = self.over.saturating_add(1);
+            self.under = self.under.saturating_sub(UNDER_FRAMES);
         } else {
-            self.over = 0;
-            self.under = 0;
+            if !overloaded {
+                self.over = 0;
+            }
+            if self.avg_ns < target * UNDER_RATIO {
+                self.under = self.under.saturating_add(1);
+            } else {
+                self.under = self.under.saturating_sub(1);
+            }
+        }
+
+        // Slow frames alone may be a hiccup or noise around an affordable
+        // average; a high average alone may be the echo of one hiccup.
+        if overloaded && self.over >= OVER_FRAMES && self.tier > 0 {
+            self.step_down();
+        } else if self.tier < self.max_tier && self.under >= UNDER_FRAMES << self.backoff[self.tier as usize] {
+            self.step_up();
         }
         self.tier
     }
 
-    /// After a tier change the old average describes the old tier: forget it.
+    fn step_up(&mut self) {
+        self.tier += 1;
+        self.since_up_below = self.since_up;
+        self.since_up = 0;
+        self.settle();
+    }
+
+    fn step_down(&mut self) {
+        self.tier -= 1;
+        let backoff = &mut self.backoff[self.tier as usize];
+        if self.since_up < PROBATION_FRAMES {
+            *backoff = (*backoff + 1).min(MAX_BACKOFF);
+        } else {
+            // The tier held: one level of credit per whole probation.
+            let credit = (self.since_up / PROBATION_FRAMES).min(MAX_BACKOFF as u32);
+            *backoff = backoff.saturating_sub(credit as u8);
+        }
+        self.since_up = self.since_up_below;
+        self.settle();
+    }
+
+    /// After a tier change the average and the counts describe the old tier:
+    /// forget them.
     fn settle(&mut self) {
-        self.ema_ns = 0.0;
+        self.fresh = true;
         self.over = 0;
         self.under = 0;
     }
