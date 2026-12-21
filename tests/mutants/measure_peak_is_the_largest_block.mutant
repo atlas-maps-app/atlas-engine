@@ -1,0 +1,9 @@
+# The peak records the largest single block instead of the most bytes that were
+# live at once.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test heap
+--- find
+PEAK_BYTES.fetch_max(live, Relaxed)
+--- replace
+PEAK_BYTES.fetch_max(size as u64, Relaxed)
+--- end

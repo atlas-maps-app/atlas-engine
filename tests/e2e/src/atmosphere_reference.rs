@@ -583,6 +583,47 @@ mod tests {
     }
 
     #[test]
+    fn ozone_follows_the_cited_cross_sections() {
+        // As in the implementation published with Bruneton 2017 (its demo): a
+        // column of 300 Dobson units of 2.687e20 molecules/m², and the
+        // absorption cross sections of ozone in m² at 680, 550 and 440 nm,
+        // 10 nm averages of the University of Bremen's spectra for 233 K. A
+        // tent of half width w that peaks at 1 holds as much as a layer of
+        // thickness w at full density.
+        let column = 300.0 * 2.687e20;
+        let density = column / EARTH.ozone_half_width;
+        for ((beta, nm), cross_section) in EARTH.ozone_absorption.iter().zip([680, 550, 440]).zip([1.209e-25, 3.5e-25, 1.582e-26]) {
+            let expected = density * cross_section;
+            let off = beta / expected - 1.0;
+            assert!(
+                off.abs() < 2e-3,
+                "ozone at {nm} nm absorbs {beta:e} per metre, the cross section gives {expected:.4e} ({:+.2}%)",
+                off * 100.0
+            );
+        }
+    }
+
+    #[test]
+    fn earth_has_the_cited_profiles() {
+        // Bruneton 2017 and Hillaire 2020: scale heights of 8000 m (Rayleigh)
+        // and 1200 m (Mie), a haze with an asymmetry of 0.8. Bruneton gives
+        // the ozone layer as two lines, h / 15 km - 2/3 below 25 km and
+        // 8/3 - h / 15 km above, cut off at zero. Hillaire's atmosphere ends
+        // 100 km up.
+        for km in 0..=100 {
+            let h = f64::from(km) * 1000.0;
+            let ozone = if km < 25 { h / 15_000.0 - 2.0 / 3.0 } else { 8.0 / 3.0 - h / 15_000.0 };
+            let cited = [(-h / 8_000.0).exp(), (-h / 1_200.0).exp(), ozone.max(0.0)];
+            let found = EARTH.density(h);
+            for (k, name) in ["Rayleigh", "Mie", "ozone"].into_iter().enumerate() {
+                assert!((found[k] - cited[k]).abs() < 1e-12, "{name} density at {km} km is {:.6}, cited {:.6}", found[k], cited[k]);
+            }
+        }
+        assert_eq!(EARTH.density(100_001.0), [0.0; 3], "there is air above 100 km");
+        assert_eq!(EARTH.mie_g, 0.8, "asymmetry of the haze");
+    }
+
+    #[test]
     fn phase_functions_are_normalised_and_point_forward() {
         // Scattering only redistributes light: a phase function integrates to
         // 1 over the sphere. The mean cosine of Henyey-Greenstein is g.

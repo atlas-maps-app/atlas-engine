@@ -1,0 +1,8 @@
+# The illuminance that every other test uses, written into the air's light.
+file: shaders/globe.frag
+killed-by: -p e2e --test light e2e_sky_is_as_bright_as_the_suns_illuminance_makes_it
+--- find
+vec3 inscatter = sun_e * (
+--- replace
+vec3 inscatter = PI * (
+--- end

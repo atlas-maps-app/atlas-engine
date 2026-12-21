@@ -1,0 +1,9 @@
+# The smallest negative half floats decode as positive. Pixels must never be
+# negative, and this would hide the ones that are.
+file: crates/atlas_math/src/lib.rs
+killed-by: -p atlas_math --test half
+--- find
+(sign << 31) | (((exp + 127 - 15) as u32) << 23) | (frac << 13)
+--- replace
+(((exp + 127 - 15) as u32) << 23) | (frac << 13)
+--- end

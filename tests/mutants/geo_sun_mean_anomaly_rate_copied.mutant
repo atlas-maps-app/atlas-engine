@@ -1,0 +1,10 @@
+# The mean anomaly advances at the rate of the mean longitude (the line above),
+# as if the perihelion stood still. Right in 2000, wrong by 0.036 degrees at
+# the ends of the century.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p atlas_geo --test sun sun_is_within_its_documented_error_for_a_century
+--- find
+0.985_600_3 * n
+--- replace
+0.985_647_4 * n
+--- end

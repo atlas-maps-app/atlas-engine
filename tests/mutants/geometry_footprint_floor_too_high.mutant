@@ -1,0 +1,9 @@
+# The footprint stops growing at 27 degrees above the horizon instead of 2.9:
+# parallels seen at a low angle break up into dots.
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_lines_across_the_view_keep_their_width_down_to_the_footprint_floor
+--- find
+max(-dot(d, s), 0.05)
+--- replace
+max(-dot(d, s), 0.45)
+--- end

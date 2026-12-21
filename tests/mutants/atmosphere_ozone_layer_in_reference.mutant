@@ -1,0 +1,8 @@
+# The reference has its ozone a kilometre too low.
+file: tests/e2e/src/atmosphere_reference.rs
+killed-by: -p e2e --lib earth_has_the_cited_profiles
+--- find
+ozone_peak: 25_000.0
+--- replace
+ozone_peak: 24_000.0
+--- end

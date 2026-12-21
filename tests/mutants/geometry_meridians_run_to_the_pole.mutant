@@ -1,0 +1,8 @@
+# The meridians never stop and run together at the pole.
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_meridians_end_at_85_degrees
+--- find
+abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat
+--- replace
+min(d_lat, d_lon)
+--- end

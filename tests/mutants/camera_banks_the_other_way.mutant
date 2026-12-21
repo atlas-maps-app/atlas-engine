@@ -1,0 +1,9 @@
+# `FlyInput::roll` is documented as clockwise seen from behind, as in
+# `from_geodetic`; here it banks the other way.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly each_rotation_input_turns_the_documented_way
+--- find
+DVec3::Z, -input.roll
+--- replace
+DVec3::Z, input.roll
+--- end

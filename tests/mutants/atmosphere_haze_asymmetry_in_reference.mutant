@@ -1,0 +1,9 @@
+# The haze of the reference scatters less strongly forward, 0.76 instead of 0.8
+# (the value of other atmosphere models).
+file: tests/e2e/src/atmosphere_reference.rs
+killed-by: -p e2e --lib earth_has_the_cited_profiles
+--- find
+mie_g: 0.8
+--- replace
+mie_g: 0.76
+--- end

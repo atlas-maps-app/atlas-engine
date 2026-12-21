@@ -1,0 +1,8 @@
+# A limit that is accepted and never compared: GPU memory.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test budget
+--- find
+("gpu_mem_bytes", s.gpu_mem_bytes, self.max_gpu_mem_bytes)
+--- replace
+("gpu_mem_bytes", s.gpu_mem_bytes, u64::MAX)
+--- end

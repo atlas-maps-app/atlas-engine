@@ -1,0 +1,8 @@
+# A limit that is accepted and never compared: pipelines compiled in a frame.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test budget
+--- find
+("pipelines_created", s.pipelines_created as u64, self.max_pipelines_created as u64)
+--- replace
+("pipelines_created", s.pipelines_created as u64, u64::MAX)
+--- end

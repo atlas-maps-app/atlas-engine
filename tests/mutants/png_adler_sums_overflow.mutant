@@ -1,0 +1,9 @@
+# 5552 is the longest run of bytes after which the checksum's sums still fit
+# 32 bits. Longer runs overflow in bright pictures, silently in a release build.
+file: crates/atlas_png/src/lib.rs
+killed-by: -p atlas_png --test decode large_8_bit_images_decode_to_their_pixels
+--- find
+bytes.chunks(5552)
+--- replace
+bytes.chunks(6000)
+--- end

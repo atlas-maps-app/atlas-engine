@@ -1,0 +1,9 @@
+# The footprint may grow to 100 times instead of the documented 20: next to the
+# horizon, lines that run away from the camera spread over the ground.
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_lines_across_the_view_keep_their_width_down_to_the_footprint_floor
+--- find
+max(-dot(d, s), 0.05)
+--- replace
+max(-dot(d, s), 0.01)
+--- end

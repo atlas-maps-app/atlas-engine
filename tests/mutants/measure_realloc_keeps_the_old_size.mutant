@@ -1,0 +1,10 @@
+# A block that grows is counted at its new size without giving back the old one:
+# live bytes only ever climb.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test heap
+--- find
+            on_dealloc(layout.size());
+            on_alloc(new_size);
+--- replace
+            on_alloc(new_size);
+--- end

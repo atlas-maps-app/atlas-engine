@@ -1,0 +1,10 @@
+# Two digits of a coefficient swapped in the reference that judges the shader.
+# Made in both places it would pass every comparison, so the reference is pinned
+# to the cross sections its source is made from.
+file: tests/e2e/src/atmosphere_reference.rs
+killed-by: -p e2e --lib ozone_follows_the_cited_cross_sections
+--- find
+[0.650e-6, 1.881e-6, 0.085e-6]
+--- replace
+[0.650e-6, 1.818e-6, 0.085e-6]
+--- end
