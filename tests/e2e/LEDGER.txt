@@ -318,3 +318,15 @@ crates/atlas_camera/src/controls.rs::letting_go_ends_in_exact_rest @ 0fef1507edd
 crates/atlas_camera/src/controls.rs::the_horizon_comes_level_and_the_view_stays @ d6b0af6304c2edbf
 crates/atlas_camera/src/controls.rs::the_path_does_not_depend_on_the_frame_rate @ 163d3963a5d32941
 crates/atlas_camera/src/controls.rs::what_was_under_the_pointer_stays_under_it @ 37d16c9ac4cdb0c9
+crates/atlas_app/src/fly.rs::a_picture_is_drawn_once_and_only_when_it_can_be_seen @ 10795c462f3f3790
+crates/atlas_app/src/fly.rs::every_key_of_the_help_does_something_or_is_a_command @ 97905bd931ab9c5d
+crates/atlas_app/src/fly.rs::scripts_say_what_they_do_not_understand @ 46984add1853fb73
+crates/atlas_app/src/fly.rs::the_sun_moves_a_still_picture_every_few_seconds @ c869357752a59230
+crates/atlas_app/tests/window.rs::e2e_window_draws_only_when_something_changes @ 5a7e9b9abfb78c34
+crates/atlas_app/tests/window.rs::e2e_window_keeps_up_with_resizing_switches_and_closing @ 543070fd47bb0ed5
+crates/atlas_app/tests/window.rs::e2e_window_shows_the_flight_that_was_flown @ ffa2558fbb1df0c9
+crates/atlas_window/src/macos/mod.rs::every_key_has_its_own_code @ 74eb28968c7c4e0d
+crates/atlas_window/src/macos/mod.rs::windows_stay_on_the_main_thread @ 74a7476e24f29d89
+crates/atlas_window/src/macos/objc.rs::a_message_with_the_right_types_is_sent @ 81c5dc6fee199e7f
+crates/atlas_window/src/macos/objc.rs::a_message_with_wrong_types_is_stopped @ 9f75e447a162353a
+crates/atlas_window/src/macos/objc.rs::encodings_are_reduced_to_their_types @ 2d1f5cf3102f8c64

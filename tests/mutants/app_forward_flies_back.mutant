@@ -1,0 +1,10 @@
+# The W and S keys are swapped.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_shows_the_flight_that_was_flown
+--- find
+        Key::W => Motion::Forward,
+        Key::S => Motion::Back,
+--- replace
+        Key::W => Motion::Back,
+        Key::S => Motion::Forward,
+--- end

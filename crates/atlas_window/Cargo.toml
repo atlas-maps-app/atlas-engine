@@ -1,0 +1,14 @@
+[package]
+name = "atlas_window"
+description = "A window to fly in: opens it, reports input, and hands its surface to the engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_gpu.workspace = true
+
+[lints]
+workspace = true

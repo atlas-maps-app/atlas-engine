@@ -12,8 +12,9 @@ atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
+atlas_window    opens a window, reports input (macOS)
 atlas_png       screenshot writer                             (no unsafe)
-atlas_app       `atlas` command-line binary                   (no unsafe)
+atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
@@ -27,7 +28,7 @@ its packet check directly; a table of parts replaces that when the second one
 arrives.
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
-`e2e_unsafe_is_fenced` fails when a crate outside the list of four does not.
+`e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
 
 ## One frame
 
@@ -95,8 +96,8 @@ step a quality tier down when frames run long, slow to step up. A dead band
 and a back-off per tier boundary bound the number of tier changes: at most
 15 + N/480 per boundary in N frames, whatever the load
 (`docs/parts/frame.md`). Parts map tiers to concrete costs (the atmosphere
-maps them to ray-march sample counts). The controller is tested on simulated
-loads; wiring it to the presentation loop arrives with the window.
+maps them to ray-march sample counts). In the window it is fed with the time
+the GPU works on a frame (`docs/parts/window.md`).
 
 ## Output and HDR
 

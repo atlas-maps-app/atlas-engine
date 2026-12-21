@@ -20,7 +20,8 @@ fn read(root: &Path, file: &str) -> String {
 
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
-const UNSAFE_PACKAGES: &[&str] = &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure"];
+const UNSAFE_PACKAGES: &[&str] =
+    &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
 
 /// What is wrong with one source file of a fenced package.
 fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {

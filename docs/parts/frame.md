@@ -111,8 +111,9 @@ tier lost before, none after.
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
   samples. `build_frame` never asks for more than one packet of 32 x 8.
-- The adaptive controller is not connected to real frame timing yet, and
-  resolution scaling is not an axis yet.
+- The adaptive controller steers the quality tier of `atlas --window` by GPU
+  time (`docs/parts/window.md`), so far on the CPU driver only. Resolution
+  scaling is not an axis yet.
 - The controller must not be fed the interval between presented frames: with
   vsync that is never below 1 T, so there is never headroom and quality never
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
@@ -136,5 +137,5 @@ tier lost before, none after.
 - The pipeline for a new key is compiled on the render thread the first time
   it is used (a visible hitch on a real device). Needs warm-up at load and/or
   background compilation.
-- GPU time is measured as submit-to-fence wall time, not with timestamp
-  queries.
+- Without `set_gpu_timing` the only hint of GPU time is the wall time from
+  submit to fence (`gpu_wait_ns`).

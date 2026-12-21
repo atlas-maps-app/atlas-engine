@@ -25,6 +25,10 @@ atlas_globe.workspace = true
 atlas_engine.workspace = true
 atlas_measure.workspace = true
 atlas_png.workspace = true
+atlas_window.workspace = true
+
+[dev-dependencies]
+e2e.workspace = true
 
 [lints]
 workspace = true

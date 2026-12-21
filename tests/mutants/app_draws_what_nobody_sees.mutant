@@ -1,0 +1,8 @@
+# A window behind others, or behind a locked screen, keeps drawing.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app a_picture_is_drawn_once_and_only_when_it_can_be_seen
+--- find
+    shown.is_none_or(|old| visible && !looks_the_same(old, new))
+--- replace
+    shown.is_none_or(|old| !looks_the_same(old, new) && (visible || !visible))
+--- end

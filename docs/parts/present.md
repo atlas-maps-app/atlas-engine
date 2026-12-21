@@ -160,9 +160,10 @@ remove these guards one by one; each is killed by the test it names.
 
 ## Known flaws
 
-- **No window yet.** Only the headless surface has been run. The Metal and
-  Android paths type-check and their structures and signatures are verified
-  against the C headers, but no test has presented to a real window.
+- **One kind of window.** The Metal path has presented to real windows on
+  macOS, through the CPU driver (`docs/parts/window.md`). The Android path
+  type-checks and its structures and signatures are verified against the C
+  headers; it has never run.
 - **HDR surfaces are untested.** SwiftShader has no
   `VK_EXT_swapchain_colorspace`, so the HDR10 and scRGB choices are covered by
   unit tests of the decision only, not by pixels.

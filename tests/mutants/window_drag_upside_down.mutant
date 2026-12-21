@@ -1,0 +1,9 @@
+# Cocoa's y axis points up, the window's events count downwards. Forgotten, the
+# view moves the wrong way when the pointer is dragged up or down.
+file: crates/atlas_window/src/macos/mod.rs
+killed-by: -p atlas_app --test window e2e_window_shows_the_flight_that_was_flown
+--- find
+                        let (dx, dy) = (at.x - from.x, from.y - at.y);
+--- replace
+                        let (dx, dy) = (at.x - from.x, at.y - from.y);
+--- end

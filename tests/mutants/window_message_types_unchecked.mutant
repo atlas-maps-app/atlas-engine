@@ -1,0 +1,9 @@
+# A message to a system object goes out with whatever types the code states. A
+# wrong one is undefined behaviour that usually goes unnoticed.
+file: crates/atlas_window/src/macos/objc.rs
+killed-by: -p atlas_window a_message_with_wrong_types_is_stopped
+--- find
+    assert_eq!(plain(&actual), stated, "Objective-C: `{text}` has other types than stated (runtime: {actual})");
+--- replace
+    let _ = (plain(&actual), stated);
+--- end

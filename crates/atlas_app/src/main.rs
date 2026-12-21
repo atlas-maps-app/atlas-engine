@@ -1,6 +1,8 @@
-//! `atlas`: renders the globe headless, writes a PNG and/or prints exactly
-//! what the frame cost.
+//! `atlas`: renders the globe, into a PNG or into a window to fly in, and
+//! prints exactly what a frame cost.
 #![forbid(unsafe_code)]
+
+mod fly;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame};
@@ -15,8 +17,9 @@ use std::time::Instant;
 static ALLOC: atlas_measure::CountingAlloc = atlas_measure::CountingAlloc;
 
 const USAGE: &str = "\
-atlas - globe renderer (headless)
+atlas - globe renderer
 
+  --window               open a window and fly (keys are printed at the start)
   --out FILE.png         write the frame (sdr: 8-bit sRGB, hdr10: 16-bit PQ with cICP)
   --size WxH             target size                         [1280x720]
   --output MODE          sdr | hdr10 | linear                [sdr]
@@ -28,13 +31,15 @@ atlas - globe renderer (headless)
   --fov DEG              vertical field of view              [45]
   --time UNIX_SECONDS    moment (sun position)               [now]
   --exposure X           linear exposure                     [1]
-  --tier N               quality tier 0..3                   [2]
+  --tier N               quality tier 0..3 (a window chooses) [2]
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --frames N             frames to render                    [1]
   --measure              print what the frames cost
   --present              present to a headless surface (the swapchain path)
                          instead of rendering offscreen; the surface sets the size
+  --high-density         window: draw every pixel of a high-density display
+  --script FILE          window: take the input from a file (for tests)
   --vulkan PATH          Vulkan library (else ATLAS_VK_LIB, else bundled/system)
 ";
 
@@ -53,11 +58,46 @@ struct Args {
     time: Option<f64>,
     exposure: f32,
     tier: u8,
+    /// The tier was given, not left to the default.
+    tier_given: bool,
     features: Features,
     frames: u32,
     measure: bool,
     present: bool,
+    window: bool,
+    high_density: bool,
+    script: Option<String>,
     vulkan: Option<String>,
+}
+
+impl Args {
+    /// The camera the options describe.
+    fn camera(&self) -> Camera {
+        Camera::from_geodetic(
+            Geodetic::from_degrees(self.lat, self.lon, self.alt),
+            self.heading.to_radians(),
+            self.pitch.to_radians(),
+            self.roll.to_radians(),
+            self.fov.to_radians(),
+        )
+    }
+}
+
+/// Unix time now, seconds.
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+fn view_from(camera: Camera, (width, height): (u32, u32), unix_time: f64, exposure: f32) -> View {
+    View {
+        camera,
+        width,
+        height,
+        sun_dir: sun_direction_ecef(unix_time),
+        // Scene unit: 1.0 = a white Lambertian surface lit head-on by the sun.
+        sun_illuminance: core::f32::consts::PI,
+        exposure,
+    }
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -76,10 +116,14 @@ fn parse_args() -> Result<Args, String> {
         time: None,
         exposure: 1.0,
         tier: 2,
+        tier_given: false,
         features: Features::ALL,
         frames: 1,
         measure: false,
         present: false,
+        window: false,
+        high_density: false,
+        script: None,
         vulkan: std::env::var("ATLAS_VK_LIB").ok(),
     };
     let mut it = std::env::args().skip(1);
@@ -116,19 +160,28 @@ fn parse_args() -> Result<Args, String> {
             "--fov" => a.fov = num("--fov", value("--fov")?)?,
             "--time" => a.time = Some(num("--time", value("--time")?)?),
             "--exposure" => a.exposure = num("--exposure", value("--exposure")?)?,
-            "--tier" => a.tier = num("--tier", value("--tier")?)?,
+            "--tier" => (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true),
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--measure" => a.measure = true,
             "--present" => a.present = true,
+            "--window" => a.window = true,
+            "--high-density" => a.high_density = true,
+            "--script" => a.script = Some(value("--script")?),
             "--help" | "-h" => return Err(String::new()),
             other => return Err(format!("unknown option '{other}'")),
         }
     }
     if !(1.0..=170.0).contains(&a.fov) {
         return Err("--fov must be between 1 and 170 degrees".into());
+    }
+    if a.window && (a.out.is_some() || a.present || a.measure) {
+        return Err("--window does not go with --out, --present or --measure".into());
+    }
+    if a.script.is_some() && !a.window {
+        return Err("--script needs --window".into());
     }
     if a.out.is_some() && a.output == OutputMode::LinearHdr {
         return Err("--out cannot store linear float frames; use --output sdr or hdr10".into());
@@ -185,24 +238,7 @@ fn run(a: &Args) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err("the surface has no area".into());
     }
-    let now = a
-        .time
-        .unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));
-    let view = View {
-        camera: Camera::from_geodetic(
-            Geodetic::from_degrees(a.lat, a.lon, a.alt),
-            a.heading.to_radians(),
-            a.pitch.to_radians(),
-            a.roll.to_radians(),
-            a.fov.to_radians(),
-        ),
-        width,
-        height,
-        sun_dir: sun_direction_ecef(now),
-        // Scene unit: 1.0 = a white Lambertian surface lit head-on by the sun.
-        sun_illuminance: core::f32::consts::PI,
-        exposure: a.exposure,
-    };
+    let view = view_from(a.camera(), (width, height), a.time.unwrap_or_else(now), a.exposure);
     let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -308,7 +344,7 @@ fn main() -> ExitCode {
             return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
         }
     };
-    match run(&args) {
+    match if args.window { fly::run(&args) } else { run(&args) } {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             eprintln!("error: {msg}");

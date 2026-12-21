@@ -4,11 +4,11 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation.** It renders the WGS84 ellipsoid with a graticule
-and a physically based atmosphere, offscreen or to a Vulkan surface, in SDR,
-HDR10 or scene-linear float, and reports what each frame costs. There is no
-window, no map data and no 3D world yet, and it has not run on a real GPU: every
-picture and number here comes from a CPU implementation of Vulkan. What comes
-next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+and a physically based atmosphere, in SDR, HDR10 or scene-linear float, and
+reports what each frame costs. On a Mac you can fly around it in a window.
+There is no map data and no 3D world yet, and it has not run on a real GPU:
+every picture and number here comes from a CPU implementation of Vulkan. What
+comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
@@ -18,8 +18,8 @@ next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 711 layouts and constants, 413 field types, 75
-  function signatures. The release binary is about 420 KB.
+  real `vulkan_core.h`: 724 layouts and constants, 421 field types, 80
+  function signatures. The release binary is under 500 KB.
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
   geocentric) coordinates and the horizon from 2 m above the ground, also
@@ -34,13 +34,14 @@ next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   frame. A steady frame allocates nothing and creates nothing, and that is
   counted at the driver, not only by the engine. The code of parts that are
   off is unreachable in the GPU program, proven on the shipped SPIR-V.
-- **Presentation**: swapchain, two frames in flight, resizing, capture on
-  request, on a surface without a window.
-- **Free-fly camera** logic with six degrees of freedom, and an adaptive
-  quality controller with a proven bound on how often it changes its mind
-  (both tested; not yet attached to a window).
-- **162 tests**, edge to edge where it matters, in an append-only ledger, and
-  **72 deliberate defects** that the tests are required to notice.
+- **A window to fly in** (macOS on Apple silicon so far), with six degrees of
+  freedom, from orbit down to two metres above the ground. A frame is drawn
+  only when it would differ from the one on show, so at rest the program
+  sleeps; in motion the quality follows the time the GPU needs, by a
+  controller with a proven bound on how often it changes its mind
+  ([docs/parts/window.md](docs/parts/window.md)).
+- **185 tests**, edge to edge where it matters, in an append-only ledger, and
+  **84 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -51,6 +52,7 @@ known flaws. They are worth reading before relying on anything.
 cargo build --release -p atlas_app
 ATLAS_VK_LIB=/path/to/libvulkan-or-driver \
   target/release/atlas --out globe.png --measure
+target/release/atlas --window
 target/release/atlas --help
 ```
 

@@ -21,6 +21,9 @@ const ALLOWED_CFGS: &[(&str, &str)] = &[
     // atlas_vk is its own dev-dependency with this feature on, so its tests
     // cannot be built without it. `xtask ci` checks that they ran.
     ("crates/atlas_vk/tests/abi.rs", "cfg(feature=\"abi-table\")"),
+    // Cocoa exists on a Mac only, and so do the tests inside its module.
+    // `xtask ci` on another platform reports them as not run.
+    ("crates/atlas_window/src/lib.rs", "cfg(all(target_os=\"macos\",target_arch=\"aarch64\"))"),
 ];
 
 /// What the sources say about tests. The rule is textual and strict: a test is

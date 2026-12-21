@@ -60,6 +60,11 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
+The window tests (`crates/atlas_app/tests/window.rs`) open a small window for
+about ten seconds, without taking the keyboard. They need somebody logged in at
+the screen, which may be locked. On platforms without window code they require
+the program to say so.
+
 Not covered: validation layers (none installed here) and real GPUs of any
 kind. Both are roadmap items; until then correct Vulkan usage rests on review,
 on the argument checks, on the asserted command lists and on the order watch.
@@ -108,7 +113,7 @@ run. `ci` does not run the mutants, `cargo fmt` or `clippy`.
   walks the shipped SPIR-V with a part's constant off and requires that no
   path leads to the part's code. What a driver does with unreachable code is
   not visible to it.
-- **`unsafe`.** Only four crates may contain it. Whether what is inside them is
+- **`unsafe`.** Only five crates may contain it. Whether what is inside them is
   sound is a matter of review.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
@@ -131,7 +136,10 @@ mapped) so a failure can be looked at.
 | Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve pinned to published numbers; highlights above reference white |
 | Budgets | 200 steady frames with 0 allocations; 1 draw, 3 vertices, 80 bytes; GPU memory = target + readback; pipeline cache bounded, eviction and recompilation |
-| Presentation | presented image identical to the offscreen one, resize storms, captures, deferred destruction |
+| Presentation | presented image identical to the offscreen one, resize storms, captures, deferred destruction, every swapchain image |
+| Window | a flight through the system's event queue ends at the camera worked out by the test, bit for bit, and shows its picture; drawing only when something changes; resizing, switching parts, closing |
+| Camera | every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
+| GPU time | absent until asked for; the right frame's; the size of the work |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
 | Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

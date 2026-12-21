@@ -22,6 +22,8 @@ atlas_frame = { path = "crates/atlas_frame" }
 atlas_globe = { path = "crates/atlas_globe" }
 atlas_engine = { path = "crates/atlas_engine" }
 atlas_png = { path = "crates/atlas_png" }
+atlas_window = { path = "crates/atlas_window" }
+e2e = { path = "tests/e2e" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

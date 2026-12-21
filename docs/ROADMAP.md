@@ -21,13 +21,18 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      deferred pipeline destruction, surface format choice including HDR10
      and scRGB. Established on a headless surface
      (`docs/parts/present.md`).
-   - 2b ▶ **Window and fly controls.** Platform layer (macOS: Cocoa through
-     the Objective-C runtime + `VK_EXT_metal_surface`; Android:
-     `ANativeWindow` + `VK_KHR_android_surface`), keyboard/mouse/touch fly
-     controls, adaptive tiers and resolution driven by real frame time,
-     pre-rotation, frame pacing.
-     *Tests:* scripted input sequences rendered through a real window and
-     read back; resize/rotate/suspend storms; pacing statistics.
+   - 2b ✅ **Window and fly controls on macOS.** Cocoa through the
+     Objective-C runtime; keyboard, mouse and trackpad; adaptive tiers driven
+     by GPU timestamps; a frame is drawn only when it would differ from the
+     one on show (`docs/parts/window.md`). Tests post scripted input through
+     the system's event queue.
+   - 2c ▶ **On a real GPU, and in a bundle.** KosmicKrisp opened directly
+     (interface negotiation), an application bundle that opens only its own
+     driver, first numbers from Apple silicon; validation layers in the test
+     matrix. Needs a physical Mac.
+   - 2d ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
+     pre-rotation, surface loss and return, frame pacing; first numbers from
+     Mali and Adreno; resolution as a second axis of the controller.
 3. ◻ **Sky done properly.** Hillaire LUT atmosphere measured against the
    marcher; multiple scattering; sun disc; stars and planets (port of the
    stardroid catalogues and ephemerides); aurora (emissive curtains on the

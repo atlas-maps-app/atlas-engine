@@ -1,0 +1,102 @@
+# Window and flying (`atlas_window`, `atlas --window`)
+
+`atlas --window` opens a window and flies around the globe with six degrees of
+freedom. Two parts: `atlas_window` opens the window and reports input, without
+knowing what is drawn; `crates/atlas_app/src/fly.rs` turns the input into a
+flight (through `atlas_camera::FlyControls`) and decides when to draw.
+
+## The window
+
+- **macOS on Apple silicon**: Cocoa through the Objective-C runtime, with a
+  `CAMetalLayer`. No library beyond what comes with the system. The
+  application owns the loop: `poll` hands over what has happened, `wait`
+  sleeps until something does. There are no callbacks into Rust.
+- **Elsewhere** `Window::open` returns `Unsupported`.
+
+A message to an Objective-C object is a C call whose types nobody checks. The
+`msg!` macro states them, and debug builds compare them with the ones the
+runtime has for the method, before the first call from each place in the code.
+Every test runs in a debug build.
+
+The interface is safe: a window can only be opened on the main thread and
+cannot leave it; `Window::surface` keeps the layer alive for good, so an
+engine may outlive the window.
+
+## When a frame is drawn
+
+- **Only when it would differ from the one on show** (camera, size, parts,
+  tier, or the sun by more than 0.01 degrees). At rest the program sleeps
+  until something happens; with the real time running it draws a new frame
+  every few seconds, as the sun moves.
+- **Not while nobody can see it**: covered window, locked screen, hidden or
+  minimised application.
+- **In motion** the quality tier follows the time the GPU works on a frame
+  (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
+  A time counts only if its frame was drawn with the present tier.
+- **When the motion ends** one more frame is drawn at the best tier.
+
+## Keys
+
+| | |
+|---|---|
+| W S, A D, R F | forwards and back, left and right, up and down |
+| arrows | turn, look up and down |
+| Q E, L | bank left and right, level the horizon |
+| drag | look around; what is under the pointer stays there |
+| wheel, pinch | push forwards or back |
+| shift, control | 4 times faster, 4 times slower |
+| comma, period | turn time back or forward, an hour per second |
+| 1 to 4, 0 | fix the quality tier, or let the program choose |
+| G, T | graticule, atmosphere on or off |
+| home, escape | back to the start, quit |
+
+Keys are places on the keyboard, not letters: W is above S on every layout.
+How the movement feels (easing, following the ground) is `docs/parts/camera.md`.
+
+## Measured
+
+SwiftShader (CPU) on an 8-core Apple M1 Pro virtual machine that was busy with
+other work, 1280 x 720, release build. CPU time of the whole process, less the
+0.88 s that starting and drawing the first frame take:
+
+| | CPU time | frames |
+|---|---|---|
+| at rest for 10 s | 0.07 s | 0 |
+| turning for 8 s, tier chosen by the controller | 20.5 s | 327 |
+
+At rest it uses under 1% of one core. The frame rate says nothing about a GPU.
+
+## Tests
+
+`crates/atlas_app/tests/window.rs` starts the real program with `--script`.
+Keys and pointer movements are posted to the system's event queue and come
+back the way a person's would. The test works out the same flight from the
+camera's rules, draws it offscreen, and requires the same camera, to the last
+bit, and the same picture, byte for byte. Two more tests cover drawing only
+when something changes, and resizing, switching parts and closing. The order of
+all Vulkan calls is watched in the program itself (`docs/parts/vk.md`).
+
+A small window appears for about ten seconds and does not take the keyboard.
+The tests need somebody logged in at the screen, but the screen may be locked.
+
+## Known flaws
+
+- **Only macOS.** Android needs an activity, touch input and pre-rotation;
+  the engine's side of it (`SurfaceSource::android`) type-checks and has never
+  run.
+- **Never run on a GPU.** The CPU driver copies each frame into the window.
+- **While the window's edge is dragged, the picture is stretched** and nothing
+  is drawn until the button is released: the system keeps the event loop to
+  itself meanwhile.
+- The interactive loop is tested through scripts only: the choice of tier, the
+  sleeping and the title have no test that a person's view of them is right.
+- `is_visible` (nothing is drawn when hidden) is tested as a rule, not with a
+  window that is really covered.
+- No gamepad, no key bindings to change, no menu bar. Command-Q and Command-W
+  close the window.
+- A window without Metal support underneath (some virtual machines) fails when
+  the engine starts, not when the window opens.
+- The layer of every `Window::surface` call stays allocated until the program
+  ends.
+- macOS on Intel is not supported: the message calls assume Apple silicon's
+  calling convention.
