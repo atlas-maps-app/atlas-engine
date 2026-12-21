@@ -1,0 +1,9 @@
+# The pixel footprint on the ground ignores the angle at which the ground is
+# seen: parallels get thinner than a pixel at a slant and break up.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_graticule_lines_have_true_places_and_one_width
+--- find
+float cos_i = max(-dot(d, s), 0.05);
+--- replace
+float cos_i = 1.0;
+--- end

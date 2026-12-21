@@ -253,6 +253,14 @@ fn e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel() {
     fixed("date line, 2 m, horizon to the west", aimed_camera(p, limb_direction(p, deg(-90.0)), 0.2, deg(0.5)));
     let p = at(0.0, 180.0, 2.0);
     fixed("date line, 2 m, horizon to the north", aimed_camera(p, limb_direction(p, 0.0), 0.0, deg(3.0)));
+    // Long lenses at middle latitudes: one pixel is 2.9e-5 rad, so an error
+    // of 1e-5 in the scale of a ray direction is a sixth of a pixel here.
+    let p = at(45.0, 30.0, 10e3);
+    fixed("telephoto, 10 km, limb to the north", aimed_camera(p, limb_direction(p, 0.0), 0.3, deg(0.2)));
+    let p = at(-50.0, -70.0, 1.0e6);
+    fixed("telephoto, 1000 km, limb to the south", aimed_camera(p, limb_direction(p, deg(180.0)), 1.2, deg(0.2)));
+    let p = at(35.0, 140.0, 300.0);
+    fixed("telephoto, 300 m, horizon to the north-east", aimed_camera(p, limb_direction(p, deg(45.0)), -0.4, deg(0.2)));
     let fixed_count = poses.len();
 
     let mut rng = Rng(0x51_1407_7e77_e000);

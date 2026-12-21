@@ -1,0 +1,10 @@
+# M13 of the milestone-1 review. The distance to a meridian is taken in
+# longitude, not on the ground: meridians get thinner towards the poles (by
+# cos(lat): 23 % at 40 degrees), and stay in the right place.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_graticule_lines_have_true_places_and_one_width
+--- find
+* GRATICULE_STEP) * cos(lat);
+--- replace
+* GRATICULE_STEP);
+--- end

@@ -1,0 +1,10 @@
+# The aspect ratio is taken from the distances between the outer pixel centres
+# instead of the image size: pixels are no longer square, by 0.05 % at
+# 640x480, a tenth of a pixel at the limb.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test geometry_strict e2e_limb_has_the_closed_form_size
+--- find
+    let tan_x = tan_y * view.width as f64 / view.height as f64;
+--- replace
+    let tan_x = tan_y * (view.width - 1) as f64 / (view.height - 1) as f64;
+--- end
