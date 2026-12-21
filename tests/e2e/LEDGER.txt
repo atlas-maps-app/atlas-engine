@@ -80,3 +80,5 @@ tests/e2e/tests/present.rs::e2e_evicted_pipelines_wait_for_the_frames_in_flight
 tests/e2e/tests/present.rs::e2e_presented_frame_is_the_offscreen_frame
 tests/e2e/tests/present.rs::e2e_presenting_allocates_nothing_and_owns_no_device_memory
 tests/e2e/tests/present.rs::e2e_swapchain_rebuilds_on_request_and_leaks_nothing
+tests/e2e/tests/geometry_strict.rs::e2e_horizon_is_exact_under_a_telephoto_lens
+tests/e2e/tests/geometry_strict.rs::e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel
