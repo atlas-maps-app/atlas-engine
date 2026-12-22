@@ -686,3 +686,8 @@ crates/atlas_app/tests/window.rs::<helpers> @ 16a2c648becfa7d7
 tests/e2e/tests/programs.rs::<helpers> @ 50ea6ceaf324a1b2
 tests/e2e/tests/rules.rs::<helpers> @ 27e22ccaad187823
 tests/e2e/tests/sun.rs::<helpers> @ 4a60e80899bc10a0
+crates/atlas_globe/src/look.rs::the_glow_fades_without_a_step @ 14664fe402fa4a7e
+tests/e2e/tests/look.rs::e2e_a_thin_glow_is_neither_lost_nor_white @ facf3b60c575e7d8
+tests/e2e/tests/look.rs::e2e_a_turn_of_the_camera_never_makes_the_exposure_leap @ 53abb32707d222dd
+tests/e2e/tests/look.rs::e2e_the_exposure_follows_the_light_of_the_sun @ 3f41de5a22deb29d
+tests/e2e/tests/look.rs::<helpers> @ 833ef517d52b9558

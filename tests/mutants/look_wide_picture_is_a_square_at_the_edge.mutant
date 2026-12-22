@@ -1,0 +1,10 @@
+# A glow to the right in a wide picture counts as if it were beside it.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_turn_of_the_camera
+--- find
+let half_x = (half_y.tan() * view.width as f64 / view.height.max(1) as f64).atan();
+    let outside
+--- replace
+let half_x = half_y;
+    let outside
+--- end

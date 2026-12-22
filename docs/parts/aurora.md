@@ -253,8 +253,8 @@ waves around the pole: without them it would be 13% to 72% smaller.
   they should have at tier 0, and between 0.83 and 1.16 at tier 3. Only on average
   over many places is it right.
 - The exposure is estimated from where the sun stands, not measured in the
-  picture ([window](window.md#known-flaws)). Something bright that all 160 rays
-  miss is not noticed.
+  picture ([window](window.md#known-flaws)). Something small and bright that is not at
+  the edge of the Earth would be missed.
 - The first aurora of a flight compiles its program on the render thread: a
   hitch.
 - The two spheres that bound the layer are spheres in unit space: 80 and 330 km

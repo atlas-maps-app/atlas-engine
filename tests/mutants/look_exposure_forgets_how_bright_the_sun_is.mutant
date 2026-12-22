@@ -1,0 +1,8 @@
+# The exposure is made for the sun that the program has, not for that of the scene.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_exposure_follows
+--- find
+    let strength = view.sun_illuminance as f64 / core::f64::consts::PI;
+--- replace
+    let strength = 1.0;
+--- end

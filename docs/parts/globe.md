@@ -27,13 +27,14 @@ textures, no descriptor sets.
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
-  the view is (`brightest`: 160 rays, 9 µs), whether the sun blinds in it
+  the view is (`brightest`: at most 96 rays, 5 to 11 µs at dusk and by night, 0.1
+  to 4 µs by day), whether the sun blinds in it
   (`light_in_view`) and whether an aurora would show in it (`aurora_in_sight`: up to
   3 µs). A window sets its exposure by the first two
   ([window](window.md#exposure)); by the third the frame builder leaves an aurora
   out that nobody would see ([aurora](aurora.md#when-it-is-drawn)). Nothing is read
   back from the GPU. `tests/e2e/tests/look.rs` and `sun.rs` hold them against what
-  the engine then draws, in some 5500 views.
+  the engine then draws, in some 5800 views.
 
 ## Budget (asserted by tests)
 

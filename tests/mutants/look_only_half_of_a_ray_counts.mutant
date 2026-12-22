@@ -1,0 +1,9 @@
+# Where the shadow of the Earth begins to cut a ray in two, half of its light is gone
+# at once.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p atlas_globe the_glow_fades
+--- find
+scattered += 0.1875 * (1.0 + turn * turn) * -(-depth).exp_m1() * arrives * (-before).exp();
+--- replace
+scattered = (0.1875 * (1.0 + turn * turn) * -(-depth).exp_m1() * arrives * (-before).exp()).max(scattered);
+--- end

@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_the_exposure_goes_from_day
 --- find
-* (-13.0 * past).exp().max(air.min(1.0))
+(d, (-BESIDE * outside(d)).exp())
 --- replace
-* (-0.0 * past).exp().max(air.min(1.0))
+(d, (-0.0 * BESIDE * outside(d)).exp())
 --- end

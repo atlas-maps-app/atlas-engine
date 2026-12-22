@@ -247,6 +247,137 @@ fn e2e_the_exposure_goes_from_day_to_night_without_a_leap() {
     assert_eq!(exposure(&at(20.0, 2.0, 0.0, 90.0, above)), DAY_EXPOSURE as f64);
 }
 
+/// A view of the edge of the Earth at dusk: from this height, with the sun this
+/// many degrees under the edge. The camera looks `tilt` degrees over the edge and
+/// `pan` degrees past the sun.
+fn at_the_edge(height: f64, sun_under: f64, tilt: f64, pan: f64, roll: f64, fov: f64) -> View {
+    let (up, north, east) = (DVec3::X, DVec3::Z, DVec3::Y);
+    let from = up * (WGS84_A + height);
+    let edge = (WGS84_A / (WGS84_A + height)).acos();
+    let towards = |level: DVec3, angle: f64| level * angle.cos() + up * angle.sin();
+    let (sin, cos) = pan.to_radians().sin_cos();
+    let camera = Camera::look_at(from, from + towards(east * cos + north * sin, tilt.to_radians() - edge) * 1.0e6, up, fov);
+    let camera = turned(&camera, camera.forward(), roll);
+    let sun_dir = towards(east, -edge - sun_under.to_radians());
+    View { camera, width: 128, height: 80, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+}
+
+/// The camera, turned by this many degrees about an axis through it.
+fn turned(camera: &Camera, axis: DVec3, degrees: f64) -> Camera {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let turn = |v: DVec3| v * cos + axis.cross(v) * sin + axis * (axis.dot(v) * (1.0 - cos));
+    Camera::look_at(camera.pos, camera.pos + turn(camera.forward()) * 1.0e6, turn(camera.up()), camera.fov_y)
+}
+
+/// From space the last glow of the day is a line along the edge of the Earth. The
+/// exposure must not depend on which rays happen to meet it: the third review tilted
+/// a camera by three degrees with the glow in the picture all the time, and the
+/// exposure went from 87 to 98 923 and back.
+#[test]
+fn e2e_a_turn_of_the_camera_never_makes_the_exposure_leap() {
+    let exposure = |v: &View| exposure_for(brightest(v)) as f64;
+    let ratio = |a: f64, b: f64| (a / b).max(b / a);
+    for height in [100.0e3, 420.0e3, 800.0e3, 2.0e6, 2.0e7, 4.0e8] {
+        for sun_under in [1.0, 3.0, 6.0, 9.0, 12.0] {
+            // Up and down by six degrees; from the Moon, where the Earth is two
+            // degrees wide, by less.
+            let (reach, fov) = if height > 1.0e8 { (0.5, 0.1) } else { (3.0, 1.0) };
+            for (pan, allowed) in [(0.0, 1.01), (25.0, 1.4)] {
+                let tilts = (-30..=30).map(|n| exposure(&at_the_edge(height, sun_under, n as f64 / 30.0 * reach, pan, 0.0, fov)));
+                let (least, most) = tilts.fold((f64::MAX, 0.0f64), |(a, b), e| (a.min(e), b.max(e)));
+                assert!(
+                    most < allowed * least,
+                    "{height} m, sun {sun_under} degrees under the edge and {pan} aside: from {least} to {most} within {reach} degrees"
+                );
+            }
+            // All around the edge it goes from the glow into the night and back.
+            let mut last = exposure(&at_the_edge(height, sun_under, 0.0, 0.0, 0.0, fov));
+            // A wide picture has the glow in it at its side as well.
+            let at_the_side = exposure(&at_the_edge(height, sun_under, 0.0, 35.0, 0.0, fov));
+            assert!(
+                ratio(at_the_side, last) < 1.15,
+                "{height} m, sun {sun_under} degrees under the edge: {last}, at the side {at_the_side}"
+            );
+            for step in 1..=720 {
+                let now = exposure(&at_the_edge(height, sun_under, 0.0, step as f64 * 0.5, 0.0, fov));
+                assert!(
+                    ratio(now, last) < 1.25,
+                    "{height} m, sun {sun_under} degrees under the edge, {step} halves aside: {last} to {now}"
+                );
+                last = now;
+            }
+        }
+    }
+
+    // Straight down at the night side, with the glow all around it.
+    let night = at_the_edge(2.0e7, 6.0, 0.0, 0.0, 0.0, 1.0);
+    let looking_at = |aside: f64| exposure(&View { camera: Camera::look_at(night.camera.pos, DVec3::Y * aside, DVec3::Z, 1.0), ..night });
+    let straight_down = looking_at(0.0);
+    assert!((100.0..1000.0).contains(&straight_down), "looking straight down: {straight_down}");
+    for metres in [1.0e-3, 1.0, 1.0e3] {
+        assert!(ratio(looking_at(metres), straight_down) < 1.01, "{metres} m aside: {straight_down} to {}", looking_at(metres));
+    }
+
+    // From anywhere, looking anywhere, at any time around dusk: a turn by a
+    // twentieth of a degree about any axis.
+    let mut rng = Rng(8);
+    let mut leaps: Vec<f64> = Vec::new();
+    for _ in 0..20_000 {
+        let height = 10f64.powf(rng.range(0.5, 8.0));
+        let edge = (WGS84_A / (WGS84_A + height)).acos().to_degrees();
+        let fov = 10f64.powf(rng.range(-1.0, 0.3));
+        // Two of three look at the edge of the Earth, or past it a little.
+        let tilt = if rng.unit() < 0.67 { rng.range(-40.0, 40.0) * fov } else { rng.range(-90.0, 90.0) + edge };
+        let v = at_the_edge(height, rng.range(-5.0, 15.0), tilt, rng.range(-180.0, 180.0), rng.range(-180.0, 180.0), fov);
+        let after = View { camera: turned(&v.camera, rng.direction(), 0.05), ..v };
+        leaps.push(ratio(exposure(&v), exposure(&after)));
+    }
+    leaps.sort_by(|a, b| b.total_cmp(a));
+    println!("a twentieth of a degree: 1 in 100 {:.3}, 1 in 1000 {:.3}, the worst {:.2} times", leaps[200], leaps[20], leaps[0]);
+    assert!(leaps[200] < 1.04 && leaps[20] < 1.2 && leaps[0] < 2.0, "{} {} {}", leaps[200], leaps[20], leaps[0]);
+}
+
+/// How bright a thin thing may be shown is a matter of how much of the picture it
+/// fills. The glow at the edge of the Earth keeps its colours, and is not lost.
+#[test]
+fn e2e_a_thin_glow_is_neither_lost_nor_white() {
+    let _gpu = gpu_lock();
+    let mut eng = engine(128, 80, OutputMode::LinearHdr);
+    let mut rng = Rng(90);
+    let (mut whole, mut most) = (Vec::new(), Vec::new());
+    for _ in 0..300 {
+        let height = 10f64.powf(rng.range(5.0, 7.7));
+        let fov = rng.range(0.5, 1.4);
+        let mut v =
+            at_the_edge(height, rng.range(0.5, 13.0), rng.range(-15.0, 15.0) * fov, rng.range(-40.0, 40.0), rng.range(-180.0, 180.0), fov);
+        v.exposure = exposure_for(brightest(&v));
+        let shown = luminances(&mut eng, &v, Sky::default(), Features::ATMOSPHERE);
+        whole.push((shown.iter().map(|l| l * l).sum::<f64>() / shown.len() as f64).sqrt());
+        most.push(shown[0]);
+    }
+    for (name, all) in [("root mean square", &mut whole), ("brightest pixel", &mut most)] {
+        all.sort_by(f64::total_cmp);
+        println!("{name}: {:.3}, {:.3}, {:.3}, {:.3}, {:.3} of white", all[0], all[30], all[150], all[270], all[299]);
+    }
+    assert!(whole[299] < 0.1, "a whole picture at {} of white", whole[299]);
+    // At the edge of the picture, or from afar, the glow may be faint in it.
+    assert!(most[0] > 0.03 && most[30] > 0.25 && (0.5..1.2).contains(&most[150]) && most[299] < 3.5, "from {} to {}", most[0], most[299]);
+}
+
+/// Everything is as bright as the sun makes it: twice the sun, half the exposure.
+#[test]
+fn e2e_the_exposure_follows_the_light_of_the_sun() {
+    for (height, sun_under) in [(100.0, 5.0), (10.0e3, 8.0), (420.0e3, 6.0), (2.0e7, 9.0)] {
+        for tilt in [-20.0, 0.0, 10.0] {
+            let v = at_the_edge(height, sun_under, tilt, 10.0, 0.0, 1.0);
+            let bright = View { sun_illuminance: 2.0 * v.sun_illuminance, ..v };
+            let (one, two) = (exposure_for(brightest(&v)), exposure_for(brightest(&bright)));
+            assert!(one > 4.0 && one < NIGHT_EXPOSURE, "{height} m, tilt {tilt}: exposure {one} is at an end");
+            assert!((one / two - 2.0).abs() < 1.0e-3, "{height} m, tilt {tilt}: {one} and {two}");
+        }
+    }
+}
+
 /// The direction of the north magnetic pole, and two at right angles to it.
 fn magnetic() -> (DVec3, DVec3, DVec3) {
     let (lat, lon) = (80.8f64.to_radians(), (-72.8f64).to_radians());

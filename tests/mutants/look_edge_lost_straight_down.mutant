@@ -1,0 +1,9 @@
+# Looking straight down there is no direction ahead, and the glow all around the
+# Earth is not looked for.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_turn_of_the_camera
+--- find
+let ahead = if ahead.length() > 1.0e-6 { ahead } else { level(up) }.normalize();
+--- replace
+let ahead = ahead.normalize();
+--- end

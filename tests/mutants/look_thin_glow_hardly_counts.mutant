@@ -1,0 +1,9 @@
+# A line of light counts by the part of the picture that it fills, not by the root
+# of it: it is shown white.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_thin_glow
+--- find
+used_to.max(scattered * part.sqrt())
+--- replace
+used_to.max(scattered * part)
+--- end

@@ -1,0 +1,8 @@
+# The glow counts from the moment on in which the edge of the picture touches it.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_turn_of_the_camera
+--- find
+(d, (-BESIDE * outside(d)).exp())
+--- replace
+(d, if outside(d) > 0.0 { 0.0 } else { 1.0 })
+--- end

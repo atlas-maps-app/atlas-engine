@@ -49,12 +49,30 @@ engine may outlive the window.
 
 By default the exposure follows the light as eyes do: 1 where the sun shines, up
 to 1 000 000 in the dark. `atlas_globe::look::brightest` estimates the light
-before anything is drawn, along 160 rays through the picture, for sunlit ground
-and air, for the last glow of the day, and for the edge of the Earth as seen from
-space. The sun blinds whoever looks into it ([sun](sun.md#the-eyes)). Towards light the eyes take 0.15 s to cover two thirds of the way, towards
-darkness 0.5 s. So by night the northern lights come out after a moment, and a
-sunrise does not blind for long. A window opens with eyes that are used to what
-there is to see.
+before anything is drawn:
+
+- along 48 rays through the picture, for sunlit ground and air and for the last glow
+  of the day. The brightest one counts;
+- along the edge of the Earth. From space the last glow is a line there, thinner than
+  those rays are apart: by them alone the exposure leapt up to a thousandfold with
+  every turn of the camera, as they met the line or missed it. So rays go to 24
+  places all around the edge, 10 and 25 km up, whether they are in the picture or not;
+- light beside the picture counts too, a tenth of it for every ten degrees. Nothing
+  comes into the picture that has not counted before;
+- what fills a hundredth of the picture's height counts a tenth. A line of light in a
+  black picture may be brighter than a whole sky: what matters is the root mean square.
+
+The sun blinds whoever looks into it ([sun](sun.md#the-eyes)). Towards light the eyes
+take 0.15 s to cover two thirds of the way, towards darkness 0.5 s. So by night the
+northern lights come out after a moment, and a sunrise does not blind for long. A
+window opens with eyes that are used to what there is to see.
+
+Measured: a camera in orbit that looks towards the sunset, and tilts by six degrees,
+keeps its exposure to within 1%, at any height; before, it went from 87 to 98 923
+within three. Of 20 000 turns by a twentieth of a degree, from anywhere and about any
+axis, one in a hundred changes the exposure by more than 2.6%, one in a thousand by
+more than 11%, the worst by 1.46 times. In 300 pictures of the glow from 100 to
+50 000 km its brightest pixel is between 0.04 and 3 times white, 0.77 in the middle one.
 
 Minus and equals fix the exposure and halve or double it, X holds it where it is
 or lets it follow again. `--exposure` fixes it from the start. In a script the
@@ -130,12 +148,13 @@ The tests need somebody logged in at the screen, but the screen may be locked.
   window that is really covered.
 - The exposure is an estimate, not a measurement of the picture. Held against
   what the engine then draws in 2000 views at dusk, the brightest 2% of the
-  picture come to 3% to 5% of white in the middle one of all views of the same
-  brightness, and to 1.2 times white in the worst one. A single view can be darker
-  than it should be.
+  picture come to 4% to 9% of white in the middle one of all views of the same
+  brightness, and to 0.7 times white in the worst one. A single view can be darker
+  than it should be. Just after sunset, from space, the glow is up to five times
+  fainter than the estimate, so its line is shown at a quarter of white.
 - When the Earth's shadow reaches the camera the light can go quickly: in 3000
-  evenings, watched from the ground up to 12 km, by up to 5.4 times within 12
-  seconds, in nine out of ten by less than 1.25 times. The eyes follow within a
+  evenings, watched from the ground up to 12 km, by up to 3.4 times within 12
+  seconds, in nine out of ten by less than 1.21 times. The eyes follow within a
   second or two.
 - The exposure is made for the sun's light. The aurora, the brightest thing in
   the night, does not lower it, so a great storm (Kp 9) is overexposed.

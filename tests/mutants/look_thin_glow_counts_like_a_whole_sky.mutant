@@ -1,0 +1,8 @@
+# A line of light in a black picture is exposed as if it filled it: too dark.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_thin_glow
+--- find
+used_to.max(scattered * part.sqrt())
+--- replace
+used_to.max(scattered)
+--- end

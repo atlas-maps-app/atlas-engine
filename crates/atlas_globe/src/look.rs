@@ -9,8 +9,8 @@ use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{WGS84_A, WGS84_B, ray_ellipsoid};
 use atlas_math::DVec3;
 
-/// Rays across and down.
-const RAYS: (u32, u32) = (16, 10);
+/// Rays across and down: each stands for a fiftieth of the picture.
+const RAYS: (u32, u32) = (8, 6);
 /// The exposure of a sunlit scene.
 pub const DAY_EXPOSURE: f32 = 1.0;
 /// Radiance from which on it is that of the day.
@@ -19,6 +19,11 @@ const DAYLIGHT: f64 = 0.1;
 /// sixth as bright as a white surface by day on an ordinary night (Kp 3), and
 /// as bright as that in a storm (Kp 6).
 pub const NIGHT_EXPOSURE: f32 = 1.0e6;
+/// The darkest light that eyes adapt to. What is fainter makes no difference.
+const DARKEST: f64 = DAYLIGHT * (DAY_EXPOSURE / NIGHT_EXPOSURE) as f64;
+/// Light beside the picture counts too: a tenth of it for every ten degrees that
+/// it is outside. As a power of e, per radian.
+const BESIDE: f64 = 13.0;
 /// Angular radius of the sun (docs/parts/sun.md), as in shaders/globe.frag.
 const SUN_RADIUS: f64 = 4.65047e-3;
 /// Geomagnetic north (docs/parts/aurora.md), as in shaders/globe.frag.
@@ -78,8 +83,13 @@ fn on_the_ground(up: f64) -> f64 {
 /// sun reaches. Where that is follows from the Earth's shadow, a cylinder. How
 /// much air there is follows from its height, and how much of the sun gets
 /// there from the way the sunlight has come.
-fn radiance(o: DVec3, d: DVec3, sun: DVec3) -> f64 {
+///
+/// Seen from space the glow is thin, and most of the picture is black. A thing
+/// that fills a hundredth of a picture `tall` radians high counts a tenth: what
+/// matters is the root mean square of the picture.
+fn radiance(o: DVec3, d: DVec3, sun: DVec3, tall: f64) -> f64 {
     const TOP: f64 = 1.0 + 100_000.0 / WGS84_A;
+    const THICK: f64 = 10_000.0 / WGS84_A;
     // Along the ray, squared distances from the centre are 1 + c + 2bt + t^2.
     let (b, c) = (o.dot(d), o.dot(o) - 1.0);
     let radius = |t: f64| (1.0 + c + 2.0 * b * t + t * t).sqrt();
@@ -98,14 +108,16 @@ fn radiance(o: DVec3, d: DVec3, sun: DVec3) -> f64 {
     let begin = (-b - within.sqrt()).max(0.0);
     let end = if ground { -b - below.sqrt() } else { (-b + within.sqrt()).max(begin) };
 
-    // What the eyes are used to from around the lowest point of the ray. Nobody's
-    // open wide because they look at their feet at dusk (the picture shows no
-    // ground that only the sky lights), nor at once when they look past the
-    // Earth: there it takes ten degrees for every factor of ten.
+    // What the eyes are used to from around the lowest point of the ray, if there
+    // is air to speak of. Nobody's open wide because they look at their feet at
+    // dusk: the picture shows no ground that only the sky lights.
     let lowest = (-b).clamp(begin, end);
-    let past = if ground { 0.0 } else { (-b / radius(0.0)).clamp(-1.0, 1.0).acos() - (1.0 / radius(0.0)).min(1.0).asin() };
-    let air = if end > begin { to_space(lowest) / 0.05 } else { 0.0 };
-    let mut light = on_the_ground(sun_over(lowest)) * (-13.0 * past).exp().max(air.min(1.0));
+    let air = if end > begin { (to_space(lowest) / 0.05).min(1.0) } else { 0.0 };
+    let used_to = on_the_ground(sun_over(lowest)) * air;
+    // How tall the glow is around here, as a part of the picture: at the Earth's
+    // edge a layer of air at the edge's distance, more the further from it.
+    let from_edge = (-b / radius(0.0)).clamp(-1.0, 1.0).acos() - (1.0 / radius(0.0)).min(1.0).asin();
+    let part = ((THICK / c.max(1.0e-12).sqrt() + from_edge.abs()) / tall).min(1.0);
 
     // The stretch in the shadow, if any. Outside the Earth a ray is inside the
     // cylinder either on the day side or on the night side, not on both.
@@ -119,6 +131,7 @@ fn radiance(o: DVec3, d: DVec3, sun: DVec3) -> f64 {
             shadow = (enter, leave);
         }
     }
+    let mut scattered = 0.0;
     for (from, to) in [(begin, shadow.0), (shadow.1, end)] {
         if to <= from {
             continue;
@@ -131,26 +144,75 @@ fn radiance(o: DVec3, d: DVec3, sun: DVec3) -> f64 {
         let arrives = -(-came).exp_m1() / came;
         // The air of this stretch, and the air before it, which dims it.
         let (depth, before) = (between(from, to), between(begin, from));
-        // Rayleigh's phase function, and a sun of pi.
-        let scattered = 0.1875 * (1.0 + turn * turn) * -(-depth).exp_m1() * arrives * (-before).exp();
-        let reflected = if ground && to == end { 0.057 * up.max(0.0) * (-came - before - depth).exp() } else { 0.0 };
-        light = light.max(scattered + reflected);
+        // Rayleigh's phase function, and a sun of pi. The ground adds nothing: no
+        // land is as bright as the white surface that is counted already.
+        scattered += 0.1875 * (1.0 + turn * turn) * -(-depth).exp_m1() * arrives * (-before).exp();
     }
-    light
+    used_to.max(scattered * part.sqrt())
 }
 
-/// Estimate of the brightest radiance in view, in scene units: sunlit ground
-/// and air, day or dusk, and what is left of it when the view goes past the
-/// Earth. What is brighter than daylight counts as daylight.
+/// Rays to the Earth's edge, in the picture or not, each with how much it counts.
+///
+/// From space the last glow of the day is a line along the edge, thinner than the
+/// rays through the picture are apart. By those alone the exposure leaps up to a
+/// thousandfold with every turn of the camera, as they meet the glow or miss it.
+/// These always meet it. They go all around the Earth, from the direction in which
+/// the camera looks, so that nothing comes into the picture that has not counted
+/// before.
+fn rays_to_the_edge(view: &View, o: DVec3) -> impl Iterator<Item = (DVec3, f64)> {
+    const PLACES: u32 = 24;
+    /// The glow is brightest there: the lower one while the sun is about to set or
+    /// behind the viewer, the higher one later.
+    const HEIGHTS: [f64; 2] = [10_000.0 / WGS84_A, 25_000.0 / WGS84_A];
+    let cam = &view.camera;
+    // The axes of the picture, for directions in unit space.
+    let to_real = DVec3::new(1.0, 1.0, WGS84_B / WGS84_A);
+    let [right, up, forward] = [cam.right(), cam.up(), cam.forward()].map(|v| v.mul_elem(to_real));
+    let half_y = cam.fov_y * 0.5;
+    let half_x = (half_y.tan() * view.width as f64 / view.height.max(1) as f64).atan();
+    let outside = move |d: DVec3| {
+        let (x, y, z) = (d.dot(right).abs(), d.dot(up).abs(), d.dot(forward));
+        (x.atan2(z) - half_x).max(y.atan2(z) - half_y).max(0.0)
+    };
+
+    let r = o.length();
+    let above = o * (1.0 / r);
+    let level = |v: DVec3| v - above * v.dot(above);
+    let ahead = level(forward);
+    // Straight down or up every direction is ahead.
+    let ahead = if ahead.length() > 1.0e-6 { ahead } else { level(up) }.normalize();
+    let aside = above.cross(ahead);
+    (0..PLACES).flat_map(move |place| {
+        let (sin, cos) = (core::f64::consts::TAU * place as f64 / PLACES as f64).sin_cos();
+        let way = ahead * cos + aside * sin;
+        HEIGHTS.into_iter().map(move |height| {
+            // From inside the air the way there is a level one.
+            let sin = ((1.0 + height) / r).min(1.0);
+            let d = way * sin - above * (1.0 - sin * sin).sqrt();
+            (d, (-BESIDE * outside(d)).exp())
+        })
+    })
+}
+
+/// Estimate of the light that the eyes get used to in this view, in scene units:
+/// sunlit ground and air, day or dusk, and what is left of it when the view goes
+/// past the Earth. What is brighter than daylight counts as daylight.
 pub fn brightest(view: &View) -> f64 {
     let (o, rays) = rays(view);
     let sun = view.sun_dir.mul_elem(DVec3::new(1.0, 1.0, WGS84_A / WGS84_B)).normalize();
     let strength = view.sun_illuminance as f64 / core::f64::consts::PI;
-    let mut most = 0.0f64;
+    let seen = |d: DVec3| (radiance(o, d, sun, view.camera.fov_y) * strength).min(DAYLIGHT);
+    let mut most = DARKEST;
     for d in rays {
-        most = most.max(radiance(o, d, sun) * strength);
+        most = most.max(seen(d));
         if most >= DAYLIGHT {
-            return DAYLIGHT;
+            return most;
+        }
+    }
+    for (d, counts) in rays_to_the_edge(view, o) {
+        // Most of them are too far outside to matter.
+        if DAYLIGHT * counts > most {
+            most = most.max(seen(d) * counts);
         }
     }
     most
@@ -430,6 +492,31 @@ mod tests {
             assert!(rounds == 0 && eyes.exposure().is_finite(), "{odd}: still adapting after {rounds} rounds");
             let rounds = (0..2000).take_while(|_| eyes.adapt(DAY_EXPOSURE, 1.0 / 60.0)).count();
             assert!(rounds < 600 && eyes.exposure() == DAY_EXPOSURE, "{odd}: back at {} after {rounds} rounds", eyes.exposure());
+        }
+    }
+
+    /// Along a line upwards through the glow at the edge of the Earth the estimate
+    /// has no step. The sun stands aside, so that the Earth's shadow begins to cut
+    /// the rays in two right in the middle, where most of their light comes from.
+    #[test]
+    fn the_glow_fades_without_a_step() {
+        let from = DVec3::X * (1.0 + 420_000.0 / WGS84_A);
+        // The place at the edge: what is up there.
+        let up = DVec3::new(1.0 / from.x, (1.0 - (1.0 / from.x).powi(2)).sqrt(), 0.0);
+        for tenth in 5..90 {
+            let (sin, cos) = (tenth as f64 * -0.1).to_radians().sin_cos();
+            let sun = up * sin + DVec3::Z * cos;
+            let at = |height: f64| {
+                let sin = (1.0 + height / WGS84_A) / from.x;
+                radiance(from, DVec3::new(-(1.0 - sin * sin).sqrt(), sin, 0.0), sun, 1.0)
+            };
+            let mut last = at(1_000.0);
+            for quarter in 5..320 {
+                let now = at(quarter as f64 * 250.0);
+                let step = (now / last).max(last / now);
+                assert!(step < 1.1, "sun {tenth} tenths under the edge, {quarter} quarters of a km up: {last:e} to {now:e}");
+                last = now;
+            }
         }
     }
 

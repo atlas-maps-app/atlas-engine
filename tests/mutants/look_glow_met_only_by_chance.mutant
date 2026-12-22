@@ -1,0 +1,9 @@
+# The glow at the edge of the Earth counts if one of the rays through the picture
+# happens to meet it: the exposure leaps as the camera turns.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_turn_of_the_camera
+--- find
+for (d, counts) in rays_to_the_edge(view, o) {
+--- replace
+for (d, counts) in rays_to_the_edge(view, o).take(0) {
+--- end
