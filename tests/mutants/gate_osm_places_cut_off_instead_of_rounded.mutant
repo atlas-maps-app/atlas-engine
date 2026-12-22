@@ -1,0 +1,8 @@
+# Places between two steps go to the lower one.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            i32::try_from(nano.checked_add(50)?.div_euclid(100)).ok()
+--- replace
+            i32::try_from(nano.checked_add(0)?.div_euclid(100)).ok()
+--- end

@@ -1,0 +1,9 @@
+# The offsets of a block's places are not added, as a comment in the format's own
+# definition has it.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_whatever_is_in_a_file_comes_out
+--- find
+            let nano = n.checked_mul(self.unit)?.checked_add(offset)?;
+--- replace
+            let nano = n.checked_mul(self.unit)?.checked_add(offset * 0)?;
+--- end

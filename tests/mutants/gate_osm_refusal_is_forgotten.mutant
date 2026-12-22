@@ -1,0 +1,12 @@
+# After a refusal the next call goes on behind it, as if nothing was wrong.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            return Err(Refused { at: self.at, why });
+        }
+        (self.last, self.at) = (last, next);
+--- replace
+            return Err(Refused { at: core::mem::replace(&mut self.at, next), why });
+        }
+        (self.last, self.at) = (last, next);
+--- end

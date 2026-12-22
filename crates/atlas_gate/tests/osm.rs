@@ -1,0 +1,554 @@
+//! OpenStreetMap's files: a small one as other programs write them
+//! (`data/small.osm.pbf`), and files written here field by field, right and with
+//! one thing wrong.
+#![forbid(unsafe_code)]
+
+use atlas_gate::osm::{Block, File, Kind};
+use atlas_gate::{Refused, Why};
+use atlas_measure::{AllocScope, CountingAlloc};
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
+
+type Text = &'static str;
+type Tags = Vec<(Text, Text)>;
+type Members = Vec<(Kind, i64, Text)>;
+
+/// What is in a file, in order.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Map {
+    /// Ids, latitudes and longitudes in 1e-7 degrees.
+    nodes: Vec<(i64, i32, i32, Tags)>,
+    ways: Vec<(i64, Vec<i64>, Tags)>,
+    relations: Vec<(i64, Members, Tags)>,
+}
+
+/// Everything a file holds, and in how many blocks. Texts are leaked, to be as
+/// easy to handle as those in the test.
+fn read(file: &[u8]) -> Result<(Map, usize), Refused> {
+    fn tags(tags: atlas_gate::osm::Tags) -> Tags {
+        tags.iter().map(|(k, v)| (&*k.to_string().leak(), &*v.to_string().leak())).collect()
+    }
+    let mut file = File::new(file)?;
+    let (mut block, mut map, mut blocks) = (Block::default(), Map::default(), 0);
+    while file.next(&mut block)? {
+        blocks += 1;
+        map.nodes.extend(block.nodes().map(|n| (n.id, n.place.lat(), n.place.lon(), tags(n.tags))));
+        map.ways.extend(block.ways().map(|w| (w.id, w.nodes.to_vec(), tags(w.tags))));
+        let members = |r: &atlas_gate::osm::Relation| r.members().map(|(kind, id, role)| (kind, id, &*role.to_string().leak())).collect();
+        map.relations.extend(block.relations().map(|r| (r.id, members(&r), tags(r.tags))));
+    }
+    assert_eq!(file.next(&mut block), Ok(false), "after the end");
+    Ok((map, blocks))
+}
+
+const SMALL: &[u8] = include_bytes!("data/small.osm.pbf");
+
+#[test]
+fn e2e_a_file_as_others_write_it() {
+    let (map, blocks) = read(SMALL).unwrap();
+    assert_eq!(blocks, 3);
+    let nodes = vec![
+        (101, 696_489_000, 189_551_000, vec![]),
+        (102, 696_490_000, 189_551_500, vec![]),
+        (103, 696_490_200, 189_554_000, vec![]),
+        (104, 696_488_900, 189_553_800, vec![]),
+        (250, 696_500_001, 189_600_002, vec![("natural", "tree"), ("height", "4.5")]),
+        (9_876_543_210, 696_495_000, 189_570_000, vec![("name", "Tromsø"), ("place", "city")]),
+    ];
+    assert_eq!(map.nodes, nodes);
+    let house = (7, vec![101, 102, 103, 104, 101], vec![("building", "house"), ("building:levels", "2")]);
+    assert_eq!(map.ways, [house, (12, vec![104, 9_876_543_210], vec![("highway", "footway")])]);
+    let members = vec![(Kind::Way, 7, "outer"), (Kind::Way, 12, ""), (Kind::Node, 250, "stop")];
+    assert_eq!(map.relations, [(3, members, vec![("type", "site")])]);
+
+    // One tag by its key.
+    let (mut file, mut block) = (File::new(SMALL).unwrap(), Block::default());
+    file.next(&mut block).unwrap();
+    let tromso = block.nodes().last().unwrap();
+    assert_eq!((tromso.tags.get("name"), tromso.tags.get("Name"), tromso.tags.get("city")), (Some("Tromsø"), None, None));
+    assert_eq!(format!("{:?}", tromso.tags), r#"{"name": "Tromsø", "place": "city"}"#);
+}
+
+// -------------------------------------------------------- written by hand --
+
+fn number(mut n: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while n > 127 {
+        out.push(n as u8 | 128);
+        n >>= 7;
+    }
+    out.push(n as u8);
+    out
+}
+
+/// A field that holds a number.
+fn num(field: u64, n: u64) -> Vec<u8> {
+    [number(field * 8), number(n)].concat()
+}
+
+/// A field that holds bytes.
+fn put(field: u64, bytes: &[u8]) -> Vec<u8> {
+    [&number(field * 8 + 2), &number(bytes.len() as u64), bytes].concat()
+}
+
+/// A field that holds a list of numbers.
+fn list(field: u64, numbers: impl IntoIterator<Item = u64>) -> Vec<u8> {
+    put(field, &numbers.into_iter().flat_map(number).collect::<Vec<_>>())
+}
+
+/// Each number less the one before, with the sign in the lowest bit.
+fn differences(numbers: impl IntoIterator<Item = i64>) -> Vec<u64> {
+    let mut last = 0i64;
+    let mut difference = |n: i64| {
+        let d = i128::from(n) - i128::from(std::mem::replace(&mut last, n));
+        (if d < 0 { -2 * d - 1 } else { 2 * d }) as u64
+    };
+    numbers.into_iter().map(&mut difference).collect()
+}
+
+/// A zlib stream that does not compress (RFC 1950 and 1951).
+fn stored(data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    let mut parts = data.chunks(65_535).peekable();
+    while let Some(part) = parts.next() {
+        out.push(u8::from(parts.peek().is_none()));
+        out.extend((part.len() as u16).to_le_bytes());
+        out.extend((!(part.len() as u16)).to_le_bytes());
+        out.extend(part);
+    }
+    if data.is_empty() {
+        out.extend([1, 0, 0, 255, 255]);
+    }
+    let (a, b) = data.iter().fold((1u32, 0u32), |(a, b), byte| ((a + u32::from(*byte)) % 65_521, (a + u32::from(*byte) + b) % 65_521));
+    out.extend((b << 16 | a).to_be_bytes());
+    out
+}
+
+/// A blob around `body`, which is a message of the kind `Blob`.
+fn framed(kind: &str, body: &[u8]) -> Vec<u8> {
+    let head = [put(1, kind.as_bytes()), num(3, body.len() as u64)].concat();
+    [&(head.len() as u32).to_be_bytes()[..], &head, body].concat()
+}
+
+fn blob(kind: &str, data: &[u8]) -> Vec<u8> {
+    framed(kind, &[num(2, data.len() as u64), put(3, &stored(data))].concat())
+}
+
+fn header() -> Vec<u8> {
+    blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes")].concat())
+}
+
+/// The texts of a block.
+struct Table(Vec<Text>);
+
+impl Table {
+    fn number(&mut self, text: Text) -> u64 {
+        let i = self.0.iter().skip(1).position(|t| *t == text);
+        i.map_or_else(
+            || {
+                self.0.push(text);
+                self.0.len() as u64 - 1
+            },
+            |i| i as u64 + 1,
+        )
+    }
+    fn tags(&mut self, tags: &Tags) -> Vec<u8> {
+        let keys: Vec<u64> = tags.iter().map(|t| self.number(t.0)).collect();
+        let values: Vec<u64> = tags.iter().map(|t| self.number(t.1)).collect();
+        if tags.is_empty() { Vec::new() } else { [list(2, keys), list(3, values)].concat() }
+    }
+    fn write(&self) -> Vec<u8> {
+        put(1, &self.0.iter().flat_map(|text| put(1, text.as_bytes())).collect::<Vec<_>>())
+    }
+}
+
+/// Things of one kind, `unit` and the two offsets: how places are written.
+fn group(map: &Map, texts: &mut Table, [unit, lat, lon]: [i64; 3]) -> Vec<u8> {
+    let mut out = Vec::new();
+    if !map.nodes.is_empty() {
+        let mut nodes = list(1, differences(map.nodes.iter().map(|n| n.0)));
+        nodes.extend(list(8, differences(map.nodes.iter().map(|n| (100 * i64::from(n.1) - lat) / unit))));
+        nodes.extend(list(9, differences(map.nodes.iter().map(|n| (100 * i64::from(n.2) - lon) / unit))));
+        if map.nodes.iter().any(|n| !n.3.is_empty()) {
+            let mut tags = Vec::new();
+            for node in &map.nodes {
+                tags.extend(node.3.iter().flat_map(|t| [texts.number(t.0), texts.number(t.1)]));
+                tags.push(0);
+            }
+            nodes.extend(list(10, tags));
+        }
+        out.extend(put(2, &nodes));
+    }
+    for (id, refs, tags) in &map.ways {
+        let way = [num(1, *id as u64), texts.tags(tags), list(8, differences(refs.iter().copied()))].concat();
+        out.extend(put(3, &way));
+    }
+    for (id, members, tags) in &map.relations {
+        let roles: Vec<u64> = members.iter().map(|m| if m.2.is_empty() { 0 } else { texts.number(m.2) }).collect();
+        let ids = differences(members.iter().map(|m| m.1));
+        let relation = [num(1, *id as u64), texts.tags(tags), list(8, roles), list(9, ids), list(10, members.iter().map(|m| m.0 as u64))];
+        out.extend(put(4, &relation.concat()));
+    }
+    put(2, &out)
+}
+
+/// SplitMix64: the same numbers on every machine.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ z >> 31
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+    /// Of any size up to 2^`bits`, small ones as often as large ones.
+    fn of_any_size(&mut self, bits: u64) -> i64 {
+        let bits = self.below(bits);
+        self.below(1 << bits) as i64 + 1
+    }
+}
+
+const TEXTS: [Text; 10] = ["building", "yes", "name", "Ærøskøbing", "東京", "", "highway", "a rather long text, for a tag", "1", "🌋"];
+
+fn random_tags(r: &mut Random) -> Tags {
+    (0..r.below(4)).map(|_| (TEXTS[r.below(10) as usize], TEXTS[r.below(10) as usize])).collect()
+}
+
+/// A file of several blocks, with several groups each.
+fn random_file(r: &mut Random) -> (Vec<u8>, Map, usize) {
+    let (mut file, mut all) = (header(), Map::default());
+    let mut last = [0; 3];
+    let blocks = 1 + r.below(5) as usize;
+    for block in 0..blocks {
+        let mut texts = Table(vec![""]);
+        // Places in steps of 1e-7 degrees fit into any of these.
+        let scale = [[100, 0, 0], [1, 7, -5], [50, 1_000_000_000, -1_000_000_000], [100, -900, 1_800_000_000]][r.below(4) as usize];
+        let mut groups = Vec::new();
+        for _ in 0..r.below(4) {
+            // Nodes first, then ways, then relations.
+            let kind = (block * 3 / blocks) as u64;
+            let mut map = Map::default();
+            for _ in 0..r.below(12) {
+                last[kind as usize] += r.of_any_size(30);
+                let id = last[kind as usize];
+                let (tags, n) = (random_tags(r), r.below(6));
+                match kind {
+                    0 => {
+                        let within = |r: &mut Random, most: i64| (r.below(2 * most as u64 + 1) as i64 - most) as i32;
+                        map.nodes.push((id, within(r, 900_000_000), within(r, 1_800_000_000), tags));
+                    }
+                    1 => map.ways.push((id, (0..n).map(|_| r.of_any_size(40)).collect(), tags)),
+                    _ => {
+                        let kinds = [Kind::Node, Kind::Way, Kind::Relation];
+                        let member = |r: &mut Random| (kinds[r.below(3) as usize], r.of_any_size(40), TEXTS[r.below(10) as usize]);
+                        map.relations.push((id, (0..n).map(|_| member(r)).collect(), tags));
+                    }
+                }
+            }
+            groups.extend(group(&map, &mut texts, scale));
+            all.nodes.extend(map.nodes);
+            all.ways.extend(map.ways);
+            all.relations.extend(map.relations);
+        }
+        let scale = [num(17, scale[0] as u64), num(19, scale[1] as u64), num(20, scale[2] as u64)].concat();
+        // The parts of a message may come in any order.
+        let mut parts = [texts.write(), groups, if scale == [num(17, 100), num(19, 0), num(20, 0)].concat() { vec![] } else { scale }];
+        parts.rotate_left(r.below(3) as usize);
+        let data = parts.concat();
+        file.extend(if r.below(2) == 0 { blob("OSMData", &data) } else { framed("OSMData", &put(1, &data)) });
+    }
+    (file, all, blocks)
+}
+
+#[test]
+fn e2e_whatever_is_in_a_file_comes_out() {
+    let mut r = Random(2004);
+    let mut seen = Map::default();
+    for n in 0..1500 {
+        let (file, map, blocks) = random_file(&mut r);
+        assert_eq!(read(&file), Ok((map.clone(), blocks)), "file {n}");
+        seen.nodes.extend(map.nodes);
+        seen.ways.extend(map.ways);
+        seen.relations.extend(map.relations);
+    }
+    assert!(seen.nodes.len() > 5000 && seen.ways.len() > 5000 && seen.relations.len() > 5000);
+}
+
+/// Everything that is there is there once and in order, whichever blocks it is
+/// in.
+#[test]
+fn e2e_a_file_is_in_order() {
+    let node = |id| Map { nodes: vec![(id, 0, 0, vec![])], ..Map::default() };
+    let way = |id| Map { ways: vec![(id, vec![1, 2], vec![])], ..Map::default() };
+    let relation = |id| Map { relations: vec![(id, vec![], vec![])], ..Map::default() };
+    let data = |maps: &[Map]| {
+        let mut texts = Table(vec![""]);
+        maps.iter().flat_map(|m| group(m, &mut texts, [100, 0, 0])).collect::<Vec<u8>>()
+    };
+    let refused = |blocks: &[Vec<Map>]| {
+        let mut file = header();
+        let at = blocks.iter().map(|maps| (file.len(), file.extend(blob("OSMData", &data(maps)))).0).last().unwrap();
+        match read(&file) {
+            Ok(_) => false,
+            Err(refused) => {
+                assert_eq!(refused, Refused { at, why: Why::Unsupported("things that are not in the order of their ids") });
+                true
+            }
+        }
+    };
+    let good = [node(1), node(2), way(1), way(9), relation(1), relation(2)];
+    for cut in 1..good.len() {
+        assert!(!refused(&[good[..cut].to_vec(), good[cut..].to_vec()]), "cut at {cut}");
+    }
+    for wrong in [
+        vec![vec![node(5)], vec![node(5)]],
+        vec![vec![node(5), node(4)]],
+        vec![vec![way(1)], vec![node(2)]],
+        vec![vec![way(7), way(7)]],
+        vec![vec![relation(1)], vec![way(2)]],
+        vec![vec![relation(3), relation(2)]],
+        vec![vec![node(0)]],
+        vec![vec![node(-3)]],
+        vec![vec![way(0)]],
+        vec![vec![relation(-1)]],
+    ] {
+        assert!(refused(&wrong), "{wrong:?}");
+    }
+}
+
+#[test]
+fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
+    let (bad, rare) = (Why::Malformed, Why::Unsupported);
+    let early = bad("a number or a list that ends too early");
+    let unknown = rare("a field that OpenStreetMap does not use");
+    let twice = bad("a field that is there twice");
+    let unequal = bad("lists that should be equally long");
+    let too_long = bad("a number of more than 64 bits");
+    let contradiction = bad("a size that contradicts itself");
+    let no_content = bad("a blob without content, or with two");
+    let off_the_globe = bad("a place that is not on the globe");
+    let texts = put(1, &[put(1, b""), put(1, b"a")].concat());
+
+    // Headers.
+    let first = |file: Vec<u8>| File::new(&file).map(|_| ()).unwrap_err();
+    let feature = |name: &[u8]| blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes"), put(4, name)].concat());
+    let head = |head: Vec<u8>| [&(head.len() as u32).to_be_bytes()[..], &head].concat();
+    let no_header = bad("something else than the header of a file");
+    let headers: Vec<(&str, Vec<u8>, Why)> = vec![
+        ("nothing", vec![], no_header),
+        ("data first", blob("OSMData", &texts), no_header),
+        ("another format", b"<?xml version='1.0'?>".to_vec(), bad("something else than a blob")),
+        ("a blob of another kind", blob("OSMOther", b""), rare("a blob of another kind")),
+        ("a blob of no kind", head(num(3, 0)), rare("a blob of another kind")),
+        ("a history", feature(b"HistoricalInformation"), rare("a history of the map")),
+        ("a feature of tomorrow", feature(b"Smells"), rare("a feature that is required to read it")),
+        ("without a schema", blob("OSMHeader", &put(4, b"DenseNodes")), rare("another version of the format")),
+        ("without dense nodes", blob("OSMHeader", &put(4, b"OsmSchema-V0.6")), rare("another version of the format")),
+        ("a field of tomorrow", blob("OSMHeader", &put(6, b"")), unknown),
+        ("a header's field of tomorrow", head(num(4, 1)), unknown),
+        ("two kinds", head([put(1, b"OSMHeader"), put(1, b"OSMHeader")].concat()), twice),
+        ("no content", framed("OSMHeader", &num(2, 0)), no_content),
+        ("content twice", framed("OSMHeader", &[put(1, b"a"), put(3, &stored(b"a")), num(2, 1)].concat()), no_content),
+        ("packed, and no size", framed("OSMHeader", &put(3, &stored(b"a"))), no_content),
+        ("a size that is wrong", framed("OSMHeader", &[put(1, b"a"), num(2, 2)].concat()), contradiction),
+        ("more than it says", framed("OSMHeader", &[num(2, 1), put(3, &stored(b"ab"))].concat()), contradiction),
+        ("less than it says", framed("OSMHeader", &[num(2, 3), put(3, &stored(b"ab"))].concat()), contradiction),
+        ("a size no packer reaches", framed("OSMHeader", &[num(2, 20_000), put(3, &stored(b"ab"))].concat()), contradiction),
+        ("32 MB", framed("OSMHeader", &[num(2, 32 << 20), put(3, &stored(b"ab"))].concat()), bad("a blob of 32 MB or more")),
+        ("32 MB as they are", framed("OSMHeader", &put(1, &vec![0; 32 << 20])), bad("a blob of 32 MB or more")),
+        ("LZ4", framed("OSMHeader", &[num(2, 1), put(6, b"a")].concat()), rare("a compression other than zlib")),
+        ("damaged", framed("OSMHeader", &[num(2, 1), put(3, &[&stored(b"a")[..8], &[0; 4]].concat())].concat()), Why::Damaged),
+        ("cut off inside", framed("OSMHeader", &[num(2, 1), put(3, &stored(b"a")[..9])].concat()), early),
+    ];
+    for (name, file, why) in headers {
+        assert_eq!(first(file), Refused { at: 0, why }, "{name}");
+    }
+
+    // Blocks: a group of nodes, of ways, of relations.
+    let nodes = |fields: &[Vec<u8>]| [texts.clone(), put(2, &put(2, &fields.concat()))].concat();
+    let way = |fields: &[Vec<u8>]| [texts.clone(), put(2, &put(3, &fields.concat()))].concat();
+    let relation = |fields: &[Vec<u8>]| [texts.clone(), put(2, &put(4, &fields.concat()))].concat();
+    let at = |lat: i64, lon: i64| nodes(&[list(1, [2]), list(8, differences([lat])), list(9, differences([lon]))]);
+    let one = [list(1, [2]), list(8, [0]), list(9, [0])];
+    let with = |fields: &[Vec<u8>]| nodes(&[&one[..], fields].concat());
+    let scaled = |fields: &[Vec<u8>]| [at(1, 1), fields.concat()].concat();
+    let blocks: Vec<(&str, Vec<u8>, Why)> = vec![
+        ("a field of tomorrow", put(3, b""), unknown),
+        ("a field of a kind that is not in use", vec![1 << 3 | 5, 0, 0, 0, 0], unknown),
+        ("a message that is a number", num(1, 5), unknown),
+        ("a message that is cut off", vec![10, 5, 1], early),
+        ("a number that is cut off", vec![17 << 3 & 127 | 128, 1, 128], early),
+        ("a number of 70 bits", [number(17 * 8), vec![255; 9], vec![2]].concat(), too_long),
+        ("a number of eleven bytes", [number(17 * 8), vec![128; 10], vec![0]].concat(), too_long),
+        ("two tables of texts", [texts.clone(), texts.clone()].concat(), twice),
+        ("text in another alphabet", put(1, &put(1, b"\xe6")), bad("text that is not UTF-8")),
+        ("something else among the texts", put(1, &put(2, b"a")), unknown),
+        ("a unit of 0", scaled(&[num(17, 0)]), bad("a unit that is not above 0")),
+        ("a unit below 0", scaled(&[num(17, u64::MAX)]), bad("a unit that is not above 0")),
+        ("too large a unit", scaled(&[num(17, 1 << 31)]), bad("a unit that is not above 0")),
+        ("a unit that leads away", scaled(&[num(17, 1 << 30), num(19, 90_000_000_000)]), off_the_globe),
+        ("an offset that leads away", scaled(&[num(19, i64::MAX as u64)]), off_the_globe),
+        ("nodes one by one", put(2, &put(1, &num(1, 2))), rare("nodes that are not packed together")),
+        ("a list of changes", put(2, &put(5, b"")), unknown),
+        ("a group of two kinds", put(2, &[put(3, &num(1, 1)), put(4, &num(1, 1))].concat()), bad("a group of different things")),
+        ("two lists of nodes", put(2, &[put(2, b""), put(2, b"")].concat()), bad("a group of different things")),
+        ("a latitude too far", at(900_000_001, 0), off_the_globe),
+        ("a longitude too far", at(0, -1_800_000_001), off_the_globe),
+        ("a longitude much too far", at(0, i64::MIN / 2), off_the_globe),
+        ("a node without a latitude", nodes(&[list(1, [2]), list(9, [0])]), early),
+        ("a node without a longitude", nodes(&[list(1, [2]), list(8, [0])]), early),
+        ("a latitude without a node", nodes(&[list(1, [2]), list(8, [0, 0]), list(9, [0])]), unequal),
+        ("ids twice", nodes(&[list(1, [2]), list(1, [2])]), twice),
+        ("places twice", with(&[list(8, [0])]), twice),
+        ("information twice", with(&[put(5, b""), put(5, b"")]), twice),
+        ("something else among the nodes", with(&[put(11, b"")]), unknown),
+        ("tags that do not end", with(&[list(10, [1, 1])]), early),
+        ("a key without a value", with(&[list(10, [1, 0])]), bad("a key without a value")),
+        ("tags for nobody", with(&[list(10, [0, 0])]), unequal),
+        ("a key that is not there", with(&[list(10, [2, 1, 0])]), bad("a text that is not in the table")),
+        ("a value that is not there", with(&[list(10, [1, u64::MAX, 0])]), bad("a text that is not in the table")),
+        (
+            "an id beyond all numbers",
+            nodes(&[list(1, [u64::MAX - 1, 4]), list(8, [0, 0]), list(9, [0, 0])]),
+            bad("a sum of more than 64 bits"),
+        ),
+        ("a way without an id", way(&[list(8, [2])]), bad("something without an id")),
+        ("a way with two ids", way(&[num(1, 1), num(1, 2)]), twice),
+        ("a way with places", way(&[num(1, 1), list(9, [2])]), rare("places in ways")),
+        ("a way with something else", way(&[num(1, 1), num(4, 2)]), unknown),
+        ("more keys than values", way(&[num(1, 1), list(2, [1, 1]), list(3, [1])]), early),
+        ("more values than keys", way(&[num(1, 1), list(2, [1]), list(3, [1, 1])]), unequal),
+        ("a way's text that is not there", way(&[num(1, 1), list(2, [1]), list(3, [2])]), bad("a text that is not in the table")),
+        ("a relation without an id", relation(&[]), bad("something without an id")),
+        ("a member without a role", relation(&[num(1, 1), list(9, [2]), list(10, [0])]), early),
+        ("a member without a kind", relation(&[num(1, 1), list(9, [2]), list(8, [0])]), early),
+        ("a role without a member", relation(&[num(1, 1), list(8, [0])]), unequal),
+        ("a kind without a member", relation(&[num(1, 1), list(10, [0])]), unequal),
+        ("a member of another kind", relation(&[num(1, 1), list(8, [0]), list(9, [2]), list(10, [3])]), bad("a member of no known kind")),
+        (
+            "a role that is not there",
+            relation(&[num(1, 1), list(8, [9]), list(9, [2]), list(10, [1])]),
+            bad("a text that is not in the table"),
+        ),
+        ("something else in a relation", relation(&[num(1, 1), num(8, 2)]), unknown),
+    ];
+    let start = header().len();
+    let mut block = Block::default();
+    for (name, data, why) in blocks {
+        let file = [header(), blob("OSMData", &data)].concat();
+        let mut file = File::new(&file).unwrap();
+        let refused = Err(Refused { at: start, why });
+        assert_eq!(file.next(&mut block), refused, "{name}");
+        // Nothing of it can be seen, and trying again does not help.
+        assert_eq!((block.nodes().len(), block.ways().len(), block.relations().len()), (0, 0, 0), "{name}");
+        assert_eq!(file.next(&mut block), refused, "{name}, again");
+    }
+    let two = [header(), header()].concat();
+    assert_eq!(File::new(&two).unwrap().next(&mut block), Err(Refused { at: start, why: bad("a second header") }));
+
+    // As close to those as is allowed.
+    let good = |data: Vec<u8>| read(&[header(), blob("OSMData", &data)].concat()).unwrap().0;
+    assert_eq!(good(vec![]), Map::default());
+    assert_eq!(good(at(900_000_000, -1_800_000_000)).nodes, [(1, 900_000_000, -1_800_000_000, vec![])]);
+    assert_eq!(good(with(&[list(10, [1, 1, 0])])).nodes, [(1, 0, 0, vec![("a", "a")])]);
+    assert_eq!(good(with(&[list(10, [0]), put(5, b"\xff\xff")])).nodes, [(1, 0, 0, vec![])]);
+    assert_eq!(good(way(&[num(1, i64::MAX as u64)])).ways, [(i64::MAX, vec![], vec![])]);
+    // Places between two steps go to the nearest.
+    for (nano, step) in [(149, 1), (150, 2), (-149, -1), (-151, -2)] {
+        let data = [at(0, 0), num(19, nano as u64), num(20, nano as u64)].concat();
+        assert_eq!(good(data).nodes, [(1, step, step, vec![])], "{nano}");
+    }
+}
+
+/// Whatever is wrong with a file, it is read to its end or refused, and what
+/// comes out until then are places on the globe and texts.
+#[test]
+fn e2e_a_damaged_file_is_read_or_refused() {
+    let mut r = Random(9);
+    let (mut accepted, mut refused) = (0, 0);
+    for _ in 0..60 {
+        // As they are, so that damage reaches the numbers and not a checksum.
+        let mut texts = Table(vec![""]);
+        let nodes = (1..9).map(|i| (3 * i, 7 * i as i32, -5 * i as i32, random_tags(&mut r))).collect();
+        let groups = group(&Map { nodes, ..Map::default() }, &mut texts, [100, 0, 0]);
+        let relations = vec![(1, vec![(Kind::Way, 5, "name")], random_tags(&mut r))];
+        let groups =
+            [groups, group(&Map { ways: vec![(4, vec![3, 6, 3], random_tags(&mut r))], ..Map::default() }, &mut texts, [100, 0, 0])]
+                .concat();
+        let groups = [groups, group(&Map { relations, ..Map::default() }, &mut texts, [100, 0, 0])].concat();
+        let good = [header(), framed("OSMData", &put(1, &[texts.write(), groups].concat()))].concat();
+        for _ in 0..500 {
+            let mut file = good.clone();
+            for _ in 0..1 + r.below(3) {
+                let at = header().len() + r.below((good.len() - header().len()) as u64) as usize;
+                file[at] = if r.below(2) == 0 { file[at] ^ 1 << r.below(8) } else { r.next() as u8 };
+            }
+            match read(&file) {
+                Ok(_) => accepted += 1,
+                Err(_) => refused += 1,
+            }
+        }
+    }
+    assert!(accepted > 1000 && refused > 10_000, "{accepted} accepted, {refused} refused");
+    // Packed, every single bit is protected, and so is the end.
+    let whole = read(SMALL).unwrap();
+    let mut file = SMALL.to_vec();
+    for bit in 0..8 * file.len() {
+        file[bit / 8] ^= 1 << (bit % 8);
+        if let Ok(other) = read(&file) {
+            assert_eq!(other, whole, "bit {bit}");
+        }
+        file[bit / 8] ^= 1 << (bit % 8);
+    }
+    // But the format has no mark for the end of a file. One that was cut off
+    // after its header, its nodes or its ways looks complete.
+    let ends = (1..SMALL.len()).filter(|end| read(&SMALL[..*end]).is_ok()).count();
+    assert_eq!(ends, 3);
+}
+
+/// A block that is used again reserves nothing, and no number in a file makes
+/// the reader reserve memory.
+#[test]
+fn e2e_memory_for_a_file_is_bounded() {
+    let mut texts = Table(vec![""]);
+    let nodes = (1..8001).map(|i| (i, i as i32, i as i32, vec![("name", "1")])).collect();
+    let nodes = group(&Map { nodes, ..Map::default() }, &mut texts, [100, 0, 0]);
+    let mut file = header();
+    let data = [texts.write(), nodes].concat();
+    file.extend(blob("OSMData", &data));
+    let ways: Vec<_> = (1..8001).map(|i| (i, vec![i, i + 1], vec![("name", "1")])).collect();
+    for part in ways.chunks(1000) {
+        let mut texts = Table(vec![""]);
+        let group = group(&Map { ways: part.to_vec(), ..Map::default() }, &mut texts, [100, 0, 0]);
+        file.extend(blob("OSMData", &[texts.write(), group].concat()));
+    }
+    let (mut block, mut allocations) = (Block::default(), Vec::new());
+    let mut open = File::new(&file).unwrap();
+    loop {
+        let scope = AllocScope::begin();
+        let more = open.next(&mut block).unwrap();
+        allocations.push(scope.allocs());
+        if !more {
+            break;
+        }
+    }
+    assert_eq!(allocations.len(), 10);
+    assert!(allocations[0] > 0 && allocations[2..].iter().all(|n| *n == 0), "{allocations:?}");
+
+    // 30 MB, says a blob of 30 bytes. And 4 GB, says the header of a blob.
+    let claims = framed("OSMData", &[num(2, 30 << 20), put(3, &stored(b"ab"))].concat());
+    let far = [&[0, 0, 0, 15][..], &put(1, b"OSMData"), &num(3, 4_000_000_000)[..]].concat();
+    for (claim, why) in [(claims, Why::Malformed("a size that contradicts itself")), (far, Why::Truncated)] {
+        let file = [header(), claim].concat();
+        let mut open = File::new(&file).unwrap();
+        let scope = AllocScope::begin();
+        let refused = open.next(&mut block);
+        assert_eq!(scope.bytes(), 0);
+        assert_eq!(refused.unwrap_err().why, why);
+    }
+}

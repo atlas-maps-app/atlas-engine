@@ -55,7 +55,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4b ✅ **First shapes.** One file out of a ZIP archive; areas out of a
      shapefile (the format of Natural Earth's coastlines) as places the engine
      can rely on. Held against files the tests write; real ones have to follow.
-   - 4c ▶ **OpenStreetMap.** PBF blocks, nodes, ways and relations.
+   - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
+     in order, in memory that is used again. Real files have to follow here too.
    - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. ◻ **World container.** A custom, seekable, compressed tile container
    addressed by a globe-native tiling (candidate: cube-sphere or

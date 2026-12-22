@@ -1,0 +1,10 @@
+# Of a field that is there twice the last one counts, as in most readers. Others
+# may believe the first.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+    if slot.replace(holds).is_some() { Err(Why::Malformed("a field that is there twice")) } else { Ok(()) }
+--- replace
+    slot.replace(holds);
+    Ok(())
+--- end

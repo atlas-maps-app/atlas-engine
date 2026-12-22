@@ -1,0 +1,9 @@
+# What follows the groups of a block is not known yet when they are read.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_whatever_is_in_a_file_comes_out
+--- find
+                (17, Field::Number(n)) => once(&mut unit, n)?,
+--- replace
+                (17, Field::Number(n)) if self.nodes.is_empty() && texts.is_none() => once(&mut unit, n)?,
+                (17, Field::Number(_)) => {}
+--- end

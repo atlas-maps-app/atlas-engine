@@ -1,0 +1,8 @@
+# The bits of a number that has no room for them are lost in silence.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+                if i == 9 && byte > 1 {
+--- replace
+                if i == 9 && byte > 127 {
+--- end

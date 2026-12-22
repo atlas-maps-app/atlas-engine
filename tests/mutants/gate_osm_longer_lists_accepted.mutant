@@ -1,0 +1,8 @@
+# Latitudes or tags that belong to no node are passed over in silence.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+        if [lats, lons, tags].iter().any(|list| !list.0.is_empty()) {
+--- replace
+        if [lons].iter().any(|list| !list.0.is_empty()) {
+--- end

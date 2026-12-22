@@ -8,6 +8,9 @@
 use crate::sums::adler32;
 use crate::{Refused, Why};
 
+/// The most bytes that one packed byte can stand for: two bits say 258.
+pub const DENSEST: u64 = 1032;
+
 /// The most bits a code has.
 const LONGEST: usize = 15;
 /// Codes of up to so many bits take one look into a table.

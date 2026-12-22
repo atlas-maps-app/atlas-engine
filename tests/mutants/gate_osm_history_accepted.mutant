@@ -1,0 +1,8 @@
+# A file with every version of everything is read as if it were a map.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            (4, Field::Bytes(b"HistoricalInformation")) => return Err(Why::Unsupported("a history of the map")),
+--- replace
+            (4, Field::Bytes(b"HistoricalInformation")) => {}
+--- end

@@ -1,0 +1,10 @@
+# A field that is not known is passed over in silence.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+                (20, Field::Number(n)) => once(&mut lon, n)?,
+                _ => return Err(UNKNOWN),
+--- replace
+                (20, Field::Number(n)) => once(&mut lon, n)?,
+                _ => {}
+--- end

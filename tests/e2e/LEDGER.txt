@@ -549,3 +549,10 @@ crates/atlas_geo/tests/places.rs::e2e_there_is_nothing_beyond_the_poles_and_the_
 crates/atlas_gate/tests/shapefile.rs::<helpers> @ 76f653c6b62a7aee
 crates/atlas_gate/tests/zip.rs::<helpers> @ 25abde2973873c61
 crates/atlas_geo/tests/places.rs::<helpers> @ 24a309cfb08848b8
+crates/atlas_gate/tests/osm.rs::e2e_a_damaged_file_is_read_or_refused @ 79448b954dd6a62a
+crates/atlas_gate/tests/osm.rs::e2e_a_file_as_others_write_it @ 9b9f1c2e0bb8d30d
+crates/atlas_gate/tests/osm.rs::e2e_a_file_is_in_order @ af81e4810b2d5afc
+crates/atlas_gate/tests/osm.rs::e2e_every_broken_rule_of_openstreetmaps_format_is_named @ 358a5d8b8efbeed2
+crates/atlas_gate/tests/osm.rs::e2e_memory_for_a_file_is_bounded @ 1427a7dda0c8e8ae
+crates/atlas_gate/tests/osm.rs::e2e_whatever_is_in_a_file_comes_out @ 56fda7c66a511ba5
+crates/atlas_gate/tests/osm.rs::<helpers> @ 42f486de812160d2

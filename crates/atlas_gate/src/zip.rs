@@ -6,7 +6,7 @@
 
 use crate::reader::Reader;
 use crate::sums::crc32;
-use crate::{Inflated, Refused, Why, inflate};
+use crate::{DENSEST, Inflated, Refused, Why, inflate};
 
 /// What an archive says about a file, in either place.
 #[derive(Clone, Copy, PartialEq)]
@@ -102,8 +102,7 @@ pub fn unzip(archive: &[u8], name: &str, limit: usize) -> Result<Vec<u8>, Refuse
     let (packed, size) = (there.packed as usize, there.size as usize);
     let possible = match there.method {
         STORED => size == packed,
-        // DEFLATE needs two bits to say 258 bytes.
-        DEFLATED => u64::from(there.size) <= 1032 * u64::from(there.packed),
+        DEFLATED => u64::from(there.size) <= DENSEST * u64::from(there.packed),
         _ => return refuse(at, Why::Unsupported("a compression other than DEFLATE")),
     };
     if !possible {

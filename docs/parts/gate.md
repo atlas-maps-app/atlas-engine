@@ -22,6 +22,8 @@ inflate(input, &mut room)   -> Result<Inflated { read, written }, Refused { at, 
 zlib(input, &mut room)      -> Result<usize, Refused>
 unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
+osm::File::new(file)        -> Result<osm::File, Refused>
+osm::File::next(&mut block) -> Result<bool, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -41,16 +43,30 @@ asked for is not in it).
   1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
   is checked against the others before it is used, every corner is on the globe,
   every ring is closed and encloses something.
+- **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
+  ways with their nodes, relations with their members, and the tags of each. What
+  is let in is in the order of its ids, so nothing is there twice and everything
+  can be found by halving. A `Block` keeps its memory from one to the next. Who
+  edited what, and when, is not looked at. What nobody writes today is refused:
+  other compressions than zlib, nodes one by one, histories, places in ways, any
+  field that is not in the format.
 
 ## Budget
 
 - **Memory.** Decompression allocates nothing (asserted); two sets of tables of
   10.5 KB each are on the stack. `unzip` allocates once, for the result.
   `shapefile_areas` allocates three times, 0.6 times the size of the file at
-  most.
+  most. Of an OpenStreetMap file one block is in memory at a time. From the second
+  block of a kind on nothing is allocated (asserted). A block has less than 32 MB
+  by the format's own rule, and what is made of it at most 16 times as many; a
+  usual one has 0.2 MB.
 - **A file like Natural Earth's finest coastline** (imitated: 410,000 corners,
   5.2 MB packed, 6.6 MB unpacked) takes 22 ms to unpack and 1.4 ms to read, on
   one core of an Apple M1 Pro.
+- **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
+  packed, 19 MB unpacked) takes 72 ms on the same core: 170 MB/s. The system's
+  zlib takes 39 ms for the decompression alone. The whole planet, 80 GB, would
+  take about eight minutes at that rate.
 - **Decompression per byte written**, in MB/s, on the same core (a virtual
   machine under other load, best of 15). The two kinds of map data are imitated:
   numbers with small differences as in PBF, and pairs of `f64` as in shapefiles.
@@ -92,6 +108,9 @@ asked for is not in it).
   (`tests/data/zips.txt`), with every single bit of them wrong in turn (it is
   noticed, or the file comes out unchanged), and with some 40 archives that break
   one rule each.
+- **OpenStreetMap's files** are written by the tests, after the format's own
+  definition: 1,500 random ones, some 75 that break one rule each, 30,000 with
+  random damage. One was written by a Python script with the original zlib.
 - **Shapefiles** are written by the tests, after ESRI's description of the
   format: 500 files of random areas, 31 that break one rule, one with every bit
   wrong in turn.
@@ -117,3 +136,9 @@ asked for is not in it).
 - The boxes that a shapefile puts around its shapes are not compared with the
   corners, and its rings are not checked for crossing each other.
 - Of the kinds of shape only areas are read, not lines or points.
+- An OpenStreetMap file has no mark at its end: one that was cut off between two
+  blocks looks complete.
+- Texts are UTF-8 and nothing more is known about them: they may hold control
+  characters or be very long. A key may be there twice. Nodes that a way refers
+  to may be missing, as they are at the edge of every extract.
+- Overture's files (GeoParquet) are another format, and are not read.

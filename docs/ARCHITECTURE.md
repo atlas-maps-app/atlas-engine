@@ -141,7 +141,8 @@ pass needs the linear image.
 One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
-of ZIP archives and areas out of shapefiles; nothing in the engine draws them yet
+of ZIP archives, areas out of shapefiles, and nodes, ways and relations out of
+OpenStreetMap's files; nothing in the engine draws them yet
 (`docs/parts/gate.md`).
 
 Which files of the program reach outside at all, and for what, is a list in
