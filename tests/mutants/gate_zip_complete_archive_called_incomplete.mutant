@@ -1,0 +1,9 @@
+# A stream that goes on beyond the size of its file is taken for an archive that
+# ends too early, although all of it is there.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+            Ok(_) | Err(Refused { why: Why::TooLarge | Why::Truncated, .. }) => return refuse(data, WRONG_SIZE),
+--- replace
+            Ok(_) | Err(Refused { why: Why::TooLarge, .. }) => return refuse(data, WRONG_SIZE),
+--- end

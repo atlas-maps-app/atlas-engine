@@ -1,0 +1,8 @@
+# An archive with the end of ZIP64 is said to break the rules.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+        return refuse(end, if zip64 { ZIP64 } else {
+--- replace
+        return refuse(end, if zip64 && files == 0 { ZIP64 } else {
+--- end

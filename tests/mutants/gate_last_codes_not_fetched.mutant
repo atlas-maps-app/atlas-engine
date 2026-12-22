@@ -1,0 +1,9 @@
+# Near its end only 40 bits of a stream are fetched at a time, too few for three
+# codes of 15.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_the_last_codes_may_be_the_longest_ones
+--- find
+            while self.count < 56 {
+--- replace
+            while self.count < 40 {
+--- end

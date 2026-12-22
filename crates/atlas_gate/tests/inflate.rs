@@ -429,6 +429,24 @@ fn e2e_every_shape_of_stream_is_understood() {
     assert!(seen.overlaps > 1000 && seen.lonely_distance > 100 && seen.no_distance > 100);
 }
 
+/// Near its end a stream is fetched byte by byte. The last three codes may need
+/// 45 bits, and nothing has to follow them.
+#[test]
+fn e2e_the_last_codes_may_be_the_longest_ones() {
+    let mut symbols: Vec<u8> = (0..257).map(|s| if s < 15 { s as u8 } else { 0 }).collect();
+    (symbols[97], symbols[256]) = (15, 15);
+    let code = codes(&symbols);
+    for n in 0..60 {
+        let mut w = Writer::default();
+        w.codes(true, &symbols, &[0], PLAIN);
+        (0..n).for_each(|_| w.code(code[97]));
+        w.code(code[256]);
+        let mut out = vec![0; n];
+        assert_eq!(inflate(&w.bytes, &mut out), Ok(Inflated { read: w.bytes.len(), written: n }), "{n} bytes");
+        assert!(out.iter().all(|byte| *byte == 97), "{n} bytes");
+    }
+}
+
 // --------------------------------------------------------- broken rules --
 
 /// Lengths of 257 codes and more, zero but for these.
@@ -511,6 +529,9 @@ fn e2e_every_broken_rule_is_named() {
         ("distance 31", fixed(&[a, (1, 7), (31, 5)]), "a distance that does not exist"),
         ("the other bit of a distance alone", with_items(&[1], &[(0, 1), (3, 2), (1, 1), (0, 14)]), "a bit pattern without a meaning"),
         ("a distance, and there are none", with_items(&[0], &[(0, 1), (3, 2), (0, 15)]), "a bit pattern without a meaning"),
+        // One bit is enough to say so. Nothing that could follow would help.
+        ("the same at the end", with_items(&[0], &[(0, 1), (3, 2), (0, 1)]), "a bit pattern without a meaning"),
+        ("the other bit at the end", with_items(&[1], &[(0, 1), (3, 2), (1, 1)]), "a bit pattern without a meaning"),
         ("two back, after one", fixed(&[a, (1, 7), (1, 5)]), "a repetition of what was before the beginning"),
         ("one back, at the beginning", fixed(&[(1, 7), (0, 5)]), "a repetition of what was before the beginning"),
     ];

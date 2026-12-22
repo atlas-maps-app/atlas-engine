@@ -1,0 +1,9 @@
+# A bit pattern without a meaning near the end is taken for the beginning of a
+# longer one.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+        Err(if bits.count == 0 {
+--- replace
+        Err(if bits.count < LONGEST as u32 {
+--- end

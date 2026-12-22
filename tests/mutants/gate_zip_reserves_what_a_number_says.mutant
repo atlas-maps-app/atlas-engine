@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/zip.rs
 killed-by: -p atlas_gate --test zip e2e_a_size_is_checked_before_memory_is_reserved
 --- find
-        DEFLATED => u64::from(there.size) <= DENSEST * u64::from(there.packed),
+        DEFLATED => u64::from(facts.size) <= DENSEST * u64::from(facts.packed),
 --- replace
-        DEFLATED => there.size == 0 || there.packed != 0,
+        DEFLATED => facts.size == 0 || facts.packed != 0,
 --- end

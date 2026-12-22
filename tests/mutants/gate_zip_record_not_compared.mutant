@@ -1,0 +1,8 @@
+# Of what a packer writes behind a file only the sum is compared.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_what_a_packer_did_not_know_yet_may_be_missing
+--- find
+[r.u32()?, r.u32()?, r.u32()?] != [there.sum, there.packed, there.size]) {
+--- replace
+[r.u32()?, r.u32()?, r.u32()?][0] != there.sum) {
+--- end

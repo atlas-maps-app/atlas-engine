@@ -2,7 +2,9 @@
 file: crates/atlas_gate/src/zip.rs
 killed-by: -p atlas_gate --test zip e2e_archives_of_every_packer_open
 --- find
-    if there.flags & SIZES_FOLLOW != 0 {
+    let follow = there.flags & SIZES_FOLLOW != 0;
+    if follow {
 --- replace
+    let follow = there.flags & SIZES_FOLLOW != 0;
     if there.flags & UTF8 != 0 {
 --- end

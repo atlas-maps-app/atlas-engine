@@ -87,7 +87,8 @@ struct File {
 }
 
 /// An archive, and where in it the parts begin: each file, its entry in the
-/// directory, the end.
+/// directory, the end. Behind a file whose flags say so stands its sum and its
+/// sizes. (That was missing here once; what the flag promises has to be there.)
 fn archive(files: &[File]) -> (Vec<u8>, Vec<usize>, Vec<usize>, usize) {
     let facts = |f: &File| {
         let [sum, packed, size] = [crc32(&f.data), f.packed.len() as u32, f.data.len() as u32];
@@ -105,6 +106,10 @@ fn archive(files: &[File]) -> (Vec<u8>, Vec<usize>, Vec<usize>, usize) {
         out.extend(f.name.as_bytes());
         out.extend(b"..");
         out.extend(&f.packed);
+        if f.flags & 8 != 0 {
+            let [sum, packed, size] = [crc32(&f.data), f.packed.len() as u32, f.data.len() as u32];
+            out.extend([0x0807_4b50, sum, packed, size].map(u32::to_le_bytes).concat());
+        }
     }
     let directory = out.len();
     for (f, start) in files.iter().zip(&starts) {
@@ -154,12 +159,14 @@ fn e2e_every_broken_rule_of_an_archive_is_named() {
     let elsewhere = bad("a directory that is not where it should be");
     let another_size = bad("a directory of another size than it says");
     let no_end = bad("something else than the end of an archive");
+    let not_in_a_row = rare("files that do not follow each other as in the directory");
     // What is written where, and what is said then.
     type Changes = Vec<(usize, Vec<u8>)>;
     let changes: Vec<(&str, Changes, Why)> = vec![
         ("no end", vec![(end, b"QK".to_vec())], no_end),
         ("a comment that is not there", vec![(end + 20, short(1))], no_end),
         ("the second part of two", vec![(end + 4, short(1))], rare("an archive in several parts")),
+        ("a file in another part", vec![(entry + 34, short(7))], rare("an archive in several parts")),
         ("a directory in another part", vec![(end + 6, short(1))], rare("an archive in several parts")),
         ("files in other parts", vec![(end + 10, short(3))], rare("an archive in several parts")),
         ("too many files for ZIP", vec![(end + 8, short(0xffff)), (end + 10, short(0xffff))], rare("ZIP64")),
@@ -192,7 +199,7 @@ fn e2e_every_broken_rule_of_an_archive_is_named() {
         ("a size too large, twice", vec![(size.0, n(10)), (size.1, n(10))], wrong_size),
         ("a size no packer reaches", vec![(size.0, n(4 * 1032 + 1)), (size.1, n(4 * 1032 + 1))], wrong_size),
         ("something stored that shrank", vec![(method.0, short(0)), (method.1, short(0))], wrong_size),
-        ("a stream that is cut off", vec![(packed.0, n(3)), (packed.1, n(3))], Why::Truncated),
+        ("a packed size too small, twice", vec![(packed.0, n(3)), (packed.1, n(3))], not_in_a_row),
         ("a stream that is none", vec![(file + 36, vec![7])], bad("a block of no known kind")),
     ];
     for (name, changes, why) in &changes {
@@ -213,13 +220,61 @@ fn e2e_every_broken_rule_of_an_archive_is_named() {
     // Whom of the two to believe is nobody's guess.
     let (twins, _, entries, _) = archive(&[stored("one", b"first"), stored("one", b"second")]);
     assert_eq!(unzip(&twins, "one", 100).unwrap_err(), Refused { at: entries[1], why: bad("two files of the same name") });
-    // More in the packed file than its stream.
-    let mut long = nine();
-    long.packed.push(0);
-    assert_eq!(unzip(&archive(&[long]).0, "nine", 100).unwrap_err().why, wrong_size);
+    // More in the packed file than its stream, and less. (The second was called
+    // incomplete here once. The archive is not: whoever fetches what is missing
+    // on such an answer would do so for ever.)
+    for packed in [vec![0x4b, 0x84, 0x01, 0x00, 0x00], vec![0x4b, 0x84, 0x01]] {
+        let refused = unzip(&archive(&[File { packed, ..nine() }]).0, "nine", 100).unwrap_err();
+        assert_eq!(refused, Refused { at: 36, why: wrong_size });
+    }
+    // Something stored that is more than it says.
+    let more = File { packed: b"first and more".to_vec(), ..stored("one", b"first") };
+    assert_eq!(unzip(&archive(&[more]).0, "one", 5).unwrap_err().why, wrong_size);
+    // Some packers write the end of ZIP64 although nothing is large.
+    let zip64 = [&good[..end], b"PK\x06\x06", &[0; 52], b"PK\x06\x07", &[0; 16], &good[end..]].concat();
+    assert_eq!(unzip(&zip64, "nine", 100).unwrap_err(), Refused { at: end + 76, why: rare("ZIP64") });
     // An archive without files is one.
     assert_eq!(unzip(&archive(&[]).0, "nine", 100).unwrap_err(), Refused { at: 0, why: Why::Missing });
     assert_eq!(unzip(&good, "ten", 100).unwrap_err().to_string(), format!("what was asked for is missing: noticed at byte {end}"));
+}
+
+/// What the directory does not name is not in an archive: not in front of the
+/// files, as in programs that unpack themselves, not between them, not behind.
+/// Somebody else who reads it may find it there, and see another file.
+#[test]
+fn e2e_an_archive_is_its_files_and_nothing_else() {
+    let (good, starts, entries, end) = archive(&[stored("one", b"first"), nine()]);
+    let not_in_a_row = |at| Refused { at, why: Why::Unsupported("files that do not follow each other as in the directory") };
+    // Puts `more` at `at` and corrects all places behind it.
+    let with = |at: usize, more: &[u8]| {
+        let mut out = good.clone();
+        for place in entries.iter().map(|entry| entry + 42).chain([end + 16]) {
+            let there = u32::from_le_bytes(out[place..place + 4].try_into().unwrap());
+            if there as usize >= at {
+                out[place..place + 4].copy_from_slice(&(there + more.len() as u32).to_le_bytes());
+            }
+        }
+        out.splice(at..at, more.iter().copied());
+        out
+    };
+    for name in ["one", "nine"] {
+        assert!(unzip(&with(0, b""), name, 100).is_ok());
+        for at in [0, starts[1], entries[0]] {
+            assert_eq!(unzip(&with(at, b"#!/bin/sh\n"), name, 100).unwrap_err(), not_in_a_row(at), "{name}, at {at}");
+        }
+        // Whoever reads this from the front finds another `one`.
+        let (other, ..) = archive(&[stored("one", b"other")]);
+        assert_eq!(unzip(&with(0, &other), name, 100).unwrap_err(), not_in_a_row(0));
+        // In another order, or one of them twice.
+        let [one, two] = [&good[entries[0]..entries[1]], &good[entries[1]..end]];
+        let swapped = [&good[..entries[0]], two, one, &good[end..]].concat();
+        assert_eq!(unzip(&swapped, name, 100).unwrap_err(), not_in_a_row(0));
+        let mut twice = [&good[..entries[0]], one, one, &good[end..]].concat();
+        let size = 2 * one.len() as u32;
+        let end = entries[0] + size as usize;
+        twice[end + 12..end + 16].copy_from_slice(&size.to_le_bytes());
+        assert_eq!(unzip(&twice, name, 100).unwrap_err(), not_in_a_row(0));
+    }
 }
 
 /// Whoever packs into a pipe knows the sum and the sizes only after the file.
@@ -238,6 +293,18 @@ fn e2e_what_a_packer_did_not_know_yet_may_be_missing() {
         wrong[at] = good[at].wrapping_add(1);
         assert_eq!(unzip(&wrong, "nine", 9).unwrap_err().why, Why::Malformed("a file that contradicts the directory"));
     }
+    // Behind the file they have to be right: a mark, the sum, the sizes. And they
+    // have to be there.
+    assert_eq!(nothing[40..44], *b"PK\x07\x08");
+    for at in 40..56 {
+        let mut wrong = nothing.clone();
+        wrong[at] ^= 1;
+        assert_eq!(unzip(&wrong, "nine", 9).unwrap_err().why, Why::Malformed("a file that contradicts the directory"), "{at}");
+    }
+    let mut missing = [&nothing[..40], &nothing[56..]].concat();
+    let end = missing.len() - 22;
+    missing[end + 16] -= 16;
+    assert_eq!(unzip(&missing, "nine", 9).unwrap_err().why, Why::Malformed("a file that reaches into the directory"));
     // Without the flag, 0 is a contradiction.
     let mut wrong = archive(&[nine()]).0;
     wrong[14..18].fill(0);

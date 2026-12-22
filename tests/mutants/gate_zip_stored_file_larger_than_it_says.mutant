@@ -1,0 +1,8 @@
+# A stored file may have more bytes than its size says, and than the caller allows.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+        STORED => facts.size == facts.packed,
+--- replace
+        STORED => facts.size <= facts.packed,
+--- end

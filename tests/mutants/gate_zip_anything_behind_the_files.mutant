@@ -1,0 +1,8 @@
+# What is between the last file and the directory is passed over in silence.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_an_archive_is_its_files_and_nothing_else
+--- find
+    if next != directory {
+--- replace
+    if next > directory {
+--- end

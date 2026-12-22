@@ -1,0 +1,8 @@
+# A file that is in another part of a divided archive is looked for in this one.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+        if part != 0 {
+--- replace
+        if part == u16::MAX {
+--- end

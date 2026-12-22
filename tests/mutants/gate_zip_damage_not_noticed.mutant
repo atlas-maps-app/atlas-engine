@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/zip.rs
 killed-by: -p atlas_gate --test zip e2e_a_damaged_archive_never_gives_wrong_bytes
 --- find
-    if crc32(&out) != there.sum {
+    if crc32(&out) != facts.sum {
 --- replace
-    if crc32(&out) == 0 && there.sum != 0 {
+    if crc32(&out) == 0 && facts.sum != 0 {
 --- end

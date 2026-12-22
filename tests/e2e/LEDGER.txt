@@ -653,3 +653,9 @@ crates/atlas_gate/tests/osm.rs::<helpers> @ bf8192f0861ab73a
 crates/atlas_measure/tests/held.rs::<helpers> @ e42f5d1fb2588694
 crates/atlas_measure/tests/scope.rs::<helpers> @ 669abe00de0c84f8
 crates/atlas_gate/tests/osm.rs::e2e_every_broken_rule_of_openstreetmaps_format_is_named @ 22dd4c5f191f10de
+crates/atlas_gate/tests/inflate.rs::e2e_every_broken_rule_is_named @ 2a407de0a3261400
+crates/atlas_gate/tests/inflate.rs::e2e_the_last_codes_may_be_the_longest_ones @ 9f6a8aa3a4bd6fda
+crates/atlas_gate/tests/zip.rs::e2e_an_archive_is_its_files_and_nothing_else @ 51462650bf29dbb2
+crates/atlas_gate/tests/zip.rs::e2e_every_broken_rule_of_an_archive_is_named @ 67855e276c97acde
+crates/atlas_gate/tests/zip.rs::e2e_what_a_packer_did_not_know_yet_may_be_missing @ f0de65358874002c
+crates/atlas_gate/tests/zip.rs::<helpers> @ 4236fe39d5fbd167

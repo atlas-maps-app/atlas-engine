@@ -34,11 +34,14 @@ asked for is not in it).
 - **Decompression** of DEFLATE (RFC 1951), bare and as a zlib stream (RFC 1950):
   what OpenStreetMap's PBF files, ZIP archives, PNG and GeoTIFF are packed in.
   `room` is the limit: what stands for gigabytes stops where `room` ends.
-- **One file out of a ZIP archive.** An archive describes each file twice, and
-  programs that believe different descriptions see different files. Here both
-  have to agree, the name must be there once, nothing may surround the archive,
-  and the checksum must fit. A size is checked against the limit, and against
-  what is possible at all, before memory is reserved.
+- **One file out of a ZIP archive.** An archive describes each file twice, or
+  three times if it was written into a pipe, and programs that believe different
+  descriptions see different files. Here all of them have to agree, for every file
+  in the archive and not only for the one that is wanted. The files follow each
+  other from the first byte up to the directory, in its order, so that nothing is
+  there which the directory does not name. The name must be there once, and the
+  checksum must fit. A size is checked against the limit, and against what is
+  possible at all, before memory is reserved.
 - **Areas out of a shapefile**, the format of Natural Earth's coastlines, lakes
   and countries. They become `Areas`: rings of `Place`s, which are whole steps of
   1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
@@ -107,14 +110,16 @@ asked for is not in it).
 - **By the rules:** each rule of the format is broken once, and named in the
   refusal; the nearest thing that is allowed is accepted.
 - During development the decompressor was compared with zlib on a few hundred
-  thousand more streams, damaged at random or forbidden on purpose, without a
-  difference. Damage at random alone does not notice when a reader is too lenient
+  thousand more streams, damaged at random or forbidden on purpose, and by an
+  independent reviewer on 330,000 others: no difference in what is accepted, nor
+  in what comes out, nor (since that review) in whether a stream only ends too
+  early. Damage at random alone does not notice when a reader is too lenient
   about the codes themselves: three defects planted there went unnoticed. That is
   what the rules above are for.
-- **ZIP** is tested with archives of five programs in seven ways
+- **ZIP** is tested with archives of four programs in seven ways
   (`tests/data/zips.txt`), with every single bit of them wrong in turn (it is
-  noticed, or the file comes out unchanged), and with some 40 archives that break
-  one rule each.
+  noticed, or the file comes out unchanged), and with some 60 archives that break
+  one rule each or hide something between their files.
 - **OpenStreetMap's files** are written by the tests, after the format's own
   definition: 1,500 random ones, some 75 that break one rule each, 30,000 with
   random damage. One was written by a Python script with the original zlib.
@@ -141,6 +146,13 @@ asked for is not in it).
 - A checksum finds damage, not intent. A shapefile does not even have one: a
   damaged corner that is still on the globe is let in, unless the file comes out
   of an archive.
+- What else packers note in a ZIP archive is passed over: times, attributes, the
+  version that is needed, comments on files, and additional fields, one of which
+  can hold another name. Archives are refused that other programs open: with a
+  comment at the end (it looks like anything else that follows), with a program
+  in front that unpacks them, with a directory in another order than the files,
+  and in the format for more than 4 GB, which `zip` writes from its standard
+  input even if little comes.
 - That the numbers in a shapefile are degrees on WGS84 stands in another file
   (`.prj`), which is not read. Metres are refused because they are too large.
 - The boxes that a shapefile puts around its shapes are not compared with the

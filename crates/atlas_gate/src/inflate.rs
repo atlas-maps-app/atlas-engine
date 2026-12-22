@@ -209,7 +209,9 @@ impl Code {
             symbol += codes;
             first = (first + codes) << 1;
         }
-        Err(if bits.count < LONGEST as u32 { Why::Truncated } else { Why::Malformed("a bit pattern without a meaning") })
+        // Only a set with one code of one bit, or without any, has patterns that mean
+        // nothing. The first bit tells.
+        Err(if bits.count == 0 { Why::Truncated } else { Why::Malformed("a bit pattern without a meaning") })
     }
 }
 
