@@ -314,6 +314,10 @@ waves around the pole: without them it would be 13% to 72% smaller.
 
 - **Not a forecast.** The oval is a statistical one and Kp is what the program is
   told: there is no live source yet (it will come through `atlas_gate`).
+- **From space it looks drawn.** Five to eight curtains stand 2.2° apart all the way
+  around the pole, and all fold alike. A real oval has fewer, uneven arcs that begin
+  and end, with a faint glow between them. From the ground, where one or two are in
+  view, it does not show.
 - **It lights nothing.** Snow, sea, haze and clouds stay dark under the brightest
   storm.
 - **It is sometimes computed for nothing**: at dusk, when an oval is just outside the

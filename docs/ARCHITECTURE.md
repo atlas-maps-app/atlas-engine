@@ -44,9 +44,10 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ─�
 
 1. **Build** (`atlas_engine::build_frame`): every enabled part appends
    packets to a `Frame`. A packet is a pipeline key (shader id + the shader's
-   settings), up to 128 bytes of push constants and a vertex count. No allocation, no Vulkan calls. What the frame will cost is known
-   before anything is submitted. The frame records the size and output it was
-   built for.
+   settings), up to 128 bytes of push constants and a vertex count. No
+   allocation, no Vulkan calls. What the frame will cost is known before
+   anything is submitted. The frame records the size and output it was built
+   for.
 2. **Execute** (`Engine::render`): check every packet and the target (nothing
    of a refused frame is recorded), resolve keys to pipelines (the program cut
    to the parts that are on and compiled on first use, LRU-bounded), record one
@@ -158,5 +159,5 @@ becomes part of the program or a program that runs while it is built. That keeps
 habit and convenience from making a second way in. It is a check of the text, not
 a wall: it does not see which functions are looked up by name at run time (today
 only Vulkan's), what a listed class can do, or what a macro was made to hide.
-Nothing in the program opens a connection. When something does, it will be the gate, from an
-allow-list. See `docs/ROADMAP.md`, increment 4.
+Nothing in the program opens a connection. When something does, it will be the
+gate, from an allow-list. See `docs/ROADMAP.md`, increment 4.

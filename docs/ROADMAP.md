@@ -66,7 +66,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    addressed by a globe-native tiling (candidate: cube-sphere or
    octahedral quadtree in ECEF to avoid Mercator's polar blow-up), designed
    against the 100 GB whole-Earth budget (see below).
-6. ◻ **2D vector layers.** First the land, from Natural Earth.
+6. ◻ **2D vector layers.** First the land, from Natural Earth. Two ways to be
+   measured against each other: flat triangles into an attachment that never leaves
+   the tile, read by the globe's program, which then lights each pixel once; and
+   looking up in the globe's program itself on which side of the coast a pixel is.
    Tessellation-free area and line rendering on the ellipsoid (lines as
    instanced quads with analytic antialiasing, polygons pre-triangulated in the
    container), styling, label placement, many layers with per-layer toggles.

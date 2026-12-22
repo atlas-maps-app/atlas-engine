@@ -4,12 +4,11 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation.** It renders the WGS84 ellipsoid with a graticule, a
-physically based atmosphere, northern lights and the disc of the sun, in SDR, HDR10
-or scene-linear float, and reports what each frame costs. On a Mac you can fly around it in a
-window.
-There is no map data and no 3D world yet, and it has not run on a real GPU:
-every picture and number here comes from a CPU implementation of Vulkan. What
-comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+physically based atmosphere, northern lights and the disc of the sun, in SDR,
+HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can
+fly around it in a window. There is no map data and no 3D world yet, and it has
+not run on a real GPU: every picture and number here comes from a CPU
+implementation of Vulkan. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
