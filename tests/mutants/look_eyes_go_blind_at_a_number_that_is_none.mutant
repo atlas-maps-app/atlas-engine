@@ -1,0 +1,8 @@
+# An exposure of NaN or infinity stays in the eyes for good.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p atlas_globe eyes_survive_any_number
+--- find
+        (sane as f64).ln()
+--- replace
+        (exposure as f64).ln()
+--- end

@@ -1,0 +1,8 @@
+# The key that holds the exposure where it is sets that of the day.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_exposure_follows
+--- find
+None => self.fixed_exposure = Some(self.eyes.exposure()),
+--- replace
+None => self.fixed_exposure = Some(1.0),
+--- end

@@ -1,0 +1,8 @@
+# A window that opens by night stays black until the eyes have adapted.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_exposure_follows
+--- find
+        eyes: Eyes::used_to(first_light),
+--- replace
+        eyes: Eyes::used_to(args.exposure),
+--- end

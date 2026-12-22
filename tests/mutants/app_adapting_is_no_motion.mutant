@@ -1,0 +1,10 @@
+# While the eyes adapt every picture is drawn at the best quality, as if nothing
+# moved: a few frames a second on a slow GPU.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_hurries
+--- find
+        let flying = flying || seen.adapting;
+
+--- replace
+
+--- end

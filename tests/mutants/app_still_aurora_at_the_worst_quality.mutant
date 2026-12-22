@@ -1,0 +1,9 @@
+# Over a camera at rest an aurora is drawn at the lowest tier, whatever the time
+# there is.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_hurries
+--- find
+if moving { quality[pace].tier() } else { MAX_TIER }
+--- replace
+if flying { quality[pace].tier() } else if moving { 0 } else { MAX_TIER }
+--- end

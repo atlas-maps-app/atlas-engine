@@ -25,12 +25,14 @@ textures, no descriptor sets.
   [atmosphere](atmosphere.md), [aurora](aurora.md) and
   [dithering](output.md#dithering). Eight specialization constants switch them,
   set their sample counts and choose the output.
-- **`atlas_globe::look`** tells with 160 rays on the CPU (4 µs) how bright the
-  view is and whether the aurora can be in it, before anything is drawn. A
-  window sets its exposure by it ([window](window.md)). Nothing is read back
-  from the GPU. `e2e_the_exposure_fits_the_picture` and
+- **`atlas_globe::look`** tells with 160 rays on the CPU how bright the view is
+  (`brightest`, 9 µs) and whether the aurora can be in it (`oval_in_view`, 4 µs),
+  before anything is drawn. A window sets its exposure by it
+  ([window](window.md)). Nothing is read back from the GPU.
+  `e2e_the_exposure_fits_the_picture`,
+  `e2e_at_dusk_the_picture_is_neither_white_nor_black` and
   `e2e_an_aurora_in_the_picture_is_always_noticed` hold it against what the
-  engine then draws, in 160 and 250 random views.
+  engine then draws, in 160, 2000 and 250 random views.
 
 ## Budget (asserted by tests)
 

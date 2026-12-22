@@ -1,0 +1,9 @@
+# Eyes that are nearly used to the light cover the rest in one leap: a flicker at
+# the end of every change.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p atlas_globe eyes_never_leap
+--- find
+    const SETTLED: f64 = 0.02;
+--- replace
+    const SETTLED: f64 = 0.18;
+--- end

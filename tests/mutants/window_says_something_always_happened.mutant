@@ -1,0 +1,9 @@
+# `wait` reports an event also when it only slept, so that a program that spins
+# by itself looks as if it had been woken every time.
+file: crates/atlas_window/src/macos/mod.rs
+killed-by: -p atlas_app --test night e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards
+--- find
+            !event.is_null()
+--- replace
+            !event.is_null() || !until.is_null()
+--- end

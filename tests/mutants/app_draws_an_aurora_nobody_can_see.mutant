@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night
 --- find
- && there.aurora && aurora_shows(self.args.kp, self.exposure())
+ && aurora_shows(kp, self.exposure()) && oval_in_view(&view, kp)
 --- replace
- && there.aurora
+ && oval_in_view(&view, kp)
 --- end

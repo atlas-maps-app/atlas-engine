@@ -1,0 +1,8 @@
+# A still picture with an aurora may keep the GPU busy nearly all the time.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app the_gpu_has_most_of_the_time
+--- find
+const GPU_SHARE: (f64, f64) = (0.85, 0.25);
+--- replace
+const GPU_SHARE: (f64, f64) = (0.85, 0.85);
+--- end

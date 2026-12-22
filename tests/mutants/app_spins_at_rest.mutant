@@ -1,0 +1,10 @@
+# With nothing to draw the program does not sleep but goes round and round.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_hurries
+--- find
+                _ => 1.0,
+
+--- replace
+                _ => 0.0,
+
+--- end

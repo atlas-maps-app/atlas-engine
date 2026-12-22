@@ -1,0 +1,9 @@
+# The moment the Earth leaves the picture the exposure goes to its end, and the
+# turn back is blinding.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_exposure_goes_from_day
+--- find
+* (-13.0 * past).exp().max(air.min(1.0))
+--- replace
+* (-1.3e4 * past).exp().max(air.min(1.0))
+--- end

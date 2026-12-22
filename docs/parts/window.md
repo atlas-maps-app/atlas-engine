@@ -30,26 +30,36 @@ engine may outlive the window.
   frame every few seconds, as the sun moves.
 - **An aurora over a camera at rest** is drawn 15 times a second, which is all
   its slow drift needs ([aurora](aurora.md)). In between the program sleeps.
-  It has a quality controller of its own, with the longer time per picture as
-  its target. By day, or with the oval out of view, there is nothing to draw.
+  It has a quality controller of its own: the GPU may work a quarter of the time,
+  17 ms per picture. By day, or with the oval out of view, there is nothing to
+  draw.
+- **While the eyes adapt** (below) every frame is another one. Once they have
+  settled they rest until the light has changed by 2%. At dusk, when it changes
+  all the time, that is a new picture every few seconds, as for the sun itself.
 - **Not while nobody can see it**: covered window, locked screen, hidden or
   minimised application.
 - **In motion** the quality tier follows the time the GPU works on a frame
   (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
   A time counts only if its frame was drawn with the present tier.
 - **When the motion ends** one more frame is drawn at the best tier.
+- **After a pause** (asleep, or the window being dragged) the flight and the eyes
+  go on from where they were: a round never counts for more than 0.1 s.
 
 ## Exposure
 
-By default the exposure follows the light as eyes do. `atlas_globe::look`
-estimates how bright the view is from where the sun stands over the places in
-it: 1 where the sun shines, up to 1 000 000 in the dark. Towards light it takes
-0.15 s to cover two thirds of the way, towards darkness 0.5 s. So by night the
-northern lights come out after a moment, and a sunrise does not blind for long.
+By default the exposure follows the light as eyes do: 1 where the sun shines, up
+to 1 000 000 in the dark. `atlas_globe::look::brightest` estimates the light
+before anything is drawn, along 160 rays through the picture, for sunlit ground
+and air, for the last glow of the day, and for the edge of the Earth as seen from
+space. Towards light the eyes take 0.15 s to cover two thirds of the way, towards
+darkness 0.5 s. So by night the northern lights come out after a moment, and a
+sunrise does not blind for long. A window opens with eyes that are used to what
+there is to see.
 
 Minus and equals fix the exposure and halve or double it, X holds it where it is
-or lets it follow again. `--exposure` fixes it from the start, and so does a
-script, whose pictures must not depend on how long a frame took.
+or lets it follow again. `--exposure` fixes it from the start. In a script the
+eyes adapt by 1/60 s per frame, however long the frame took, so that its pictures
+are always the same.
 
 ## Keys
 
@@ -95,11 +105,14 @@ when something changes, and resizing, switching parts and closing. The order of
 all Vulkan calls is watched in the program itself (`docs/parts/vk.md`).
 
 `crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway:
-the pictures while the eyes adapt, with the lights on and off, byte for byte, and
-how many frames a still aurora takes.
+the pictures while the eyes adapt, with the lights on and off, byte for byte;
+what the keys do to the exposure; how many frames and rounds of the loop a still
+aurora takes, eyes that adapt, and an evening at dusk; and that neither the
+flight nor the eyes leap after a pause. Rounds that something outside began, like
+a pointer that moves over the window, are counted apart.
 
-A small window appears for about ten seconds, twice, and does not take the
-keyboard.
+A small window appears several times, for up to ten seconds, and does not take
+the keyboard.
 The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
@@ -115,8 +128,17 @@ The tests need somebody logged in at the screen, but the screen may be locked.
   sleeping and the title have no test that a person's view of them is right.
 - `is_visible` (nothing is drawn when hidden) is tested as a rule, not with a
   window that is really covered.
-- The exposure is an estimate, not a measurement of the picture: at dusk it can
-  be off by a few stops (the test allows a picture up to 30 times too bright).
+- The exposure is an estimate, not a measurement of the picture. Held against
+  what the engine then draws in 2000 views at dusk, the brightest 2% of the
+  picture come to 3% to 5% of white in the middle one of all views of the same
+  brightness, and to 1.2 times white in the worst one. A single view can be darker
+  than it should be.
+- When the Earth's shadow reaches the camera the light can go quickly: in 3000
+  evenings, watched from the ground up to 12 km, by up to 5.4 times within 12
+  seconds, in nine out of ten by less than 1.25 times. The eyes follow within a
+  second or two.
+- The exposure is made for the sun's light. The aurora, the brightest thing in
+  the night, does not lower it, so a great storm (Kp 9) is overexposed.
 - No gamepad, no key bindings to change, no menu bar. Command-Q and Command-W
   close the window.
 - A window without Metal support underneath (some virtual machines) fails when

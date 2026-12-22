@@ -1,0 +1,8 @@
+# Both keys for the exposure make the picture darker.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_exposure_follows
+--- find
+{ now * 0.5 } else { now * 2.0 }
+--- replace
+{ now * 0.5 } else { now * 0.5 }
+--- end

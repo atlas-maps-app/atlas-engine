@@ -1,0 +1,8 @@
+# "nan" and "inf" are taken for numbers: a window with such an exposure draws for ever.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_numbers
+--- find
+if (least..=most).contains(&x) {
+--- replace
+if !(x < least || x > most) {
+--- end

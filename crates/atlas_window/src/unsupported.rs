@@ -14,7 +14,7 @@ impl Window {
     pub fn poll(&mut self, _: impl FnMut(Event)) {
         match *self {}
     }
-    pub fn wait(&mut self, _: Duration) {
+    pub fn wait(&mut self, _: Duration) -> bool {
         match *self {}
     }
     pub fn refresh_rate(&self) -> f64 {

@@ -224,16 +224,18 @@ impl Window {
         }
     }
 
-    /// Sleeps until something happens or `at_most` has passed. What happened
-    /// is left for [`poll`](Self::poll).
-    pub fn wait(&mut self, at_most: Duration) {
+    /// Sleeps until something happens or `at_most` has passed. Returns whether
+    /// something has; what it was is left for [`poll`](Self::poll), and may be
+    /// of no interest (the pointer moves over the window).
+    pub fn wait(&mut self, at_most: Duration) -> bool {
         let _pool = Pool::new();
         // SAFETY: as in `open` and `poll`; not dequeued, so not returned as
         // an object that is ours.
         unsafe {
             let until = msg![class(c"NSDate"), "dateWithTimeIntervalSinceNow:", at_most.as_secs_f64() => f64; Id];
-            msg![self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:",
+            let event = msg![self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:",
                 u64::MAX => u64, until => Id, NSDefaultRunLoopMode => Id, false => bool; Id];
+            !event.is_null()
         }
     }
 

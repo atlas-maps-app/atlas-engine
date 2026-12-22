@@ -1,0 +1,8 @@
+# After a pause the eyes have adapted in one step.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_goes_on
+--- find
+        let seen = app.look_around(step);
+--- replace
+        let seen = app.look_around(passed);
+--- end

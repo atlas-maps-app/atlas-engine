@@ -88,3 +88,35 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
         pictures.push(written);
     }
 }
+
+/// Numbers that are none, and numbers that make no sense: the program says so
+/// at once. (With an exposure of NaN a window used to draw for ever.)
+#[test]
+fn e2e_numbers_that_make_no_sense_are_refused() {
+    let refused = |option: &str, value: &str| {
+        let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args([option, value]).output().expect("start the program");
+        let err = String::from_utf8_lossy(&run.stderr).to_string();
+        assert!(!run.status.success() && err.contains(option), "{option} {value}: {err}");
+    };
+    let numbers = ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora"];
+    for option in numbers {
+        for value in ["nan", "NaN", "inf", "-inf", "1e999", "1e40", "x", ""] {
+            refused(option, value);
+        }
+    }
+    let ends = [
+        ("--lat", "90.1"),
+        ("--pitch", "-90.1"),
+        ("--fov", "0.9"),
+        ("--fov", "171"),
+        ("--exposure", "0"),
+        ("--exposure", "-1"),
+        ("--aurora", "9.1"),
+        ("--aurora", "-0.1"),
+        ("--size", "0x5"),
+        ("--size", "16385x5"),
+    ];
+    for (option, value) in ends {
+        refused(option, value);
+    }
+}

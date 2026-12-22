@@ -1,0 +1,8 @@
+# The real time does not move the sun.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_rests_at_dusk
+--- find
+            app.time += passed; // the real time, unless one was given
+--- replace
+            app.time += 0.0 * passed; // the real time, unless one was given
+--- end

@@ -10,7 +10,8 @@ use atlas_camera::Camera;
 use atlas_engine::{Settings, build_frame_under};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
-use atlas_globe::look::{DAY_EXPOSURE, Eyes, NIGHT_EXPOSURE, exposure_for, look};
+use atlas_globe::look::{DAY_EXPOSURE, Eyes, NIGHT_EXPOSURE, brightest, exposure_for};
+use atlas_math::DVec3;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
 use std::process::Command;
@@ -38,13 +39,20 @@ fn file(name: &str) -> PathBuf {
     e2e::source::artefacts("night").join(name)
 }
 
-/// Runs the program there with a script and returns what it printed.
+/// Runs the program there with a script and returns what it printed. Its
+/// exposure is that of the day until the script lets it go.
 fn watch(name: &str, script: &str) -> Option<String> {
+    run(name, &["--exposure", "1", "--tier", "1", "--time", &TIME.to_string(), "--aurora", &KP.to_string()], &TROMSO, script)
+}
+
+const TROMSO: [&str; 10] = ["--lat", "69.6", "--lon", "19", "--alt", "400", "--pitch", "25", "--fov", "60"];
+
+/// Runs the program in a window with these options and a script.
+fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<String> {
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
-    atlas.args(["--window", "--size", "320x200", "--tier", "1", "--time", &TIME.to_string(), "--aurora", &KP.to_string()]);
-    atlas.args(["--lat", "69.6", "--lon", "19", "--alt", "400", "--pitch", "25", "--fov", "60", "--script"]).arg(&path);
+    atlas.args(["--window", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
     }
@@ -85,7 +93,7 @@ fn e2e_window_eyes_adapt_until_the_aurora_shows() {
     );
     let Some(_) = watch("eyes", &script) else { return };
 
-    let goal = exposure_for(look(&view(1.0), KP).brightest);
+    let goal = exposure_for(brightest(&view(1.0)));
     assert_eq!(goal, NIGHT_EXPOSURE, "it is as dark as it gets there");
     let (mut eyes, mut seconds) = (Eyes::used_to(DAY_EXPOSURE), TIME);
     let mut frames = |n: usize| {
@@ -127,4 +135,143 @@ fn e2e_window_draws_a_still_aurora_at_its_own_pace() {
     // 45, or fewer on a busy machine; every frame of the screen would be 180.
     assert!((10..=47).contains(&frames[1]), "in three seconds:\n{out}");
     assert_eq!(frames[2], 1, "switched off:\n{out}");
+}
+
+/// What the program says about a `live` line of its script.
+#[derive(Clone, Copy, Debug)]
+struct Live {
+    frames: u32,
+    tier: u32,
+    /// Rounds of its loop that it began by itself.
+    rounds: u32,
+    /// And because of what happened outside. Somebody at the machine who moves
+    /// the pointer over the window wakes it a hundred times a second (found when
+    /// a run failed), and that is nothing the program could help.
+    woken: u32,
+    exposure: f32,
+}
+
+fn live(out: &str) -> Vec<Live> {
+    let after = |line: &str, word: &str| {
+        let rest = line.split_once(word).unwrap_or_else(|| panic!("no `{word}` in {line}")).1;
+        rest.trim_start().split([' ', ',', ')']).next().and_then(|n| n.parse::<f32>().ok()).unwrap_or_else(|| panic!("{word}: {line}"))
+    };
+    let lines = out.lines().filter(|l| l.starts_with("live:"));
+    let lives: Vec<Live> = lines
+        .map(|l| Live {
+            frames: after(l, "live:") as u32,
+            tier: after(l, "last tier") as u32,
+            rounds: after(l, "rounds") as u32,
+            woken: after(l, "woken") as u32,
+            exposure: after(l, "exposure"),
+        })
+        .collect();
+    // An event that is never taken out of the queue would keep it awake for
+    // good: tens of thousands of rounds.
+    assert!(lives.iter().all(|l| l.woken < 3000), "something wakes it all the time:\n{out}");
+    lives
+}
+
+/// Nobody has given an exposure: it is that of the night from the first
+/// picture on, minus and equals change it, X lets it go and holds it again.
+#[test]
+fn e2e_window_exposure_follows_the_light_and_the_keys() {
+    let _gpu = gpu_lock();
+    let names = ["start", "halved", "doubled", "returning", "held"];
+    let shots: Vec<PathBuf> = names.iter().map(|n| file(&format!("keys_{n}.png"))).collect();
+    let press = |key: &str| format!("press {key}\nrelease {key}\n");
+    let capture = |n: usize| format!("capture {}\n", shots[n].display());
+    let script = [
+        capture(0),
+        press("-") + &capture(1),
+        press("=") + &press("=") + &capture(2),
+        press("x") + "frames 10\n" + &capture(3),
+        press("x") + "frames 30\n" + &capture(4),
+    ];
+    let options = ["--tier", "1", "--time", &TIME.to_string(), "--aurora", &KP.to_string()];
+    let Some(_) = run("keys", &options, &TROMSO, &script.concat()) else { return };
+
+    let night = NIGHT_EXPOSURE;
+    let mut eyes = Eyes::used_to(2.0 * night);
+    let mut seconds = TIME;
+    for _ in 0..10 {
+        eyes.adapt(night, 1.0 / 60.0);
+        seconds += 1.0 / 60.0;
+    }
+    let returning = eyes.exposure();
+    assert!((1.1 * night..1.9 * night).contains(&returning), "{returning} is not in the middle of the way");
+    let after_10 = seconds;
+    (0..30).for_each(|_| seconds += 1.0 / 60.0);
+    let expected = [(night, TIME), (0.5 * night, TIME), (2.0 * night, TIME), (returning, after_10), (returning, seconds)];
+    for (n, (exposure, seconds)) in expected.into_iter().enumerate() {
+        let shown = std::fs::read(&shots[n]).unwrap_or_else(|e| panic!("{}: {e}", shots[n].display()));
+        assert!(shown == picture(exposure, seconds, PARTS.with(Features::AURORA)), "{}: not the picture at {exposure}", names[n]);
+    }
+}
+
+/// While the eyes adapt every picture is another, and the program is as quick
+/// about it as in flight. Afterwards an aurora has time for a good picture, and
+/// between two of them the program sleeps.
+#[test]
+fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
+    let _gpu = gpu_lock();
+    let time = TIME.to_string();
+    // No northern lights: nothing but the eyes keeps the program awake.
+    let script = "press x\nrelease x\nlive 0.4\nframes 200\nlive 2.5\n";
+    let Some(out) = run("dark", &["--exposure", "1", "--time", &time, "--no-aurora"], &TROMSO, script) else { return };
+    let (adapting, rested) = (live(&out)[0], live(&out)[1]);
+    assert!((2.0..0.5 * NIGHT_EXPOSURE).contains(&adapting.exposure) && adapting.frames >= 3, "{out}");
+    assert!(adapting.tier < 3, "a still picture's quality while everything changes:\n{out}");
+    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 1 && rested.tier == 3, "{out}");
+    assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
+    // It wakes by itself once a second, unless there is always something else.
+    assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");
+
+    let Some(out) = run("lit", &["--time", &time, "--aurora", "4"], &TROMSO, "live 2.5\n") else { return };
+    let lit = live(&out)[0];
+    assert!(lit.frames >= 8 && lit.tier >= 2, "a quarter of 1/15 s is plenty for so small a picture:\n{out}");
+    assert!(lit.rounds <= 3 * lit.frames + 30, "{out}");
+}
+
+/// The window was held up for five seconds. The eyes and the flight go on from
+/// where they were, not with a leap.
+#[test]
+fn e2e_window_goes_on_after_a_pause_without_a_leap() {
+    let _gpu = gpu_lock();
+    let options = ["--exposure", "1", "--tier", "0", "--time", &TIME.to_string(), "--no-aurora"];
+    let Some(out) = run("pause", &options, &TROMSO, "press x\nrelease x\npress w\nlive 0.05 5\n") else { return };
+    let after = live(&out)[0];
+    // Five seconds would open them all the way; a tenth, twelvefold.
+    assert!((5.0..10_000.0).contains(&after.exposure), "{out}");
+    let pose = out.lines().find_map(|l| l.strip_prefix("pose:")).expect("a pose");
+    let v: Vec<f64> = pose.split_whitespace().map(|w| w.parse().expect("a number")).collect();
+    let flown = (DVec3::new(v[0], v[1], v[2]) - camera().pos).length();
+    // At most 320 m a second.
+    assert!((0.5..300.0).contains(&flown), "{flown} m:\n{out}");
+}
+
+/// An evening, now: the sun has set six degrees below the horizon and goes on
+/// sinking. The picture changes all the time, but so slowly that a new one every
+/// few seconds is enough. (It used to be drawn again as fast as possible, for as
+/// long as the dusk lasted.)
+#[test]
+fn e2e_window_rests_at_dusk_while_the_sun_goes_down() {
+    let _gpu = gpu_lock();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a time after 1970").as_secs_f64();
+    let sun = sun_direction_ecef(now);
+    // On the equator, as far east of the sun as it takes.
+    let east = ((-6.0f64).to_radians().sin() / sun.x.hypot(sun.y)).acos();
+    let lon = (sun.y.atan2(sun.x) + east + core::f64::consts::PI).rem_euclid(core::f64::consts::TAU) - core::f64::consts::PI;
+    let camera = Camera::from_geodetic(Geodetic::from_degrees(0.0, lon.to_degrees(), 1000.0), 0.0, 0.0, 0.0, 1.0);
+    assert!((camera.pos.normalize().dot(sun).asin().to_degrees() + 6.0).abs() < 0.1, "that is not where the sun has just set");
+
+    let lon = format!("{:.4}", lon.to_degrees());
+    let place = ["--lat", "0", "--lon", &lon, "--alt", "1000", "--heading", "270", "--pitch", "5"];
+    let Some(out) = run("dusk", &["--tier", "1"], &place, "live 7\n") else { return };
+    let dusk = live(&out)[0];
+    assert!((10.0..0.5 * NIGHT_EXPOSURE).contains(&dusk.exposure), "that is not dusk:\n{out}");
+    // The first, one for every hundredth of a degree the sun sinks (2.4 s), and
+    // one for every fiftieth of the light that goes.
+    assert!((2..=9).contains(&dusk.frames), "{out}");
+    assert!(dusk.rounds <= 60, "{out}");
 }

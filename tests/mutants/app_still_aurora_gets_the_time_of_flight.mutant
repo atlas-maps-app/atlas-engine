@@ -1,0 +1,9 @@
+# Over a camera at rest an aurora has no more time for a picture than in flight: it
+# is coarser than it need be.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app the_gpu_has_most_of_the_time
+--- find
+GPU_SHARE.1 * refresh_interval.max(SKY_INTERVAL)
+--- replace
+GPU_SHARE.1 * refresh_interval
+--- end

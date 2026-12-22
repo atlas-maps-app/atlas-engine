@@ -1,0 +1,8 @@
+# Between day and night the picture is exposed at a fifth of what it needs.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_at_dusk_the_picture
+--- find
+    (DAYLIGHT * DAY_EXPOSURE as f64 / brightest.max(1.0e-12))
+--- replace
+    (0.2 * DAYLIGHT * DAY_EXPOSURE as f64 / brightest.max(1.0e-12))
+--- end

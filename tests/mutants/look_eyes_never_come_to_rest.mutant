@@ -1,0 +1,9 @@
+# Eyes follow every change of the light, however small: at dusk a window at rest is
+# drawn again as fast as the screen allows.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p atlas_app --test night e2e_window_rests_at_dusk
+--- find
+if self.settled && (self.log - goal).abs() < Self::SETTLED {
+--- replace
+if self.settled && self.log == goal {
+--- end

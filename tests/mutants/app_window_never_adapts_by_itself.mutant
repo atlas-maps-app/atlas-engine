@@ -1,0 +1,8 @@
+# Unless the X key is pressed, a window keeps the exposure of the day: black by night.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_exposure_follows
+--- find
+fixed_exposure: args.exposure_given.then_some(args.exposure),
+--- replace
+fixed_exposure: Some(args.exposure),
+--- end

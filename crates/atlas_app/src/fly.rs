@@ -18,7 +18,7 @@ use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame
 use atlas_frame::adaptive::Adaptive;
 use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
-use atlas_globe::look::{Eyes, aurora_shows, exposure_for, look};
+use atlas_globe::look::{Eyes, aurora_shows, brightest, exposure_for, oval_in_view};
 use atlas_measure::FrameStats;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
@@ -43,12 +43,16 @@ pub const KEYS: &str = "\
 const CONFIG: FlyConfig = FlyConfig { speed_per_altitude: 0.8, min_speed: 5.0, min_altitude: Some(2.0), follow_ground: true };
 /// Seconds of the day that pass per second while a time key is held.
 const TIME_LAPSE: f64 = 3600.0;
-/// The share of a refresh interval the GPU may work on a frame.
-const GPU_SHARE: f64 = 0.85;
+/// The share of the time until the next picture that the GPU may work on one:
+/// in flight, and over a camera at rest, where nothing is in a hurry.
+const GPU_SHARE: (f64, f64) = (0.85, 0.25);
 /// Seconds between two pictures of an aurora over a camera at rest. It drifts
-/// so slowly that 99.9% of the picture changes by two of 255 steps at most in
-/// this time (docs/parts/aurora.md).
+/// so slowly that hardly anything in the picture changes by more than two of
+/// 255 steps in this time (docs/parts/aurora.md).
 const SKY_INTERVAL: f64 = 1.0 / 15.0;
+/// After a pause (asleep, or the window being dragged) the flight goes on from
+/// where it was, not with a leap, and so do the eyes: seconds that count.
+const LONGEST_STEP: f64 = 0.1;
 /// A sun that moved less than this (as a cosine: 0.01 degrees) is the same.
 const SAME_SUN: f64 = 1.0 - 1.5e-8;
 
@@ -161,7 +165,11 @@ impl App<'_> {
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
-            Key::X => self.fixed_exposure = self.fixed_exposure.is_none().then(|| self.eyes.exposure()),
+            Key::X => match self.fixed_exposure.take() {
+                // The eyes go on from what is on show.
+                Some(fixed) => self.eyes = Eyes::used_to(fixed),
+                None => self.fixed_exposure = Some(self.eyes.exposure()),
+            },
             Key::Minus | Key::Equal => {
                 let now = self.fixed_exposure.unwrap_or(self.eyes.exposure());
                 let changed = if key == Key::Minus { now * 0.5 } else { now * 2.0 };
@@ -211,9 +219,10 @@ impl App<'_> {
 
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
-        let there = look(&view_from(self.camera, self.engine.size(), self.time, 1.0), self.args.kp);
-        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(there.brightest), dt);
-        let aurora = self.features.contains(Features::AURORA) && there.aurora && aurora_shows(self.args.kp, self.exposure());
+        let view = view_from(self.camera, self.engine.size(), self.time, 1.0);
+        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(brightest(&view)), dt);
+        let kp = self.args.kp;
+        let aurora = self.features.contains(Features::AURORA) && aurora_shows(kp, self.exposure()) && oval_in_view(&view, kp);
         Seen { adapting, aurora }
     }
 
@@ -272,6 +281,9 @@ pub fn run(args: &Args) -> Result<(), String> {
         ..EngineConfig::offscreen(args.width, args.height, args.output, args.vulkan.as_deref())
     };
     let engine = Engine::new(&config).map_err(|e| e.to_string())?;
+    let time = args.time.unwrap_or_else(now);
+    // Nobody waits in the dark for their eyes when the window opens by night.
+    let first_light = exposure_for(brightest(&view_from(args.camera(), engine.size(), time, 1.0)));
     let mut app = App {
         args,
         window,
@@ -280,10 +292,10 @@ pub fn run(args: &Args) -> Result<(), String> {
         camera: args.camera(),
         features: args.features,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
-        time: args.time.unwrap_or_else(now),
-        sky: args.time.unwrap_or_else(now),
-        fixed_exposure: (args.exposure_given || args.script.is_some()).then_some(args.exposure),
-        eyes: Eyes::used_to(args.exposure),
+        time,
+        sky: time,
+        fixed_exposure: args.exposure_given.then_some(args.exposure),
+        eyes: Eyes::used_to(first_light),
         time_keys: [false; 2],
         quit: false,
         events: Vec::with_capacity(64),
@@ -295,7 +307,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         Some(steps) => play(&mut app, &steps)?,
         None => {
             println!("Atlas on {}\n\n{KEYS}", app.engine.device().name());
-            interactive(&mut app, None)?;
+            interactive(&mut app, None, Duration::ZERO)?;
         }
     }
     drop(app);
@@ -307,44 +319,65 @@ pub fn run(args: &Args) -> Result<(), String> {
     if broken.is_empty() { Ok(()) } else { Err(format!("Vulkan calls out of order: {}", broken.join("; "))) }
 }
 
+/// What the loop did, for scripts to tell.
+#[derive(Default)]
+struct Ran {
+    /// Rounds that it began by itself, with a new picture or without: few, if
+    /// it sleeps when it can.
+    rounds: u32,
+    /// Rounds that began because something happened, if only that the pointer
+    /// moved over the window.
+    woken: u32,
+    /// The tier of the last picture.
+    tier: u8,
+}
+
+/// The nanoseconds the GPU may work on a picture.
+fn time_for_a_picture(flying: bool, refresh_interval: f64) -> u64 {
+    let seconds = if flying { GPU_SHARE.0 * refresh_interval } else { GPU_SHARE.1 * refresh_interval.max(SKY_INTERVAL) };
+    (seconds * 1.0e9) as u64
+}
+
 /// The loop of the program: until the window is closed, or `at_most` has
-/// passed (scripts). Returns the last picture.
-fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>, String> {
+/// passed (scripts). The round before the first was `pause` ago.
+fn interactive(app: &mut App, at_most: Option<Duration>, pause: Duration) -> Result<Ran, String> {
     let begin = Instant::now();
     let timed = app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
     // One controller for flight, and one for an aurora over a camera at rest,
     // which has more time per picture.
     let mut quality = [Adaptive::new(app.args.tier.min(MAX_TIER), MAX_TIER); 2];
-    let frame_time = 1.0 / app.window.refresh_rate();
-    let time_for_a_picture = [frame_time, frame_time.max(SKY_INTERVAL)];
+    let refresh_interval = 1.0 / app.window.refresh_rate();
     // The tiers of the frames whose GPU time is still to come: a time is
     // reported with the frame that uses the same slot next.
     let mut tiers_in_flight = [None; FRAMES_IN_FLIGHT];
     let mut shown: Option<Scene> = None;
-    let mut last = Instant::now();
+    let mut last = begin.checked_sub(pause).unwrap_or(begin);
     let mut title = Title::new();
+    let mut ran = Ran::default();
+    let mut woken = false;
     loop {
         app.poll();
         if app.quit || at_most.is_some_and(|t| begin.elapsed() > t) {
-            return Ok(shown);
+            return Ok(ran);
         }
+        *if woken { &mut ran.woken } else { &mut ran.rounds } += 1;
+        woken = false;
         let passed = last.elapsed().as_secs_f64();
         last = Instant::now();
         app.sky += passed;
         if app.args.time.is_none() {
             app.time += passed; // the real time, unless one was given
         }
-        // After a pause (asleep, or the window being dragged) the flight goes
-        // on from here, not with a leap.
-        let flying = app.advance(passed.min(0.1));
+        let step = passed.min(LONGEST_STEP);
+        let flying = app.advance(step);
         if !app.follow_window()? {
-            app.window.wait(Duration::from_millis(250));
+            woken = app.window.wait(Duration::from_millis(250));
             continue;
         }
         // Behind other windows, or with the screen locked, nothing is seen.
         // A script does not care, so that tests can run then too.
         let visible = at_most.is_some() || app.window.is_visible();
-        let seen = app.look_around(passed.min(0.1));
+        let seen = app.look_around(step);
         let flying = flying || seen.adapting;
         let moving = flying || seen.aurora;
         let pace = !flying as usize;
@@ -359,7 +392,7 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
                 _ => 1.0,
             };
             let nap = Duration::from_secs_f64(nap);
-            app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
+            woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
         }
         let stats = app.draw(&scene)?;
@@ -367,12 +400,12 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
             continue; // the surface changed; the next round adapts
         }
         shown = Some(scene);
+        ran.tier = tier;
         let timed_tier = tiers_in_flight[0];
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
         if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
-            let target = GPU_SHARE * 1.0e9 * time_for_a_picture[pace];
-            quality[pace].update_drawn_at(drawn_at, ns, target as u64);
+            quality[pace].update_drawn_at(drawn_at, ns, time_for_a_picture(flying, refresh_interval));
         }
         title.show(app, tier, stats.gpu_ns, moving);
     }
@@ -434,8 +467,9 @@ enum Step {
     /// Render a frame and store it.
     Capture(String),
     /// Hand over to the interactive loop for this many seconds of real time,
-    /// and say what it drew.
-    Live(f64),
+    /// and say what it did. As if it had been held up for the second number of
+    /// seconds before.
+    Live(f64, f64),
     Close,
 }
 
@@ -485,13 +519,15 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         let wrong = || format!("script line {}: cannot read '{line}'", n + 1);
         let words: Vec<&str> = line.split_whitespace().collect();
         let key = |name: &str| SCRIPT_KEYS.iter().find(|(k, _)| *k == name).map(|(_, k)| *k).ok_or_else(wrong);
+        let seconds = |text: &str| text.parse::<f64>().ok().filter(|s| (0.0..=60.0).contains(s)).ok_or_else(wrong);
         steps.push(match words[..] {
             ["frames", count] => Step::Frames(count.parse().map_err(|_| wrong())?),
             ["press", name] => Step::Press(key(name)?),
             ["release", name] => Step::Release(key(name)?),
             ["drag", dx, dy] => Step::Drag(dx.parse().map_err(|_| wrong())?, dy.parse().map_err(|_| wrong())?),
             ["resize", w, h] => Step::Resize(w.parse().map_err(|_| wrong())?, h.parse().map_err(|_| wrong())?),
-            ["live", seconds] => Step::Live(seconds.parse::<f64>().ok().filter(|s| (0.0..=60.0).contains(s)).ok_or_else(wrong)?),
+            ["live", time] => Step::Live(seconds(time)?, 0.0),
+            ["live", time, pause] => Step::Live(seconds(time)?, seconds(pause)?),
             ["close"] => Step::Close,
             _ => return Err(wrong()),
         });
@@ -551,11 +587,15 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 present(app, tier, 0.0)?;
                 save_png(path, &app.engine).map_err(|e| format!("{path}: {e}"))?;
             }
-            Step::Live(seconds) => {
+            Step::Live(seconds, pause) => {
                 let before = app.drawn;
-                let shown = interactive(app, Some(Duration::from_secs_f64(*seconds)))?;
-                let tier = shown.map_or(0, |s| s.tier);
-                println!("live: {} frames, last tier {tier}, still {}", app.drawn - before, app.controls.is_still());
+                let Ran { rounds, woken, tier } =
+                    interactive(app, Some(Duration::from_secs_f64(*seconds)), Duration::from_secs_f64(*pause))?;
+                let (frames, still) = (app.drawn - before, app.controls.is_still());
+                println!(
+                    "live: {frames} frames, last tier {tier}, still {still} (rounds {rounds}, woken {woken}, exposure {})",
+                    app.exposure()
+                );
             }
             Step::Close => {
                 app.window.post_close();
@@ -638,6 +678,16 @@ mod tests {
     }
 
     #[test]
+    fn the_gpu_has_most_of_the_time_in_flight_and_a_quarter_at_rest() {
+        for (flying, hertz, milliseconds) in
+            [(true, 60.0, 14.17), (true, 120.0, 7.08), (false, 60.0, 16.67), (false, 120.0, 16.67), (false, 1.0, 250.0)]
+        {
+            let time = time_for_a_picture(flying, 1.0 / hertz) as f64 * 1.0e-6;
+            assert!((time - milliseconds).abs() < 0.01, "flying {flying} at {hertz} Hz: {time} ms");
+        }
+    }
+
+    #[test]
     fn a_frame_that_compiled_a_pipeline_does_not_count_for_quality() {
         let steady = FrameStats { cpu_build_ns: 1, cpu_record_ns: 2, gpu_ns: Some(9_000_000), ..FrameStats::default() };
         assert_eq!(sample_for_quality(&steady, Some(2)), Some((2, 9_000_000)));
@@ -656,7 +706,9 @@ mod tests {
         let steps = parse_script(text).expect("a good script");
         assert_eq!(steps.len(), 6);
         assert!(matches!(&steps[2], Step::Capture(p) if p == "/a path/with spaces.png"));
-        for wrong in ["frames", "frames x", "press", "press enter", "drag 1", "resize 3", "live -1", "live 1e9", "jump", "close now"] {
+        for wrong in
+            ["frames", "frames x", "press", "press enter", "drag 1", "resize 3", "live -1", "live 1e9", "live 1 -1", "jump", "close now"]
+        {
             let e = parse_script(&format!("frames 1\n{wrong}")).err().unwrap_or_else(|| panic!("accepted: {wrong}"));
             assert!(e.contains("line 2") && e.contains(wrong), "{e}");
         }

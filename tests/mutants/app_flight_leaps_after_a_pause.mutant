@@ -1,0 +1,9 @@
+# After a pause the camera is where it would have been without one: seconds of
+# flight in one step.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_goes_on
+--- find
+        let flying = app.advance(step);
+--- replace
+        let flying = app.advance(passed);
+--- end

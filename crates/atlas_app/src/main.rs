@@ -150,6 +150,12 @@ fn parse_args() -> Result<Args, String> {
         fn num<T: std::str::FromStr>(name: &str, v: String) -> Result<T, String> {
             v.parse().map_err(|_| format!("{name}: cannot parse '{v}'"))
         }
+        // A number that makes sense. "nan" and "inf" are numbers to Rust, and a
+        // picture seen from there never comes to rest.
+        let mut real = |least: f64, most: f64| {
+            let x = num::<f64>(&flag, value(&flag)?)?;
+            if (least..=most).contains(&x) { Ok(x) } else { Err(format!("{flag} goes from {least} to {most}")) }
+        };
         match flag.as_str() {
             "--out" => a.out = Some(value("--out")?),
             "--size" => {
@@ -169,26 +175,20 @@ fn parse_args() -> Result<Args, String> {
                     other => return Err(format!("--output: unknown mode '{other}'")),
                 }
             }
-            "--lat" => a.lat = num("--lat", value("--lat")?)?,
-            "--lon" => a.lon = num("--lon", value("--lon")?)?,
-            "--alt" => a.alt = num("--alt", value("--alt")?)?,
-            "--heading" => a.heading = num("--heading", value("--heading")?)?,
-            "--pitch" => a.pitch = num("--pitch", value("--pitch")?)?,
-            "--roll" => a.roll = num("--roll", value("--roll")?)?,
-            "--fov" => a.fov = num("--fov", value("--fov")?)?,
-            "--time" => a.time = Some(num("--time", value("--time")?)?),
-            "--exposure" => (a.exposure, a.exposure_given) = (num("--exposure", value("--exposure")?)?, true),
+            "--lat" => a.lat = real(-90.0, 90.0)?,
+            "--lon" => a.lon = real(-360.0, 360.0)?,
+            "--alt" => a.alt = real(-10_000.0, 1.0e9)?,
+            "--heading" => a.heading = real(-360.0, 360.0)?,
+            "--pitch" => a.pitch = real(-90.0, 90.0)?,
+            "--roll" => a.roll = real(-360.0, 360.0)?,
+            "--fov" => a.fov = real(1.0, 170.0)?,
+            "--time" => a.time = Some(real(-1.0e11, 1.0e11)?),
+            "--exposure" => (a.exposure, a.exposure_given) = (real(1.0e-6, 1.0e9)? as f32, true),
             "--tier" => (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true),
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
-            "--aurora" => {
-                a.kp = num("--aurora", value("--aurora")?)?;
-                if !(0.0..=9.0).contains(&a.kp) {
-                    return Err("--aurora: KP goes from 0 to 9".into());
-                }
-                a.features = a.features.with(Features::AURORA);
-            }
+            "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
@@ -209,9 +209,6 @@ fn parse_args() -> Result<Args, String> {
     }
     if no_aurora {
         a.features = a.features.without(Features::AURORA);
-    }
-    if !(1.0..=170.0).contains(&a.fov) {
-        return Err("--fov must be between 1 and 170 degrees".into());
     }
     if a.window && (a.out.is_some() || a.present || a.measure) {
         return Err("--window does not go with --out, --present or --measure".into());

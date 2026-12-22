@@ -1,0 +1,9 @@
+# The estimate lets the sun shine through the Earth: at dusk it looks for the light
+# at the lowest point of a ray, which has long been in the shadow.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_at_dusk_the_picture
+--- find
+            shadow = (enter, leave);
+--- replace
+            shadow = (end.min(enter + end), end);
+--- end

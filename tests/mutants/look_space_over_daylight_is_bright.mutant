@@ -1,0 +1,9 @@
+# Empty space counts as bright as the sunlit Earth behind the camera: from orbit
+# the exposure never leaves that of the day.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_exposure_goes_from_day
+--- find
+* (-13.0 * past).exp().max(air.min(1.0))
+--- replace
+* (-0.0 * past).exp().max(air.min(1.0))
+--- end

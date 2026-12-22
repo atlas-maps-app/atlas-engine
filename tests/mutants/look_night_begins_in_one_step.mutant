@@ -1,0 +1,9 @@
+# Ten degrees after sunset the estimate drops to nothing while there is still
+# a hundredth of a lux: the exposure leaps to its end and the picture is white.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_exposure_goes_from_day
+--- find
+SUNSET * (46.0 * up).exp()
+--- replace
+if up > -0.174 { SUNSET * (46.0 * up).exp() } else { 0.0 }
+--- end

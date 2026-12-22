@@ -93,19 +93,18 @@ with 10% to spare, and prints them with `--nocapture`.
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
   535 alone, 777 with everything else on (284 without it).
-- 4 µs per frame on the CPU for `atlas_globe::look` (below).
+- 4 µs per frame on the CPU for `atlas_globe::look::oval_in_view` (below).
 
 ## When it is drawn
 
-`atlas_globe::look::look` follows 160 rays on the CPU: where the picture shows
-sunlit ground or air, and whether the oval can be in it. From that a window
-decides:
+`atlas_globe::look` tells a window from the camera and the sun alone what there is
+to see. From that it decides:
 
-- **Exposure.** It follows the light as eyes do: 1 by day, up to 1 000 000 in the
-  dark, quickly into light (0.15 s) and slowly into darkness (0.5 s).
-- **Whether to draw the aurora at all.** Not when it is out of view, and not when
-  even the brightest one stays below half of the first step above black. By day
-  it costs nothing.
+- **Exposure.** It follows the light as eyes do, up to 1 000 000 in the dark
+  ([window](window.md#exposure)).
+- **Whether to draw the aurora at all.** Not when it is out of view
+  (`oval_in_view`), and not when even the brightest one stays below half of the
+  first step above black (`aurora_shows`). By day it costs nothing.
 - **How often.** Over a camera at rest, 15 times a second. Between two such
   pictures 99.9% of the values change by at most 2 of 255 steps.
 
@@ -171,7 +170,8 @@ The first four, and leaving the loop early, on earlier versions of the part.
   where a sight line runs through the layer for up to 3600 km and a step is
   longer than the folds. A change of tier shows there, by up to 5% in brightness.
 - The exposure is estimated from where the sun stands, not measured in the
-  picture. Something bright that all 160 rays miss is not noticed.
+  picture ([window](window.md#known-flaws)). Something bright that all 160 rays
+  miss is not noticed.
 - The first aurora of a flight compiles its program on the render thread: a
   hitch.
 - The two spheres that bound the layer are spheres in unit space: 80 and 330 km

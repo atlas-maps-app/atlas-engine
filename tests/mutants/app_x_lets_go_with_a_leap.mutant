@@ -1,0 +1,8 @@
+# Let go, the exposure first leaps back to where the eyes were before it was held.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_exposure_follows
+--- find
+Some(fixed) => self.eyes = Eyes::used_to(fixed),
+--- replace
+Some(_) => {}
+--- end

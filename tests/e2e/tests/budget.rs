@@ -2,11 +2,14 @@
 //! the GPU, and holds in GPU memory. These are equalities, not estimates.
 #![forbid(unsafe_code)]
 
-use atlas_engine::{MAX_PIPELINES, Settings, build_frame, target_format};
-use atlas_frame::{Features, Frame, OutputMode};
+use atlas_camera::Camera;
+use atlas_engine::{MAX_PIPELINES, Settings, build_frame, build_frame_under, target_format};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
+use atlas_geo::Geodetic;
+use atlas_globe::look::{NIGHT_EXPOSURE, brightest, oval_in_view};
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, Budget, heap_tracking_active};
-use e2e::{engine, gpu_lock, orbit_view, shoot};
+use e2e::{SUN, engine, gpu_lock, orbit_view, shoot};
 
 const W: u32 = 128;
 const H: u32 = 96;
@@ -68,6 +71,42 @@ fn e2e_frame_traffic_is_one_draw_and_80_bytes() {
         max_gpu_mem_bytes: 2 * (W * H * 8) as u64 + 64 * 1024,
     };
     assert_eq!(budget.check(&s), Ok(()));
+}
+
+/// Under an aurora a frame is the same one draw of 80 bytes, and looking around
+/// for it, before every frame, allocates nothing either.
+#[test]
+fn e2e_an_aurora_adds_no_draw_no_byte_and_no_allocation() {
+    let _gpu = gpu_lock();
+    assert!(heap_tracking_active(), "the counting allocator must be installed for this test to mean anything");
+    let mut eng = engine(W, H, OutputMode::SdrSrgb);
+    let mut frame = Frame::new();
+    // Northern Norway at midnight, looking north and up, and turning.
+    let from = |heading: f64| {
+        let camera = Camera::from_geodetic(Geodetic::from_degrees(69.6, 19.0, 400.0), heading, 0.4, 0.0, 1.0);
+        let sun_dir = -camera.pos.normalize();
+        View { camera, width: W, height: H, sun_dir, sun_illuminance: SUN, exposure: NIGHT_EXPOSURE }
+    };
+    let usual = Features::ALL.with(Features::DITHER);
+    let mut draw = |features: Features, n: usize| {
+        let scope = AllocScope::begin();
+        let view = from(n as f64 * 0.01);
+        assert!(brightest(&view) < 1.0e-6 && oval_in_view(&view, 6.0));
+        let settings = Settings { features, tier: 1, output: OutputMode::SdrSrgb };
+        build_frame_under(&mut frame, &view, &Sky { kp: 6.0, seconds: n as f64 }, &settings).unwrap();
+        let s = eng.render(&frame).unwrap();
+        let light = eng.pixels().chunks_exact(4).map(|p| p[0] as u64 + p[1] as u64 + p[2] as u64).sum::<u64>();
+        (s, scope.allocs(), light)
+    };
+    let (_, _, dark) = draw(usual, 0);
+    let (_, _, lit) = draw(usual.with(Features::AURORA), 0);
+    assert!(lit > dark + 10 * (W * H) as u64, "there is an aurora: {dark} without, {lit} with");
+    for n in 1..100 {
+        let (s, allocations, _) = draw(usual.with(Features::AURORA), n);
+        assert_eq!((s.passes, s.draw_calls, s.vertices, s.pipeline_binds), (1, 1, 3, 1), "frame {n}");
+        assert_eq!((s.push_constant_bytes, s.upload_bytes, s.pipelines_created), (80, 0, 0), "frame {n}");
+        assert_eq!((s.heap_allocs, allocations), (0, 0), "frame {n} allocated");
+    }
 }
 
 #[test]
