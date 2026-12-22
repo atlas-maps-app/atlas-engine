@@ -1,0 +1,12 @@
+# A frame that was not shown, because the swapchain is out of date, is reported
+# as presented.
+# (Second review, E38.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_out_of_date_is_not_shown_and_the_next_frame_is
+--- find
+            VK_ERROR_OUT_OF_DATE_KHR => p.stale = true,
+
+--- replace
+            VK_ERROR_OUT_OF_DATE_KHR => (p.stale, stats.presents) = (true, 1),
+
+--- end

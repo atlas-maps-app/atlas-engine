@@ -1,0 +1,11 @@
+# "Suboptimal" from acquiring an image counts as an error. The image was acquired
+# and can be drawn to; some drivers say it for as long as a phone is turned.
+# (Second review, E07.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_driver_that_always_says_suboptimal_costs_no_rebuild
+--- find
+            VK_SUBOPTIMAL_KHR => suboptimal = true, // still usable
+
+--- replace
+
+--- end

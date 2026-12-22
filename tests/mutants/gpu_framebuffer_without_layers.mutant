@@ -1,0 +1,11 @@
+# Framebuffers are made without a single layer, which Vulkan forbids. (Second review,
+# G28.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_targets_are_made_for_what_is_done_with_them
+--- find
+            layers: 1,
+
+--- replace
+            layers: 0,
+
+--- end

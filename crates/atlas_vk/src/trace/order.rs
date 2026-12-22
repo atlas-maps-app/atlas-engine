@@ -820,11 +820,15 @@ unsafe extern "system" fn wait_for_fences(device: VkDevice, count: u32, fences: 
 unsafe extern "system" fn reset_fences(device: VkDevice, count: u32, fences: *const VkFence) -> VkResult {
     // SAFETY: see above; `fences` points to `count` handles.
     let reset = unsafe { list(fences, count, |f| f.0) };
-    for f in reset.iter() {
-        watch().reset(f);
-    }
     // SAFETY: see above.
-    unsafe { (next().vkResetFences)(device, count, fences) }
+    let result = unsafe { (next().vkResetFences)(device, count, fences) };
+    // After a failure the fence is what it was, and may be waited for again.
+    if result == VK_SUCCESS {
+        for f in reset.iter() {
+            watch().reset(f);
+        }
+    }
+    result
 }
 
 unsafe extern "system" fn destroy_fence(device: VkDevice, fence: VkFence, alloc: *const c_void) {

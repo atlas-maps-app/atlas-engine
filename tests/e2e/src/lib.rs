@@ -66,7 +66,11 @@ pub fn vulkan_library() -> Option<String> {
 /// `atlas_vk::trace::order` (semaphores, fences, objects in flight).
 pub fn gpu_lock() -> GpuLock {
     static LOCK: Mutex<()> = Mutex::new(());
-    GpuLock { _guard: LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) }
+    let lock = GpuLock { _guard: LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) };
+    // Tests of one file share a process, in any order: nobody is told of images
+    // that the test before has acquired.
+    vulkan_trace::order::take_images_acquired();
+    lock
 }
 
 /// See [`gpu_lock`].

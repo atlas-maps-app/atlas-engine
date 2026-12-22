@@ -1,0 +1,10 @@
+# The order watch counts work as in flight that the queue has refused.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_calls_that_failed_did_not_happen
+--- find
+    if result == VK_SUCCESS {
+        watch().submitted(
+--- replace
+    if result <= VK_SUCCESS {
+        watch().submitted(
+--- end

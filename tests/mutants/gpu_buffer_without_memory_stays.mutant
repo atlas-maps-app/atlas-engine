@@ -1,0 +1,10 @@
+# A buffer for which there is no memory is not destroyed.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+                // SAFETY: `out` holds what was created above and nothing uses it.
+                unsafe { self.destroy_host_buffer(out) };
+
+--- replace
+
+--- end

@@ -1,0 +1,9 @@
+# The barrier before the copy names UNDEFINED as the image's old layout, which
+# allows the driver to throw its contents away. (Second review, E02.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_captured_frame_borrows_the_image_and_gives_it_back
+--- find
+VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+--- replace
+VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+--- end

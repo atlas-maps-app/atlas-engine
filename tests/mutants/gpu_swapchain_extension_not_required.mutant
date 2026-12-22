@@ -1,0 +1,11 @@
+# A device that cannot make swapchains is taken for a surface. (Second review, G31.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu a_device_that_cannot_do_it_is_passed_over
+--- find
+        if !has(offered, c"VK_KHR_swapchain") {
+            return None;
+        }
+
+--- replace
+
+--- end

@@ -1,0 +1,29 @@
+# A start that fails late destroys the instance before the device and the surface
+# that belong to it. (Second review, G09.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+            if let Some(f) = self.destroy_device {
+                (f.vkDestroyDevice)(self.device, null());
+            }
+            if let Some(s) = self.s {
+                if !self.surface.is_null() {
+                    (s.vkDestroySurfaceKHR)(self.instance, self.surface, null());
+                }
+            }
+            if let Some(f) = self.destroy_instance {
+                (f.vkDestroyInstance)(self.instance, null());
+            }
+--- replace
+            if let Some(s) = self.s {
+                if !self.surface.is_null() {
+                    (s.vkDestroySurfaceKHR)(self.instance, self.surface, null());
+                }
+            }
+            if let Some(f) = self.destroy_instance {
+                (f.vkDestroyInstance)(self.instance, null());
+            }
+            if let Some(f) = self.destroy_device {
+                (f.vkDestroyDevice)(self.device, null());
+            }
+--- end

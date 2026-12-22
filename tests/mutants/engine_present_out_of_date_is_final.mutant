@@ -1,0 +1,11 @@
+# A present that finds the swapchain out of date ends the engine. It happens
+# whenever a window changes its size.
+# (Second review, E29.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_out_of_date_is_not_shown_and_the_next_frame_is
+--- find
+            VK_ERROR_OUT_OF_DATE_KHR => p.stale = true,
+
+--- replace
+
+--- end

@@ -1,0 +1,10 @@
+# A device that turns out to lack a command is not destroyed. (Second review, G10.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+        unwind.destroy_device = Some(destroy_device);
+
+--- replace
+        let _ = destroy_device;
+
+--- end

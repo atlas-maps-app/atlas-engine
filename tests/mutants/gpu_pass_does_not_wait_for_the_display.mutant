@@ -1,0 +1,9 @@
+# The render pass no longer starts after the stage at which the submission waits for
+# the image: its layout may change while it is still on show. (Second review, G01.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+--- replace
+srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT,
+--- end

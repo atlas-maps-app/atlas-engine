@@ -1,0 +1,12 @@
+# A view whose framebuffer could not be made is not counted, so nothing ever
+# destroys it.
+# (Second review, E13.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+            p.image_count = k + 1;
+            p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
+--- replace
+            p.framebuffers[k] = gpu.create_framebuffer(render_pass, p.views[k], extent.width, extent.height)?;
+            p.image_count = k + 1;
+--- end

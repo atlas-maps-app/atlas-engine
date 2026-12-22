@@ -1,0 +1,11 @@
+# The order watch takes the device for idle although waiting for it failed. (Second
+# review, O05.)
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_only_a_wait_that_succeeded_ends_a_frame
+--- find
+    if matches!(result, VK_SUCCESS | VK_ERROR_DEVICE_LOST) {
+        watch().idle(device.0 as Handle);
+    }
+--- replace
+    watch().idle(device.0 as Handle);
+--- end

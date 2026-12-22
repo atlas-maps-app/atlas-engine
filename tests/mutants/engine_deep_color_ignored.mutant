@@ -1,0 +1,9 @@
+# Ten bits per channel were asked for, the surface has them, and eight are used.
+# (Second review, E37.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_ten_bits_for_sdr_only_where_asked_for
+--- find
+choose_surface_format(&formats[..usable], output, deep_color,
+--- replace
+choose_surface_format(&formats[..usable], output, deep_color && usable == 0,
+--- end

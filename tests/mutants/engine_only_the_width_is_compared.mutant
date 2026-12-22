@@ -1,0 +1,11 @@
+# A frame built for another height than the surface's is drawn and shown.
+# (Second review, E30.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_a_frame_for_another_size_in_either_direction_is_not_drawn
+--- find
+        if (frame.target.width, frame.target.height) != (self.width, self.height) {
+            return Ok(()); // built
+--- replace
+        if frame.target.width != self.width {
+            return Ok(()); // built
+--- end

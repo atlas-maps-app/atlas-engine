@@ -1,0 +1,11 @@
+# The new swapchain is not told which one it replaces, so the driver can take
+# nothing over, and some refuse a second one for the same window.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_swapchain_is_made_of_what_the_surface_offers
+--- find
+            oldSwapchain: old,
+
+--- replace
+            oldSwapchain: VkSwapchainKHR(old.0 & 0),
+
+--- end

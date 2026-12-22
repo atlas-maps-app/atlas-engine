@@ -1,0 +1,9 @@
+# The float format is preferred everywhere but on Apple's systems, where it is the
+# only one that shows more than SDR. (Second review, E28.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_surface_gets_the_colour_space_it_was_chosen_for
+--- find
+deep_color, cfg!(target_vendor = "apple"))
+--- replace
+deep_color, !cfg!(target_vendor = "apple"))
+--- end

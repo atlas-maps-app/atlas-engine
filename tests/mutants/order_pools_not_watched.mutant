@@ -1,0 +1,10 @@
+# The order watch does not learn which pool a command buffer belongs to, so a pool
+# can be destroyed with its commands in flight.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_every_object_destroyed_in_flight_is_noticed
+--- find
+        vkAllocateCommandBuffers: allocate_command_buffers,
+
+--- replace
+
+--- end

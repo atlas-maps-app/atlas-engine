@@ -63,6 +63,15 @@ semaphores. Without one, no surface extension is enabled. A failed start-up
 unwinds: whatever was created (device, surface, instance) is destroyed in
 that order. If the driver does not even provide `vkDestroyDevice`, device
 and instance are leaked rather than destroyed in the wrong order.
+`tests/e2e/tests/start_up.rs` lets every call of a start fail in turn, and every
+command be missing, and requires exactly that.
+
+Which device is used, and which extensions are enabled, is decided by
+functions that see only what the devices report (`choose_device`,
+`instance_extensions`, `device_extensions`), tested on tables: this machine has
+one device, with one queue family. The best device wins that has Vulkan 1.1, a
+queue that draws (and presents) and the swapchain extension; if there is none,
+the error names the reason that helps most.
 
 Handles the macOS portability cases: enables
 `VK_KHR_portability_enumeration` when the loader offers it and
@@ -81,8 +90,12 @@ nobody enables, and are never chosen.
 - No validation layers are available on the development machine, so Vulkan
   usage rules are enforced by review, by the argument checks above and by
   the command lists the tests assert, not by the validator.
-- The refusal of Vulkan 1.0 is tested at the level of the version comparison
-  only: no implementation older than 1.1 is available to run against.
+- No implementation older than 1.1 is available to run against. A device that
+  says so is played by the tests; for a loader that says so only the version
+  comparison is tested.
+- That the queue and the command pool use the family of the device's queue is
+  tested for family 0 only, the one family there is here. (What the device is
+  made with is tested for another.)
 - The `unsafe` rule is checked by reading the source text, not by the
   compiler: it would miss a handle hidden behind a type alias or a generic.
 - Extension names are compared inside the driver's fixed-size array, but the

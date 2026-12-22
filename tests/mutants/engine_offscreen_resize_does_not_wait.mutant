@@ -1,0 +1,11 @@
+# An offscreen resize destroys its target without waiting for a frame that timed
+# out and may still be drawing into it.
+# (Second review, E10.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_a_resize_waits_for_a_frame_that_timed_out
+--- find
+        self.wait_for_all(&mut 0)?;
+        match &mut self.target {
+--- replace
+        match &mut self.target {
+--- end

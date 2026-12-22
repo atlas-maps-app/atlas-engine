@@ -1,0 +1,11 @@
+# After an error that leaves the state of a frame unknown the engine is used as if
+# nothing had happened.
+# (Second review, E09.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_failed_wait_destroys_nothing
+--- find
+                self.failed = true;
+                return Err(e);
+--- replace
+                return Err(e);
+--- end

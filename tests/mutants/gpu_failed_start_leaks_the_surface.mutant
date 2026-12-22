@@ -1,0 +1,10 @@
+# If the device cannot be made, the surface stays behind, and with it a claim on the
+# window. (Second review, G08.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+            unwind.surface = surface_handle;
+
+--- replace
+
+--- end

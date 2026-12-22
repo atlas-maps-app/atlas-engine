@@ -35,7 +35,9 @@ read back and judged. Four kinds of judgement, in order of preference:
 4. **Counting from outside.** The engine's statistics are its own bookkeeping.
    In the tests every Vulkan command is also counted on its way into the
    driver (`docs/parts/vk.md`, call tracing), and how often a steady frame
-   calls each command is asserted. Every test that uses the GPU also fails if
+   calls each command is asserted. So are their order and every argument
+   (journal): a barrier with the wrong mask changes neither the counts nor the
+   picture a CPU driver draws. Every test that uses the GPU also fails if
    a semaphore, a fence, a command buffer or a destroyed object was used out of
    order (order watch). What a driver rarely says (out of date, surface lost,
    out of memory) is said in its place (answers).
@@ -70,6 +72,9 @@ the program to say so.
 Not covered: validation layers (none installed here) and real GPUs of any
 kind. Both are roadmap items; until then correct Vulkan usage rests on review,
 on the argument checks, on the asserted command lists and on the order watch.
+The command lists say what the author believes the specification asks for, with
+the reasons beside them (`commands.rs`); a validation layer would be a second
+opinion.
 
 ## The ledger
 
@@ -160,8 +165,10 @@ mapped) so a failure can be looked at.
 | Window | a flight through the system's event queue ends at the camera worked out by the test, bit for bit, and shows its picture; drawing only when something changes; resizing, switching parts, closing; eyes that adapt by night, a still aurora at its own pace |
 | Camera | the direction and order of every input; every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
 | GPU time | absent until asked for; the right frame's; the size of the work |
-| Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits |
+| Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
+| Start-up | every call failing in turn, at the start and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
+| Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
-| Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order |
+| Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
 | Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

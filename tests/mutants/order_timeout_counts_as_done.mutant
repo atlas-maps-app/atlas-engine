@@ -1,0 +1,9 @@
+# The order watch takes a wait that timed out for one that succeeded. (Second
+# review, O04.)
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_only_a_wait_that_succeeded_ends_a_frame
+--- find
+    if result == VK_SUCCESS && (all != 0 || count == 1) {
+--- replace
+    if result >= 0 && (all != 0 || count == 1) {
+--- end

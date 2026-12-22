@@ -1,0 +1,11 @@
+# A surface without area (a minimised window) is not told from one with an area.
+# (Second review, E33.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_window_without_area_costs_nothing_and_comes_back
+--- find
+        if !surface::has_area(extent) {
+
+--- replace
+        if !surface::has_area(extent) && extent.width != 0 {
+
+--- end

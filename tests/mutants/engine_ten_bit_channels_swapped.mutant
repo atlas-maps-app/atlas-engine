@@ -1,0 +1,9 @@
+# Pixels with blue in the lowest bits are described as having red there. (Second
+# review, E27.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_pixels_are_described_as_they_are_stored
+--- find
+            VK_FORMAT_A2R10G10B10_UNORM_PACK32 => Self::Bgr10A2,
+--- replace
+            VK_FORMAT_A2R10G10B10_UNORM_PACK32 => Self::Rgb10A2,
+--- end

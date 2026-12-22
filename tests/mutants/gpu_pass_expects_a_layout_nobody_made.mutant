@@ -1,0 +1,11 @@
+# The pass claims to find its target in the attachment layout, which it is in
+# neither the first time nor after a copy or a present. (Second review, G03.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+            finalLayout: final_layout,
+--- replace
+            initialLayout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            finalLayout: final_layout,
+--- end

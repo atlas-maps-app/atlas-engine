@@ -1,0 +1,11 @@
+# No image could be acquired because the swapchain is out of date, and the engine
+# does not note it: every later frame fails to get one in the same way.
+# (Second review, E08.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_out_of_date_is_not_shown_and_the_next_frame_is
+--- find
+                p.stale = true;
+                return Ok(());
+--- replace
+                return Ok(());
+--- end

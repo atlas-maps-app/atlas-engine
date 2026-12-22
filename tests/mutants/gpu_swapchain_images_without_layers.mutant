@@ -1,0 +1,9 @@
+# Swapchain images are asked for without a single layer, which Vulkan forbids. (Second
+# review, G24.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_swapchain_is_made_of_what_the_surface_offers
+--- find
+            imageArrayLayers: 1,
+--- replace
+            imageArrayLayers: 0,
+--- end

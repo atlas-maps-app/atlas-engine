@@ -1,0 +1,9 @@
+# What the device says about this format and usage is asked for and not heeded.
+# (Second review, G19.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_target_keeps_to_every_limit
+--- find
+        if width > limits.maxExtent.width || height > limits.maxExtent.height {
+--- replace
+        if width.min(height) > limits.maxExtent.width.max(limits.maxExtent.height) {
+--- end

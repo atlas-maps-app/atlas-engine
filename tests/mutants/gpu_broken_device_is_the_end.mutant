@@ -1,0 +1,9 @@
+# One device that cannot list its extensions keeps the engine from using any other.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu a_device_that_cannot_do_it_is_passed_over
+--- find
+                broken = Some(result);
+                continue;
+--- replace
+                return Err(GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result });
+--- end

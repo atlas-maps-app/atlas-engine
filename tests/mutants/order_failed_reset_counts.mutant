@@ -1,0 +1,11 @@
+# The order watch takes a fence for unsignalled although resetting it failed, and
+# accuses whoever waits for it again.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_calls_that_failed_did_not_happen
+--- find
+    if result == VK_SUCCESS {
+        for f in reset.iter() {
+--- replace
+    if result <= VK_SUCCESS {
+        for f in reset.iter() {
+--- end

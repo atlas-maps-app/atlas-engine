@@ -1,0 +1,13 @@
+# Dropping a `Gpu` destroys the instance before the device that belongs to it.
+# (After G20 of the second review, which only moved the surface: that breaks no rule.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+            (self.d.vkDestroyDevice)(self.device, null());
+            self.destroy_surface();
+            (self.i.vkDestroyInstance)(self.instance, null());
+--- replace
+            self.destroy_surface();
+            (self.i.vkDestroyInstance)(self.instance, null());
+            (self.d.vkDestroyDevice)(self.device, null());
+--- end

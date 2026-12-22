@@ -1,0 +1,11 @@
+# After an offscreen resize the pixels of the new readback buffer are handed out,
+# into which no frame has been copied.
+# (Second review, E11.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_after_a_resize_there_are_no_pixels_until_the_next_frame
+--- find
+                self.readback_state = Readback::Empty;
+                // SAFETY: the handles are the engine's own (or null) and are
+--- replace
+                // SAFETY: the handles are the engine's own (or null) and are
+--- end

@@ -1,0 +1,9 @@
+# The swapchain's images are copied from without having been made for it. (Second
+# review, E15.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_swapchain_is_made_of_what_the_surface_offers
+--- find
+        usage: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | copy,
+--- replace
+        usage: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (copy & 0),
+--- end

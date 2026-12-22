@@ -1,0 +1,9 @@
+# The pass leaves a swapchain image ready to be copied from instead of ready to be
+# presented. (Second review, G05.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+--- replace
+PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+--- end

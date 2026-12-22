@@ -1,0 +1,11 @@
+# The device is made with a queue of the first family, whichever was chosen. Many
+# cards list one for copies there. (Second review, G13.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_the_device_is_made_with_the_family_that_draws
+--- find
+            queueFamilyIndex: queue_family,
+            queueCount: 1,
+--- replace
+            queueFamilyIndex: queue_family & 0,
+            queueCount: 1,
+--- end

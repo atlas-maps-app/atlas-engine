@@ -1,0 +1,11 @@
+# The memory the CPU reads the pixels from need not be coherent, although nobody
+# invalidates its cache. (Second review, G06.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_pixels_are_read_from_coherent_memory_only
+--- find
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+
+--- replace
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+
+--- end

@@ -1,0 +1,9 @@
+# The pass loads the last frame, only to draw over all of it: on a tile-based GPU
+# the whole target is read from memory for nothing.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
+--- replace
+loadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+--- end

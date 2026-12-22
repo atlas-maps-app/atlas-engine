@@ -187,8 +187,16 @@ each of the four calls that can notice it, let go and replaced, a failed wait, a
 surface that can no longer be copied from, one too large, one without area, and
 the time limit shared by all waits of a call.
 
-33 mutants in `tests/mutants/` (`engine_*`, `gpu_*`, `globe_*`, `app_*`)
-remove these guards one by one; each is killed by the test it names.
+`tests/e2e/tests/commands.rs` reads what the driver is told: a presented and a
+captured frame command by command with every argument (which stage waits for the
+image, which layout it is in when), the render pass, and the swapchain's
+parameters against what the surface offers, with an HDR surface played as well.
+`sequences.rs` has a frame time out and then resizes or captures, and
+`start_up.rs` lets each call of a start and of a rebuild fail.
+
+More than a hundred mutants in `tests/mutants/` (`engine_*`, `gpu_*`,
+`globe_*`, `app_*`) remove these guards one by one; each is killed by the test
+it names.
 
 ## Known flaws
 
@@ -197,12 +205,14 @@ remove these guards one by one; each is killed by the test it names.
   type-checks and its structures and signatures are verified against the C
   headers; it has never run.
 - **HDR surfaces are untested.** SwiftShader has no
-  `VK_EXT_swapchain_colorspace`, so the HDR10 and scRGB choices are covered by
-  unit tests of the decision only, not by pixels.
+  `VK_EXT_swapchain_colorspace`. The tests play a surface that offers HDR10 and
+  scRGB and check that format, colour space and output are chosen together and
+  reach the driver, not what a display makes of the pixels.
 - **No real GPU.** Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
   benefit of two frames in flight are unmeasured. What a phone's driver
   answers is known from documentation and played by the tests, not observed.
-- **More than 8 swapchain images** is an error at start-up.
+- **More than 8 swapchain images** is an error at start-up
+  (`GpuError::TooManySwapchainImages`), before anything is written.
 - **The command pool lets single buffers be reset**, which Arm advises
   against in favour of resetting a pool per frame. Not changed, since the gain
   cannot be measured here.
@@ -219,12 +229,13 @@ remove these guards one by one; each is killed by the test it names.
 - **No device-loss recovery.** An error that leaves the frame state unknown
   stops the engine for good (`GpuError::Failed`).
 - **The readback hand-over cannot be shown by a picture here.** SwiftShader
-  shares its memory with the host and works without it. Its presence is
-  established by the command list, its arguments by a unit test pinned to
-  the specification's numbers, not by a failing image on a real GPU.
-- **Timeouts are only provoked offscreen.** On SwiftShader a present returns
-  after the frame is rendered, so the presenting half of the timeout test
-  shows that an impatient engine stays consistent, not that a wait gave up.
+  shares its memory with the host and works without it. Its presence, its
+  place after the copy and its arguments are established by the command list,
+  and by a unit test pinned to the specification's numbers, not by a failing
+  image on a real GPU.
+- **Real timeouts are only provoked offscreen.** On SwiftShader a present
+  returns after the frame is rendered. For a presenting engine the tests answer
+  "timeout" in the driver's place, with the frame long done.
 - **Replacing a swapchain relies on waiting for the device.** Vulkan 1.1 has
   no way to ask whether the last presents are over; their semaphores are
   destroyed after `vkDeviceWaitIdle`, as applications commonly do.

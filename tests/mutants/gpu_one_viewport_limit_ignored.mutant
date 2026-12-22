@@ -1,0 +1,9 @@
+# One of the five limits is forgotten.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_target_keeps_to_every_limit
+--- find
+                .min(props.limits.maxViewportDimensions[0])
+
+--- replace
+
+--- end
