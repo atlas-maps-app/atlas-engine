@@ -64,7 +64,12 @@ Measured against an independent reference
 (`tests/e2e/src/atmosphere_reference.rs`): `f64`, ECEF metres, geodetic
 heights, adaptive Gauss-Legendre panels cut at every kink. Doubling its step
 counts changes it by at most 5e-5, and for sunlight on the ground it agrees
-with the closed Beer-Lambert form to 0.03% (sun 20° up or higher).
+with the closed Beer-Lambert form to 0.03% (sun 20° up or higher). Its
+constants are held to their sources by tests of their own, so that the same
+slip in the shader and in the reference cannot pass: the three profiles and the
+haze's asymmetry exactly, ozone within 0.2% of 300 Dobson units times the cross
+sections. That sky and ground are proportional to the sun's illuminance is
+tested in `tests/e2e/tests/light.rs`.
 
 Errors are the worst of the three channels, relative to the reference; below a
 radiance of 1e-4 they are relative to 1e-4.

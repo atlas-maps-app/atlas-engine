@@ -1,0 +1,10 @@
+# The lines turn yellow: blue differs from the constant in atlas_globe. The
+# older tests are exact in red and green only; where they compare all channels,
+# they allow a quarter of the line's contrast.
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_lines_are_a_neutral_grey_over_the_ground
+--- find
+vec3(0.90, 0.90, 0.90)
+--- replace
+vec3(0.90, 0.90, 0.72)
+--- end

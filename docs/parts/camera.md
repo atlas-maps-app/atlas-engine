@@ -3,7 +3,17 @@
 Six-degree-of-freedom free-fly camera: ECEF `f64` position, unit-quaternion
 attitude, rotations applied in the camera's own frame (no gimbal lock, every
 attitude reachable). Speed scales with altitude so motion feels the same from
-orbit to street level; an optional floor keeps it above the ellipsoid.
+orbit to street level; an optional floor keeps it above the ellipsoid. Below
+the surface, with the floor off, the speed is that of the same height above.
+
+One step first turns the camera, by yaw, then pitch, then roll, each about the
+axes the one before left behind, and then moves it along its new axes.
+
+What `fly` is tested for (`crates/atlas_camera/tests/fly.rs`, from a place
+where every answer is a coordinate axis): the direction of all three
+translations and all three rotations, their order within one step, turning
+before moving, and the speed above and below the surface; and in the crate's
+own tests the floor, the speed by altitude, and a thousand rolls without drift.
 
 ## Following the ground
 

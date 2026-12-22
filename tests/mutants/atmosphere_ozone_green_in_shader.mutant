@@ -1,0 +1,9 @@
+# The same slip in the shader alone. The converged shader is compared with the
+# reference, which the mutant `atmosphere_ozone_green_in_reference` guards.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
+--- find
+vec3(0.650e-6, 1.881e-6, 0.085e-6)
+--- replace
+vec3(0.650e-6, 1.818e-6, 0.085e-6)
+--- end

@@ -1,0 +1,8 @@
+# The meridians stop four degrees too early (the constant is in radians).
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_meridians_end_at_85_degrees
+--- find
+= 1.48352986; // 85 degrees
+--- replace
+= 1.41371669; // 85 degrees
+--- end

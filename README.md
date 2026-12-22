@@ -52,8 +52,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind. The exposure
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
-- **255 tests**, edge to edge where it matters, in an append-only ledger, and
-  **157 deliberate defects** that the tests are required to notice.
+- **284 tests**, edge to edge where it matters, in an append-only ledger, and
+  **197 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

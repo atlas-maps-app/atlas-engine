@@ -1,0 +1,9 @@
+# One digit of the sidereal time at the epoch: the Earth is turned 0.09 degrees
+# too little, 10 km at the equator, at every moment.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p atlas_geo --test sun sidereal_time_matches_published_examples_and_the_1982_definition
+--- find
+18.697_374_558
+--- replace
+18.691_374_558
+--- end

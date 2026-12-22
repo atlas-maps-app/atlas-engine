@@ -1,0 +1,8 @@
+# The same slip on the ground: with a sun of pi the factor is 1.
+file: shaders/globe.frag
+killed-by: -p e2e --test light e2e_ground_is_as_bright_as_the_suns_illuminance_makes_it
+--- find
+albedo * (sun_e / PI) *
+--- replace
+albedo *
+--- end

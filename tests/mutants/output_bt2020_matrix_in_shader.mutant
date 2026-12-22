@@ -1,0 +1,8 @@
+# The same slip in the shader alone.
+file: shaders/globe.frag
+killed-by: -p e2e --test output e2e_hdr10_output_is_pq_bt2020_of_linear
+--- find
+mat3(0.6274, 0.0691, 0.0164, 0.3293,
+--- replace
+mat3(0.6724, 0.0691, 0.0164, 0.2843,
+--- end

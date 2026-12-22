@@ -1,0 +1,9 @@
+# The reference that judges the shader thins its air more slowly, 8.5 km instead
+# of 8.
+file: tests/e2e/src/atmosphere_reference.rs
+killed-by: -p e2e --lib earth_has_the_cited_profiles
+--- find
+rayleigh_scale_height: 8_000.0
+--- replace
+rayleigh_scale_height: 8_500.0
+--- end

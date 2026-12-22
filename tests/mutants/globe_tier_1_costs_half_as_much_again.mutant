@@ -1,0 +1,9 @@
+# Tier 1 takes 60 density samples per sky pixel instead of 40. The picture gets
+# better, so no test of the picture minds; the frame time does.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --test tiers every_tier_takes_exactly_the_documented_samples
+--- find
+view_steps: 10, sun_steps: 3
+--- replace
+view_steps: 12, sun_steps: 4
+--- end

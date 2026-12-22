@@ -1,0 +1,8 @@
+# A limit that is accepted and never compared: heap allocations per frame.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test budget
+--- find
+("heap_allocs", s.heap_allocs, self.max_heap_allocs)
+--- replace
+("heap_allocs", s.heap_allocs, u64::MAX)
+--- end

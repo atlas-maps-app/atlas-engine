@@ -1,0 +1,12 @@
+# `vec![0; n]` allocates through `alloc_zeroed`. Uncounted, "a steady frame
+# allocates nothing" would be blind to the most common way to allocate.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test heap
+--- find
+System.alloc_zeroed(layout) };
+        if !p.is_null() {
+            on_alloc(layout.size());
+        }
+--- replace
+System.alloc_zeroed(layout) };
+--- end

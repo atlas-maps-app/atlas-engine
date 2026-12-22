@@ -1,0 +1,9 @@
+# Strafing is reversed. Circling the Earth at one height looks the same from
+# either side, so only a test of the direction can notice.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly each_translation_input_moves_along_its_own_axis
+--- find
+self.right() * input.right
+--- replace
+self.right() * -input.right
+--- end

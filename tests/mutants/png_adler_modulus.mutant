@@ -1,0 +1,11 @@
+# The checksum's modulus is a power of two instead of the prime below it. Equal
+# for a few hundred bytes; beyond, real decoders reject the file.
+file: crates/atlas_png/src/lib.rs
+killed-by: -p atlas_png --test decode a_black_image_carries_a_published_adler32
+--- find
+        a %= 65521;
+        b %= 65521;
+--- replace
+        a %= 65536;
+        b %= 65536;
+--- end

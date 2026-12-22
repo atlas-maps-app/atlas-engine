@@ -1,0 +1,10 @@
+# Two digits of the largest term of the sun's motion swapped, 1.915 to 1.951:
+# 0.047 degrees at worst, 5 km on the ground. The older tests allow 0.02 in
+# declination at three dates and 0.15 in longitude.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p atlas_geo --test sun sun_is_within_its_documented_error_for_a_century
+--- find
+(1.915f64)
+--- replace
+(1.951f64)
+--- end

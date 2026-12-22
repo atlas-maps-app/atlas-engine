@@ -1,0 +1,9 @@
+# Away from the middle of the picture a pixel covers a smaller angle. Without
+# that, lines are half as wide again near the corners of a wide picture.
+file: shaders/globe.frag
+killed-by: -p e2e --test graticule e2e_lines_keep_their_width_near_the_corner_of_a_wide_picture
+--- find
+(dir_len * cos_i)
+--- replace
+cos_i
+--- end

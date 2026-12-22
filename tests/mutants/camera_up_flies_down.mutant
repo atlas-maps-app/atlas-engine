@@ -1,0 +1,8 @@
+# The key that climbs dives.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly each_translation_input_moves_along_its_own_axis
+--- find
+self.up() * input.up
+--- replace
+self.up() * -input.up
+--- end

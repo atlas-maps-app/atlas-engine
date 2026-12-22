@@ -1,0 +1,9 @@
+# The Earth's axis straightens up by 0.013 degrees a century; here it leans
+# over by as much. Only the declination far from 2000 can tell.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p atlas_geo --test sun sun_is_within_its_documented_error_for_a_century
+--- find
+23.439 - 0.000_000_4
+--- replace
+23.439 + 0.000_000_4
+--- end

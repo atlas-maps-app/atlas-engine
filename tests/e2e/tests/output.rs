@@ -134,3 +134,60 @@ fn e2e_sdr_transform_is_pinned_to_published_numbers() {
     // Both together: scene mid grey ends up at 8-bit code 141.
     assert_eq!((srgb_oetf(tonemap_aces(0.18)) * 255.0).round(), 141.0);
 }
+
+/// Inverse of a 3x3 matrix given as rows, by cofactors.
+fn inverse(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let minor = |r: usize, c: usize| {
+        let (r1, r2, c1, c2) = ((r + 1) % 3, (r + 2) % 3, (c + 1) % 3, (c + 2) % 3);
+        m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1]
+    };
+    let det: f64 = (0..3).map(|c| m[0][c] * minor(0, c)).sum();
+    [0, 1, 2].map(|r| [0, 1, 2].map(|c| minor(c, r) / det))
+}
+
+fn product(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    [0, 1, 2].map(|r| [0, 1, 2].map(|c| (0..3).map(|k| a[r][k] * b[k][c]).sum()))
+}
+
+/// Linear RGB to CIE XYZ for a display with these primaries and white point
+/// (x, y chromaticities): each primary in the amount that makes equal parts of
+/// all three the white.
+fn rgb_to_xyz(primaries: [(f64, f64); 3], white: (f64, f64)) -> [[f64; 3]; 3] {
+    let xyz = |(x, y): (f64, f64)| [x / y, 1.0, (1.0 - x - y) / y];
+    let p = primaries.map(xyz);
+    let columns = [0, 1, 2].map(|r| [p[0][r], p[1][r], p[2][r]]);
+    let (inv, w) = (inverse(columns), xyz(white));
+    let amount = [0, 1, 2].map(|r| (0..3).map(|c| inv[r][c] * w[c]).sum::<f64>());
+    [0, 1, 2].map(|r| [0, 1, 2].map(|c| columns[r][c] * amount[c]))
+}
+
+#[test]
+fn e2e_bt2020_matrix_follows_from_the_published_primaries() {
+    // `e2e_hdr10_output_is_pq_bt2020_of_linear` shows GPU = CPU transform; this
+    // shows CPU transform = the change of primaries it is meant to be, so an
+    // entry that is wrong in both places cannot pass.
+    //
+    // Chromaticities of red, green and blue from ITU-R BT.709-6 (table 1.3)
+    // and BT.2020-2 (table 3); both have the white point D65.
+    let d65 = (0.3127, 0.3290);
+    let bt709 = rgb_to_xyz([(0.640, 0.330), (0.300, 0.600), (0.150, 0.060)], d65);
+    let bt2020 = rgb_to_xyz([(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)], d65);
+    // The derivation itself: the second row is luminance, and both standards
+    // state its coefficients to four decimals.
+    for (m, published) in [(bt709, [0.2126, 0.7152, 0.0722]), (bt2020, [0.2627, 0.6780, 0.0593])] {
+        assert!((0..3).all(|c| (m[1][c] - published[c]).abs() < 6e-5), "luminance {:?}, published {published:?}", m[1]);
+    }
+    let expected = product(inverse(bt2020), bt709);
+
+    // One primary at a time gives the columns. The engine uses the four
+    // decimals of ITU-R BT.2087, so each entry is off by half a unit of the
+    // last one at most, and a little for the rounding of the standard.
+    let unit = |c: usize| [0, 1, 2].map(|k| f64::from(k == c));
+    let columns = [0, 1, 2].map(|c| bt709_to_bt2020(unit(c)));
+    for r in 0..3 {
+        for c in 0..3 {
+            let (used, exact) = (columns[c][r], expected[r][c]);
+            assert!((used - exact).abs() < 1e-4, "BT.709 to BT.2020, row {r}, column {c}: {used} is used, the primaries give {exact:.5}");
+        }
+    }
+}

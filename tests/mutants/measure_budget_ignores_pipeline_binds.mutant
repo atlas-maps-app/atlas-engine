@@ -1,0 +1,8 @@
+# A limit that is accepted and never compared: pipeline binds.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test budget
+--- find
+("pipeline_binds", s.pipeline_binds as u64, self.max_pipeline_binds as u64)
+--- replace
+("pipeline_binds", s.pipeline_binds as u64, u64::MAX)
+--- end

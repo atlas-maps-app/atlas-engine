@@ -1,0 +1,10 @@
+# Freed memory is not taken off the live bytes, so the peak is the sum of
+# everything ever allocated.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test heap
+--- find
+        on_dealloc(layout.size());
+        unsafe { System.dealloc(ptr, layout) }
+--- replace
+        unsafe { System.dealloc(ptr, layout) }
+--- end

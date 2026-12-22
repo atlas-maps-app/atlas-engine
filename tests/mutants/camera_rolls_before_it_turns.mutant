@@ -1,0 +1,13 @@
+# Yaw, pitch and roll of one step composed in the opposite order. A single axis
+# at a time cannot tell; dragging while banking can.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly one_step_yaws_then_pitches_then_rolls
+--- find
+DQuat::from_axis_angle(DVec3::Y, input.yaw)
+            .mul(DQuat::from_axis_angle(DVec3::X, input.pitch))
+            .mul(DQuat::from_axis_angle(DVec3::Z, -input.roll));
+--- replace
+DQuat::from_axis_angle(DVec3::Z, -input.roll)
+            .mul(DQuat::from_axis_angle(DVec3::X, input.pitch))
+            .mul(DQuat::from_axis_angle(DVec3::Y, input.yaw));
+--- end

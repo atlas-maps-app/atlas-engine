@@ -12,8 +12,10 @@ head-on by the sun in space (sun illuminance = π).
 Tests compare the encoded targets with the transforms recomputed on the CPU
 from the linear target: within 1.5 code values in both 8 and 10 bit. The CPU
 copy of the tone curve is itself pinned to exact fractions of the published
-fit (`e2e_sdr_transform_is_pinned_to_published_numbers`), so the same slip in
-both copies cannot pass.
+fit (`e2e_sdr_transform_is_pinned_to_published_numbers`), and its BT.2020 matrix
+to the one that follows from the primaries and white point of the two
+standards (`e2e_bt2020_matrix_follows_from_the_published_primaries`), so the
+same slip in both copies cannot pass.
 `atlas --output hdr10 --out x.png` writes a 16-bit PNG with a `cICP` chunk
 (BT.2020 / PQ) that HDR-aware viewers show as HDR.
 

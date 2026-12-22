@@ -1,0 +1,10 @@
+# Two digits of the change of primaries swapped, with the next entry adjusted so
+# that white stays white, in the CPU copy the HDR10 test compares the GPU with.
+# Made in both places it would pass that test.
+file: tests/e2e/src/reference.rs
+killed-by: -p e2e --test output e2e_bt2020_matrix_follows_from_the_published_primaries
+--- find
+0.6274 * c[0] + 0.3293 * c[1]
+--- replace
+0.6724 * c[0] + 0.2843 * c[1]
+--- end
