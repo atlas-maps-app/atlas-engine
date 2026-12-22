@@ -662,3 +662,5 @@ crates/atlas_gate/tests/zip.rs::<helpers> @ 4236fe39d5fbd167
 crates/atlas_gate/tests/shapefile.rs::e2e_every_broken_rule_of_a_shapefile_is_named @ b844b3616f5bc87d
 crates/atlas_gate/tests/zip.rs::e2e_every_broken_rule_of_an_archive_is_named @ e405a6478c388010
 crates/atlas_app/tests/night.rs::e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards @ 9bcd76733a639205
+tests/e2e/tests/rules.rs::e2e_the_program_reaches_outside_in_known_places_only @ 8646c82741fb0c6d
+tests/e2e/tests/rules.rs::<helpers> @ 4904a142e3dd7c02

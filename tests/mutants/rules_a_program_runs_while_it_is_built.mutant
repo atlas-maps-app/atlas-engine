@@ -1,0 +1,9 @@
+# A build script, which may fetch and generate whatever it likes.
+file: crates/atlas_app/Cargo.toml
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+description = "Command-line viewer / frame dumper."
+--- replace
+description = "Command-line viewer / frame dumper."
+build = "src/options.rs"
+--- end

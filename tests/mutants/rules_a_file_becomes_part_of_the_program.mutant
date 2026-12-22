@@ -1,0 +1,10 @@
+# Whatever is in a file on the machine that builds the program is shipped with it.
+file: crates/atlas_gate/src/sums.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+/// Adler-32 (RFC 1950).
+--- replace
+pub static WORLD: &[u8] = include_bytes!("sums.rs");
+
+/// Adler-32 (RFC 1950).
+--- end

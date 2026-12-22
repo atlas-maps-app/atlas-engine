@@ -150,6 +150,9 @@ run. `ci` does not run the mutants.
 - **`unsafe`.** Only five crates may contain it, and none may export a macro
   that contains it. Whether what is inside them is
   sound is a matter of review.
+- **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
+  the sources reach for outside of the program with a list, and says what it
+  cannot see (`docs/ARCHITECTURE.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
   verified, how large the program is. A program over 600 KB fails. The numbers
@@ -193,4 +196,4 @@ mapped) so a failure can be looked at.
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles and OpenStreetMap files come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
-| Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |
+| Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

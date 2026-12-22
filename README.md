@@ -63,7 +63,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
 - **399 tests**, edge to edge where it matters, in an append-only ledger, and
-  **452 deliberate defects** that the tests are required to notice.
+  **456 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

@@ -1,0 +1,17 @@
+# A block of system functions leaves out the "C", which is the same to the
+# compiler and was invisible to the test.
+file: crates/atlas_window/src/macos/mod.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+unsafe extern "C" {
+    fn pthread_main_np() -> c_int;
+}
+--- replace
+unsafe extern "C" {
+    fn pthread_main_np() -> c_int;
+}
+#[allow(missing_abi)]
+unsafe extern {
+    fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+}
+--- end

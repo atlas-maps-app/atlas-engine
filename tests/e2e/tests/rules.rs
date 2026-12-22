@@ -8,7 +8,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::GLOBE_FRAG;
 use atlas_globe::{MAX_TIER, pipeline_key};
-use e2e::source::{Kind, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
+use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -132,67 +132,174 @@ fn e2e_unsafe_is_fenced() {
 
 // ---------------------------------------------------------------- rule 9 --
 
-/// Every place where the shipped program reaches outside of itself, and what it
-/// reaches for: the parts of the standard library that open files, sockets and
-/// other programs or look at how the program was started, functions of the
-/// system, classes of Objective-C. Whoever adds one here says why. Data of
+/// Every place where the shipped program reaches outside of itself, what it
+/// reaches for, and how often the file says so: the parts of the standard library
+/// that open files, sockets and other programs or look at how the program was
+/// started; functions of the system, the libraries they come from, and classes of
+/// Objective-C. Whoever adds one here, or one more use of it, says why. Data of
 /// foreign origin has one way in, `atlas_gate`, which works on bytes in memory
 /// and reaches for nothing.
 ///
-/// (Vulkan's commands are looked up by name in the library that `dlopen` opens.
-/// `docs/parts/vk.md` says which library that is.)
-const REACHES: &[(&str, &[&str])] = &[
+/// This notices what is written out of habit or for convenience. It does not see
+/// what is only known when the program runs: the functions that `dlsym` is asked
+/// for (Vulkan's; `docs/parts/vk.md` says from which library), and what the
+/// classes do for whoever sends them a message. Nor does it see through a macro
+/// that was made to hide something. That the program prints, and asks for the
+/// time, is not listed.
+const REACHES: &[(&str, &[(&str, usize)])] = &[
     // The script that plays the user in the window's tests (`--script`).
-    ("crates/atlas_app/src/fly.rs", &["std::fs"]),
-    // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the
-    // user asked for (`--out`); the exit code.
-    ("crates/atlas_app/src/main.rs", &["std::env", "std::fs", "std::process"]),
+    ("crates/atlas_app/src/fly.rs", &[("std::fs", 1)]),
+    // The arguments (read twice), `ATLAS_VK_LIB` and whether this is a bundle;
+    // the picture the user asked for (`--out`); the exit code.
+    ("crates/atlas_app/src/main.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
     // Whether this is a bundle, which has its own driver.
-    ("crates/atlas_gpu/src/lib.rs", &["std::env"]),
-    ("crates/atlas_vk/src/loader.rs", &["dlopen", "dlsym"]),
+    ("crates/atlas_gpu/src/lib.rs", &[("std::env", 1)]),
+    // Declared and used once each, like most functions below.
+    ("crates/atlas_vk/src/loader.rs", &[("dlopen", 2), ("dlsym", 2)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
-        &["CAMetalLayer", "NSApplication", "NSDate", "NSDefaultRunLoopMode", "NSEvent", "NSString", "NSWindow", "pthread_main_np"],
+        &[
+            ("CAMetalLayer", 1),
+            ("NSApplication", 1),
+            ("NSDate", 2),
+            ("NSDefaultRunLoopMode", 3),
+            ("NSEvent", 2),
+            ("NSString", 1),
+            ("NSWindow", 1),
+            ("link(name=\"AppKit\",kind=\"framework\")", 1),
+            ("link(name=\"QuartzCore\",kind=\"framework\")", 1),
+            ("pthread_main_np", 2),
+        ],
     ),
     // The runtime of Objective-C. (The three that look at a method are in debug
     // builds only: `docs/parts/window.md`.)
     (
         "crates/atlas_window/src/macos/objc.rs",
         &[
-            "NSObject",
-            "class_getInstanceMethod",
-            "method_getTypeEncoding",
-            "object_getClass",
-            "objc_autoreleasePoolPop",
-            "objc_autoreleasePoolPush",
-            "objc_getClass",
-            "objc_msgSend",
-            "objc_release",
-            "objc_retain",
-            "sel_registerName",
+            ("NSObject", 2),
+            ("class_getInstanceMethod", 2),
+            ("link(name=\"objc\")", 1),
+            ("method_getTypeEncoding", 2),
+            ("objc_autoreleasePoolPop", 2),
+            ("objc_autoreleasePoolPush", 2),
+            ("objc_getClass", 2),
+            ("objc_msgSend", 2),
+            ("objc_release", 2),
+            ("objc_retain", 3),
+            ("object_getClass", 2),
+            ("sel_registerName", 2),
         ],
     ),
 ];
 
-fn reaches(text: &str) -> BTreeSet<String> {
+/// Modules and functions of the standard library that lead outside.
+const MODULES: [&str; 5] = ["env", "fs", "net", "process", "stdin"];
+
+/// What a path is asked about the file it leads to.
+const LOOKS: [&str; 10] =
+    ["canonicalize", "exists", "is_dir", "is_file", "is_symlink", "metadata", "read_dir", "read_link", "symlink_metadata", "try_exists"];
+
+/// Macros that put a file into the program, or instructions that nobody checks.
+const MACROS: [&str; 6] = ["include", "include_bytes", "include_str", "asm", "global_asm", "naked_asm"];
+
+/// The name at a token: `fs` for `r#fs` too, nothing for anything but a word.
+fn name_of<'a>(token: Option<&Token<'a>>) -> &'a str {
+    token.filter(|t| t.kind == Kind::Word).map_or("", |t| t.text.trim_start_matches("r#"))
+}
+
+/// The functions and variables of the system that a file declares. A `$` or a `!`
+/// stands for what a macro puts there.
+fn system_names(text: &str) -> BTreeSet<String> {
     let tokens = lex(text).unwrap();
     let mut out = BTreeSet::new();
+    for (i, _) in tokens.iter().enumerate().filter(|(_, t)| t.is("extern")) {
+        // `extern "C" { ... }` or `extern { ... }`, but not `extern "C" fn`.
+        let open = i + 1 + usize::from(tokens.get(i + 1).is_some_and(|t| t.kind == Kind::Literal));
+        if !tokens.get(open).is_some_and(|t| t.is("{")) {
+            continue;
+        }
+        let block = &tokens[open..group_end(&tokens, open).unwrap()];
+        for (k, t) in block.iter().enumerate() {
+            if t.is("$") || t.is("!") {
+                out.insert(t.text.to_string());
+            } else if t.is("fn") || t.is("static") {
+                let named = k + 1 + usize::from(block[k + 1].is("mut"));
+                out.insert(name_of(block.get(named)).to_string());
+            }
+        }
+    }
+    out.remove("");
+    out
+}
+
+/// What a file reaches for, and how often it says so. `system` are the functions
+/// and variables of the system that this file or another one declares.
+fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
+    let tokens = lex(text).unwrap();
+    let mut out = BTreeMap::new();
+    let mut add = |what: String| *out.entry(what).or_insert(0) += 1;
     for (i, t) in tokens.iter().enumerate() {
         let after = |n: usize| tokens.get(i + n);
+        let name = name_of(Some(t));
         // (`env!` is replaced when the program is built.)
-        if ["env", "fs", "net", "process", "stdin"].iter().any(|name| t.is(name)) && !after(1).is_some_and(|t| t.is("!")) {
-            out.insert(format!("std::{}", t.text));
+        if MODULES.contains(&name) && !after(1).is_some_and(|t| t.is("!")) {
+            add(format!("std::{name}"));
+        } else if LOOKS.contains(&name) {
+            add(format!("Path::{name}"));
+        } else if MACROS.contains(&name) {
+            add(format!("{name}!"));
+        } else if system.contains(name) {
+            add(name.to_string());
+        } else if name == "class" && after(1).is_some_and(|t| t.is("(")) && !(i > 0 && tokens[i - 1].is("fn")) {
+            // `class(c"Name")`
+            let literal = after(2).filter(|t| t.kind == Kind::Literal);
+            add(literal.map_or("a class whose name is not written there", |t| t.text.trim_matches(['c', '"'])).to_string());
         }
-        // `class(c"Name")`
-        if t.is("class") && after(1).is_some_and(|t| t.is("(")) && after(2).is_some_and(|t| t.kind == Kind::Literal) {
-            out.insert(tokens[i + 2].text.trim_matches(['c', '"']).to_string());
+        // A source file from anywhere, a library, a function under another name.
+        if let Some(a) = attribute(&tokens, i).unwrap() {
+            let places = a.tokens.windows(2).filter(|w| w[0].is("path") && w[1].is("="));
+            places.for_each(|_| add("#[path]".to_string()));
+            if a.is("link") || a.mentions("link_name") {
+                add(a.text());
+            }
         }
-        // `extern "C" { ... }`, but not `extern "C" fn`.
-        if t.is("extern") && after(2).is_some_and(|t| t.is("{")) {
-            let block = &tokens[i + 2..group_end(&tokens, i + 2).unwrap()];
-            let named = block.windows(2).filter(|w| w[0].is("fn") || w[0].is("static"));
-            out.extend(named.map(|w| w[1].text.to_string()));
+    }
+    let hidden = system_names(text).into_iter().filter(|n| n == "$" || n == "!");
+    hidden.for_each(|_| add("something of the system that a macro names".to_string()));
+    out
+}
+
+/// What brings something into the program while it is built, or from where nobody
+/// looks: `manifest` is that of a shipped package, `shipped` tells whether a
+/// package is shipped as well.
+fn build_problems(manifest: &Table, shipped: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let tables = |name: &str| -> Vec<&Table> {
+        let all = match manifest.get(name) {
+            Some(Toml::Array(items)) => items.iter().collect(),
+            one => Vec::from_iter(one),
+        };
+        all.into_iter().filter_map(|t| if let Toml::Table(t) = t { Some(t) } else { None }).collect()
+    };
+    let mut out = Vec::new();
+    for key in ["build", "links"].iter().filter(|k| tables("package").iter().any(|t| t.contains_key(**k))) {
+        out.push(format!("`{key}`: a program that runs while this one is built"));
+    }
+    for target in tables("lib").into_iter().chain(tables("bin")) {
+        let types = [target.get("crate-type"), target.get("crate_type")].into_iter().flatten();
+        let is_macro = |t: &Toml| matches!(t, Toml::Array(all) if all.contains(&Toml::String("proc-macro".into())));
+        if target.contains_key("proc-macro") || target.contains_key("proc_macro") || types.into_iter().any(is_macro) {
+            out.push("a macro is a program that runs while this one is built".to_string());
+        }
+        match target.get("path") {
+            None => {}
+            Some(Toml::String(path)) if path.starts_with("src/") && !path.contains("..") => {}
+            Some(path) => out.push(format!("source code outside of `src`: {path:?}")),
+        }
+    }
+    for (section, name, _) in dependencies(manifest) {
+        if !section.contains("dev") && !shipped(name) {
+            out.push(format!("[{section}] {name}: not a package that is looked at"));
         }
     }
     out
@@ -201,22 +308,73 @@ fn reaches(text: &str) -> BTreeSet<String> {
 #[test]
 fn e2e_the_program_reaches_outside_in_known_places_only() {
     // The check itself first.
-    let found = |text| reaches(text).into_iter().collect::<Vec<_>>();
+    let found = |text: &str| reaches(text, &system_names(text)).into_keys().collect::<Vec<_>>();
     assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std::fs", "std::net"]);
     assert_eq!(found("unsafe extern \"C\" { fn socket(a: i32) -> i32; static errno: i32; }"), ["errno", "socket"]);
     assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std::process"]);
     assert_eq!(found("fn f() { io::stdin().read_line(a); env::var(b); }"), ["std::env", "std::stdin"]);
     assert_eq!(found("// std::fs\nextern \"C\" fn f() { offset(\"std::net\"); env!(\"A\") }"), [""; 0]);
+    // Forms that an independent review found missing here.
+    assert_eq!(found("fn f() { std::r#fs::read(a); std::r#net::TcpStream::connect(b) }"), ["std::fs", "std::net"]);
+    assert_eq!(found("fn f() { Path::new(a).exists() || a.read_dir().is_ok() }"), ["Path::exists", "Path::read_dir"]);
+    assert_eq!(found("const A: &[u8] = include_bytes!(\"/etc/hosts\"); include!(\"a.in\");"), ["include!", "include_bytes!"]);
+    assert_eq!(found("use core::arch::asm as say; fn f() { say!(\"svc 0\") }"), ["asm!"]);
+    assert_eq!(found("#[path = \"../a.rs\"] mod a; #[cfg_attr(unix, path = \"b.rs\")] mod b;"), ["#[path]"]);
+    assert_eq!(found("unsafe extern { fn open(a: *const u8) -> i32; static mut r#environ: i32; }"), ["environ", "open"]);
+    assert_eq!(
+        found("#[link(name = \"c\")] unsafe extern \"C\" { #[link_name = \"socket\"] safe fn harmless(); }"),
+        ["harmless", "link(name=\"c\")", "link_name=\"socket\""]
+    );
+    assert_eq!(found("extern \"C\" { declare!(socket); }"), ["something of the system that a macro names"]);
+    assert_eq!(found("extern \"C\" { $(fn $name();)* }"), ["something of the system that a macro names"]);
+    assert_eq!(found("fn class(name: &CStr) {} fn f() { class(SESSION) }"), ["a class whose name is not written there"]);
+    // How often counts, and what another file declares.
+    let system = BTreeSet::from(["dlsym".to_string()]);
+    assert_eq!(reaches("fn f() { dlsym(a, b); g(dlsym) }", &system), BTreeMap::from([("dlsym".to_string(), 2)]));
+    assert_eq!(reaches("use std::fs; pub use std::fs::read as fetch;", &system)["std::fs"], 2);
+    let problems = |text| build_problems(&parse_toml(text).unwrap(), &|name| name == "here");
+    assert_eq!(
+        problems("[lib]\npath = \"src/lib.rs\"\n[dependencies]\nhere.workspace = true\n[dev-dependencies]\ne2e.workspace = true"),
+        [""; 0]
+    );
+    for (bad, why) in [
+        ("[package]\nbuild = \"src/make.rs\"", "`build`: a program"),
+        ("[package]\nlinks = \"z\"", "`links`: a program"),
+        ("[lib]\nproc-macro = true", "a macro is a program"),
+        ("[lib]\ncrate-type = [\"proc-macro\"]", "a macro is a program"),
+        ("[lib]\npath = \"../a.rs\"", "source code outside"),
+        ("[[bin]]\nname = \"a\"\n[[bin]]\nname = \"b\"\npath = \"src/../../b.rs\"", "source code outside"),
+        ("[dependencies]\ne2e.workspace = true", "[dependencies] e2e: not a package"),
+        ("[target.'cfg(unix)'.dependencies]\ne2e.workspace = true", "e2e: not a package"),
+    ] {
+        let found = problems(bad);
+        assert!(found.len() == 1 && found[0].contains(why), "expected `{why}` for {bad}, got {found:?}");
+    }
 
+    // Everything of a package is shipped but what cargo builds for its tests.
     let root = root();
-    let shipped = |f: &str| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs");
-    let files = files(&root, &shipped);
-    assert!(files.len() >= 20, "{files:?}");
-    let actual: Vec<(String, BTreeSet<String>)> =
-        files.into_iter().map(|f| (f.clone(), reaches(&read(&root, &f)))).filter(|(_, r)| !r.is_empty()).collect();
-    let known: Vec<(String, BTreeSet<String>)> =
-        REACHES.iter().map(|(f, r)| (f.to_string(), r.iter().map(|r| r.to_string()).collect())).collect();
+    let all = files(&root, &|f| f.starts_with("crates/"));
+    let packages = package_dirs(&root, &all);
+    assert!(packages.len() >= 14, "package discovery is broken: {packages:?}");
+    let for_tests = |f: &str| ["tests", "benches", "examples"].iter().any(|d| packages.iter().any(|p| f.starts_with(&format!("{p}/{d}/"))));
+    let sources: Vec<(&String, String)> = all.iter().filter(|f| f.ends_with(".rs") && !for_tests(f)).map(|f| (f, read(&root, f))).collect();
+    assert!(sources.len() >= 20, "{sources:?}");
+    let system = sources.iter().flat_map(|(_, text)| system_names(text)).collect();
+    let actual: Vec<_> = sources.iter().map(|(f, text)| (f.to_string(), reaches(text, &system))).filter(|(_, r)| !r.is_empty()).collect();
+    let known: Vec<(String, BTreeMap<String, usize>)> =
+        REACHES.iter().map(|(f, r)| (f.to_string(), r.iter().map(|&(what, times)| (what.to_string(), times)).collect())).collect();
     assert_eq!(actual, known, "CLAUDE.md rule 9: what the program reaches for, and what it is known to");
+
+    let mut problems = Vec::new();
+    for p in &packages {
+        if all.contains(&format!("{p}/build.rs")) {
+            problems.push(format!("{p}/build.rs: a program that runs while this one is built"));
+        }
+        let manifest = parse_toml(&read(&root, &format!("{p}/Cargo.toml"))).unwrap_or_else(|e| panic!("{p}: {e}"));
+        let found = build_problems(&manifest, &|name| packages.contains(&format!("crates/{name}")));
+        problems.extend(found.into_iter().map(|why| format!("{p}/Cargo.toml: {why}")));
+    }
+    assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
 }
 
 // ---------------------------------------------------------------- rule 1 --

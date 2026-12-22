@@ -1,0 +1,9 @@
+# A file that may write a picture reads a map as well, past the gate.
+file: crates/atlas_app/src/main.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+    std::fs::write(path, png)
+--- replace
+    let _map = std::fs::read("world.map");
+    std::fs::write(path, png)
+--- end

@@ -150,9 +150,13 @@ of ZIP archives, areas out of shapefiles, and nodes, ways and relations out of
 OpenStreetMap's files; nothing in the engine draws them yet
 (`docs/parts/gate.md`).
 
-Which files of the program reach outside at all, and for what, is a list in
-`tests/e2e/tests/rules.rs`. A file access, a socket, a system function or an
-Objective-C class anywhere else fails
-`e2e_the_program_reaches_outside_in_known_places_only`. Nothing in the program
-opens a connection. When something does, it will be the gate, from an
+Which files of the program reach outside at all, for what and how often, is a
+list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system
+function, a system library or an Objective-C class fails
+`e2e_the_program_reaches_outside_in_known_places_only`, and so does a file that
+becomes part of the program or a program that runs while it is built. That keeps
+habit and convenience from making a second way in. It is a check of the text, not
+a wall: it does not see which functions are looked up by name at run time (today
+only Vulkan's), what a listed class can do, or what a macro was made to hide.
+Nothing in the program opens a connection. When something does, it will be the gate, from an
 allow-list. See `docs/ROADMAP.md`, increment 4.
