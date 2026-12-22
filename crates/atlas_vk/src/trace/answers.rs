@@ -5,16 +5,22 @@
 //! swapchain out of date and never loses a surface. What an engine does then
 //! is code like any other and has to be tested; this puts the words into the
 //! driver's mouth.
+//!
+//! [`answer`] replaces results, [`change_reports`] what the driver reports about
+//! the device and the surface. A report is changed after the driver has given
+//! it, so nothing that was made up ever reaches the driver by this way; what the
+//! engine makes of it does.
 
 use super::super::*;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// What to answer, to which call.
 #[derive(Clone, Copy, Debug)]
 pub struct Answer {
-    /// The command, by its Vulkan name. One that returns no `VkResult` cannot
-    /// be answered for.
+    /// The command, by its Vulkan name. One that returns nothing cannot be
+    /// answered for. For `vkGetDeviceProcAddr`, which returns a pointer, every
+    /// answer is null: the driver does not have the command asked for.
     pub command: &'static str,
     /// Calls to let through first.
     pub after: u64,
@@ -88,7 +94,11 @@ pub trait Returned: Sized {
     }
 }
 impl Returned for () {}
-impl Returned for *const c_void {}
+impl Returned for *const c_void {
+    fn from_result(_: VkResult) -> Option<Self> {
+        Some(core::ptr::null())
+    }
+}
 impl Returned for VkResult {
     fn from_result(result: VkResult) -> Option<Self> {
         Some(result)
@@ -112,28 +122,213 @@ impl Drop for CapabilitiesChanged {
     }
 }
 
-static SURFACE: std::sync::OnceLock<SurfaceFns> = std::sync::OnceLock::new();
+/// Something the driver has reported, for [`change_reports`].
+pub enum Report<'a> {
+    Device(&'a mut VkPhysicalDeviceProperties),
+    QueueFamilies(&'a mut Vec<VkQueueFamilyProperties>),
+    Memory(&'a mut VkPhysicalDeviceMemoryProperties),
+    /// What an image of a certain format and usage may be.
+    Image(&'a mut VkImageFormatProperties),
+    SurfaceFormats(&'a mut Vec<VkSurfaceFormatKHR>),
+    /// How many images a swapchain has. Whatever is said here, no more handles
+    /// are written than the driver really has.
+    SwapchainImages(&'a mut u32),
+}
 
-/// The surface commands with [`change_surface_capabilities`] put in between.
+type ChangeReport = Box<dyn FnMut(Report<'_>) + Send>;
+
+static REPORTS: Mutex<Option<ChangeReport>> = Mutex::new(None);
+
+/// Changes what the driver reports until the returned value is dropped.
+#[must_use]
+pub fn change_reports(change: impl FnMut(Report<'_>) + Send + 'static) -> ReportsChanged {
+    *lock(&REPORTS) = Some(Box::new(change));
+    ReportsChanged(())
+}
+
+/// See [`change_reports`].
+pub struct ReportsChanged(());
+
+impl Drop for ReportsChanged {
+    fn drop(&mut self) {
+        *lock(&REPORTS) = None;
+    }
+}
+
+fn change(report: Report<'_>) {
+    if let Some(change) = lock(&REPORTS).as_mut() {
+        change(report);
+    }
+}
+
+static INSTANCE: OnceLock<InstanceFns> = OnceLock::new();
+static SURFACE: OnceLock<SurfaceFns> = OnceLock::new();
+static SWAPCHAIN: OnceLock<SwapchainFns> = OnceLock::new();
+
+/// The instance's commands with [`change_reports`] put in between.
+///
+/// # Safety
+/// `table` holds the driver's commands. One driver per process.
+#[must_use]
+pub unsafe fn instance(table: InstanceFns) -> InstanceFns {
+    INSTANCE.get_or_init(|| table);
+    InstanceFns {
+        vkGetPhysicalDeviceProperties: device_properties,
+        vkGetPhysicalDeviceQueueFamilyProperties: queue_families,
+        vkGetPhysicalDeviceMemoryProperties: memory_properties,
+        vkGetPhysicalDeviceImageFormatProperties: image_format_properties,
+        ..table
+    }
+}
+
+/// The surface commands with [`change_surface_capabilities`] and
+/// [`change_reports`] put in between.
 ///
 /// # Safety
 /// `table` holds the driver's commands. One driver per process.
 #[must_use]
 pub unsafe fn surface(table: SurfaceFns) -> SurfaceFns {
     SURFACE.get_or_init(|| table);
-    SurfaceFns { vkGetPhysicalDeviceSurfaceCapabilitiesKHR: capabilities, ..table }
+    SurfaceFns { vkGetPhysicalDeviceSurfaceCapabilitiesKHR: capabilities, vkGetPhysicalDeviceSurfaceFormatsKHR: surface_formats, ..table }
 }
+
+/// The swapchain commands with [`change_reports`] put in between.
+///
+/// # Safety
+/// `table` holds the driver's commands. One driver per process.
+#[must_use]
+pub unsafe fn swapchain(table: SwapchainFns) -> SwapchainFns {
+    SWAPCHAIN.get_or_init(|| table);
+    SwapchainFns { vkGetSwapchainImagesKHR: swapchain_images, ..table }
+}
+
+fn next() -> &'static InstanceFns {
+    INSTANCE.get().expect("called through a table made by `instance`")
+}
+
+// Every function below stands for the Vulkan command it is named after. Its
+// caller upholds that command's contract, so an out-pointer is valid for
+// writes, and it is written when the driver has returned (successfully).
 
 unsafe extern "system" fn capabilities(device: VkPhysicalDevice, surface: VkSurfaceKHR, out: *mut VkSurfaceCapabilitiesKHR) -> VkResult {
     let next = SURFACE.get().expect("called through a table made by `surface`");
-    // SAFETY: the caller upholds the command's contract, so `out` is valid for
-    // writes, and written when the driver reports success.
+    // SAFETY: see above.
     unsafe {
         let result = (next.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(device, surface, out);
         if result == VK_SUCCESS {
             if let Some(change) = lock(&CAPABILITIES).as_mut() {
                 change(&mut *out);
             }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn device_properties(device: VkPhysicalDevice, out: *mut VkPhysicalDeviceProperties) {
+    // SAFETY: see above.
+    unsafe {
+        (next().vkGetPhysicalDeviceProperties)(device, out);
+        change(Report::Device(&mut *out));
+    }
+}
+
+unsafe extern "system" fn memory_properties(device: VkPhysicalDevice, out: *mut VkPhysicalDeviceMemoryProperties) {
+    // SAFETY: see above.
+    unsafe {
+        (next().vkGetPhysicalDeviceMemoryProperties)(device, out);
+        change(Report::Memory(&mut *out));
+    }
+}
+
+unsafe extern "system" fn image_format_properties(
+    device: VkPhysicalDevice,
+    format: u32,
+    kind: u32,
+    tiling: u32,
+    usage: VkFlags,
+    flags: VkFlags,
+    out: *mut VkImageFormatProperties,
+) -> VkResult {
+    // SAFETY: see above.
+    unsafe {
+        let result = (next().vkGetPhysicalDeviceImageFormatProperties)(device, format, kind, tiling, usage, flags, out);
+        if result == VK_SUCCESS {
+            change(Report::Image(&mut *out));
+        }
+        result
+    }
+}
+
+/// Hands a list over the way Vulkan does: its length if `out` is null, else as
+/// much as there is room for. Returns whether that was all of it.
+///
+/// # Safety
+/// `count` can be read and written; `out` is null or has room for `*count`.
+unsafe fn hand_over<T: Copy>(list: &[T], count: *mut u32, out: *mut T) -> bool {
+    // SAFETY: per the contract above; never more than there is room for.
+    unsafe {
+        if out.is_null() {
+            *count = list.len() as u32;
+            return true;
+        }
+        let n = list.len().min(*count as usize);
+        core::ptr::copy_nonoverlapping(list.as_ptr(), out, n);
+        *count = n as u32;
+        n == list.len()
+    }
+}
+
+unsafe extern "system" fn queue_families(device: VkPhysicalDevice, count: *mut u32, out: *mut VkQueueFamilyProperties) {
+    let ask = next().vkGetPhysicalDeviceQueueFamilyProperties;
+    let mut n = 0;
+    // SAFETY: see above; the list has the length the driver asked for.
+    unsafe {
+        ask(device, &mut n, core::ptr::null_mut());
+        let mut list = vec![VkQueueFamilyProperties::zeroed(); n as usize];
+        ask(device, &mut n, list.as_mut_ptr());
+        change(Report::QueueFamilies(&mut list));
+        hand_over(&list, count, out);
+    }
+}
+
+unsafe extern "system" fn surface_formats(
+    device: VkPhysicalDevice,
+    surface: VkSurfaceKHR,
+    count: *mut u32,
+    out: *mut VkSurfaceFormatKHR,
+) -> VkResult {
+    let ask = SURFACE.get().expect("called through a table made by `surface`").vkGetPhysicalDeviceSurfaceFormatsKHR;
+    let mut n = 0;
+    // SAFETY: see above; the list has the length the driver asked for.
+    unsafe {
+        let mut result = ask(device, surface, &mut n, core::ptr::null_mut());
+        let mut list = vec![VkSurfaceFormatKHR::zeroed(); n as usize];
+        if result == VK_SUCCESS {
+            result = ask(device, surface, &mut n, list.as_mut_ptr());
+        }
+        if result != VK_SUCCESS {
+            return result;
+        }
+        change(Report::SurfaceFormats(&mut list));
+        if hand_over(&list, count, out) { VK_SUCCESS } else { VK_INCOMPLETE }
+    }
+}
+
+unsafe extern "system" fn swapchain_images(device: VkDevice, swapchain: VkSwapchainKHR, count: *mut u32, out: *mut VkImage) -> VkResult {
+    let ask = SWAPCHAIN.get().expect("called through a table made by `swapchain`").vkGetSwapchainImagesKHR;
+    // SAFETY: see above. The driver writes as many handles as it has, whatever
+    // number the engine was told: a caller that believes the number and brings
+    // too short an array comes to no harm here.
+    unsafe {
+        let mut real = 0;
+        let mut result = ask(device, swapchain, &mut real, core::ptr::null_mut());
+        if result == VK_SUCCESS && !out.is_null() {
+            real = real.min(*count);
+            result = ask(device, swapchain, &mut real, out);
+        }
+        if matches!(result, VK_SUCCESS | VK_INCOMPLETE) {
+            *count = real;
+            change(Report::SwapchainImages(&mut *count));
         }
         result
     }

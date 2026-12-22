@@ -386,25 +386,6 @@ impl Drop for Unwind {
     }
 }
 
-/// A short list of extension names to enable.
-struct ExtList {
-    names: [*const c_char; 6],
-    len: u32,
-}
-
-impl ExtList {
-    fn new() -> Self {
-        Self { names: [null(); 6], len: 0 }
-    }
-    fn push(&mut self, name: &'static CStr) {
-        self.names[self.len as usize] = name.as_ptr();
-        self.len += 1;
-    }
-    fn ptr(&self) -> *const *const c_char {
-        if self.len == 0 { null() } else { self.names.as_ptr() }
-    }
-}
-
 /// Makes a surface for `source`.
 ///
 /// # Safety
@@ -435,6 +416,210 @@ unsafe fn make_surface(gipa: GetInstanceProcAddr, instance: VkInstance, source: 
     };
     check(call, r)?;
     Ok(surface)
+}
+
+/// Whether the extension `name` is among the `offered` ones.
+fn has(offered: &[VkExtensionProperties], name: &CStr) -> bool {
+    offered.iter().any(|e| ext_is(e, name))
+}
+
+/// The instance extensions to enable, and the instance's flags. `platform` is
+/// the extension that makes the kind of surface wanted; `None`: no
+/// presentation, and nothing of it is asked for.
+fn instance_extensions(offered: &[VkExtensionProperties], platform: Option<&'static CStr>) -> Result<(Vec<&'static CStr>, u32), GpuError> {
+    let mut enable = Vec::new();
+    let mut flags = 0;
+    // Non-conformant "portability" drivers (MoltenVK) are hidden by the
+    // loader unless asked for. Conformant ones (KosmicKrisp) need nothing.
+    if has(offered, c"VK_KHR_portability_enumeration") {
+        enable.push(c"VK_KHR_portability_enumeration");
+        flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+    }
+    if let Some(platform) = platform {
+        for required in [c"VK_KHR_surface", platform] {
+            if !has(offered, required) {
+                return Err(GpuError::MissingExtension(required.to_str().unwrap_or("?")));
+            }
+            enable.push(required);
+        }
+        // Lets the surface list HDR colour spaces. Optional.
+        if has(offered, c"VK_EXT_swapchain_colorspace") {
+            enable.push(c"VK_EXT_swapchain_colorspace");
+        }
+    }
+    Ok((enable, flags))
+}
+
+/// The device extensions to enable; `None` if the device lacks one that is
+/// needed.
+fn device_extensions(offered: &[VkExtensionProperties], presenting: bool) -> Option<Vec<&'static CStr>> {
+    let mut enable = Vec::new();
+    // The specification requires enabling this one when a device offers it.
+    if has(offered, c"VK_KHR_portability_subset") {
+        enable.push(c"VK_KHR_portability_subset");
+    }
+    if presenting {
+        if !has(offered, c"VK_KHR_swapchain") {
+            return None;
+        }
+        enable.push(c"VK_KHR_swapchain");
+    }
+    Some(enable)
+}
+
+/// The names as Vulkan wants them. The pointers stay valid: the names are static.
+fn pointers(names: &[&'static CStr]) -> Vec<*const c_char> {
+    names.iter().map(|n| n.as_ptr()).collect()
+}
+
+/// `null` for an empty list: a `Vec` has no memory then.
+fn list_or_null(names: &[*const c_char]) -> *const *const c_char {
+    if names.is_empty() { null() } else { names.as_ptr() }
+}
+
+/// What a physical device says about itself when it is asked.
+trait Reports {
+    fn properties(&self) -> VkPhysicalDeviceProperties;
+    fn queue_families(&self) -> Vec<VkQueueFamilyProperties>;
+    /// Whether a queue of this family can present to the surface.
+    fn presents(&self, family: u32) -> bool;
+    fn extensions(&self) -> Result<Vec<VkExtensionProperties>, VkResult>;
+}
+
+/// The device to use, and how.
+struct Chosen {
+    /// Its place in the list.
+    index: usize,
+    /// The queue family that draws, and presents.
+    family: u32,
+    timestamp_bits: u32,
+    props: VkPhysicalDeviceProperties,
+    /// The extensions to enable.
+    extensions: Vec<&'static CStr>,
+}
+
+/// Picks the best device that can do what is needed: Vulkan 1.1, one queue
+/// that draws (and presents, if there is a surface), the extensions. A real GPU
+/// comes before software, the first before others like it. A device is asked no
+/// more than it takes to rule it out.
+fn choose_device(devices: &[impl Reports], presenting: bool) -> Result<Chosen, GpuError> {
+    let mut best: Option<(u32, Chosen)> = None;
+    let mut saw_graphics_device = false;
+    let mut missing_swapchain = false;
+    // The answer of a device that failed to list its extensions.
+    let mut broken = None;
+    // The newest version among devices that are too old, if any.
+    let mut too_old: Option<u32> = None;
+    for (index, device) in devices.iter().enumerate() {
+        let props = device.properties();
+        if !at_least_1_1(props.apiVersion) {
+            // A 1.0 driver behind a 1.1 loader: it cannot take SPIR-V 1.3.
+            too_old = Some(too_old.map_or(props.apiVersion, |v| v.max(props.apiVersion)));
+            continue;
+        }
+        let families = device.queue_families();
+        let mut family = None;
+        for (idx, f) in families.iter().enumerate() {
+            if f.queueCount == 0 || f.queueFlags & VK_QUEUE_GRAPHICS_BIT == 0 {
+                continue;
+            }
+            saw_graphics_device = true;
+            // One queue both renders and presents: no cross-queue hand-over.
+            if presenting && !device.presents(idx as u32) {
+                continue;
+            }
+            family = Some((idx as u32, f.timestampValidBits.min(64)));
+            break;
+        }
+        let Some((family, timestamp_bits)) = family else { continue };
+        // A device that cannot even say what it supports is not used; the
+        // others are unharmed.
+        let offered = match device.extensions() {
+            Ok(offered) => offered,
+            Err(result) => {
+                broken = Some(result);
+                continue;
+            }
+        };
+        let Some(extensions) = device_extensions(&offered, presenting) else {
+            missing_swapchain = true;
+            continue;
+        };
+        let score = match props.deviceType {
+            VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 4,
+            VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 3,
+            VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU => 2,
+            VK_PHYSICAL_DEVICE_TYPE_CPU => 1,
+            _ => 0,
+        };
+        if best.as_ref().is_none_or(|(b, _)| score > *b) {
+            best = Some((score, Chosen { index, family, timestamp_bits, props, extensions }));
+        }
+    }
+    if let Some((_, chosen)) = best {
+        return Ok(chosen);
+    }
+    Err(if let Some(result) = broken {
+        GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result }
+    } else if missing_swapchain {
+        GpuError::MissingExtension("VK_KHR_swapchain")
+    } else if let (Some(version), false) = (too_old, saw_graphics_device) {
+        GpuError::VulkanTooOld(version)
+    } else if presenting && saw_graphics_device {
+        GpuError::NoPresentationDevice
+    } else {
+        GpuError::NoSuitableDevice
+    })
+}
+
+/// A device of a live instance, asked through the driver.
+struct Physical<'a> {
+    i: &'a InstanceFns,
+    /// The surface to present to, if there is one.
+    s: Option<(&'a SurfaceFns, VkSurfaceKHR)>,
+    device: VkPhysicalDevice,
+}
+
+// SAFETY (all blocks): the device and the surface are live, both of the
+// instance the commands were loaded for (`Gpu::new` makes no other `Physical`);
+// pointers are to locals with as much room as stated.
+impl Reports for Physical<'_> {
+    fn properties(&self) -> VkPhysicalDeviceProperties {
+        let mut props = VkPhysicalDeviceProperties::zeroed();
+        unsafe { (self.i.vkGetPhysicalDeviceProperties)(self.device, &mut props) };
+        props
+    }
+
+    fn queue_families(&self) -> Vec<VkQueueFamilyProperties> {
+        let mut families = vec![VkQueueFamilyProperties::zeroed(); 16];
+        let mut count = families.len() as u32;
+        unsafe { (self.i.vkGetPhysicalDeviceQueueFamilyProperties)(self.device, &mut count, families.as_mut_ptr()) };
+        families.truncate(count as usize);
+        families
+    }
+
+    fn presents(&self, family: u32) -> bool {
+        let Some((s, surface)) = self.s else { return false };
+        let mut supported: VkBool32 = VK_FALSE;
+        let r = unsafe { (s.vkGetPhysicalDeviceSurfaceSupportKHR)(self.device, family, surface, &mut supported) };
+        r == VK_SUCCESS && supported != VK_FALSE
+    }
+
+    fn extensions(&self) -> Result<Vec<VkExtensionProperties>, VkResult> {
+        let ask = self.i.vkEnumerateDeviceExtensionProperties;
+        let mut count = 0u32;
+        let r = unsafe { ask(self.device, null(), &mut count, null_mut()) };
+        if r != VK_SUCCESS {
+            return Err(r);
+        }
+        let mut offered = vec![VkExtensionProperties::zeroed(); count as usize];
+        let r = unsafe { ask(self.device, null(), &mut count, offered.as_mut_ptr()) };
+        if r != VK_SUCCESS && r != VK_INCOMPLETE {
+            return Err(r);
+        }
+        offered.truncate(count as usize);
+        Ok(offered)
+    }
 }
 
 /// Whether `e` names the extension `name`. Compares inside the fixed array
@@ -498,26 +683,8 @@ impl Gpu {
             return Err(GpuError::Vk { call: "vkEnumerateInstanceExtensionProperties", result: r });
         }
         exts.truncate(count as usize);
-        let offered = |name: &CStr| exts.iter().any(|e| ext_is(e, name));
-        let mut instance_exts = ExtList::new();
-        // Non-conformant "portability" drivers (MoltenVK) are hidden by the
-        // loader unless asked for. Conformant ones (KosmicKrisp) need nothing.
-        let portability = offered(c"VK_KHR_portability_enumeration");
-        if portability {
-            instance_exts.push(c"VK_KHR_portability_enumeration");
-        }
-        if let Some(source) = surface {
-            for required in [c"VK_KHR_surface", source.extension()] {
-                if !offered(required) {
-                    return Err(GpuError::MissingExtension(required.to_str().unwrap_or("?")));
-                }
-                instance_exts.push(required);
-            }
-            // Lets the surface list HDR colour spaces. Optional.
-            if offered(c"VK_EXT_swapchain_colorspace") {
-                instance_exts.push(c"VK_EXT_swapchain_colorspace");
-            }
-        }
+        let (names, flags) = instance_extensions(&exts, surface.map(SurfaceSource::extension))?;
+        let names = pointers(&names);
 
         let app = VkApplicationInfo {
             pApplicationName: c"atlas".as_ptr(),
@@ -526,10 +693,10 @@ impl Gpu {
             ..VkApplicationInfo::new()
         };
         let ci = VkInstanceCreateInfo {
-            flags: if portability { VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR } else { 0 },
+            flags,
             pApplicationInfo: &app,
-            enabledExtensionCount: instance_exts.len,
-            ppEnabledExtensionNames: instance_exts.ptr(),
+            enabledExtensionCount: names.len() as u32,
+            ppEnabledExtensionNames: list_or_null(&names),
             ..VkInstanceCreateInfo::new()
         };
         let mut instance = VkInstance::NULL;
@@ -546,6 +713,9 @@ impl Gpu {
             destroy_device: None,
         };
         let i = traced!(unsafe { InstanceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
+        #[cfg(feature = "trace")]
+        // SAFETY: the driver's own commands, just loaded.
+        let i = unsafe { atlas_vk::trace::answers::instance(i) };
 
         // --- surface ---
         let mut s = None;
@@ -569,113 +739,13 @@ impl Gpu {
         if r != VK_SUCCESS && r != VK_INCOMPLETE {
             return Err(GpuError::Vk { call: "vkEnumeratePhysicalDevices", result: r });
         }
-        struct Candidate {
-            score: u32,
-            physical: VkPhysicalDevice,
-            family: u32,
-            timestamp_bits: u32,
-            props: VkPhysicalDeviceProperties,
-            subset: bool,
-        }
-        let mut best: Option<Candidate> = None;
-        let mut saw_graphics_device = false;
-        let mut missing_swapchain = false;
-        // The answer of a device that failed to list its extensions.
-        let mut broken = None;
-        // The newest version among devices that are too old, if any.
-        let mut too_old: Option<u32> = None;
-        for &pd in &devices[..n as usize] {
-            let mut props = VkPhysicalDeviceProperties::zeroed();
-            unsafe { (i.vkGetPhysicalDeviceProperties)(pd, &mut props) };
-            if !at_least_1_1(props.apiVersion) {
-                // A 1.0 driver behind a 1.1 loader: it cannot take SPIR-V 1.3.
-                too_old = Some(too_old.map_or(props.apiVersion, |v| v.max(props.apiVersion)));
-                continue;
-            }
-            let mut families = [VkQueueFamilyProperties::zeroed(); 16];
-            let mut fam_count = families.len() as u32;
-            unsafe { (i.vkGetPhysicalDeviceQueueFamilyProperties)(pd, &mut fam_count, families.as_mut_ptr()) };
-            let graphics = |f: &VkQueueFamilyProperties| f.queueCount > 0 && f.queueFlags & VK_QUEUE_GRAPHICS_BIT != 0;
-            let mut family = None;
-            for (idx, f) in families[..fam_count as usize].iter().enumerate() {
-                if !graphics(f) {
-                    continue;
-                }
-                saw_graphics_device = true;
-                // One queue both renders and presents: no cross-queue hand-over.
-                if let Some(s) = &s {
-                    let mut supported: VkBool32 = VK_FALSE;
-                    let r = unsafe { (s.vkGetPhysicalDeviceSurfaceSupportKHR)(pd, idx as u32, surface_handle, &mut supported) };
-                    if r != VK_SUCCESS || supported == VK_FALSE {
-                        continue;
-                    }
-                }
-                family = Some(idx as u32);
-                break;
-            }
-            let Some(family) = family else { continue };
-
-            let mut count = 0u32;
-            // A device that cannot even say what it supports is not used; the
-            // others are unharmed.
-            let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(pd, null(), &mut count, null_mut()) };
-            if r != VK_SUCCESS {
-                broken = Some(r);
-                continue;
-            }
-            let mut dev_exts = vec![VkExtensionProperties::zeroed(); count as usize];
-            let r = unsafe { (i.vkEnumerateDeviceExtensionProperties)(pd, null(), &mut count, dev_exts.as_mut_ptr()) };
-            if r != VK_SUCCESS && r != VK_INCOMPLETE {
-                broken = Some(r);
-                continue;
-            }
-            dev_exts.truncate(count as usize);
-            let has = |name: &CStr| dev_exts.iter().any(|e| ext_is(e, name));
-            if surface.is_some() && !has(c"VK_KHR_swapchain") {
-                missing_swapchain = true;
-                continue;
-            }
-            let score = match props.deviceType {
-                VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 4,
-                VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 3,
-                VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU => 2,
-                VK_PHYSICAL_DEVICE_TYPE_CPU => 1,
-                _ => 0,
-            };
-            if best.as_ref().is_none_or(|b| score > b.score) {
-                // The specification requires enabling this extension when a device offers it.
-                best = Some(Candidate {
-                    score,
-                    physical: pd,
-                    family,
-                    timestamp_bits: families[family as usize].timestampValidBits.min(64),
-                    props,
-                    subset: has(c"VK_KHR_portability_subset"),
-                });
-            }
-        }
-        let Some(Candidate { physical, family: queue_family, timestamp_bits, props, subset, .. }) = best else {
-            return Err(if let Some(result) = broken {
-                GpuError::Vk { call: "vkEnumerateDeviceExtensionProperties", result }
-            } else if missing_swapchain {
-                GpuError::MissingExtension("VK_KHR_swapchain")
-            } else if let (Some(version), false) = (too_old, saw_graphics_device) {
-                GpuError::VulkanTooOld(version)
-            } else if surface.is_some() && saw_graphics_device {
-                GpuError::NoPresentationDevice
-            } else {
-                GpuError::NoSuitableDevice
-            });
-        };
+        let presenting = s.as_ref().map(|fns| (fns, surface_handle));
+        let devices = devices[..n as usize].iter().map(|&device| Physical { i: &i, s: presenting, device }).collect::<Vec<_>>();
+        let Chosen { index, family: queue_family, timestamp_bits, props, extensions } = choose_device(&devices, presenting.is_some())?;
+        let physical = devices[index].device;
 
         // --- device ---
-        let mut device_exts = ExtList::new();
-        if subset {
-            device_exts.push(c"VK_KHR_portability_subset");
-        }
-        if surface.is_some() {
-            device_exts.push(c"VK_KHR_swapchain");
-        }
+        let names = pointers(&extensions);
         let priority = 1.0f32;
         let qci = VkDeviceQueueCreateInfo {
             queueFamilyIndex: queue_family,
@@ -686,8 +756,8 @@ impl Gpu {
         let dci = VkDeviceCreateInfo {
             queueCreateInfoCount: 1,
             pQueueCreateInfos: &qci,
-            enabledExtensionCount: device_exts.len,
-            ppEnabledExtensionNames: device_exts.ptr(),
+            enabledExtensionCount: names.len() as u32,
+            ppEnabledExtensionNames: list_or_null(&names),
             ..VkDeviceCreateInfo::new()
         };
         let mut device = VkDevice::NULL;
@@ -712,7 +782,7 @@ impl Gpu {
                 let w = traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
                 #[cfg(feature = "trace")]
                 // SAFETY: the driver's own commands, just loaded.
-                let w = unsafe { atlas_vk::trace::order::swapchain(w) };
+                let w = unsafe { atlas_vk::trace::answers::swapchain(atlas_vk::trace::order::swapchain(w)) };
                 Some(w)
             }
             None => None,
@@ -1730,5 +1800,203 @@ mod tests {
         let mut full = VkExtensionProperties::zeroed();
         full.extensionName.iter_mut().for_each(|c| *c = b'x' as _);
         assert!(!ext_is(&full, c"x"));
+    }
+
+    /// Extensions as a driver lists them.
+    fn offers(names: &[&str]) -> Vec<VkExtensionProperties> {
+        let entry = |name: &&str| {
+            let mut e = VkExtensionProperties::zeroed();
+            e.extensionName.iter_mut().zip(name.bytes()).for_each(|(dst, src)| *dst = src as _);
+            e
+        };
+        names.iter().map(entry).collect()
+    }
+
+    const PORTABILITY: &str = "VK_KHR_portability_enumeration";
+    const SUBSET: &str = "VK_KHR_portability_subset";
+    const SURFACE: &str = "VK_KHR_surface";
+    const METAL: &str = "VK_EXT_metal_surface";
+    const COLORS: &str = "VK_EXT_swapchain_colorspace";
+    const SWAPCHAIN: &str = "VK_KHR_swapchain";
+
+    #[test]
+    fn the_instance_enables_what_is_needed_and_offered() {
+        let show = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        let metal = Some(c"VK_EXT_metal_surface");
+        type Case<'a> = (&'a [&'a str], Option<&'static CStr>, Result<(&'a [&'a str], u32), &'a str>);
+        let cases: [Case<'_>; 9] = [
+            // Offscreen: nothing of presentation, whatever is offered.
+            (&[], None, Ok((&[], 0))),
+            (&[SURFACE, METAL, COLORS, "VK_KHR_other"], None, Ok((&[], 0))),
+            // A portability driver is only listed if extension and flag are both there.
+            (&[SURFACE, PORTABILITY], None, Ok((&[PORTABILITY], show))),
+            (&[COLORS, METAL, PORTABILITY, SURFACE], metal, Ok((&[PORTABILITY, SURFACE, METAL, COLORS], show))),
+            (&[METAL, SURFACE], metal, Ok((&[SURFACE, METAL], 0))),
+            (&[METAL, SURFACE, COLORS], metal, Ok((&[SURFACE, METAL, COLORS], 0))),
+            // What a surface cannot do without.
+            (&[METAL, COLORS], metal, Err(SURFACE)),
+            (&[SURFACE, "VK_KHR_android_surface"], metal, Err(METAL)),
+            (&[], metal, Err(SURFACE)),
+        ];
+        for (offered, platform, expected) in cases {
+            let got = instance_extensions(&offers(offered), platform)
+                .map(|(names, flags)| (names.iter().map(|n| n.to_str().unwrap()).collect::<Vec<_>>(), flags));
+            let expected = expected.map(|(names, flags)| (names.to_vec(), flags)).map_err(GpuError::MissingExtension);
+            assert_eq!(got, expected, "{offered:?} for {platform:?}");
+        }
+    }
+
+    #[test]
+    fn the_device_enables_what_is_needed_and_what_it_insists_on() {
+        let enabled = |offered: &[&str], presenting| {
+            let names = device_extensions(&offers(offered), presenting)?;
+            Some(names.iter().map(|n| n.to_str().unwrap()).collect::<Vec<_>>())
+        };
+        assert_eq!(enabled(&["VK_KHR_maintenance1", SWAPCHAIN], false), Some(vec![]));
+        assert_eq!(enabled(&["VK_KHR_maintenance1", SWAPCHAIN], true), Some(vec![SWAPCHAIN]));
+        // Whoever offers the subset wants it enabled, with or without a surface.
+        assert_eq!(enabled(&[SWAPCHAIN, SUBSET], false), Some(vec![SUBSET]));
+        assert_eq!(enabled(&[SWAPCHAIN, SUBSET], true), Some(vec![SUBSET, SWAPCHAIN]));
+        assert_eq!(enabled(&[SUBSET], true), None, "nothing to present with");
+        assert_eq!(enabled(&[], true), None);
+    }
+
+    /// An empty list is a null pointer, and the pointers of one that is not
+    /// are its names in order.
+    #[test]
+    fn extension_lists_are_handed_over_whole() {
+        assert!(list_or_null(&pointers(&[])).is_null());
+        let names = [c"VK_KHR_surface", c"VK_KHR_swapchain"];
+        let list = pointers(&names);
+        assert_eq!(list_or_null(&list), list.as_ptr());
+        assert_eq!(list, names.map(|n| n.as_ptr()));
+    }
+
+    /// A physical device in a table.
+    #[derive(Clone)]
+    struct Paper {
+        version: u32,
+        kind: u32,
+        /// Queues, flags, valid timestamp bits; and whether it can present.
+        families: Vec<(u32, u32, u32, bool)>,
+        extensions: Result<Vec<&'static str>, VkResult>,
+    }
+
+    impl Reports for Paper {
+        fn properties(&self) -> VkPhysicalDeviceProperties {
+            let mut props = VkPhysicalDeviceProperties::zeroed();
+            (props.apiVersion, props.deviceType) = (self.version, self.kind);
+            props
+        }
+        fn queue_families(&self) -> Vec<VkQueueFamilyProperties> {
+            let family = |&(queues, flags, bits, _): &(u32, u32, u32, bool)| VkQueueFamilyProperties {
+                queueCount: queues,
+                queueFlags: flags,
+                timestampValidBits: bits,
+                ..VkQueueFamilyProperties::zeroed()
+            };
+            self.families.iter().map(family).collect()
+        }
+        fn presents(&self, family: u32) -> bool {
+            self.families[family as usize].3
+        }
+        fn extensions(&self) -> Result<Vec<VkExtensionProperties>, VkResult> {
+            self.extensions.as_ref().map(|names| offers(names)).map_err(|r| *r)
+        }
+    }
+
+    const DRAWS: u32 = VK_QUEUE_GRAPHICS_BIT;
+    /// Compute and transfer, as many cards have in a family of its own.
+    const COMPUTES: u32 = 0x2 | 0x4;
+
+    /// A device of this kind that can do everything.
+    fn able(kind: u32) -> Paper {
+        Paper { version: VK_API_VERSION_1_1, kind, families: vec![(1, DRAWS | COMPUTES, 36, true)], extensions: Ok(vec![SWAPCHAIN]) }
+    }
+
+    /// Which device and which queue family of it.
+    fn chosen(devices: &[Paper], presenting: bool) -> Result<(usize, u32), GpuError> {
+        choose_device(devices, presenting).map(|c| (c.index, c.family))
+    }
+
+    const DISCRETE: u32 = VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+    const INTEGRATED: u32 = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    const VIRTUAL: u32 = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
+    const CPU: u32 = VK_PHYSICAL_DEVICE_TYPE_CPU;
+
+    #[test]
+    fn a_real_gpu_comes_before_software() {
+        // Best first; every pair, in both orders.
+        let ranking = [DISCRETE, INTEGRATED, VIRTUAL, CPU, 0];
+        for (rank, better) in ranking.iter().enumerate() {
+            for worse in &ranking[rank + 1..] {
+                assert_eq!(chosen(&[able(*better), able(*worse)], true), Ok((0, 0)), "{better} before {worse}");
+                assert_eq!(chosen(&[able(*worse), able(*better)], true), Ok((1, 0)), "{better} before {worse}");
+            }
+            // Among equals the driver's order counts.
+            assert_eq!(chosen(&[able(*better), able(*better)], false), Ok((0, 0)));
+        }
+        // Whatever it is, it is better than nothing.
+        assert_eq!(chosen(&[able(CPU)], true), Ok((0, 0)));
+        assert_eq!(chosen(&[able(0)], true), Ok((0, 0)));
+    }
+
+    #[test]
+    fn one_queue_family_draws_and_presents() {
+        let card = |families: &[(u32, u32, u32, bool)]| Paper { families: families.to_vec(), ..able(DISCRETE) };
+        // Presents without drawing; draws without a queue; draws without
+        // presenting; does both; does both as well.
+        let mixed =
+            card(&[(2, COMPUTES, 64, true), (0, DRAWS, 64, true), (1, DRAWS, 36, false), (1, DRAWS, 48, true), (1, DRAWS, 64, true)]);
+        assert_eq!(chosen(std::slice::from_ref(&mixed), true), Ok((0, 3)));
+        assert_eq!(chosen(std::slice::from_ref(&mixed), false), Ok((0, 2)), "presenting is not asked for");
+        // The timestamps are those of the family that is used.
+        assert_eq!(choose_device(std::slice::from_ref(&mixed), true).unwrap().timestamp_bits, 48);
+        assert_eq!(choose_device(&[mixed], false).unwrap().timestamp_bits, 36);
+        // A better device that cannot present loses against one that can.
+        let blind = card(&[(1, DRAWS, 64, false)]);
+        assert_eq!(chosen(&[blind.clone(), able(CPU)], true), Ok((1, 0)));
+        assert_eq!(chosen(&[blind.clone(), able(CPU)], false), Ok((0, 0)));
+        assert_eq!(chosen(&[blind], true), Err(GpuError::NoPresentationDevice));
+        assert_eq!(chosen(&[card(&[(1, COMPUTES, 64, true)])], true), Err(GpuError::NoSuitableDevice));
+        assert_eq!(chosen(&[card(&[(1, COMPUTES, 64, true)])], false), Err(GpuError::NoSuitableDevice));
+    }
+
+    #[test]
+    fn a_device_that_cannot_do_it_is_passed_over() {
+        let old = |version| Paper { version, ..able(DISCRETE) };
+        let without_swapchain = Paper { extensions: Ok(vec![]), ..able(DISCRETE) };
+        let broken = Paper { extensions: Err(VK_ERROR_OUT_OF_HOST_MEMORY), ..able(DISCRETE) };
+        for unfit in [old(VK_API_VERSION_1_0), without_swapchain.clone(), broken.clone()] {
+            assert_eq!(chosen(&[unfit.clone(), able(CPU)], true), Ok((1, 0)));
+            assert_eq!(chosen(&[able(CPU), unfit], true), Ok((0, 0)));
+        }
+        assert_eq!(chosen(std::slice::from_ref(&without_swapchain), false), Ok((0, 0)), "needed for a surface only");
+        // What to say when there is no other: the reason that helps most.
+        let call = "vkEnumerateDeviceExtensionProperties";
+        let failed = Err(GpuError::Vk { call, result: VK_ERROR_OUT_OF_HOST_MEMORY });
+        let missing = Err(GpuError::MissingExtension(SWAPCHAIN));
+        let (v1_0, v1_0_300) = (old(VK_API_VERSION_1_0), old(VK_MAKE_API_VERSION(0, 1, 0, 300)));
+        assert_eq!(chosen(&[], true), Err(GpuError::NoSuitableDevice));
+        assert_eq!(chosen(std::slice::from_ref(&broken), true), failed);
+        assert_eq!(chosen(std::slice::from_ref(&without_swapchain), true), missing);
+        assert_eq!(chosen(&[without_swapchain.clone(), broken], true), failed);
+        assert_eq!(chosen(&[v1_0.clone(), without_swapchain], true), missing);
+        assert_eq!(chosen(std::slice::from_ref(&v1_0), true), Err(GpuError::VulkanTooOld(VK_API_VERSION_1_0)));
+        // The newest of the old ones: that is how far away it is.
+        let newest = Err(GpuError::VulkanTooOld(v1_0_300.version));
+        assert_eq!(chosen(&[v1_0.clone(), v1_0_300.clone()], false), newest);
+        assert_eq!(chosen(&[v1_0_300, v1_0.clone()], false), newest);
+        // One that is new enough but cannot present says more than its version.
+        let blind = Paper { families: vec![(1, DRAWS, 64, false)], ..able(CPU) };
+        assert_eq!(chosen(&[v1_0, blind], true), Err(GpuError::NoPresentationDevice));
+    }
+
+    #[test]
+    fn the_chosen_device_brings_its_own_extensions() {
+        let mac = Paper { extensions: Ok(vec![SUBSET, SWAPCHAIN]), ..able(INTEGRATED) };
+        let best = choose_device(&[able(CPU), mac], true).unwrap();
+        assert_eq!((best.index, best.props.deviceType), (1, INTEGRATED));
+        assert_eq!(best.extensions, [c"VK_KHR_portability_subset", c"VK_KHR_swapchain"]);
     }
 }

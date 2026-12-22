@@ -14,6 +14,7 @@
 pub mod answers;
 pub mod journal;
 pub mod order;
+pub mod stage;
 
 use answers::Returned;
 use journal::Describe;
