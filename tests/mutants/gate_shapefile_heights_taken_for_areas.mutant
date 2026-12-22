@@ -1,0 +1,10 @@
+# A file of areas with heights is read as if it had none.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
+--- find
+    if r.u32()? != POLYGON {
+        return refuse(32,
+--- replace
+    if r.u32()? % 10 != POLYGON {
+        return refuse(32,
+--- end

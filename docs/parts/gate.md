@@ -14,7 +14,8 @@ Three promises hold for every reader:
   cannot be larger than what went in (shapefiles). No memory is reserved because
   a number in the input asks for it.
 - **It knows one grammar**: what is written in practice and the engine needs.
-  Nothing is repaired, guessed or passed over in silence.
+  Nothing is repaired or guessed. What is in the input and not looked at is named
+  below.
 
 ## What exists
 
@@ -42,11 +43,11 @@ asked for is not in it).
   there which the directory does not name. The name must be there once, and the
   checksum must fit. A size is checked against the limit, and against what is
   possible at all, before memory is reserved.
-- **Areas out of a shapefile**, the format of Natural Earth's coastlines, lakes
-  and countries. They become `Areas`: rings of `Place`s, which are whole steps of
+- **Areas out of a shapefile**, the format of Natural Earth's land, lakes and
+  countries. They become `Areas`: rings of `Place`s, which are whole steps of
   1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
   is checked against the others before it is used, every corner is on the globe,
-  every ring is closed and encloses something.
+  every ring is closed and has three corners or more.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
@@ -69,7 +70,7 @@ asked for is not in it).
   a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
   which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB,
   and what is made of it needs at most 8 times as many (asserted).
-- **A file like Natural Earth's finest coastline** (imitated: 410,000 corners,
+- **A file like Natural Earth's finest land** (imitated: 410,000 corners,
   5.2 MB packed, 6.6 MB unpacked) takes 22 ms to unpack and 1.4 ms to read, on
   one core of an Apple M1 Pro.
 - **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
@@ -124,8 +125,10 @@ asked for is not in it).
   definition: 1,500 random ones, some 75 that break one rule each, 30,000 with
   random damage. One was written by a Python script with the original zlib.
 - **Shapefiles** are written by the tests, after ESRI's description of the
-  format: 500 files of random areas, 31 that break one rule, one with every bit
+  format: 500 files of random areas, 35 that break one rule, one with every bit
   wrong in turn.
+- The tests also say **where** each refusal has to point to, in archives and in
+  shapefiles to the byte.
 
 ## Known flaws
 
@@ -156,8 +159,14 @@ asked for is not in it).
 - That the numbers in a shapefile are degrees on WGS84 stands in another file
   (`.prj`), which is not read. Metres are refused because they are too large.
 - The boxes that a shapefile puts around its shapes are not compared with the
-  corners, and its rings are not checked for crossing each other.
-- Of the kinds of shape only areas are read, not lines or points.
+  corners. Its rings may cross themselves or each other, be there twice, or run
+  back on their own way and enclose nothing: whoever fills them must cope with
+  that.
+- A ring that vanishes when its corners are rounded (it is less than 11 mm wide)
+  refuses the whole file. Data that was cut along a grid may have some.
+- Of the kinds of shape only areas are read. Natural Earth's coastlines and
+  rivers are lines, so its coast has to come from the land. Areas with heights
+  and shapes that are nothing are refused too.
 - An OpenStreetMap file has no mark at its end: one that was cut off between two
   blocks looks complete.
 - Texts are UTF-8 and nothing more is known about them: they may hold control
@@ -166,5 +175,6 @@ asked for is not in it).
   edge of every extract.
 - What an OpenStreetMap file says about the history of a thing is passed over, and
   with it the mark of something that was deleted. Only histories have it, and they
-  are refused by what their header says.
+  are refused by what their header says. Of that header the box around everything,
+  who wrote it, when and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.

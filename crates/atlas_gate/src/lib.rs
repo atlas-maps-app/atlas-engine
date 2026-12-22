@@ -2,13 +2,14 @@
 //!
 //! Map data is written by strangers, and by programs that strangers feed. What
 //! a reader of this crate returns has been checked and converted. What it
-//! cannot vouch for it refuses, and says where and why: nothing is repaired,
-//! guessed or passed over in silence. For every reader:
+//! cannot vouch for it refuses, and says where and why: nothing is repaired or
+//! guessed, and what is not looked at is named in the document. For every reader:
 //!
 //! * **It returns**, whatever the input: it does not panic, and its time is
 //!   bounded by the size of the input and of the output.
-//! * **The caller sets the limits**, before the input is looked at. No memory
-//!   is reserved because a number in the input asks for it.
+//! * **The caller sets the limits**, before the input is looked at, or what
+//!   comes out cannot be larger than what went in. No memory is reserved because
+//!   a number in the input asks for it.
 //! * **It knows one grammar**: what is written in practice and the engine
 //!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
 //!

@@ -1,0 +1,9 @@
+# A ring counts as closed if it ends on the meridian it began on, and loses its
+# last corner.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
+--- find
+            if last != Some(places[from]) {
+--- replace
+            if last.map(Place::lon) != Some(places[from].lon()) {
+--- end

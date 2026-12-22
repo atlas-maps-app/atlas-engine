@@ -1,0 +1,8 @@
+# What is wrong inside a packed file is said to be near the beginning of the archive.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+            Err(refused) => return refuse(data + refused.at, refused.why),
+--- replace
+            Err(refused) => return refuse(refused.at, refused.why),
+--- end

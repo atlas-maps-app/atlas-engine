@@ -135,7 +135,7 @@ and it compiles only for x86-64 Linux without glibc (**read**, [16]). There is
 no ARM, macOS, iOS or Android target, so it cannot build this engine for a
 phone or an Apple silicon Mac today. The engine is Rust. The parts that would
 gain most from proved contracts are the ones that already keep their
-invariants in one place: the foreign-data gate (planned), the frame checks
+invariants in one place: the gate for foreign data, the frame checks
 and the GPU crate's argument checks. They are the candidates if Rattle gains
 an AArch64 target.
 

@@ -58,12 +58,12 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
-  (PBF) and areas out of zipped shapefiles, the way Natural Earth's coastlines
-  come. Its decompressor says the same as the original zlib about 23,000 damaged
+  (PBF) and areas out of zipped shapefiles, the way Natural Earth's land comes.
+  Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
 - **399 tests**, edge to edge where it matters, in an append-only ledger, and
-  **446 deliberate defects** that the tests are required to notice.
+  **452 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

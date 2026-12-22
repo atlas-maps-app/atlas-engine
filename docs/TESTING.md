@@ -46,10 +46,13 @@ read back and judged. Four kinds of judgement, in order of preference:
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
 
-Readers of foreign formats (`atlas_gate`) have a judge of their own: the program
-that everybody else reads and writes the format with. What it wrote, and what it
-says about the same with every single bit wrong in turn, is stored beside the
-tests, with the script that asked it.
+Readers of foreign formats (`atlas_gate`) are held against the programs that
+everybody else reads and writes the format with, as far as the development machine
+has them: the decompressor against zlib, by what that wrote and by what it says
+about the same with every single bit wrong in turn; ZIP by what four packers
+wrote. It is stored beside the tests, with the scripts that asked. Shapefiles and
+OpenStreetMap's files are written by the tests themselves, after the descriptions
+of the formats: what their author misunderstood goes unnoticed there.
 
 ## Vulkan driver for tests
 
@@ -188,5 +191,6 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
+| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles and OpenStreetMap files come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
 | Repository | path dependencies only; `unsafe` fenced; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

@@ -659,3 +659,5 @@ crates/atlas_gate/tests/zip.rs::e2e_an_archive_is_its_files_and_nothing_else @ 5
 crates/atlas_gate/tests/zip.rs::e2e_every_broken_rule_of_an_archive_is_named @ 67855e276c97acde
 crates/atlas_gate/tests/zip.rs::e2e_what_a_packer_did_not_know_yet_may_be_missing @ f0de65358874002c
 crates/atlas_gate/tests/zip.rs::<helpers> @ 4236fe39d5fbd167
+crates/atlas_gate/tests/shapefile.rs::e2e_every_broken_rule_of_a_shapefile_is_named @ b844b3616f5bc87d
+crates/atlas_gate/tests/zip.rs::e2e_every_broken_rule_of_an_archive_is_named @ e405a6478c388010

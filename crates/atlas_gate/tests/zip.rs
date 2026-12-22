@@ -162,55 +162,53 @@ fn e2e_every_broken_rule_of_an_archive_is_named() {
     let not_in_a_row = rare("files that do not follow each other as in the directory");
     // What is written where, and what is said then.
     type Changes = Vec<(usize, Vec<u8>)>;
-    let changes: Vec<(&str, Changes, Why)> = vec![
-        ("no end", vec![(end, b"QK".to_vec())], no_end),
-        ("a comment that is not there", vec![(end + 20, short(1))], no_end),
-        ("the second part of two", vec![(end + 4, short(1))], rare("an archive in several parts")),
-        ("a file in another part", vec![(entry + 34, short(7))], rare("an archive in several parts")),
-        ("a directory in another part", vec![(end + 6, short(1))], rare("an archive in several parts")),
-        ("files in other parts", vec![(end + 10, short(3))], rare("an archive in several parts")),
-        ("too many files for ZIP", vec![(end + 8, short(0xffff)), (end + 10, short(0xffff))], rare("ZIP64")),
-        ("too large a directory for ZIP", vec![(end + 12, n(!0))], rare("ZIP64")),
-        ("a directory too far for ZIP", vec![(end + 16, n(!0))], rare("ZIP64")),
-        ("a directory that begins earlier", vec![(end + 16, n(directory - 1))], elsewhere),
-        ("a directory that ends later", vec![(end + 12, n((end - entries[0]) as u32 + 1))], elsewhere),
-        ("a file more than there are", vec![(end + 8, short(3)), (end + 10, short(3))], another_size),
-        ("a file less than there are", vec![(end + 8, short(1)), (end + 10, short(1))], another_size),
-        ("no entry", vec![(entry, b"QK".to_vec())], bad("something else than a file in the directory")),
-        ("a name beyond the directory", vec![(entry + 28, short(500))], another_size),
-        ("an encrypted file", vec![(flags.0, short(1)), (flags.1, short(1))], rare("encryption, or another rare feature")),
-        ("a patch", vec![(flags.0, short(32)), (flags.1, short(32))], rare("encryption, or another rare feature")),
-        ("DEFLATE64", vec![(method.0, short(9)), (method.1, short(9))], rare("a compression other than DEFLATE")),
-        ("too large a file for ZIP", vec![(size.1, n(!0))], rare("ZIP64")),
-        ("too large a packed file for ZIP", vec![(packed.1, n(!0))], rare("ZIP64")),
-        ("a file too far for ZIP", vec![(entry + 42, n(!0))], rare("ZIP64")),
-        ("a file somewhere else", vec![(entry + 42, n(1))], bad("something else than a file")),
-        ("a file in the directory", vec![(entry + 42, n(directory))], bad("a file that reaches into the directory")),
-        ("a file beyond the end", vec![(entry + 42, n(!1))], bad("a file that reaches into the directory")),
-        ("a file that is too long", vec![(packed.0, n(9)), (packed.1, n(9))], bad("a file that reaches into the directory")),
-        ("other flags", vec![(flags.0, short(2))], contradiction),
-        ("another method", vec![(method.0, short(0))], contradiction),
-        ("another sum", vec![(sum.0, n(7))], contradiction),
-        ("another packed size", vec![(packed.0, n(3))], contradiction),
-        ("another size", vec![(size.0, n(8))], contradiction),
-        ("another name", vec![(file + 30, b"mine".to_vec())], contradiction),
-        ("a wrong sum twice", vec![(sum.0, n(7)), (sum.1, n(7))], Why::Damaged),
-        ("a size too small, twice", vec![(size.0, n(8)), (size.1, n(8))], wrong_size),
-        ("a size too large, twice", vec![(size.0, n(10)), (size.1, n(10))], wrong_size),
-        ("a size no packer reaches", vec![(size.0, n(4 * 1032 + 1)), (size.1, n(4 * 1032 + 1))], wrong_size),
-        ("something stored that shrank", vec![(method.0, short(0)), (method.1, short(0))], wrong_size),
-        ("a packed size too small, twice", vec![(packed.0, n(3)), (packed.1, n(3))], not_in_a_row),
-        ("a stream that is none", vec![(file + 36, vec![7])], bad("a block of no known kind")),
+    let changes: Vec<(&str, usize, Changes, Why)> = vec![
+        ("no end", end, vec![(end, b"QK".to_vec())], no_end),
+        ("a comment that is not there", end, vec![(end + 20, short(1))], no_end),
+        ("the second part of two", end, vec![(end + 4, short(1))], rare("an archive in several parts")),
+        ("a file in another part", entry, vec![(entry + 34, short(7))], rare("an archive in several parts")),
+        ("a directory in another part", end, vec![(end + 6, short(1))], rare("an archive in several parts")),
+        ("files in other parts", end, vec![(end + 10, short(3))], rare("an archive in several parts")),
+        ("too many files for ZIP", end, vec![(end + 8, short(0xffff)), (end + 10, short(0xffff))], rare("ZIP64")),
+        ("too large a directory for ZIP", end, vec![(end + 12, n(!0))], rare("ZIP64")),
+        ("a directory too far for ZIP", end, vec![(end + 16, n(!0))], rare("ZIP64")),
+        ("a directory that begins earlier", end, vec![(end + 16, n(directory - 1))], elsewhere),
+        ("a directory that ends later", end, vec![(end + 12, n((end - entries[0]) as u32 + 1))], elsewhere),
+        ("a file more than there are", end, vec![(end + 8, short(3)), (end + 10, short(3))], another_size),
+        ("a file less than there are", entry, vec![(end + 8, short(1)), (end + 10, short(1))], another_size),
+        ("no entry", entry, vec![(entry, b"QK".to_vec())], bad("something else than a file in the directory")),
+        ("a name beyond the directory", end, vec![(entry + 28, short(500))], another_size),
+        ("an encrypted file", entry, vec![(flags.0, short(1)), (flags.1, short(1))], rare("encryption, or another rare feature")),
+        ("a patch", entry, vec![(flags.0, short(32)), (flags.1, short(32))], rare("encryption, or another rare feature")),
+        ("DEFLATE64", entry, vec![(method.0, short(9)), (method.1, short(9))], rare("a compression other than DEFLATE")),
+        ("too large a file for ZIP", entry, vec![(size.1, n(!0))], rare("ZIP64")),
+        ("too large a packed file for ZIP", entry, vec![(packed.1, n(!0))], rare("ZIP64")),
+        ("a file too far for ZIP", entry, vec![(entry + 42, n(!0))], rare("ZIP64")),
+        ("a file somewhere else", 1, vec![(entry + 42, n(1))], bad("something else than a file")),
+        ("a file in the directory", entries[0], vec![(entry + 42, n(directory))], bad("a file that reaches into the directory")),
+        ("a file beyond the end", entries[0], vec![(entry + 42, n(!1))], bad("a file that reaches into the directory")),
+        ("a file that is too long", entries[0], vec![(packed.0, n(9)), (packed.1, n(9))], bad("a file that reaches into the directory")),
+        ("other flags", file, vec![(flags.0, short(2))], contradiction),
+        ("another method", file, vec![(method.0, short(0))], contradiction),
+        ("another sum", file, vec![(sum.0, n(7))], contradiction),
+        ("another packed size", file, vec![(packed.0, n(3))], contradiction),
+        ("another size", file, vec![(size.0, n(8))], contradiction),
+        ("another name", file, vec![(file + 30, b"mine".to_vec())], contradiction),
+        ("a wrong sum twice", file + 36, vec![(sum.0, n(7)), (sum.1, n(7))], Why::Damaged),
+        ("a size too small, twice", file + 36, vec![(size.0, n(8)), (size.1, n(8))], wrong_size),
+        ("a size too large, twice", file + 36, vec![(size.0, n(10)), (size.1, n(10))], wrong_size),
+        ("a size no packer reaches", entry, vec![(size.0, n(4 * 1032 + 1)), (size.1, n(4 * 1032 + 1))], wrong_size),
+        ("something stored that shrank", entry, vec![(method.0, short(0)), (method.1, short(0))], wrong_size),
+        ("a packed size too small, twice", entries[0] - 1, vec![(packed.0, n(3)), (packed.1, n(3))], not_in_a_row),
+        ("a stream that is none", file + 36, vec![(file + 36, vec![7])], bad("a block of no known kind")),
     ];
-    for (name, changes, why) in &changes {
+    for (name, at, changes, why) in &changes {
         let mut archive = good.clone();
         for (at, bytes) in changes {
             assert_ne!(archive[*at..at + bytes.len()], bytes[..], "{name}: no change");
             archive[*at..at + bytes.len()].copy_from_slice(bytes);
         }
-        let refused = unzip(&archive, "nine", 100_000).expect_err(name);
-        assert_eq!(refused.why, *why, "{name}");
-        assert!(refused.at <= archive.len(), "{name}: {refused}");
+        assert_eq!(unzip(&archive, "nine", 100_000), Err(Refused { at: *at, why: *why }), "{name}");
     }
 
     // Around the archive.

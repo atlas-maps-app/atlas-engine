@@ -169,55 +169,70 @@ fn e2e_every_broken_rule_of_a_shapefile_is_named() {
     let few = bad("a ring of fewer than four corners");
     let contradiction = bad("a size that contradicts itself");
     type Changes = Vec<(usize, Vec<u8>)>;
-    let changes: Vec<(&str, Changes, Why)> = vec![
-        ("another number at the beginning", vec![(0, big(9995))], bad("something else than a shapefile")),
-        ("something where nothing is", vec![(20, big(1))], bad("something else than a shapefile")),
-        ("a larger size", vec![(24, big(good.len() as u32 / 2 + 1))], Why::Truncated),
-        ("a smaller size", vec![(24, big(good.len() as u32 / 2 - 1))], bad("more after the end")),
-        ("another version", vec![(28, little(1001))], rare("another version than 1000")),
-        ("a file of lines", vec![(32, little(3))], rare("shapes that are not areas")),
-        ("a shape left out", vec![(shape, big(3))], bad("shapes that are not in order")),
-        ("a shape twice", vec![(shape, big(1))], bad("shapes that are not in order")),
-        ("a shape of 8 GB", vec![(shape + 4, big(!0))], bad("a shape that is larger than the file")),
+    let changes: Vec<(&str, usize, Changes, Why)> = vec![
+        ("another number at the beginning", 0, vec![(0, big(9995))], bad("something else than a shapefile")),
+        ("something where nothing is", 0, vec![(20, big(1))], bad("something else than a shapefile")),
+        ("a larger size", good.len(), vec![(24, big(good.len() as u32 / 2 + 1))], Why::Truncated),
+        ("a smaller size", good.len() - 2, vec![(24, big(good.len() as u32 / 2 - 1))], bad("more after the end")),
+        ("another version", 28, vec![(28, little(1001))], rare("another version than 1000")),
+        ("a file of lines", 32, vec![(32, little(3))], rare("shapes that are not areas")),
+        ("a file of areas with heights", 32, vec![(32, little(15))], rare("shapes that are not areas")),
+        ("a file of areas with measures", 32, vec![(32, little(25))], rare("shapes that are not areas")),
+        ("a shape left out", shape, vec![(shape, big(3))], bad("shapes that are not in order")),
+        ("a shape twice", shape, vec![(shape, big(1))], bad("shapes that are not in order")),
+        ("a shape of 8 GB", shape + 4, vec![(shape + 4, big(!0))], bad("a shape that is larger than the file")),
         (
             "a shape two bytes larger",
+            shape + 4,
             vec![(shape + 4, big((good.len() - shape - 8) as u32 / 2 + 1))],
             bad("a shape that is larger than the file"),
         ),
-        ("a shape two bytes smaller", vec![(shape + 4, big((good.len() - shape - 8) as u32 / 2 - 1))], contradiction),
-        ("a shape that is nothing", vec![(shape + 8, little(0))], rare("a shape that is not an area")),
-        ("a ring more", vec![(shape + 44, little(3))], contradiction),
-        ("a corner less", vec![(shape + 48, little(8))], contradiction),
-        ("four billion of both", vec![(shape + 44, little(!0)), (shape + 48, little(!0))], contradiction),
-        ("four rings for a corner", vec![(shape + 44, little(6)), (shape + 48, little(8))], bad("a ring that is not closed")),
-        ("a corner before the first ring", vec![(shape + 52, little(1))], bad("corners that belong to no ring")),
-        ("a ring of three", vec![(shape + 56, little(3))], few),
-        ("a ring of three at the end", vec![(shape + 56, little(6)), (corner(5), number(10.0)), (corner(5) + 8, number(50.0))], few),
-        ("a ring beyond the end", vec![(shape + 56, little(10))], few),
-        ("a ring four billion further", vec![(shape + 56, little(!0))], few),
-        ("a ring that begins inside another", vec![(shape + 56, little(4))], bad("a ring that is not closed")),
-        ("a ring that ends elsewhere", vec![(corner(4), number(10.000_000_1))], bad("a ring that is not closed")),
-        ("no number", vec![(corner(1), number(f64::NAN))], off_the_globe),
-        ("no finite number", vec![(corner(1) + 8, number(f64::INFINITY))], off_the_globe),
-        ("a longitude of 180.0000001", vec![(corner(1), number(180.000_000_1))], off_the_globe),
-        ("a latitude of -90.0000001", vec![(corner(1) + 8, number(-90.000_000_1))], off_the_globe),
-        ("metres instead of degrees", vec![(corner(1), number(1_113_194.9))], off_the_globe),
-        ("a longitude of 1e300", vec![(corner(1), number(1e300))], off_the_globe),
+        ("a shape two bytes smaller", shape + 4, vec![(shape + 4, big((good.len() - shape - 8) as u32 / 2 - 1))], contradiction),
+        ("a shape that is nothing", shape + 8, vec![(shape + 8, little(0))], rare("a shape that is not an area")),
+        ("a line among the areas", shape + 8, vec![(shape + 8, little(3))], rare("a shape that is not an area")),
+        ("a ring more", shape + 4, vec![(shape + 44, little(3))], contradiction),
+        ("a corner less", shape + 4, vec![(shape + 48, little(8))], contradiction),
+        ("four billion of both", shape + 4, vec![(shape + 44, little(!0)), (shape + 48, little(!0))], contradiction),
+        ("four rings for a corner", corner(5), vec![(shape + 44, little(6)), (shape + 48, little(8))], bad("a ring that is not closed")),
+        ("a corner before the first ring", shape + 52, vec![(shape + 52, little(1))], bad("corners that belong to no ring")),
+        ("a ring of three", shape + 60, vec![(shape + 56, little(3))], few),
+        (
+            "a ring of three at the end",
+            corner(6),
+            vec![(shape + 56, little(6)), (corner(5), number(10.0)), (corner(5) + 8, number(50.0))],
+            few,
+        ),
+        ("a ring beyond the end", shape + 60, vec![(shape + 56, little(10))], few),
+        ("a ring four billion further", shape + 60, vec![(shape + 56, little(!0))], few),
+        ("a ring that begins inside another", corner(3), vec![(shape + 56, little(4))], bad("a ring that is not closed")),
+        ("a ring that ends further east", corner(4), vec![(corner(4), number(10.000_000_1))], bad("a ring that is not closed")),
+        ("a ring that ends further north", corner(4), vec![(corner(4) + 8, number(50.000_000_1))], bad("a ring that is not closed")),
+        ("no number", corner(1), vec![(corner(1), number(f64::NAN))], off_the_globe),
+        ("no finite number", corner(1), vec![(corner(1) + 8, number(f64::INFINITY))], off_the_globe),
+        ("a longitude of 180.0000001", corner(1), vec![(corner(1), number(180.000_000_1))], off_the_globe),
+        ("a latitude of -90.0000001", corner(1), vec![(corner(1) + 8, number(-90.000_000_1))], off_the_globe),
+        ("metres instead of degrees", corner(1), vec![(corner(1), number(1_113_194.9))], off_the_globe),
+        ("a longitude of 1e300", corner(1), vec![(corner(1), number(1e300))], off_the_globe),
         (
             "there and back",
+            corner(4),
             vec![(corner(2), number(10.0)), (corner(3), number(10.0)), (corner(3) + 8, number(51.0))],
             bad("a ring that encloses nothing"),
         ),
+        (
+            "a ring of 100 km that is narrower than a step",
+            corner(4),
+            vec![(corner(2), number(10.0)), (corner(3), number(10.000_000_04)), (corner(3) + 8, number(51.0))],
+            rare("a ring that vanishes in steps of 1e-7 degrees"),
+        ),
     ];
-    for (name, changes, why) in &changes {
+    for (name, at, changes, why) in &changes {
         let mut file = good.clone();
         for (at, bytes) in changes {
             assert_ne!(file[*at..at + bytes.len()], bytes[..], "{name}: no change");
             file[*at..at + bytes.len()].copy_from_slice(bytes);
         }
-        let refused = shapefile_areas(&file).expect_err(name);
-        assert_eq!(refused.why, *why, "{name}");
-        assert!(refused.at <= file.len(), "{name}: {refused}");
+        assert_eq!(shapefile_areas(&file), Err(Refused { at: *at, why: *why }), "{name}");
     }
 
     // An area without rings has the size it says.

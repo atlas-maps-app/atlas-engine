@@ -1,0 +1,8 @@
+# A refusal does not say which corner it is about.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
+--- find
+                    return refuse(at, Why::Malformed("a corner that is not on the globe"));
+--- replace
+                    return refuse(start, Why::Malformed("a corner that is not on the globe"));
+--- end

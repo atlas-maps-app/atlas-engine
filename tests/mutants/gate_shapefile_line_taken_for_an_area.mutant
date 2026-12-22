@@ -1,0 +1,10 @@
+# A line in a file of areas becomes an area.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
+--- find
+        if r.u32()? != POLYGON {
+            return refuse(start + 8,
+--- replace
+        if r.u32()? == 0 {
+            return refuse(start + 8,
+--- end

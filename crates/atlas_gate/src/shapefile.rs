@@ -15,9 +15,13 @@ const AREA: usize = 8 + 44 + RING;
 
 /// Reads the areas of a shapefile, in the order of the file.
 ///
-/// Corners are rounded to the steps of [`Place`], which moves them by 6 mm at
+/// Corners are rounded to the steps of [`Place`], which moves them by 8 mm at
 /// most. One that is the same as the one before it is left out; the outline
 /// stays what it is.
+///
+/// Every ring ends where it began and has three corners or more. Whether it
+/// crosses itself or another one, or runs back on its own way and encloses
+/// nothing, is not looked at.
 ///
 /// Memory is reserved three times, no more than 0.6 times the size of `file`.
 pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
@@ -78,7 +82,7 @@ pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
             if end > corners || end < begin.saturating_add(4) {
                 return refuse(r.at, Why::Malformed("a ring of fewer than four corners"));
             }
-            let from = places.len();
+            let (start, from) = (r.at, places.len());
             let mut last = None;
             for _ in begin..end {
                 let at = r.at;
@@ -96,7 +100,12 @@ pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
             }
             places.pop();
             if places.len() < from + 3 {
-                return refuse(r.at - CORNER, Why::Malformed("a ring that encloses nothing"));
+                // There and back in the file, or only after rounding?
+                let corners = || file[start..r.at].chunks_exact(CORNER);
+                let steps = corners().zip(corners().skip(1)).filter(|(one, next)| one != next).count();
+                let nothing = Why::Malformed("a ring that encloses nothing");
+                let narrow = Why::Unsupported("a ring that vanishes in steps of 1e-7 degrees");
+                return refuse(r.at - CORNER, if steps < 3 { nothing } else { narrow });
             }
             ring_ends.push(places.len() as u32);
             begin = end;
