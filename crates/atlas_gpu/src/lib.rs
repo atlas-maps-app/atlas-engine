@@ -1183,9 +1183,10 @@ impl Gpu {
     }
 
     /// # Safety
-    /// `pass` and `view` are live objects of this `Gpu`; `view` has the
-    /// pass's format and is at least `width` x `height`, which are within
-    /// [`check_target_size`](Self::check_target_size).
+    /// `pass` and `view` are live objects of this `Gpu` and outlive the
+    /// framebuffer. `view` shows an image with colour attachment usage, in the
+    /// pass's format and at least `width` x `height` large, a size that
+    /// [`check_target_size`](Self::check_target_size) accepts.
     pub unsafe fn create_framebuffer(
         &mut self,
         pass: VkRenderPass,
@@ -1515,7 +1516,9 @@ impl Gpu {
     /// A colour view of an image the engine does not own (a swapchain image).
     ///
     /// # Safety
-    /// `image` is a live 2D colour image of this device with format `format`.
+    /// `image` is a live 2D colour image of this device with format `format`
+    /// that outlives the view. It was made for more than copying: colour
+    /// attachment usage is one that views are for.
     pub unsafe fn create_image_view(&mut self, image: VkImage, format: u32) -> Result<VkImageView, GpuError> {
         let vi = VkImageViewCreateInfo {
             image,
@@ -1595,10 +1598,13 @@ impl Gpu {
     /// still be destroyed by the caller.
     ///
     /// # Safety
-    /// Every value in `desc` is one the surface reported as supported
-    /// (format and colour space, present mode, usage, transform, alpha) and
-    /// the extent and image count are within its capabilities; `old` is null
-    /// or a live swapchain of this `Gpu` for the same surface.
+    /// Every value in `desc` is one the surface reported as supported (format
+    /// and colour space as a pair, present mode, usage, one transform, one
+    /// alpha mode), the image count and the extent are within its capabilities,
+    /// and the device can make images of that format, usage and extent
+    /// ([`check_image`](Self::check_image)). `old` is null or a live swapchain
+    /// of this `Gpu` for the same surface that has not been passed here before:
+    /// the call retires it, even if it fails.
     pub unsafe fn create_swapchain(&mut self, desc: &SwapchainDesc, old: VkSwapchainKHR) -> Result<VkSwapchainKHR, GpuError> {
         let ci = VkSwapchainCreateInfoKHR {
             surface: self.surface,

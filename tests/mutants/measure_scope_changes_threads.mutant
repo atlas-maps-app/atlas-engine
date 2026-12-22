@@ -1,0 +1,9 @@
+# A scope that may be sent to another thread, where it would subtract this
+# thread's count from that one's.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test scope
+--- find
+    _on_one_thread: PhantomData<*const ()>,
+--- replace
+    _on_one_thread: PhantomData<u8>,
+--- end

@@ -284,6 +284,43 @@ fn e2e_a_target_keeps_to_every_limit() {
     refuses(1, MAX + 1, MAX);
 }
 
+/// The surface says what it can show, the device what images it can make. A
+/// swapchain is both.
+#[test]
+fn e2e_a_swapchain_is_only_what_the_device_can_make() {
+    let _gpu = gpu_lock();
+    let ask = "vkGetPhysicalDeviceImageFormatProperties";
+    let make = "vkCreateSwapchainKHR";
+    {
+        // Images of this format are smaller here than the largest target.
+        let _changed = change_reports(|report| {
+            if let Report::Image(image) = report {
+                image.maxExtent = VkExtent3D { width: 200, height: 100, depth: 1 };
+            }
+        });
+        let _large = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: 201, height: 100 });
+        let lines = told(|| assert_eq!(refused(true, 201, 100), GpuError::TargetTooLarge { max: 100 }));
+        assert!(!lines.iter().any(|l| command(l) == make), "refused only after it was made");
+        let _fits = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: 200, height: 100 });
+        assert!(surface_engine(200, 100, SDR).swapchain().unwrap().can_capture);
+    }
+    // It can draw to such images and not copy from them: then no picture can be
+    // captured, and that is all.
+    let cannot = answer(&[Answer { command: ask, after: 1, times: 1000, result: VK_ERROR_FORMAT_NOT_SUPPORTED, done: false }]);
+    let mut started = None;
+    let lines = told(|| started = Some(surface_engine(640, 360, SDR)));
+    let usages: Vec<&str> = lines.iter().filter(|l| command(l) == ask).map(|l| l.split(", ").nth(4).unwrap()).collect();
+    let draw = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    assert_eq!(usages, [draw.to_string(), (draw | VK_IMAGE_USAGE_TRANSFER_SRC_BIT).to_string()]);
+    assert_eq!(cannot.given(), 1);
+    let mut eng = started.unwrap();
+    assert!(!eng.swapchain().unwrap().can_capture && !eng.capture_next_frame());
+    let (w, h) = eng.size();
+    let f = globe_frame(&orbit_view(20.0, 10.0, 2.0, 45.0, w, h, DVec3::new(1.0, 0.2, 0.3)), Features::NONE, 0, SDR);
+    let stats = eng.render(&f).unwrap();
+    assert_eq!((stats.presents, stats.readback_bytes), (1, 0));
+}
+
 /// The CPU reads the pixels without telling the driver first, which takes
 /// memory that is coherent. If there is none, there is no engine.
 #[test]

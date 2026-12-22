@@ -4,7 +4,8 @@
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
-                                # build, Android type-check
+                                # build, the README's numbers, Android
+                                # type-check
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 ```
 
@@ -136,6 +137,10 @@ run. `ci` does not run the mutants.
 - **`unsafe`.** Only five crates may contain it, and none may export a macro
   that contains it. Whether what is inside them is
   sound is a matter of review.
+- **Claims.** `ci` compares the numbers in `README.md` with what is there: how
+  many tests and mutants there are, how much of the Vulkan interface was
+  verified, how large the program is. A program over 600 KB fails. The numbers
+  in the other documents are measurements, with nothing to compare them with.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024

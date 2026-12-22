@@ -1,0 +1,9 @@
+# The device is asked for its largest target, but not whether it can make images
+# of the swapchain's format, usage and size. (Vulkan requires it.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_swapchain_is_only_what_the_device_can_make
+--- find
+        able(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)?;
+--- replace
+        self.gpu.check_target_size(extent.width, extent.height)?;
+--- end

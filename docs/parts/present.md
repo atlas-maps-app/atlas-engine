@@ -54,7 +54,10 @@ unchanged; which of the two an engine does is fixed when it is created
   goes away, `attach_surface` brings the next one. Device, compiled programs
   and everything else stay.
 - **A surface larger than the device can draw** is refused
-  (`TargetTooLarge`) until it fits again.
+  (`TargetTooLarge`) until it fits again. The device is asked before every
+  rebuild whether it can make images of exactly this format, usage and size;
+  if it cannot copy out of them, frames cannot be captured
+  (`SwapchainInfo::can_capture`), and nothing else changes.
 - **Capture on request** (`capture_next_frame`): the next frame is also copied
   to memory. Two barriers borrow the presented image for the copy
   (`PRESENT_SRC` to `TRANSFER_SRC` and back), and a third hands the copy from
@@ -221,6 +224,13 @@ it names.
   without it a frame that covers less would show garbage.
 - **A headless surface dictates its size** (1280 x 720 on SwiftShader), so the
   resize tests prove rebuilds, not different sizes.
+- **The engine stays on the thread that made it.** `Engine` and `Gpu` are
+  neither `Send` nor `Sync`, since they hold the driver's pointers. An
+  application with a render thread, as on Android, creates the engine there.
+- **A new size may have to be reported.** The engine learns of it from the
+  driver's answers or from `resize`. Not every Android version's driver is
+  said to answer (known from documentation, not observed): call `resize`
+  whenever the system reports a change.
 - **Pre-rotation is not done.** On Android the surface transform is accepted
   as `IDENTITY` or the current transform without rotating the camera, so a
   rotated device costs the compositor a rotation pass (and one question to the

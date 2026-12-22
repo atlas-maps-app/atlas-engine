@@ -1,0 +1,9 @@
+# The surface allows copying out of its images, and the engine believes it for a
+# format the device cannot copy from.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_swapchain_is_only_what_the_device_can_make
+--- find
+            && match able(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) {
+--- replace
+            && match able(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) {
+--- end

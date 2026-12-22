@@ -1,0 +1,8 @@
+# The program may be as large as it likes, as long as README.md says so.
+file: xtask/src/claims.rs
+killed-by: -p xtask a_program_that_grew_is_noticed
+--- find
+    if bytes > PROGRAM_KB * 1000 {
+--- replace
+    if bytes > PROGRAM_KB * 1000 * 1000 {
+--- end

@@ -1,0 +1,8 @@
+# The words occur twice, with two numbers, and only the first is looked at.
+file: xtask/src/claims.rs
+killed-by: -p xtask numbers_in_the_readme_must_be_true
+--- find
+    if after.contains(words) { None } else { digits.parse().ok() }
+--- replace
+    if after.is_empty() { None } else { digits.parse().ok() }
+--- end

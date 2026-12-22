@@ -7,6 +7,7 @@
 //! * Targets and limits: [`Budget`].
 
 use core::cell::Cell;
+use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::alloc::{GlobalAlloc, Layout, System};
 
@@ -90,17 +91,21 @@ pub fn heap_tracking_active() -> bool {
     scope.allocs() > 0
 }
 
-/// Counts allocations made by the *current thread* since `begin()`.
+/// Counts allocations made by the *current thread* since `begin()`. It stays on
+/// that thread: on another one it would compare the counters of two threads,
+/// which tells nothing.
 #[derive(Clone, Copy, Debug)]
 pub struct AllocScope {
     allocs: u64,
     bytes: u64,
+    /// Neither `Send` nor `Sync`.
+    _on_one_thread: PhantomData<*const ()>,
 }
 
 impl AllocScope {
     #[inline]
     pub fn begin() -> Self {
-        Self { allocs: THREAD_ALLOCS.with(Cell::get), bytes: THREAD_BYTES.with(Cell::get) }
+        Self { allocs: THREAD_ALLOCS.with(Cell::get), bytes: THREAD_BYTES.with(Cell::get), _on_one_thread: PhantomData }
     }
     /// Number of allocations (including reallocations) since `begin()`.
     #[inline]

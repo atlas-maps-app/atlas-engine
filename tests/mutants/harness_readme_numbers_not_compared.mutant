@@ -1,0 +1,8 @@
+# Whatever number README.md has in front of the words is accepted.
+file: xtask/src/claims.rs
+killed-by: -p xtask numbers_in_the_readme_must_be_true
+--- find
+            Some(n) if (least..=most).contains(&&n) => {}
+--- replace
+            Some(n) if n < u64::MAX => {}
+--- end

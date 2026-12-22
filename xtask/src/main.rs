@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 mod bundle;
+mod claims;
 mod history;
 
 use std::fmt::Write as _;
@@ -96,6 +97,9 @@ fn ci(root: &Path) -> Result<(), String> {
     step("release build", &|| {
         run(cargo(root).args(["build", "--release", "-p", "atlas_app"]));
         Ok("built".into())
+    })?;
+    step("the numbers in README.md", &|| {
+        claims::check(root, &root.join("target/release").join(format!("atlas{}", env::consts::EXE_SUFFIX)))
     })?;
     step("Android type-check", &|| {
         android(root);

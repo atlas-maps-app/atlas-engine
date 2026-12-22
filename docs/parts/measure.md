@@ -2,7 +2,8 @@
 
 - `CountingAlloc`: a global-allocator wrapper counting allocations and live
   bytes. Per-thread counters (`AllocScope`) make "this code path allocated
-  exactly N times" testable under parallel tests.
+  exactly N times" testable under parallel tests. A scope cannot leave the
+  thread it counts (the compiler refuses it).
 - `FrameStats`: exact per-frame counts of what went to the CPU heap, across
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.

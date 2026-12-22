@@ -18,7 +18,7 @@ Bruneton 2017 / Hillaire 2020 Earth parameters, channels at 680, 550 and
 | Rayleigh scattering (= extinction) at the ground | (5.802, 13.558, 33.1) 1e-6 / m, i.e. 1.24062e-6 / λ⁴ (λ in µm) |
 | Rayleigh profile, phase | exp(-h / 8000 m), 3/(16π) (1 + µ²) |
 | Mie extinction, scattering at the ground | 4.440e-6 / m (= 5.328e-3 / 1200 m), 3.996e-6 / m (albedo 0.9) |
-| Mie profile, phase | exp(-h / 1200 m), Henyey-Greenstein, g = 0.8 |
+| Mie profile, phase | exp(-h / 1200 m), Henyey-Greenstein, g = 0.8 (not the cited models' form, see known flaws) |
 | Ozone absorption at its peak | (0.650, 1.881, 0.085) 1e-6 / m |
 | Ozone profile | tent: 1 at 25 km, 0 at 10 km and 40 km |
 | Ground | Lambertian on the geodetic normal, albedo (0.020, 0.060, 0.140) |
@@ -153,6 +153,12 @@ smallest of four runs:
 
 ## Known flaws
 
+- **The haze does not scatter quite as in the cited models.** Both use the
+  Cornette-Shanks form of the phase function, also with g = 0.8
+  ([Bruneton](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html),
+  [Hillaire](https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/master/Resources/RenderSkyCommon.hlsl)),
+  the engine Henyey-Greenstein. That is 1.76 / (1 + µ²) of theirs: 12% less
+  towards the sun and away from it, 76% more at right angles.
 - **A change of tier is a visible step in brightness.** Too few samples make
   the haze too dark or too bright by a few percent (table above); in SDR over
   the day side, going from tier 1 to 2 changes two thirds of the lit channels

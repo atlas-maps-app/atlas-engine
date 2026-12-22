@@ -986,10 +986,21 @@ impl Engine {
             }
             return Ok(false);
         }
-        self.gpu.check_target_size(extent.width, extent.height)?;
+        // What the surface allows, the device must also be able to do with
+        // images of this format and size. Copying out of them (capture) is
+        // optional; an error that says nothing about that stays an error.
+        let able = |usage| self.gpu.check_image(extent.width, extent.height, self.format, usage);
+        able(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)?;
+        let can_capture = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT != 0
+            && match able(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) {
+                Ok(()) => true,
+                Err(GpuError::UnsupportedFormat(_) | GpuError::TargetTooLarge { .. }) => false,
+                Err(e) => return Err(e),
+            };
         self.wait_for_all(blocked_ns)?;
         self.release_after_idle();
         let Target::Present(p) = &mut self.target else { unreachable!() };
+        p.can_capture = can_capture;
         rebuild_swapchain(&mut self.gpu, p, self.render_pass, self.format, &caps, extent)?;
         (self.width, self.height) = (extent.width, extent.height);
         Ok(true)
@@ -1481,7 +1492,9 @@ fn release_images(gpu: &mut Gpu, p: &mut PresentState) {
 ///
 /// `p` holds the engine's presentation objects (each null or live, created
 /// by `gpu`), `render_pass` is the engine's pass and `format` its format;
-/// `caps` is what the surface has just said about itself.
+/// `caps` is what the surface has just said about itself. The device can make
+/// images of this format and size to draw to, and to copy from if
+/// `p.can_capture` says so.
 fn rebuild_swapchain(
     gpu: &mut Gpu,
     p: &mut PresentState,
@@ -1492,9 +1505,7 @@ fn rebuild_swapchain(
 ) -> Result<(), GpuError> {
     release_images(gpu, p);
     let old = core::mem::replace(&mut p.swapchain, VkSwapchainKHR::NULL);
-    // Copying out of the images (capture) is optional for a surface, and is
-    // asked for only once somebody wants it.
-    p.can_capture = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT != 0;
+    // Copying out of the images is asked for only once somebody wants it.
     p.copyable = p.can_capture && (p.copyable || p.capture_next);
     p.capture_next &= p.copyable;
     let copy = if p.copyable { VK_IMAGE_USAGE_TRANSFER_SRC_BIT } else { 0 };
@@ -1510,10 +1521,11 @@ fn rebuild_swapchain(
     // SAFETY: the format and the present mode were chosen from the surface's
     // own lists; extent, image count, transform, alpha and usage are derived
     // from `caps`, which was just queried (`surface::choose_*` only return
-    // supported values; colour attachment usage is always supported); `old`
-    // is the engine's live swapchain for the same surface, or null. Vulkan
-    // retires `old` whether or not the creation succeeds, so it is destroyed
-    // either way, with the device idle and its views gone.
+    // supported values; colour attachment usage is always supported), and the
+    // device was asked for images like these (see above); `old` is the
+    // engine's live swapchain for the same surface, or null. Vulkan retires
+    // `old` whether or not the creation succeeds, so it is destroyed either
+    // way, with the device idle and its views gone.
     let created = unsafe {
         let created = gpu.create_swapchain(&desc, old);
         gpu.destroy_swapchain(old);

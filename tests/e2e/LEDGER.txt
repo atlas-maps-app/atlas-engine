@@ -515,3 +515,8 @@ tests/e2e/tests/order_stage.rs::<helpers> @ cdcef3cfc847ae48
 tests/e2e/tests/sequences.rs::<helpers> @ 069325604bbbeabc
 tests/e2e/tests/start_up.rs::<helpers> @ 79da47e04b39e8bb
 tests/e2e/src/lib.rs::<helpers> @ a8e49198159f3cb4
+crates/atlas_measure/tests/scope.rs::a_scope_stays_on_the_thread_it_counts @ 062c5cf2e06f4a19
+tests/e2e/tests/start_up.rs::e2e_a_swapchain_is_only_what_the_device_can_make @ 5990533c8f88a306
+xtask/src/claims.rs::a_program_that_grew_is_noticed @ 77a8c16bf395d5af
+xtask/src/claims.rs::numbers_in_the_readme_must_be_true @ f1772d6ce287d476
+crates/atlas_measure/tests/scope.rs::<helpers> @ c5e3c53db66d7d89

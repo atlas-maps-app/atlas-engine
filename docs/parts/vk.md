@@ -157,7 +157,9 @@ Two more tools in the same builds:
 - 64-bit targets only (non-dispatchable handles are `u64`, `usize` is 8
   bytes; the ABI test asserts it). `extern "system"` is correct for
   aarch64/x86_64; 32-bit ARM hard-float would need `aapcs-vfp`.
-- No Windows loader yet (`LoadLibrary`).
+- No Windows loader yet (`LoadLibrary`), and none for iOS: there the names
+  looked for are those of Linux (`libvulkan.so`), which an application cannot
+  have. It would open a framework inside its own bundle.
 - Entering KosmicKrisp and MoltenVK directly has not been tried; their part
   of the interface was read, not run (`docs/DRIVERS.md`).
 - `VkPhysicalDeviceLimits` names only the limits the engine reads (image,

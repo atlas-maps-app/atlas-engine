@@ -1,0 +1,13 @@
+# The driver runs out of memory while it is asked whether the images can be
+# copied from, and the engine goes on as if it had said no.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_start_that_fails_anywhere_leaves_nothing_behind
+--- find
+                Err(e) => return Err(e),
+            };
+        self.wait_for_all(blocked_ns)?;
+--- replace
+                Err(_) => false,
+            };
+        self.wait_for_all(blocked_ns)?;
+--- end
