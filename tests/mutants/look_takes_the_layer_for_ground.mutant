@@ -1,0 +1,9 @@
+# Also from orbit a picture full of ground is said to have no aurora in it, which
+# hangs in between.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+    if from_centre < LAYER.0 && corners
+--- replace
+    if from_centre < 9.0 * LAYER.0 && corners
+--- end

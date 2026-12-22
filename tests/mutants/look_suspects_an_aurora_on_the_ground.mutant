@@ -1,0 +1,8 @@
+# A picture full of ground, taken from below the layer, is said to show it.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
+--- find
+    if from_centre < LAYER.0 && corners
+--- replace
+    if from_centre < 0.0 && corners
+--- end

@@ -24,7 +24,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
   real `vulkan_core.h`: 725 layouts and constants, 422 field types, 82
-  function signatures. The release binary has about 520 KB on a Mac (`ci`
+  function signatures. The release binary has about 535 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
@@ -61,8 +61,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   come. Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **369 tests**, edge to edge where it matters, in an append-only ledger, and
-  **372 deliberate defects** that the tests are required to notice.
+- **375 tests**, edge to edge where it matters, in an append-only ledger, and
+  **386 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

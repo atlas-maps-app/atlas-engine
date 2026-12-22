@@ -1,0 +1,8 @@
+# One corner of the picture shows ground, and the sky in the rest is forgotten.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+corners.into_iter().all(on_ground)
+--- replace
+corners.into_iter().any(on_ground)
+--- end

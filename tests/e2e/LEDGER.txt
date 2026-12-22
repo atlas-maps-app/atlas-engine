@@ -595,3 +595,11 @@ tests/e2e/tests/budget.rs::<helpers> @ 412c918ca41ef5da
 tests/e2e/tests/look.rs::<helpers> @ a74cdbaa3d2f49f1
 crates/atlas_app/tests/night.rs::e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards @ 8e9ef92fce494463
 crates/atlas_app/tests/night.rs::<helpers> @ 1225cbcb4f93fd66
+tests/e2e/tests/look.rs::e2e_an_aurora_left_out_as_too_faint_would_not_have_shown @ d52ac647afde77e6
+tests/e2e/tests/look.rs::e2e_an_aurora_left_out_in_hdr_is_as_dark_as_black @ 8ed10f9be435d920
+tests/e2e/tests/look.rs::e2e_an_oval_out_of_the_picture_is_known_to_be @ 7fca677cd7509731
+tests/e2e/tests/look.rs::e2e_no_aurora_goes_out_on_the_way @ d1a26ec3c5130bce
+tests/e2e/tests/look.rs::e2e_no_aurora_is_overlooked_from_anywhere @ 46e6cb8ae2da8cb4
+tests/e2e/tests/look.rs::e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects @ 81d80edb37e1e63b
+tests/e2e/tests/look.rs::e2e_the_frame_builder_leaves_out_an_aurora_that_would_not_show @ ae242c25e759d66d
+tests/e2e/tests/look.rs::<helpers> @ 918a79b943ea0b23

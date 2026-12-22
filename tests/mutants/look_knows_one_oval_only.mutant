@@ -1,0 +1,8 @@
+# The southern lights are forgotten.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+            if touched(1.0) || touched(-1.0) {
+--- replace
+            if touched(1.0) {
+--- end

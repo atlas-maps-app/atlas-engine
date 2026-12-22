@@ -1,0 +1,8 @@
+# In a storm the oval is wider than on a quiet night, which is forgotten.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+(23.5 + 2.04 * activity(kp) + 0.2)
+--- replace
+(23.5f64 + 0.2)
+--- end

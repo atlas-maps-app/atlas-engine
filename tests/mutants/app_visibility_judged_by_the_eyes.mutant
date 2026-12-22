@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_draws_a_still_aurora
 --- find
-aurora_shows(kp, self.exposure())
+        view.exposure = self.exposure();
 --- replace
-aurora_shows(kp, self.eyes.exposure())
+        view.exposure = self.eyes.exposure();
 --- end

@@ -1,9 +1,9 @@
-# From the ground the oval is seen from 20 degrees away. Without that margin a
-# camera south of it is told that there is no aurora, and it is not drawn.
+# From the ground the aurora is seen beyond the horizon, as it stands high above
+# it. Without that a camera south of it is told that there is none.
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_an_aurora_in_the_picture
 --- find
-{ 20.0 } else { 3.0 }
+    let around = tangent(from_centre) + tangent(LAYER.1) + 1.01 * CORNER;
 --- replace
-{ 3.0 } else { 3.0 }
+    let around = tangent(from_centre) + 1.01 * CORNER;
 --- end

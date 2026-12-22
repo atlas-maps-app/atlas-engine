@@ -88,8 +88,8 @@ Three levels, all in use:
    (`atlas_globe::pipeline_key`), so they can never cause a recompile. What
    changes with time for a disabled part is left out of the packet as well.
 
-A part that is on but has nothing to show is off for that frame: a window draws
-the aurora only where `atlas_globe::look` finds that it can be seen.
+A part that is on but has nothing to show is off for that frame: the frame builder
+leaves out an aurora of which `atlas_globe::look` finds that it would not show.
 
 When parts become separate crates they also get a cargo feature in
 `atlas_engine`, so a build can exclude them entirely.

@@ -1,0 +1,9 @@
+# The frame builder keeps an aurora that is out of view: twice the work for the
+# same picture.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test look e2e_the_frame_builder
+--- find
+ && !aurora_in_sight(view, sky.kp, settings.output)
+--- replace
+ && settings.tier > 200
+--- end

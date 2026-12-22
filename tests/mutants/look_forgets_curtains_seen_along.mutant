@@ -1,9 +1,9 @@
-# An aurora is taken for invisible as soon as its average is: curtains seen along
-# their length, forty times brighter, vanish at dusk.
+# How bright an aurora gets is judged by an average stretch straight above. Along
+# a curtain it is two hundred times as bright, and shows when it is left out.
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_an_aurora_left_out_as_too_faint
 --- find
-const ALONG_A_CURTAIN: f64 = 80.0;
+    const BRIGHTEST: f64 = 240.0;
 --- replace
-const ALONG_A_CURTAIN: f64 = 2.0;
+    const BRIGHTEST: f64 = 1.0;
 --- end

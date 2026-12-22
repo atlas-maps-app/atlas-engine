@@ -1,0 +1,9 @@
+# The brightest point that views chosen at random show, not the one that a
+# search finds, which is almost three times as bright.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_point_of_an_aurora
+--- find
+    const BRIGHTEST: f64 = 240.0;
+--- replace
+    const BRIGHTEST: f64 = 80.0;
+--- end

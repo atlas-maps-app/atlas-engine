@@ -1,0 +1,8 @@
+# The aurora is as bright as the sun of the scene makes it, not only its exposure.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_frame_builder
+--- find
+    let exposure = view.exposure * view.sun_illuminance / core::f32::consts::PI;
+--- replace
+    let exposure = view.exposure;
+--- end

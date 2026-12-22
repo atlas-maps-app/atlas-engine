@@ -1,0 +1,9 @@
+# An HDR10 picture, which shows much darker things, has the threshold of an 8-bit
+# one: the aurora appears all at once with up to 40 of 1023 steps.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_aurora_left_out_in_hdr
+--- find
+        OutputMode::Hdr10Pq => 0.004 / 203.0,
+--- replace
+        OutputMode::Hdr10Pq => 0.5 / 255.0 / 12.92,
+--- end

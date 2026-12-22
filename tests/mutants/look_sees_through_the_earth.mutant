@@ -1,0 +1,8 @@
+# What the Earth hides counts as in view.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
+--- find
+    let horizon = (cam.pos * (1.0 / from_centre), MIDDLE * around.cos());
+--- replace
+    let horizon = (cam.pos * (1.0 / from_centre), -MIDDLE * around.sin().abs() - radius);
+--- end

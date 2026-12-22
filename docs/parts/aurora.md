@@ -93,20 +93,40 @@ with 10% to spare, and prints them with `--nocapture`.
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
   535 alone, 777 with everything else on (284 without it).
-- 4 µs per frame on the CPU for `atlas_globe::look::oval_in_view` (below).
+- Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn
 
-`atlas_globe::look` tells a window from the camera and the sun alone what there is
-to see. From that it decides:
+Only when it would show. The frame builder (`atlas_engine::build_frame_under`)
+asks `atlas_globe::look::aurora_in_sight` and leaves the part out otherwise, as if
+it were off: the packet is the same, byte for byte. Without that a frame with the
+oval out of view took 134 ms of CPU time on SwiftShader instead of 60.
+
+- **Out of view** (`oval_in_view`). Balls with a radius of 320 km cover all places
+  where the light of the two ovals can be, at any time of the day. If none of them
+  touches the picture above the horizon, there is no aurora in it: "no" is certain.
+  "Yes" is also said where an oval only comes within some 300 km of the picture. It
+  takes 0.1 µs where an oval is in view and up to 3 µs where none is.
+  `e2e_no_aurora_is_overlooked_from_anywhere` holds it against what the GPU draws
+  in 1800 views from the ground to the Moon: 747 show an aurora, 1015 are
+  suspected to. A longer run overlooked none in 90 000 views.
+- **Too faint** (`aurora_shows`). What counts is the brightest point there can be:
+  240 times an average stretch of the oval seen from below. It gets so bright where
+  a line of sight follows a curtain along the edge of the Earth; a search through
+  24 000 views, and from the best of them uphill, found 222. An SDR picture leaves
+  the aurora out if that point stays below half of the first step above black. An
+  HDR10 picture does so below 0.004 cd/m²: curtains overhead are then as dark as
+  what the best displays show as black, 0.0005 cd/m²
+  ([VESA DisplayHDR True Black](https://displayhdr.org/performance-criteria-cts1-1/)).
+  So by day it costs nothing, but for storms in HDR10 (Kp 5.8 and more).
+
+A window asks the same question, and sleeps when there is nothing that moves:
 
 - **Exposure.** It follows the light as eyes do, up to 1 000 000 in the dark
   ([window](window.md#exposure)).
-- **Whether to draw the aurora at all.** Not when it is out of view
-  (`oval_in_view`), and not when even the brightest one stays below half of the
-  first step above black (`aurora_shows`). By day it costs nothing.
 - **How often.** Over a camera at rest, 15 times a second. Between two such
-  pictures 99.9% of the values change by at most 2 of 255 steps.
+  pictures 99.9% of the values change by at most 2 of 255 steps at Kp 3. In a storm
+  more do so: 0.8% of them at Kp 6, 1.7% at Kp 9.
 
 ## Measured
 
@@ -164,6 +184,9 @@ The first four, and leaving the loop early, on earlier versions of the part.
   told: there is no live source yet (it will come through `atlas_gate`).
 - **It lights nothing.** Snow, sea, haze and clouds stay dark under the brightest
   storm.
+- **It is sometimes computed for nothing**: when an oval is just outside the
+  picture, and in HDR10 by day during a storm, when nobody sees such faint light
+  next to a bright picture.
 - **It is always in colour.** People see faint auroras in grey; the exposure here
   is that of a camera.
 - **Grain at the lowest tiers**, most of all at the limb seen from low orbit,

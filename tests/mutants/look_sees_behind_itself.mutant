@@ -1,0 +1,9 @@
+# The view is taken for a double cone: what is behind the camera counts too.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
+--- find
+        side(cam.forward()),
+
+--- replace
+
+--- end

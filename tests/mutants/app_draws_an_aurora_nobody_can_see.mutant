@@ -1,9 +1,9 @@
-# By day the aurora is drawn although it is a million times too faint to be seen:
-# twice the work for the same picture, fifteen times a second.
+# By day the picture is drawn again fifteen times a second for an aurora that is a
+# million times too faint to be seen.
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night
 --- find
- && aurora_shows(kp, self.exposure()) && oval_in_view(&view, kp)
+ && aurora_in_sight(&view, self.args.kp, self.engine.output());
 --- replace
- && oval_in_view(&view, kp)
+;
 --- end

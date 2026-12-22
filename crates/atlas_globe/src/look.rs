@@ -1,9 +1,11 @@
-//! What there is to see from here, found out with a few rays on the CPU:
-//! how bright it is, so that the exposure can follow as an eye does, and
-//! whether the aurora's oval is in view, so that a still picture is drawn again
-//! only when something in it moves. Nothing is read back from the GPU.
+//! What there is to see from here, found out on the CPU before anything is
+//! drawn: how bright it is, so that the exposure can follow as an eye does, and
+//! whether an aurora would show, so that it is computed only then and a still
+//! picture is drawn again only when something in it moves. Nothing is read back
+//! from the GPU.
 
-use atlas_frame::View;
+use crate::AURORA_LAYER;
+use atlas_frame::{OutputMode, View};
 use atlas_geo::{WGS84_A, WGS84_B, ray_ellipsoid};
 use atlas_math::DVec3;
 
@@ -148,51 +150,119 @@ pub fn brightest(view: &View) -> f64 {
     most
 }
 
-/// Whether the aurora's oval may be in view. `kp` is its activity.
+/// Whether anything of an aurora of this activity would show in the picture:
+/// it must be bright enough for the output at this exposure, and may be in view.
+/// "No" is certain, so that nothing is missed when it is then not drawn.
+pub fn aurora_in_sight(view: &View, kp: f32, output: OutputMode) -> bool {
+    // Everything is as bright as the sun makes it, in the shader too.
+    let exposure = view.exposure * view.sun_illuminance / core::f32::consts::PI;
+    aurora_shows(kp, exposure, output) && oval_in_view(view, kp)
+}
+
+/// Whether an aurora of this activity can be seen at this exposure at all. By
+/// day it cannot, and need not be drawn. What counts is the brightest point that
+/// there can be anywhere in one.
+pub fn aurora_shows(kp: f32, exposure: f32, output: OutputMode) -> bool {
+    /// Radiance of a kilorayleigh of a curtain in green, the brightest channel.
+    const GREEN: f64 = 5.866e-9;
+    /// How much brighter than an average stretch of the oval seen from below it
+    /// gets: along a curtain, at the edge of the Earth (docs/parts/aurora.md).
+    const BRIGHTEST: f64 = 240.0;
+    let unseen = match output {
+        OutputMode::LinearHdr => 0.0,
+        // Half of the first step above black, with 8 bits.
+        OutputMode::SdrSrgb => 0.5 / 255.0 / 12.92,
+        // 0.004 cd/m^2, where white is 203. Curtains overhead, which are eight
+        // times fainter than the brightest point, then come to 0.0005: what the
+        // best displays show as black (VESA DisplayHDR True Black).
+        OutputMode::Hdr10Pq => 0.004 / 203.0,
+    };
+    let straight_up = 0.5 * 10f64.powf(0.25 * activity(kp)) * GREEN;
+    straight_up * BRIGHTEST * exposure as f64 > unseen
+}
+
+/// Kp as the shader gets it (`pack_sky`): what is no number is a quiet sky.
+fn activity(kp: f32) -> f64 {
+    if kp > 0.0 && kp.is_finite() { kp.min(9.0) as f64 } else { 0.0 }
+}
+
+/// Whether any of the two ovals may be in the picture, at this activity and at
+/// any time of day. "No" is certain. "Yes" is also said where an oval comes
+/// within some 300 km of the picture.
+///
+/// Balls cover all places where the light can be. If a point of it is in the
+/// picture and not behind the Earth, so is a part of its ball.
 pub fn oval_in_view(view: &View, kp: f32) -> bool {
+    /// The layer, metres from the Earth's centre, wherever on Earth.
+    const LAYER: (f64, f64) = (WGS84_B + AURORA_LAYER[0], WGS84_A + AURORA_LAYER[1]);
+    const MIDDLE: f64 = 0.5 * (LAYER.0 + LAYER.1);
+    /// The balls stand this far apart, seen from the centre, in both directions.
+    /// From one to the furthest corner around it is 1/sqrt(2) of that.
+    const APART: f64 = 0.0618;
+    const CORNER: f64 = APART * core::f64::consts::FRAC_1_SQRT_2;
+
     let cam = &view.camera;
     let tan_y = (cam.fov_y * 0.5).tan();
     let tan_x = tan_y * view.width as f64 / view.height.max(1) as f64;
     let (right, up, forward) = (cam.right() * tan_x, cam.up() * tan_y, cam.forward());
-    // How far apart the rays are where they meet the Earth, at most, degrees.
-    let apart = (2.0 * tan_y.max(tan_x) / RAYS.1 as f64 * cam.pos.length() / WGS84_A).min(0.5).to_degrees();
-    let reach = 23.5 + 2.04 * kp.clamp(0.0, 9.0) as f64;
-    for y in 0..RAYS.1 {
-        for x in 0..RAYS.0 {
-            let sx = (x as f64 + 0.5) / RAYS.0 as f64 * 2.0 - 1.0;
-            let sy = 1.0 - (y as f64 + 0.5) / RAYS.1 as f64 * 2.0;
-            let dir = (forward + right * sx + up * sy).normalize();
-            // Where the ray meets the ground, or where it comes closest to it.
-            let along = match ray_ellipsoid(cam.pos, dir) {
-                Some((near, _)) if near > 0.0 => near,
-                _ => (-cam.pos.dot(dir)).max(0.0),
-            };
-            let p = cam.pos + dir * along;
-            let height = p.length() - WGS84_A;
-            let place = p.normalize();
-            // From below, the oval is seen up to 20 degrees away.
-            let slack = apart + if cam.pos.length() < WGS84_A + 400.0e3 { 20.0 } else { 3.0 };
-            let colat = place.dot(DIPOLE).abs().min(1.0).acos().to_degrees();
-            if height < 330.0e3 && colat < reach + slack && colat > 14.0 - slack {
+
+    // Below the layer, with nothing but ground in the picture. A ray from there
+    // that meets the ground has not been up; and if the four at the corners meet
+    // it so do all in between.
+    let on_ground = |dir: DVec3| ray_ellipsoid(cam.pos, dir.normalize()).is_some_and(|(near, _)| near > 0.0);
+    let corners = [forward + right + up, forward + right - up, forward - right + up, forward - right - up];
+    let from_centre = cam.pos.length();
+    if from_centre < LAYER.0 && corners.into_iter().all(on_ground) {
+        return false;
+    }
+
+    // In the picture is what lies on the right side of five planes through the
+    // camera: x . n >= camera . n. And in front of the Earth is what is no
+    // further around it than where a tangent goes from the camera to the top of
+    // the layer: a plane too. A ball is touched if its middle is no more than a
+    // radius on the wrong side.
+    let radius = ((LAYER.1 - MIDDLE).powi(2) + LAYER.1 * MIDDLE * CORNER * CORNER).sqrt();
+    let side = |n: DVec3| {
+        let n = n.normalize();
+        (n, cam.pos.dot(n) - radius)
+    };
+    let tangent = |r: f64| (WGS84_B / r).min(1.0).acos();
+    let around = tangent(from_centre) + tangent(LAYER.1) + 1.01 * CORNER;
+    let horizon = (cam.pos * (1.0 / from_centre), MIDDLE * around.cos());
+    let sides = [
+        horizon,
+        side(cam.forward()),
+        side(forward * tan_x - cam.right()),
+        side(forward * tan_x + cam.right()),
+        side(forward * tan_y - cam.up()),
+        side(forward * tan_y + cam.up()),
+    ];
+    // The same seen from the magnetic pole.
+    let across = DIPOLE.cross(DVec3::X).normalize();
+    let along = DIPOLE.cross(across);
+    let sides = sides.map(|(n, least)| (MIDDLE * n.dot(DIPOLE), MIDDLE * n.dot(across), MIDDLE * n.dot(along), least));
+
+    // From the oval's inner edge at noon to its outer one at midnight, as in
+    // shaders/globe.frag, and a little more, since Kp comes in tenths there.
+    let (from, to) = (13.8f64.to_radians(), (23.5 + 2.04 * activity(kp) + 0.2).to_radians());
+    let rings = ((to - from) / APART).ceil();
+    let width = (to - from) / rings;
+    for ring in 0..rings as u32 {
+        let from_pole = from + (ring as f64 + 0.5) * width;
+        let (sin, cos) = from_pole.sin_cos();
+        let balls = (core::f64::consts::TAU * (from_pole + 0.5 * width).sin() / APART).ceil();
+        let (turn_sin, turn_cos) = (core::f64::consts::TAU / balls).sin_cos();
+        let (mut x, mut y) = (sin, 0.0);
+        for _ in 0..balls as u32 {
+            // The southern oval is the northern one seen through the centre.
+            let touched = |pole: f64| sides.iter().all(|(a, b, c, least)| pole * (a * cos + b * x + c * y) >= *least);
+            if touched(1.0) || touched(-1.0) {
                 return true;
             }
+            (x, y) = (x * turn_cos - y * turn_sin, x * turn_sin + y * turn_cos);
         }
     }
     false
-}
-
-/// Whether an aurora of this activity can be seen at this exposure at all:
-/// whether the brightest one gets to half of the first step that an 8-bit
-/// display shows above black. By day it does not, and need not be drawn.
-pub fn aurora_shows(kp: f32, exposure: f32) -> bool {
-    /// Radiance of a kilorayleigh of a curtain in green, the brightest channel.
-    const GREEN: f64 = 5.866e-9;
-    /// How much brighter than straight up under an average stretch it gets,
-    /// seen along a curtain (docs/parts/aurora.md).
-    const ALONG_A_CURTAIN: f64 = 80.0;
-    const HALF_A_STEP: f64 = 0.5 / 255.0 / 12.92;
-    let straight_up = 0.5 * 10f64.powf(0.25 * kp.clamp(0.0, 9.0) as f64) * GREEN;
-    straight_up * ALONG_A_CURTAIN * exposure as f64 >= HALF_A_STEP
 }
 
 /// The exposure eyes settle at for this brightness: by day that of the day,

@@ -1,0 +1,8 @@
+# The oval is taken for a disc, though there is nothing in its middle.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
+--- find
+    let (from, to) = (13.8f64.to_radians(),
+--- replace
+    let (from, to) = (0.0f64.to_radians(),
+--- end

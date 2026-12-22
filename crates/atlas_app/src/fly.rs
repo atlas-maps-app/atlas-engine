@@ -18,7 +18,7 @@ use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame
 use atlas_frame::adaptive::Adaptive;
 use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
-use atlas_globe::look::{Eyes, aurora_shows, brightest, exposure_for, oval_in_view};
+use atlas_globe::look::{Eyes, aurora_in_sight, brightest, exposure_for};
 use atlas_measure::FrameStats;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
@@ -75,7 +75,7 @@ struct Scene {
 struct Seen {
     /// The eyes are still getting used to the light.
     adapting: bool,
-    /// The aurora is on, may be in view, and is bright enough to be seen.
+    /// The aurora is on and would show in the picture.
     aurora: bool,
 }
 
@@ -219,10 +219,10 @@ impl App<'_> {
 
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
-        let view = view_from(self.camera, self.engine.size(), self.time, 1.0);
+        let mut view = view_from(self.camera, self.engine.size(), self.time, 1.0);
         let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(brightest(&view)), dt);
-        let kp = self.args.kp;
-        let aurora = self.features.contains(Features::AURORA) && aurora_shows(kp, self.exposure()) && oval_in_view(&view, kp);
+        view.exposure = self.exposure();
+        let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
         Seen { adapting, aurora }
     }
 

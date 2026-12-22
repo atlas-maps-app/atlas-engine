@@ -25,14 +25,13 @@ textures, no descriptor sets.
   [atmosphere](atmosphere.md), [aurora](aurora.md) and
   [dithering](output.md#dithering). Eight specialization constants switch them,
   set their sample counts and choose the output.
-- **`atlas_globe::look`** tells with 160 rays on the CPU how bright the view is
-  (`brightest`, 9 µs) and whether the aurora can be in it (`oval_in_view`, 4 µs),
-  before anything is drawn. A window sets its exposure by it
-  ([window](window.md)). Nothing is read back from the GPU.
-  `e2e_the_exposure_fits_the_picture`,
-  `e2e_at_dusk_the_picture_is_neither_white_nor_black` and
-  `e2e_an_aurora_in_the_picture_is_always_noticed` hold it against what the
-  engine then draws, in 160, 2000 and 250 random views.
+- **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
+  the view is (`brightest`: 160 rays, 9 µs) and whether an aurora would show in it
+  (`aurora_in_sight`: up to 3 µs). A window sets its exposure by the first
+  ([window](window.md#exposure)); by the second the frame builder leaves an aurora
+  out that nobody would see ([aurora](aurora.md#when-it-is-drawn)). Nothing is read
+  back from the GPU. `tests/e2e/tests/look.rs` holds both against what the engine
+  then draws, in some 4000 views.
 
 ## Budget (asserted by tests)
 

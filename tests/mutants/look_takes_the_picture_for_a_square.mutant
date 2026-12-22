@@ -1,0 +1,10 @@
+# The picture is wider than it is high. What is at its sides is not noticed.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+        side(forward * tan_x - cam.right()),
+        side(forward * tan_x + cam.right()),
+--- replace
+        side(forward * tan_y - cam.right()),
+        side(forward * tan_y + cam.right()),
+--- end

@@ -1,0 +1,9 @@
+# The balls are only as large as the layer is thick, and do not touch each other: a
+# narrow view between them is told that there is nothing.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
+--- find
+    let radius = ((LAYER.1 - MIDDLE).powi(2) + LAYER.1 * MIDDLE * CORNER * CORNER).sqrt();
+--- replace
+    let radius = LAYER.1 - MIDDLE;
+--- end
