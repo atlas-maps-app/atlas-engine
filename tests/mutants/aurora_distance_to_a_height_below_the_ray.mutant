@@ -1,0 +1,9 @@
+# How far along the ray a curtain begins to glow is asked also where the ray never
+# comes down that far. The answer is the root of a negative number.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora
+--- find
+                vec2 q = max((high - h) * KM * (2.0 + (high + h) * KM), 0.0);
+--- replace
+                vec2 q = (high - h) * KM * (2.0 + (high + h) * KM);
+--- end

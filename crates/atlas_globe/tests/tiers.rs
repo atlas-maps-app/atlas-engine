@@ -1,10 +1,10 @@
-//! What each quality tier of the atmosphere costs. The table is a contract:
-//! the controller's cost ratios, the measured frame times and the measured
-//! errors in the documents are all those of exactly these sample counts.
+//! What each quality tier of the atmosphere and of the aurora costs. The tables
+//! are a contract: the controller's cost ratios, the measured frame times and the
+//! measured errors in the documents are all those of exactly these sample counts.
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::{ATMOSPHERE_TIERS, MAX_TIER, pipeline_key};
+use atlas_globe::{ATMOSPHERE_TIERS, AURORA_TIERS, MAX_TIER, pipeline_key};
 
 /// `docs/parts/atmosphere.md`, "Quality tiers": view samples, sun samples,
 /// density evaluations of a sky pixel and of a ground pixel.
@@ -36,4 +36,24 @@ fn the_document_has_the_same_table() {
         let row = format!("| {tier} | {view} x {sun} | {sky} | {ground} |");
         assert!(text.lines().any(|l| l == row), "docs/parts/atmosphere.md has no row `{row}`");
     }
+}
+
+/// `docs/parts/aurora.md`, "Quality tiers": samples on each side of a ray's lowest
+/// point.
+const AURORA_DOCUMENTED: [u32; 4] = [4, 6, 9, 18];
+
+#[test]
+fn every_tier_of_the_aurora_takes_exactly_the_documented_samples() {
+    assert_eq!(AURORA_TIERS.len(), AURORA_DOCUMENTED.len());
+    for (tier, documented) in (0u8..).zip(AURORA_DOCUMENTED) {
+        for features in [Features::AURORA, Features::ALL.with(Features::AURORA)] {
+            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+                assert_eq!(pipeline_key(features, tier, output).spec[6], documented, "tier {tier}, {output:?}");
+            }
+        }
+    }
+    let [a, b, c, d] = AURORA_DOCUMENTED;
+    let row = format!("| samples | {a} | {b} | {c} | {d} |");
+    let text = include_str!("../../../docs/parts/aurora.md");
+    assert!(text.lines().any(|l| l == row), "docs/parts/aurora.md has no row `{row}`");
 }

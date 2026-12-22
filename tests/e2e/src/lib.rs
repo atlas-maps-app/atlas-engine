@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod atmosphere_reference;
+pub mod aurora_reference;
 pub mod reference;
 pub mod shim;
 pub mod source;

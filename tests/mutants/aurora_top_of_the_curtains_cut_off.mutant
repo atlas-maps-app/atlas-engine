@@ -1,0 +1,9 @@
+# The test that leaves out rays which miss the oval forgets that the field lines
+# lean: the oval reaches further out at 330 km than at 114.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_not_cut_off
+--- find
+aurora_reach(kp) + 1.8)
+--- replace
+aurora_reach(kp))
+--- end

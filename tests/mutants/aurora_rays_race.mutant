@@ -1,0 +1,8 @@
+# The rays run along the curtains ten times too fast. At time 0 nothing is wrong.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+--- find
+    float bunch = 173.0 * phi + 31.0 * time;
+--- replace
+    float bunch = 173.0 * phi + 310.0 * time;
+--- end

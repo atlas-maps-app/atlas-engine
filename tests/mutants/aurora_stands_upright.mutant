@@ -1,0 +1,9 @@
+# Curtains and rays stand upright instead of along the magnetic field: at 330 km
+# they are 40 km and more out of place.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+--- find
+min(off * sqrt(AURORA_FOOT / length(p)), 1.0)
+--- replace
+min(off, 1.0)
+--- end

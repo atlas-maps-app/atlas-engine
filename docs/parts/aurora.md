@@ -17,10 +17,11 @@ simulation nor a forecast.
 |----------|-------|---------------------|
 | magnetic poles | 80.8° N 72.8° W and the opposite point | dipole of 2025, [Kyoto, IGRF-14](https://wdc.kugi.kyoto-u.ac.jp/poles/polesexp.html) |
 | the oval's outer edge at magnetic midnight | 23.5° + 2.04° Kp from the pole: magnetic latitude 66.5° at Kp 0, 48.1° at Kp 9 | [NOAA](https://www.spaceweather.gov/content/tips-viewing-aurora): "approximately 66 degrees" at Kp 0, two less for each step, 48 at Kp 9 |
-| outer edge at magnetic noon | (8 + 0.7 Kp)° nearer to the pole | estimate |
-| inner edge | 19° from the pole at midnight, 14° at noon | estimate |
+| outer edge at magnetic noon | (8 + 0.7 Kp)° nearer to the pole | estimate; within 1° of [Xiong et al. 2014](https://angeo.copernicus.org/articles/32/609/2014/) |
+| inner edge | 17.4° from the pole at midnight, whatever the activity; (8.1 + 1.03 Kp)° at noon | fitted to table 1 of Xiong et al. 2014: at midnight it "does not depend on" the activity, at noon it is 9.1°, 11.2° and 13.9° for Kp below 2, 2 to 4 and above 4 |
 | strength around the oval | at noon a quarter of that at midnight | estimate |
-| height of the curtains | brightest at 114 km, scale height 14 km, Chapman layer | peak: mean of [Whiter et al. 2023](https://angeo.copernicus.org/articles/41/1/2023/); width: estimate |
+| height of the curtains | brightest at 114 km, scale height 14 km, Chapman layer | peak: median of [Whiter et al. 2023](https://angeo.copernicus.org/articles/41/1/2023/), whose mean is 114.8 km; width: estimate |
+| how curtains and rays stand | along the magnetic field: a line of a dipole that is 114 km high 20° from the pole has come 0.34° further from it at 330 km | the field of a dipole, sin² of the angle from the pole ~ distance from the Earth's centre |
 | light of the curtains | the green line of oxygen, 557.7 nm, and a fifth as much of the violet band of nitrogen, 427.8 nm | a ratio of 5; a [simulation of 2024](https://doaj.org/article/67332219f1af4fcaa97c0005750a2430) finds 2 to 7 |
 | red glow | the red line of oxygen, 630 nm, from 130 to 330 km, brightest at 230 km; (0.02 + 0.015 Kp) of the curtains' light | estimate |
 | brightness | 0.5 · 10^(Kp/4) kR straight up, on average; the middle of a curtain has ten times that: 5 kR at Kp 0, 29 at Kp 3, 160 at Kp 6, 930 at Kp 9 | chosen to span the four classes of brightness, [1 to 1000 kR](https://www.sws.bom.gov.au/Educational/1/1/8) |
@@ -36,49 +37,83 @@ Spectral lines lie outside BT.709, so the red glow has negative green and blue.
 The linear output keeps them and HDR10 converts them to BT.2020 first. SDR clips
 them at zero before the tone curve, which would turn a negative into light.
 
+### The pattern
+
+It is computed from two numbers: `u`, how far a place lies between the outer edge
+of the oval (0) and the inner one (1), and `φ`, its angle around the magnetic pole
+from midnight, in turns. Both are those of the point where the field line through
+the place is 114 km high. `t` is the time in units of 1024 s, `n` is 0 at magnetic
+midnight and 1 at noon, (1 − cos φ) / 2, and
+
+    w(x) = 8 x − 16 x |x|     for x from −1/2 to 1/2, and again for every whole number more
+
+is a sine made of two parabolas. A GPU computes it alike for any number of turns;
+how exact `sin` is, Vulkan promises between −π and π only.
+
+    folds  = 0.60 w(7φ + 3t)
+           + 0.30 w(19φ − 7t + 0.32 w(5φ + t))
+           + 0.10 w(67φ + 19t + 0.32 w(23φ − 5t))
+           + 0.03 w(251φ − 41t + 0.32 w(89φ + 13t))
+    number = (degrees from the outer edge) / 2.2 + folds
+    rays   = 1 + 0.35 (w(414φ + b + 23t) − w(1988φ + b − 23t)),   b = w(173φ + 31t) / 2
+    lively = 1 + 0.6 w(4φ − 2t + 0.27 w(3φ)) w(11φ + 5t)
+    band   = S(u / 0.3) (1 − S((u − 0.6) / 0.4)) (1 − 0.75 n),    S = smoothstep
+
+A curtain stands wherever `number` is a whole number and a half, with a brightness
+across it of (1 − x²)², 0.09 to either side. `rays` breaks it up, `lively` makes some
+stretches brighter than others, `band` fades both edges and the day.
+
 Every frequency around the pole and in time is a whole number. So the pattern
 closes around the pole, and it repeats after 1024 s without a jump.
 
 ## How it is drawn
 
-The view ray passes the layer from 80 to 330 km in at most two stretches. For
-each:
+The view ray's way through the layer from 80 to 330 km is divided at its lowest
+point. On either side of that, one after the other in the same loop:
 
-1. **Skip.** If the oval cannot be anywhere on the stretch, nothing is computed.
+1. **Skip.** If the oval cannot be anywhere on this side, nothing is computed.
    Seen from the Earth's centre, the distance to the pole changes at most as fast
-   as the direction does; that bounds it on the whole way.
-2. **Samples**, closer together near the stretch's lowest point, where the light
-   is. Each gives the place among the curtains (a number that grows by one from
-   curtain to curtain), the angle around the pole, and the height.
+   as the direction does; that bounds it on the whole way, from both sides.
+2. **Samples lie where the light is.** At what height a curtain begins to glow and
+   up to where most of its light comes from is known in closed form, and from a
+   height follows the distance along the ray. The samples begin at the first of
+   these two places (1% of the light is below it), half of them lie before the
+   second (61%), and the others further and further apart, by the simplest curve
+   that does so: `x = k s / (1 + k - s)`, one division. Each sample gives the place
+   among the curtains (`number`), the angle around the pole, and the height.
 3. **Between two samples the light is integrated, not sampled**: across the
    curtains and over height it is the difference of two antiderivatives. A
-   curtain thinner than a step is neither missed nor counted twice. The height is
-   that of a straight way over a round Earth.
+   curtain thinner than a step is neither missed nor counted twice. The light
+   comes from the heights at which the way is inside the curtain, on average over
+   each half of that stretch, and the half with more of the curtain counts more.
+   The height is that of a straight way over a round Earth.
 4. **Every pixel shifts its samples** by up to half a step, neighbours by
    different amounts. What few samples get wrong becomes fine grain, not stripes.
 5. **Far away** the pixel's own size widens curtains, rays and layers and keeps
    their light, so nothing flickers and the oval stays as bright as it is.
 
-From the ground the light passes the air: it is multiplied by what the
-atmosphere lets through along the whole ray. Seen from space it is not.
+Air dims what lies behind it: seen from the ground all of the aurora, seen from space
+only what stands behind the limb. That light is multiplied by what the atmosphere
+lets through along the whole ray.
 
 ## Quality tiers
 
-Samples per stretch, and the error against 512 samples: root mean square over
-everything that is not black, in steps of an 8-bit display, 6 pictures of
-480 x 300 per place. "4 x 4" is the error of the mean of 16 pixels, about what
-an eye sees that does not make out single pixels.
+Samples on each side of the ray's lowest point, and the error against 512 samples:
+root mean square over everything that is not black, in steps of an 8-bit display, 5
+pictures of 480 x 300 per place. "4 x 4" is the error of the mean of 16 pixels, about
+what an eye sees that does not make out single pixels.
 
 | | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---|---|---|---|
-| samples | 4 | 7 | 12 | 24 |
-| ground, pixel / 4 x 4 | 21.6 / 13.3 | 14.3 / 9.9 | 9.8 / 7.2 | 4.4 / 3.2 |
-| aircraft | 33.5 / 25.5 | 24.1 / 18.8 | 15.8 / 12.3 | 8.7 / 6.6 |
-| limb from low orbit | 33.6 / 23.4 | 27.7 / 21.9 | 20.3 / 16.1 | 13.1 / 10.8 |
-| low orbit | 25.2 / 16.8 | 17.7 / 11.4 | 12.3 / 7.6 | 7.2 / 4.1 |
-| high orbit | 12.4 / 5.6 | 6.7 / 3.1 | 3.4 / 1.6 | 1.3 / 0.5 |
-| far away | 7.8 / 2.0 | 3.6 / 0.8 | 1.5 / 0.3 | 0.5 / 0.1 |
-| share of the light, all places | 0.93 to 1.03 | 0.98 to 1.03 | 0.98 to 1.01 | 0.99 to 1.00 |
+| samples | 4 | 6 | 9 | 18 |
+| ground, pixel / 4 x 4 | 19.2 / 12.4 | 13.7 / 9.6 | 9.1 / 6.9 | 4.2 / 3.1 |
+| aircraft | 28.2 / 21.3 | 20.7 / 16.1 | 15.8 / 11.7 | 8.1 / 6.1 |
+| inside the layer | 9.5 / 5.4 | 7.9 / 4.3 | 6.6 / 4.1 | 3.9 / 2.1 |
+| limb from low orbit | 26.0 / 18.5 | 19.5 / 15.0 | 15.3 / 12.5 | 9.2 / 7.4 |
+| low orbit | 18.0 / 12.2 | 13.3 / 8.7 | 9.8 / 6.2 | 5.2 / 3.0 |
+| high orbit | 7.4 / 3.3 | 4.5 / 2.0 | 2.8 / 1.2 | 1.2 / 0.5 |
+| far away | 4.4 / 1.1 | 2.3 / 0.5 | 1.4 / 0.3 | 0.5 / 0.1 |
+| share of the light, all places | 0.99 to 1.08 | 1.00 to 1.04 | 1.00 to 1.03 | 1.00 to 1.01 |
 
 `e2e_every_tier_of_the_aurora_is_as_exact_as_documented` holds these numbers,
 with 10% to spare, and prints them with `--nocapture`.
@@ -92,28 +127,31 @@ with 10% to spare, and prints them with `--nocapture`.
   neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  535 alone, 777 with everything else on (284 without it).
+  535 alone, 775 with everything else on (282 without it).
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn
 
 Only when it would show. The frame builder (`atlas_engine::build_frame_under`)
 asks `atlas_globe::look::aurora_in_sight` and leaves the part out otherwise, as if
-it were off: the packet is the same, byte for byte. Without that a frame with the
-oval out of view took 134 ms of CPU time on SwiftShader instead of 60.
+it were off: the packet is the same, byte for byte. When this was built, a frame
+with the oval out of view took 134 ms of CPU time on SwiftShader without it, and 60
+with it.
 
 - **Out of view** (`oval_in_view`). Balls with a radius of 320 km cover all places
   where the light of the two ovals can be, at any time of the day. If none of them
   touches the picture above the horizon, there is no aurora in it: "no" is certain.
   "Yes" is also said where an oval only comes within some 300 km of the picture. It
   takes 0.1 µs where an oval is in view and up to 3 µs where none is.
-  `e2e_no_aurora_is_overlooked_from_anywhere` holds it against what the GPU draws
-  in 1800 views from the ground to the Moon: 747 show an aurora, 1015 are
-  suspected to. A longer run overlooked none in 90 000 views.
+  `e2e_no_place_with_an_aurora_is_overlooked` aims pictures, some only a tenth of a
+  degree wide, at 100 000 places with light in them, half of them the outermost there
+  are. `e2e_no_aurora_is_overlooked_from_anywhere` holds the answer against what the
+  GPU draws in 1800 views from the ground to the Moon: 781 show an aurora, 1038 are
+  suspected to.
 - **Too faint** (`aurora_shows`). What counts is the brightest point there can be:
   240 times an average stretch of the oval seen from below. It gets so bright where
   a line of sight follows a curtain along the edge of the Earth; a search through
-  24 000 views, and from the best of them uphill, found 222. An SDR picture leaves
+  36 000 views, and from the best of them uphill, found 228. An SDR picture leaves
   the aurora out if that point stays below half of the first step above black. An
   HDR10 picture does so below 0.004 cd/m²: curtains overhead are then as dark as
   what the best displays show as black, 0.0005 cd/m²
@@ -125,60 +163,77 @@ A window asks the same question, and sleeps when there is nothing that moves:
 - **Exposure.** It follows the light as eyes do, up to 1 000 000 in the dark
   ([window](window.md#exposure)).
 - **How often.** Over a camera at rest, 15 times a second. Between two such
-  pictures 99.9% of the values change by at most 2 of 255 steps at Kp 3. In a storm
-  more do so: 0.8% of them at Kp 6, 1.7% at Kp 9.
+  pictures, from the ground and from low orbit, 0.05% of the values change by more
+  than 2 of 255 steps at Kp 3, 0.5% at Kp 6 and 0.8% at Kp 9, and in no pair of 36
+  more than 1.6%.
 
 ## Measured
 
 CPU time per frame in ms on SwiftShader, summed over all cores, 960 x 600,
 without the atmosphere, smallest of four runs. It ranks the tiers; it says
-nothing about a GPU. (Measured before the code of parts that are off was cut out of
-the program, [spirv](spirv.md): "off" has come down to 16 since, and the rest by
-about 20.)
+nothing about a GPU. SwiftShader goes through the code of what is skipped, without
+effect, where a GPU jumps over it: about 50 ms of every number but "off".
 
 | | off | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---:|---:|---:|---:|---:|
-| ground | 61 | 213 | 272 | 371 | 608 |
-| aircraft | 61 | 206 | 260 | 349 | 562 |
-| low orbit | 60 | 161 | 203 | 271 | 436 |
-| high orbit | 60 | 153 | 189 | 247 | 386 |
-| far away | 62 | 108 | 120 | 138 | 184 |
+| ground | 16 | 147 | 168 | 198 | 287 |
+| aircraft | 16 | 150 | 171 | 204 | 299 |
+| inside the layer | 16 | 161 | 188 | 225 | 339 |
+| limb from low orbit | 16 | 228 | 281 | 361 | 595 |
+| low orbit | 16 | 124 | 142 | 167 | 243 |
+| high orbit | 16 | 119 | 128 | 141 | 182 |
+| far away | 16 | 79 | 82 | 87 | 101 |
 
-**The shift, the two sets of rays and the round Earth** came last (steps 3 and 4
-above). Before them the tiers had 6, 9, 14 and 24 samples. Error over 4 x 4
-pixels before and after, and the cost:
+**The way the samples are placed, and what counts within a step** (2 and 3 above)
+replaced an older scheme with 4, 7, 12 and 24 samples, which spread them by squares,
+whatever the heights. It treated rays that pass below the layer and those that do not
+in different ways. The same 8 pictures per place, error of a pixel / of 4 x 4 pixels:
 
 | | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---|---|---|---|
-| samples | 6, now 4 | 9, now 7 | 14, now 12 | 24 |
-| ground | 16.6, now 13.3 | 12.3, now 9.9 | 8.2, now 7.2 | 4.9, now 3.2 |
-| aircraft | 26.6, now 25.5 | 20.0, now 18.8 | 14.6, now 12.3 | 9.0, now 6.6 |
-| limb from low orbit | 27.2, now 23.4 | 24.5, now 21.9 | 17.8, now 16.1 | 13.0, now 10.8 |
-| low orbit | 14.9, now 16.8 | 11.3, now 11.4 | 7.9, now 7.6 | 5.0, now 4.1 |
-| high orbit | 3.8, now 5.6 | 2.2, now 3.1 | 1.2, now 1.6 | 0.6, now 0.5 |
-| CPU time | 2% to 9% less | 0% to 5% less | the same | 9% to 13% more |
+| samples | 4, now 4 | 7, now 6 | 12, now 9 | 24, now 18 |
+| ground | 13.7 / 8.7, now 11.9 / 7.8 | 9.1 / 6.4, now 8.4 / 5.9 | 6.0 / 4.4, now 5.5 / 4.2 | 2.6 / 1.9, now 2.5 / 1.9 |
+| aircraft | 28.4 / 20.1, now 24.4 / 16.8 | 21.1 / 15.4, now 17.9 / 13.2 | 14.1 / 10.8, now 12.9 / 9.9 | 8.6 / 6.5, now 7.7 / 5.7 |
+| inside the layer | 15.8 / 10.8, now 12.4 / 8.8 | 11.4 / 8.0, now 9.7 / 6.9 | 8.3 / 5.9, now 7.4 / 5.2 | 5.1 / 3.4, now 4.2 / 2.8 |
+| limb from low orbit | 46.2 / 31.9, now 21.9 / 11.6 | 25.3 / 11.6, now 14.8 / 8.3 | 15.7 / 7.3, now 10.0 / 6.1 | 8.9 / 4.9, now 4.4 / 2.6 |
+| low orbit | 23.0 / 16.3, now 15.2 / 10.4 | 15.2 / 10.3, now 11.0 / 7.6 | 9.8 / 6.6, now 8.1 / 5.4 | 5.3 / 3.3, now 4.3 / 2.7 |
+| high orbit | 19.9 / 11.7, now 13.0 / 7.1 | 12.1 / 6.8, now 8.6 / 4.7 | 7.2 / 3.8, now 6.0 / 3.1 | 3.7 / 1.9, now 3.0 / 1.4 |
+| far away | 7.1 / 1.6, now 4.1 / 1.0 | 3.3 / 0.8, now 2.1 / 0.5 | 1.4 / 0.3, now 1.2 / 0.3 | 0.5 / 0.1, now 0.5 / 0.1 |
+| CPU time, all but the limb | +7% to +22% | +6% to +18% | +1% to +12% | -4% to +11% |
+| CPU time, the limb | +48% | +40% | +31% | +30% |
 
-With the same number of samples the error of a single pixel is about what it was
-(from 14% less to 14% more). What changed is that it cancels between neighbours:
-over 4 x 4 pixels it is 10% to 36% less, from the ground to low orbit. Before, it
-lined up into saw teeth along the curtains, which were the first thing one saw at
-tiers 0 and 1.
+Fewer samples now give less error, but each is dearer: the curtains lean along the
+field lines, and a step looks at both halves of the way through a curtain. Along the
+limb a ray that stays inside the layer takes its samples on both sides of its lowest
+point, like any other. The older scheme gave it half as many, had up to 46% too much
+light there at tier 0, and drew a line along the whole edge of the Earth, at 80 km,
+where the light jumped by 9%. Now it changes by less than 3% there, no more than
+elsewhere, and is right within 5% (`e2e_aurora_has_no_seam_along_the_limb`, 60
+places).
 
 ## Tried and rejected
 
-The first four, and leaving the loop early, on earlier versions of the part.
+Each on the version of the part that was there at the time. The numbers compare with
+that one only.
 
 | idea | result |
 |------|--------|
 | the light at the samples instead of its mean between them (first version) | needs about three times the samples for the same error |
 | samples spread evenly | 30% to 60% more error |
-| one more sample where a step crosses a curtain | 10% less error, costs more than more samples |
+| samples placed exactly by the share of the light below them, by two logarithms each | 4% to 11% less error with 6 samples, 7% to 22% with 10, and a quarter more time |
+| one more sample where a step crosses a curtain | 5% to 16% less error with 4 or 6 samples, up to 13% of the light lost, costs more than more samples |
+| one mean over all heights of a step instead of one for each half | 14% too much light along the limb with 4 samples instead of 3% |
+| heights between two samples on a straight line, as over a flat Earth | 12 instructions less and the same errors, but up to 12% too much light along the limb with 4 samples, and a line there |
 | fading out folds that a step cannot resolve | 3% to 40% more error |
 | blurring the curtain by them instead | up to 14% less error per pixel, up to 40% more over 4 x 4 pixels |
 | the same, only for folds clearly shorter than a step | up to 14% less per pixel, from 9% less to 5% more over 4 x 4, and more work in every step |
+| sines for the waves, with the angle first brought back to between −π and π | the same look, 5% to 6% more time than parabolas |
+| the loop written out twice, once for each side of the lowest point | 547 instructions instead of 463, the same time |
 | a 4 x 4 ordered pattern for the shift | the same errors as the noise |
-| a sample exactly at the lowest point | nothing, once the height follows the Earth's curve |
 | leaving the loop as soon as no light can follow | no gain on SwiftShader |
+
+About half of the error that is left comes from the two finest folds, with 67 and 251
+waves around the pole: without them it would be 13% to 72% smaller.
 
 ## Known flaws
 
@@ -193,7 +248,10 @@ The first four, and leaving the loop early, on earlier versions of the part.
   is that of a camera.
 - **Grain at the lowest tiers**, most of all at the limb seen from low orbit,
   where a sight line runs through the layer for up to 3600 km and a step is
-  longer than the folds. A change of tier shows there, by up to 5% in brightness.
+  longer than the folds. A change of tier shows there. Of pictures of a small piece
+  of the limb, 1.7 degrees wide, nine in ten have between 0.8 and 1.8 times the light
+  they should have at tier 0, and between 0.83 and 1.16 at tier 3. Only on average
+  over many places is it right.
 - The exposure is estimated from where the sun stands, not measured in the
   picture ([window](window.md#known-flaws)). Something bright that all 160 rays
   miss is not noticed.

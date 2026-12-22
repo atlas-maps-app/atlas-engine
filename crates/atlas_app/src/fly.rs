@@ -47,8 +47,8 @@ const TIME_LAPSE: f64 = 3600.0;
 /// in flight, and over a camera at rest, where nothing is in a hurry.
 const GPU_SHARE: (f64, f64) = (0.85, 0.25);
 /// Seconds between two pictures of an aurora over a camera at rest. It drifts
-/// so slowly that hardly anything in the picture changes by more than two of
-/// 255 steps in this time (docs/parts/aurora.md).
+/// so slowly that in this time at most 2% of the picture changes by more than
+/// two of 255 steps, and that in the worst storm (docs/parts/aurora.md).
 const SKY_INTERVAL: f64 = 1.0 / 15.0;
 /// After a pause (asleep, or the window being dragged) the flight goes on from
 /// where it was, not with a leap, and so do the eyes: seconds that count.

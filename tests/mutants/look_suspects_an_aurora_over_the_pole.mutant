@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
 --- find
-    let (from, to) = (13.8f64.to_radians(),
+((8.1 + 1.03 * kp - 0.2).to_radians(),
 --- replace
-    let (from, to) = (0.0f64.to_radians(),
+((0.0 * kp).to_radians(),
 --- end

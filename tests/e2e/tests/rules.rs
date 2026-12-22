@@ -621,15 +621,16 @@ const PARTS: &[Part] = &[
         certain: &[glsl::ATAN2, glsl::COS],
         settings: &[],
     },
-    // Distances from the magnetic pole are arc cosines, the curtains' folds are
-    // sines; the setting is the number of samples.
+    // Distances from the magnetic pole are arc cosines where it decides whether
+    // to skip, arc sines at the samples. Its waves were sines once, and those
+    // are still not for others to use. The setting is the number of samples.
     Part {
         name: "aurora",
         feature: Features::AURORA,
         switch: 5,
         output: OutputMode::LinearHdr,
-        calls: &[glsl::ACOS, glsl::SIN],
-        certain: &[glsl::ACOS, glsl::SIN],
+        calls: &[glsl::ACOS, glsl::ASIN, glsl::SIN],
+        certain: &[glsl::ACOS, glsl::ASIN],
         settings: &[6],
     },
     // Its pattern is made of fractions.
@@ -726,16 +727,15 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Until the aurora came, labels, branches and phis counted too (61, 105, 334
 /// and 378 instructions for the first four). Every new part leaves some of
 /// those behind in the others' programs, on constants, where they do nothing,
-/// so the count was no measure of work. Counted as now, the program before the
-/// aurora had 42, 80, 244 and 282: the two more of today are choices between two
-/// constants, which a compiler folds.
+/// so the count was no measure of work. Counted as now, the program had 42, 80,
+/// 244 and 282 before the aurora, and has them still.
 const PROGRAM_BUDGET: [(Features, usize, usize); 6] = [
     (Features::NONE, 42, 0),
     (Features::GRATICULE, 80, 0),
-    (Features::ATMOSPHERE, 246, 3),
-    (Features::ALL, 284, 3),
+    (Features::ATMOSPHERE, 244, 3),
+    (Features::ALL, 282, 3),
     (Features::AURORA, 535, 2),
-    (Features::ALL.with(Features::AURORA), 777, 5),
+    (Features::ALL.with(Features::AURORA), 775, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts

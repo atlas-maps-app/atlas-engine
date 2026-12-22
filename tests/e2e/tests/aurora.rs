@@ -1,18 +1,19 @@
 //! The aurora, seen from outside: where it is, at what height, in what
 //! colour, how bright, and that it is absent when it is off. Expectations come
-//! from the model as docs/parts/aurora.md states it, from geodetic heights
-//! along the ray, and from the CIE's colour matching functions; not from the
-//! shader.
+//! from the model as docs/parts/aurora.md states it, written out in
+//! `e2e::aurora_reference`, from geodetic heights along the ray, and from the
+//! CIE's colour matching functions; not from the shader.
 
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, PixelLayout, Settings, build_frame_under};
-use atlas_frame::{Features, Frame, OutputMode, Sky, View};
+use atlas_frame::{Features, Frame, FrameTarget, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_math::{DVec3, f16_to_f32};
 use e2e::atmosphere_reference::{EARTH, Quadrature, sun_transmittance};
+use e2e::aurora_reference::{Aurora, LAYER, Place, curtain, kilorayleigh, magnetic_pole};
 use e2e::reference::{bt709_to_bt2020, pq_oetf, screen_ray, srgb_oetf, tonemap_aces};
 use e2e::{Rng, SUN, decode_rgb8, engine, gpu_lock};
 use std::f64::consts::PI;
@@ -20,12 +21,6 @@ use std::f64::consts::PI;
 const LINEAR: OutputMode = OutputMode::LinearHdr;
 /// Brings auroras near 1, where half floats are at their best.
 const EXPOSURE: f32 = 4.0e6;
-
-/// The northern end of the Earth's magnetic dipole in 2025.
-fn magnetic_pole() -> DVec3 {
-    let (lat, lon) = (80.8f64.to_radians(), (-72.8f64).to_radians());
-    DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
-}
 
 /// A sun that leaves the whole northern oval in the dark, and the direction of
 /// magnetic midnight, at right angles to the dipole.
@@ -53,6 +48,27 @@ fn shoot(eng: &mut Engine, view: &View, sky: Sky, features: Features, tier: u8) 
     out
 }
 
+/// A frame of one packet that takes `samples` in place of its tier's.
+fn with_samples(mut frame: Frame, samples: u32) -> Frame {
+    let (mut packet, target) = (frame.packets()[0], frame.target);
+    packet.key.spec[6] = samples;
+    frame.reset();
+    frame.target = target;
+    frame.push(packet).expect("room");
+    frame
+}
+
+/// The linear picture in tier 3, or with `samples` of its own. Sunlit ground
+/// is not taken out.
+fn drawn(eng: &mut Engine, view: &View, sky: Sky, features: Features, samples: Option<u32>) -> Vec<[f64; 3]> {
+    let mut frame = Frame::new();
+    build_frame_under(&mut frame, view, &sky, &Settings { features, tier: 3, output: LINEAR }).expect("frame");
+    let frame = if let Some(samples) = samples { with_samples(frame, samples) } else { frame };
+    eng.render(&frame).expect("render");
+    let half = |b: &[u8]| f16_to_f32(u16::from_le_bytes([b[0], b[1]])) as f64;
+    eng.pixels().chunks_exact(8).map(|p| [half(&p[0..2]), half(&p[2..4]), half(&p[4..6])]).collect()
+}
+
 /// Whether a pixel shows ground, or passes over ground, with the sun up or
 /// less than 14 degrees down.
 fn sunlit(view: &View, x: u32, y: u32) -> bool {
@@ -77,30 +93,28 @@ fn from_above(radii: f64, fov: f64, size: (u32, u32), sun: DVec3) -> View {
 
 /// From the side: where the rays graze the Earth they are over the middle of
 /// the oval at midnight, 25 degrees from the magnetic pole.
-fn from_the_side(size: (u32, u32)) -> (View, DVec3) {
+fn from_the_side(size: (u32, u32)) -> View {
     let (sun, night) = winter();
     let m = magnetic_pole();
     let over = m * 25.0f64.to_radians().cos() + night * 25.0f64.to_radians().sin();
     let back = night * 25.0f64.to_radians().cos() - m * 25.0f64.to_radians().sin();
     let from = over * WGS84_A + back * (1.2 * WGS84_A);
     let camera = Camera::look_at(from, over * (WGS84_A * 1.03), over, 4.6f64.to_radians());
-    (view(camera, size, sun), night)
+    view(camera, size, sun)
 }
 
 /// One point of a ray inside the aurora's layer.
 struct Spot {
     height_km: f64,
-    /// Degrees from the nearer magnetic pole.
-    colat: f64,
-    /// 0 at magnetic midnight, 1 at magnetic noon.
-    noon: f64,
+    /// Between the oval's edge towards the equator (0) and its inner edge (1).
+    across: f64,
+    place: Place,
     /// Cosine between the ray and the vertical.
     slant: f64,
 }
 
 /// The ray of a pixel where it is 80 to 330 km high, until it meets the ground.
-fn spots(v: &View, x: u32, y: u32, night: DVec3) -> Vec<Spot> {
-    let m = magnetic_pole();
+fn spots(v: &View, x: u32, y: u32, aurora: &Aurora) -> Vec<Spot> {
     let dir = screen_ray(v, x as f64 + 0.5, y as f64 + 0.5).normalize();
     let from = v.camera.pos;
     let nearest = -from.dot(dir);
@@ -115,29 +129,16 @@ fn spots(v: &View, x: u32, y: u32, night: DVec3) -> Vec<Spot> {
             continue; // behind the camera
         }
         let p = from + dir * along;
-        let g = ecef_to_geodetic(p);
-        if g.height < 0.0 {
+        let place = aurora.place(p);
+        if place.height < 0.0 {
             break;
         }
-        if (80.0e3..=330.0e3).contains(&g.height) {
-            let q = p.normalize();
-            let away = q - m * q.dot(m);
-            out.push(Spot {
-                height_km: g.height / 1000.0,
-                colat: q.dot(m).abs().min(1.0).acos().to_degrees(),
-                noon: 0.5 - 0.5 * away.dot(night) / away.length().max(1.0e-9),
-                slant: q.dot(dir).abs(),
-            });
+        if (LAYER.0..=LAYER.1).contains(&place.height) {
+            let slant = p.normalize().dot(dir).abs();
+            out.push(Spot { height_km: place.height / 1000.0, across: aurora.across(&place), place, slant });
         }
     }
     out
-}
-
-/// Where between the oval's edge towards the equator (0) and its inner edge (1).
-fn in_oval(s: &Spot, kp: f64) -> f64 {
-    let edge = 23.5 + 2.04 * kp - (8.0 + 0.7 * kp) * s.noon;
-    let inner = 14.0 + 5.0 * (1.0 - s.noon);
-    (edge - s.colat) / (edge - inner)
 }
 
 #[test]
@@ -145,18 +146,19 @@ fn e2e_aurora_lies_on_the_oval_around_the_magnetic_pole() {
     let _gpu = gpu_lock();
     let size = (96, 96);
     let mut eng = engine(size.0, size.1, LINEAR);
-    let (sun, night) = winter();
+    let (sun, _) = winter();
     for kp in [0.0, 3.0, 6.0, 9.0] {
         let v = from_above(4.0, 22.0, size, sun);
-        let shot = shoot(&mut eng, &v, Sky { kp, seconds: 40.0 }, Features::AURORA, 3);
+        let sky = Sky { kp, seconds: 40.0 };
+        let aurora = Aurora::new(sky, sun);
+        let shot = shoot(&mut eng, &v, sky, Features::AURORA, 3);
         let (mut dark, mut lit) = (0, 0);
         for (n, rgb) in shot.iter().enumerate() {
             let (x, y) = (n as u32 % size.0, n as u32 / size.0);
             if sunlit(&v, x, y) {
                 continue;
             }
-            let path = spots(&v, x, y, night);
-            let u: Vec<f64> = path.iter().map(|s| in_oval(s, kp as f64)).collect();
+            let u: Vec<f64> = spots(&v, x, y, &aurora).iter().map(|s| s.across).collect();
             if u.iter().all(|u| *u < -0.02) || u.iter().all(|u| *u > 1.02) {
                 assert_eq!(*rgb, [0.0; 3], "Kp {kp}, pixel {x} {y}: light outside the oval");
                 dark += 1;
@@ -188,25 +190,22 @@ fn e2e_aurora_is_seen_from_everywhere_it_should_be() {
     for n in 0..40 {
         let kind = &KINDS[n % KINDS.len()];
         let v = View { exposure: EXPOSURE, ..night_view(&mut rng, kind, size) };
-        let m = magnetic_pole();
-        let night = (m * v.sun_dir.dot(m) - v.sun_dir).normalize();
-        let kp = (n % 10) as f32;
-        let sky = Sky { kp, seconds: n as f64 };
+        let sky = Sky { kp: (n % 10) as f32, seconds: n as f64 };
+        let aurora = Aurora::new(sky, v.sun_dir);
         let (rough, fine) = (shoot(&mut eng, &v, sky, Features::AURORA, 0), shoot(&mut eng, &v, sky, Features::AURORA, 3));
         for _ in 0..120 {
             let (x, y) = (rng.next_u64() as u32 % size.0, rng.next_u64() as u32 % size.1);
             if sunlit(&v, x, y) {
                 continue;
             }
-            let path = spots(&v, x, y, night);
+            let path = spots(&v, x, y, &aurora);
             let colours = [rough[(y * size.0 + x) as usize], fine[(y * size.0 + x) as usize]];
-            let places: Vec<f64> = path.iter().map(|s| in_oval(s, kp as f64)).collect();
-            if places.iter().all(|u| *u < -0.02) || places.iter().all(|u| *u > 1.02) {
+            if path.iter().all(|s| s.across < -0.02) || path.iter().all(|s| s.across > 1.02) {
                 assert_eq!(colours, [[0.0; 3]; 2], "{} {n}, pixel {x} {y}: light outside the oval", kind.0);
                 dark += 1;
             }
             // Sixty kilometres of the way in the thick of the red glow.
-            let glowing = path.iter().zip(&places).filter(|(s, u)| (170.0..290.0).contains(&s.height_km) && (0.2..0.7).contains(*u));
+            let glowing = path.iter().filter(|s| (170.0..290.0).contains(&s.height_km) && (0.2..0.7).contains(&s.across));
             if glowing.count() >= 20 {
                 assert!(colours.iter().all(|c| c[0] > 0.0), "{} {n}, pixel {x} {y}: the aurora is missing", kind.0);
                 lit += 1;
@@ -265,7 +264,7 @@ fn e2e_aurora_shines_through_the_air() {
 fn e2e_aurora_colours_are_clipped_not_folded() {
     let _gpu = gpu_lock();
     let size = (64, 120);
-    let v = View { exposure: NIGHT_EXPOSURE, ..from_the_side(size).0 };
+    let v = View { exposure: NIGHT_EXPOSURE, ..from_the_side(size) };
     let sky = Sky { kp: 7.0, seconds: 3.0 };
     let exact = shoot(&mut engine(size.0, size.1, LINEAR), &v, sky, Features::AURORA, 3);
     let encoded = |output: OutputMode| {
@@ -299,52 +298,19 @@ fn e2e_aurora_colours_are_clipped_not_folded() {
     assert!(outside > 500, "{outside} pixels outside BT.709");
 }
 
-/// CIE 1931 colour matching functions at a wavelength, from the 5 nm table.
-fn cie(nm: f64) -> [f64; 3] {
-    const TABLE: [(f64, [f64; 3]); 6] = [
-        (425.0, [0.2148, 0.0073, 1.0391]),
-        (430.0, [0.2839, 0.0116, 1.3856]),
-        (555.0, [0.5121, 1.0000, 0.0057]),
-        (560.0, [0.5945, 0.9950, 0.0039]),
-        (630.0, [0.6424, 0.2650, 0.0000]),
-        (635.0, [0.5419, 0.2170, 0.0000]),
-    ];
-    let hi = TABLE.iter().position(|(l, _)| *l >= nm).expect("in the table");
-    let ((l0, a), (l1, b)) = (TABLE[hi.max(1) - 1], TABLE[hi]);
-    let f = (nm - l0) / (l1 - l0);
-    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * f)
-}
-
-/// Linear BT.709 of one kilorayleigh at a wavelength; 1 = a white surface in
-/// full sun (133 300 lx above the atmosphere).
-fn kilorayleigh(nm: f64) -> [f64; 3] {
-    // 1 kR: 1e9 photons per second from a column of 1 cm2, in all directions.
-    let watts = 1.0e13 / (4.0 * PI) * 6.62607015e-34 * 299_792_458.0 / (nm * 1.0e-9);
-    let [x, y, z] = cie(nm).map(|c| 683.0 * watts * c / (133_300.0 / PI));
-    [
-        3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
-        -0.9692660 * x + 1.8760108 * y + 0.0415560 * z,
-        0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
-    ]
-}
-
-/// One kilorayleigh of the green line, and what comes with it in the curtains.
-fn curtain() -> [f64; 3] {
-    let (green, violet) = (kilorayleigh(557.7), kilorayleigh(427.8));
-    [0, 1, 2].map(|c| green[c] + 0.2 * violet[c])
-}
-
 #[test]
 fn e2e_aurora_has_the_heights_and_colours_of_its_lines() {
     let _gpu = gpu_lock();
     let size = (24, 1200);
-    let (v, night) = from_the_side(size);
+    let v = from_the_side(size);
     let mut eng = engine(size.0, size.1, LINEAR);
-    let shot = shoot(&mut eng, &v, Sky { kp: 4.0, seconds: 0.0 }, Features::AURORA, 3);
+    let sky = Sky { kp: 4.0, seconds: 0.0 };
+    let aurora = Aurora::new(sky, v.sun_dir);
+    let shot = shoot(&mut eng, &v, sky, Features::AURORA, 3);
     // Mean of each row by the lowest height its ray comes down to.
     let mut rows: Vec<(f64, [f64; 3])> = Vec::new();
     for y in 0..size.1 {
-        let path = spots(&v, size.0 / 2, y, night);
+        let path = spots(&v, size.0 / 2, y, &aurora);
         let lowest = path.iter().map(|s| s.height_km).fold(f64::INFINITY, f64::min);
         let row = &shot[(y * size.0) as usize..((y + 1) * size.0) as usize];
         let mean = [0, 1, 2].map(|c| row.iter().map(|p| p[c]).sum::<f64>() / size.0 as f64);
@@ -389,32 +355,297 @@ fn e2e_aurora_has_the_heights_and_colours_of_its_lines() {
     assert!(judged > 100, "{judged} rows of curtains judged");
 }
 
+/// The whole model, pixel by pixel: where every curtain stands, how it folds,
+/// leans along the magnetic field and breaks up into rays, how bright it is and
+/// in what colour. With many samples the shader must show what a plain sum over
+/// the rays gives, in `f64` and in metres. And not at one moment only.
+#[test]
+fn e2e_aurora_is_what_its_model_says() {
+    let _gpu = gpu_lock();
+    let size = (480, 300);
+    let mut eng = engine(size.0, size.1, LINEAR);
+    let mut rng = Rng(7);
+    // Latitude, longitude, height; heading, pitch, field of view; Kp, seconds;
+    // and by how much the picture may be off, in percent of its light.
+    #[rustfmt::skip]
+    let views = [
+        ("overhead",          [66.0, 19.0, 100.0],      [10.0, 25.0, 60.0],  (5.0, 100.0), 1.0),
+        ("overhead, later",   [66.0, 19.0, 100.0],      [10.0, 25.0, 60.0],  (5.0, 777.0), 1.0),
+        ("low in the north",  [60.0, 19.0, 100.0],      [0.0, 6.0, 10.0],    (3.0, 300.0), 1.0),
+        ("at noon",           [75.0, 100.0, 100.0],     [0.0, 30.0, 60.0],   (5.0, 100.0), 1.0),
+        ("inside the layer",  [66.0, 19.0, 114.0e3],    [90.0, 0.0, 50.0],   (6.0, 100.0), 1.0),
+        ("the limb",          [50.0, 19.0, 420.0e3],    [0.0, -18.3, 5.0],   (5.0, 100.0), 1.0),
+        ("below a station",   [66.0, 19.0, 420.0e3],    [0.0, -60.0, 40.0],  (5.0, 500.0), 1.5),
+        ("the south",         [-55.0, 120.0, 420.0e3],  [180.0, -25.0, 30.0], (7.0, 250.0), 3.0),
+        ("from high up",      [70.0, 19.0, 3000.0e3],   [0.0, -80.0, 40.0],  (8.0, 10.0), 5.0),
+    ];
+    for (name, [lat, lon, height], [heading, pitch, fov], (kp, seconds), allowed) in views {
+        let place = Geodetic::from_degrees(lat, lon, height);
+        let camera = Camera::from_geodetic(place, f64::to_radians(heading), f64::to_radians(pitch), 0.0, f64::to_radians(fov));
+        let v = View { exposure: 1.0e6, ..view(camera, size, -camera.pos.normalize()) };
+        let sky = Sky { kp, seconds };
+        let shot = drawn(&mut eng, &v, sky, Features::AURORA, Some(512));
+        let at: Vec<(u32, u32)> = (0..100).map(|_| (rng.next_u64() as u32 % size.0, rng.next_u64() as u32 % size.1)).collect();
+        let exact = Aurora::new(sky, v.sun_dir).pixels(&v, &at, 3, 500.0);
+        let (mut wrong, mut all, mut light) = (0.0, 0.0, [0.0; 2]);
+        for (&(x, y), exact) in at.iter().zip(&exact) {
+            let shown = shot[(y * size.0 + x) as usize];
+            wrong += (0..3).map(|c| (shown[c] - exact[c]).powi(2)).sum::<f64>();
+            all += exact.iter().map(|c| c * c).sum::<f64>();
+            light = [light[0] + shown[1], light[1] + exact[1]];
+        }
+        let (off, share) = (100.0 * (wrong / all).sqrt(), light[0] / light[1]);
+        println!("{name}: off by {off:.2}%, {share:.4} of the light");
+        assert!(light[1] > 1.0, "{name}: next to no aurora in the picture: {}", light[1]);
+        assert!(off < allowed, "{name}: off by {off:.2}% of the light, {allowed}% allowed");
+        assert!((share - 1.0).abs() < 0.01, "{name}: {share:.4} of the light");
+    }
+}
+
+/// A ray that cannot meet the oval is left out. High up the oval reaches further
+/// from the pole than its curtains stand 114 km high, as the field lines lean:
+/// there the red glow fades out, and must do so by itself. Looking straight up or
+/// down one sees nothing else.
+#[test]
+fn e2e_aurora_is_not_cut_off_at_its_outermost_edge() {
+    let _gpu = gpu_lock();
+    let size = (24, 16);
+    let mut eng = engine(size.0, size.1, LINEAR);
+    let mut rng = Rng(114);
+    let (sun, night) = winter();
+    let m = magnetic_pole();
+    let field = ((WGS84_A + LAYER.1) / (WGS84_A + 114.0e3)).sqrt();
+    let mut furthest = 0.0f64;
+    for n in 0..24 {
+        let sky = Sky { kp: rng.range(0.0, 90.0).round() as f32 * 0.1, seconds: rng.range(0.0, 1024.0) };
+        let aurora = Aurora::new(sky, sun);
+        let edge = aurora.edges(0.0).0;
+        // Between the last curtain and the outermost field line at 330 km.
+        let lean = (edge.to_radians().sin() * field).asin().to_degrees() - edge;
+        let out = lean * rng.range(0.2, 0.75);
+        let colat = (edge + out).to_radians();
+        let around = rng.range(-0.15, 0.15);
+        let up = m * colat.cos() + (night * around.cos() + m.cross(night) * around.sin()) * colat.sin();
+        // From the ground, and from a station.
+        let from = up * if n % 2 == 0 { WGS84_A + 1.0e3 } else { WGS84_A + 420.0e3 };
+        let ahead = if n % 2 == 0 { up } else { -up };
+        // The light there is a thousand times fainter than in the middle.
+        let exposure = 1.0e11 * f32::powf(10.0, sky.kp / -4.0);
+        let v = View { exposure, ..view(Camera::look_at(from, from + ahead, m, 0.02), size, sun) };
+        let shot = drawn(&mut eng, &v, sky, Features::AURORA, Some(512));
+        let at: Vec<(u32, u32)> = (0..size.0 * size.1).map(|n| (n % size.0, n / size.0)).collect();
+        let exact = aurora.pixels(&v, &at, 1, 200.0);
+        let sum = |picture: &[[f64; 3]]| picture.iter().map(|p| p[0]).sum::<f64>();
+        let (shown, exact) = (sum(&shot), sum(&exact));
+        println!("Kp {:.1}, {out:.2} degrees out: {shown:.3} of {exact:.3}", sky.kp);
+        assert!(exact > 0.1, "{out:.2} degrees out: no light to look for");
+        // It fades as the square of the way that is left to the edge: here a
+        // hundredth of a degree makes a tenth of the light.
+        assert!((shown / exact - 1.0).abs() < 0.1, "Kp {}, {out:.2} degrees out: {shown} instead of {exact}", sky.kp);
+        furthest = furthest.max(out);
+    }
+    assert!(furthest > 0.5, "no further out than {furthest} degrees");
+}
+
+/// Seen from orbit the lights stand on the edge of the Earth. A ray that comes
+/// lower than 80 km leaves their layer and enters it again, one that does not
+/// stays in it all the way. What few samples get wrong may differ between the
+/// two, and must not show as a line.
+#[test]
+fn e2e_aurora_has_no_seam_along_the_limb() {
+    let _gpu = gpu_lock();
+    let size = (96, 160);
+    let mut eng = engine(size.0, size.1, LINEAR);
+    let mut rng = Rng(80);
+    let (sun, night) = winter();
+    let m = magnetic_pole();
+    // By the height of the ray's lowest point, 70 to 90 km in steps of 2: the
+    // light in each tier, and with many samples.
+    let mut rows = [[0.0f64; 5]; 10];
+    for n in 0..60 {
+        let (around, colat) = (rng.range(-1.2, 1.2), rng.range(28.0, 45.0).to_radians());
+        let up = m * colat.cos() + (night * around.cos() + m.cross(night) * around.sin()) * colat.sin();
+        let north = (m - up * up.dot(m)).normalize();
+        let heading = rng.range(-0.8, 0.8);
+        let ahead = north * heading.cos() + up.cross(north) * heading.sin();
+        let from = ecef_to_geodetic(up * WGS84_A);
+        let from = Camera::from_geodetic(Geodetic { height: 420.0e3, ..from }, 0.0, 0.0, 0.0, 1.0).pos;
+        // The middle of the picture shows what stands 80 km above the ground.
+        let dip = ((WGS84_A - 10.0e3 + 80.0e3) / from.length()).acos();
+        let v = view(Camera::look_at(from, from + ahead * dip.cos() - up * dip.sin(), up, 0.03), size, sun);
+        let sky = Sky { kp: 2.0 + (n % 6) as f32, seconds: 17.0 * n as f64 };
+        let mut pictures: Vec<Vec<[f64; 3]>> = (0..4).map(|tier| shoot(&mut eng, &v, sky, Features::AURORA, tier)).collect();
+        pictures.push(drawn(&mut eng, &v, sky, Features::AURORA, Some(512)));
+        // A storm counts no more than a quiet night.
+        let weight = f64::powf(10.0, sky.kp as f64 / -4.0);
+        for pixel in 0..size.0 * size.1 {
+            let dir = screen_ray(&v, (pixel % size.0) as f64 + 0.5, (pixel / size.0) as f64 + 0.5).normalize();
+            let lowest = ecef_to_geodetic(v.camera.pos + dir * -v.camera.pos.dot(dir)).height;
+            let row = ((lowest - 70.0e3) / 2.0e3).floor();
+            if (0.0..10.0).contains(&row) {
+                for (sum, picture) in rows[row as usize].iter_mut().zip(&pictures) {
+                    *sum += picture[pixel as usize][1] * weight;
+                }
+            }
+        }
+    }
+    let shares = rows.map(|row| [0, 1, 2, 3].map(|tier| row[tier] / row[4]));
+    for (n, share) in shares.iter().enumerate() {
+        println!("{} km: {share:.3?} of {:.0}", 70 + 2 * n, rows[n][4]);
+    }
+    assert!(rows.iter().all(|row| row[4] > 1000.0), "no aurora on the limb: {rows:?}");
+    for (n, pair) in shares.windows(2).enumerate() {
+        for tier in 0..4 {
+            let step = (pair[1][tier] - pair[0][tier]).abs();
+            assert!(step < 0.04, "tier {tier}: at {} km the light changes by {:.1}%", 72 + 2 * n, 100.0 * step);
+        }
+    }
+}
+
+/// From orbit, what is in front of the limb has no air before it, what is
+/// behind it all of the air. Of rays that pass 8 to 40 km above the ground and
+/// find an aurora behind the limb only, as much light must be left as the air
+/// lets through.
+#[test]
+fn e2e_aurora_behind_the_limb_shines_through_the_air() {
+    let _gpu = gpu_lock();
+    let size = (160, 120);
+    let mut eng = engine(size.0, size.1, LINEAR);
+    let (sun, night) = winter();
+    let m = magnetic_pole();
+    let sky = Sky { kp: 3.0, seconds: 200.0 };
+    let aurora = Aurora::new(sky, sun);
+    let (mut behind, mut before) = (0, 0);
+    // At magnetic midnight, 40 degrees from the pole: north-east and
+    // north-west of there the way to the oval is so long that the near part of
+    // the layer lies outside it. And the same way back.
+    for (colat, heading) in [(40.0f64, 0.75), (40.0, -0.75), (16.0, 2.2), (16.0, -2.2)] {
+        let up = m * colat.to_radians().cos() + night * colat.to_radians().sin();
+        let north = (m - up * up.dot(m)).normalize();
+        let ahead = north * f64::cos(heading) + up.cross(north) * -f64::sin(heading);
+        let from = up * (WGS84_A + 420.0e3);
+        let dip = ((WGS84_A - 5.0e3 + 20.0e3) / from.length()).acos();
+        let aim = from + ahead * dip.cos() - up * dip.sin();
+        let v = view(Camera::look_at(from, aim, up, 0.05), size, sun);
+        let bare = drawn(&mut eng, &v, sky, Features::AURORA, None);
+        let through = drawn(&mut eng, &v, sky, Features::AURORA.with(Features::ATMOSPHERE), None);
+        let air = drawn(&mut eng, &v, sky, Features::ATMOSPHERE, None);
+        for n in (0..bare.len()).step_by(11) {
+            let (x, y) = (n as u32 % size.0, n as u32 / size.0);
+            let dir = screen_ray(&v, x as f64 + 0.5, y as f64 + 0.5).normalize();
+            let turn = -from.dot(dir);
+            let lowest = ecef_to_geodetic(from + dir * turn).height;
+            if !(8.0e3..40.0e3).contains(&lowest) || bare[n][1] < 0.02 {
+                continue;
+            }
+            // Which of the two passes through the layer meets the oval.
+            let meets = |from_km: f64, to_km: f64| {
+                (0..200).any(|i| {
+                    let along = turn + 1000.0 * (from_km + (to_km - from_km) * i as f64 / 199.0);
+                    let place = aurora.place(from + dir * along);
+                    (LAYER.0..=LAYER.1).contains(&place.height) && (-0.02..1.02).contains(&aurora.across(&place))
+                })
+            };
+            let expected = match (meets(-2500.0, 0.0), meets(0.0, 2500.0)) {
+                (false, true) => {
+                    behind += 1;
+                    sun_transmittance(&EARTH, from, dir, Quadrature::DEFAULT)
+                }
+                (true, false) => {
+                    before += 1;
+                    [1.0; 3]
+                }
+                _ => continue,
+            };
+            for c in (0..3).filter(|c| bare[n][*c].abs() > 0.01) {
+                let share = (through[n][c] - air[n][c]) / bare[n][c];
+                assert!(
+                    (share - expected[c]).abs() < 0.03,
+                    "{:.1} km above the ground, channel {c}: {share:.3} gets through, not {:.3}",
+                    lowest / 1000.0,
+                    expected[c]
+                );
+            }
+        }
+    }
+    println!("{behind} rays with an aurora behind the limb, {before} in front of it");
+    assert!(behind > 100 && before > 100, "{behind} behind, {before} before");
+}
+
+/// Where the oval cannot be, no sample is taken: five hundred times as many
+/// make no difference to the time. Where it is they do.
+#[test]
+fn e2e_aurora_takes_no_samples_where_no_oval_is() {
+    let _gpu = gpu_lock();
+    let size = (64, 40);
+    let mut eng = engine(size.0, size.1, LINEAR);
+    let (sun, night) = winter();
+    let m = magnetic_pole();
+    let mut slower = |colat: f64, height: f64, down: f64| {
+        let up = m * colat.to_radians().cos() + night * colat.to_radians().sin();
+        let from = up * (WGS84_A + height);
+        let away = (up * up.dot(m) - m).normalize();
+        let v = view(Camera::look_at(from, from + away * f64::cos(down) - up * f64::sin(down), up, 0.6), size, sun);
+        let mut time = |samples: u32| {
+            // Not through the frame builder, which would leave the part out.
+            let mut frame = Frame::new();
+            atlas_globe::emit_under(&mut frame, &v, &Sky { kp: 2.0, seconds: 5.0 }, Features::AURORA, 3, LINEAR).expect("frame");
+            frame.target = FrameTarget { width: size.0, height: size.1, output: LINEAR };
+            let frame = with_samples(frame, samples);
+            let once = || {
+                let start = std::time::Instant::now();
+                eng.render(&frame).expect("render");
+                start.elapsed().as_secs_f64()
+            };
+            std::iter::repeat_with(once).take(5).fold(f64::INFINITY, f64::min)
+        };
+        time(2048) / time(4)
+    };
+    // From the ground and from orbit, both a long way from the oval; and in the
+    // middle of it, near the pole, looking up.
+    for (name, colat, height, down) in [("the ground", 60.0, 100.0, -0.4), ("orbit", 60.0, 420.0e3, 0.5), ("the pole", 0.5, 100.0, -1.5)] {
+        let times = slower(colat, height, down);
+        println!("{name}: {times:.2} times the time");
+        assert!(times < 3.0, "from {name} the aurora is looked for where it cannot be: {times:.1} times the time");
+    }
+    let times = slower(20.0, 100.0, -0.6);
+    println!("under the oval: {times:.1} times the time");
+    assert!(times > 10.0, "samples cost nothing: {times:.1} times the time; then this proves nothing");
+}
+
 #[test]
 fn e2e_aurora_is_as_bright_as_its_kilorayleighs() {
     let _gpu = gpu_lock();
     // From so far away that a pixel is wider than any curtain: each shows the
-    // mean of its stretch, and the whole oval the mean of all stretches.
+    // mean of its stretch, and the whole oval the mean of all stretches. (At a
+    // single moment that is only roughly so: a quiet night has room for four
+    // curtains, and the lively stretches may lie where the oval is strongest.
+    // One moment happened to be within 4% until the oval's inner edge changed;
+    // the exact model, too, is up to 7% off at times. Its mean over the time in
+    // which the pattern comes back is what the document states.)
     let size = (48, 48);
     let mut eng = engine(size.0, size.1, LINEAR);
-    let (sun, night) = winter();
+    let (sun, _) = winter();
     for kp in [2.0, 5.0, 8.0] {
         let v = from_above(12.0, 9.0, size, sun);
-        let shot = shoot(&mut eng, &v, Sky { kp, seconds: 0.0 }, Features::AURORA, 3);
         let (mut seen, mut expected) = (0.0, 0.0);
-        for (n, rgb) in shot.iter().enumerate() {
-            let path = spots(&v, n as u32 % size.0, n as u32 / size.0, night);
-            let nearest_114 = path.iter().min_by(|a, b| (a.height_km - 114.0).abs().total_cmp(&(b.height_km - 114.0).abs()));
-            let Some(s) = nearest_114.filter(|_| !sunlit(&v, n as u32 % size.0, n as u32 / size.0)) else { continue };
-            let u = in_oval(s, kp as f64);
-            // The stated fade at both edges of the oval, and by day.
-            let ease = |t: f64| t.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * t.clamp(0.0, 1.0));
-            let band = ease(u / 0.3) * (1.0 - ease((u - 0.6) / 0.4)) * (1.0 - 0.75 * s.noon);
-            // A vertical column of 10^(Kp/4) / 2 kR, seen at a slant.
-            expected += 0.5 * 10f64.powf(kp as f64 / 4.0) * band / s.slant * curtain()[1];
-            seen += rgb[1] / EXPOSURE as f64;
+        for moment in 0..8 {
+            let sky = Sky { kp, seconds: 128.0 * moment as f64 };
+            let aurora = Aurora::new(sky, sun);
+            let shot = shoot(&mut eng, &v, sky, Features::AURORA, 3);
+            for (n, rgb) in shot.iter().enumerate() {
+                let path = spots(&v, n as u32 % size.0, n as u32 / size.0, &aurora);
+                let nearest_114 = path.iter().min_by(|a, b| (a.height_km - 114.0).abs().total_cmp(&(b.height_km - 114.0).abs()));
+                let Some(s) = nearest_114.filter(|_| !sunlit(&v, n as u32 % size.0, n as u32 / size.0)) else { continue };
+                // A vertical column of 10^(Kp/4) / 2 kR, seen at a slant, that
+                // fades at both edges of the oval, and by day.
+                expected += 0.5 * 10f64.powf(kp as f64 / 4.0) * aurora.band(&s.place) / s.slant * curtain()[1];
+                seen += rgb[1] / EXPOSURE as f64;
+            }
         }
         let ratio = seen / expected;
-        assert!((0.96..1.04).contains(&ratio), "Kp {kp}: {ratio:.3} of the light it should give");
+        println!("Kp {kp}: {ratio:.4} of the light it should give");
+        assert!((0.98..1.02).contains(&ratio), "Kp {kp}: {ratio:.3} of the light it should give");
     }
 }
 
@@ -436,13 +667,14 @@ fn night_view(rng: &mut Rng, kind: &Kind, size: (u32, u32)) -> View {
 /// view; and the error allowed in each tier, of single pixels and of the mean
 /// of 4 x 4 (docs/parts/aurora.md).
 type Kind = (&'static str, (u32, u32), (f64, f64), f64, [[f64; 4]; 2]);
-const KINDS: [Kind; 6] = [
-    ("ground", (10, 20_000), (-0.1, 1.2), 1.0, [[23.8, 15.7, 10.8, 4.8], [14.6, 10.9, 7.9, 3.5]]),
-    ("aircraft", (5_000, 80_000), (-0.1, 0.5), 0.8, [[36.9, 26.5, 17.4, 9.6], [28.1, 20.7, 13.5, 7.3]]),
-    ("limb", (380_000, 450_000), (-0.32, -0.26), 0.12, [[37.0, 30.5, 22.3, 14.4], [25.7, 24.1, 17.7, 11.9]]),
-    ("low orbit", (380_000, 450_000), (-0.7, 0.1), 1.0, [[27.7, 19.5, 13.5, 7.9], [18.5, 12.5, 8.4, 4.5]]),
-    ("high orbit", (800_000, 5_000_000), (-1.5, -0.5), 1.0, [[13.6, 7.4, 3.7, 1.4], [6.2, 3.4, 1.8, 0.6]]),
-    ("far away", (10_000_000, 25_000_000), (-1.57, -1.4), 0.7, [[8.6, 4.0, 1.7, 0.6], [2.2, 0.9, 0.4, 0.2]]),
+const KINDS: [Kind; 7] = [
+    ("ground", (10, 20_000), (-0.1, 1.2), 1.0, [[21.2, 15.1, 10.1, 4.7], [13.7, 10.6, 7.6, 3.5]]),
+    ("aircraft", (5_000, 80_000), (-0.1, 0.5), 0.8, [[31.1, 22.8, 17.4, 9.0], [23.5, 17.8, 12.9, 6.8]]),
+    ("limb", (380_000, 450_000), (-0.32, -0.26), 0.12, [[28.6, 21.5, 16.9, 10.2], [20.4, 16.5, 13.8, 8.2]]),
+    ("low orbit", (380_000, 450_000), (-0.7, 0.1), 1.0, [[19.8, 14.7, 10.8, 5.8], [13.5, 9.6, 6.9, 3.3]]),
+    ("high orbit", (800_000, 5_000_000), (-1.5, -0.5), 1.0, [[8.2, 5.0, 3.1, 1.4], [3.7, 2.2, 1.4, 0.6]]),
+    ("far away", (10_000_000, 25_000_000), (-1.57, -1.4), 0.7, [[4.9, 2.6, 1.6, 0.6], [1.3, 0.6, 0.4, 0.2]]),
+    ("inside", (80_000, 330_000), (-1.0, 1.0), 1.0, [[10.5, 8.7, 7.3, 4.3], [6.0, 4.8, 4.6, 2.4]]),
 ];
 
 /// The means of all blocks of `k` x `k` pixels, in steps of an 8-bit display.
@@ -471,12 +703,7 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
         let settings = Settings { features: Features::AURORA, tier, output: eng.output() };
         let mut frame = Frame::new();
         build_frame_under(&mut frame, view, &sky, &settings).expect("frame");
-        let (mut packet, target) = (frame.packets()[0], frame.target);
-        packet.key.spec[6] = samples.unwrap_or(packet.key.spec[6]);
-        frame.reset();
-        frame.target = target;
-        frame.push(packet).expect("room");
-        eng.render(&frame).expect("render");
+        eng.render(&if let Some(samples) = samples { with_samples(frame, samples) } else { frame }).expect("render");
         eng.pixels().to_vec()
     };
     let green = |p: &[u8]| p.chunks_exact(8).map(|p| f16_to_f32(u16::from_le_bytes([p[2], p[3]])) as f64).sum::<f64>();
@@ -510,7 +737,9 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
                 let (error, limit) = (errors[scale][tier], kind.4[scale][tier]);
                 assert!(error < limit, "{name}, tier {tier}: {of} off by {error:.1} steps, {limit} allowed");
             }
-            let allowed = [0.08, 0.03, 0.025, 0.01][tier];
+            // Inside the layer the camera may stand in a curtain: then a few
+            // places decide about all of the light.
+            let allowed = if name == "inside" { [0.10, 0.06, 0.04, 0.015] } else { [0.08, 0.03, 0.025, 0.01] }[tier];
             assert!((shares[tier] - 1.0).abs() < allowed, "{name}, tier {tier}: {:.3} of the light", shares[tier]);
         }
     }

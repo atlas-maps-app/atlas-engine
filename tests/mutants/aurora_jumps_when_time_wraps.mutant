@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_moves_slowly
 --- find
-sin(19.0 * phi - 7.0 * phase
+vec4(3.0, -7.0, 19.0, -41.0) * time
 --- replace
-sin(19.0 * phi - 7.5 * phase
+vec4(3.0, -7.5, 19.0, -41.0) * time
 --- end

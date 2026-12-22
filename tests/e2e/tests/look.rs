@@ -11,9 +11,10 @@
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, FrameTarget, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic};
+use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::look::{DAY_EXPOSURE, NIGHT_EXPOSURE, aurora_in_sight, aurora_shows, brightest, exposure_for, oval_in_view};
 use atlas_math::{DVec3, f16_to_f32};
+use e2e::aurora_reference::Aurora;
 use e2e::reference::pq_oetf;
 use e2e::{Rng, SUN, engine, gpu_lock};
 
@@ -311,6 +312,68 @@ fn e2e_no_aurora_is_overlooked_from_anywhere() {
     // And hardly more is suspected than there is.
     println!("{seen} seen, {suspected} suspected");
     assert!(suspected < seen * 3 / 2, "{suspected} suspected, {seen} there");
+}
+
+/// "No" is certain, wherever in the layer the light is and from wherever one
+/// looks. Pictures as small as a tenth of a degree, each with one place in it
+/// that has an aurora: half of these places are the outermost there are, high up,
+/// where the field lines have carried the light away from the pole.
+#[test]
+fn e2e_no_place_with_an_aurora_is_overlooked() {
+    const TURN: f64 = core::f64::consts::TAU;
+    let mut rng = Rng(330);
+    let (pole, side, other) = magnetic();
+    let evenly = |rng: &mut Rng, from: f64, to: f64| (from.ln() + (to / from).ln() * rng.unit()).exp();
+    let (mut judged, mut outermost) = (0, 0.0f64);
+    while judged < 100_000 {
+        let kp = (rng.range(0.0, 9.0) * 10.0).round() / 10.0;
+        let sun_dir = DVec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-0.4, 0.4)).normalize();
+        let aurora = Aurora::new(Sky { kp: kp as f32, seconds: 0.0 }, sun_dir);
+        // One place in the layer, over the north or the south.
+        let height = if rng.unit() < 0.3 { 329.0e3 } else { rng.range(81.0e3, 329.0e3) };
+        let (around, south) = (rng.range(0.0, TURN), if rng.unit() < 0.5 { -1.0 } else { 1.0 });
+        let place = |colat: f64| {
+            let (sin, cos) = colat.to_radians().sin_cos();
+            let up = pole * (cos * south) + (side * around.cos() + other * around.sin()) * sin;
+            let at = Geodetic { height, ..ecef_to_geodetic(up * WGS84_A) };
+            Camera::from_geodetic(at, 0.0, 0.0, 0.0, 1.0).pos
+        };
+        let lit = |colat: f64| aurora.band(&aurora.place(place(colat))) > 0.0;
+        let mut colat = rng.range(8.0, 43.0);
+        if !lit(colat) {
+            continue;
+        }
+        if judged % 2 == 0 {
+            // From there away from the pole, as far as there is any light.
+            let mut dark = 60.0;
+            while dark - colat > 1.0e-3 {
+                let middle = 0.5 * (colat + dark);
+                if lit(middle) { colat = middle } else { dark = middle }
+            }
+        }
+        let there = place(colat);
+        outermost = outermost.max(colat - (23.5 + 2.04 * kp));
+        // Someone who can see it.
+        let from = there + rng.direction() * evenly(&mut rng, 1.0e3, 4.0e8);
+        let gaze = (there - from).normalize();
+        let hidden = ray_ellipsoid(from, gaze).is_some_and(|(near, _)| near > 0.0 && near < (there - from).length());
+        if ecef_to_geodetic(from).height < 2.0 || hidden {
+            continue;
+        }
+        // It is anywhere in the picture.
+        let fov = evenly(&mut rng, 0.002, 1.5);
+        let across = gaze.cross(rng.direction()).normalize();
+        let aim = gaze + across * (0.98 * (0.5 * fov).tan() * rng.unit());
+        let camera = Camera::look_at(from, from + aim * 1.0e6, rng.direction(), fov);
+        let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0 };
+        assert!(
+            oval_in_view(&v, kp as f32),
+            "Kp {kp}: nobody noticed the aurora {height:.0} m up, {colat:.2} degrees from the pole: {camera:?}"
+        );
+        judged += 1;
+    }
+    println!("up to {outermost:.2} degrees further out than the curtains stand");
+    assert!((0.7..0.9).contains(&outermost), "field lines carry it out by up to {outermost} degrees");
 }
 
 /// Two flights on which auroras in plain view went out: a climb through 400 km,

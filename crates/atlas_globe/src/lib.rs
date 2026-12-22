@@ -53,7 +53,7 @@ pub const MAX_TIER: u8 = (ATMOSPHERE_TIERS.len() - 1) as u8;
 
 /// Samples along each stretch of the view ray inside the aurora's layer, per
 /// quality tier.
-pub const AURORA_TIERS: [u8; 4] = [4, 7, 12, 24];
+pub const AURORA_TIERS: [u8; 4] = [4, 6, 9, 18];
 /// The aurora's layer, metres above the ellipsoid.
 pub const AURORA_LAYER: [f64; 2] = [80_000.0, 330_000.0];
 

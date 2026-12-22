@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_no_aurora_is_overlooked
 --- find
-(23.5 + 2.04 * activity(kp) + 0.2)
+(23.5 + 2.04 * kp + 1.1)
 --- replace
-(23.5f64 + 0.2)
+(23.5f64 + 1.1)
 --- end

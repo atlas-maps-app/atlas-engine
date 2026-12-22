@@ -74,6 +74,7 @@ pub mod glsl {
     pub const FRACT: u32 = 10;
     pub const SIN: u32 = 13;
     pub const COS: u32 = 14;
+    pub const ASIN: u32 = 16;
     pub const ACOS: u32 = 17;
     pub const ATAN: u32 = 18;
     pub const ATAN2: u32 = 25;

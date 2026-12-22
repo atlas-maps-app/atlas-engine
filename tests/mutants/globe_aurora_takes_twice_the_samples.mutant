@@ -1,0 +1,9 @@
+# Every tier of the aurora takes twice as many samples as documented. The picture
+# only gets better, and nobody notices what it costs.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --test tiers every_tier_of_the_aurora
+--- find
+pub const AURORA_TIERS: [u8; 4] = [4, 6, 9, 18];
+--- replace
+pub const AURORA_TIERS: [u8; 4] = [8, 12, 18, 36];
+--- end

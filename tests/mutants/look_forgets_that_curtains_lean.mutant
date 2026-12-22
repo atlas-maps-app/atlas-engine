@@ -1,0 +1,9 @@
+# The search for an oval in the picture forgets that the curtains lean away from the
+# pole along the magnetic field.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_place
+--- find
+(23.5 + 2.04 * kp + 1.1)
+--- replace
+(23.5 + 2.04 * kp + 0.1)
+--- end

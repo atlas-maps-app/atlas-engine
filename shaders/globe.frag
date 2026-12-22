@@ -74,6 +74,7 @@ const vec3 DIPOLE = vec3(0.047278, -0.152731, 0.987136); // geomagnetic north, 8
 const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
+const float AURORA_FOOT = 1.0 + 114.0 * KM; // the curtains are brightest here
 
 // A fixed pattern over the screen, between 0 and 1, that takes every value
 // equally often, also among any few neighbours ("interleaved gradient noise",
@@ -122,51 +123,67 @@ vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
     return acc * (t1 * k);
 }
 
-const float AURORA_POLEWARD = 14.0; // degrees from the pole that the oval never comes nearer than
-
+// The edges of the oval at 114 km, degrees from the magnetic pole: where it
+// reaches furthest, at midnight, and where it comes nearest, at noon.
 float aurora_reach(float kp) {
-    return 23.5 + 2.04 * kp; // its edge towards the equator at midnight, degrees from the pole
+    return 23.5 + 2.04 * kp;
+}
+float aurora_hole(float kp) {
+    return 8.1 + 1.03 * kp;
 }
 
 // Whether the oval can be anywhere on the way from pa to pb. Seen from the
 // Earth's centre the distance to the pole changes at most as fast as the
-// direction, which bounds it from both sides on the way.
+// direction, which bounds it from both sides on the way. Higher up the oval
+// reaches up to 0.9 degrees further, as the field lines lean.
 bool aurora_between(vec3 pa, vec3 pb, float kp) {
     vec3 qa = normalize(pa * vec3(1.0, 1.0, B_OVER_A));
     vec3 qb = normalize(pb * vec3(1.0, 1.0, B_OVER_A));
     float sum = acos(min(abs(dot(qa, DIPOLE)), 1.0)) + acos(min(abs(dot(qb, DIPOLE)), 1.0));
     float way = acos(clamp(dot(qa, qb), -1.0, 1.0)) + 0.01;
-    return sum - way < radians(2.0 * aurora_reach(kp)) && sum + way > radians(2.0 * AURORA_POLEWARD);
+    return sum - way < radians(2.0 * aurora_reach(kp) + 1.8) && sum + way > radians(2.0 * aurora_hole(kp));
+}
+
+// Smooth waves between -1 and 1 that repeat with every whole number: a sine
+// made of two parabolas. It takes only what every GPU computes alike, for any
+// number of turns; how exact sin is Vulkan promises between -pi and pi only.
+vec4 wave(vec4 turns) {
+    turns -= round(turns);
+    return turns * (8.0 - 16.0 * abs(turns));
 }
 
 // What the aurora is like at p. x: its strength, 1 on average along the middle
 // of the oval at midnight, and negative outside, where nothing else is known.
 // y: counts curtains, sheets that stand 2.2 degrees apart, folded and
 // drifting; whole numbers lie between two of them. z: the angle around the
-// pole from magnetic midnight. w: height in km. `night` and `east` span the
-// plane of the magnetic equator, `night` towards magnetic midnight. Every
-// frequency around the pole and in time is whole, so nothing jumps.
-vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float phase) {
+// pole from magnetic midnight, in turns. w: height in km. `night` and `east`
+// span the plane of the magnetic equator, `night` towards magnetic midnight.
+// Every frequency around the pole and in time is whole, so nothing jumps.
+vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time) {
     vec3 q = normalize(p * vec3(1.0, 1.0, B_OVER_A));
     float h = altitude(p) / KM;
-    float colat = degrees(acos(min(abs(dot(q, DIPOLE)), 1.0))); // from the nearer magnetic pole
     vec2 a = vec2(dot(q, night), dot(q, east));
-    float noon = 0.5 - 0.5 * a.x / max(length(a), 1e-6); // 0 at magnetic midnight, 1 at noon
+    float off = length(a); // the sine of the distance to the pole
+    // Curtains and their rays stand along the magnetic field. A field line of
+    // a dipole climbs as the square of that sine: what counts is the place
+    // where the one through p comes down to 114 km.
+    float colat = degrees(asin(min(off * sqrt(AURORA_FOOT / length(p)), 1.0)));
+    float noon = 0.5 - 0.5 * a.x / max(off, 1e-6); // 0 at magnetic midnight, 1 at noon
     // The oval reaches further from the pole at night than by day.
     float edge = aurora_reach(kp) - (8.0 + 0.7 * kp) * noon;
-    float inner = AURORA_POLEWARD + 5.0 * (1.0 - noon);
+    float inner = mix(17.4, aurora_hole(kp), noon);
     float u = (edge - colat) / (edge - inner);
     if (u <= 0.0 || u >= 1.0) {
         return vec4(-1.0, 0.0, 0.0, h);
     }
     float band = smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.6, 1.0, u)) * (1.0 - 0.75 * noon);
-    float phi = atan(a.y, a.x);
-    float fold = 0.60 * sin(7.0 * phi + 3.0 * phase) + 0.30 * sin(19.0 * phi - 7.0 * phase + 2.0 * sin(5.0 * phi + phase))
-        + 0.10 * sin(67.0 * phi + 19.0 * phase + 2.0 * sin(23.0 * phi - 5.0 * phase))
-        + 0.03 * sin(251.0 * phi - 41.0 * phase + 2.0 * sin(89.0 * phi + 13.0 * phase));
+    float phi = atan(a.y, a.x) / (2.0 * PI);
+    // Folds at four scales. All but the largest are bent by waves of their own.
+    vec4 bend = wave(vec4(5.0, 23.0, 89.0, 3.0) * phi + vec4(1.0, -5.0, 13.0, 0.0) * time);
+    vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
     // Some stretches are active, others faint.
-    float lively = 1.0 + 0.6 * sin(4.0 * phi - 2.0 * phase + 1.7 * sin(3.0 * phi)) * sin(11.0 * phi + 5.0 * phase);
-    return vec4(band * lively, (edge - colat) / 2.2 + fold, phi, h);
+    vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
+    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, vec4(0.60, 0.30, 0.10, 0.03)), phi, h);
 }
 
 // How wide everything is as seen through one pixel: a pixel's size widens the
@@ -212,7 +229,7 @@ float curtain_below(float h, Widths w) {
 
 // Mean light between two points of the ray that are `way` km apart, per
 // kilometre of path and per kilorayleigh of activity.
-vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float phase, Widths w) {
+vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float time, Widths w) {
     if (max(a.x, b.x) <= 0.0) {
         return vec3(0.0);
     }
@@ -229,35 +246,46 @@ vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float phase, Widths w) {
     // that stand in the curtain, this place around the pole. So both stay
     // sharp however far apart the samples are.
     float inv = 1.0 / max(abs(ds), 1e-5);
-    float meet = clamp((floor(mid) + 0.5 - a.y) * inv * sign(ds), 0.0, 1.0);
-    float half_way = max(w.sheet * inv, smoothstep(0.5, 1.0, abs(ds)));
+    float middle = floor(mid) + 0.5 - a.y; // of that curtain, from a
+    float meet = clamp(middle * inv * sign(ds), 0.0, 1.0);
+    float many = smoothstep(0.5, 1.0, abs(ds)); // 1: there may be several, take all of the way
+    float half_way = max(w.sheet * inv, many);
     float x0 = max(meet - half_way, 0.0);
     float x1 = min(meet + half_way, 1.0);
     float at = 0.5 * (x0 + x1);
     float turn = b.z - a.z;
-    turn -= 2.0 * PI * round(turn / (2.0 * PI));
+    turn -= round(turn);
     float phi = a.z + turn * at;
     // Two sets of rays, 38 and 8 km apart on average, that bunch up and spread
     // out. Each fades by itself where the way through the curtain, or a pixel,
     // passes over several.
     float part = x1 - x0;
-    float bunch = 173.0 * phi + 31.0 * phase;
-    vec2 often = vec2(414.0, 1988.0) + 692.0 * cos(bunch);
-    vec2 wave = cos(vec2(414.0, 1988.0) * phi + 4.0 * sin(bunch) + vec2(23.0, -23.0) * phase);
-    wave *= exp(-0.5 * (turn * turn * part * part / 28.0 + w.ray) * often * often);
-    float rays = 1.0 + 0.35 * (wave.x - wave.y);
-    // Near its middle a curtain is brighter than at its rims, so its light
-    // comes from less than its thickness: sqrt(3/7) of it.
-    part *= part < 1.0 ? 0.655 : 1.0;
+    float bunch = 173.0 * phi + 31.0 * time;
+    bunch -= round(bunch);
+    vec2 often = vec2(414.0, 1988.0) + 692.0 * (1.0 - 4.0 * abs(bunch)); // rays around the pole, if all were as dense
+    vec2 at_ray = vec2(414.0, 1988.0) * phi + bunch * (4.0 - 8.0 * abs(bunch)) + vec2(23.0, -23.0) * time;
+    turn *= part;
+    vec2 clear = exp(-0.5 * (1.41 * turn * turn + w.ray) * often * often);
+    float rays = 1.0 + 0.35 * dot(wave(vec4(at_ray, 0.0, 0.0)).xy, vec2(clear.x, -clear.y));
     float dh = b.w - a.w;
     // The way is straight and the Earth is not: in between it is lower than on
     // a line from end to end, by a kilometre in 220 and by 78 in 2000.
     float sag = way * way / (2.0 * 6400.0);
-    float h = a.w + dh * at - sag * at * (1.0 - at);
-    float up = max(0.5 * abs(dh - sag * (1.0 - 2.0 * at)) * part, 0.25);
-    float glow = (curtain_below(h + up, w) - curtain_below(h - up, w)) / (2.0 * up);
+    // How bright the curtain is at the heights the way leads through, on average
+    // over each half of it. Low over the horizon the lower half is much longer
+    // for the same climb. Where the way begins or ends inside the curtain, one
+    // half has more of its light.
+    float h = a.w + at * (dh - sag * (1.0 - at));
+    vec2 ends = part * vec2(-0.5, 0.5);
+    vec2 rise = ends * (dh - sag * (1.0 - 2.0 * at - ends)); // from there to both ends
+    rise = mix(rise, vec2(0.25), lessThan(abs(rise), vec2(0.25)));
+    vec2 halves = (vec2(curtain_below(h + rise.x, w), curtain_below(h + rise.y, w)) - curtain_below(h, w)) / rise;
+    vec2 aside = (ds * (at + 0.5 * ends) - middle) / w.sheet;
+    aside = max(1.0 - aside * aside, 0.03);
+    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many));
+    float glow = dot(halves, share) / (share.x + share.y);
     h = a.w + 0.5 * dh;
-    up = max(0.5 * abs(dh), 0.25);
+    float up = max(0.5 * abs(dh), 0.25);
     float red = (0.02 + 0.015 * kp) * (bump_below((h + up - 230.0) / w.red) - bump_below((h - up - 230.0) / w.red)) / (2.0 * up);
     return mix(a.x, b.x, at) * sheets * rays * glow * KR_CURTAIN + 0.5 * (a.x + b.x) * red * KR_RED;
 }
@@ -319,8 +347,6 @@ void main() {
 
     vec3 radiance = ground;
     vec3 air = vec3(1.0); // what the atmosphere lets through along the whole ray
-    float air_from = 0.0; // and where along the ray it begins and ends
-    float air_to = 0.0;
     if (F_ATMOSPHERE) {
         // The sun in unit space: marching and the planet's shadow use it.
         vec3 ls = l * vec3(1.0, 1.0, A_OVER_B);
@@ -364,27 +390,27 @@ void main() {
                     ground *= lit ? extinction(to_sun) : vec3(0.0);
                 }
                 air = extinction(depth);
-                air_from = t0;
-                air_to = t1;
                 radiance = inscatter + ground * air;
             }
         }
     }
     if (F_AURORA) {
         float kp = floor(pc.cam_f.w / 1024.0) * 0.1;
-        float phase = (pc.cam_f.w - floor(pc.cam_f.w / 1024.0) * 1024.0) * (2.0 * PI / 1024.0);
+        float time = fract(pc.cam_f.w / 1024.0);
         float disc_hi = b * b - (c - (AURORA_HI * AURORA_HI - 1.0));
         if (disc_hi > 0.0) {
             vec3 night = normalize(DIPOLE * dot(l, DIPOLE) - l);
             vec3 east = cross(DIPOLE, night);
-            // Where the ray is between the two spheres: before the lower one,
-            // and after it. The ground ends it.
+            // The ray's way through the layer, on both sides of its lowest
+            // point. Where that lies below the layer the two do not meet. The
+            // ground ends the way.
             float far = sqrt(disc_hi);
             float end = hit ? t_ground : -b + far;
+            float turn = max(min(-b, end), 0.0);
+            vec4 span = vec4(max(-b - far, 0.0), turn, turn, end);
             float disc_lo = b * b - (c - (AURORA_LO * AURORA_LO - 1.0));
-            float near = disc_lo > 0.0 ? sqrt(disc_lo) : 0.0;
-            vec4 span = vec4(max(-b - far, 0.0), end, end, end);
             if (disc_lo > 0.0) {
+                float near = sqrt(disc_lo);
                 span.y = min(-b - near, end);
                 span.z = max(-b + near, 0.0);
             }
@@ -396,33 +422,48 @@ void main() {
             // neighbours do, by up to half a step. What few samples get wrong
             // then is fine grain instead of stripes across the picture.
             float shift = grain(gl_FragCoord.xy) - 0.5;
-            vec3 light = vec3(0.0);
             for (int part = 0; part < 2; ++part) {
                 vec2 t = part == 0 ? span.xy : span.zw;
                 if (t.y <= t.x || !aurora_between(o + d * t.x, o + d * t.y, kp)) {
                     continue;
                 }
-                // Most of the light is low in the layer: the samples lie
-                // closer together near the lowest point of the stretch.
-                float lowest = clamp((-b - t.x) / (t.y - t.x), 0.0, 1.0);
-                vec3 low = o + d * mix(t.x, t.y, lowest);
-                float up = dot(d, normalize(low));
-                Widths w = widths(km * mix(t.x, t.y, lowest) * pc.cam_u.w / dir_len, sqrt(max(1.0 - up * up, 0.0)));
-                vec4 last = aurora_at(o + d * t.x, night, east, kp, phase);
-                float from = t.x;
-                for (int i = 1; i <= AURORA_STEPS; ++i) {
-                    float s = i < AURORA_STEPS ? (float(i) + shift) / float(AURORA_STEPS) : 1.0;
-                    float x = s - lowest;
-                    float to = lowest + x * abs(x) / max(x < 0.0 ? lowest : 1.0 - lowest, 1e-6);
-                    to = t.x + (t.y - t.x) * mix(s, to, 0.75);
-                    vec4 next = aurora_at(o + d * to, night, east, kp, phase);
-                    vec3 seen = from + to > air_from + air_to ? air : vec3(1.0);
-                    light += seen * aurora_light(last, next, (to - from) * km, kp, phase, w) * (to - from);
+                // Its lowest point is one of its ends: how high that is, and how
+                // steeply the ray climbs away from it.
+                float lowest = part == 0 ? t.y : t.x;
+                vec3 low = o + d * lowest;
+                float r = length(low);
+                float h = (r - 1.0) / KM;
+                float climb = abs(dot(d, low));
+                Widths w = widths(km * lowest * pc.cam_u.w / dir_len, sqrt(max(1.0 - climb * climb / (r * r), 0.0)));
+                // The samples lie where the light is. They begin where a curtain
+                // does, with a hundredth of its light below, and half of them
+                // cover the next six tenths (or six tenths of what is left, if
+                // the ray never comes down that far). The others lie further
+                // and further apart. From a height follows how far along the
+                // ray it is. The dark part below belongs to the first step.
+                vec2 high = vec2(w.peak - 1.53 * w.height, max(w.peak + 0.67 * w.height, h + 0.92 * w.height));
+                vec2 q = max((high - h) * KM * (2.0 + (high + h) * KM), 0.0);
+                vec2 at = min(q / (climb + sqrt(climb * climb + q) + 1e-9), vec2(0.45, 0.9) * (t.y - t.x));
+                float rest = t.y - t.x - at.x;
+                float middle = clamp((at.y - at.x) / rest, 0.01, 0.45);
+                float bend = middle / (1.0 - 2.0 * middle);
+                vec4 last;
+                float from;
+                vec3 light = vec3(0.0);
+                for (int i = 0; i <= AURORA_STEPS; ++i) {
+                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+                    float s = (float(up) + (up > 0 && up < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
+                    float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
+                    float to = part == 0 ? t.y - x : t.x + x;
+                    vec4 next = aurora_at(o + d * to, night, east, kp, time);
+                    if (i > 0) {
+                        light += aurora_light(last, next, (to - from) * km, kp, time, w) * (to - from);
+                    }
                     last = next;
                     from = to;
                 }
-                radiance += light * (km * brightness);
-                light = vec3(0.0);
+                // The first part lies in front of the air, the second behind.
+                radiance += light * (part == 0 ? vec3(1.0) : air) * (km * brightness);
             }
         }
     }

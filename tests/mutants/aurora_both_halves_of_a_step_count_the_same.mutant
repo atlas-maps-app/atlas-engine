@@ -1,0 +1,9 @@
+# The height profile no longer knows in which half of a step the curtain has more
+# of its light. Correct with many samples, coarser with few.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many));
+--- replace
+    vec2 share = vec2(1.0);
+--- end

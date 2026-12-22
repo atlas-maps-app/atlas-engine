@@ -1,0 +1,13 @@
+# A ray that stays inside the layer takes half as many samples as one that comes down
+# below it and passes through the layer twice. So it was once, and it showed as a line
+# along the whole edge of the Earth.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_has_no_seam
+--- find
+                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+--- replace
+                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+                    if (disc_lo <= 0.0 && i % 2 == 1 && i < AURORA_STEPS) {
+                        continue;
+                    }
+--- end

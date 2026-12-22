@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_seen_from_everywhere
 --- find
-    return sum - way < radians(2.0 * aurora_reach(kp)) &&
+    return sum - way < radians(2.0 * aurora_reach(kp) + 1.8) &&
 --- replace
-    return sum < radians(2.0 * aurora_reach(kp)) &&
+    return sum < radians(2.0 * aurora_reach(kp) + 1.8) &&
 --- end

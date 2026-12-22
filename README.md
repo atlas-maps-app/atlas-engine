@@ -35,11 +35,12 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   what each tier gives up is measured, regime by regime
   ([docs/parts/atmosphere.md](docs/parts/atmosphere.md)).
 - **Northern and southern lights.** Curtains on the auroral oval around the
-  magnetic poles, at the published heights, in the colours of their spectral
-  lines, as bright as their kilorayleighs, wider and brighter with the
-  geomagnetic activity you set. Curtains and movement are invented, not a
-  forecast. By day, or out of view, they cost nothing
-  ([docs/parts/aurora.md](docs/parts/aurora.md)).
+  magnetic poles, standing along the lines of the magnetic field, at the
+  published heights, in the colours of their spectral lines, as bright as their
+  kilorayleighs, wider and brighter with the geomagnetic activity you set. The
+  pictures agree with an independent `f64` reference of the model within 0.5% to
+  2.2%. Curtains and movement are invented, not a forecast. By day, or out of
+  view, they cost nothing ([docs/parts/aurora.md](docs/parts/aurora.md)).
 - **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR outputs
   verified numerically. A fine pattern hides the steps of both: over 8 x 8
   pixels, slow gradients are about ten times as exact as without it
@@ -61,8 +62,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   come. Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **384 tests**, edge to edge where it matters, in an append-only ledger, and
-  **400 deliberate defects** that the tests are required to notice.
+- **393 tests**, edge to edge where it matters, in an append-only ledger, and
+  **414 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

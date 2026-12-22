@@ -1,0 +1,9 @@
+# By night the inner edge of the oval moves away from the pole in a storm. It stays
+# where it is, the oval only grows wider.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+--- find
+mix(17.4, aurora_hole(kp), noon)
+--- replace
+mix(17.4 + kp, aurora_hole(kp), noon)
+--- end

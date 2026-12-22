@@ -243,8 +243,11 @@ pub fn oval_in_view(view: &View, kp: f32) -> bool {
     let sides = sides.map(|(n, least)| (MIDDLE * n.dot(DIPOLE), MIDDLE * n.dot(across), MIDDLE * n.dot(along), least));
 
     // From the oval's inner edge at noon to its outer one at midnight, as in
-    // shaders/globe.frag, and a little more, since Kp comes in tenths there.
-    let (from, to) = (13.8f64.to_radians(), (23.5 + 2.04 * activity(kp) + 0.2).to_radians());
+    // shaders/globe.frag. There Kp comes in tenths, which makes a difference of
+    // 0.1 degrees. And at the top of the layer the field lines, along which the
+    // curtains stand, are up to 0.9 degrees further from the pole.
+    let kp = activity(kp);
+    let (from, to) = ((8.1 + 1.03 * kp - 0.2).to_radians(), (23.5 + 2.04 * kp + 1.1).to_radians());
     let rings = ((to - from) / APART).ceil();
     let width = (to - from) / rings;
     for ring in 0..rings as u32 {

@@ -1,0 +1,9 @@
+# Seen from space, what stands behind the limb shines as if there were no air in
+# between. From the ground everything is right.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_behind_the_limb
+--- find
+(part == 0 ? vec3(1.0) : air)
+--- replace
+(part == 0 || c > 0.02 ? vec3(1.0) : air)
+--- end

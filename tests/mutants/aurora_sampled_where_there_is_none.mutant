@@ -1,0 +1,9 @@
+# The test that leaves out rays which miss the oval lets all of them through. The
+# picture stays the same, only the time for it does not.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_takes_no_samples
+--- find
+    float way = acos(clamp(dot(qa, qb), -1.0, 1.0)) + 0.01;
+--- replace
+    float way = acos(clamp(dot(qa, qb), -1.0, 1.0)) + 100.0;
+--- end

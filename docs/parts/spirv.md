@@ -83,22 +83,22 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 6 730 | |
-| all | 6 407 | 777 |
-| aurora | 4 674 | 535 |
-| atmosphere and graticule | 3 054 | 284 |
-| atmosphere | 2 807 | 246 |
-| graticule | 1 568 | 80 |
-| none | 1 321 | 42 |
+| the whole shader | 6 717 | |
+| all | 6 398 | 775 |
+| aurora | 4 691 | 535 |
+| atmosphere and graticule | 3 134 | 282 |
+| atmosphere | 2 887 | 244 |
+| graticule | 1 674 | 80 |
+| none | 1 427 | 42 |
 
 ## Tried and rejected
 
 - **Writing the values in without cutting** takes the same time off a frame and
   leaves the code of the parts that are off in the program (6 461 words with nothing
   on), for the next driver to do with as it likes.
-- **Optimising again** (`spirv-opt -O` on the result): 594 words instead of 622 with
-  nothing on, counted without unused constants, and no measurable time, for a tool
-  that would have to ship.
+- **Optimising again** (`spirv-opt -O` on the result): 433 words instead of 563 with
+  nothing on, counted without unused constants, 6 075 instead of 6 185 with
+  everything, and no measurable time, for a tool that would have to ship.
 
 ## Tests
 
@@ -112,7 +112,7 @@ and everything that must be refused, on small programs written out by hand.
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 321 words instead of 622. They cost no
+  are still declared: with nothing on 1 427 words instead of 563. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and
