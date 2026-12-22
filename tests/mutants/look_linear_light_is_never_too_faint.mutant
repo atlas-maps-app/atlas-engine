@@ -1,0 +1,10 @@
+# With linear output an aurora is drawn all day, for light that nobody can see, and a
+# still window never sleeps.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_frame_builder
+--- find
+OutputMode::Hdr10Pq | OutputMode::LinearHdr => 0.004 / 203.0,
+--- replace
+OutputMode::Hdr10Pq => 0.004 / 203.0,
+        OutputMode::LinearHdr => 0.0,
+--- end

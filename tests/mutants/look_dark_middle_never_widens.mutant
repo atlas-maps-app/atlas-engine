@@ -1,0 +1,9 @@
+# The dark middle of the oval is that of a quiet night in every storm: an aurora is
+# suspected where there is none.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_an_oval_out_of_the_picture
+--- find
+(8.1 + 1.03 * kp - 0.2)
+--- replace
+(8.1f64 - 0.2)
+--- end

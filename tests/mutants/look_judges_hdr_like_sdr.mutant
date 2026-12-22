@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_an_aurora_left_out_in_hdr
 --- find
-        OutputMode::Hdr10Pq => 0.004 / 203.0,
+        OutputMode::Hdr10Pq | OutputMode::LinearHdr => 0.004 / 203.0,
 --- replace
-        OutputMode::Hdr10Pq => 0.5 / 255.0 / 12.92,
+        OutputMode::Hdr10Pq | OutputMode::LinearHdr => 0.5 / 1631.0,
 --- end

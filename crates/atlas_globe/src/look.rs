@@ -277,13 +277,14 @@ pub fn aurora_shows(kp: f32, exposure: f32, output: OutputMode) -> bool {
     /// gets: along a curtain, at the edge of the Earth (docs/parts/aurora.md).
     const BRIGHTEST: f64 = 240.0;
     let unseen = match output {
-        OutputMode::LinearHdr => 0.0,
-        // Half of the first step above black, with 8 bits.
-        OutputMode::SdrSrgb => 0.5 / 255.0 / 12.92,
+        // Half a step of 8 bits, where they are finest: 1631 to a unit of light,
+        // by the tone curve and sRGB together, at a hundredth of white.
+        OutputMode::SdrSrgb => 0.5 / 1631.0,
         // 0.004 cd/m^2, where white is 203. Curtains overhead, which are eight
         // times fainter than the brightest point, then come to 0.0005: what the
-        // best displays show as black (VESA DisplayHDR True Black).
-        OutputMode::Hdr10Pq => 0.004 / 203.0,
+        // best displays show as black (VESA DisplayHDR True Black). Linear light
+        // ends up on a display, too.
+        OutputMode::Hdr10Pq | OutputMode::LinearHdr => 0.004 / 203.0,
     };
     let straight_up = 0.5 * 10f64.powf(0.25 * activity(kp)) * GREEN;
     straight_up * BRIGHTEST * exposure as f64 > unseen

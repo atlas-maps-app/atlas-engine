@@ -494,6 +494,11 @@ fn e2e_aurora_has_no_seam_along_the_limb() {
         println!("{} km: {share:.3?} of {:.0}", 70 + 2 * n, rows[n][4]);
     }
     assert!(rows.iter().all(|row| row[4] > 1000.0), "no aurora on the limb: {rows:?}");
+    // 1.053 is the furthest off, in tier 0 at 78 km.
+    assert!(
+        shares.iter().flatten().all(|share| (0.96..1.06).contains(share)),
+        "too much light along the limb, or too little: {shares:.3?}"
+    );
     for (n, pair) in shares.windows(2).enumerate() {
         for tier in 0..4 {
             let step = (pair[1][tier] - pair[0][tier]).abs();

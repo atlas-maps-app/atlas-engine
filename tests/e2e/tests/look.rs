@@ -15,7 +15,7 @@ use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::look::{DAY_EXPOSURE, NIGHT_EXPOSURE, aurora_in_sight, aurora_shows, brightest, exposure_for, oval_in_view};
 use atlas_math::{DVec3, f16_to_f32};
 use e2e::aurora_reference::Aurora;
-use e2e::reference::pq_oetf;
+use e2e::reference::{pq_oetf, srgb_oetf, tonemap_aces};
 use e2e::{Rng, SUN, engine, gpu_lock};
 
 const SIZE: (u32, u32) = (64, 40);
@@ -448,7 +448,9 @@ fn e2e_no_aurora_is_overlooked_from_anywhere() {
 /// "No" is certain, wherever in the layer the light is and from wherever one
 /// looks. Pictures as small as a tenth of a degree, each with one place in it
 /// that has an aurora: half of these places are the outermost there are, high up,
-/// where the field lines have carried the light away from the pole.
+/// where the field lines have carried the light away from the pole. Half of those
+/// are seen from outside of the oval over the very edge of the Earth, the last
+/// place from which they can be seen.
 #[test]
 fn e2e_no_place_with_an_aurora_is_overlooked() {
     const TURN: f64 = core::f64::consts::TAU;
@@ -485,7 +487,24 @@ fn e2e_no_place_with_an_aurora_is_overlooked() {
         let there = place(colat);
         outermost = outermost.max(colat - (23.5 + 2.04 * kp));
         // Someone who can see it.
-        let from = there + rng.direction() * evenly(&mut rng, 1.0e3, 4.0e8);
+        let far = evenly(&mut rng, 1.0e3, 4.0e8);
+        let mut from = there + rng.direction() * far;
+        if judged % 4 == 0 {
+            // Away from the pole, or up to a right angle beside that, and down
+            // until the ground is in the way.
+            let up = there.normalize();
+            let away = (up * up.dot(pole) - pole).normalize() * south;
+            let turn = rng.range(-1.5, 1.5);
+            let level = away * turn.cos() + up.cross(away) * turn.sin();
+            let ground = |down: f64| ray_ellipsoid(there, level * down.cos() - up * down.sin()).is_some_and(|(near, _)| near > 0.0);
+            let (mut free, mut blocked) = (0.0, 1.0);
+            assert!(ground(blocked) && !ground(free));
+            while blocked - free > 1.0e-7 {
+                let middle = 0.5 * (free + blocked);
+                if ground(middle) { blocked = middle } else { free = middle }
+            }
+            from = there + (level * free.cos() - up * free.sin()) * (far + 1.0e6);
+        }
         let gaze = (there - from).normalize();
         let hidden = ray_ellipsoid(from, gaze).is_some_and(|(near, _)| near > 0.0 && near < (there - from).length());
         if ecef_to_geodetic(from).height < 2.0 || hidden {
@@ -532,7 +551,7 @@ fn e2e_no_aurora_goes_out_on_the_way() {
 /// Where there certainly is none the answer is no, or a frame would pay for it.
 #[test]
 fn e2e_an_oval_out_of_the_picture_is_known_to_be() {
-    let (pole, side, _) = magnetic();
+    let (pole, side, other) = magnetic();
     let view = |camera: Camera| View { camera, width: 640, height: 400, sun_dir: DVec3::X, sun_illuminance: SUN, exposure: 1.0 };
     let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64, fov: f64| {
         let place = Geodetic::from_degrees(lat, lon, height);
@@ -547,6 +566,15 @@ fn e2e_an_oval_out_of_the_picture_is_known_to_be() {
             // Turned around, there is nothing but space.
             let away = view(Camera::look_at(pole * (end * (WGS84_A + 1.0e6)), pole * (end * 1.0e8), side, 1.0));
             assert!(!oval_in_view(&away, kp), "Kp {kp}: behind the camera");
+            // In a storm the dark middle is wider, to all sides: at some time of
+            // the day each of them has noon.
+            let inside = (8.1 + 1.03 * kp as f64 - 3.5).to_radians();
+            for around in 0..24 {
+                let around = around as f64 / 24.0 * core::f64::consts::TAU;
+                let up = pole * inside.cos() + (side * around.cos() + other * around.sin()) * inside.sin();
+                let below = view(Camera::look_at(up * (end * (WGS84_A + 1.0e6)), DVec3::ZERO, side, 0.02));
+                assert!(!oval_in_view(&below, kp), "Kp {kp}: {:.1} degrees from the pole, straight down", inside.to_degrees());
+            }
         }
         // In low orbit, 500 km from the oval's edge, with the back to it.
         let place = |angle: f64, height: f64| (pole * angle.cos() + side * angle.sin()) * (WGS84_A + height);
@@ -569,7 +597,9 @@ fn e2e_an_oval_out_of_the_picture_is_known_to_be() {
 
 /// Whether an aurora shows is judged by the brightest point there can be in one.
 /// A search for it: many views of the edge of the Earth, and from the best of
-/// them uphill. It must stay below what `aurora_shows` expects, and not far.
+/// them uphill. It must stay below what `aurora_shows` expects, and not far. With
+/// the few samples of the lowest tier single pixels are brighter than anything
+/// there is: by less than twice, so that they change by one step at most.
 #[test]
 fn e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects() {
     let _gpu = gpu_lock();
@@ -579,54 +609,97 @@ fn e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects() {
     let average = |kp: f64| 0.5 * 10f64.powf(0.25 * kp) * 5.866e-9;
 
     // What it expects follows from the exposure at which an aurora begins to
-    // show, that is, to reach half of the first step.
+    // show, that is, to reach half a step where they are finest. (Here stood half
+    // of the first step above black, 1 / 12.92 of 1 / 255. That is sRGB's; but the
+    // tone curve comes before it, and what was called half a step was a tenth.)
+    let code = |light: f64| 255.0 * srgb_oetf(tonemap_aces(light));
+    let steps = |n: u32| (code(n as f64 * 1.0e-5 + 1.0e-7) - code(n as f64 * 1.0e-5)) * 1.0e7;
+    let finest = 1.0 / (0..100_000).map(steps).fold(0.0, f64::max);
     let (mut hidden, mut shows) = (1.0e-2f32, NIGHT_EXPOSURE);
     while shows / hidden > 1.001 {
         let middle = (hidden * shows).sqrt();
         if aurora_shows(5.0, middle, OutputMode::SdrSrgb) { shows = middle } else { hidden = middle }
     }
-    let expected = 0.5 / 255.0 / 12.92 / (average(5.0) * shows as f64);
+    let expected = 0.5 * finest / (average(5.0) * shows as f64);
 
     /// Latitude, longitude, height, heading, pitch, field of view, Kp, seconds.
     type Place = [f64; 8];
-    let mut brightest_point = |p: &Place| {
+    let mut brightest_point = |p: &Place, tier: u8, samples: Option<u32>| {
         let place = Geodetic::from_degrees(p[0], p[1], p[2]);
         let camera = Camera::from_geodetic(place, p[3].to_radians(), p[4].to_radians(), 0.0, p[5].to_radians());
         let sun_dir = -camera.pos.normalize();
         let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0e8 };
         let kp = (p[6] * 10.0).round() / 10.0;
         let sky = Sky { kp: kp as f32, seconds: p[7] };
-        let most = linear(drawn(&mut eng, &v, sky, Features::AURORA, 3, Some(128))).map(|c| c[1]).fold(0.0, f64::max);
+        let most = linear(drawn(&mut eng, &v, sky, Features::AURORA, tier, samples)).flatten().fold(0.0, f64::max);
         most / (average(kp) * 1.0e8)
     };
-    let mut rng = Rng(2);
-    let mut found: Vec<(f64, Place)> = (0..1500)
-        .map(|_| {
-            let height = 10f64.powf(rng.range(4.5, 6.5));
-            let limb = -(WGS84_A / (WGS84_A + height)).acos().to_degrees();
-            let (lat, lon, heading) = (rng.range(45.0, 85.0), rng.range(-180.0, 180.0), rng.range(0.0, 360.0));
-            let p =
-                [lat, lon, height, heading, limb + rng.range(-1.0, 3.0), rng.range(2.0, 40.0), rng.range(0.0, 9.0), rng.range(0.0, 1024.0)];
-            (brightest_point(&p), p)
-        })
-        .collect();
-    found.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (best, place) in &mut found[..5] {
-        let mut step = 1.0;
-        for _ in 0..300 {
-            let mut p = *place;
-            for (x, reach) in p.iter_mut().zip([2.0, 5.0, 0.0, 10.0, 1.5, 3.0, 0.5, 10.0]) {
-                *x += rng.range(-reach, reach) * step;
+    for (tier, samples, allowed) in [(3, Some(128), 0.6..1.0), (0, None, 0.6..2.0)] {
+        let mut rng = Rng(2);
+        let mut found: Vec<(f64, Place)> = (0..1500)
+            .map(|_| {
+                let height = 10f64.powf(rng.range(4.5, 6.5));
+                let limb = -(WGS84_A / (WGS84_A + height)).acos().to_degrees();
+                let (lat, lon, heading) = (rng.range(45.0, 85.0), rng.range(-180.0, 180.0), rng.range(0.0, 360.0));
+                let p = [
+                    lat,
+                    lon,
+                    height,
+                    heading,
+                    limb + rng.range(-1.0, 3.0),
+                    rng.range(2.0, 40.0),
+                    rng.range(0.0, 9.0),
+                    rng.range(0.0, 1024.0),
+                ];
+                (brightest_point(&p, tier, samples), p)
+            })
+            .collect();
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (best, place) in &mut found[..5] {
+            let mut step = 1.0;
+            for _ in 0..300 {
+                let mut p = *place;
+                for (x, reach) in p.iter_mut().zip([2.0, 5.0, 0.0, 10.0, 1.5, 3.0, 0.5, 10.0]) {
+                    *x += rng.range(-reach, reach) * step;
+                }
+                p[2] = (p[2] * (1.0 + rng.range(-0.4, 0.4) * step)).clamp(1.0e3, 1.0e7);
+                (p[0], p[4], p[5], p[6]) = (p[0].clamp(40.0, 89.0), p[4].clamp(-90.0, 90.0), p[5].clamp(0.5, 60.0), p[6].clamp(0.0, 9.0));
+                let bright = brightest_point(&p, tier, samples);
+                if bright > *best { (*best, *place) = (bright, p) } else { step = (step * 0.985f64).max(0.01) }
             }
-            p[2] = (p[2] * (1.0 + rng.range(-0.4, 0.4) * step)).clamp(1.0e3, 1.0e7);
-            (p[0], p[4], p[5], p[6]) = (p[0].clamp(40.0, 89.0), p[4].clamp(-90.0, 90.0), p[5].clamp(0.5, 60.0), p[6].clamp(0.0, 9.0));
-            let bright = brightest_point(&p);
-            if bright > *best { (*best, *place) = (bright, p) } else { step = (step * 0.985f64).max(0.01) }
+        }
+        let most = found[..5].iter().map(|f| f.0).fold(0.0, f64::max);
+        println!("tier {tier}: the brightest point is {most:.1} times an average stretch, {expected:.1} expected at most");
+        assert!(allowed.contains(&(most / expected)), "tier {tier}: {most} times an average stretch, {expected} expected at most");
+    }
+}
+
+/// The brightest point grows with the activity as everything in an aurora does,
+/// by a factor of ten for four of Kp, also between whole numbers. So one that is
+/// twice as bright shows at half the exposure.
+#[test]
+fn e2e_a_brighter_aurora_shows_that_much_earlier() {
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+        let first = |kp: f32| {
+            let (mut hidden, mut shows) = (1.0e-2f32, NIGHT_EXPOSURE);
+            assert!(aurora_shows(kp, shows, output) && !aurora_shows(kp, hidden, output));
+            while shows / hidden > 1.0001 {
+                let middle = (hidden * shows).sqrt();
+                if aurora_shows(kp, middle, output) { shows = middle } else { hidden = middle }
+            }
+            shows as f64
+        };
+        let quiet = first(0.0);
+        for tenth in 0..=90 {
+            let kp = tenth as f64 * 0.1;
+            let of_expected = first(kp as f32) * 10f64.powf(0.25 * kp) / quiet;
+            assert!((0.999..1.001).contains(&of_expected), "{output:?}, Kp {kp:.1}: shows at {of_expected} times the exposure expected");
+        }
+        // What is no activity is a quiet sky, and more than 9 there is not.
+        for (odd, taken_for) in [(f32::NAN, 0.0), (-3.0, 0.0), (f32::INFINITY, 0.0), (12.0, 9.0)] {
+            assert_eq!(first(odd), first(taken_for), "{output:?}: Kp {odd}");
         }
     }
-    let most = found[..5].iter().map(|f| f.0).fold(0.0, f64::max);
-    println!("the brightest point: {most:.1} times an average stretch, {expected:.1} expected at most");
-    assert!((0.5 * expected..expected).contains(&most), "{most} times an average stretch, {expected} expected at most");
 }
 
 /// What an HDR10 picture leaves out is darker than 0.004 cd/m^2 everywhere, and
@@ -692,9 +765,12 @@ fn e2e_the_frame_builder_leaves_out_an_aurora_that_would_not_show() {
             // Byte for byte the packet of a frame without the part.
             assert!(built(&ground, kp, lit, output) == built(&ground, kp, Features::ALL, output), "{output:?}, Kp {kp}: only ground");
         }
-        // By day a float target still has it, a display does not.
+        // By day none has it. (Here stood that a float target still does. It had
+        // no threshold at all, and so the aurora was drawn all day, for light of 4
+        // millionths of white, 15 times a second over a camera at rest. But linear
+        // light ends up on a display as well.)
         let day = tromso(0.0, 20.0, DAY_EXPOSURE);
-        assert_eq!(built(&day, 5.0, lit, output).key.spec[5] == 1, output == OutputMode::LinearHdr, "{output:?} by day");
+        assert_eq!(built(&day, 5.0, lit, output).key.spec[5], 0, "{output:?} by day");
     }
     // The light of the sun counts as the exposure does.
     let mut dim = sky;

@@ -1,0 +1,9 @@
+# Of light that is seen just over the edge of the Earth the ball around it may stand
+# beyond the edge: the aurora goes out as it sets.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_no_place_with_an_aurora
+--- find
+let around = tangent(from_centre) + tangent(LAYER.1) + 1.01 * CORNER;
+--- replace
+let around = tangent(from_centre) + tangent(LAYER.1);
+--- end

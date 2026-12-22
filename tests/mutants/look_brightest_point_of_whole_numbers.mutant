@@ -1,0 +1,9 @@
+# How bright an aurora gets is worked out for its activity in whole numbers: at Kp
+# 5.9 it is 1.7 times as bright.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_a_brighter_aurora
+--- find
+10f64.powf(0.25 * activity(kp)) * GREEN
+--- replace
+10f64.powf(0.25 * activity(kp).floor()) * GREEN
+--- end

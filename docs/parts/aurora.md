@@ -145,18 +145,27 @@ with it.
   takes 0.1 µs where an oval is in view and up to 3 µs where none is.
   `e2e_no_place_with_an_aurora_is_overlooked` aims pictures, some only a tenth of a
   degree wide, at 100 000 places with light in them, half of them the outermost there
-  are. `e2e_no_aurora_is_overlooked_from_anywhere` holds the answer against what the
-  GPU draws in 1800 views from the ground to the Moon: 781 show an aurora, 1038 are
+  are, and half of those seen just over the edge of the Earth.
+  `e2e_no_aurora_is_overlooked_from_anywhere` holds the answer against what the
+  GPU draws in 1800 views from the ground to the Moon: 773 show an aurora, 1038 are
   suspected to.
 - **Too faint** (`aurora_shows`). What counts is the brightest point there can be:
   240 times an average stretch of the oval seen from below. It gets so bright where
-  a line of sight follows a curtain along the edge of the Earth; a search through
-  36 000 views, and from the best of them uphill, found 228. An SDR picture leaves
-  the aurora out if that point stays below half of the first step above black. An
-  HDR10 picture does so below 0.004 cd/m²: curtains overhead are then as dark as
-  what the best displays show as black, 0.0005 cd/m²
+  a line of sight follows a curtain along the edge of the Earth; two searches through
+  36 000 and 58 000 views, and from the best of them uphill, found 228 and 211. An SDR
+  picture leaves the aurora out if that point would change it by less than half a
+  step, even where steps are finest: at a hundredth of white, where the tone curve
+  and sRGB together make 1631 of a unit of light. HDR10 and linear output do so
+  below 0.004 cd/m²: curtains overhead are then as dark as what the best displays
+  show as black, 0.0005 cd/m²
   ([VESA DisplayHDR True Black](https://displayhdr.org/performance-criteria-cts1-1/)).
-  So by day it costs nothing, but for storms in HDR10 (Kp 5.8 and more).
+  So by day it costs nothing, but for storms in HDR10 and linear output (Kp 5.8 and
+  more).
+
+  At dusk it is often drawn for nothing. Of 150 pictures each with an oval in them, at
+  Kp 3 and with the sun 4, 5 and 6 degrees down, 57, 90 and 121 have it drawn, and 57,
+  71 and 70 change at all, 2, 3 and 7 of them by more than one step of 255. None that
+  does is left out.
 
 A window asks the same question, and sleeps when there is nothing that moves:
 
@@ -208,8 +217,8 @@ limb a ray that stays inside the layer takes its samples on both sides of its lo
 point, like any other. The older scheme gave it half as many, had up to 46% too much
 light there at tier 0, and drew a line along the whole edge of the Earth, at 80 km,
 where the light jumped by 9%. Now it changes by less than 3% there, no more than
-elsewhere, and is right within 5% (`e2e_aurora_has_no_seam_along_the_limb`, 60
-places).
+elsewhere, and is at most 5.3% too bright, at 78 km in tier 0
+(`e2e_aurora_has_no_seam_along_the_limb`, 60 places).
 
 ## Tried and rejected
 
@@ -241,9 +250,12 @@ waves around the pole: without them it would be 13% to 72% smaller.
   told: there is no live source yet (it will come through `atlas_gate`).
 - **It lights nothing.** Snow, sea, haze and clouds stay dark under the brightest
   storm.
-- **It is sometimes computed for nothing**: when an oval is just outside the
-  picture, and in HDR10 by day during a storm, when nobody sees such faint light
-  next to a bright picture.
+- **It is sometimes computed for nothing**: at dusk, when an oval is just outside the
+  picture, and in HDR10 and linear output by day during a storm, when nobody sees
+  such faint light next to a bright picture.
+- **With the four samples of tier 0 single pixels are brighter than anything there
+  is**, up to 383 times an average stretch where 228 is the most. When the aurora
+  begins to be drawn, they may change by one step at once.
 - **It is always in colour.** People see faint auroras in grey; the exposure here
   is that of a camera.
 - **Grain at the lowest tiers**, most of all at the limb seen from low orbit,

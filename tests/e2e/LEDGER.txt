@@ -698,3 +698,10 @@ crates/atlas_frame/src/adaptive.rs::a_fast_picture_now_and_then_tells_that_there
 crates/atlas_frame/src/adaptive.rs::a_governor_costs_no_tier_that_can_be_drawn_in_time @ b5fd243b2135c141
 crates/atlas_frame/src/adaptive.rs::a_machine_that_slows_down_with_little_to_do_keeps_its_quality @ 2c3148d6d8b97f15
 crates/atlas_frame/src/adaptive.rs::frames_that_are_late_cost_a_tier_however_long_they_may_take @ c38d86148b12391b
+tests/e2e/tests/aurora.rs::e2e_aurora_has_no_seam_along_the_limb @ 4afdf8dd2bccc14c
+tests/e2e/tests/look.rs::e2e_a_brighter_aurora_shows_that_much_earlier @ a7d11a4fe85afc72
+tests/e2e/tests/look.rs::e2e_an_oval_out_of_the_picture_is_known_to_be @ 13677738fbbb4979
+tests/e2e/tests/look.rs::e2e_no_place_with_an_aurora_is_overlooked @ bf19f7fae2a333d7
+tests/e2e/tests/look.rs::e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects @ 1b91fa4ce82e416d
+tests/e2e/tests/look.rs::e2e_the_frame_builder_leaves_out_an_aurora_that_would_not_show @ 79e79cb8d3223477
+tests/e2e/tests/look.rs::<helpers> @ 09243ca2816ee93c

@@ -1,0 +1,10 @@
+# Between two samples the way through a curtain is taken to be lower than a straight
+# line by half of what the curve of the Earth makes it. The few samples of tier 0
+# then show 6% too much light all along the limb, without any step in it.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_has_no_seam_along_the_limb
+--- find
+    float sag = way * way / (2.0 * 6400.0);
+--- replace
+    float sag = way * way / (2.0 * 12800.0);
+--- end
