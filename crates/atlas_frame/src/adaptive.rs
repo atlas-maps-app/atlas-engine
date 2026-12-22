@@ -4,14 +4,16 @@
 //!
 //! # Rules
 //!
-//! T is the target. A frame is *slow* when it takes more than 1.1 T. The
-//! *average* is a moving average (weight 1/4) of the current tier's frames,
-//! each clamped to 3 T. The *ratio* of a boundary is what a frame above it
-//! costs, divided by what one below it costs (see "The ratio").
+//! T is the target, L the time after which a frame is late: the same as T,
+//! unless the caller says otherwise (see "Two limits"). A frame is *slow* when
+//! it takes more than 1.1 L. The *average* is a moving average (weight 1/4) of
+//! the current tier's frames, each clamped to 3 L. The *ratio* of a boundary is
+//! what a frame above it costs, divided by what one below it costs (see "The
+//! ratio").
 //!
 //! - **Down** one tier, by overload: 3 slow frames since the last calm one, and
-//!   the average above 1.1 T. A frame is calm when neither it nor the average
-//!   exceeds 1.1 T. Slow frames alone may be noise around an affordable
+//!   the average above 1.1 L. A frame is calm when neither it nor the average
+//!   exceeds 1.1 L. Slow frames alone may be noise around an affordable
 //!   average; a high average alone may be the echo of one hiccup.
 //! - **Down** one tier, by judder: a count reaches 120. A slow frame adds 3,
 //!   any other takes 1 back. So it takes more than one slow frame in four:
@@ -28,6 +30,18 @@
 //!   left less than 1920 frames after it was entered from below was a failed
 //!   step up: exponent + 1. A tier that held longer: exponent - 1 per whole
 //!   1920 frames held. Nothing else changes it.
+//!
+//! # Two limits
+//!
+//! A still picture that is drawn 15 times a second should take a quarter of the
+//! time or less: that is T. But the work on it says little about the time. A GPU
+//! with so little to do slows down, and then the same picture takes several
+//! times as long. Taken for overload, that costs a tier, which leaves the GPU
+//! even less to do, and so on down to the worst. (Seen on a machine on which one
+//! picture takes 2 ms after another, and 20 after a pause.) So a tier is given
+//! up only for frames that are late, L, and a better one is taken only within T.
+//! What the work takes tells the fastest of the last 16 to 31 frames then, not
+//! their average: now and then one is drawn at full speed.
 //!
 //! # The ratio
 //!
@@ -54,16 +68,16 @@
 //! - **No tier is lost for good.** Below a boundary, with frames of at most
 //!   0.9 T, the next try comes after at most 30 900 frames, whatever came
 //!   before; at 0.8 T after 22 800, at 0.7 T after 17 400.
-//! - **Hiccups are free.** At a load up to 0.9 T, bursts of up to 2 slow
+//! - **Hiccups are free.** At a load up to 0.9 L, bursts of up to 2 slow
 //!   frames of any length, 9 or more frames apart, never cost a tier.
-//! - **Overload steps down.** Frames of 2 T or more: after 3 frames, whatever
-//!   came before. Frames of 1.2 T or more: after at most 9. Then one tier
+//! - **Overload steps down.** Frames of 2 L or more: after 3 frames, whatever
+//!   came before. Frames of 1.2 L or more: after at most 9. Then one tier
 //!   every 3 frames until the load fits or tier 0 is reached.
 //! - **Recovery.** With frames of at most 0.5 T, one step up takes at most
 //!   `(30 << backoff) + 11` frames: 41 without back-off, 1931 at worst.
 //! - **Robust.** Counters saturate. Any `u64` is a valid frame time and a
-//!   valid target (0 is taken as 1 ns). The average is always finite, a ratio
-//!   always between 1 and 3.
+//!   valid target (0 is taken as 1 ns, and L is never less than T). The average
+//!   is always finite, a ratio always between 1 and 3.
 //!
 //! # Why the number of changes is bounded
 //!
@@ -91,13 +105,29 @@
 //! that takes at most 10 000 ln(2 / (1/x - 1)) frames more. From then on every
 //! frame counts, and 1920 are always enough.
 
+/// How long a frame may take, in ns. A plain number stands for both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// T: a better tier is tried only if its frames can be expected to take no
+    /// longer.
+    pub work_ns: u64,
+    /// L: longer than this, and a frame is late. Only that costs a tier.
+    pub late_ns: u64,
+}
+
+impl From<u64> for Target {
+    fn from(target_ns: u64) -> Self {
+        Self { work_ns: target_ns, late_ns: target_ns }
+    }
+}
+
 /// Controller state. `tier` 0 is the cheapest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adaptive {
     tier: u8,
     max_tier: u8,
     /// Moving average of the current tier's frame times in ns, each sample
-    /// clamped to `SAMPLE_CLAMP` × target. Always finite.
+    /// clamped to `SAMPLE_CLAMP` × L. Always finite.
     avg_ns: f64,
     /// `avg_ns` holds no sample of the current tier yet. A flag, not a 0 ns
     /// sentinel: 0 ns is a valid sample and must not discard the history.
@@ -146,7 +176,7 @@ enum Lesson {
 pub const OVER_FRAMES: u32 = 3;
 /// Headroom frames before a step up; doubles per back-off level.
 pub const UNDER_FRAMES: u32 = 30;
-/// "Too slow" means longer than the target by this factor.
+/// "Too slow" means longer than L by this factor.
 pub const OVER_RATIO: f64 = 1.10;
 /// "Headroom" means the average is below this fraction of the target. The gap
 /// between the two ratios is the dead band, where the tier holds unless the
@@ -165,7 +195,7 @@ pub const FIT_FRAMES: u32 = UNDER_FRAMES << 4;
 pub const JUDDER_LIMIT: u32 = 120;
 const JUDDER_PER_SLOW_FRAME: u32 = 3;
 const EMA_ALPHA: f64 = 0.25;
-/// Samples enter the average clamped to this multiple of the target, so that
+/// Samples enter the average clamped to this multiple of L, so that
 /// a frame of any length is forgotten after the same few frames.
 const SAMPLE_CLAMP: f64 = 3.0;
 /// Up to here the recovery guarantee holds at any back-off, whatever the ratio
@@ -215,24 +245,26 @@ impl Adaptive {
     /// frames in flight: says which tier the measured frame was drawn at. A
     /// frame of another tier than the present one tells nothing about it and is
     /// ignored; so are the frames on their way when the tier changes.
-    pub fn update_drawn_at(&mut self, drawn_at: u8, frame_ns: u64, target_ns: u64) -> u8 {
-        if drawn_at == self.tier { self.update(frame_ns, target_ns) } else { self.tier }
+    pub fn update_drawn_at(&mut self, drawn_at: u8, frame_ns: u64, target: impl Into<Target>) -> u8 {
+        if drawn_at == self.tier { self.update(frame_ns, target) } else { self.tier }
     }
 
     /// Feeds one measured frame time; returns the tier for the next frame. The
     /// frame must have been drawn at the present tier (`update_drawn_at`).
-    pub fn update(&mut self, frame_ns: u64, target_ns: u64) -> u8 {
+    pub fn update(&mut self, frame_ns: u64, target: impl Into<Target>) -> u8 {
         self.since_up = self.since_up.saturating_add(1);
         self.since_up_below = self.since_up_below.saturating_add(1);
 
+        let Target { work_ns, late_ns } = target.into();
         let frame = frame_ns as f64;
-        let target = target_ns.max(1) as f64;
-        let x = frame.min(target * SAMPLE_CLAMP);
+        let target = work_ns.max(1) as f64;
+        let late = late_ns.max(work_ns).max(1) as f64;
+        let x = frame.min(late * SAMPLE_CLAMP);
         self.avg_ns = if self.fresh { x } else { self.avg_ns + EMA_ALPHA * (x - self.avg_ns) };
         self.fresh = false;
         self.watch(x);
 
-        let limit = target * OVER_RATIO;
+        let limit = late * OVER_RATIO;
         let overloaded = self.avg_ns > limit;
         if frame > limit {
             // Slow. It costs a first try's worth of headroom, not all of it:
@@ -245,7 +277,8 @@ impl Adaptive {
                 self.over = 0;
             }
             self.judder = self.judder.saturating_sub(1);
-            if self.avg_ns < target * UNDER_RATIO {
+            let work = if late > target { self.cost_ns() } else { self.avg_ns };
+            if work < target * UNDER_RATIO {
                 self.under = self.under.saturating_add(1);
             } else {
                 self.under = self.under.saturating_sub(1);
@@ -383,6 +416,87 @@ mod tests {
             history.push(a.update(TARGET * 2, TARGET));
         }
         assert_eq!(history, [3, 3, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0]);
+    }
+
+    /// A still picture, 15 times a second. After a pause the machine is slow:
+    /// what takes 1.2 to 4.4 ms one after the other takes 18 to 24 ms then (as
+    /// measured, docs/parts/window.md). That must not cost any quality, and is no
+    /// reason for more either.
+    #[test]
+    fn a_machine_that_slows_down_with_little_to_do_keeps_its_quality() {
+        const TIMES: [u64; 4] = [18_000_000, 19_000_000, 20_200_000, 23_600_000];
+        const QUARTER: u64 = 66_666_667 / 4;
+        let after = |target: Target, initial: u8| {
+            let mut a = Adaptive::new(initial, 3);
+            (0..2_000).map(|_| a.update(TIMES[a.tier() as usize], target)).last().unwrap()
+        };
+        // With one limit it ends at the worst, however good the machine is.
+        assert_eq!(after(QUARTER.into(), 2), 0);
+        for initial in 0..=3 {
+            assert_eq!(after(Target { work_ns: QUARTER, late_ns: 56_666_667 }, initial), initial);
+        }
+    }
+
+    /// Now and then one of these pictures is drawn at full speed, and shows how
+    /// little work there is in it: then the best quality is no more than it should
+    /// take. In flight, where frames follow each other, a fast one says nothing.
+    #[test]
+    fn a_fast_picture_now_and_then_tells_that_there_is_room() {
+        let took = |tier: u8, n: usize| {
+            let (fast, slow) =
+                [(1_200_000, 18_000_000), (1_600_000, 19_000_000), (2_200_000, 20_200_000), (4_400_000, 23_600_000)][tier as usize];
+            if n % 12 == 3 { fast } else { slow }
+        };
+        let tiers = |target: Target| {
+            let mut a = Adaptive::new(2, 3);
+            (0..2_000).map(|n| a.update(took(a.tier(), n), target)).collect::<Vec<u8>>()
+        };
+        let at_rest = tiers(Target { work_ns: 16_666_667, late_ns: 56_666_667 });
+        let first = at_rest.iter().position(|t| *t == 3).expect("the best quality");
+        assert!((30..64).contains(&first) && at_rest[first..].iter().all(|t| *t == 3), "after {first} pictures");
+        assert!(tiers(25_000_000.into()).iter().all(|t| *t == 2), "in flight, with three quarters of the time taken");
+    }
+
+    /// A GPU that is as fast as it takes to be busy for a certain share of the
+    /// time, and no slower than an eighth of its full speed. Whatever the share,
+    /// a tier that it can draw in time stays.
+    #[test]
+    fn a_governor_costs_no_tier_that_can_be_drawn_in_time() {
+        const INTERVAL: f64 = 66_666_667.0;
+        let target = Target { work_ns: (0.25 * INTERVAL) as u64, late_ns: (0.85 * INTERVAL) as u64 };
+        for busy in [0.2, 0.4, 0.6, 0.8, 0.9] {
+            for full_speed in [0.01, 0.05, 0.2, 0.5, 0.8] {
+                let mut a = Adaptive::new(2, 3);
+                let mut speed = 1.0f64;
+                for picture in 0..3_000 {
+                    // Of the interval, at full speed. The tiers cost what they do.
+                    let work = full_speed * [0.5, 0.7, 1.0, 1.8][a.tier() as usize];
+                    let took = work / speed;
+                    a.update((took * INTERVAL) as u64, target);
+                    assert!(a.tier() >= 2, "busy {busy}, work {full_speed}: tier {} at picture {picture}", a.tier());
+                    speed = (work / busy).clamp(0.125, 1.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn frames_that_are_late_cost_a_tier_however_long_they_may_take() {
+        let target = Target { work_ns: TARGET, late_ns: 3 * TARGET };
+        let mut a = Adaptive::new(3, 3);
+        let tiers: Vec<u8> = (0..12).map(|_| a.update(6 * TARGET, target)).collect();
+        assert_eq!(tiers, [3, 3, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0]);
+        // Up again it goes by the target: from half of it, not half of the other.
+        for _ in 0..10_000 {
+            assert_eq!(a.update(TARGET * 3 / 2, target), 0);
+        }
+        // And a limit below the target is none.
+        let (mut b, mut c) = (Adaptive::new(3, 3), Adaptive::new(3, 3));
+        for n in 0..5_000u64 {
+            let frame = TARGET * (n * n % 23) / 14;
+            assert_eq!(b.update(frame, Target { work_ns: TARGET, late_ns: 0 }), c.update(frame, TARGET));
+        }
+        assert_eq!(b, c);
     }
 
     #[test]

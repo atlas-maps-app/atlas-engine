@@ -1,0 +1,9 @@
+# A still aurora is given a worse quality as soon as a picture takes more than a
+# quarter of the time, which it does on any GPU that slows down with so little to do.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app a_picture_is_late_when
+--- find
+late_ns: (GPU_SHARE.0 * until_the_next * 1.0e9) as u64
+--- replace
+late_ns: time_for_a_picture(flying, refresh_interval)
+--- end

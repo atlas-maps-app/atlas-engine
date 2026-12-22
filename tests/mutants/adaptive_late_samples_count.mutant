@@ -4,8 +4,8 @@
 file: crates/atlas_frame/src/adaptive.rs
 killed-by: -p atlas_frame --lib adaptive::tests::late_samples_of_another_tier_are_ignored
 --- find
-        if drawn_at == self.tier { self.update(frame_ns, target_ns) } else { self.tier }
+        if drawn_at == self.tier { self.update(frame_ns, target) } else { self.tier }
 --- replace
         let _ = drawn_at;
-        self.update(frame_ns, target_ns)
+        self.update(frame_ns, target)
 --- end

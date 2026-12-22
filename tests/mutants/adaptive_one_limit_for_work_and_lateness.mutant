@@ -1,0 +1,9 @@
+# A picture that takes longer than it should is taken for one that is late: a GPU
+# with little to do slows down, and the quality falls to the worst.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame a_machine_that_slows_down
+--- find
+let late = late_ns.max(work_ns).max(1) as f64;
+--- replace
+let late = late_ns.min(work_ns).max(1) as f64;
+--- end

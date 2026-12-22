@@ -4,7 +4,7 @@
 file: crates/atlas_frame/src/adaptive.rs
 killed-by: -p atlas_frame --lib adaptive::tests::bursts_of_two_slow_frames_never_cost_a_tier
 --- find
-frame.min(target * SAMPLE_CLAMP)
+frame.min(late * SAMPLE_CLAMP)
 --- replace
 frame
 --- end

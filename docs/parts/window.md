@@ -30,9 +30,11 @@ engine may outlive the window.
   frame every few seconds, as the sun moves.
 - **An aurora over a camera at rest** is drawn 15 times a second, which is all
   its slow drift needs ([aurora](aurora.md)). In between the program sleeps.
-  It has a quality controller of its own: the GPU may work a quarter of the time,
-  17 ms per picture. By day, or with the oval out of view, there is nothing to
-  draw.
+  It has a quality controller of its own: the work on a picture should take the
+  GPU a quarter of the time, 17 ms. But a picture is late, and costs a tier, only
+  after 57 ms: with so little to do a GPU slows down, and takes several times as
+  long ([frame](frame.md#adaptive-quality-controller)). By day, or with the oval out
+  of view, there is nothing to draw.
 - **While the eyes adapt** (below) every frame is another one. Once they have
   settled they rest until the light has changed by 2%. At dusk, when it changes
   all the time, that is a new picture every few seconds, as for the sun itself.
@@ -142,6 +144,9 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to
   itself meanwhile.
+- A weak GPU may be kept busy by a still aurora for up to 57 of every 67 ms: that a
+  picture takes long because the clock is low, or because it is hard work, looks the
+  same from here.
 - The interactive loop is tested through scripts only: the choice of tier, the
   sleeping and the title have no test that a person's view of them is right.
 - `is_visible` (nothing is drawn when hidden) is tested as a rule, not with a

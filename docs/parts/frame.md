@@ -56,6 +56,21 @@ target frame time:
   both sides: a stall only ever makes a frame slower. What it learnt fades by
   1/10 000 per frame spent below the boundary, so a wrong ratio delays a try
   and never prevents it.
+- **Two limits** for a picture that is drawn now and then, not one after the other
+  (`Target`): T is what the work on it should take, L is when it is late. Only what
+  is late costs a tier, and only the fastest of the last 16 to 31 frames, which show
+  how little work there is, may earn a better one. A GPU with little to do slows
+  down. On the development machine the same picture (160 x 100, an aurora) takes:
+
+  | pause before each | 0 ms | 5 | 10 | 20 | 35 | 66 | 400 |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | tier 2, fastest / middle, ms | 2.0 / 2.2 | 2.6 / 6.2 | 2.6 / 5.1 | 2.2 / 17 | 2.2 / 20 | 2.2 / 20 | 18 / 21 |
+  | tier 3 | 4.2 / 4.4 | 4.5 / 7.7 | 4.9 / 9.7 | 4.5 / 18 | 4.5 / 24 | 5.0 / 24 | 12 / 27 |
+
+  With one limit, a quarter of 1/15 s, that was taken for overload: a still aurora
+  fell to tier 0 within two seconds, in eight runs of eight, though there was time
+  for thirty such pictures. Now it is at tier 3 after two seconds, and stays there.
+  In flight both limits are the same, and nothing has changed.
 - **Back-off** per boundary: a step up that does not hold for 1920 frames
   doubles the next wait, up to 1920 frames; each 1920 frames held take one
   doubling back. At full back-off, headroom no longer earns a try if the ratio
@@ -201,6 +216,7 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   reach it after 38 000 frames (11 minutes) if the governor reacts within two
   frames, and never go beyond tier 1 if it takes three or more, because
   overload is acted on in three. Milestone 2 stayed at tier 1 in both cases.
+  (Over a camera at rest it is known to happen, and dealt with: see "Two limits".)
 - The controller prefers calm to quality. A step down within 1920 frames of a
   step up counts as a failure even when the scene, not the tier, was the cause:
   a stall just after a step up doubles the next wait. Where the load swings

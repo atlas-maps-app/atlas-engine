@@ -1,0 +1,9 @@
+# With a separate limit for late pictures, a better tier is taken as long as it is
+# not late: a still picture may keep the GPU busy more than half of the time.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame frames_that_are_late
+--- find
+if work < target * UNDER_RATIO {
+--- replace
+if work < late * UNDER_RATIO {
+--- end

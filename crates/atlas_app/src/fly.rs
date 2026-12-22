@@ -15,7 +15,7 @@
 use crate::{Args, now, save_png, view_from};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame_under};
-use atlas_frame::adaptive::Adaptive;
+use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
@@ -44,7 +44,8 @@ const CONFIG: FlyConfig = FlyConfig { speed_per_altitude: 0.8, min_speed: 5.0, m
 /// Seconds of the day that pass per second while a time key is held.
 const TIME_LAPSE: f64 = 3600.0;
 /// The share of the time until the next picture that the GPU may work on one:
-/// in flight, and over a camera at rest, where nothing is in a hurry.
+/// in flight, and over a camera at rest, where nothing is in a hurry. There too
+/// a picture is late only after the first of them.
 const GPU_SHARE: (f64, f64) = (0.85, 0.25);
 /// Seconds between two pictures of an aurora over a camera at rest. It drifts
 /// so slowly that in this time at most 2% of the picture changes by more than
@@ -329,14 +330,21 @@ struct Ran {
     /// Rounds that began because something happened, if only that the pointer
     /// moved over the window.
     woken: u32,
-    /// The tier of the last picture.
-    tier: u8,
+    /// The tiers of the first and of the last picture.
+    tiers: (u8, u8),
 }
 
 /// The nanoseconds the GPU may work on a picture.
 fn time_for_a_picture(flying: bool, refresh_interval: f64) -> u64 {
     let seconds = if flying { GPU_SHARE.0 * refresh_interval } else { GPU_SHARE.1 * refresh_interval.max(SKY_INTERVAL) };
     (seconds * 1.0e9) as u64
+}
+
+/// And when a picture is late. At rest that is much more than it should take: with
+/// so little to do a GPU slows down, and that is no reason for worse pictures.
+fn target(flying: bool, refresh_interval: f64) -> Target {
+    let until_the_next = if flying { refresh_interval } else { refresh_interval.max(SKY_INTERVAL) };
+    Target { work_ns: time_for_a_picture(flying, refresh_interval), late_ns: (GPU_SHARE.0 * until_the_next * 1.0e9) as u64 }
 }
 
 /// The loop of the program: until the window is closed, or `at_most` has
@@ -400,13 +408,13 @@ fn interactive(app: &mut App, at_most: Option<Duration>, pause: Duration) -> Res
         if stats.presents == 0 {
             continue; // the surface changed; the next round adapts
         }
+        ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
         shown = Some(scene);
-        ran.tier = tier;
         let timed_tier = tiers_in_flight[0];
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
         if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
-            quality[pace].update_drawn_at(drawn_at, ns, time_for_a_picture(flying, refresh_interval));
+            quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));
         }
         title.show(app, tier, stats.gpu_ns, moving);
     }
@@ -591,11 +599,11 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
             }
             Step::Live(seconds, pause) => {
                 let before = app.drawn;
-                let Ran { rounds, woken, tier } =
+                let Ran { rounds, woken, tiers: (first, last) } =
                     interactive(app, Some(Duration::from_secs_f64(*seconds)), Duration::from_secs_f64(*pause))?;
                 let (frames, still) = (app.drawn - before, app.controls.is_still());
                 println!(
-                    "live: {frames} frames, last tier {tier}, still {still} (rounds {rounds}, woken {woken}, exposure {})",
+                    "live: {frames} frames, last tier {last}, still {still} (rounds {rounds}, woken {woken}, exposure {}, first tier {first})",
                     app.exposure()
                 );
             }
@@ -686,6 +694,17 @@ mod tests {
         {
             let time = time_for_a_picture(flying, 1.0 / hertz) as f64 * 1.0e-6;
             assert!((time - milliseconds).abs() < 0.01, "flying {flying} at {hertz} Hz: {time} ms");
+        }
+    }
+
+    #[test]
+    fn a_picture_is_late_when_the_next_one_is_nearly_due() {
+        for (flying, hertz, milliseconds) in
+            [(true, 60.0, 14.17), (true, 120.0, 7.08), (false, 60.0, 56.67), (false, 120.0, 56.67), (false, 1.0, 850.0)]
+        {
+            let Target { work_ns, late_ns } = target(flying, 1.0 / hertz);
+            assert!((late_ns as f64 * 1.0e-6 - milliseconds).abs() < 0.01, "flying {flying} at {hertz} Hz: {late_ns} ns");
+            assert_eq!(work_ns, time_for_a_picture(flying, 1.0 / hertz));
         }
     }
 

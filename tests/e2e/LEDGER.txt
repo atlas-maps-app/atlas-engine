@@ -691,3 +691,10 @@ tests/e2e/tests/look.rs::e2e_a_thin_glow_is_neither_lost_nor_white @ facf3b60c57
 tests/e2e/tests/look.rs::e2e_a_turn_of_the_camera_never_makes_the_exposure_leap @ 53abb32707d222dd
 tests/e2e/tests/look.rs::e2e_the_exposure_follows_the_light_of_the_sun @ 3f41de5a22deb29d
 tests/e2e/tests/look.rs::<helpers> @ 833ef517d52b9558
+crates/atlas_app/tests/night.rs::e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards @ c45cea8f74cfe69c
+crates/atlas_app/tests/night.rs::<helpers> @ 5d10c8efd4842150
+crates/atlas_app/src/fly.rs::a_picture_is_late_when_the_next_one_is_nearly_due @ d90e81ddc4122d1c
+crates/atlas_frame/src/adaptive.rs::a_fast_picture_now_and_then_tells_that_there_is_room @ da5df17153dbcf64
+crates/atlas_frame/src/adaptive.rs::a_governor_costs_no_tier_that_can_be_drawn_in_time @ b5fd243b2135c141
+crates/atlas_frame/src/adaptive.rs::a_machine_that_slows_down_with_little_to_do_keeps_its_quality @ 2c3148d6d8b97f15
+crates/atlas_frame/src/adaptive.rs::frames_that_are_late_cost_a_tier_however_long_they_may_take @ c38d86148b12391b

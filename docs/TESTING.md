@@ -196,5 +196,5 @@ mapped) so a failure can be looked at.
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles and OpenStreetMap files come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
-| Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads |
+| Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

@@ -1,0 +1,9 @@
+# A fast frame now and then is taken for room in flight as well, where the others
+# tell how long the work takes.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame a_fast_picture_now_and_then
+--- find
+let work = if late > target { self.cost_ns() } else { self.avg_ns };
+--- replace
+let work = self.cost_ns();
+--- end

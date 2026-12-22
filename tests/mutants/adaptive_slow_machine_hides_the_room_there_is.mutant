@@ -1,0 +1,9 @@
+# The average of pictures drawn by a GPU that has slowed down is taken for the work
+# on them: a still picture never gets the best quality.
+file: crates/atlas_frame/src/adaptive.rs
+killed-by: -p atlas_frame a_fast_picture_now_and_then
+--- find
+let work = if late > target { self.cost_ns() } else { self.avg_ns };
+--- replace
+let work = self.avg_ns;
+--- end

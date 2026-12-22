@@ -145,6 +145,8 @@ fn e2e_window_draws_a_still_aurora_at_its_own_pace() {
 #[derive(Clone, Copy, Debug)]
 struct Live {
     frames: u32,
+    /// Of the first and of the last picture.
+    first_tier: u32,
     tier: u32,
     /// Rounds of its loop that it began by itself.
     rounds: u32,
@@ -164,6 +166,7 @@ fn live(out: &str) -> Vec<Live> {
     let lives: Vec<Live> = lines
         .map(|l| Live {
             frames: after(l, "live:") as u32,
+            first_tier: after(l, "first tier") as u32,
             tier: after(l, "last tier") as u32,
             rounds: after(l, "rounds") as u32,
             woken: after(l, "woken") as u32,
@@ -225,7 +228,12 @@ fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     let Some(out) = run("dark", &["--exposure", "1", "--time", &time, "--no-aurora"], &TROMSO, script) else { return };
     let (adapting, rested) = (live(&out)[0], live(&out)[1]);
     assert!((2.0..0.5 * NIGHT_EXPOSURE).contains(&adapting.exposure) && adapting.frames >= 3, "{out}");
-    assert!(adapting.tier < 3, "a still picture's quality while everything changes:\n{out}");
+    // It begins with the quality of flight. (Here stood that the last picture has
+    // it as well, `tier < 3`. That was true as long as a picture took 10 ms or more.
+    // After 30 quick ones the quality may rise, and rightly so: a machine with
+    // nothing else to do drew 75 in this time and failed.)
+    assert!(adapting.first_tier < 3, "a still picture's quality while everything changes:\n{out}");
+    assert!(adapting.tier < 3 || adapting.frames > 30, "better all at once while everything changes:\n{out}");
     assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 1 && rested.tier == 3, "{out}");
     assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
     // It wakes by itself once a second, unless there is always something else.
