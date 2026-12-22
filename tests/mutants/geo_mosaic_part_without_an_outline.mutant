@@ -1,0 +1,8 @@
+# A piece that is said to have a coast and has none.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+                if chains == before {
+--- replace
+                if chains < before {
+--- end

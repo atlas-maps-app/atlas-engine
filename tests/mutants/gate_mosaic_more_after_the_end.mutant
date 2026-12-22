@@ -1,0 +1,8 @@
+# Whatever follows the checksum is passed over.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+    if r.at != file.len() {
+--- replace
+    if r.at > file.len() {
+--- end

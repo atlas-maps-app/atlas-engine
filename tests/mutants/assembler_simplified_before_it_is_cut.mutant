@@ -1,0 +1,9 @@
+# A chain that ends on the border of its tile loses its last corner when it is simplified. The
+# next tile goes on somewhere else.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
+--- find
+    (keep[0], keep[last]) = (true, true);
+--- replace
+    (keep[0], keep[last]) = (true, last < 40);
+--- end

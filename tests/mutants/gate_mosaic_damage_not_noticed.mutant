@@ -1,0 +1,8 @@
+# The checksum is read and not compared.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_a_damaged_mosaic_is_refused
+--- find
+    if r.u32()? != sums::crc32(&file[..end]) {
+--- replace
+    if r.u32()? != sums::crc32(&file[..end]) && end == 0 {
+--- end

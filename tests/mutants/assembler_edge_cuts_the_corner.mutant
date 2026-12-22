@@ -1,0 +1,9 @@
+# Between two places the outline takes the shortest way over the globe, not the one that the map
+# means.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+        let parts = (lat.abs().max(lon.abs()) / f64::from(PART)).ceil().max(1.0);
+--- replace
+        let parts = (lat.abs().max(lon.abs()) / f64::from(PART) / 100.0).ceil().max(1.0);
+--- end

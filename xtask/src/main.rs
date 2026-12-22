@@ -7,6 +7,8 @@
 //!   cargo run -p xtask -- mutants [FILTER]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
+//!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
+//!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_VAL /
@@ -16,6 +18,7 @@
 mod bundle;
 mod claims;
 mod history;
+mod land;
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -43,8 +46,11 @@ fn main() {
         ["mutants", filter] => mutants::command(&root, filter),
         ["ci"] => ci(&root),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
+        ["land", ref options @ ..] => land::command(&root, options),
         _ => {
-            eprintln!("usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci|bundle --driver FILE>");
+            eprintln!(
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci|bundle --driver FILE|land [--check] FILE>"
+            );
             std::process::exit(2);
         }
     };

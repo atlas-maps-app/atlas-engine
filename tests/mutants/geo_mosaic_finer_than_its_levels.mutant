@@ -1,0 +1,8 @@
+# Quarters on a level that the mosaic does not have.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+            if tile.level + 1 >= self.mosaic.levels {
+--- replace
+            if tile.level >= self.mosaic.levels {
+--- end

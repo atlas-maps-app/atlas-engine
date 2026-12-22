@@ -1,0 +1,8 @@
+# The two faces around the poles are exchanged.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --lib cube
+--- find
+    2 * axis + u8::from(value < 0.0)
+--- replace
+    2 * axis + u8::from((value < 0.0) != (axis == 2))
+--- end

@@ -1,0 +1,10 @@
+# Two faces come to numbers that differ in the last bit for a place on the edge between them.
+file: assembler/src/faces.rs
+killed-by: -p atlas_assembler --lib faces
+--- find
+        let out = (p.z + sign * p.x) * 0.5;
+        (DVec3::new(sign * out, p.y.clamp(-out, out), out), DVec3::X)
+--- replace
+        let out = p.z;
+        (DVec3::new(p.x, p.y.clamp(-out, out), out), DVec3::X)
+--- end

@@ -1,0 +1,9 @@
+# In a tile with closed outlines only, the others are not counted on the way to the border: an
+# island in a lake.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic any_shape_anywhere_is_the_same_in_tiles
+--- find
+                inside -= if b[1] > a[1] { 1 } else { -1 };
+--- replace
+                inside -= if b[1] > a[1] { 0 } else { -1 };
+--- end

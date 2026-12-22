@@ -1,0 +1,10 @@
+# Where only one side of the 180th meridian has land, nothing closes its coast.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+    ways.extend(left_over(&seam));
+--- replace
+    if seam.len() == 2 {
+        ways.extend(left_over(&seam));
+    }
+--- end

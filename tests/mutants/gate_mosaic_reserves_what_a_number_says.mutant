@@ -1,0 +1,8 @@
+# Memory is reserved because a number in the file asks for it, though the file is far too short.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_memory_for_a_mosaic_is_bounded_by_the_caller
+--- find
+    if u64::from(pieces) + u64::from(chains) + 2 * u64::from(corners) + 4 > (file.len() - r.at) as u64 {
+--- replace
+    if u64::from(pieces) + 4 > (file.len() - r.at) as u64 {
+--- end

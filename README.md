@@ -6,9 +6,10 @@ Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 **Status: the foundation.** It renders the WGS84 ellipsoid with a graticule, a
 physically based atmosphere, northern lights and the disc of the sun, in SDR,
 HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can
-fly around it in a window. There is no map data and no 3D world yet, and it has
-not run on a real GPU: every picture and number here comes from a CPU
-implementation of Vulkan. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+fly around it in a window. The land of the Earth is there as data and not drawn yet,
+there is no 3D world, and it has not run on a real GPU: every picture and number here
+comes from a CPU implementation of Vulkan. What comes next is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
@@ -63,10 +64,14 @@ implementation of Vulkan. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.m
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF) and areas out of zipped shapefiles, the way Natural Earth's land comes.
   Its decompressor says the same as the original zlib about 23,000 damaged
-  streams. Nothing draws this data yet, and the gate has only seen files made for
-  testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **433 tests**, edge to edge where it matters, in an append-only ledger, and
-  **519 deliberate defects** that the tests are required to notice.
+  streams ([docs/parts/gate.md](docs/parts/gate.md)).
+- **The land of the Earth** in 2.6 MB, for seven levels of detail, made from
+  [Natural Earth](https://www.naturalearthdata.com/) (public domain) by an assembler
+  that is part of the project. Its area agrees with published ones to 0.3%. Nothing
+  draws it yet
+  ([docs/parts/assembler.md](docs/parts/assembler.md)).
+- **462 tests**, edge to edge where it matters, in an append-only ledger, and
+  **555 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -117,3 +122,6 @@ the terms of the GNU General Public License, version 3, as published by the
 Free Software Foundation. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
+
+The land in `assets/` and in `assembler/tests/data/` comes from Natural Earth, which is
+in the public domain.

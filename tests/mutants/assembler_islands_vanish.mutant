@@ -1,0 +1,8 @@
+# Islands of two pixels are left out.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size
+--- find
+const SMALLEST: f64 = 19.2;
+--- replace
+const SMALLEST: f64 = 64.0;
+--- end

@@ -1,0 +1,8 @@
+# A place in two areas at once is in none.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --lib inside
+--- find
+        met.chunk_by(|a, b| a == b).any(|edges| edges.len() % 2 == 1)
+--- replace
+        met.len() % 2 == 1
+--- end

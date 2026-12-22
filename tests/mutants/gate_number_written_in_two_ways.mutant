@@ -1,0 +1,8 @@
+# A number may be followed by zeros that say nothing. Two files are the same mosaic then.
+file: crates/atlas_gate/src/reader.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+                    Ok(_) if byte == 0 => refuse("a number in more bytes than it takes"),
+--- replace
+                    Ok(_) if byte == 0 && i == 0 => refuse("a number in more bytes than it takes"),
+--- end

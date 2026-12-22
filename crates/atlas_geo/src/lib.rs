@@ -4,6 +4,8 @@
 //! longitude in whole steps.
 #![forbid(unsafe_code)]
 
+pub mod cube;
+pub mod mosaic;
 mod places;
 pub mod sun;
 

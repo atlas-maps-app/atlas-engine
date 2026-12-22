@@ -1,0 +1,9 @@
+# A step far out of the tile comes back into it on the other side, because its place is cut to
+# 16 bits.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+                    let corner = place.map(|steps| u16::try_from(steps).unwrap_or(u16::MAX));
+--- replace
+                    let corner = place.map(|steps| steps as u16);
+--- end

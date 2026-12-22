@@ -1,0 +1,8 @@
+# A ring around a hole is turned as if land was inside of it.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+            let hole = votes.iter().filter(|hole| **hole).count() >= 2;
+--- replace
+            let hole = votes.iter().filter(|hole| **hole).count() > 3;
+--- end

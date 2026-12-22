@@ -1,0 +1,8 @@
+# Outlines are let in between which land lies on both sides or on none.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+            if !(0..=1).contains(&inside) {
+--- replace
+            if !(-1..=2).contains(&inside) {
+--- end

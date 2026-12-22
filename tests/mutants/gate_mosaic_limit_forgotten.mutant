@@ -1,0 +1,8 @@
+# More memory is taken than the caller allows.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_memory_for_a_mosaic_is_bounded_by_the_caller
+--- find
+    if size.bytes().is_none_or(|bytes| bytes > limit) {
+--- replace
+    if size.bytes().is_none_or(|bytes| bytes / 2 > limit) {
+--- end

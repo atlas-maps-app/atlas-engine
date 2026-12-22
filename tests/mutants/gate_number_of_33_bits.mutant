@@ -1,0 +1,8 @@
+# The bits of a number that do not fit are cut off.
+file: crates/atlas_gate/src/reader.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+                return match u32::try_from(number) {
+--- replace
+                return match u32::try_from(number & 0xffff_ffff) {
+--- end

@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod inflate;
+mod mosaic;
 pub mod osm;
 mod reader;
 mod shapefile;
@@ -25,6 +26,7 @@ mod zip;
 
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
+pub use mosaic::mosaic;
 pub use shapefile::shapefile_areas;
 pub use zip::unzip;
 

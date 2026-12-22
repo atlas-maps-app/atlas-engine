@@ -1,0 +1,8 @@
+# Outlines are simplified by a tenth of a tile's width in all: whole peninsulas go.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
+--- find
+const TOLERANCE: f64 = 4.0;
+--- replace
+const TOLERANCE: f64 = 24.0;
+--- end

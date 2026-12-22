@@ -1,0 +1,9 @@
+# The first and the last part of a ring on its first face are not joined: two chains that end
+# inside of it.
+file: assembler/src/faces.rs
+killed-by: -p atlas_assembler --lib faces
+--- find
+        if lines.len() > first && lines[first].face == line.face {
+--- replace
+        if lines.len() > first + 9 && lines[first].face == line.face {
+--- end

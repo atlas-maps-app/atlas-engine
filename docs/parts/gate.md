@@ -26,6 +26,7 @@ unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
 osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
+mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -56,6 +57,10 @@ asked for is not in it).
   nobody writes today is refused: other compressions than zlib, nodes one by one,
   histories, places in ways, any field that is not in the format; and so are ids
   below 1, which only editors write.
+- **Areas in tiles**, the engine's own format, in which the land of the Earth ships
+  ([assembler.md](assembler.md)). Who made a file does not matter here: everything that a
+  `Mosaic` promises is checked ([geo.md](geo.md)), and each of them can be written in one
+  way only. The format is described in `crates/atlas_gate/src/mosaic.rs`.
 
 ## Budget
 
@@ -70,9 +75,12 @@ asked for is not in it).
   a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
   which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB,
   and what is made of it needs at most 8 times as many (asserted).
-- **A file like Natural Earth's finest land** (imitated: 410,000 corners,
-  5.2 MB packed, 6.6 MB unpacked) takes 22 ms to unpack and 1.4 ms to read, on
-  one core of an Apple M1 Pro.
+  What a mosaic will take is in its first bytes. It is compared with the limit and with
+  the length of the file, then reserved to the byte. Checking the borders of its tiles
+  takes up to 256 KB more (asserted).
+- **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
+  19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
+  seven levels of detail (1,130,336 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
 - **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
   packed, 19 MB unpacked) takes 70 ms on the same core: 170 MB/s. The system's
   zlib takes 39 ms for the decompression alone. Counting the entries first is 4 ms
@@ -127,13 +135,20 @@ asked for is not in it).
 - **Shapefiles** are written by the tests, after ESRI's description of the
   format: 500 files of random areas, 35 that break one rule, one with every bit
   wrong in turn.
+- **Areas in tiles** are written by the tests, after the description of the format: 500
+  random files, 35 that break one rule, one with every bit wrong in turn, with a sum that
+  fits and with one that does not, and 20,000 with random damage and a sum that fits. What
+  the assembler writes comes back as it was.
+- **Four real files** were let in at the first attempt: Natural Earth's land for maps at
+  1:10, 1:50 and 1:110 million, and OpenStreetMap's Monaco as Geofabrik packs it (41,911
+  nodes, 6,307 ways, 354 relations, read in 8.2 ms). The smallest is in the repository, and
+  a test reads it.
 - The tests also say **where** each refusal has to point to, in archives and in
   shapefiles to the byte.
 
 ## Known flaws
 
-- Nothing uses it yet, and it has not seen a real file of map data: none is on
-  the development machine. Real files may use something that is refused here.
+- It has seen four real files of map data. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.

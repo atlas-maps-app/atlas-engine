@@ -1,0 +1,9 @@
+# The list of places where outlines end grows with their number, whatever memory the caller
+# allows.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_memory_for_a_mosaic_is_bounded_by_the_caller
+--- find
+        if self.ends.len() == ENDS {
+--- replace
+        if self.ends.len() == usize::MAX {
+--- end

@@ -1,0 +1,8 @@
+# A mark that no version knows is taken for one with some bits less.
+file: crates/atlas_gate/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+        if mark > 7 {
+--- replace
+        if mark > 127 {
+--- end

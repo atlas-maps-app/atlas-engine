@@ -1,0 +1,9 @@
+# One face of the cube is seen from inside. What goes round against the clock on the globe goes
+# round with it there, and land becomes sea.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --lib cube
+--- find
+        1 => DVec3::new(s.z, s.y, -s.x),
+--- replace
+        1 => DVec3::new(-s.z, s.y, -s.x),
+--- end

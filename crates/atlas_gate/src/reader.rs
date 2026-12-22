@@ -40,4 +40,30 @@ impl<'a> Reader<'a> {
     pub fn f64(&mut self) -> Result<f64, Refused> {
         self.array().map(f64::from_le_bytes)
     }
+
+    /// Seven bits per byte, the lowest first. The last byte is below 128, and it is not 0
+    /// if there are others: every number is written in one way.
+    #[inline]
+    pub fn number(&mut self) -> Result<u32, Refused> {
+        // Most have one.
+        if let Some(byte @ 0..128) = self.input.get(self.at) {
+            self.at += 1;
+            return Ok(u32::from(*byte));
+        }
+        let at = self.at;
+        let mut number = 0;
+        for i in 0..5 {
+            let byte = self.bytes(1)?[0];
+            number |= u64::from(byte & 127) << (7 * i);
+            if byte < 128 {
+                let refuse = |what| Err(Refused { at, why: Why::Malformed(what) });
+                return match u32::try_from(number) {
+                    Ok(_) if byte == 0 => refuse("a number in more bytes than it takes"),
+                    Ok(number) => Ok(number),
+                    Err(_) => refuse("a number of more than 32 bits"),
+                };
+            }
+        }
+        Err(Refused { at, why: Why::Malformed("a number of more than 32 bits") })
+    }
 }

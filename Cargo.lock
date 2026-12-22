@@ -19,6 +19,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas_assembler"
+version = "0.1.0"
+dependencies = [
+ "atlas_gate",
+ "atlas_geo",
+ "atlas_math",
+]
+
+[[package]]
 name = "atlas_camera"
 version = "0.1.0"
 dependencies = [
@@ -128,6 +137,9 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "atlas_assembler",
+ "atlas_gate",
+ "atlas_geo",
  "atlas_spirv",
  "atlas_vk",
 ]

@@ -58,23 +58,26 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      original.
    - 4b ✅ **First shapes.** One file out of a ZIP archive; areas out of a
      shapefile (the format of Natural Earth's land) as places the engine can
-     rely on. Held against files the tests write; real ones have to follow.
+     rely on. Held against files the tests write, and Natural Earth's land.
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
-     in order, in memory that is used again. Real files have to follow here too.
+     in order, in memory that is used again. Held against files the tests write; one
+     real one, Monaco, was read during development.
    - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
-5. ◻ **World container.** A custom, seekable, compressed tile container
-   addressed by a globe-native tiling (candidate: cube-sphere or
-   octahedral quadtree in ECEF to avoid Mercator's polar blow-up), designed
-   against the 100 GB whole-Earth budget (see below).
-6. ◻ **2D vector layers.** First the land, from Natural Earth. Two ways to be
-   measured against each other: flat triangles into an attachment that never leaves
-   the tile, read by the globe's program, which then lights each pixel once; and
-   looking up in the globe's program itself on which side of the coast a pixel is.
-   Tessellation-free area and line rendering on the ellipsoid (lines as
-   instanced quads with analytic antialiasing, polygons pre-triangulated in the
-   container), styling, label placement, many layers with per-layer toggles.
-   Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
-   through the gate.
+5. ◻ **World container.** A custom, seekable, compressed container for the tiles
+   that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
+   which only what is in view is in memory.
+6. **2D vector layers**, in steps.
+   - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
+     assembler that cuts areas into them for every level of detail; a file for them, and
+     the land of the Earth in it (`docs/parts/assembler.md`).
+   - 6b ▶ **Land on the globe.** Two ways to be measured against each other: flat
+     triangles into an attachment that never leaves the tile, read by the globe's
+     program, which then lights each pixel once; and looking up in the globe's program
+     itself on which side of the coast a pixel is.
+   - 6c ◻ **Many layers.** Lines on the ellipsoid as instanced quads with analytic
+     antialiasing, more kinds of area, styling, label placement, a switch for each
+     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
+     through the gate.
 7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
    behind the gate), SDF or direct coverage, measured.
 

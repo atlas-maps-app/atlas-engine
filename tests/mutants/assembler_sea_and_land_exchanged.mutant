@@ -1,0 +1,9 @@
+# Rings keep the direction in which the map has them. Shapefiles go round with the clock, and
+# land is on the right.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+            let turned = (twice_area(places) > 0) == hole;
+--- replace
+            let turned = hole;
+--- end

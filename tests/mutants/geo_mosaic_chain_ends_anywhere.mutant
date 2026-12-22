@@ -1,0 +1,8 @@
+# A chain that ends inside of its tile passes for a closed one.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
+--- find
+            (None, None) if self.chain().first() == self.chain().last() => {
+--- replace
+            (None, None) => {
+--- end

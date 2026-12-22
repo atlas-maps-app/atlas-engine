@@ -1,0 +1,8 @@
+# An island that is large enough to be seen loses half of itself to simplification.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size
+--- find
+        if corners.len() >= 4 && twice_area(&corners).abs() > 0.5 * twice_area_of(chain).abs() {
+--- replace
+        if corners.len() >= 4 {
+--- end

@@ -8,6 +8,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+atlas_assembler.workspace = true
+atlas_gate.workspace = true
+atlas_geo.workspace = true
 atlas_spirv.workspace = true
 atlas_vk = { workspace = true, features = ["abi-table"] }
 

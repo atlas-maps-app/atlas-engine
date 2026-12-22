@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tests/e2e", "xtask"]
+members = ["crates/*", "assembler", "tests/e2e", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,6 +24,8 @@ atlas_engine = { path = "crates/atlas_engine" }
 atlas_png = { path = "crates/atlas_png" }
 atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
+atlas_gate = { path = "crates/atlas_gate" }
+atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
 
 [workspace.lints.rust]

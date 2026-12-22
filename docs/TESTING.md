@@ -50,9 +50,10 @@ Readers of foreign formats (`atlas_gate`) are held against the programs that
 everybody else reads and writes the format with, as far as the development machine
 has them: the decompressor against zlib, by what that wrote and by what it says
 about the same with every single bit wrong in turn; ZIP by what four packers
-wrote. It is stored beside the tests, with the scripts that asked. Shapefiles and
-OpenStreetMap's files are written by the tests themselves, after the descriptions
-of the formats: what their author misunderstood goes unnoticed there.
+wrote. It is stored beside the tests, with the scripts that asked. Shapefiles,
+OpenStreetMap's files and the engine's own are written by the tests themselves, after the
+descriptions of the formats: what their author misunderstood goes unnoticed there. One
+real shapefile is in the repository (Natural Earth's coarsest land).
 
 ## Vulkan driver for tests
 
@@ -196,6 +197,7 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
-| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles and OpenStreetMap files come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
+| Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; the file that ships: the Earth's land area on every level, known places, agreement with a coarser map drawn apart |
+| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

@@ -1,0 +1,8 @@
+# A place is looked for in the quarter above the one it is in.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
+--- find
+            i = quarters + usize::from(right) + 2 * usize::from(upper);
+--- replace
+            i = quarters + 2 * usize::from(right) + usize::from(upper);
+--- end

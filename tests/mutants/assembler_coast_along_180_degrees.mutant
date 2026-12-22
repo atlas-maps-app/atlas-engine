@@ -1,0 +1,8 @@
+# The end of the map becomes a coast: a cut through Chukotka, Fiji and Antarctica.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+                (a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
+--- replace
+                a.lat() == b.lat() && a.lat().abs() == POLE
+--- end

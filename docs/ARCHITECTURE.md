@@ -4,7 +4,7 @@
 
 ```
 atlas_math      f64 vectors, quaternions                      (no unsafe)
-atlas_geo       WGS84 ellipsoid, sun, places and areas        (no unsafe)
+atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: describes one draw                (no unsafe)
@@ -17,6 +17,8 @@ atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
+assembler       makes the world's files; does not ship        (no unsafe)
+assets          what it made: the land of the Earth
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
@@ -148,8 +150,13 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
 of ZIP archives, areas out of shapefiles, and nodes, ways and relations out of
-OpenStreetMap's files; nothing in the engine draws them yet
-(`docs/parts/gate.md`).
+OpenStreetMap's files (`docs/parts/gate.md`).
+
+Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
+assembler, which cuts them into tiles and simplifies them for each level of detail → a
+file of the engine's own, in `assets` → the gate again, in the program. The first half
+happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
+strictly as anything else. Nothing draws it yet.
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system
