@@ -36,6 +36,8 @@ opaque!(
     /// `ANativeWindow` of the Android NDK.
     ANativeWindow,
     VkPhysicalDeviceFeatures,
+    /// (A program reaches the driver without settings: `atlas_spirv`.)
+    VkSpecializationInfo,
     VkVertexInputBindingDescription,
     VkVertexInputAttributeDescription,
     VkPipelineTessellationStateCreateInfo,
@@ -555,10 +557,6 @@ vk_structs! {
         sType: u32, pNext: *const c_void, flags: VkFlags,
         setLayoutCount: u32, pSetLayouts: *const VkDescriptorSetLayout,
         pushConstantRangeCount: u32, pPushConstantRanges: *const VkPushConstantRange,
-    }
-    struct VkSpecializationMapEntry { constantID: u32, offset: u32, size: usize }
-    struct VkSpecializationInfo {
-        mapEntryCount: u32, pMapEntries: *const VkSpecializationMapEntry, dataSize: usize, pData: *const c_void,
     }
     struct VkPipelineShaderStageCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, stage: u32, module: VkShaderModule,

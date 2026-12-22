@@ -205,6 +205,32 @@ fn e2e_a_rebuild_that_fails_anywhere_leaves_nothing_behind() {
     assert!(failed >= 8, "only {failed} calls were made to fail");
 }
 
+/// The first frame is when the driver gets the programs. An error is final, as
+/// in a rebuild.
+#[test]
+fn e2e_a_first_frame_that_fails_anywhere_leaves_nothing_behind() {
+    let _gpu = gpu_lock();
+    let failed = fail_each_call("a first frame", |journal, failing| {
+        let mut eng = engine(96, 64, SDR);
+        let f = globe_frame(&orbit_view(20.0, 10.0, 2.0, 45.0, 96, 64, DVec3::new(1.0, 0.2, 0.3)), Features::NONE, 0, SDR);
+        let before = journal.take();
+        let objects = eng.gpu_stats().live_objects;
+        let drawn = eng.render(&f).map(|s| s.pipelines_created);
+        let calls = [before, journal.take()];
+        let Some(line) = failing else {
+            assert_eq!(drawn, Ok(1));
+            assert_eq!(eng.gpu_stats().live_objects, objects + 1, "the pipeline is all that stays");
+            return calls;
+        };
+        assert_eq!(drawn, Err(GpuError::Vk { call: String::leak(command(line).to_string()), result: FAILURE }));
+        if command(line).starts_with("vkCreate") {
+            assert_eq!(eng.gpu_stats().live_objects, objects, "what was made for a pipeline that failed is gone at once: {line}");
+        }
+        calls
+    });
+    assert!(failed >= 8, "only {failed} calls were made to fail");
+}
+
 /// The queue the device is made with is one that draws, wherever it is.
 #[test]
 fn e2e_the_device_is_made_with_the_family_that_draws() {

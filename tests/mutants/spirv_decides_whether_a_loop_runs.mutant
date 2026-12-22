@@ -1,0 +1,9 @@
+# A loop on a setting is cut like an `if`: what is left announces a loop where there is
+# none.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+if decision.is_some() && Instructions(block).any(|(op, _)| op == op::LOOP_MERGE) {
+--- replace
+if false {
+--- end

@@ -125,8 +125,10 @@ fn e2e_gpu_memory_is_target_plus_readback() {
         assert!(g.live_bytes <= 2 * pixels + 128 * 1024, "{output:?}: {} bytes for {} of pixels", g.live_bytes, 2 * pixels);
         assert_eq!(g.peak_bytes, g.live_bytes, "no transient allocations during start-up");
         // target image + view, readback buffer, render pass, framebuffer,
-        // 2 shader modules, layout, command pool, fence.
-        assert_eq!(g.live_objects, 10, "{output:?}");
+        // layout, command pool, fence. (There were ten, until the two shader
+        // modules went: the driver gets a program with the pipeline that needs
+        // it, cut to the parts that are on, and nobody keeps it.)
+        assert_eq!(g.live_objects, 8, "{output:?}");
     }
 }
 
@@ -208,7 +210,8 @@ fn e2e_engines_start_and_stop_cleanly() {
                 eng.render(&frame).unwrap();
             }
             assert_eq!(eng.pixels().len(), (w * h * target_format(output).1) as usize);
-            assert_eq!(eng.gpu_stats().live_objects, 12, "10 fixed objects + 2 pipelines");
+            // (Ten and two while the engine still kept two shader modules.)
+            assert_eq!(eng.gpu_stats().live_objects, 10, "8 fixed objects + 2 pipelines");
         }
     }
 }

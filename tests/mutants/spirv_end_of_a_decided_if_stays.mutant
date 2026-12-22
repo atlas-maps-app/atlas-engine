@@ -1,0 +1,10 @@
+# What was an `if` is a plain jump, but the place where the `if` would be over is still
+# announced: not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+                ((op::SELECTION_MERGE, _), Some(_)) => {}
+
+--- replace
+
+--- end

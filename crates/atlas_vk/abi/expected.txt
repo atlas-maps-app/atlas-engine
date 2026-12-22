@@ -437,17 +437,6 @@ off VkPipelineLayoutCreateInfo.setLayoutCount 20
 off VkPipelineLayoutCreateInfo.pSetLayouts 24
 off VkPipelineLayoutCreateInfo.pushConstantRangeCount 32
 off VkPipelineLayoutCreateInfo.pPushConstantRanges 40
-size VkSpecializationMapEntry 16
-align VkSpecializationMapEntry 8
-off VkSpecializationMapEntry.constantID 0
-off VkSpecializationMapEntry.offset 4
-off VkSpecializationMapEntry.size 8
-size VkSpecializationInfo 32
-align VkSpecializationInfo 8
-off VkSpecializationInfo.mapEntryCount 0
-off VkSpecializationInfo.pMapEntries 8
-off VkSpecializationInfo.dataSize 16
-off VkSpecializationInfo.pData 24
 size VkPipelineShaderStageCreateInfo 48
 align VkPipelineShaderStageCreateInfo 8
 off VkPipelineShaderStageCreateInfo.sType 0

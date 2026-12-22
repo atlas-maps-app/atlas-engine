@@ -34,6 +34,7 @@ dependencies = [
  "atlas_globe",
  "atlas_gpu",
  "atlas_measure",
+ "atlas_spirv",
  "atlas_vk",
 ]
 
@@ -90,6 +91,10 @@ name = "atlas_png"
 version = "0.1.0"
 
 [[package]]
+name = "atlas_spirv"
+version = "0.1.0"
+
+[[package]]
 name = "atlas_vk"
 version = "0.1.0"
 dependencies = [
@@ -123,5 +128,6 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "atlas_spirv",
  "atlas_vk",
 ]

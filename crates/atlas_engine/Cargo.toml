@@ -17,6 +17,7 @@ atlas_gpu.workspace = true
 atlas_frame.workspace = true
 atlas_globe.workspace = true
 atlas_measure.workspace = true
+atlas_spirv.workspace = true
 
 [lints]
 workspace = true

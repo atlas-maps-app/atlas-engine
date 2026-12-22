@@ -312,6 +312,7 @@ macro_rules! opaques {
 }
 opaques!(
     VkPhysicalDeviceFeatures,
+    VkSpecializationInfo,
     VkVertexInputBindingDescription,
     VkVertexInputAttributeDescription,
     VkPipelineTessellationStateCreateInfo,

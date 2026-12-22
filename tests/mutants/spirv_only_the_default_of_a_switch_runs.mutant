@@ -1,0 +1,8 @@
+# Of a `switch` only the default is taken for code that can run; its cases are cut out.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+(1, 2, usize::MAX, words)
+--- replace
+(1, 2, 1, words)
+--- end

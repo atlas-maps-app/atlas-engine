@@ -176,20 +176,53 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     h
 }
 
-/// (source file, Rust identifier, generated module of the owning crate)
-const SHADERS: &[(&str, &str, &str)] = &[
-    ("globe.vert", "GLOBE_VERT", "crates/atlas_globe/src/shaders_gen.rs"),
-    ("globe.frag", "GLOBE_FRAG", "crates/atlas_globe/src/shaders_gen.rs"),
+/// (source file, Rust identifier, generated module of the owning crate, and the
+/// values each of its settings is tried with: `constant_id` 0, 1, ...)
+type Shader = (&'static str, &'static str, &'static str, &'static [&'static [u32]]);
+
+const SHADERS: &[Shader] = &[
+    ("globe.vert", "GLOBE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
+    // The parts and the output in every combination. Numbers of steps decide
+    // nothing, so one of each will do.
+    (
+        "globe.frag",
+        "GLOBE_FRAG",
+        "crates/atlas_globe/src/shaders_gen.rs",
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1]],
+    ),
 ];
 
-/// Compiles one shader: the FNV-1a of its source and its validated SPIR-V.
-/// Nothing is written to disk.
-fn compile_shader(root: &Path, file: &str) -> Result<(u64, Vec<u32>), String> {
-    let missing = |tool: &Path, var: &str, e: std::io::Error| {
-        format!("shaders: cannot start {}: {e} (install the Android NDK or set {var})", tool.display())
-    };
-    let glslc = tool("ATLAS_GLSLC", "glslc");
+/// Every way to take one value from each list.
+fn combinations(lists: &[&[u32]]) -> Vec<Vec<u32>> {
+    lists.iter().fold(vec![vec![]], |made, values| made.iter().flat_map(|m| values.iter().map(|v| [&m[..], &[*v]].concat())).collect())
+}
+
+/// Asks `spirv-val` whether a program is valid.
+fn validate(what: &str, words: &[u32]) -> Result<(), String> {
     let spirv_val = tool("ATLAS_SPIRV_VAL", "spirv-val");
+    let mut validator = Command::new(&spirv_val)
+        .args(["--target-env", "vulkan1.1"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| missing(&spirv_val, "ATLAS_SPIRV_VAL", e))?;
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let fed = validator.stdin.take().expect("piped stdin").write_all(&bytes);
+    let valid = validator.wait().map_err(|e| format!("shaders: spirv-val: {e}"))?.success();
+    if !valid || fed.is_err() {
+        return Err(format!("shaders: spirv-val rejects {what}"));
+    }
+    Ok(())
+}
+
+fn missing(tool: &Path, var: &str, e: std::io::Error) -> String {
+    format!("shaders: cannot start {}: {e} (install the Android NDK or set {var})", tool.display())
+}
+
+/// Compiles one shader: the FNV-1a of its source and its validated SPIR-V. The
+/// engine hands it to the driver cut down to what is on, so that is validated
+/// too, in every combination of settings. Nothing is written to disk.
+fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
+    let glslc = tool("ATLAS_GLSLC", "glslc");
     let path = root.join("shaders").join(file);
     let source = fs::read(&path).map_err(|e| format!("shaders: {}: {e}", path.display()))?;
 
@@ -210,15 +243,11 @@ fn compile_shader(root: &Path, file: &str) -> Result<(u64, Vec<u32>), String> {
         return Err(format!("shaders: {file}: bad SPIR-V magic 0x{:08x}", words[0]));
     }
 
-    let mut validator = Command::new(&spirv_val)
-        .args(["--target-env", "vulkan1.1"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|e| missing(&spirv_val, "ATLAS_SPIRV_VAL", e))?;
-    let fed = validator.stdin.take().expect("piped stdin").write_all(&bytes);
-    let valid = validator.wait().map_err(|e| format!("shaders: spirv-val: {e}"))?.success();
-    if !valid || fed.is_err() {
-        return Err(format!("shaders: {file}: spirv-val rejects the compiled module"));
+    validate(file, &words)?;
+    for settings in combinations(settings) {
+        let what = format!("{file} with the settings {settings:?}");
+        let mut room = vec![0; words.len()];
+        validate(&what, atlas_spirv::cut(&words, &settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?)?;
     }
     Ok((fnv1a64(&source), words))
 }
@@ -227,8 +256,8 @@ fn compile_shader(root: &Path, file: &str) -> Result<(u64, Vec<u32>), String> {
 fn generate_shaders(root: &Path) -> Result<String, String> {
     let mut report = Vec::new();
     let mut outputs: Vec<(&str, String)> = Vec::new();
-    for &(file, ident, dest) in SHADERS {
-        let (source_fnv, words) = compile_shader(root, file)?;
+    for &(file, ident, dest, settings) in SHADERS {
+        let (source_fnv, words) = compile_shader(root, file, settings)?;
         let bytes = words.len() * 4;
 
         let mut text = String::new();
@@ -274,10 +303,10 @@ fn check_shaders(root: &Path) -> Result<(), String> {
     if !unlisted.is_empty() {
         return Err(format!("shaders: nothing compiles {}: list it in SHADERS (xtask/src/main.rs)", unlisted.join(", ")));
     }
-    for &(file, ident, dest) in SHADERS {
-        let (source_fnv, words) = compile_shader(root, file)?;
+    for &(file, ident, dest, settings) in SHADERS {
+        let (source_fnv, words) = compile_shader(root, file, settings)?;
         let text = fs::read_to_string(root.join(dest)).map_err(|e| format!("shaders: {dest}: {e}"))?;
-        let expected = SHADERS.iter().filter(|(_, _, d)| *d == dest).count();
+        let expected = SHADERS.iter().filter(|(_, _, d, _)| *d == dest).count();
         let found = text.matches("pub static ").count();
         if found != expected {
             return Err(format!("shaders: {dest} holds {found} modules, {expected} are generated into it"));
@@ -290,7 +319,8 @@ fn check_shaders(root: &Path) -> Result<(), String> {
                  Run `cargo run -p xtask -- shaders`. If the source did not change, this glslc differs from the one used before:\n{version}"
             )
         })?;
-        println!("shaders: {file}: {} words identical to {dest}", words.len());
+        let ways = combinations(settings).len();
+        println!("shaders: {file}: {} words identical to {dest}, valid cut in each of {ways} ways", words.len());
     }
     Ok(())
 }
@@ -1277,7 +1307,7 @@ mod mutants {
         let mut restore = vec![(m.file.as_str(), source.into_bytes())];
         let is_shader = m.file.starts_with("shaders/");
         if is_shader {
-            for &(_, _, generated) in SHADERS {
+            for &(_, _, generated, _) in SHADERS {
                 if restore.iter().all(|(f, _)| *f != generated) {
                     restore.push((generated, scratch.read(generated)?));
                 }
@@ -1512,6 +1542,15 @@ mod tests {
         assert!(snapshot(&root) == before, "a planted defect reached the working tree");
         drop(scratch);
         assert_eq!(copies_of_this_process(), 0);
+    }
+
+    #[test]
+    fn shaders_are_cut_in_every_combination_of_settings() {
+        assert_eq!(combinations(&[]), [[0u32; 0]]);
+        assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
+        // The four parts and the three outputs of the globe.
+        let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 3);
     }
 
     #[test]

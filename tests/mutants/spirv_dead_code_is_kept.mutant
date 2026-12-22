@@ -1,0 +1,9 @@
+# Code that can never run stays in the program: nothing jumps there any more, but the
+# driver still compiles it.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+    for block in blocks.iter().filter(|b| b.runs) {
+--- replace
+    for block in blocks.iter() {
+--- end

@@ -8,6 +8,7 @@ atlas_geo       WGS84 ellipsoid, sun, places and areas        (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: describes one draw                (no unsafe)
+atlas_spirv     cuts a GPU program to the parts that are on   (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
@@ -42,14 +43,14 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ─�
 ```
 
 1. **Build** (`atlas_engine::build_frame`): every enabled part appends
-   packets to a `Frame`. A packet is a pipeline key (shader id +
-   specialization constants), up to 128 bytes of push constants and a vertex
-   count. No allocation, no Vulkan calls. What the frame will cost is known
+   packets to a `Frame`. A packet is a pipeline key (shader id + the shader's
+   settings), up to 128 bytes of push constants and a vertex count. No allocation, no Vulkan calls. What the frame will cost is known
    before anything is submitted. The frame records the size and output it was
    built for.
 2. **Execute** (`Engine::render`): check every packet and the target (nothing
-   of a refused frame is recorded), resolve keys to pipelines (compiled on
-   first use, LRU-bounded), record one render pass, submit. Offscreen it then
+   of a refused frame is recorded), resolve keys to pipelines (the program cut
+   to the parts that are on and compiled on first use, LRU-bounded), record one
+   render pass, submit. Offscreen it then
    waits and reads the picture back; on a surface two frames are in flight
    (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
@@ -79,11 +80,12 @@ Three levels, all in use:
 
 1. **Frame level**: a disabled part emits no packets.
 2. **Program level**: optional code inside a shader is behind specialization
-   constants, which are part of the pipeline key. With a part's constant off,
-   no path in the shipped SPIR-V leads to its code
-   (`e2e_disabled_parts_are_unreachable_in_the_gpu_program`), so it never
-   runs; whether a driver also drops it from the compiled program is up to the
-   driver.
+   constants, whose values are part of the pipeline key. A driver never hears of
+   them: `atlas_spirv` writes the values into the program and cuts out what can
+   then never run, before the driver compiles it
+   (`e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else`). With a driver
+   that keeps such code a frame without optional parts took four times as long
+   (`docs/parts/spirv.md`).
 3. **Key normalisation**: settings of a disabled part are removed from the key
    (`atlas_globe::pipeline_key`), so they can never cause a recompile. What
    changes with time for a disabled part is left out of the packet as well.
@@ -108,7 +110,7 @@ the GPU works on a frame (`docs/parts/window.md`).
 
 The scene is computed in scene-linear BT.709 where 1.0 is a white Lambertian
 surface in full sun. The last pass applies the output transform, selected by a
-specialization constant:
+setting of the program:
 
 | mode      | target format            | transform                                   |
 |-----------|--------------------------|---------------------------------------------|

@@ -202,13 +202,6 @@ field VkPipelineLayoutCreateInfo.setLayoutCount u32
 field VkPipelineLayoutCreateInfo.pSetLayouts *const VkDescriptorSetLayout
 field VkPipelineLayoutCreateInfo.pushConstantRangeCount u32
 field VkPipelineLayoutCreateInfo.pPushConstantRanges *const VkPushConstantRange
-field VkSpecializationMapEntry.constantID u32
-field VkSpecializationMapEntry.offset u32
-field VkSpecializationMapEntry.size usize
-field VkSpecializationInfo.mapEntryCount u32
-field VkSpecializationInfo.pMapEntries *const VkSpecializationMapEntry
-field VkSpecializationInfo.dataSize usize
-field VkSpecializationInfo.pData *const c_void
 field VkPipelineShaderStageCreateInfo.sType u32
 field VkPipelineShaderStageCreateInfo.pNext *const c_void
 field VkPipelineShaderStageCreateInfo.flags VkFlags

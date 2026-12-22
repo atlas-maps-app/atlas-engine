@@ -1,0 +1,8 @@
+# A part that is on is cut out, and one that is off is kept.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+if value == truth(true) { yes } else { no }
+--- replace
+if value == truth(true) { no } else { yes }
+--- end

@@ -1,0 +1,554 @@
+//! Cuts a GPU program down to what is switched on.
+//!
+//! A shader holds all of its optional parts. Which of them are on, and how fine
+//! they are, are its *settings*: its specialization constants. What a driver
+//! makes of those is its own affair, and with one that keeps the code of a part
+//! that is off, every pixel pays for it (`docs/parts/spirv.md`). So no driver
+//! hears of settings: [`cut`] writes their values into the program and leaves out
+//! the code that can then never run.
+//!
+//! It understands what `glslc -O` makes of this repository's shaders: one
+//! function, and an `if` on a setting or on a comparison of settings. Anything
+//! else is an error, not a guess. `xtask shaders` cuts every shader in every way,
+//! so that one that cannot be cut is never checked in.
+//!
+//! Nothing is allocated: a frame that needs another program allocates no more
+//! than any other.
+#![forbid(unsafe_code)]
+
+/// Instructions by number (SPIR-V 1.3, section 3.32).
+mod op {
+    pub const CONSTANT_TRUE: u16 = 41;
+    pub const CONSTANT_FALSE: u16 = 42;
+    pub const CONSTANT: u16 = 43;
+    pub const SPEC_CONSTANT_TRUE: u16 = 48;
+    pub const SPEC_CONSTANT_FALSE: u16 = 49;
+    pub const SPEC_CONSTANT: u16 = 50;
+    pub const SPEC_CONSTANT_OP: u16 = 52;
+    pub const FUNCTION: u16 = 54;
+    pub const FUNCTION_END: u16 = 56;
+    pub const DECORATE: u16 = 71;
+    pub const LOGICAL_AND: u32 = 167;
+    pub const SELECT: u32 = 169;
+    pub const I_EQUAL: u32 = 170;
+    pub const PHI: u16 = 245;
+    pub const LOOP_MERGE: u16 = 246;
+    pub const SELECTION_MERGE: u16 = 247;
+    pub const LABEL: u16 = 248;
+    pub const BRANCH: u16 = 249;
+    pub const BRANCH_CONDITIONAL: u16 = 250;
+    pub const SWITCH: u16 = 251;
+    pub const RETURN: u16 = 253;
+}
+const MAGIC: u32 = 0x0723_0203;
+const SPEC_ID: u32 = 1;
+
+/// The most blocks (runs of instructions without a branch) a program may have.
+const MAX_BLOCKS: usize = 256;
+
+/// Why a program cannot be cut.
+pub type Reason = &'static str;
+
+/// `program` with the value `settings[n]` for its specialization constant `n`,
+/// and without the code that can then never run. A setting that is a boolean is
+/// 0 or 1, any other is a number of 32 bits. The result is written to `room`,
+/// which is enough if it is as long as the program.
+pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result<&'r [u32], Reason> {
+    let source = Source::read(program, settings)?;
+    let mut blocks = [Block::NONE; MAX_BLOCKS];
+    let (head, blocks) = source.function(&mut blocks)?;
+    mark_what_runs(blocks)?;
+    let runs = |label: u32| blocks.iter().find(|b| b.runs && b.label == label);
+
+    if room.len() < program.len() {
+        return Err("no room for the program");
+    }
+    room[..5].copy_from_slice(&program[..5]);
+    let mut out = Out { room, len: 5 };
+    for declaration in Instructions(source.declarations) {
+        match declaration {
+            (op::DECORATE, [_, SPEC_ID, _]) => {}
+            (op::SPEC_CONSTANT_TRUE..=op::SPEC_CONSTANT_OP, words) => {
+                let (op, value) = source.settled(declaration)?;
+                out.put(op, words[..2].iter().chain(value));
+            }
+            (op, words) => out.put(op, words),
+        }
+    }
+    out.put(op::FUNCTION, head);
+    for block in blocks.iter().filter(|b| b.runs) {
+        out.put(op::LABEL, &[block.label]);
+        for instruction in Instructions(block.words) {
+            match (instruction, block.decision) {
+                // An `if` that is decided is none any more.
+                ((op::SELECTION_MERGE, _), Some(_)) => {}
+                ((op::BRANCH_CONDITIONAL, _), Some(to)) => out.put(op::BRANCH, &[to]),
+                // A value chosen by where control came from: from where it still can.
+                ((op::PHI, words), _) => {
+                    let comes = |from: u32| runs(from).is_some_and(|b| b.exits().any(|to| *to == block.label));
+                    let choices = words[2..].chunks_exact(2).filter(|choice| comes(choice[1]));
+                    out.put(op::PHI, words[..2].iter().chain(choices.flatten()));
+                }
+                // Where an `if` or a loop is over, or a loop begins its next round.
+                ((op::SELECTION_MERGE, [over, _]), _) if runs(*over).is_none() => return Err("an `if` that is never over"),
+                ((op::LOOP_MERGE, [over, again, ..]), _) if runs(*over).is_none() || runs(*again).is_none() => {
+                    return Err("a loop that is never over or never begins again");
+                }
+                ((op, words), _) => out.put(op, words),
+            }
+        }
+    }
+    out.put(op::FUNCTION_END, &[]);
+    Ok(&out.room[..out.len])
+}
+
+/// An instruction: its number, and the words after the first.
+type Instruction<'a> = (u16, &'a [u32]);
+
+/// Instructions one after the other, each as long as its first word says.
+struct Instructions<'a>(&'a [u32]);
+
+impl<'a> Iterator for Instructions<'a> {
+    type Item = Instruction<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (first, rest) = self.0.split_first()?;
+        let (words, rest) = rest.split_at((first >> 16) as usize - 1);
+        self.0 = rest;
+        Some((*first as u16, words))
+    }
+}
+
+fn truth(yes: bool) -> Instruction<'static> {
+    (if yes { op::CONSTANT_TRUE } else { op::CONSTANT_FALSE }, &[])
+}
+
+struct Source<'a> {
+    declarations: &'a [u32],
+    /// From `OpFunction` on.
+    function: &'a [u32],
+    settings: &'a [u32],
+}
+
+impl<'a> Source<'a> {
+    fn read(program: &'a [u32], settings: &'a [u32]) -> Result<Self, Reason> {
+        let Some((&[MAGIC, ..], instructions)) = program.split_at_checked(5) else { return Err("not SPIR-V") };
+        let (mut at, mut function) = (0, None);
+        while at < instructions.len() {
+            let (len, op) = ((instructions[at] >> 16) as usize, instructions[at] as u16);
+            // As many words as are looked at without asking.
+            let least = match op {
+                op::CONSTANT_TRUE..=op::SPEC_CONSTANT_OP | op::PHI => 3,
+                op::LABEL => 2,
+                _ => 1,
+            };
+            if len < least || at + len > instructions.len() {
+                return Err("an instruction of an impossible length");
+            }
+            if function.is_none() && op == op::FUNCTION {
+                function = Some(at);
+            }
+            at += len;
+        }
+        let (declarations, function) = instructions.split_at(function.ok_or("a program without a function")?);
+        Ok(Self { declarations, function, settings })
+    }
+
+    /// What a constant is once the settings have their values: `true`, `false`
+    /// or a number.
+    fn settled(&self, (op, words): Instruction<'a>) -> Result<Instruction<'a>, Reason> {
+        let setting = || {
+            let number = Instructions(self.declarations).find_map(|declaration| match declaration {
+                (op::DECORATE, &[id, SPEC_ID, n]) if id == words[1] => Some(n as usize),
+                _ => None,
+            });
+            number.and_then(|n| self.settings.get(n..n + 1)).ok_or("a setting without a value")
+        };
+        let known = |id: u32| self.constant(id)?.ok_or("an operation on what is no constant");
+        match (op, words) {
+            (op::CONSTANT_TRUE | op::CONSTANT_FALSE | op::CONSTANT, _) => Ok((op, &words[2..])),
+            (op::SPEC_CONSTANT_TRUE | op::SPEC_CONSTANT_FALSE, _) => Ok(truth(setting()? != [0])),
+            (op::SPEC_CONSTANT, _) => Ok((op::CONSTANT, setting()?)),
+            (op::SPEC_CONSTANT_OP, &[_, _, op::I_EQUAL, a, b]) => Ok(truth(known(a)? == known(b)?)),
+            (op::SPEC_CONSTANT_OP, &[_, _, op::LOGICAL_AND, a, b]) => Ok(truth(known(a)? == truth(true) && known(b)? == truth(true))),
+            (op::SPEC_CONSTANT_OP, &[_, _, op::SELECT, which, a, b]) => known(if known(which)? == truth(true) { a } else { b }),
+            _ => Err("a constant that `atlas_spirv` does not understand"),
+        }
+    }
+
+    /// The constant with this id, or `None` if it is the result of a computation.
+    fn constant(&self, id: u32) -> Result<Option<Instruction<'a>>, Reason> {
+        let is_constant = |op: u16| (op::CONSTANT_TRUE..=op::SPEC_CONSTANT_OP).contains(&op);
+        let found = Instructions(self.declarations).find(|(op, words)| is_constant(*op) && words[1] == id);
+        found.map(|constant| self.settled(constant)).transpose()
+    }
+
+    /// The words of `OpFunction`, and the function's blocks in their order.
+    fn function<'b>(&self, blocks: &'b mut [Block<'a>; MAX_BLOCKS]) -> Result<(&'a [u32], &'b mut [Block<'a>]), Reason> {
+        let mut rest = Instructions(self.function);
+        let (_, head) = rest.next().ok_or("a program without a function")?;
+        let mut count = 0usize;
+        let mut begin = rest.0;
+        loop {
+            let here = rest.0;
+            let (op, words) = rest.next().ok_or("a function without an end")?;
+            if !matches!(op, op::LABEL | op::FUNCTION_END) {
+                continue;
+            }
+            // The last block ends here. (Before the first there is nothing.)
+            let words_before = &begin[..begin.len() - here.len()];
+            if let Some(last) = count.checked_sub(1) {
+                blocks[last].words = words_before;
+                blocks[last].decision = self.decision(words_before)?;
+            } else if !words_before.is_empty() {
+                return Err("an instruction outside of a block");
+            }
+            if op == op::FUNCTION_END {
+                return if rest.0.is_empty() && count > 0 { Ok((head, &mut blocks[..count])) } else { Err("not one function with a body") };
+            }
+            *blocks.get_mut(count).ok_or("more blocks than `atlas_spirv` has room for")? = Block { label: words[0], ..Block::NONE };
+            (count, begin) = (count + 1, rest.0);
+        }
+    }
+
+    /// Where the `if` at the end of a block goes, if a setting decides that.
+    fn decision(&self, block: &[u32]) -> Result<Option<u32>, Reason> {
+        match Instructions(block).last() {
+            Some((op::BRANCH_CONDITIONAL, &[condition, yes, no, ..])) => {
+                let decision = self.constant(condition)?.map(|value| if value == truth(true) { yes } else { no });
+                if decision.is_some() && Instructions(block).any(|(op, _)| op == op::LOOP_MERGE) {
+                    return Err("a setting that decides whether a loop runs");
+                }
+                Ok(decision)
+            }
+            Some((op::BRANCH | op::SWITCH | op::RETURN, _)) => Ok(None),
+            _ => Err("a block that ends in a way `atlas_spirv` does not understand"),
+        }
+    }
+}
+
+/// A run of instructions without a branch, and the branch at its end.
+#[derive(Clone, Copy)]
+struct Block<'a> {
+    label: u32,
+    /// All instructions after the label.
+    words: &'a [u32],
+    /// See [`Source::decision`].
+    decision: Option<u32>,
+    /// Whether control can come here.
+    runs: bool,
+}
+
+impl Block<'_> {
+    const NONE: Self = Self { label: 0, words: &[], decision: None, runs: false };
+
+    /// The labels control can go to.
+    fn exits(&self) -> impl Iterator<Item = &u32> {
+        let (first, step, most, words) = match (&self.decision, Instructions(self.words).last()) {
+            (Some(to), _) => (0, 1, 1, core::slice::from_ref(to)),
+            (None, Some((op::BRANCH, words))) => (0, 1, 1, words),
+            (None, Some((op::BRANCH_CONDITIONAL, words))) => (1, 1, 2, words),
+            // The selector, the default, and then a label after every value.
+            (None, Some((op::SWITCH, words))) => (1, 2, usize::MAX, words),
+            _ => (0, 1, 0, &[][..]),
+        };
+        words.iter().skip(first).step_by(step).take(most)
+    }
+}
+
+fn mark_what_runs(blocks: &mut [Block]) -> Result<(), Reason> {
+    blocks[0].runs = true;
+    let mut found = true;
+    while found {
+        found = false;
+        for n in 0..blocks.len() {
+            let block = blocks[n];
+            for to in block.exits().filter(|_| block.runs) {
+                let next = blocks.iter_mut().find(|b| b.label == *to).ok_or("a branch to nowhere")?;
+                found |= !next.runs;
+                next.runs = true;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The program being written.
+struct Out<'r> {
+    room: &'r mut [u32],
+    len: usize,
+}
+
+impl Out<'_> {
+    fn put<'w>(&mut self, op: u16, words: impl IntoIterator<Item = &'w u32>) {
+        let first = self.len;
+        self.len += 1;
+        for word in words {
+            self.room[self.len] = *word;
+            self.len += 1;
+        }
+        self.room[first] = ((self.len - first) as u32) << 16 | op as u32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Ids of the program that every test starts from.
+    const BOOL: u32 = 1;
+    const INT: u32 = 2;
+    const FLOAT: u32 = 3;
+    const PART: u32 = 10; // setting 0, a boolean
+    const MODE: u32 = 11; // setting 3, a number
+    const TWO: u32 = 12;
+    const HALF: u32 = 13;
+    const THIRD: u32 = 14;
+    const MODE_IS_TWO: u32 = 15;
+    const BOTH: u32 = 16; // PART && MODE_IS_TWO
+    const SHADE: u32 = 17; // BOTH ? HALF : THIRD
+    const X: u32 = 20; // of no constant
+
+    const DECORATE_LOCATION: Instruction = (op::DECORATE, &[X, 30, 0]);
+    const TYPE_BOOL: Instruction = (20, &[BOOL]);
+    const HALF_IS: Instruction = (op::CONSTANT, &[FLOAT, HALF, 0x3f00_0000]);
+    const DECLARATIONS: &[Instruction] = &[
+        (op::DECORATE, &[PART, SPEC_ID, 0]),
+        DECORATE_LOCATION,
+        (op::DECORATE, &[MODE, SPEC_ID, 3]),
+        TYPE_BOOL,
+        (op::SPEC_CONSTANT_TRUE, &[BOOL, PART]),
+        (op::SPEC_CONSTANT, &[INT, MODE, 7]),
+        (op::CONSTANT, &[INT, TWO, 2]),
+        HALF_IS,
+        (op::CONSTANT, &[FLOAT, THIRD, 0x3eaa_aaab]),
+        (op::SPEC_CONSTANT_OP, &[BOOL, MODE_IS_TWO, op::I_EQUAL, MODE, TWO]),
+        (op::SPEC_CONSTANT_OP, &[BOOL, BOTH, op::LOGICAL_AND, PART, MODE_IS_TWO]),
+        (op::SPEC_CONSTANT_OP, &[FLOAT, SHADE, op::SELECT, BOTH, HALF, THIRD]),
+    ];
+    const FUNCTION: Instruction = (op::FUNCTION, &[4, 5, 0, 6]);
+    const DONE: Instruction = (op::RETURN, &[]);
+    const END: Instruction = (op::FUNCTION_END, &[]);
+    const HEADER: [u32; 5] = [MAGIC, 0x0001_0300, 0, 100, 0];
+
+    fn words(instructions: &[Instruction]) -> Vec<u32> {
+        let one = |&(op, words): &Instruction| [&[(words.len() as u32 + 1) << 16 | op as u32], words].concat();
+        [HEADER.to_vec(), instructions.iter().flat_map(one).collect()].concat()
+    }
+
+    /// The program with this function, cut to PART and MODE.
+    fn cut_to(function: &[Instruction], part: u32, mode: u32) -> Result<Vec<u32>, Reason> {
+        let program = words(&[DECLARATIONS, &[FUNCTION], function, &[END]].concat());
+        // (Settings 1 and 2 belong to nothing in this program.)
+        let mut room = vec![0xffff_ffff; program.len()];
+        cut(&program, &[part, 99, 99, mode], &mut room).map(<[u32]>::to_vec)
+    }
+
+    /// Its function alone.
+    #[track_caller]
+    fn assert_function(function: &[Instruction], part: u32, expected: &[Instruction]) {
+        let cut = cut_to(function, part, 0).unwrap();
+        let at = cut.iter().position(|w| *w == 5 << 16 | op::FUNCTION as u32).unwrap();
+        let expected = words(&[&[FUNCTION], expected, &[END]].concat());
+        let list = |words| Instructions(words).collect::<Vec<_>>();
+        assert_eq!(list(&cut[at..]), list(&expected[5..]), "with the part {}", if part == 1 { "on" } else { "off" });
+    }
+
+    #[test]
+    fn settings_become_constants() {
+        let function: &[Instruction] = &[(op::LABEL, &[50]), DONE];
+        for (part, mode, both, shade) in [(1, 2, true, 0x3f00_0000), (1, 1, false, 0x3eaa_aaab), (0, 2, false, 0x3eaa_aaab)] {
+            let bool = |yes: bool| if yes { op::CONSTANT_TRUE } else { op::CONSTANT_FALSE };
+            // In their places, under their names; all else is as it was.
+            let expected: &[Instruction] = &[
+                DECORATE_LOCATION,
+                TYPE_BOOL,
+                (bool(part == 1), &[BOOL, PART]),
+                (op::CONSTANT, &[INT, MODE, mode]),
+                (op::CONSTANT, &[INT, TWO, 2]),
+                HALF_IS,
+                (op::CONSTANT, &[FLOAT, THIRD, 0x3eaa_aaab]),
+                (bool(mode == 2), &[BOOL, MODE_IS_TWO]),
+                (bool(both), &[BOOL, BOTH]),
+                (op::CONSTANT, &[FLOAT, SHADE, shade]),
+                FUNCTION,
+                (op::LABEL, &[50]),
+                DONE,
+                END,
+            ];
+            assert_eq!(cut_to(function, part, mode).unwrap(), words(expected), "{part}, {mode}");
+        }
+    }
+
+    #[test]
+    fn one_side_of_an_if_on_a_setting_is_left() {
+        // `v = part ? a : b`, where `a` takes another `if`.
+        let function: &[Instruction] = &[
+            (op::LABEL, &[50]),
+            (op::SELECTION_MERGE, &[53, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[51]),
+            (op::SELECTION_MERGE, &[55, 0]),
+            (op::BRANCH_CONDITIONAL, &[X, 54, 55]),
+            (op::LABEL, &[54]),
+            (100, &[FLOAT, 60]),
+            (op::BRANCH, &[55]),
+            (op::LABEL, &[55]),
+            (op::PHI, &[FLOAT, 61, HALF, 51, 60, 54]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[52]),
+            (101, &[FLOAT, 62]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[53]),
+            (op::PHI, &[FLOAT, 63, 61, 55, 62, 52]),
+            DONE,
+        ];
+        let on = [&function[..1], &[(op::BRANCH, &[51])], &function[3..12], &[(op::LABEL, &[53]), (op::PHI, &[FLOAT, 63, 61, 55]), DONE]];
+        assert_function(function, 1, &on.concat());
+        let off = [&function[..1], &[(op::BRANCH, &[52])], &function[12..15], &[(op::LABEL, &[53]), (op::PHI, &[FLOAT, 63, 62, 52]), DONE]];
+        assert_function(function, 0, &off.concat());
+    }
+
+    /// Without an `else`, control comes to the end from the `if` itself as well,
+    /// and no longer does when the part is on, though the `if`'s block still runs.
+    #[test]
+    fn a_choice_forgets_the_ways_that_are_gone() {
+        let function: &[Instruction] = &[
+            (op::LABEL, &[50]),
+            (op::SELECTION_MERGE, &[52, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[51]),
+            (100, &[FLOAT, 60]),
+            (op::BRANCH, &[52]),
+            (op::LABEL, &[52]),
+            (op::PHI, &[FLOAT, 61, HALF, 50, 60, 51]),
+            DONE,
+        ];
+        let on = [&function[..1], &[(op::BRANCH, &[51])], &function[3..7], &[(op::PHI, &[FLOAT, 61, 60, 51]), DONE]];
+        assert_function(function, 1, &on.concat());
+        let off = [&function[..1], &[(op::BRANCH, &[52])], &function[6..7], &[(op::PHI, &[FLOAT, 61, HALF, 50]), DONE]];
+        assert_function(function, 0, &off.concat());
+    }
+
+    /// A loop, and `glslc`'s way to leave a function early: a switch with one
+    /// case, out of which an `if` may jump. As they were when they run, and gone
+    /// with everything in them when they do not.
+    #[test]
+    fn loops_and_early_exits_stay_whole_or_go_whole() {
+        let within: &[Instruction] = &[
+            (op::LABEL, &[51]),
+            (op::BRANCH, &[52]),
+            (op::LABEL, &[52]),
+            (op::PHI, &[INT, 60, TWO, 51, 61, 54]),
+            (op::LOOP_MERGE, &[55, 54, 0]),
+            (op::BRANCH_CONDITIONAL, &[X, 53, 55]),
+            (op::LABEL, &[53]),
+            (op::BRANCH, &[54]),
+            (op::LABEL, &[54]),
+            (100, &[INT, 61]),
+            (op::BRANCH, &[52]),
+            (op::LABEL, &[55]),
+            (op::SELECTION_MERGE, &[59, 0]),
+            (op::SWITCH, &[TWO, 56]),
+            (op::LABEL, &[56]),
+            (op::SELECTION_MERGE, &[58, 0]),
+            (op::BRANCH_CONDITIONAL, &[X, 57, 58]),
+            (op::LABEL, &[57]),
+            (op::BRANCH, &[59]),
+            (op::LABEL, &[58]),
+            (op::BRANCH, &[59]),
+            (op::LABEL, &[59]),
+        ];
+        let before: &[Instruction] = &[(op::LABEL, &[50]), (op::SELECTION_MERGE, &[70, 0]), (op::BRANCH_CONDITIONAL, &[PART, 51, 70])];
+        let after: &[Instruction] = &[(op::BRANCH, &[70]), (op::LABEL, &[70]), DONE];
+        let function = [before, within, after].concat();
+        assert_function(&function, 1, &[&before[..1], &[(op::BRANCH, &[51])], within, after].concat());
+        assert_function(&function, 0, &[&before[..1], &[(op::BRANCH, &[70])], &after[1..]].concat());
+        // A switch with cases can go to any of them.
+        let cases: &[Instruction] = &[
+            (op::LABEL, &[50]),
+            (op::SELECTION_MERGE, &[53, 0]),
+            (op::SWITCH, &[X, 53, 1, 51, 2, 52]),
+            (op::LABEL, &[51]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[52]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[53]),
+            DONE,
+        ];
+        assert_function(cases, 0, cases);
+    }
+
+    #[test]
+    fn what_it_does_not_understand_is_an_error() {
+        let error = |function: &[Instruction]| cut_to(function, 1, 2).unwrap_err();
+        let start: Instruction = (op::LABEL, &[50]);
+        // `while (part)`
+        let endless: &[Instruction] = &[
+            start,
+            (op::LOOP_MERGE, &[52, 51, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[51]),
+            (op::BRANCH, &[50]),
+            (op::LABEL, &[52]),
+            DONE,
+        ];
+        assert_eq!(error(endless), "a setting that decides whether a loop runs");
+        // The program ends within an `if`, or in the first round of a loop.
+        let returns: &[Instruction] =
+            &[start, (op::SELECTION_MERGE, &[52, 0]), (op::BRANCH_CONDITIONAL, &[X, 51, 51]), (op::LABEL, &[51]), DONE];
+        assert_eq!(error(&[returns, &[(op::LABEL, &[52]), DONE]].concat()), "an `if` that is never over");
+        for (over, again) in [(51, 52), (52, 51)] {
+            let merge = [over, again, 0];
+            let once: &[Instruction] =
+                &[start, (op::LOOP_MERGE, &merge), (op::BRANCH, &[51]), (op::LABEL, &[51]), DONE, (op::LABEL, &[52]), DONE];
+            assert_eq!(error(once), "a loop that is never over or never begins again");
+        }
+        assert_eq!(error(&[start, (op::BRANCH, &[77])]), "a branch to nowhere");
+        // OpKill, OpUnreachable: no shader here uses them.
+        for other in [252, 255] {
+            assert_eq!(error(&[start, (other, &[])]), "a block that ends in a way `atlas_spirv` does not understand");
+        }
+        assert_eq!(error(&[start]), "a block that ends in a way `atlas_spirv` does not understand");
+        assert_eq!(error(&[(100, &[]), start, DONE]), "an instruction outside of a block");
+        assert_eq!(error(&[]), "not one function with a body");
+        assert_eq!(error(&[start, DONE, END, FUNCTION, start, DONE]), "not one function with a body");
+        let many: Vec<u32> = (100..=100 + MAX_BLOCKS as u32).collect();
+        let blocks: Vec<Instruction> = many.chunks(1).flat_map(|label| [(op::LABEL, label), DONE]).collect();
+        assert_eq!(error(&blocks), "more blocks than `atlas_spirv` has room for");
+        assert!(cut_to(&blocks[2..], 1, 2).is_ok());
+
+        // Whole programs.
+        let function = [FUNCTION, start, DONE, END];
+        let error = |declarations: &[Instruction]| {
+            let program = words(&[declarations, &function].concat());
+            cut(&program, &[1], &mut vec![0; program.len()]).unwrap_err()
+        };
+        assert_eq!(error(DECLARATIONS), "a setting without a value", "there is one value, for setting 0");
+        assert_eq!(error(&[(op::SPEC_CONSTANT, &[INT, MODE, 7])]), "a setting without a value", "and this one has no number");
+        assert_eq!(error(&[(op::SPEC_CONSTANT_OP, &[BOOL, BOTH, op::LOGICAL_AND, X, X])]), "an operation on what is no constant");
+        // OpIAdd in a constant, and a composite of settings.
+        for odd in [(op::SPEC_CONSTANT_OP, &[INT, BOTH, 128, TWO, TWO][..]), (51, &[INT, BOTH, TWO])] {
+            assert_eq!(error(&[odd]), "a constant that `atlas_spirv` does not understand");
+        }
+
+        let program = words(&function);
+        let mut room = vec![0; program.len()];
+        assert_eq!(cut(&program, &[], &mut room), Ok(&program[..]), "nothing to settle, nothing to cut");
+        assert_eq!(cut(&program, &[], &mut room[1..]), Err("no room for the program"));
+        for (broken, why) in [
+            (&program[1..], "not SPIR-V"),
+            (&program[..4], "not SPIR-V"),
+            (&program[..5], "a program without a function"),
+            (&program[..program.len() - 1], "a function without an end"),
+            (&program[..program.len() - 4], "a function without an end"),
+            (&program[..program.len() - 3], "an instruction of an impossible length"),
+            (&[&program[..], &[0]].concat(), "an instruction of an impossible length"),
+            (&words(&[(op::CONSTANT, &[INT]), FUNCTION, start, DONE, END]), "an instruction of an impossible length"),
+            (&words(&[FUNCTION, start, (op::PHI, &[INT]), DONE, END]), "an instruction of an impossible length"),
+            (&words(&[FUNCTION, (op::LABEL, &[]), DONE, END]), "an instruction of an impossible length"),
+        ] {
+            assert_eq!(cut(broken, &[], &mut room), Err(why));
+        }
+    }
+}

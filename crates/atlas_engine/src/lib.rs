@@ -33,6 +33,7 @@ pub mod surface;
 
 use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_vk::*;
@@ -351,8 +352,6 @@ pub struct Engine {
     /// Offscreen: always there. Surface: created by the first capture.
     readback: HostBuffer,
     readback_state: Readback,
-    globe_vert: VkShaderModule,
-    globe_frag: VkShaderModule,
     layout: VkPipelineLayout,
     pool: VkCommandPool,
     slots: [FrameSlot; FRAMES_IN_FLIGHT],
@@ -389,8 +388,6 @@ impl Engine {
             target: Target::Offscreen { image: Image::NULL, framebuffer: VkFramebuffer::NULL },
             readback: HostBuffer::NULL,
             readback_state: Readback::Empty,
-            globe_vert: VkShaderModule::NULL,
-            globe_frag: VkShaderModule::NULL,
             layout: VkPipelineLayout::NULL,
             pool: VkCommandPool::NULL,
             slots: [FrameSlot::NULL; FRAMES_IN_FLIGHT],
@@ -446,13 +443,6 @@ impl Engine {
         // not on the target's size.
         let end = if present.is_some() { PassEnd::Present } else { PassEnd::CopySource };
         e.render_pass = e.gpu.create_color_render_pass(e.format, end)?;
-        // SAFETY: both modules are what `glslc` produced from this
-        // repository's shader sources for Vulkan 1.1 (`xtask shaders`), and
-        // the device was checked to be Vulkan 1.1 or newer.
-        unsafe {
-            e.globe_vert = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_VERT)?;
-            e.globe_frag = e.gpu.create_shader_module(&atlas_globe::shaders_gen::GLOBE_FRAG)?;
-        }
         // One layout for every push-constant-only pipeline: the full
         // guaranteed block, visible to both stages.
         e.layout = e.gpu.create_push_layout(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, MAX_PUSH_BYTES as u32)?;
@@ -734,7 +724,7 @@ impl Engine {
     /// Returns the pipeline for `key`, creating it on first use.
     ///
     /// The caller has checked the packet the key belongs to with its part's
-    /// `check_packet`, so the specialization constants are valid.
+    /// `check_packet`, so its settings are valid.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
@@ -742,9 +732,12 @@ impl Engine {
             return Ok((c.pipeline, false));
         }
         let (vert, frag) = match key.shader {
-            atlas_globe::SHADER_ID => (self.globe_vert, self.globe_frag),
+            atlas_globe::SHADER_ID => (&GLOBE_VERT, &GLOBE_FRAG),
             _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
         };
+        // The driver gets the parts that are on and never hears of the others.
+        let mut room = [0; GLOBE_FRAG.len()];
+        let frag = atlas_spirv::cut(frag, &key.spec[..key.spec_len as usize], &mut room).map_err(GpuError::InvalidArgument)?;
         // A free slot, else the least recently used pipeline that the current
         // frame is not using (one always exists: MAX_PIPELINES >= MAX_PACKETS).
         let slot = match self.pipelines.iter().position(Option::is_none) {
@@ -763,19 +756,14 @@ impl Engine {
                 victim
             }
         };
-        // SAFETY: the modules, the layout and the pass are the engine's own
-        // live objects; the globe's shaders have an entry point `main`, use
-        // only the push-constant block of that layout and write one colour;
-        // the part's `check_packet` accepted the specialization constants
-        // (see above), and `spec_len` is the number the program declares.
+        // SAFETY: the layout and the pass are the engine's own live objects.
+        // The programs are what `glslc` produced from this repository's shaders
+        // for Vulkan 1.1, and the device is no older. They have an entry point
+        // `main`, use only the push-constant block of that layout and write one
+        // colour. Cut in any way they are valid (`xtask shaders` asks
+        // `spirv-val`), and `check_packet` accepted the settings (see above).
         let pipeline = unsafe {
-            self.gpu.create_screen_pipeline(&ScreenPipelineDesc {
-                vert,
-                frag,
-                layout: self.layout,
-                render_pass: self.render_pass,
-                spec: &key.spec[..key.spec_len as usize],
-            })?
+            self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert, frag, layout: self.layout, render_pass: self.render_pass })?
         };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
@@ -1584,9 +1572,8 @@ impl Drop for Engine {
         self.destroy_retired(u64::MAX);
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
-        // destroyed before what they use (pipelines before layout, modules
-        // and pass; framebuffers before views; views before their images or
-        // swapchain).
+        // destroyed before what they use (pipelines before layout and pass;
+        // framebuffers before views; views before their images or swapchain).
         unsafe {
             for slot in &mut self.pipelines {
                 if let Some(c) = slot.take() {
@@ -1602,8 +1589,6 @@ impl Drop for Engine {
             }
             self.gpu.destroy_command_pool(self.pool);
             self.gpu.destroy_pipeline_layout(self.layout);
-            self.gpu.destroy_shader_module(self.globe_frag);
-            self.gpu.destroy_shader_module(self.globe_vert);
             self.gpu.destroy_host_buffer(self.readback);
             match &self.target {
                 Target::Offscreen { image, framebuffer } => {

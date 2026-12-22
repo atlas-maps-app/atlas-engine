@@ -10,6 +10,9 @@
 //! the device and the surface. A report is changed after the driver has given
 //! it, so nothing that was made up ever reaches the driver by this way; what the
 //! engine makes of it does.
+//!
+//! [`change_programs`] goes the other way: it shows the programs the engine hands
+//! over, and can hand over others.
 
 use super::super::*;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -161,6 +164,30 @@ fn change(report: Report<'_>) {
     }
 }
 
+type ChangeProgram = Box<dyn FnMut(&[u32]) -> Option<Vec<u32>> + Send>;
+
+static PROGRAMS: Mutex<Option<ChangeProgram>> = Mutex::new(None);
+
+/// Shows every program (SPIR-V) on its way into the driver to `change`, until
+/// the returned value is dropped. If `change` returns another one, the driver
+/// gets that. (No driver validates it. Like an [`answer`] that is not true, a
+/// program that is not valid can bring the process down; only tests can do this.)
+#[must_use]
+pub fn change_programs(change: impl FnMut(&[u32]) -> Option<Vec<u32>> + Send + 'static) -> ProgramsChanged {
+    *lock(&PROGRAMS) = Some(Box::new(change));
+    ProgramsChanged(())
+}
+
+/// See [`change_programs`].
+pub struct ProgramsChanged(());
+
+impl Drop for ProgramsChanged {
+    fn drop(&mut self) {
+        *lock(&PROGRAMS) = None;
+    }
+}
+
+static DEVICE: OnceLock<DeviceFns> = OnceLock::new();
 static INSTANCE: OnceLock<InstanceFns> = OnceLock::new();
 static SURFACE: OnceLock<SurfaceFns> = OnceLock::new();
 static SWAPCHAIN: OnceLock<SwapchainFns> = OnceLock::new();
@@ -179,6 +206,16 @@ pub unsafe fn instance(table: InstanceFns) -> InstanceFns {
         vkGetPhysicalDeviceImageFormatProperties: image_format_properties,
         ..table
     }
+}
+
+/// The device's commands with [`change_programs`] put in between.
+///
+/// # Safety
+/// `table` holds the driver's commands. One driver per process.
+#[must_use]
+pub unsafe fn device(table: DeviceFns) -> DeviceFns {
+    DEVICE.get_or_init(|| table);
+    DeviceFns { vkCreateShaderModule: create_shader_module, ..table }
 }
 
 /// The surface commands with [`change_surface_capabilities`] and
@@ -221,6 +258,24 @@ unsafe extern "system" fn capabilities(device: VkPhysicalDevice, surface: VkSurf
             }
         }
         result
+    }
+}
+
+unsafe extern "system" fn create_shader_module(
+    device: VkDevice,
+    info: *const VkShaderModuleCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkShaderModule,
+) -> VkResult {
+    let next = DEVICE.get().expect("called through a table made by `device`").vkCreateShaderModule;
+    // SAFETY: see above; the code is `codeSize` bytes in whole words. Another
+    // program lives until the driver has returned.
+    unsafe {
+        let program = core::slice::from_raw_parts((*info).pCode, (*info).codeSize / 4);
+        let other = lock(&PROGRAMS).as_mut().and_then(|change| change(program));
+        let program = other.as_deref().unwrap_or(program);
+        let info = VkShaderModuleCreateInfo { codeSize: size_of_val(program), pCode: program.as_ptr(), ..*info };
+        next(device, &info, alloc, out)
     }
 }
 

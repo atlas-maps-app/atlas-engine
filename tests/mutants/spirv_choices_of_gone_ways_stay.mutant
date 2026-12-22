@@ -1,0 +1,9 @@
+# The same for a block that still runs, but no longer goes there: the one with the `if`
+# of a part that is on, when that `if` has no `else`.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+runs(from).is_some_and(|b| b.exits().any(|to| *to == block.label))
+--- replace
+runs(from).is_some()
+--- end

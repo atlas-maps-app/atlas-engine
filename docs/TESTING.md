@@ -133,7 +133,12 @@ run. `ci` does not run the mutants.
   the settings it reads. `e2e_the_gpu_program_stays_within_its_budget` holds
   the number of instructions and loops that can run, for every set of parts, to
   a contract: that catches work of any kind that slips out of a part's `if`.
-  What a driver does with unreachable code is not visible to either.
+  `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
+  program on its way into the driver: with any set of parts and any output it is
+  the code that can run, all of it, and no other.
+- **Cut programs.** `xtask shaders` cuts every shader in every combination of its
+  settings and has `spirv-val` check each result, so a shader that cannot be cut
+  is never checked in.
 - **Several checkouts.** With a build directory shared between checkouts,
   cargo may run a test binary built from the other one's sources. The guards
   ask at run time which checkout they belong to, and `ci` builds in the
@@ -178,7 +183,8 @@ mapped) so a failure can be looked at.
 | Camera | the direction and order of every input; every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
-| Start-up | every call failing in turn, at the start and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
+| Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
+| GPU programs | what the driver gets, for every set of parts and every output: the code that can run and no other; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |

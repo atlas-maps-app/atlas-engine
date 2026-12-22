@@ -23,7 +23,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 725 layouts and constants, 422 field types, 82
+  real `vulkan_core.h`: 714 layouts and constants, 415 field types, 82
   function signatures. The release binary has about 535 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -46,9 +46,9 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   ([docs/parts/output.md](docs/parts/output.md)).
 - **A frame builder with contracts.** One draw, three vertices, 80 bytes per
   frame. A steady frame allocates nothing and creates nothing, and that is
-  counted at the driver, not only by the engine. With a part off its code
-  cannot run, and what can run is held to an instruction budget; both are
-  checked on the shipped SPIR-V.
+  counted at the driver, not only by the engine. The code of a part that is off
+  is cut out of the GPU program before the driver sees it, and what is left is
+  held to an instruction budget ([docs/parts/spirv.md](docs/parts/spirv.md)).
 - **A window to fly in** (macOS on Apple silicon so far), with six degrees of
   freedom, from orbit down to two metres above the ground. A frame is drawn
   only when it would differ from the one on show, so at rest the program
@@ -61,8 +61,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   come. Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **375 tests**, edge to edge where it matters, in an append-only ledger, and
-  **386 deliberate defects** that the tests are required to notice.
+- **384 tests**, edge to edge where it matters, in an append-only ledger, and
+  **400 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

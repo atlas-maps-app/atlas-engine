@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 725 entries today. This catches a field at the
+entry, in both directions: 714 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (422 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (415 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -121,7 +121,7 @@ asserted from the journal instead.
 
 ### Journal and answers
 
-Two more tools in the same builds:
+Three more tools in the same builds:
 
 - **The journal** (`src/trace/journal.rs`) writes down every command with all of
   its arguments, structures and what they point to included, handles numbered
@@ -137,6 +137,10 @@ Two more tools in the same builds:
   queue families, memory types, surface formats, the number of swapchain images
   (`change_reports`). A made-up number never makes the driver write more than
   there is room for.
+- **Programs** (`answers::change_programs`) are shown to a test on their way into
+  the driver, which can be given another one instead. So the tests see what is
+  compiled, and can compare its pictures with those of the program it was made of
+  (`tests/e2e/tests/programs.rs`).
 
 ## Known flaws
 

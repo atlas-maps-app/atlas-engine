@@ -1,0 +1,9 @@
+# The length of an instruction is taken as it comes: a constant without a value makes
+# the program panic instead of being refused.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+            if len < least || at
+--- replace
+            if len < 1 || at
+--- end

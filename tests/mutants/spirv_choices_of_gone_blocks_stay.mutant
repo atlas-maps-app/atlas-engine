@@ -1,0 +1,9 @@
+# A value chosen by where control came from still names blocks that are not there any
+# more: not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+words[2..].chunks_exact(2).filter(|choice| comes(choice[1]));
+--- replace
+words[2..].chunks_exact(2).filter(|choice| comes(choice[1]) || true);
+--- end

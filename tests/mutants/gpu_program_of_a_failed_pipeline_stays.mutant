@@ -1,0 +1,14 @@
+# If the driver cannot make a pipeline, the fragment program made for it is never
+# destroyed.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_first_frame_that_fails_anywhere_leaves_nothing_behind
+--- find
+self.create_pipeline(vert, frag, desc.layout, desc.render_pass);
+
+--- replace
+self.create_pipeline(vert, frag, desc.layout, desc.render_pass);
+                if pipeline.is_err() {
+                    return pipeline;
+                }
+
+--- end

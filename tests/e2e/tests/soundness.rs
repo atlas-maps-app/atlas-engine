@@ -709,7 +709,9 @@ fn handle_types(vk: &str) -> Vec<String> {
 
 /// Safe functions of `atlas_gpu` whose data the driver trusts blindly even
 /// though no handle or pointer is involved (SPIR-V is not validated).
-const TRUSTS_ITS_DATA: [&str; 1] = ["create_shader_module"];
+/// It goes into the driver with the pipeline that is made of it, and by no
+/// other way.
+const TRUSTS_ITS_DATA: [&str; 1] = ["create_screen_pipeline"];
 
 #[test]
 fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
@@ -748,9 +750,10 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
         );
     }
     // The scan sees the functions this is about.
-    for name in ["destroy_image", "destroy_host_buffer", "destroy_pipeline", "create_framebuffer", "create_shader_module"] {
+    for name in ["destroy_image", "destroy_host_buffer", "destroy_pipeline", "create_framebuffer"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
     }
+    assert!(!fns.iter().any(|f| f.params.contains("spirv")), "a second way for SPIR-V into the driver");
     for name in ["create_screen_pipeline", "create_swapchain", "swapchain_images", "metal", "android"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
     }

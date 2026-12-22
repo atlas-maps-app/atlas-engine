@@ -238,6 +238,16 @@ impl Module {
         Ok(m)
     }
 
+    /// The `SpecId`s of all specialization constants.
+    pub fn settings(&self) -> BTreeSet<u32> {
+        self.spec_ids.values().copied().collect()
+    }
+
+    /// Every block, whether it can run or not: (function, label).
+    pub fn blocks(&self) -> BTreeSet<(u32, u32)> {
+        self.functions.iter().flat_map(|(&f, blocks)| blocks.iter().map(move |b| (f, b.label))).collect()
+    }
+
     /// The `SpecId`s of the boolean specialization constants.
     pub fn switches(&self) -> BTreeSet<u32> {
         let booleans = self.constants.iter().filter(|c| matches!(c.op, op::SPEC_CONSTANT_TRUE | op::SPEC_CONSTANT_FALSE));

@@ -4,9 +4,10 @@
 // optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
-// constant off no path in the SPIR-V leads to its code, so it never runs
-// (tests/e2e/tests/rules.rs proves it on the shipped binary). Whether the
-// driver also drops the dead code from the compiled program is up to it.
+// constant off no path in the SPIR-V leads to its code
+// (tests/e2e/tests/rules.rs), and `atlas_spirv` cuts it out before the driver
+// gets the program (programs.rs). For that a part's `if` is on constants alone:
+// `if (F_PART)`, with whatever else it depends on in another `if` inside.
 //
 // Space: "unit space" = ECEF scaled by S = (1/a, 1/a, 1/b), in which the
 // ellipsoid is the unit sphere. Positions in unit space are dimensionless; the

@@ -28,9 +28,10 @@ interface is split by what a caller could get wrong:
   needs no driver causes no Vulkan call at all.
 - **Every function that takes a raw handle, or data the driver trusts
   blindly, is `unsafe`** and states what the caller guarantees: all
-  `destroy_*`, everything built from other objects (framebuffers, views,
-  pipelines, swapchains) and `create_shader_module` (SPIR-V is not
-  validated by drivers).
+  `destroy_*` and everything built from other objects (framebuffers, views,
+  pipelines, swapchains). The programs of a pipeline go in with it, as SPIR-V
+  (which no driver validates), and by no other way; the modules made of them are
+  gone again when `create_screen_pipeline` returns.
 - **`Gpu` has no public field**, so safe code cannot swap a handle under the
   safe functions. Commands for hot paths are reached through `Gpu::fns()`;
   calling one is `unsafe` by its type.

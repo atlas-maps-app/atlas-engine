@@ -11,8 +11,8 @@
 //! makes Vulkan misbehave: such functions take plain numbers and check them
 //! (formats, usages and sizes are validated against the device before they
 //! reach the driver). Every function that takes a raw Vulkan handle, or data
-//! the driver trusts blindly (SPIR-V, specialization constants), is `unsafe`
-//! and states what the caller must guarantee. Vulkan does not check handles:
+//! the driver trusts blindly (SPIR-V), is `unsafe` and states what the caller
+//! must guarantee. Vulkan does not check handles:
 //! a stale, foreign or doubly destroyed one is undefined behaviour.
 
 use atlas_vk::*;
@@ -316,13 +316,11 @@ pub struct SwapchainDesc {
 /// A pipeline that draws without vertex buffers, blending or depth: the
 /// shape of every screen-covering pass.
 pub struct ScreenPipelineDesc<'a> {
-    pub vert: VkShaderModule,
-    pub frag: VkShaderModule,
+    /// The programs of the two stages, in SPIR-V.
+    pub vert: &'a [u32],
+    pub frag: &'a [u32],
     pub layout: VkPipelineLayout,
     pub render_pass: VkRenderPass,
-    /// 32-bit specialization constants for the fragment stage; `spec[i]` is
-    /// `constant_id = i`.
-    pub spec: &'a [u32],
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -776,7 +774,7 @@ impl Gpu {
         let d = traced!(unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
         #[cfg(feature = "trace")]
         // SAFETY: the driver's own commands, just loaded.
-        let d = unsafe { atlas_vk::trace::order::device(d) };
+        let d = unsafe { atlas_vk::trace::order::device(atlas_vk::trace::answers::device(d)) };
         let w = match surface {
             Some(_) => {
                 let w = traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
@@ -1224,7 +1222,7 @@ impl Gpu {
     /// # Safety
     /// `spirv` is a valid SPIR-V module for Vulkan 1.1. Drivers do not
     /// validate it: anything else is undefined behaviour.
-    pub unsafe fn create_shader_module(&mut self, spirv: &[u32]) -> Result<VkShaderModule, GpuError> {
+    unsafe fn create_shader_module(&mut self, spirv: &[u32]) -> Result<VkShaderModule, GpuError> {
         let ci =
             VkShaderModuleCreateInfo { codeSize: core::mem::size_of_val(spirv), pCode: spirv.as_ptr(), ..VkShaderModuleCreateInfo::new() };
         let mut module = VkShaderModule::NULL;
@@ -1235,14 +1233,12 @@ impl Gpu {
     }
 
     /// # Safety
-    /// `module` was created by this `Gpu` (or is null) and has not been
-    /// destroyed.
-    pub unsafe fn destroy_shader_module(&mut self, module: VkShaderModule) {
-        if !module.is_null() {
-            // SAFETY: created from this device, no longer in use.
-            unsafe { (self.d.vkDestroyShaderModule)(self.device, module, null()) };
-            self.stats.live_objects -= 1;
-        }
+    /// `module` was created by this `Gpu` and has not been destroyed.
+    unsafe fn destroy_shader_module(&mut self, module: VkShaderModule) {
+        // SAFETY: created from this device. Pipelines made with it do not need
+        // it any more.
+        unsafe { (self.d.vkDestroyShaderModule)(self.device, module, null()) };
+        self.stats.live_objects -= 1;
     }
 
     /// A layout with no descriptor sets and one push-constant range of
@@ -1275,40 +1271,42 @@ impl Gpu {
     }
 
     /// # Safety
-    /// The handles in `desc` are live objects of this `Gpu`; the modules are
-    /// a vertex and a fragment shader with an entry point `main` whose
-    /// interfaces match each other, the layout and the pass; `desc.spec`
-    /// holds a valid value for every specialization constant it covers
-    /// (0 or 1 for a boolean).
+    /// The handles in `desc` are live objects of this `Gpu`; the programs are
+    /// valid SPIR-V for Vulkan 1.1 (drivers do not validate it: anything else is
+    /// undefined behaviour), a vertex and a fragment shader with an entry point
+    /// `main` whose interfaces match each other, the layout and the pass.
     pub unsafe fn create_screen_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
-        const MAX_SPEC: usize = 16;
-        assert!(desc.spec.len() <= MAX_SPEC, "too many specialization constants");
-        let mut entries = [VkSpecializationMapEntry { constantID: 0, offset: 0, size: 4 }; MAX_SPEC];
-        for (idx, e) in entries.iter_mut().enumerate() {
-            e.constantID = idx as u32;
-            e.offset = idx as u32 * 4;
+        // SAFETY: the caller vouches for the programs and the handles; each module
+        // is destroyed once, after its only use.
+        unsafe {
+            let vert = self.create_shader_module(desc.vert)?;
+            let pipeline = self.create_shader_module(desc.frag).and_then(|frag| {
+                let pipeline = self.create_pipeline(vert, frag, desc.layout, desc.render_pass);
+                self.destroy_shader_module(frag);
+                pipeline
+            });
+            self.destroy_shader_module(vert);
+            pipeline
         }
-        let spec = VkSpecializationInfo {
-            mapEntryCount: desc.spec.len() as u32,
-            pMapEntries: entries.as_ptr(),
-            dataSize: core::mem::size_of_val(desc.spec),
-            pData: desc.spec.as_ptr() as *const c_void,
+    }
+
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), with its
+    /// two programs as live modules of this `Gpu`.
+    unsafe fn create_pipeline(
+        &mut self,
+        vert: VkShaderModule,
+        frag: VkShaderModule,
+        layout: VkPipelineLayout,
+        render_pass: VkRenderPass,
+    ) -> Result<VkPipeline, GpuError> {
+        let stage = |stage, module| VkPipelineShaderStageCreateInfo {
+            stage,
+            module,
+            pName: c"main".as_ptr(),
+            ..VkPipelineShaderStageCreateInfo::new()
         };
-        let stages = [
-            VkPipelineShaderStageCreateInfo {
-                stage: VK_SHADER_STAGE_VERTEX_BIT,
-                module: desc.vert,
-                pName: c"main".as_ptr(),
-                ..VkPipelineShaderStageCreateInfo::new()
-            },
-            VkPipelineShaderStageCreateInfo {
-                stage: VK_SHADER_STAGE_FRAGMENT_BIT,
-                module: desc.frag,
-                pName: c"main".as_ptr(),
-                pSpecializationInfo: if desc.spec.is_empty() { null() } else { &spec },
-                ..VkPipelineShaderStageCreateInfo::new()
-            },
-        ];
+        let stages = [stage(VK_SHADER_STAGE_VERTEX_BIT, vert), stage(VK_SHADER_STAGE_FRAGMENT_BIT, frag)];
         let vertex_input = VkPipelineVertexInputStateCreateInfo::new();
         let input_assembly = VkPipelineInputAssemblyStateCreateInfo {
             topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
@@ -1352,8 +1350,8 @@ impl Gpu {
             pMultisampleState: &multisample,
             pColorBlendState: &blend,
             pDynamicState: &dynamic,
-            layout: desc.layout,
-            renderPass: desc.render_pass,
+            layout,
+            renderPass: render_pass,
             subpass: 0,
             basePipelineIndex: -1,
             ..VkGraphicsPipelineCreateInfo::new()

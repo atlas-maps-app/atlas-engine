@@ -1,0 +1,9 @@
+# "This output, and that part" is true when one of the two is: linear output is
+# dithered.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+known(a)? == truth(true) && known(b)? == truth(true)
+--- replace
+known(a)? == truth(true) || known(b)? == truth(true)
+--- end

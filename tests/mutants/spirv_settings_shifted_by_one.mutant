@@ -1,0 +1,9 @@
+# Every setting gets the value of the next one: the graticule comes on with the
+# atmosphere, and so forth.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+self.settings.get(n..n + 1)
+--- replace
+self.settings.get(n + 1..n + 2)
+--- end

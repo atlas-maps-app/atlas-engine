@@ -132,7 +132,9 @@ A window asks the same question, and sleeps when there is nothing that moves:
 
 CPU time per frame in ms on SwiftShader, summed over all cores, 960 x 600,
 without the atmosphere, smallest of four runs. It ranks the tiers; it says
-nothing about a GPU.
+nothing about a GPU. (Measured before the code of parts that are off was cut out of
+the program, [spirv](spirv.md): "off" has come down to 16 since, and the rest by
+about 20.)
 
 | | off | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---:|---:|---:|---:|---:|

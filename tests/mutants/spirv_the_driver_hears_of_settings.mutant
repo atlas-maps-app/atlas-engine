@@ -1,0 +1,10 @@
+# The numbers of the settings stay in the program, on constants that are none of the
+# settable kind any more: not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+            (op::DECORATE, [_, SPEC_ID, _]) => {}
+
+--- replace
+
+--- end

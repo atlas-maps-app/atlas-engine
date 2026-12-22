@@ -645,10 +645,9 @@ const PARTS: &[Part] = &[
 ];
 const OUTPUT_MODE: u32 = 4;
 
-/// Rule 6 for the SPIR-V that ships, whatever the driver does with it: when a
-/// part's constant says "off", no path leads to the part's code. (That a
-/// driver then leaves unreachable code out cannot be tested from here; that it
-/// never runs follows.)
+/// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
+/// leads to the part's code. (So it can be cut out, and is:
+/// `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else`.)
 #[test]
 fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");

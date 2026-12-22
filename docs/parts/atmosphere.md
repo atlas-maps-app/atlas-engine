@@ -114,8 +114,9 @@ shader time.
 ## Measured
 
 SwiftShader on an 8-core Apple M1 Pro VM, 1280x720 (ranking only, see
-globe.md). With the part off a frame took 7.0 ms when the globe was measured
-(median of 9 frames).
+globe.md). With the part off a frame takes 4.7 ms. The tables below were made before
+the code of parts that are off was cut out of the program ([spirv](spirv.md)); a
+frame with the atmosphere as its only part has taken about 30% less since.
 
 Before and after the corrections under "Space": smallest of 16 medians of 60
 frames each, builds alternating, on a machine busy with other work. The noise

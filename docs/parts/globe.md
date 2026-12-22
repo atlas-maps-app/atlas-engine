@@ -24,7 +24,8 @@ textures, no descriptor sets.
 - **Optional parts** in the same program, each with its own document:
   [atmosphere](atmosphere.md), [aurora](aurora.md) and
   [dithering](output.md#dithering). Eight specialization constants switch them,
-  set their sample counts and choose the output.
+  set their sample counts and choose the output. The driver gets the program without
+  the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
   the view is (`brightest`: 160 rays, 9 µs) and whether an aurora would show in it
   (`aurora_in_sight`: up to 3 µs). A window sets its exposure by the first
@@ -50,9 +51,12 @@ configurations; they are not GPU frame times.
 
 | configuration | frame |
 |---------------|-------|
-| globe + graticule, atmosphere off | 7.0 ms |
+| globe + graticule, everything else off | 4.7 ms |
 | CPU: build packets | 0.3 - 0.7 µs |
-| CPU: record + submit | 13 - 15 µs |
+| CPU: record + submit | 12 - 19 µs |
+
+(7.0 ms when the globe was the only part, and 14 to 15 ms after the aurora had come,
+although it was off: see [spirv](spirv.md#measured).)
 
 ## What the geometry tests prove
 
