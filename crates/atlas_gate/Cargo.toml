@@ -1,0 +1,16 @@
+[package]
+name = "atlas_gate"
+description = "The only way in for data from outside: strict readers with limits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+atlas_measure = { workspace = true }
+
+[lints]
+workspace = true

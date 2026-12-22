@@ -1,0 +1,8 @@
+# Whole pieces are copied where the repetition reaches into the piece itself.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_shape_of_stream_is_understood
+--- find
+    if distance >= PIECE {
+--- replace
+    if distance >= PIECE / 2 {
+--- end

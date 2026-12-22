@@ -46,6 +46,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas_gate"
+version = "0.1.0"
+dependencies = [
+ "atlas_measure",
+]
+
+[[package]]
 name = "atlas_geo"
 version = "0.1.0"
 dependencies = [

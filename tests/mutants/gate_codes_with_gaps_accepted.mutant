@@ -1,0 +1,8 @@
+# Codes that leave bit patterns without a meaning are taken as they are.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+        if free > 0 && codes > 0 && !(one && codes == 1 && count[1] == 1) {
+--- replace
+        if free > 0 && codes == 1 && !(one && count[1] == 1) {
+--- end

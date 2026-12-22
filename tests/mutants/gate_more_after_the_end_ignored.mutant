@@ -1,0 +1,8 @@
+# What follows a zlib stream inside the same field is passed over in silence.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_a_zlib_stream_is_checked_as_a_whole
+--- find
+    if !after.is_empty() {
+--- replace
+    if after.len() > 1 {
+--- end

@@ -1,0 +1,10 @@
+# The tables of the codes everybody knows are made again for every block: 6
+# microseconds for 10 bits of input.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_the_shortest_blocks_are_not_the_most_expensive
+--- find
+                    Some(codes) => codes,
+                    None => fixed.insert(Codes::fixed()?),
+--- replace
+                    _ => fixed.insert(Codes::fixed()?),
+--- end

@@ -1,0 +1,9 @@
+# More codes of a length than there are bit patterns: two symbols share a code,
+# and the last one read wins.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+            if free < 0 {
+--- replace
+            if free < -100_000 {
+--- end

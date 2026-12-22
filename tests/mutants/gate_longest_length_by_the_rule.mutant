@@ -1,0 +1,9 @@
+# Symbol 285 follows the rule of the others and takes 6 more bits. It is the one
+# exception.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_shape_of_stream_is_understood
+--- find
+        let more = if i < 8 || i == 28 { 0 } else { i as u32 / 4 - 1 };
+--- replace
+        let more = if i < 8 { 0 } else { i as u32 / 4 - 1 };
+--- end

@@ -1,0 +1,8 @@
+# RFC 1951 allows one distance alone, in a code of one bit.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_shape_of_stream_is_understood
+--- find
+        if free > 0 && codes > 0 && !(one && codes == 1 && count[1] == 1) {
+--- replace
+        if free > 0 && codes > 0 {
+--- end

@@ -1,15 +1,16 @@
 //! Rules of CLAUDE.md that can be proven from the repository alone, without
-//! running the engine: where `unsafe` may appear (rule 8), what a manifest may
-//! depend on (rule 1), and that a part that is off is not in the GPU program,
-//! whatever the driver does (rule 6).
+//! running the engine: where `unsafe` may appear (rule 8), where the program may
+//! reach outside of itself (rule 9), what a manifest may depend on (rule 1), and
+//! that a part that is off is not in the GPU program, whatever the driver does
+//! (rule 6).
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::GLOBE_FRAG;
 use atlas_globe::{MAX_TIER, pipeline_key};
-use e2e::source::{attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
+use e2e::source::{Kind, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 fn read(root: &Path, file: &str) -> String {
@@ -127,6 +128,95 @@ fn e2e_unsafe_is_fenced() {
     }
     assert!(roots >= 15, "crate root discovery is broken: {roots} roots");
     assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
+}
+
+// ---------------------------------------------------------------- rule 9 --
+
+/// Every place where the shipped program reaches outside of itself, and what it
+/// reaches for: the parts of the standard library that open files, sockets and
+/// other programs or look at how the program was started, functions of the
+/// system, classes of Objective-C. Whoever adds one here says why. Data of
+/// foreign origin has one way in, `atlas_gate`, which works on bytes in memory
+/// and reaches for nothing.
+///
+/// (Vulkan's commands are looked up by name in the library that `dlopen` opens.
+/// `docs/parts/vk.md` says which library that is.)
+const REACHES: &[(&str, &[&str])] = &[
+    // The script that plays the user in the window's tests (`--script`).
+    ("crates/atlas_app/src/fly.rs", &["std::fs"]),
+    // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the
+    // user asked for (`--out`); the exit code.
+    ("crates/atlas_app/src/main.rs", &["std::env", "std::fs", "std::process"]),
+    // Whether this is a bundle, which has its own driver.
+    ("crates/atlas_gpu/src/lib.rs", &["std::env"]),
+    ("crates/atlas_vk/src/loader.rs", &["dlopen", "dlsym"]),
+    // A window, its events, and the layer that is drawn to.
+    (
+        "crates/atlas_window/src/macos/mod.rs",
+        &["CAMetalLayer", "NSApplication", "NSDate", "NSDefaultRunLoopMode", "NSEvent", "NSString", "NSWindow", "pthread_main_np"],
+    ),
+    // The runtime of Objective-C. (The three that look at a method are in debug
+    // builds only: `docs/parts/window.md`.)
+    (
+        "crates/atlas_window/src/macos/objc.rs",
+        &[
+            "NSObject",
+            "class_getInstanceMethod",
+            "method_getTypeEncoding",
+            "object_getClass",
+            "objc_autoreleasePoolPop",
+            "objc_autoreleasePoolPush",
+            "objc_getClass",
+            "objc_msgSend",
+            "objc_release",
+            "objc_retain",
+            "sel_registerName",
+        ],
+    ),
+];
+
+fn reaches(text: &str) -> BTreeSet<String> {
+    let tokens = lex(text).unwrap();
+    let mut out = BTreeSet::new();
+    for (i, t) in tokens.iter().enumerate() {
+        let after = |n: usize| tokens.get(i + n);
+        // (`env!` is replaced when the program is built.)
+        if ["env", "fs", "net", "process", "stdin"].iter().any(|name| t.is(name)) && !after(1).is_some_and(|t| t.is("!")) {
+            out.insert(format!("std::{}", t.text));
+        }
+        // `class(c"Name")`
+        if t.is("class") && after(1).is_some_and(|t| t.is("(")) && after(2).is_some_and(|t| t.kind == Kind::Literal) {
+            out.insert(tokens[i + 2].text.trim_matches(['c', '"']).to_string());
+        }
+        // `extern "C" { ... }`, but not `extern "C" fn`.
+        if t.is("extern") && after(2).is_some_and(|t| t.is("{")) {
+            let block = &tokens[i + 2..group_end(&tokens, i + 2).unwrap()];
+            let named = block.windows(2).filter(|w| w[0].is("fn") || w[0].is("static"));
+            out.extend(named.map(|w| w[1].text.to_string()));
+        }
+    }
+    out
+}
+
+#[test]
+fn e2e_the_program_reaches_outside_in_known_places_only() {
+    // The check itself first.
+    let found = |text| reaches(text).into_iter().collect::<Vec<_>>();
+    assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std::fs", "std::net"]);
+    assert_eq!(found("unsafe extern \"C\" { fn socket(a: i32) -> i32; static errno: i32; }"), ["errno", "socket"]);
+    assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std::process"]);
+    assert_eq!(found("fn f() { io::stdin().read_line(a); env::var(b); }"), ["std::env", "std::stdin"]);
+    assert_eq!(found("// std::fs\nextern \"C\" fn f() { offset(\"std::net\"); env!(\"A\") }"), [""; 0]);
+
+    let root = root();
+    let shipped = |f: &str| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs");
+    let files = files(&root, &shipped);
+    assert!(files.len() >= 20, "{files:?}");
+    let actual: Vec<(String, BTreeSet<String>)> =
+        files.into_iter().map(|f| (f.clone(), reaches(&read(&root, &f)))).filter(|(_, r)| !r.is_empty()).collect();
+    let known: Vec<(String, BTreeSet<String>)> =
+        REACHES.iter().map(|(f, r)| (f.to_string(), r.iter().map(|r| r.to_string()).collect())).collect();
+    assert_eq!(actual, known, "CLAUDE.md rule 9: what the program reaches for, and what it is known to");
 }
 
 // ---------------------------------------------------------------- rule 1 --

@@ -1,0 +1,10 @@
+# A repetition of lengths that is longer than the list is cut off instead of
+# refused.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+            let Some(those) = lengths.get_mut(n..n + times) else {
+--- replace
+            let times = times.min(all - n);
+            let Some(those) = lengths.get_mut(n..n + times) else {
+--- end

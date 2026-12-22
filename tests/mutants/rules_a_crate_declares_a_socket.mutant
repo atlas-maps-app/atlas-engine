@@ -1,0 +1,9 @@
+# The crate that opens windows declares the system's function for sockets.
+file: crates/atlas_window/src/macos/mod.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+    fn pthread_main_np() -> c_int;
+--- replace
+    fn pthread_main_np() -> c_int;
+    fn socket(domain: c_int, kind: c_int, protocol: c_int) -> c_int;
+--- end

@@ -1,0 +1,8 @@
+# A stream that ends with a byte's last bit is said to have used the next one.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_shape_of_stream_is_understood
+--- find
+        self.next -= (self.count / 8) as usize;
+--- replace
+        self.next -= (self.count.saturating_sub(1) / 8) as usize;
+--- end

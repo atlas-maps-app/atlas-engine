@@ -1,0 +1,8 @@
+# More bytes are added up than fit before the remainder is taken.
+file: crates/atlas_gate/src/sums.rs
+killed-by: -p atlas_gate --test inflate e2e_what_the_original_wrote_comes_back
+--- find
+    const STEPS: usize = 5552;
+--- replace
+    const STEPS: usize = 6200;
+--- end

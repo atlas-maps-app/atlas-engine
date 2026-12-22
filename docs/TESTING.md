@@ -46,6 +46,11 @@ read back and judged. Four kinds of judgement, in order of preference:
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
 
+Readers of foreign formats (`atlas_gate`) have a judge of their own: the program
+that everybody else reads and writes the format with. What it wrote, and what it
+says about the same with every single bit wrong in turn, is stored beside the
+tests, with the script that asked it.
+
 ## Vulkan driver for tests
 
 GPU tests never skip. They look for, in order:

@@ -1,0 +1,59 @@
+//! The gate: the only way in for bytes that come from outside.
+//!
+//! Map data is written by strangers, and by programs that strangers feed. What
+//! a reader of this crate returns has been checked and converted. What it
+//! cannot vouch for it refuses, and says where and why: nothing is repaired,
+//! guessed or passed over in silence. For every reader:
+//!
+//! * **It returns**, whatever the input: it does not panic, and its time is
+//!   bounded by the size of the input and of the output.
+//! * **The caller sets the limits**, before the input is looked at. No memory
+//!   is reserved because a number in the input asks for it.
+//! * **It knows one grammar**: what is written in practice and the engine
+//!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
+//!
+//! See `docs/parts/gate.md`.
+#![forbid(unsafe_code)]
+
+mod inflate;
+mod sums;
+
+pub use inflate::{Inflated, inflate, zlib};
+
+/// Input that is not let in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// Where that turned out, in bytes from the beginning of the input.
+    pub at: usize,
+    pub why: Why,
+}
+
+/// Why input is not let in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// It ends before it is complete.
+    Truncated,
+    /// More would come out than the caller has room for.
+    TooLarge,
+    /// It breaks the rules of its format.
+    Malformed(&'static str),
+    /// Its format allows this, the engine does not take it.
+    Unsupported(&'static str),
+    /// It is well formed, and a checksum says that it is not what was written.
+    Damaged,
+}
+
+impl core::fmt::Display for Refused {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.why {
+            Why::Truncated => write!(f, "incomplete: it ends")?,
+            Why::TooLarge => write!(f, "larger than allowed: noticed")?,
+            Why::Malformed(what) => write!(f, "malformed: {what}")?,
+            Why::Unsupported(what) => write!(f, "not supported: {what}")?,
+            Why::Damaged => write!(f, "damaged: a checksum does not fit")?,
+        }
+        write!(f, " at byte {}", self.at)
+    }
+}
+
+impl std::error::Error for Refused {}

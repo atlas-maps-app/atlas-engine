@@ -1,0 +1,8 @@
+# The checksum at the end of a zlib stream is not compared.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_the_original_and_this_one_agree_about_damage
+--- find
+    if u32::from_be_bytes(*sum) != adler32(&out[..written]) {
+--- replace
+    if u32::from_be_bytes(*sum) == 0 && adler32(&out[..written]) != 0 {
+--- end

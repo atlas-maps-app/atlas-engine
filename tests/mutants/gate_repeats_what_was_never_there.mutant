@@ -1,0 +1,10 @@
+# A distance beyond the beginning begins at the beginning instead.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+    let Some(from) = written.checked_sub(distance) else {
+        return Err(Why::Malformed("a repetition of what was before the beginning"));
+    };
+--- replace
+    let from = written.saturating_sub(distance);
+--- end

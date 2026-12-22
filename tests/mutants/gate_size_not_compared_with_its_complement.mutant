@@ -1,0 +1,8 @@
+# The size of a stored block is believed, whatever its second copy says.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+    if size != !u16::from_le_bytes([c, d]) {
+--- replace
+    if size == 0 && u16::from_le_bytes([c, d]) == 0 {
+--- end

@@ -1,0 +1,8 @@
+# A block whose codes have none for its end.
+file: crates/atlas_gate/src/inflate.rs
+killed-by: -p atlas_gate --test inflate e2e_every_broken_rule_is_named
+--- find
+        if lengths[256] == 0 {
+--- replace
+        if lengths[256] > 15 {
+--- end

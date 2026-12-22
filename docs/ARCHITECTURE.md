@@ -13,6 +13,7 @@ atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
+atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
@@ -135,10 +136,16 @@ pass needs the linear image.
   raw handle is `unsafe` (`docs/parts/gpu.md`). The tests count creations
   against destructions at the driver.
 
-## Data in, requests out (planned: `atlas_gate`)
+## Data in, requests out
 
-No data enters the engine yet. When it does, a single crate will own every
-byte of foreign origin: bounded readers, explicit size/count limits, strict
-grammar per format, conversion to engine types, and an allow-list request
-builder for anything outgoing. Nothing else may parse foreign bytes or open a
-socket. See `docs/ROADMAP.md`, increment 4.
+One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
+limits set by the caller, a strict grammar per format, conversion to engine
+types. It works on bytes in memory and opens nothing. So far it decompresses;
+no map data enters the engine yet (`docs/parts/gate.md`).
+
+Which files of the program reach outside at all, and for what, is a list in
+`tests/e2e/tests/rules.rs`. A file access, a socket, a system function or an
+Objective-C class anywhere else fails
+`e2e_the_program_reaches_outside_in_known_places_only`. Nothing in the program
+opens a connection. When something does, it will be the gate, from an
+allow-list. See `docs/ROADMAP.md`, increment 4.

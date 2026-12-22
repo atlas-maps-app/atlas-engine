@@ -48,10 +48,15 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 ## Phase B: data and 2D
 
-4. ◻ **The gate (`atlas_gate`).** The single crate through which foreign
-   bytes enter and requests leave: bounded readers, per-format strict
-   grammars, size/count limits, conversion to engine types, allow-listed
-   request builder, fuzz-style tests with malformed input.
+4. **The gate (`atlas_gate`).** The single crate through which foreign bytes
+   enter and requests leave (`docs/parts/gate.md`), in steps.
+   - 4a ✅ **Decompression** (DEFLATE, zlib) with limits, held against the
+     original.
+   - 4b ▶ **First shapes.** One file out of a ZIP archive; outlines from a
+     shapefile (Natural Earth's coastlines) as positions the engine can rely
+     on; files read with a limit on their size.
+   - 4c ◻ **OpenStreetMap.** PBF blocks, nodes, ways and relations.
+   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. ◻ **World container.** A custom, seekable, compressed tile container
    addressed by a globe-native tiling (candidate: cube-sphere or
    octahedral quadtree in ECEF to avoid Mercator's polar blow-up), designed
