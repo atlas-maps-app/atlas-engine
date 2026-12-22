@@ -227,7 +227,13 @@ fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     // It wakes by itself once a second, unless there is always something else.
     assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");
 
-    let Some(out) = run("lit", &["--time", &time, "--aurora", "4"], &TROMSO, "live 2.5\n") else { return };
+    // A quarter of 1/15 s is plenty only if the picture is small enough for it:
+    // the driver of the tests works on the CPU, with whatever else is going on
+    // there. 320 x 200 pixels got tier 0 or 1 when the machine had twice as much
+    // to do as it has cores, and rightly so.
+    let options = ["--size", "160x100", "--time", &time, "--aurora", "4"];
+    let Some(out) = run("lit", &options, &TROMSO, "live 2.5\n") else { return };
+    assert!(out.contains("size: 160x100"), "{out}");
     let lit = live(&out)[0];
     assert!(lit.frames >= 8 && lit.tier >= 2, "a quarter of 1/15 s is plenty for so small a picture:\n{out}");
     assert!(lit.rounds <= 3 * lit.frames + 30, "{out}");

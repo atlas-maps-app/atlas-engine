@@ -661,3 +661,4 @@ crates/atlas_gate/tests/zip.rs::e2e_what_a_packer_did_not_know_yet_may_be_missin
 crates/atlas_gate/tests/zip.rs::<helpers> @ 4236fe39d5fbd167
 crates/atlas_gate/tests/shapefile.rs::e2e_every_broken_rule_of_a_shapefile_is_named @ b844b3616f5bc87d
 crates/atlas_gate/tests/zip.rs::e2e_every_broken_rule_of_an_archive_is_named @ e405a6478c388010
+crates/atlas_app/tests/night.rs::e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards @ 9bcd76733a639205
