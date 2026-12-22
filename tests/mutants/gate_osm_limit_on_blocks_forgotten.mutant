@@ -1,0 +1,8 @@
+# The limit holds for what is unpacked, not for what is made of it.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_nobody_holds_more_than_the_limit
+--- find
+        if bytes(entries) > limit {
+--- replace
+        if bytes(entries) > limit && limit == 0 {
+--- end

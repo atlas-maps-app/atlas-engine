@@ -1,0 +1,8 @@
+# The limit holds for a block, not for the blob it is made of.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_nobody_holds_more_than_the_limit
+--- find
+    if size > limit as u64 {
+--- replace
+    if size > limit as u64 && limit == 0 {
+--- end

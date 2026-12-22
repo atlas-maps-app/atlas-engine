@@ -1,0 +1,8 @@
+# The size of a blob loses its upper half, and fits.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+    Ok((holds, usize::try_from(size.unwrap_or(0)).unwrap_or(usize::MAX)))
+--- replace
+    Ok((holds, size.unwrap_or(0) as u32 as usize))
+--- end

@@ -2,15 +2,17 @@
 
 - `CountingAlloc`: a global-allocator wrapper counting allocations and live
   bytes. Per-thread counters (`AllocScope`) make "this code path allocated
-  exactly N times" testable under parallel tests. A scope cannot leave the
-  thread it counts (the compiler refuses it).
+  exactly N times" testable under parallel tests, and `HeldScope` does the same
+  for "it never held more than N bytes". A scope cannot leave the thread it
+  counts (the compiler refuses it).
 - `FrameStats`: exact per-frame counts of what went to the CPU heap, across
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.
 
 `crates/atlas_measure/tests` holds live and peak bytes and the number of
 requests to exact values for every kind of request (plain, zeroed, growing,
-shrinking, freed), and checks that each field of a budget is compared.
+shrinking, freed), the same for what one thread holds and held at most, and
+checks that each field of a budget is compared.
 
 Per frame, `FrameStats` also says what left the GPU and reached the display:
 `readback_bytes` (bytes copied back to memory: every offscreen frame, and
@@ -38,7 +40,8 @@ interval between frames never shows that there is headroom.
 `atlas --measure` prints all of it; with `--present` it measures the swapchain
 path on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
 `measure` cargo feature (on by default); without it the app uses the system
-allocator untouched.
+allocator untouched. What it writes down at each allocation is in the program once,
+as a function: copied into every place that allocates it took 20 KB.
 
 ## Known flaws
 

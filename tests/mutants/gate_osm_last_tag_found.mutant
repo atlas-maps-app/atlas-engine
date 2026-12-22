@@ -1,0 +1,8 @@
+# Of two tags with one key the last one is found, although the first is promised.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_a_file_as_others_write_it
+--- find
+        self.iter().find(|(k, _)| *k == key).map(|(_, value)| value)
+--- replace
+        self.iter().filter(|(k, _)| *k == key).last().map(|(_, value)| value)
+--- end

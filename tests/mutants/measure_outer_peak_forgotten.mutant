@@ -1,0 +1,8 @@
+# What a thread held at most is forgotten when somebody measures inside.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test held what_a_thread_holds_and_held_at_most_is_exact
+--- find
+        THREAD_PEAK.with(|peak| peak.set(peak.get().max(self.peak)));
+--- replace
+        let _ = self.peak;
+--- end

@@ -1,0 +1,8 @@
+# Of two offsets the last one counts, and moves all places of the block.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+                (19, Field::Number(n)) => once(&mut lat, n)?,
+--- replace
+                (19, Field::Number(n)) => lat = Some(n),
+--- end

@@ -1,0 +1,10 @@
+# A field of a blob that is not known is passed over in silence.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            (4..=7, _) => return Err(Why::Unsupported("a compression other than zlib")),
+            _ => return Err(UNKNOWN),
+--- replace
+            (4..=7, _) => return Err(Why::Unsupported("a compression other than zlib")),
+            _ => {}
+--- end

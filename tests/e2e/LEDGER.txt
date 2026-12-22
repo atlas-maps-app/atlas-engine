@@ -642,3 +642,14 @@ tests/e2e/tests/look.rs::e2e_no_place_with_an_aurora_is_overlooked @ c62d0f31748
 tests/e2e/tests/look.rs::<helpers> @ 7a124af4b1c9eaf2
 tests/e2e/tests/output.rs::e2e_no_exposure_leads_beyond_what_an_output_can_show @ 7011ef4b6e8246dc
 tests/e2e/tests/rules.rs::<helpers> @ c65d77ff58dc3e5c
+crates/atlas_gate/tests/osm.rs::e2e_a_block_that_is_used_again_reserves_nothing @ 5f53d26b4ae3cb55
+crates/atlas_gate/tests/osm.rs::e2e_a_file_as_others_write_it @ b707d626d7d22c9d
+crates/atlas_gate/tests/osm.rs::e2e_every_broken_rule_of_openstreetmaps_format_is_named @ 3e15178067c3e6cd
+crates/atlas_gate/tests/osm.rs::e2e_memory_for_a_file_is_bounded @ 8790e0a346e7fb9a
+crates/atlas_gate/tests/osm.rs::e2e_nobody_holds_more_than_the_limit @ 0cba0f94b290eadc
+crates/atlas_measure/tests/held.rs::what_a_thread_holds_and_held_at_most_is_exact @ 8e1cf1fad3a5c557
+crates/atlas_measure/tests/scope.rs::a_scope_stays_on_the_thread_it_counts @ 9d048b2ff41db5cc
+crates/atlas_gate/tests/osm.rs::<helpers> @ bf8192f0861ab73a
+crates/atlas_measure/tests/held.rs::<helpers> @ e42f5d1fb2588694
+crates/atlas_measure/tests/scope.rs::<helpers> @ 669abe00de0c84f8
+crates/atlas_gate/tests/osm.rs::e2e_every_broken_rule_of_openstreetmaps_format_is_named @ 22dd4c5f191f10de

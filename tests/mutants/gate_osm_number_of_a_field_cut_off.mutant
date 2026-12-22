@@ -1,0 +1,8 @@
+# The number of a field loses all but 8 bits, and means another field.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+        Ok(Some((head / 8, holds)))
+--- replace
+        Ok(Some((u64::from((head / 8) as u8), holds)))
+--- end

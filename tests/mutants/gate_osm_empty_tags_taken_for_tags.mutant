@@ -1,0 +1,11 @@
+# A list of tags without anything in it has to end the tags of every node.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+        let [mut ids, mut lats, mut lons, mut tags] = [ids, lats, lons, tags].map(Rest::new);
+        // If no node has any, the list may be empty.
+        let tagged = !tags.0.is_empty();
+--- replace
+        let tagged = tags.is_some();
+        let [mut ids, mut lats, mut lons, mut tags] = [ids, lats, lons, tags].map(Rest::new);
+--- end

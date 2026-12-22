@@ -1,0 +1,8 @@
+# The number of a text loses its upper half, and means another text.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+        if n < self.text_ends.len() as u64 {
+--- replace
+        if u64::from(n as u32) < self.text_ends.len() as u64 {
+--- end

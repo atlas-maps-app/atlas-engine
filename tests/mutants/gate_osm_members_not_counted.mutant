@@ -1,0 +1,8 @@
+# Members are left out when the entries of a block are counted.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_nobody_holds_more_than_the_limit
+--- find
+                            (4, (9, Field::Bytes(ids))) => members += numbers(ids),
+--- replace
+                            (4, (9, Field::Bytes(ids))) => members += numbers(ids) / 3,
+--- end

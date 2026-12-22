@@ -1,0 +1,8 @@
+# The kind of a member loses all but 8 bits, and means a node.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            let kind = match kinds.number()? {
+--- replace
+            let kind = match kinds.number()? as u8 {
+--- end

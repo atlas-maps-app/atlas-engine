@@ -1,0 +1,19 @@
+# After the last block, or before one that cannot be unpacked, the one before stays
+# where it was.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+        block.clear();
+        let next = match self.unpack()? {
+            None => return Ok(false),
+            Some((Holds::Data, next)) => next,
+            Some(_) => return Err(Refused { at: self.at, why: Why::Malformed("a second header") }),
+        };
+--- replace
+        let next = match self.unpack()? {
+            None => return Ok(false),
+            Some((Holds::Data, next)) => next,
+            Some(_) => return Err(Refused { at: self.at, why: Why::Malformed("a second header") }),
+        };
+        block.clear();
+--- end

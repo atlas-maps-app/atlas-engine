@@ -20,24 +20,34 @@ thread_local! {
     // allocator can neither allocate nor recurse.
     static THREAD_ALLOCS: Cell<u64> = const { Cell::new(0) };
     static THREAD_BYTES: Cell<u64> = const { Cell::new(0) };
+    /// What this thread allocated less what it freed, and the most that ever was.
+    /// Below 0 if it frees what others allocated.
+    static THREAD_HELD: Cell<i64> = const { Cell::new(0) };
+    static THREAD_PEAK: Cell<i64> = const { Cell::new(0) };
 }
 
 /// Global allocator wrapper that counts. Install with
 /// `#[global_allocator] static A: CountingAlloc = CountingAlloc;`.
 pub struct CountingAlloc;
 
-#[inline]
+// The counting is in the program once, not at every place that allocates: written
+// into all of them it took 20 KB. A steady frame does not allocate, so nobody
+// waits for the call.
+#[inline(never)]
 fn on_alloc(size: usize) {
     TOTAL_ALLOCS.fetch_add(1, Relaxed);
     let live = LIVE_BYTES.fetch_add(size as u64, Relaxed) + size as u64;
     PEAK_BYTES.fetch_max(live, Relaxed);
     let _ = THREAD_ALLOCS.try_with(|c| c.set(c.get() + 1));
     let _ = THREAD_BYTES.try_with(|c| c.set(c.get() + size as u64));
+    let held = THREAD_HELD.try_with(|c| c.replace(c.get() + size as i64)).unwrap_or(0) + size as i64;
+    let _ = THREAD_PEAK.try_with(|c| c.set(c.get().max(held)));
 }
 
-#[inline]
+#[inline(never)]
 fn on_dealloc(size: usize) {
     LIVE_BYTES.fetch_sub(size as u64, Relaxed);
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64));
 }
 
 // SAFETY: defers every operation to `System`; the bookkeeping only touches
@@ -116,6 +126,39 @@ impl AllocScope {
     #[inline]
     pub fn bytes(&self) -> u64 {
         THREAD_BYTES.with(Cell::get) - self.bytes
+    }
+}
+
+/// Measures how much more memory the *current thread* holds than at `begin()`,
+/// now and at most. Like [`AllocScope`] it stays on that thread. One may begin
+/// inside another.
+#[derive(Debug)]
+pub struct HeldScope {
+    held: i64,
+    /// The most there was before, for whoever began earlier.
+    peak: i64,
+    /// Neither `Send` nor `Sync`.
+    _on_one_thread: PhantomData<*const ()>,
+}
+
+impl HeldScope {
+    pub fn begin() -> Self {
+        let held = THREAD_HELD.with(Cell::get);
+        Self { held, peak: THREAD_PEAK.with(|peak| peak.replace(held)), _on_one_thread: PhantomData }
+    }
+    /// Bytes allocated since `begin()` and not freed. Below 0 if more was freed.
+    pub fn bytes(&self) -> i64 {
+        THREAD_HELD.with(Cell::get) - self.held
+    }
+    /// The most that [`Self::bytes`] was since `begin()`.
+    pub fn peak(&self) -> i64 {
+        THREAD_PEAK.with(Cell::get) - self.held
+    }
+}
+
+impl Drop for HeldScope {
+    fn drop(&mut self) {
+        THREAD_PEAK.with(|peak| peak.set(peak.get().max(self.peak)));
     }
 }
 

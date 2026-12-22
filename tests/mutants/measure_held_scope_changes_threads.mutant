@@ -1,0 +1,13 @@
+# The same for the scope that measures what a thread holds: on another one it would
+# overwrite that one's peak.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test scope
+--- find
+    peak: i64,
+    /// Neither `Send` nor `Sync`.
+    _on_one_thread: PhantomData<*const ()>,
+--- replace
+    peak: i64,
+    /// Neither `Send` nor `Sync`.
+    _on_one_thread: PhantomData<u8>,
+--- end

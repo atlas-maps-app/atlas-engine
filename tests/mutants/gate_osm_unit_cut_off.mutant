@@ -1,0 +1,8 @@
+# The unit of a block loses its upper half.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+i32::try_from(unit).ok().filter(|unit| *unit > 0));
+--- replace
+Some(unit as i32).filter(|unit| *unit > 0));
+--- end

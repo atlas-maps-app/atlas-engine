@@ -1,0 +1,9 @@
+# The members of all blocks stay in memory, one after the other.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_a_block_that_is_used_again_reserves_nothing
+--- find
+        self.members.clear();
+        self.nodes.clear();
+--- replace
+        self.nodes.clear();
+--- end

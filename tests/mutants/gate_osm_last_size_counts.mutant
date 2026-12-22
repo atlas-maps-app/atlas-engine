@@ -1,0 +1,8 @@
+# Of two sizes of a blob the last one counts.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            (3, Field::Number(n)) => once(&mut size, n)?,
+--- replace
+            (3, Field::Number(n)) => size = Some(n),
+--- end

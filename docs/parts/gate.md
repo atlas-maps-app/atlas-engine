@@ -10,8 +10,9 @@ Three promises hold for every reader:
 
 - **It returns**, whatever the input: no panic, and a time that is bounded by
   the size of the input and of the output.
-- **The caller sets the limits** before the input is looked at. No memory is
-  reserved because a number in the input asks for it.
+- **The caller sets the limits** before the input is looked at, or what comes out
+  cannot be larger than what went in (shapefiles). No memory is reserved because
+  a number in the input asks for it.
 - **It knows one grammar**: what is written in practice and the engine needs.
   Nothing is repaired, guessed or passed over in silence.
 
@@ -22,7 +23,7 @@ inflate(input, &mut room)   -> Result<Inflated { read, written }, Refused { at, 
 zlib(input, &mut room)      -> Result<usize, Refused>
 unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
-osm::File::new(file)        -> Result<osm::File, Refused>
+osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
 ```
 
@@ -46,27 +47,33 @@ asked for is not in it).
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
-  can be found by halving. A `Block` keeps its memory from one to the next. Who
-  edited what, and when, is not looked at. What nobody writes today is refused:
-  other compressions than zlib, nodes one by one, histories, places in ways, any
-  field that is not in the format.
+  can be found by halving. A `Block` keeps its memory from one to the next, as
+  long as the limit allows it. Who edited what, and when, is not looked at. What
+  nobody writes today is refused: other compressions than zlib, nodes one by one,
+  histories, places in ways, any field that is not in the format; and so are ids
+  below 1, which only editors write.
 
 ## Budget
 
 - **Memory.** Decompression allocates nothing (asserted); two sets of tables of
   10.5 KB each are on the stack. `unzip` allocates once, for the result.
   `shapefile_areas` allocates three times, 0.6 times the size of the file at
-  most. Of an OpenStreetMap file one block is in memory at a time. From the second
-  block of a kind on nothing is allocated (asserted). A block has less than 32 MB
-  by the format's own rule, and what is made of it at most 16 times as many; a
-  usual one has 0.2 MB.
+  most. Of an OpenStreetMap file one block is in memory at a time, unpacked and as
+  what was made of it, each within the caller's limit (asserted to the byte, for
+  blocks full of nothing but nodes, texts, tags, references, members ...). To know
+  what a block needs, its entries are counted before anything is reserved. Memory
+  is reserved anew only for a block that needs more than all before it: once for
+  a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
+  which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB,
+  and what is made of it needs at most 8 times as many (asserted).
 - **A file like Natural Earth's finest coastline** (imitated: 410,000 corners,
   5.2 MB packed, 6.6 MB unpacked) takes 22 ms to unpack and 1.4 ms to read, on
   one core of an Apple M1 Pro.
 - **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
-  packed, 19 MB unpacked) takes 72 ms on the same core: 170 MB/s. The system's
-  zlib takes 39 ms for the decompression alone. The whole planet, 80 GB, would
-  take about eight minutes at that rate.
+  packed, 19 MB unpacked) takes 70 ms on the same core: 170 MB/s. The system's
+  zlib takes 39 ms for the decompression alone. Counting the entries first is 4 ms
+  of it. Without that, and with lists that grow as they are filled, a file of
+  196 KB could make its reader hold 1.2 GB.
 - **Decompression per byte written**, in MB/s, on the same core (a virtual
   machine under other load, best of 15). The two kinds of map data are imitated:
   numbers with small differences as in PBF, and pairs of `f64` as in shapefiles.
@@ -119,6 +126,9 @@ asked for is not in it).
 
 - Nothing uses it yet, and it has not seen a real file of map data: none is on
   the development machine. Real files may use something that is refused here.
+- An OpenStreetMap file has to be in memory as a whole, although one block is
+  looked at after the other. That will do for a city or a small country, not for
+  the planet's 80 GB.
 - Files are not opened here either. Whoever does that first needs a limit on
   their size.
 - Decompression is slower than the system's zlib by about 28%. The crate stays
@@ -139,6 +149,10 @@ asked for is not in it).
 - An OpenStreetMap file has no mark at its end: one that was cut off between two
   blocks looks complete.
 - Texts are UTF-8 and nothing more is known about them: they may hold control
-  characters or be very long. A key may be there twice. Nodes that a way refers
-  to may be missing, as they are at the edge of every extract.
+  characters, be empty or be very long. A key may be there twice; whoever asks for
+  it gets the first. Nodes that a way refers to may be missing, as they are at the
+  edge of every extract.
+- What an OpenStreetMap file says about the history of a thing is passed over, and
+  with it the mark of something that was deleted. Only histories have it, and they
+  are refused by what their header says.
 - Overture's files (GeoParquet) are another format, and are not read.

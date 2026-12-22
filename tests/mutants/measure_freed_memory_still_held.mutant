@@ -1,0 +1,8 @@
+# What a thread gives back stays on its account.
+file: crates/atlas_measure/src/lib.rs
+killed-by: -p atlas_measure --test held what_a_thread_holds_and_held_at_most_is_exact
+--- find
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64));
+--- replace
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64 / 2));
+--- end

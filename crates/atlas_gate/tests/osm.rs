@@ -5,7 +5,7 @@
 
 use atlas_gate::osm::{Block, File, Kind};
 use atlas_gate::{Refused, Why};
-use atlas_measure::{AllocScope, CountingAlloc};
+use atlas_measure::{AllocScope, CountingAlloc, HeldScope};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -29,7 +29,7 @@ fn read(file: &[u8]) -> Result<(Map, usize), Refused> {
     fn tags(tags: atlas_gate::osm::Tags) -> Tags {
         tags.iter().map(|(k, v)| (&*k.to_string().leak(), &*v.to_string().leak())).collect()
     }
-    let mut file = File::new(file)?;
+    let mut file = File::new(file, usize::MAX)?;
     let (mut block, mut map, mut blocks) = (Block::default(), Map::default(), 0);
     while file.next(&mut block)? {
         blocks += 1;
@@ -63,11 +63,20 @@ fn e2e_a_file_as_others_write_it() {
     assert_eq!(map.relations, [(3, members, vec![("type", "site")])]);
 
     // One tag by its key.
-    let (mut file, mut block) = (File::new(SMALL).unwrap(), Block::default());
+    let (mut file, mut block) = (File::new(SMALL, usize::MAX).unwrap(), Block::default());
     file.next(&mut block).unwrap();
     let tromso = block.nodes().last().unwrap();
     assert_eq!((tromso.tags.get("name"), tromso.tags.get("Name"), tromso.tags.get("city")), (Some("Tromsø"), None, None));
     assert_eq!(format!("{:?}", tromso.tags), r#"{"name": "Tromsø", "place": "city"}"#);
+
+    // Of two tags with one key both are there, and the first is what one finds.
+    let nodes = vec![(1, 0, 0, vec![("name", "first"), ("name", "second")])];
+    let mut texts = Table(vec![""]);
+    let group = group(&Map { nodes: nodes.clone(), ..Map::default() }, &mut texts, [100, 0, 0]);
+    let twice = [header(), blob("OSMData", &[texts.write(), group].concat())].concat();
+    assert_eq!(read(&twice).unwrap().0.nodes, nodes);
+    File::new(&twice, usize::MAX).unwrap().next(&mut block).unwrap();
+    assert_eq!(block.nodes().next().unwrap().tags.get("name"), Some("first"));
 }
 
 // -------------------------------------------------------- written by hand --
@@ -335,10 +344,11 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
     let texts = put(1, &[put(1, b""), put(1, b"a")].concat());
 
     // Headers.
-    let first = |file: Vec<u8>| File::new(&file).map(|_| ()).unwrap_err();
+    let first = |file: Vec<u8>| File::new(&file, usize::MAX).map(|_| ()).unwrap_err();
     let feature = |name: &[u8]| blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes"), put(4, name)].concat());
     let head = |head: Vec<u8>| [&(head.len() as u32).to_be_bytes()[..], &head].concat();
     let no_header = bad("something else than the header of a file");
+    let body = put(1, &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes")].concat());
     let headers: Vec<(&str, Vec<u8>, Why)> = vec![
         ("nothing", vec![], no_header),
         ("data first", blob("OSMData", &texts), no_header),
@@ -362,12 +372,19 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
         ("32 MB", framed("OSMHeader", &[num(2, 32 << 20), put(3, &stored(b"ab"))].concat()), bad("a blob of 32 MB or more")),
         ("32 MB as they are", framed("OSMHeader", &put(1, &vec![0; 32 << 20])), bad("a blob of 32 MB or more")),
         ("LZ4", framed("OSMHeader", &[num(2, 1), put(6, b"a")].concat()), rare("a compression other than zlib")),
+        ("something else in a blob", framed("OSMHeader", &[body.clone(), put(9, b"b")].concat()), unknown),
+        ("two sizes", head([put(1, b"OSMHeader"), num(3, 0), num(3, 1)].concat()), twice),
         ("damaged", framed("OSMHeader", &[num(2, 1), put(3, &[&stored(b"a")[..8], &[0; 4]].concat())].concat()), Why::Damaged),
         ("cut off inside", framed("OSMHeader", &[num(2, 1), put(3, &stored(b"a")[..9])].concat()), early),
     ];
     for (name, file, why) in headers {
         assert_eq!(first(file), Refused { at: 0, why }, "{name}");
     }
+    // A size beyond 32 bits is not cut off to one that fits.
+    let sized = |size: u64| [head([put(1, b"OSMHeader"), num(3, size)].concat()), body.clone()].concat();
+    assert!(File::new(&sized(body.len() as u64), usize::MAX).is_ok());
+    let far = sized((1 << 32) + body.len() as u64);
+    assert_eq!(first(far.clone()), Refused { at: far.len(), why: Why::Truncated });
 
     // Blocks: a group of nodes, of ways, of relations.
     let nodes = |fields: &[Vec<u8>]| [texts.clone(), put(2, &put(2, &fields.concat()))].concat();
@@ -391,6 +408,9 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
         ("a unit of 0", scaled(&[num(17, 0)]), bad("a unit that is not above 0")),
         ("a unit below 0", scaled(&[num(17, u64::MAX)]), bad("a unit that is not above 0")),
         ("too large a unit", scaled(&[num(17, 1 << 31)]), bad("a unit that is not above 0")),
+        ("a unit that would be 100 in 32 bits", scaled(&[num(17, (1 << 32) + 100)]), bad("a unit that is not above 0")),
+        ("two offsets", scaled(&[num(19, 100), num(19, 5000)]), twice),
+        ("a field that would be the unit in 8 bits", scaled(&[num(256 + 17, 100)]), unknown),
         ("a unit that leads away", scaled(&[num(17, 1 << 30), num(19, 90_000_000_000)]), off_the_globe),
         ("an offset that leads away", scaled(&[num(19, i64::MAX as u64)]), off_the_globe),
         ("nodes one by one", put(2, &put(1, &num(1, 2))), rare("nodes that are not packed together")),
@@ -423,12 +443,26 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
         ("a way with something else", way(&[num(1, 1), num(4, 2)]), unknown),
         ("more keys than values", way(&[num(1, 1), list(2, [1, 1]), list(3, [1])]), early),
         ("more values than keys", way(&[num(1, 1), list(2, [1]), list(3, [1, 1])]), unequal),
+        ("a way through node 0", way(&[num(1, 1), list(8, differences([5, 0]))]), rare("an id that is not above 0")),
+        ("a way through node -1", way(&[num(1, 1), list(8, differences([-1]))]), rare("an id that is not above 0")),
+        (
+            "a text that would be there in 32 bits",
+            way(&[num(1, 1), list(2, [(1 << 32) + 1]), list(3, [1])]),
+            bad("a text that is not in the table"),
+        ),
         ("a way's text that is not there", way(&[num(1, 1), list(2, [1]), list(3, [2])]), bad("a text that is not in the table")),
         ("a relation without an id", relation(&[]), bad("something without an id")),
         ("a member without a role", relation(&[num(1, 1), list(9, [2]), list(10, [0])]), early),
         ("a member without a kind", relation(&[num(1, 1), list(9, [2]), list(8, [0])]), early),
         ("a role without a member", relation(&[num(1, 1), list(8, [0])]), unequal),
         ("a kind without a member", relation(&[num(1, 1), list(10, [0])]), unequal),
+        ("a member 0", relation(&[num(1, 1), list(8, [0]), list(9, [0]), list(10, [1])]), rare("an id that is not above 0")),
+        ("a member -5", relation(&[num(1, 1), list(8, [0]), list(9, differences([-5])), list(10, [1])]), rare("an id that is not above 0")),
+        (
+            "a kind that would be a node in 8 bits",
+            relation(&[num(1, 1), list(8, [0]), list(9, [2]), list(10, [256])]),
+            bad("a member of no known kind"),
+        ),
         ("a member of another kind", relation(&[num(1, 1), list(8, [0]), list(9, [2]), list(10, [3])]), bad("a member of no known kind")),
         (
             "a role that is not there",
@@ -441,15 +475,24 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
     let mut block = Block::default();
     for (name, data, why) in blocks {
         let file = [header(), blob("OSMData", &data)].concat();
-        let mut file = File::new(&file).unwrap();
+        let mut file = File::new(&file, usize::MAX).unwrap();
         let refused = Err(Refused { at: start, why });
         assert_eq!(file.next(&mut block), refused, "{name}");
         // Nothing of it can be seen, and trying again does not help.
         assert_eq!((block.nodes().len(), block.ways().len(), block.relations().len()), (0, 0, 0), "{name}");
         assert_eq!(file.next(&mut block), refused, "{name}, again");
     }
+    // Nor does the block before stay when there is no next one, or when that one
+    // cannot even be unpacked.
+    let last = [header(), blob("OSMData", &at(1, 1))].concat();
+    let damaged = [last.clone(), framed("OSMData", &[num(2, 1), put(3, b"no zlib")].concat())].concat();
+    for (file, after) in [(&last, Ok(false)), (&damaged, Err(Refused { at: last.len(), why: bad("not a zlib stream") }))] {
+        let mut file = File::new(file, usize::MAX).unwrap();
+        assert_eq!((file.next(&mut block), block.nodes().len()), (Ok(true), 1));
+        assert_eq!((file.next(&mut block), block.nodes().len()), (after, 0));
+    }
     let two = [header(), header()].concat();
-    assert_eq!(File::new(&two).unwrap().next(&mut block), Err(Refused { at: start, why: bad("a second header") }));
+    assert_eq!(File::new(&two, usize::MAX).unwrap().next(&mut block), Err(Refused { at: start, why: bad("a second header") }));
 
     // As close to those as is allowed.
     let good = |data: Vec<u8>| read(&[header(), blob("OSMData", &data)].concat()).unwrap().0;
@@ -457,6 +500,7 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
     assert_eq!(good(at(900_000_000, -1_800_000_000)).nodes, [(1, 900_000_000, -1_800_000_000, vec![])]);
     assert_eq!(good(with(&[list(10, [1, 1, 0])])).nodes, [(1, 0, 0, vec![("a", "a")])]);
     assert_eq!(good(with(&[list(10, [0]), put(5, b"\xff\xff")])).nodes, [(1, 0, 0, vec![])]);
+    assert_eq!(good(with(&[put(10, b"")])).nodes, [(1, 0, 0, vec![])]);
     assert_eq!(good(way(&[num(1, i64::MAX as u64)])).ways, [(i64::MAX, vec![], vec![])]);
     // Places between two steps go to the nearest.
     for (nano, step) in [(149, 1), (150, 2), (-149, -1), (-151, -2)] {
@@ -528,7 +572,7 @@ fn e2e_memory_for_a_file_is_bounded() {
         file.extend(blob("OSMData", &[texts.write(), group].concat()));
     }
     let (mut block, mut allocations) = (Block::default(), Vec::new());
-    let mut open = File::new(&file).unwrap();
+    let mut open = File::new(&file, usize::MAX).unwrap();
     loop {
         let scope = AllocScope::begin();
         let more = open.next(&mut block).unwrap();
@@ -545,10 +589,114 @@ fn e2e_memory_for_a_file_is_bounded() {
     let far = [&[0, 0, 0, 15][..], &put(1, b"OSMData"), &num(3, 4_000_000_000)[..]].concat();
     for (claim, why) in [(claims, Why::Malformed("a size that contradicts itself")), (far, Why::Truncated)] {
         let file = [header(), claim].concat();
-        let mut open = File::new(&file).unwrap();
+        let mut open = File::new(&file, usize::MAX).unwrap();
         let scope = AllocScope::begin();
         let refused = open.next(&mut block);
         assert_eq!(scope.bytes(), 0);
         assert_eq!(refused.unwrap_err().why, why);
     }
+}
+
+/// Blocks full of ways, then of relations: from the second of a kind on there is
+/// room for everything, however many follow.
+#[test]
+fn e2e_a_block_that_is_used_again_reserves_nothing() {
+    const BLOCKS: i64 = 40;
+    let mut file = header();
+    let tags = || vec![("name", "1"), ("building", "yes")];
+    for kind in [Kind::Way, Kind::Relation] {
+        for block in 0..BLOCKS {
+            let (mut texts, mut map) = (Table(vec![""]), Map::default());
+            // All of them have two bytes, so that no blob is larger than the first.
+            for id in 1000 + 100 * block..1100 + 100 * block {
+                match kind {
+                    Kind::Way => map.ways.push((id, vec![1, 2, 3], tags())),
+                    _ => map.relations.push((id, vec![(Kind::Way, 1, "outer"), (Kind::Node, 2, "")], tags())),
+                }
+            }
+            let group = group(&map, &mut texts, [100, 0, 0]);
+            file.extend(blob("OSMData", &[texts.write(), group].concat()));
+        }
+    }
+    let (mut block, mut open) = (Block::default(), File::new(&file, usize::MAX).unwrap());
+    let mut reserved = Vec::new();
+    for i in 0..2 * BLOCKS {
+        let scope = AllocScope::begin();
+        assert_eq!(open.next(&mut block), Ok(true));
+        if scope.allocs() > 0 {
+            reserved.push(i);
+        }
+        assert_eq!(block.ways().len() + block.relations().len(), 100);
+    }
+    assert_eq!(reserved, [0, BLOCKS]);
+}
+
+/// A file cannot make its reader hold more than the caller allows: not by
+/// filling a blob with the one kind of list that takes up most, nor by doing so
+/// with one kind after the other.
+#[test]
+fn e2e_nobody_holds_more_than_the_limit() {
+    const N: usize = 20_000;
+    let zeros = |n: usize| vec![0; n];
+    let ids = |first: i64, n: usize| [differences([first]), vec![2; n - 1]].concat();
+    let (nothing, a) = (put(1, &put(1, b"")), put(1, &put(1, b"a")));
+    let way = |fields: &[Vec<u8>]| put(2, &put(3, &fields.concat()));
+    // What there can be most of in a blob of a given size.
+    let kinds: Vec<(&str, Vec<u8>)> = vec![
+        ("nodes", put(2, &put(2, &[list(1, ids(1, N)), put(8, &zeros(N)), put(9, &zeros(N))].concat()))),
+        ("tags of nodes", {
+            let tags: Vec<u8> = [vec![1; 2 * N], vec![0]].concat();
+            let texts = put(1, &[put(1, b""), put(1, b"a")].concat());
+            [texts, put(2, &put(2, &[list(1, ids(N as i64 + 1, 1)), put(8, &zeros(1)), put(9, &zeros(1)), put(10, &tags)].concat()))]
+                .concat()
+        }),
+        ("texts of nothing", put(1, &put(1, b"").repeat(N))),
+        ("one text", put(1, &put(1, &vec![b'a'; 3 * N]))),
+        ("tags of a way", [nothing.clone(), way(&[num(1, 1), put(2, &zeros(N)), put(3, &zeros(N))])].concat()),
+        ("nodes of a way", way(&[num(1, 2), list(8, [vec![2], vec![0; 3 * N]].concat())])),
+        ("ways of nothing", put(2, &(3..N as u64).flat_map(|id| put(3, &num(1, id))).collect::<Vec<_>>())),
+        ("members", {
+            let ids = [&[2][..], &zeros(N - 1)].concat();
+            [a, put(2, &put(4, &[num(1, 1), put(8, &zeros(N)), put(9, &ids), put(10, &zeros(N))].concat()))].concat()
+        }),
+        ("relations of nothing", put(2, &(2..N as u64).flat_map(|id| put(4, &num(1, id))).collect::<Vec<_>>())),
+    ];
+    let file = |data: &[&Vec<u8>]| [header(), data.iter().flat_map(|data| framed("OSMData", &put(1, data))).collect()].concat();
+    let refused = Err(Refused { at: header().len(), why: Why::TooLarge });
+    // Unpacked.
+    let header_size = [put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes")].concat().len();
+    let (mut limits, mut sum) = (Vec::new(), 0);
+    for (name, data) in &kinds {
+        let one = file(&[data]);
+        // What a block needs for it.
+        let (scope, mut block) = (HeldScope::begin(), Block::default());
+        assert_eq!(File::new(&one, usize::MAX).unwrap().next(&mut block), Ok(true), "{name}");
+        let needed = scope.bytes() as usize;
+        drop(block);
+        assert!(needed > 40_000 && needed <= 8 * data.len(), "{name}: {needed} bytes for {}", data.len());
+        // As much is enough, together with as much for the blob; less is not, and
+        // then nothing is reserved for the block.
+        let limit = needed.max(data.len());
+        let (scope, mut block) = (HeldScope::begin(), Block::default());
+        assert_eq!(File::new(&one, limit).unwrap().next(&mut block), Ok(true), "{name}");
+        assert_eq!(scope.peak() as usize, data.len() + needed, "{name}");
+        drop((scope, block));
+        let (scope, mut block) = (HeldScope::begin(), Block::default());
+        assert_eq!(File::new(&one, limit - 1).unwrap().next(&mut block), refused, "{name}");
+        let blob = if limit > data.len() { data.len() } else { header_size };
+        assert_eq!(scope.peak() as usize, blob, "{name}");
+        limits.push(limit);
+        sum += needed;
+    }
+    // One after the other, in the order of a file. What one of them needed goes
+    // when the next needs the room.
+    let (all, limit) = (file(&kinds.iter().map(|kind| &kind.1).collect::<Vec<_>>()), limits.into_iter().max().unwrap());
+    assert!(sum > 3 * limit, "{sum} for all, {limit} for one");
+    let (scope, mut block) = (HeldScope::begin(), Block::default());
+    let mut open = File::new(&all, limit).unwrap();
+    for (name, _) in &kinds {
+        assert_eq!(open.next(&mut block), Ok(true), "{name}");
+    }
+    assert!(scope.peak() as usize <= 2 * limit, "{} held, {limit} allowed for each", scope.peak());
+    assert_eq!(open.next(&mut block), Ok(false));
 }

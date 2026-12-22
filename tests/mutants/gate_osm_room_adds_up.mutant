@@ -1,0 +1,9 @@
+# Room for each kind of list stays from one block to the next, and adds up to
+# more than the limit.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_nobody_holds_more_than_the_limit
+--- find
+        if bytes(core::array::from_fn(|i| entries[i].max(room[i]))) > limit {
+--- replace
+        if bytes(core::array::from_fn(|i| entries[i].min(room[i]))) > limit {
+--- end

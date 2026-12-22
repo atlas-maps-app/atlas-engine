@@ -1,0 +1,8 @@
+# A way may go through a node that cannot exist.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
+--- find
+            if node <= 0 {
+--- replace
+            if node < 0 {
+--- end
