@@ -39,12 +39,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      index, integrated in closed form between samples; exposure that adapts to
      the light (`docs/parts/aurora.md`).
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
-     the marcher; multiple scattering; 8-bit dithering. *Adoption rule:* it
-     ships only on devices where it measures faster.
+     the marcher; multiple scattering. *Adoption rule:* it ships only on
+     devices where it measures faster.
    - 3c ◻ **Sun disc, stars and planets** (port of the stardroid catalogues and
      ephemerides). By night they are what gives a sense of direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
      the first use of a tier, is not a hitch.
+   - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
+     (`docs/parts/output.md`).
 
 ## Phase B: data and 2D
 

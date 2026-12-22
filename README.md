@@ -41,7 +41,9 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   forecast. By day, or out of view, they cost nothing
   ([docs/parts/aurora.md](docs/parts/aurora.md)).
 - **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR outputs
-  verified numerically.
+  verified numerically. A fine pattern hides the steps of both: over 8 x 8
+  pixels, slow gradients are about ten times as exact as without it
+  ([docs/parts/output.md](docs/parts/output.md)).
 - **A frame builder with contracts.** One draw, three vertices, 80 bytes per
   frame. A steady frame allocates nothing and creates nothing, and that is
   counted at the driver, not only by the engine. With a part off its code
@@ -59,8 +61,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   come. Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **352 tests**, edge to edge where it matters, in an append-only ledger, and
-  **329 deliberate defects** that the tests are required to notice.
+- **358 tests**, edge to edge where it matters, in an append-only ledger, and
+  **344 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

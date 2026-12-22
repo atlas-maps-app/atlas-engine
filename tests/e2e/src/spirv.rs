@@ -71,6 +71,7 @@ pub mod op {
 pub mod glsl {
     pub const ROUND: u32 = 1;
     pub const ROUND_EVEN: u32 = 2;
+    pub const FRACT: u32 = 10;
     pub const SIN: u32 = 13;
     pub const COS: u32 = 14;
     pub const ACOS: u32 = 17;

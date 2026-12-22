@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
 --- find
-    if atmosphere > 1 || graticule > 1 || aurora > 1 {
+    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 {
 --- replace
     if atmosphere > 2 || graticule > 1 || aurora > 1 {
 --- end

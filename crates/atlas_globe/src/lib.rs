@@ -17,8 +17,8 @@ use atlas_math::DVec3;
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0..7 in globe.frag).
-pub const SPEC_WORDS: usize = 7;
+/// Number of specialization constants (`constant_id` 0..8 in globe.frag).
+pub const SPEC_WORDS: usize = 8;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
@@ -72,6 +72,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     let aurora = features.contains(Features::AURORA);
     spec[5] = aurora as u32;
     spec[6] = if aurora { AURORA_TIERS[tier.min(MAX_TIER) as usize] as u32 } else { 1 };
+    spec[7] = (features.contains(Features::DITHER) && output != OutputMode::LinearHdr) as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -97,12 +98,12 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes seven specialization constants");
+        return Err("the globe program takes eight specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps] = packet.key.spec[..SPEC_WORDS] else {
-        unreachable!("SPEC_WORDS is seven");
+    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps, dither] = packet.key.spec[..SPEC_WORDS] else {
+        unreachable!("SPEC_WORDS is eight");
     };
-    if atmosphere > 1 || graticule > 1 || aurora > 1 {
+    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -113,6 +114,9 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     }
     if output > OutputMode::Hdr10Pq as u32 {
         return Err("unknown output mode");
+    }
+    if dither == 1 && output == OutputMode::LinearHdr as u32 {
+        return Err("a float target has no steps to dither between");
     }
     if packet.push_len as usize != PUSH_BYTES {
         return Err("the globe program reads exactly its push-constant block");
@@ -253,6 +257,20 @@ mod tests {
             assert_eq!(key(Features::ALL, tier)[5..7], [0, 1], "off, the tier leaves no trace");
         }
         assert_eq!(key(lit, 200), key(lit, MAX_TIER));
+    }
+
+    #[test]
+    fn dithering_is_in_the_key_of_outputs_with_steps_only() {
+        for features in [Features::NONE, Features::ALL, Features::ALL.with(Features::AURORA)] {
+            let key = |features, output| pipeline_key(features, 2, output);
+            let fine = features.with(Features::DITHER);
+            for output in [OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+                let (plain, fine) = (key(features, output).spec, key(fine, output).spec);
+                assert_eq!((plain[7], fine[7]), (0, 1));
+                assert_eq!(plain[..7], fine[..7], "it changes nothing of the others");
+            }
+            assert_eq!(key(features, OutputMode::LinearHdr), key(fine, OutputMode::LinearHdr));
+        }
     }
 
     #[test]

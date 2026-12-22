@@ -168,11 +168,13 @@ mapped) so a failure can be looked at.
 | Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Aurora | on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; dimmed by the air as the `f64` reference says; colours outside BT.709; no jump in time; absent when off |
 | Exposure | fits the picture in 160 random views; an aurora in view always noticed; one left out as too faint would not have changed a pixel |
-| Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve and the primaries pinned to published numbers; highlights above reference white |
+| Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve and the primaries pinned to published numbers; highlights above reference white; what the encodings may cost |
+| Dithering | slow gradients within 0.022 steps over 8 x 8 pixels, grain in luminance no worse than rounding, no pixel off by more than a step; black stays black; no trace of it in a float target |
 | Bookkeeping | live and peak heap bytes exact for every kind of request; every field of a budget checked; PNG files read back by a decoder of their own |
 | Budgets | 200 steady frames with 0 allocations; 1 draw, 3 vertices, 80 bytes; GPU memory = target + readback; pipeline cache bounded, eviction and recompilation |
 | Presentation | presented image identical to the offscreen one, resize storms, captures, deferred destruction, every swapchain image |
 | Window | a flight through the system's event queue ends at the camera worked out by the test, bit for bit, and shows its picture; drawing only when something changes; resizing, switching parts, closing; eyes that adapt by night, a still aurora at its own pace |
+| Options | every switch of the command line against the picture that the engine draws with those parts |
 | Camera | the direction and order of every input; every attitude; the same path at any frame rate; exact rest; around the Earth at one height |
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |

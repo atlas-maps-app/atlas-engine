@@ -1,0 +1,9 @@
+# A single picture shows the aurora of an ordinary night, whatever activity was
+# asked for.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
+--- find
+    let sky = Sky { kp: a.kp, seconds
+--- replace
+    let sky = Sky { kp: Sky::default().kp, seconds
+--- end

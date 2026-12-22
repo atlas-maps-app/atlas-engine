@@ -22,6 +22,9 @@ use std::process::Command;
 const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 /// 2023-11-15, late morning over Europe.
 const TIME: f64 = 1_700_045_000.0;
+/// What the program has switched on by itself, but for the aurora, which does
+/// not show by day.
+const PARTS: Features = Features::ALL.with(Features::DITHER);
 
 /// How the program flies, as documented: 0.8 altitudes per second, following
 /// the ground.
@@ -114,7 +117,7 @@ fn e2e_window_shows_the_flight_that_was_flown() {
     assert!(ecef_to_geodetic(camera.pos).height < 3.2e6, "the flight went nowhere");
     for (path, camera, what) in [(first, start(), "the first picture"), (last, camera, "the last picture")] {
         let shown = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert!(shown == picture(camera, Features::ALL, (480, 300)), "{what} is not the one that should be on show ({})", path.display());
+        assert!(shown == picture(camera, PARTS, (480, 300)), "{what} is not the one that should be on show ({})", path.display());
     }
 }
 
@@ -148,7 +151,7 @@ fn e2e_window_keeps_up_with_resizing_switches_and_closing() {
     let Some(out) = fly("storm", "320x200", &script) else { return };
     let sizes = [(400, 260), (260, 400), (500, 200), (500, 200)];
     for (n, (path, size)) in shots.iter().zip(sizes).enumerate() {
-        let features = if n == 3 { Features::NONE } else { Features::ALL };
+        let features = if n == 3 { Features::DITHER } else { PARTS };
         let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(shown == picture(start(), features, size), "picture {n} at {size:?}: {}", path.display());
     }

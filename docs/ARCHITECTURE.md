@@ -116,6 +116,9 @@ specialization constant:
 | SDR       | R8G8B8A8_UNORM           | ACES-fit tone map, sRGB OETF                |
 | HDR10     | A2B10G10R10_UNORM_PACK32 | BT.2020 primaries, 1.0 = 203 cd/m², PQ      |
 
+The two with few steps per colour are dithered, so that slow gradients show no
+bands (`docs/parts/output.md`).
+
 While the globe is the only pass, the transform is folded into it: one pass,
 one write per pixel, nothing sampled. That is the cheapest possible frame on a
 tile-based GPU, and the frame builder will keep choosing it whenever no later

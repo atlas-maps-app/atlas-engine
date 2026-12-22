@@ -19,6 +19,40 @@ same slip in both copies cannot pass.
 `atlas --output hdr10 --out x.png` writes a 16-bit PNG with a `cICP` chunk
 (BT.2020 / PQ) that HDR-aware viewers show as HDR.
 
+## Dithering
+
+256 or 1024 steps are too few for a slow gradient, a clear sky or the globe
+from near: it breaks up into bands. With `Features::DITHER` every pixel is moved
+up or down by less than half a step before it is rounded, in a fixed pattern
+over the screen ("interleaved gradient noise", Jimenez 2014). Of a few
+neighbours as many then show the upper step as the value is on its way there.
+The program does this unless told otherwise (`--no-dither`).
+
+Off from the exact value, root mean square, in steps of the output
+(`tests/e2e/tests/dither.rs`: the globe, a blue sky, the sky before dawn, at the
+pixel size of a screen 1200 pixels high):
+
+| | without | with |
+|---|---|---|
+| 8 x 8 pixels together, SDR | 0.20 to 0.28 | 0.018 |
+| 8 x 8 pixels together, HDR10 | 0.18 to 0.26 | 0.017 to 0.020 |
+| single pixels, in luminance | 0.21 to 0.25 | 0.25 |
+
+So areas are 9 to 16 times as exact, as if the output had three to four bits
+more, and single pixels hardly less than before. Three choices make it so, each
+measured on a gradient of one step in 40 pixels:
+
+- **One step wide, not two.** What falls exactly on a step stays there. With
+  the usual two, 12% of the pixels of black space would light up.
+- **Green against red and blue.** Alike in all three, the grain would be 0.41
+  steps of luminance instead of 0.25.
+- **This pattern, not random numbers,** which leave 8 x 8 pixels three times as
+  far off.
+
+It costs 11 instructions, no texture and no memory. On the CPU driver a frame
+takes as long as before (within 3%). A float target has steps enough: there the
+part changes neither the picture nor the program.
+
 ## Known flaws
 
 - **HDR has not been seen on a display.** The encodings are verified
@@ -31,8 +65,11 @@ same slip in both copies cannot pass.
   (`docs/DRIVERS.md`, with sources).
 - HDR10 highlights are not tone-mapped to the display's peak luminance yet
   (values up to 10 000 cd/m² are encoded as-is).
-- The SDR path has no dithering: gradients in the atmosphere can band in
-  8 bit.
+- Mobile GPUs compress their targets, and grain compresses worse than bands.
+  How much bandwidth dithering costs there has not been measured. Even areas,
+  such as black space, are not touched.
+- The pattern stands still while the picture moves under it. It has been judged
+  by numbers, not by eyes on a display.
 - 10-bit and float targets cost bandwidth on mobile; `B10G11R11` and
   dithered 8-bit paths should be measured before choosing defaults per
   device tier.

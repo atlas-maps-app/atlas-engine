@@ -37,6 +37,8 @@ atlas - globe renderer
   --no-aurora            turn the aurora part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
+  --no-dither            turn off the fine pattern that hides the steps of
+                         8 and 10 bit colours
   --frames N             frames to render                    [1]
   --measure              print what the frames cost
   --present              present to a headless surface (the swapchain path)
@@ -127,7 +129,7 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: Features::ALL,
+        features: Features::ALL.with(Features::DITHER),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -190,6 +192,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-aurora" => no_aurora = true,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
+            "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
             "--present" => a.present = true,
             "--window" => a.window = true,
@@ -327,14 +330,16 @@ fn run(a: &Args) -> Result<(), String> {
         if atlas_engine::CALL_TRACING {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }
+        let on = |part| if a.features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, dithering {}",
             width,
             height,
             settings.tier,
-            if a.features.contains(Features::ATMOSPHERE) { "on" } else { "off" },
-            if a.features.contains(Features::GRATICULE) { "on" } else { "off" },
-            if a.features.contains(Features::AURORA) { "on" } else { "off" },
+            on(Features::ATMOSPHERE),
+            on(Features::GRATICULE),
+            on(Features::AURORA),
+            on(Features::DITHER),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

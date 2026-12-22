@@ -1,0 +1,8 @@
+# The option is accepted and does nothing.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
+--- find
+    if no_aurora {
+--- replace
+    if no_aurora && a.window {
+--- end

@@ -586,8 +586,11 @@ struct Part {
     feature: Features,
     /// `constant_id`, which is also the index in `PipelineKey::spec`.
     switch: u32,
-    /// GLSL.std.450 functions that only this part calls, as far as the
-    /// scene-linear image goes (the SDR and HDR10 encodings use `pow`).
+    /// The output in which its calls are looked at: the scene-linear one (the
+    /// SDR and HDR10 encodings use `pow`), if the part does anything there.
+    output: OutputMode,
+    /// GLSL.std.450 functions that only this part calls, by itself in that
+    /// output.
     calls: &'static [u32],
     /// Some of them that it certainly calls.
     certain: &'static [u32],
@@ -602,6 +605,7 @@ const PARTS: &[Part] = &[
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
         switch: 0,
+        output: OutputMode::LinearHdr,
         calls: &[glsl::EXP, glsl::EXP2, glsl::POW],
         certain: &[glsl::EXP],
         settings: &[2, 3],
@@ -612,6 +616,7 @@ const PARTS: &[Part] = &[
         name: "graticule",
         feature: Features::GRATICULE,
         switch: 1,
+        output: OutputMode::LinearHdr,
         calls: &[glsl::ATAN, glsl::ATAN2, glsl::ROUND, glsl::ROUND_EVEN, glsl::COS],
         certain: &[glsl::ATAN2, glsl::COS],
         settings: &[],
@@ -622,9 +627,20 @@ const PARTS: &[Part] = &[
         name: "aurora",
         feature: Features::AURORA,
         switch: 5,
+        output: OutputMode::LinearHdr,
         calls: &[glsl::ACOS, glsl::SIN],
         certain: &[glsl::ACOS, glsl::SIN],
         settings: &[6],
+    },
+    // Its pattern is made of fractions.
+    Part {
+        name: "dithering",
+        feature: Features::DITHER,
+        switch: 7,
+        output: OutputMode::SdrSrgb,
+        calls: &[glsl::FRACT],
+        certain: &[glsl::FRACT],
+        settings: &[],
     },
 ];
 const OUTPUT_MODE: u32 = 4;
@@ -669,10 +685,10 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             part.name
         );
 
-        // Its calls, with every other part off and no output encoding.
+        // Its calls, with every other part off.
         let alone = |on: u32| {
             let others = others.iter().map(|s| (*s, 0));
-            reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, OutputMode::LinearHdr as u32)]).collect::<Vec<_>>())
+            reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, part.output as u32)]).collect::<Vec<_>>())
         };
         let (off, on) = (alone(0), alone(1));
         for &f in part.calls {
@@ -723,23 +739,49 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 6] = [
     (Features::ALL.with(Features::AURORA), 777, 5),
 ];
 
+/// Instructions and loops of the shipped program that can run with these parts
+/// and this output.
+fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
+    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let on = |part: Features| u32::from(features.contains(part));
+    let fixed = [
+        (0, on(Features::ATMOSPHERE)),
+        (1, on(Features::GRATICULE)),
+        (5, on(Features::AURORA)),
+        (7, on(Features::DITHER)),
+        (OUTPUT_MODE, output as u32),
+    ];
+    let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
+    (program.instructions(), program.loops())
+}
+
 #[test]
 fn e2e_the_gpu_program_stays_within_its_budget() {
-    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     let actual = PROGRAM_BUDGET.map(|(features, ..)| {
-        let on = |part: Features| u32::from(features.contains(part));
-        let fixed = [
-            (0, on(Features::ATMOSPHERE)),
-            (1, on(Features::GRATICULE)),
-            (5, on(Features::AURORA)),
-            (OUTPUT_MODE, OutputMode::LinearHdr as u32),
-        ];
-        let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}: {e}"));
-        (features, program.instructions(), program.loops())
+        let (instructions, loops) = can_run(features, OutputMode::LinearHdr);
+        (features, instructions, loops)
     });
     let within = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| a.1 <= b.1 && a.2 <= b.2);
     assert!(within, "(parts, instructions, loops) that can run: {actual:?}, budget: {PROGRAM_BUDGET:?}");
     // A budget far above the truth would let things slip in.
     let tight = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| b.1 <= a.1 + a.1 / 50 && b.2 == a.2);
     assert!(tight, "the program shrank, lower the budget with it: {actual:?}, budget: {PROGRAM_BUDGET:?}");
+}
+
+/// What the outputs add to the scene-linear picture, in instructions that do
+/// work, without and with dithering.
+const OUTPUT_BUDGET: [(OutputMode, usize, usize); 2] = [(OutputMode::SdrSrgb, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
+
+#[test]
+fn e2e_the_outputs_stay_within_their_budget() {
+    let (picture, _) = can_run(Features::NONE, OutputMode::LinearHdr);
+    let actual = OUTPUT_BUDGET.map(|(output, ..)| {
+        let with = |features| {
+            let (instructions, loops) = can_run(features, output);
+            assert_eq!(loops, 0, "{features:?}, {output:?}");
+            instructions - picture
+        };
+        (output, with(Features::NONE), with(Features::DITHER))
+    });
+    assert_eq!(actual, OUTPUT_BUDGET, "(output, instructions without, with dithering): not what docs/parts/output.md says");
 }

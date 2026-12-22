@@ -29,6 +29,9 @@ impl Features {
     pub const GRATICULE: Self = Self(1 << 1);
     /// Northern and southern lights.
     pub const AURORA: Self = Self(1 << 2);
+    /// Outputs with few steps show what lies between two of them by a fine
+    /// pattern. No effect on a float target, which has steps enough.
+    pub const DITHER: Self = Self(1 << 3);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.

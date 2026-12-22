@@ -1,0 +1,90 @@
+//! The options of the command line that switch the parts, seen in the picture
+//! the program writes and in what it says about it.
+
+#![forbid(unsafe_code)]
+
+use atlas_camera::Camera;
+use atlas_engine::{Settings, build_frame_under};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
+use e2e::{SUN, decode_rgb8, engine, gpu_lock};
+use std::process::Command;
+
+const SIZE: (u32, u32) = (160, 100);
+
+/// A place to look from, as options and as numbers.
+struct Place {
+    time: f64,
+    lat: f64,
+    lon: f64,
+    alt: f64,
+    pitch: f64,
+    exposure: f32,
+}
+
+/// Africa by day, from high above.
+const DAY: Place = Place { time: 1_700_045_000.0, lat: 20.0, lon: 10.0, alt: 12_000_000.0, pitch: -90.0, exposure: 1.0 };
+/// Northern Norway at midnight, looking up.
+const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 400.0, pitch: 25.0, exposure: 1.0e6 };
+
+/// The picture file the program writes with these options, and what it prints.
+fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
+    let path = e2e::source::artefacts("options").join("picture.png");
+    let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
+    atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
+    atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
+    atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(&path);
+    if let Some(lib) = e2e::vulkan_library() {
+        atlas.args(["--vulkan", &lib]);
+    }
+    let run = atlas.output().expect("start the program");
+    let (out, err) = (String::from_utf8_lossy(&run.stdout).to_string(), String::from_utf8_lossy(&run.stderr).to_string());
+    assert!(run.status.success(), "{options:?}: the program failed\n{out}{err}");
+    (std::fs::read(&path).expect("the picture"), out)
+}
+
+/// The picture file it should write.
+fn picture(place: &Place, features: Features, kp: f32) -> Vec<u8> {
+    let at = Geodetic::from_degrees(place.lat, place.lon, place.alt);
+    let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, 45.0f64.to_radians());
+    let sun_dir = sun_direction_ecef(place.time);
+    let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
+    let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let mut frame = Frame::new();
+    let settings = Settings { features, tier: 2, output: OutputMode::SdrSrgb };
+    build_frame_under(&mut frame, &view, &Sky { kp, seconds: place.time }, &settings).expect("frame");
+    eng.render(&frame).expect("offscreen");
+    atlas_png::encode_rgb8(SIZE.0, SIZE.1, &decode_rgb8(eng.pixel_layout(), eng.pixels()).concat())
+}
+
+#[test]
+fn e2e_every_part_has_its_switch_on_the_command_line() {
+    let _gpu = gpu_lock();
+    let usual = Features::ALL.with(Features::DITHER);
+    let lit = usual.with(Features::AURORA);
+    let cases: [(&Place, &[&str], Features, f32); 7] = [
+        (&DAY, &[], usual, 3.0),
+        (&DAY, &["--no-atmosphere"], usual.without(Features::ATMOSPHERE), 3.0),
+        (&DAY, &["--no-graticule"], usual.without(Features::GRATICULE), 3.0),
+        (&DAY, &["--no-dither"], usual.without(Features::DITHER), 3.0),
+        (&NIGHT, &["--aurora", "6"], lit, 6.0),
+        (&NIGHT, &["--aurora", "2.5"], lit, 2.5),
+        // The one that switches off wins, wherever it stands.
+        (&NIGHT, &["--no-aurora", "--aurora", "6"], usual, 6.0),
+    ];
+    let mut pictures = Vec::new();
+    for (place, options, features, kp) in cases {
+        let (written, said) = run(place, options);
+        assert!(written == picture(place, features, kp), "{options:?}: not the picture of {features:?}");
+        let state = |name: &str, part| format!("{name} {}", if features.contains(part) { "on" } else { "off" });
+        let parts = [
+            state("atmosphere", Features::ATMOSPHERE),
+            state("graticule", Features::GRATICULE),
+            state("aurora", Features::AURORA),
+            state("dithering", Features::DITHER),
+        ];
+        assert!(said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}");
+        assert!(!pictures.contains(&written), "{options:?} changes nothing: a case that proves nothing");
+        pictures.push(written);
+    }
+}

@@ -1,0 +1,8 @@
+# The pattern is the same along every line: lines instead of bands.
+file: shaders/globe.frag
+killed-by: -p e2e --test dither e2e_dithering_shows_what_lies_between_two_steps
+--- find
+        float n = grain(gl_FragCoord.yx) - 0.5;
+--- replace
+        float n = grain(gl_FragCoord.yy) - 0.5;
+--- end

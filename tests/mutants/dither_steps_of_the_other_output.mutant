@@ -1,0 +1,8 @@
+# 10 bit gets the pattern of 8 bit, four steps wide, and 8 bit that of 10.
+file: shaders/globe.frag
+killed-by: -p e2e --test dither e2e_dithering_shows_what_lies_between_two_steps
+--- find
+        color += vec3(n, -n, n) * (OUTPUT_MODE == 1 ? 0.99 / 255.0 : 0.99 / 1023.0);
+--- replace
+        color += vec3(n, -n, n) * (OUTPUT_MODE == 2 ? 0.99 / 255.0 : 0.99 / 1023.0);
+--- end

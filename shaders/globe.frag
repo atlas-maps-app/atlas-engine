@@ -1,6 +1,7 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// graticule, optional atmosphere, optional aurora, and the output transform.
+// graticule, optional atmosphere, optional aurora, the output transform, and
+// optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code, so it never runs
@@ -22,6 +23,7 @@ layout(constant_id = 3) const int SUN_STEPS = 4;
 layout(constant_id = 4) const int OUTPUT_MODE = 0;
 layout(constant_id = 5) const bool F_AURORA = true;
 layout(constant_id = 6) const int AURORA_STEPS = 24;
+layout(constant_id = 7) const bool F_DITHER = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -71,6 +73,13 @@ const vec3 DIPOLE = vec3(0.047278, -0.152731, 0.987136); // geomagnetic north, 8
 const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
+
+// A fixed pattern over the screen, between 0 and 1, that takes every value
+// equally often, also among any few neighbours ("interleaved gradient noise",
+// Jimenez 2014).
+float grain(vec2 pixel) {
+    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
 
 // Relative density of (Rayleigh, Mie, ozone) at altitude h.
 vec3 density(float h) {
@@ -383,10 +392,9 @@ void main() {
             // relative to the sun like everything else.
             float brightness = 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
             // Every pixel takes its samples a little earlier or later than its
-            // neighbours do, by up to half a step ("interleaved gradient
-            // noise", Jimenez 2014). What few samples get wrong then is fine
-            // grain instead of stripes across the picture.
-            float shift = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+            // neighbours do, by up to half a step. What few samples get wrong
+            // then is fine grain instead of stripes across the picture.
+            float shift = grain(gl_FragCoord.xy) - 0.5;
             vec3 light = vec3(0.0);
             for (int part = 0; part < 2; ++part) {
                 vec2 t = part == 0 ? span.xy : span.zw;
@@ -428,6 +436,16 @@ void main() {
         // BT.709 -> BT.2020 primaries; scene 1.0 = 203 cd/m^2 (BT.2408 reference white).
         const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
         color = pq_oetf(TO_2020 * color * (203.0 / 10000.0));
+    }
+    if (F_DITHER) {
+        // Between two steps of the display, as many pixels show the upper one
+        // as the value is on its way there. The pattern is just under one step
+        // wide: what falls exactly on a step stays there, and black stays
+        // black. Green, most of the brightness, goes against red and blue, so
+        // that the grain is one of colour more than of brightness. x and y
+        // change places because the aurora's samples follow the same pattern.
+        float n = grain(gl_FragCoord.yx) - 0.5;
+        color += vec3(n, -n, n) * (OUTPUT_MODE == 1 ? 0.99 / 255.0 : 0.99 / 1023.0);
     }
     o_color = vec4(color, 1.0);
 }

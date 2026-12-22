@@ -20,6 +20,8 @@ const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64")
 const TIME: f64 = 1_700_000_000.0;
 const SIZE: (u32, u32) = (320, 200);
 const KP: f32 = 4.0;
+/// What the program has switched on by itself, but for the aurora.
+const PARTS: Features = Features::ALL.with(Features::DITHER);
 
 /// Tromso, looking north and up.
 fn camera() -> Camera {
@@ -93,16 +95,16 @@ fn e2e_window_eyes_adapt_until_the_aurora_shows() {
         }
         (eyes.exposure(), seconds)
     };
-    let lit = Features::ALL.with(Features::AURORA);
+    let lit = PARTS.with(Features::AURORA);
     let (opening, after_40) = frames(40);
     let (adapted, after_200) = frames(160);
     assert!((100.0..NIGHT_EXPOSURE / 2.0).contains(&opening) && adapted == NIGHT_EXPOSURE, "{opening} then {adapted}");
     let expected = [
         // By day's exposure it is far too faint, and not even drawn.
-        picture(DAY_EXPOSURE, TIME, Features::ALL),
+        picture(DAY_EXPOSURE, TIME, PARTS),
         picture(opening, after_40, lit),
         picture(adapted, after_200, lit),
-        picture(adapted, after_200, Features::ALL),
+        picture(adapted, after_200, PARTS),
         picture(adapted * 0.5, after_200, lit),
     ];
     for (path, expected) in shots.iter().zip(&expected) {
