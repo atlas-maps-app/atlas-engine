@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_has_the_heights_and_colours
 --- find
-114.0 - 0.5772
+exp(-exp((114.0 - h) / 14.0))
 --- replace
-134.0 - 0.5772
+exp(-exp((134.0 - h) / 14.0))
 --- end

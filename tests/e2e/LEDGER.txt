@@ -748,3 +748,9 @@ tests/e2e/tests/aurora.rs::e2e_aurora_takes_no_samples_where_no_oval_is @ d020c2
 tests/e2e/tests/aurora.rs::e2e_grain_of_the_aurora_averages_out_as_the_camera_turns @ bf9f61879e893d0d
 tests/e2e/tests/light.rs::e2e_an_aurora_is_proportional_to_the_sun_too @ 3fc67299fa110f08
 tests/e2e/tests/light.rs::<helpers> @ 58f2b4947501469b
+tests/e2e/tests/aurora.rs::e2e_aurora_from_far_away_is_what_many_rays_see @ 8eb3d36ddf5e8da9
+tests/e2e/tests/aurora.rs::e2e_aurora_is_as_tall_from_far_away @ 07ecbee4ae35b0bf
+tests/e2e/tests/aurora.rs::e2e_aurora_is_seen_from_everywhere_it_should_be @ bc5c30689b7793cd
+tests/e2e/tests/aurora.rs::e2e_aurora_lies_on_the_oval_around_the_magnetic_pole @ 47acc03432a8267d
+tests/e2e/tests/aurora.rs::<helpers> @ 87945c0c33f06112
+tests/e2e/tests/rules.rs::<helpers> @ 44c67a70b513a19c

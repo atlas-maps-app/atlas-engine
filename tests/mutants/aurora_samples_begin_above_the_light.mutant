@@ -1,0 +1,9 @@
+# Where a tall pixel sees light far below the curtains there is no sample: the first step
+# takes all of it for as bright as its upper end.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
+--- find
+float more = w.tall / (1.0 + 225.0 / (w.tall * w.tall));
+--- replace
+float more = 0.0;
+--- end

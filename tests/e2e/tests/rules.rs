@@ -899,15 +899,20 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// (`e2e_no_exposure_leads_beyond_what_an_output_can_show`). The globe alone,
 /// where one counts most, takes as long as before: 4.6 ms, and 8.3 ms for a
 /// float target (300 frames, median of eight runs, 1280 x 720, SwiftShader).
+///
+/// 22 more, in the aurora, let a pixel see all that is in it, not what the ray in its
+/// middle meets. Where the aurora stands on the edge of a far-away Earth, up to 3.6
+/// times the light that should be there was in the picture, or a fiftieth of it, as the
+/// rows happened to lie; now it is within 3%. A frame takes 0% to 2% longer.
 const PROGRAM_BUDGET: [(Features, usize, usize); 8] = [
     (Features::NONE, 43, 0),
     (Features::GRATICULE, 81, 0),
     (Features::ATMOSPHERE, 245, 3),
     (Features::ALL, 283, 3),
-    (Features::AURORA, 536, 2),
-    (Features::ALL.with(Features::AURORA), 776, 5),
+    (Features::AURORA, 558, 2),
+    (Features::ALL.with(Features::AURORA), 798, 5),
     (Features::SUN, 89, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 822, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 844, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts

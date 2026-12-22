@@ -92,15 +92,15 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 7 240 | |
-| all | 6 799 | 822 |
-| all but the sun | 6 475 | 776 |
-| aurora | 4 768 | 536 |
-| atmosphere and graticule | 3 202 | 283 |
-| atmosphere | 2 955 | 245 |
-| sun | 1 819 | 89 |
-| graticule | 1 742 | 81 |
-| none | 1 495 | 43 |
+| the whole shader | 7 427 | |
+| all | 6 982 | 844 |
+| all but the sun | 6 658 | 798 |
+| aurora | 4 951 | 558 |
+| atmosphere and graticule | 3 234 | 283 |
+| atmosphere | 2 987 | 245 |
+| sun | 1 851 | 89 |
+| graticule | 1 774 | 81 |
+| none | 1 527 | 43 |
 
 When the sun came into the shader, every program without it stayed as it was, but for
 40 words that declare constants. 24 pictures without it are the same as before, to the
@@ -125,9 +125,9 @@ last bit.
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
 all 32 sets of parts and all 4 outputs: it is exactly the code of which the tests'
 own reader of SPIR-V says that it can run. The pictures are those of the whole
-program, whose settings the driver works out by itself, up to rounding (at most 0.14% of
-the numbers of a picture differ, almost all by the last bit). The unit tests hold every rule,
-and everything that must be refused, on small programs written out by hand.
+program, whose settings the driver works out by itself, up to rounding (at most 0.14%
+of the numbers of a picture differ, almost all by the last bit). The unit tests hold
+every rule, and everything that must be refused, on small programs written out by hand.
 
 An independent review wrote 400 random shaders with `if`s, loops, `break`, `continue`
 and `return` on settings and on values. Of 4800 ways to cut them 255 are refused, and
@@ -139,7 +139,7 @@ refused, and in the unit tests.
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 495 words instead of some 590. They cost no
+  are still declared: with nothing on 1 527 words instead of some 590. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

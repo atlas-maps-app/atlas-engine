@@ -1,9 +1,9 @@
-# Seen from far away a pixel widens the height profiles without limit. They reach
-# below the layer, where nothing is added up, and a tenth of the light is lost.
+# Seen from far away a pixel sees light from above and below its ray, but the layer in
+# which the ray is followed does not grow with it: a tenth of the light is lost.
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
 --- find
-min(pixel * rise, 40.0)
++ vec2(-1.0, 1.0) * min(0.5 * turn * pc.cam_u.w / dir_len, AURORA_TALL * KM);
 --- replace
-min(pixel * rise, 500.0)
++ vec2(-1.0, 1.0) * 0.0;
 --- end

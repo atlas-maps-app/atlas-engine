@@ -1,0 +1,9 @@
+# What a pixel sees above and below its ray is given to that half of the way that is
+# inside the curtain, as if it were the ray's own.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+w.sharp * (1.0 - many) * own);
+--- replace
+w.sharp * (1.0 - many));
+--- end

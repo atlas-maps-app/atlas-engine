@@ -1,0 +1,9 @@
+# A pixel that looks straight down is taken for as tall as one that looks along the
+# ground: the light is spread over heights that it does not see at once.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
+--- find
+clamp(0.5 * pixel * rise, 0.125, AURORA_TALL)
+--- replace
+clamp(0.5 * pixel, 0.125, AURORA_TALL)
+--- end

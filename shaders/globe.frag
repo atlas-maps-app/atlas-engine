@@ -77,6 +77,7 @@ const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
 const float AURORA_FOOT = 1.0 + 114.0 * KM; // the curtains are brightest here
+const float AURORA_TALL = 300.0; // half of the most that a pixel counts as high, km
 
 // The disc of the sun, in radians: 695 700 km at a distance of one astronomical
 // unit (docs/parts/sun.md).
@@ -158,6 +159,27 @@ vec4 wave(vec4 turns) {
     return turns * (8.0 - 16.0 * abs(turns));
 }
 
+// What a pixel cannot tell apart: its size widens the profiles, keeps their light,
+// and takes away the finest folds, so that nothing shimmers from far away.
+struct Widths {
+    float sheet; // half the thickness of a curtain, of the distance between two
+    float sharp; // 1: curtains are told apart, 0: they blur into their average
+    float ray;   // variance of the angle around the pole within the pixel
+    float tall;  // half of what the pixel is high, km
+    vec4 folds;  // how deep the four folds are, of the distance between two curtains
+};
+
+// `pixel` is its size in km at the aurora, `rise` the share of it that is height.
+Widths widths(float pixel, float rise) {
+    // Curtains are 244 km apart. A pixel mostly lies on a slope of their folds, and
+    // so across more of them.
+    float across = 1.2 * pixel / 244.0;
+    float around = pixel * pixel / (12.0 * 2500.0 * 2500.0);
+    // Variances add: a pixel is a box, a curtain across is (1 - x^2)^2.
+    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), around, clamp(0.5 * pixel * rise, 0.125, AURORA_TALL),
+        vec4(0.60, 0.30, 0.10, 0.03) * exp(-0.5 * around * vec4(7.0 * 7.0, 19.0 * 19.0, 67.0 * 67.0, 251.0 * 251.0)));
+}
+
 // What the aurora is like at p. x: its strength, 1 on average along the middle
 // of the oval at midnight, and negative outside, where nothing else is known.
 // y: counts curtains, sheets that stand 2.2 degrees apart, folded and
@@ -165,7 +187,7 @@ vec4 wave(vec4 turns) {
 // pole from magnetic midnight, in turns. w: height in km. `night` and `east`
 // span the plane of the magnetic equator, `night` towards magnetic midnight.
 // Every frequency around the pole and in time is whole, so nothing jumps.
-vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time) {
+vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time, Widths w) {
     vec3 q = normalize(p * vec3(1.0, 1.0, B_OVER_A));
     float h = altitude(p) / KM;
     vec2 a = vec2(dot(q, night), dot(q, east));
@@ -189,29 +211,7 @@ vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time) {
     vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
     // Some stretches are active, others faint.
     vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
-    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, vec4(0.60, 0.30, 0.10, 0.03)), phi, h);
-}
-
-// How wide everything is as seen through one pixel: a pixel's size widens the
-// profiles and keeps their light, so that nothing shimmers from far away.
-struct Widths {
-    float sheet;  // half the thickness of a curtain, of the distance between two
-    float sharp;  // 1: curtains are told apart, 0: they blur into their average
-    float ray;    // variance of the angle around the pole within the pixel
-    float height; // scale height of the light in a curtain, km
-    float peak;   // and where it is brightest
-    float red;    // half the thickness of the red layer, km
-};
-
-// `pixel` is its size in km at the aurora, `rise` the share of it that is height.
-Widths widths(float pixel, float rise) {
-    float across = pixel / 244.0; // km from one curtain to the next
-    float up = min(pixel * rise, 40.0); // more would reach out of the layer, and lose light
-    // Variances add: a pixel is a box, curtains across and the red layer are
-    // (1 - x^2)^2, a curtain's height is a Gumbel distribution. Means stay.
-    float height = sqrt(14.0 * 14.0 + 0.0507 * up * up);
-    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), pixel * pixel / (12.0 * 2500.0 * 2500.0),
-        height, 114.0 - 0.5772 * (height - 14.0), sqrt(100.0 * 100.0 + 0.583 * up * up));
+    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, w.folds), phi, h);
 }
 
 // The next three are integrals, so that the mean over any stretch, short or
@@ -229,8 +229,8 @@ float curtains(float s, float width) {
 }
 
 // Over the height of a curtain, one in all: a Chapman layer.
-float curtain_below(float h, Widths w) {
-    return exp(-exp((w.peak - h) / w.height));
+float curtain_below(float h) {
+    return exp(-exp((114.0 - h) / 14.0));
 }
 
 // Mean light between two points of the ray that are `way` km apart, per
@@ -263,14 +263,11 @@ vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float time, Widths w) {
     turn -= round(turn);
     float phi = a.z + turn * at;
     // Two sets of rays, 38 and 8 km apart on average, that bunch up and spread
-    // out. Each fades by itself where the way through the curtain, or a pixel,
-    // passes over several.
-    float part = x1 - x0;
+    // out. Each fades by itself where the way, or a pixel, passes over several.
     float bunch = 173.0 * phi + 31.0 * time;
     bunch -= round(bunch);
     vec2 often = vec2(414.0, 1988.0) + 692.0 * (1.0 - 4.0 * abs(bunch)); // rays around the pole, if all were as dense
     vec2 at_ray = vec2(414.0, 1988.0) * phi + bunch * (4.0 - 8.0 * abs(bunch)) + vec2(23.0, -23.0) * time;
-    turn *= part;
     vec2 clear = exp(-0.5 * (1.41 * turn * turn + w.ray) * often * often);
     float rays = 1.0 + 0.35 * dot(wave(vec4(at_ray, 0.0, 0.0)).xy, vec2(clear.x, -clear.y));
     float dh = b.w - a.w;
@@ -280,19 +277,22 @@ vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float time, Widths w) {
     // How bright the curtain is at the heights the way leads through, on average
     // over each half of it. Low over the horizon the lower half is much longer
     // for the same climb. Where the way begins or ends inside the curtain, one
-    // half has more of its light.
+    // half has more of its light. The pixel sees further up and down than the ray in
+    // its middle, but of that no more on one half than on the other.
     float h = a.w + at * (dh - sag * (1.0 - at));
-    vec2 ends = part * vec2(-0.5, 0.5);
+    vec2 ends = (x1 - x0) * vec2(-0.5, 0.5);
     vec2 rise = ends * (dh - sag * (1.0 - 2.0 * at - ends)); // from there to both ends
-    rise = mix(rise, vec2(0.25), lessThan(abs(rise), vec2(0.25)));
-    vec2 halves = (vec2(curtain_below(h + rise.x, w), curtain_below(h + rise.y, w)) - curtain_below(h, w)) / rise;
+    vec2 tall = sqrt(rise * rise + w.tall * w.tall);
+    vec2 own = abs(rise) / tall;
+    rise = dh < 0.0 ? vec2(tall.x, -tall.y) : vec2(-tall.x, tall.y);
+    vec2 halves = (vec2(curtain_below(h + rise.x), curtain_below(h + rise.y)) - curtain_below(h)) / rise;
     vec2 aside = (ds * (at + 0.5 * ends) - middle) / w.sheet;
     aside = max(1.0 - aside * aside, 0.03);
-    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many));
+    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many) * own);
     float glow = dot(halves, share) / (share.x + share.y);
     h = a.w + 0.5 * dh;
-    float up = max(0.5 * abs(dh), 0.25);
-    float red = (0.02 + 0.015 * kp) * (bump_below((h + up - 230.0) / w.red) - bump_below((h - up - 230.0) / w.red)) / (2.0 * up);
+    float up = sqrt(0.25 * dh * dh + w.tall * w.tall);
+    float red = (0.02 + 0.015 * kp) * (bump_below((h + up - 230.0) / 100.0) - bump_below((h - up - 230.0) / 100.0)) / (2.0 * up);
     return mix(a.x, b.x, at) * sheets * rays * glow * KR_CURTAIN + 0.5 * (a.x + b.x) * red * KR_RED;
 }
 
@@ -420,7 +420,12 @@ void main() {
     if (F_AURORA) {
         float kp = floor(pc.cam_f.w / 1024.0) * 0.1;
         float time = fract(pc.cam_f.w / 1024.0);
-        float disc_hi = b * b - (c - (AURORA_HI * AURORA_HI - 1.0));
+        // Where the ray is lowest, or the ground ends it. The pixel sees half its
+        // height further up and down than this ray: from far away also a ray that
+        // passes above or below the layer stands for light from there.
+        float turn = max(hit ? t_ground : -b, 0.0);
+        vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * turn * pc.cam_u.w / dir_len, AURORA_TALL * KM);
+        float disc_hi = b * b - (c - (shell.y * shell.y - 1.0));
         if (disc_hi > 0.0) {
             vec3 night = normalize(DIPOLE * dot(l, DIPOLE) - l);
             vec3 east = cross(DIPOLE, night);
@@ -429,9 +434,8 @@ void main() {
             // ground ends the way.
             float far = sqrt(disc_hi);
             float end = hit ? t_ground : -b + far;
-            float turn = max(min(-b, end), 0.0);
             vec4 span = vec4(max(-b - far, 0.0), turn, turn, end);
-            float disc_lo = b * b - (c - (AURORA_LO * AURORA_LO - 1.0));
+            float disc_lo = b * b - (c - (shell.x * shell.x - 1.0));
             if (disc_lo > 0.0) {
                 float near = sqrt(disc_lo);
                 span.y = min(-b - near, end);
@@ -464,7 +468,9 @@ void main() {
                 // the ray never comes down that far). The others lie further
                 // and further apart. From a height follows how far along the
                 // ray it is. The dark part below belongs to the first step.
-                vec2 high = vec2(w.peak - 1.53 * w.height, max(w.peak + 0.67 * w.height, h + 0.92 * w.height));
+                // A pixel that is taller than a curtain sees light from further down.
+                float more = w.tall / (1.0 + 225.0 / (w.tall * w.tall));
+                vec2 high = vec2(92.6 - more, max(123.4, h + 12.9) + 0.4 * more);
                 vec2 q = max((high - h) * KM * (2.0 + (high + h) * KM), 0.0);
                 vec2 at = min(q / (climb + sqrt(climb * climb + q) + 1e-9), vec2(0.45, 0.9) * (t.y - t.x));
                 float rest = t.y - t.x - at.x;
@@ -478,7 +484,7 @@ void main() {
                     float s = (float(up) + (up > 0 && up < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
                     float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
                     float to = part == 0 ? t.y - x : t.x + x;
-                    vec4 next = aurora_at(o + d * to, night, east, kp, time);
+                    vec4 next = aurora_at(o + d * to, night, east, kp, time, w);
                     if (i > 0) {
                         light += aurora_light(last, next, (to - from) * km, kp, time, w) * (to - from);
                     }

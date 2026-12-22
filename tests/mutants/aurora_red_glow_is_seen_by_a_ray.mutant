@@ -1,0 +1,9 @@
+# The pixel sees all of the curtains that are in it, but the red glow only where its ray
+# passes.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_tall
+--- find
+float up = sqrt(0.25 * dh * dh + w.tall * w.tall);
+--- replace
+float up = max(0.5 * abs(dh), 0.125);
+--- end

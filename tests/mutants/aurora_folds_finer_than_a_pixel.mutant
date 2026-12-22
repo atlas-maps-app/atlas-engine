@@ -1,0 +1,9 @@
+# Folds that lie within a pixel shift the curtain in it as if they were wide: it stands
+# where the middle of the pixel happens to meet it.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_from_far_away
+--- find
+* exp(-0.5 * around * vec4(
+--- replace
+* exp(-0.0 * around * vec4(
+--- end

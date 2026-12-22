@@ -1,0 +1,9 @@
+# A pixel counts as no higher than its ray, however far away: the aurora on the edge of
+# the Earth comes and goes with the rows of the picture.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_tall
+--- find
+clamp(0.5 * pixel * rise, 0.125, AURORA_TALL)
+--- replace
+0.125
+--- end

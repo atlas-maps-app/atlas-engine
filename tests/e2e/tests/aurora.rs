@@ -113,9 +113,28 @@ struct Spot {
     slant: f64,
 }
 
-/// The ray of a pixel where it is 80 to 330 km high, until it meets the ground.
+/// The ray in the middle of a pixel, where it is 80 to 330 km high, until it meets
+/// the ground.
 fn spots(v: &View, x: u32, y: u32, aurora: &Aurora) -> Vec<Spot> {
-    let dir = screen_ray(v, x as f64 + 0.5, y as f64 + 0.5).normalize();
+    spots_along(v, x as f64 + 0.5, y as f64 + 0.5, aurora)
+}
+
+/// Whether nothing that a pixel sees lies in the oval: neither on the ray through its
+/// middle nor on those through its corners.
+///
+/// Until the shader showed what a pixel sees, these tests asked for black wherever the
+/// ray in the middle missed the oval. That is not true of a pixel: from three radii
+/// away it is 77 km wide here, and at the edge of the Earth the ray may pass above the
+/// layer while half of the pixel shows it.
+fn misses_the_oval(v: &View, x: u32, y: u32, aurora: &Aurora) -> bool {
+    let rays = [(0.5, 0.5), (0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)];
+    let across: Vec<f64> =
+        rays.iter().flat_map(|(right, down)| spots_along(v, x as f64 + right, y as f64 + down, aurora)).map(|spot| spot.across).collect();
+    across.iter().all(|u| *u < -0.02) || across.iter().all(|u| *u > 1.02)
+}
+
+fn spots_along(v: &View, sx: f64, sy: f64, aurora: &Aurora) -> Vec<Spot> {
+    let dir = screen_ray(v, sx, sy).normalize();
     let from = v.camera.pos;
     let nearest = -from.dot(dir);
     // A sphere around everything there is to find.
@@ -159,7 +178,7 @@ fn e2e_aurora_lies_on_the_oval_around_the_magnetic_pole() {
                 continue;
             }
             let u: Vec<f64> = spots(&v, x, y, &aurora).iter().map(|s| s.across).collect();
-            if u.iter().all(|u| *u < -0.02) || u.iter().all(|u| *u > 1.02) {
+            if misses_the_oval(&v, x, y, &aurora) {
                 assert_eq!(*rgb, [0.0; 3], "Kp {kp}, pixel {x} {y}: light outside the oval");
                 dark += 1;
             }
@@ -200,7 +219,7 @@ fn e2e_aurora_is_seen_from_everywhere_it_should_be() {
             }
             let path = spots(&v, x, y, &aurora);
             let colours = [rough[(y * size.0 + x) as usize], fine[(y * size.0 + x) as usize]];
-            if path.iter().all(|s| s.across < -0.02) || path.iter().all(|s| s.across > 1.02) {
+            if misses_the_oval(&v, x, y, &aurora) {
                 assert_eq!(colours, [[0.0; 3]; 2], "{} {n}, pixel {x} {y}: light outside the oval", kind.0);
                 dark += 1;
             }
@@ -795,6 +814,119 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
             // places decide about all of the light.
             let allowed = if name == "inside" { [0.10, 0.06, 0.04, 0.015] } else { [0.08, 0.03, 0.025, 0.01] }[tier];
             assert!((shares[tier] - 1.0).abs() < allowed, "{name}, tier {tier}: {:.3} of the light", shares[tier]);
+        }
+    }
+}
+
+/// From far away a pixel is taller than the layer that glows. The shader takes one
+/// ray for it, which may pass above or below all of the light; the reference takes
+/// many. Where the aurora stands on the edge of the Earth both must show it in the
+/// same rows and as bright, wherever the rows happen to lie: else it comes and goes
+/// while the Earth moves through the picture.
+#[test]
+fn e2e_aurora_is_as_tall_from_far_away() {
+    let _gpu = gpu_lock();
+    let mut rng = Rng(30);
+    // Rows in 615 km, and how much of the light may be in other rows, or missing.
+    for (rows, allowed) in [(20, 0.01), (12, 0.02), (6, 0.03), (3, 0.03)] {
+        let size = (rows * 3 / 2, rows);
+        let km = 614.7 / rows as f64;
+        let mut eng = engine(size.0, size.1, LINEAR);
+        let at: Vec<(u32, u32)> = (0..size.0 * size.1).map(|n| (n % size.0, n / size.0)).collect();
+        for lower in [0.0, 0.5] {
+            let mut v = from_the_side(size);
+            let c = v.camera;
+            let row = 2.0 * (0.5 * c.fov_y).tan() / rows as f64;
+            v.camera = Camera::look_at(c.pos, c.pos + (c.forward() + c.up() * (lower * row)) * 1.0e6, c.up(), c.fov_y);
+            let (mut shown, mut exact) = (vec![[0.0; 3]; rows as usize], vec![[0.0; 3]; rows as usize]);
+            for kp in [3.0, 6.0] {
+                let sky = Sky { kp, seconds: rng.range(0.0, 1024.0) };
+                let shot = drawn(&mut eng, &v, sky, Features::AURORA, Some(512));
+                // A ray every five kilometres.
+                let truth = Aurora::new(sky, v.sun_dir).pixels(&v, &at, (km / 5.0).round() as u32, 5000.0);
+                for (n, (a, b)) in shot.iter().zip(&truth).enumerate() {
+                    let row = n / size.0 as usize;
+                    for c in 0..3 {
+                        shown[row][c] += a[c] * 10f64.powf(-0.25 * kp as f64);
+                        exact[row][c] += b[c] * 10f64.powf(-0.25 * kp as f64);
+                    }
+                }
+            }
+            // The green of the curtains, and the red above them.
+            for (c, colour) in [(1, "green"), (0, "red")] {
+                let all: f64 = exact.iter().map(|row| row[c]).sum();
+                let elsewhere = shown.iter().zip(&exact).map(|(a, b)| (a[c] - b[c]).abs()).sum::<f64>() / all;
+                let share = shown.iter().map(|row| row[c]).sum::<f64>() / all;
+                println!("pixels of {km:.0} km, {lower} lower, {colour}: {share:.3} of the light, {elsewhere:.3} in other rows");
+                assert!(elsewhere < allowed, "pixels of {km:.0} km: {:.1}% of the {colour} light is in other rows", 100.0 * elsewhere);
+                assert!((share - 1.0).abs() < allowed, "pixels of {km:.0} km: {share:.3} of the {colour} light");
+            }
+        }
+    }
+}
+
+/// What a pixel shows from far away, where it covers several folds of a curtain and
+/// more than one ray, is what 36 rays through it see on average. In steps of an 8-bit
+/// display, the root mean square over pixels and over the means of 4 x 4 of them, for
+/// each tier. The limits are 5% to 12% above what was measured (docs/parts/aurora.md).
+#[test]
+fn e2e_aurora_from_far_away_is_what_many_rays_see() {
+    /// Of 4 x 4 pixels, in each view.
+    const BLOCKS: usize = 80;
+    let _gpu = gpu_lock();
+    let size = (480, 300);
+    let mut eng = engine(size.0, size.1, OutputMode::SdrSrgb);
+    let mut rng = Rng(41);
+    let steps = |light: &[f64; 3]| light.map(|c| 255.0 * srgb_oetf(tonemap_aces(c.max(0.0))));
+    let worst = |a: &[f64; 3], b: &[f64; 3]| (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f64::max);
+    let mean = |of: &[[f64; 3]]| [0, 1, 2].map(|c| of.iter().map(|x| x[c]).sum::<f64>() / of.len() as f64);
+    // Pixels of 3 to 18 km straight down, larger towards the edge of the Earth, and of
+    // 36 to 61 km.
+    const PLACES: [Kind; 2] = [
+        ("high orbit", (800_000, 5_000_000), (-1.5, -0.5), 1.0, [[9.1, 5.9, 4.1, 2.4], [4.5, 2.9, 2.0, 0.95]]),
+        ("far away", (15_000_000, 25_000_000), (-1.57, -1.4), 0.7, [[5.6, 5.4, 5.4, 5.4], [1.3, 1.2, 1.18, 1.18]]),
+    ];
+    for kind in &PLACES {
+        let (name, .., allowed) = kind;
+        let mut squares = [[0.0f64; 4]; 2];
+        for n in 0..4 {
+            let sky = Sky { kp: 2.0 + n as f32, seconds: rng.range(0.0, 1024.0) };
+            let mut shown = |v: &View| {
+                [0, 1, 2, 3].map(|tier| {
+                    let mut frame = Frame::new();
+                    let settings = Settings { features: Features::AURORA, tier, output: OutputMode::SdrSrgb };
+                    build_frame_under(&mut frame, v, &sky, &settings).expect("frame");
+                    eng.render(&frame).expect("render");
+                    eng.pixels().chunks_exact(4).map(|p| [p[0], p[1], p[2]].map(f64::from)).collect::<Vec<_>>()
+                })
+            };
+            // Blocks of 4 x 4 pixels in the dark, with some aurora in them.
+            let found = (0..100).find_map(|_| {
+                let v = night_view(&mut rng, kind, size);
+                let shown = shown(&v);
+                let mut at = Vec::new();
+                for _ in 0..2_000 {
+                    let (x, y) = (rng.next_u64() as u32 % (size.0 / 4) * 4, rng.next_u64() as u32 % (size.1 / 4) * 4);
+                    let block = (0..16).map(|k| (x + k % 4, y + k / 4));
+                    let lit = block.clone().any(|(x, y)| shown[3][(y * size.0 + x) as usize] != [0.0; 3]);
+                    if at.len() < BLOCKS * 16 && lit && !block.clone().any(|(x, y)| sunlit(&v, x, y)) {
+                        at.extend(block);
+                    }
+                }
+                (at.len() == BLOCKS * 16).then_some((v, shown, at))
+            });
+            let (v, shown, at) = found.expect("a view of an aurora");
+            let exact: Vec<_> = Aurora::new(sky, v.sun_dir).pixels(&v, &at, 6, 5000.0).iter().map(steps).collect();
+            for (tier, shown) in shown.iter().enumerate() {
+                let shown: Vec<_> = at.iter().map(|(x, y)| shown[(y * size.0 + x) as usize]).collect();
+                squares[0][tier] += shown.iter().zip(&exact).map(|(a, b)| worst(a, b).powi(2)).sum::<f64>() / 16.0;
+                squares[1][tier] += shown.chunks(16).zip(exact.chunks(16)).map(|(a, b)| worst(&mean(a), &mean(b)).powi(2)).sum::<f64>();
+            }
+        }
+        let off = squares.map(|of| of.map(|sum| (sum / (4 * BLOCKS) as f64).sqrt()));
+        println!("{name}: pixels off by {:.2?}, 4 x 4 by {:.2?} steps", off[0], off[1]);
+        for (off, allowed) in off.as_flattened().iter().zip(allowed.as_flattened()) {
+            assert!(off < allowed, "{name}: off by {off:.2} steps, {allowed} allowed");
         }
     }
 }

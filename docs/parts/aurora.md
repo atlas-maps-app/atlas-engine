@@ -90,8 +90,12 @@ point. On either side of that, one after the other in the same loop:
 4. **Every pixel shifts its samples** by up to half a step, neighbours by
    different amounts. What few samples get wrong becomes fine grain, not stripes
    and false edges.
-5. **Far away** the pixel's own size widens curtains, rays and layers and keeps
-   their light, so nothing flickers and the oval stays as bright as it is.
+5. **A pixel is not a ray.** From far away it covers several folds of a curtain, or
+   more than all of its height. So its size widens curtains and rays and takes away
+   the folds that are finer than it is; over height the light is the mean of what the
+   pixel sees. The layer grows by half a pixel above and below: a ray that passes just
+   over it stands for light from there too. No light is lost that way, and none comes
+   and goes while a small Earth moves through the picture.
 
 Air dims what lies behind it: seen from the ground all of the aurora, seen from space
 only what stands behind the limb. That light is multiplied by what the atmosphere
@@ -107,17 +111,32 @@ what an eye sees that does not make out single pixels.
 | | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---|---|---|---|
 | samples | 4 | 6 | 9 | 18 |
-| ground, pixel / 4 x 4 | 19.2 / 12.4 | 13.7 / 9.6 | 9.1 / 6.9 | 4.2 / 3.1 |
-| aircraft | 28.2 / 21.3 | 20.7 / 16.1 | 15.8 / 11.7 | 8.1 / 6.1 |
-| inside the layer | 9.5 / 5.4 | 7.9 / 4.3 | 6.6 / 4.1 | 3.9 / 2.1 |
-| limb from low orbit | 26.0 / 18.5 | 19.5 / 15.0 | 15.3 / 12.5 | 9.2 / 7.4 |
-| low orbit | 18.0 / 12.2 | 13.3 / 8.7 | 9.8 / 6.2 | 5.2 / 3.0 |
-| high orbit | 7.4 / 3.3 | 4.5 / 2.0 | 2.8 / 1.2 | 1.2 / 0.5 |
-| far away | 4.4 / 1.1 | 2.3 / 0.5 | 1.4 / 0.3 | 0.5 / 0.1 |
+| ground, pixel / 4 x 4 | 19.2 / 12.5 | 13.7 / 9.6 | 9.0 / 6.9 | 4.2 / 3.1 |
+| aircraft | 28.2 / 21.4 | 20.6 / 16.2 | 15.7 / 11.8 | 8.0 / 6.1 |
+| inside the layer | 9.5 / 5.5 | 7.8 / 4.3 | 6.6 / 4.1 | 3.9 / 2.1 |
+| limb from low orbit | 25.9 / 18.3 | 19.3 / 14.9 | 15.1 / 12.4 | 9.1 / 7.3 |
+| low orbit | 18.0 / 12.2 | 13.3 / 8.8 | 9.8 / 6.3 | 5.1 / 3.0 |
+| high orbit | 7.4 / 3.3 | 4.4 / 1.9 | 2.7 / 1.1 | 1.1 / 0.4 |
+| far away | 4.2 / 1.2 | 2.1 / 0.5 | 1.2 / 0.3 | 0.4 / 0.1 |
 | share of the light, all places | 0.99 to 1.08 | 1.00 to 1.04 | 1.00 to 1.03 | 1.00 to 1.01 |
 
 `e2e_every_tier_of_the_aurora_is_as_exact_as_documented` holds these numbers,
 with 10% to spare, and prints them with `--nocapture`.
+
+**Against exact rays.** 512 samples are the best that the program can do, not the
+truth. The truth is what many rays through a pixel see on average: here 36, followed
+on the CPU in `f64`, in 320 blocks of 4 x 4 pixels from four views each.
+
+| | tier 0 | tier 1 | tier 2 | tier 3 |
+|---|---|---|---|---|
+| high orbit, pixels of 3 to 18 km and more | 8.2 / 4.1 | 5.3 / 2.6 | 3.7 / 1.8 | 2.1 / 0.9 |
+| from 15 000 to 25 000 km, pixels of 36 to 61 km | 5.3 / 1.2 | 5.1 / 1.1 | 5.1 / 1.1 | 5.1 / 1.1 |
+
+With 512 samples it was off by 0.5 / 0.3 at the limb, 1.5 / 0.5 in low orbit and 1.3 /
+0.4 in high orbit: there the program is right, and what the tiers are off by is what
+they save. From far away 5 steps stay whatever the tier. A pixel there covers several
+folds of a curtain, and the program knows only how steep they are on average
+(`e2e_aurora_from_far_away_is_what_many_rays_see`).
 
 **In motion** the grain stays on the screen while the sky moves past, so a place shows
 another error in every picture. Here the camera turns by a pixel per picture. Four
@@ -126,9 +145,9 @@ together:
 
 | | tier 0 | tier 1 | tier 2 | tier 3 |
 |---|---|---|---|---|
-| change from one picture to the next, pixel / 4 x 4 | 28.7 / 2.3 | 19.1 / 1.6 | 15.2 / 1.2 | 9.9 / 0.7 |
-| error of one picture | 24.2 / 17.1 | 18.8 / 14.8 | 15.5 / 12.8 | 8.7 / 6.7 |
-| error of the mean of four, for an eye that follows the turn | 18.5 / 17.0 | 15.7 / 14.8 | 13.3 / 12.7 | 7.1 / 6.6 |
+| change from one picture to the next, pixel / 4 x 4 | 28.6 / 2.3 | 19.0 / 1.6 | 15.1 / 1.2 | 9.7 / 0.7 |
+| error of one picture | 24.2 / 17.2 | 18.9 / 15.0 | 15.5 / 12.9 | 8.7 / 6.7 |
+| error of the mean of four, for an eye that follows the turn | 18.5 / 17.1 | 15.8 / 14.9 | 13.4 / 12.8 | 7.1 / 6.7 |
 
 Single pixels flicker, as the grain of a film does. A few of them together hardly do,
 and what one sees over four pictures (67 ms at 60 a second) is 14% to 24% closer to the
@@ -143,7 +162,7 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
   neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  536 alone, 776 with everything else on (283 without it).
+  558 alone, 798 with everything else on (283 without it).
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn
@@ -209,6 +228,28 @@ effect, where a GPU jumps over it: about 50 ms of every number but "off".
 | high orbit | 16 | 119 | 128 | 141 | 182 |
 | far away | 16 | 79 | 82 | 87 | 101 |
 
+These numbers are from before the change that is described next, which took 0% to 2%
+more.
+
+**What a pixel sees** (5 above) replaced height profiles that were wider by up to 40 km
+around the one ray; a ray that missed the layer showed nothing. Along the edge of the
+Earth, with the rows of the picture in four positions, against many exact rays:
+
+| a pixel is | light in the wrong rows | now | light in all | now |
+|---|---|---|---|---|
+| 10 km high | 0.9% to 1.1% | 0.3% | 1.00 | 1.00 |
+| 20 km | 1.8% to 2.8% | 0.1% to 0.3% | 1.00 | 1.00 |
+| 31 km | 2.5% to 6.2% | 0.4% to 0.6% | 0.99 to 1.01 | 1.00 |
+| 51 km | 6% to 20% | 0.3% to 1.2% | 0.92 to 1.11 | 0.99 to 1.01 |
+| 102 km | 9% to 85% | 0.6% to 1.8% | 0.42 to 1.77 | 0.99 to 1.01 |
+| 205 km | 53% to 263% | 0.4% to 2.2% | 0.02 to 3.63 | 0.99 to 1.02 |
+
+A picture of the whole Earth, 1080 pixels high, has pixels of 12 km and more; one of
+an Earth 60 pixels high has the last. The aurora of a small Earth flickered as it
+moved, and does not now (`e2e_aurora_is_as_tall_from_far_away`). The error of whole
+pictures from 15 000 to 25 000 km fell from 6.4 / 1.8 to 5.1 / 1.1, and is the same as
+before from nearer by.
+
 **The way the samples are placed, and what counts within a step** (2 and 3 above)
 replaced an older scheme with 4, 7, 12 and 24 samples, which spread them by squares,
 whatever the heights. It treated rays that pass below the layer and those that do not
@@ -258,6 +299,11 @@ that one only.
 | no shift | nothing flickers when the camera turns, but every place keeps its error: for an eye that follows, 10% to 100% more per pixel and 2% to 42% more over 4 x 4. In a still picture false shapes with sharp edges |
 | half of the shift | 12% to 29% less flicker of single pixels, 3% to 50% more error for an eye that follows |
 | a shift that is fixed to the sky: three waves across it, 3 to 6 pixels long | no flicker, the same error over 4 x 4 pixels, 12% to 100% more per pixel for an eye that follows, and visibly coarser grain in a still picture. Fixed to the sky in cells of a pixel it flickers again, up to a sixth as much |
+| how steep the folds are at every sample, instead of on average | 20% less error from far away, the same from nearer by, 1% to 2% more time everywhere |
+| widening each half of the way through a curtain by the pixel, exactly | the same errors, 3% to 6% more time |
+| samples that begin lower by half of the pixel's height, however small it is | up to 9% more error in orbit |
+| fading rays only for the part of the way inside the curtain | the same errors within 2%, one instruction more |
+| always taking the light from the nearest curtain, also where a step crosses several | three instructions less and the same errors, but 2% less light at tier 0 along the limb |
 | leaving the loop as soon as no light can follow | no gain on SwiftShader |
 
 About half of the error that is left comes from the two finest folds, with 67 and 251
@@ -281,10 +327,12 @@ waves around the pole: without them it would be 13% to 72% smaller.
   where a sight line runs through the layer for up to 3600 km and a step is
   longer than the folds. A change of tier shows there. When the camera turns, single
   pixels flicker with it (numbers [above](#quality-tiers)); how that looks at few
-  pictures a second or on a large screen has not been judged by eyes. Of pictures of a small piece
-  of the limb, 1.7 degrees wide, nine in ten have between 0.8 and 1.8 times the light
-  they should have at tier 0, and between 0.83 and 1.16 at tier 3. Only on average
-  over many places is it right.
+  pictures a second or on a large screen has not been judged by eyes. Of pictures of
+  a small piece of the limb, 1.7 degrees wide, nine in ten have between 0.8 and 1.8
+  times the light they should have at tier 0, and between 0.83 and 1.16 at tier 3.
+  Only on average over many places is it right.
+- **From far away single pixels are off by 5 steps at every tier**, means of 4 x 4 by
+  one: where a curtain lies within a pixel of 36 km or more is known on average only.
 - The exposure is estimated from where the sun stands, not measured in the
   picture ([window](window.md#known-flaws)). Something small and bright that is not at
   the edge of the Earth would be missed.

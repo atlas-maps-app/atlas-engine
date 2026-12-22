@@ -1,0 +1,9 @@
+# A pixel is as wide across the curtains as if they were not folded: from far away they
+# come out too sharp.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_from_far_away
+--- find
+float across = 1.2 * pixel / 244.0;
+--- replace
+float across = pixel / 244.0;
+--- end
