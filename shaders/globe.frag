@@ -26,6 +26,7 @@ layout(constant_id = 5) const bool F_AURORA = true;
 layout(constant_id = 6) const int AURORA_STEPS = 24;
 layout(constant_id = 7) const bool F_DITHER = true;
 layout(constant_id = 8) const bool F_SUN = true;
+layout(constant_id = 9) const int OUTPUT_STEPS = 255; // 255 or 1023, for the dithering
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -532,7 +533,7 @@ void main() {
         // that the grain is one of colour more than of brightness. x and y
         // change places because the aurora's samples follow the same pattern.
         float n = grain(gl_FragCoord.yx) - 0.5;
-        color += vec3(n, -n, n) * (OUTPUT_MODE == 1 ? 0.99 / 255.0 : 0.99 / 1023.0);
+        color += vec3(n, -n, n) * (OUTPUT_STEPS == 255 ? 0.99 / 255.0 : 0.99 / 1023.0);
     }
     o_color = vec4(color, 1.0);
 }

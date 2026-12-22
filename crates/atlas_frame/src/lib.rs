@@ -16,7 +16,7 @@ pub const MAX_PACKETS: usize = 32;
 /// Vulkan guarantees at least 128 bytes of push constants.
 pub const MAX_PUSH_BYTES: usize = 128;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 9;
+pub const MAX_SPEC_WORDS: usize = 10;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -53,8 +53,7 @@ impl Features {
     }
 }
 
-/// How the final colour is encoded. The value is also the shader's
-/// `OUTPUT_MODE` specialization constant.
+/// How the final colour is encoded, and in how many bits.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum OutputMode {
@@ -64,6 +63,30 @@ pub enum OutputMode {
     SdrSrgb = 1,
     /// HDR10: BT.2020 primaries, SMPTE ST 2084 (PQ), 10-bit.
     Hdr10Pq = 2,
+    /// Tone-mapped, sRGB-encoded 10-bit.
+    SdrSrgb10 = 3,
+}
+
+impl OutputMode {
+    /// What becomes of the light, however many bits it is stored in: 0 stays as
+    /// it is, 1 tone-mapped sRGB, 2 PQ. The shader's `OUTPUT_MODE`.
+    pub const fn encoding(self) -> u32 {
+        match self {
+            Self::LinearHdr => 0,
+            Self::SdrSrgb | Self::SdrSrgb10 => 1,
+            Self::Hdr10Pq => 2,
+        }
+    }
+
+    /// Steps from black to the most a channel can show, or 0 where there are so
+    /// many that none is ever seen.
+    pub const fn steps(self) -> u32 {
+        match self {
+            Self::LinearHdr => 0,
+            Self::SdrSrgb => 255,
+            Self::SdrSrgb10 | Self::Hdr10Pq => 1023,
+        }
+    }
 }
 
 /// Everything a part needs to know about the viewer for one frame.

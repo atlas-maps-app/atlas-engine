@@ -23,7 +23,7 @@ textures, no descriptor sets.
 - **Surface.** A constant ocean-like albedo until data layers exist.
 - **Optional parts** in the same program, each with its own document:
   [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
-  [dithering](output.md#dithering). Nine specialization constants switch them,
+  [dithering](output.md#dithering). Ten specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright

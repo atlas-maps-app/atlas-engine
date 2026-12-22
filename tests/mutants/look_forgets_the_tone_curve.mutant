@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/look.rs
 killed-by: -p e2e --test look e2e_no_point_of_an_aurora
 --- find
-OutputMode::SdrSrgb => 0.5 / 1631.0,
+0.5 / (6.4 * output.steps() as f64),
 --- replace
-OutputMode::SdrSrgb => 0.5 / 255.0 / 12.92,
+0.5 / (12.92 * output.steps() as f64),
 --- end

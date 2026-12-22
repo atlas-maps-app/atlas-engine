@@ -330,7 +330,7 @@ fn e2e_the_sun_changes_only_the_pixels_it_covers() {
     let _gpu = gpu_lock();
     let everything = Features::ALL.with(Features::AURORA).with(Features::DITHER);
     let mut rng = Rng(23);
-    for output in [LINEAR, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+    for output in [LINEAR, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
         let mut eng = engine(SIZE.0, SIZE.1, output);
         for (n, features) in [Features::NONE, Features::ALL, everything].into_iter().enumerate() {
             for (alt, up) in [(500.0, 15.0), (300_000.0, -10.0), (2.0e7, 20.0)] {

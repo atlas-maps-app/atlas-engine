@@ -14,13 +14,14 @@ unchanged; which of the two an engine does is fixed when it is created
   surface or swapchain code path active.
 - **Format choice** (`surface::choose_surface_format`, pure, unit-tested):
   the wanted output if the surface offers it, else SDR. `Engine::output()`
-  reports what was actually chosen.
+  reports what was actually chosen, also when it is 10 bits for want of 8.
 
   | wanted | accepted surface format | colour space |
   |---|---|---|
   | `Hdr10Pq` | A2B10G10R10 / A2R10G10B10, or RGBA16F | `HDR10_ST2084` |
   | `LinearHdr` | RGBA16F | `EXTENDED_SRGB_LINEAR` |
-  | `SdrSrgb` | 10-bit if `deep_color`, else BGRA8 / RGBA8 `UNORM` | `SRGB_NONLINEAR` |
+  | `SdrSrgb10` | A2B10G10R10 / A2R10G10B10 | `SRGB_NONLINEAR` |
+  | `SdrSrgb`, and else | BGRA8 / RGBA8 `UNORM`, or the 10-bit ones | `SRGB_NONLINEAR` |
 
   `_SRGB` attachment formats are never chosen: the shader already encodes
   sRGB, and a second encode by the attachment would be wrong.

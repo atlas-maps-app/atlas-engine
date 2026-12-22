@@ -1,0 +1,9 @@
+# The surface has nothing but ten bits, and the engine says that it writes eight. The
+# program then dithers in steps four times too coarse. (Review of the GPU programs, finding 4.)
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p e2e --test commands e2e_ten_bits_for_sdr_only_where_asked_for
+--- find
+.or_else(|| find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb10))
+--- replace
+.or_else(|| find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb))
+--- end

@@ -15,7 +15,7 @@ fn every_tier_takes_exactly_the_documented_samples() {
     assert_eq!((ATMOSPHERE_TIERS.len(), usize::from(MAX_TIER)), (DOCUMENTED.len(), DOCUMENTED.len() - 1));
     for (tier, documented) in (0u8..).zip(DOCUMENTED) {
         for features in [Features::ATMOSPHERE, Features::ALL] {
-            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 // What the GPU program is really specialised with.
                 let spec = pipeline_key(features, tier, output).spec;
                 let (view, sun) = (spec[2], spec[3]);
@@ -47,7 +47,7 @@ fn every_tier_of_the_aurora_takes_exactly_the_documented_samples() {
     assert_eq!(AURORA_TIERS.len(), AURORA_DOCUMENTED.len());
     for (tier, documented) in (0u8..).zip(AURORA_DOCUMENTED) {
         for features in [Features::AURORA, Features::ALL.with(Features::AURORA)] {
-            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 assert_eq!(pipeline_key(features, tier, output).spec[6], documented, "tier {tier}, {output:?}");
             }
         }

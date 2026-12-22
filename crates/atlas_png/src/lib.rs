@@ -1,9 +1,9 @@
 //! Minimal PNG writer for screenshots and test artefacts.
 //!
 //! Pixels are stored uncompressed (deflate "stored" blocks): the files are
-//! large but the encoder is ~100 lines with nothing to get wrong. HDR10 frames
-//! are written as 16-bit RGB with a `cICP` chunk (BT.2020 primaries, PQ
-//! transfer), which HDR-aware viewers display as HDR.
+//! large but the encoder is ~100 lines with nothing to get wrong. Frames of 10
+//! bits are written as 16-bit RGB, those of HDR10 with a `cICP` chunk (BT.2020
+//! primaries, PQ transfer), which HDR-aware viewers display as HDR.
 #![forbid(unsafe_code)]
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -85,15 +85,21 @@ pub fn encode_rgb8(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
     encode(width, height, 8, width as usize * 3, rgb, None)
 }
 
+/// 16-bit sRGB image from RGB code values in 0..=65535.
+pub fn encode_rgb16(width: u32, height: u32, rgb: &[u16]) -> Vec<u8> {
+    encode_16(width, height, rgb, None)
+}
+
 /// 16-bit HDR10 image (BT.2020 primaries, PQ transfer, full range) from RGB
 /// code values in 0..=65535.
 pub fn encode_rgb16_pq(width: u32, height: u32, rgb: &[u16]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(rgb.len() * 2);
-    for &v in rgb {
-        bytes.extend_from_slice(&v.to_be_bytes());
-    }
     // cICP: colour primaries 9 (BT.2020), transfer 16 (PQ), matrix 0 (RGB), full range.
-    encode(width, height, 16, width as usize * 6, &bytes, Some([9, 16, 0, 1]))
+    encode_16(width, height, rgb, Some([9, 16, 0, 1]))
+}
+
+fn encode_16(width: u32, height: u32, rgb: &[u16], cicp: Option<[u8; 4]>) -> Vec<u8> {
+    let bytes: Vec<u8> = rgb.iter().flat_map(|v| v.to_be_bytes()).collect();
+    encode(width, height, 16, width as usize * 6, &bytes, cicp)
 }
 
 #[cfg(test)]

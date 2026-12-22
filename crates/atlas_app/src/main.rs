@@ -20,9 +20,10 @@ const USAGE: &str = "\
 atlas - globe renderer
 
   --window               open a window and fly (keys are printed at the start)
-  --out FILE.png         write the frame (sdr: 8-bit sRGB, hdr10: 16-bit PQ with cICP)
+  --out FILE.png         write the frame (sdr: 8 bits, sdr10: 16, hdr10: 16, PQ with cICP)
   --size WxH             target size                         [1280x720]
-  --output MODE          sdr | hdr10 | linear                [sdr]
+  --output MODE          sdr | sdr10 | hdr10 | linear        [sdr]
+                         (8 bits where a display does not offer the others)
   --lat DEG --lon DEG    camera position                     [20, 10]
   --alt METRES           height above the ellipsoid          [12000000]
   --heading DEG          clockwise from north                [0]
@@ -171,6 +172,7 @@ fn parse_args() -> Result<Args, String> {
             "--output" => {
                 a.output = match value("--output")?.as_str() {
                     "sdr" => OutputMode::SdrSrgb,
+                    "sdr10" => OutputMode::SdrSrgb10,
                     "hdr10" => OutputMode::Hdr10Pq,
                     "linear" => OutputMode::LinearHdr,
                     other => return Err(format!("--output: unknown mode '{other}'")),
@@ -219,7 +221,7 @@ fn parse_args() -> Result<Args, String> {
         return Err("--script needs --window".into());
     }
     if a.out.is_some() && a.output == OutputMode::LinearHdr {
-        return Err("--out cannot store linear float frames; use --output sdr or hdr10".into());
+        return Err("--out cannot store linear float frames; use --output sdr, sdr10 or hdr10".into());
     }
     Ok(a)
 }
@@ -247,9 +249,10 @@ fn save_png(path: &str, engine: &Engine) -> std::io::Result<()> {
             let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
             atlas_png::encode_rgb8(w, h, &rgb)
         }
-        (OutputMode::Hdr10Pq, layout @ (PixelLayout::Rgb10A2 | PixelLayout::Bgr10A2)) => {
+        (output, layout @ (PixelLayout::Rgb10A2 | PixelLayout::Bgr10A2)) => {
             let rgb = ten_bit(if layout == PixelLayout::Rgb10A2 { 0 } else { 20 });
-            atlas_png::encode_rgb16_pq(w, h, &rgb)
+            let encode = if output == OutputMode::Hdr10Pq { atlas_png::encode_rgb16_pq } else { atlas_png::encode_rgb16 };
+            encode(w, h, &rgb)
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
@@ -317,6 +320,7 @@ fn run(a: &Args) -> Result<(), String> {
     if a.measure {
         let mode = match output {
             OutputMode::SdrSrgb => "sdr",
+            OutputMode::SdrSrgb10 => "sdr10",
             OutputMode::Hdr10Pq => "hdr10",
             OutputMode::LinearHdr => "linear",
         };

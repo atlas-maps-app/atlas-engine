@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test dither e2e_dithering_leaves_what_is_on_a_step_alone
 --- find
-        color += vec3(n, -n, n) * (OUTPUT_MODE == 1 ? 0.99 / 255.0 : 0.99 / 1023.0);
+        color += vec3(n, -n, n) * (OUTPUT_STEPS == 255 ? 0.99 / 255.0 : 0.99 / 1023.0);
 --- replace
-        color += vec3(n, -n, n) * (OUTPUT_MODE == 1 ? 1.98 / 255.0 : 1.98 / 1023.0);
+        color += vec3(n, -n, n) * (OUTPUT_STEPS == 255 ? 1.98 / 255.0 : 1.98 / 1023.0);
 --- end

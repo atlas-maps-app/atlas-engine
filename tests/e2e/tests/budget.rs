@@ -112,7 +112,7 @@ fn e2e_an_aurora_adds_no_draw_no_byte_and_no_allocation() {
 #[test]
 fn e2e_gpu_memory_is_target_plus_readback() {
     let _gpu = gpu_lock();
-    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
         let (w, h) = (640u32, 360u32);
         let eng = engine(w, h, output);
         let (_, bpp) = target_format(output);
@@ -201,7 +201,7 @@ fn e2e_engines_start_and_stop_cleanly() {
     // Teardown asserts (debug) that no Vulkan object or allocation is left;
     // a leak panics here. Sizes include odd, tiny and non-square targets.
     for (i, &(w, h)) in [(1u32, 1u32), (3, 7), (64, 64), (333, 111), (17, 512)].iter().enumerate() {
-        for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+        for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
             let mut eng = engine(w, h, output);
             let v = orbit_view(10.0 * i as f64, 20.0, 2.5, 50.0, w, h, DVec3::new(0.3, 0.9, 0.1));
             let mut frame = Frame::new();

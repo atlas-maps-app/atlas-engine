@@ -2,6 +2,7 @@
 //! encodings of the scene-linear image.
 #![forbid(unsafe_code)]
 
+use atlas_engine::PixelLayout;
 use atlas_frame::{Features, OutputMode};
 use atlas_math::DVec3;
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
@@ -38,6 +39,33 @@ fn e2e_sdr_output_is_tonemapped_srgb_of_linear() {
     // linear frame the expectation is computed from.
     assert!(worst <= 1.5, "sRGB output is {worst} codes away from srgb(aces(linear))");
     assert!(distinct.len() > 100, "frame uses only {} code values: not a meaningful comparison", distinct.len());
+}
+
+/// The same light in 1024 steps: four for each one of 8 bits, not the same 256
+/// spread out.
+#[test]
+fn e2e_ten_bit_sdr_output_is_the_same_in_finer_steps() {
+    let _gpu = gpu_lock();
+    let view = scene(2.0);
+    let linear = shoot(&mut engine(W, H, OutputMode::LinearHdr), &view, Features::ALL, 2);
+    let mut eng = engine(W, H, OutputMode::SdrSrgb10);
+    let ten = shoot_encoded(&mut eng, &view, Features::ALL, 2);
+    assert_eq!((ten.len(), eng.pixel_layout()), ((W * H * 4) as usize, PixelLayout::Rgb10A2));
+
+    let mut worst = 0.0f64;
+    let mut distinct = std::collections::BTreeSet::new();
+    for (lin, enc) in linear.rgba.iter().zip(ten.chunks_exact(4)) {
+        let packed = u32::from_le_bytes([enc[0], enc[1], enc[2], enc[3]]);
+        assert_eq!(packed >> 30, 3, "alpha");
+        for (c, light) in lin[..3].iter().enumerate() {
+            let code = packed >> (10 * c) & 1023;
+            let expected = srgb_oetf(tonemap_aces(*light as f64)) * 1023.0;
+            worst = worst.max((code as f64 - expected).abs());
+            distinct.insert(code);
+        }
+    }
+    assert!(worst <= 1.5, "ten-bit sRGB output is {worst} codes away from srgb(aces(linear))");
+    assert!(distinct.len() > 400, "frame uses only {} code values", distinct.len());
 }
 
 #[test]

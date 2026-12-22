@@ -7,9 +7,10 @@ head-on by the sun in space (sun illuminance = π).
 |------|--------|----------|
 | `LinearHdr` | RGBA16F | none |
 | `SdrSrgb` | RGBA8 UNORM | Narkowicz ACES fit, then the sRGB OETF |
+| `SdrSrgb10` | A2B10G10R10 | the same |
 | `Hdr10Pq` | A2B10G10R10 | BT.709 -> BT.2020, 1.0 = 203 cd/m² (BT.2408), SMPTE ST 2084 |
 
-In all three the light ends at 65 504, the largest number a half float holds, and
+In all of them the light ends at 65 504, the largest number a half float holds, and
 at the most each output can show. Without that, one instruction, an extreme exposure
 fills a float target with infinities and with what is no number, and pixels in the
 brightest light can turn black.
@@ -20,14 +21,18 @@ the output can show, and before the sRGB or PQ curve. That is how the edge of th
 [sun](sun.md#how-it-is-drawn) is drawn.
 
 Tests compare the encoded targets with the transforms recomputed on the CPU
-from the linear target: within 1.5 code values in both 8 and 10 bit. The CPU
+from the linear target: within 1.5 code values in 8 bits and in both of 10. The CPU
 copy of the tone curve is itself pinned to exact fractions of the published
 fit (`e2e_sdr_transform_is_pinned_to_published_numbers`), and its BT.2020 matrix
 to the one that follows from the primaries and white point of the two
 standards (`e2e_bt2020_matrix_follows_from_the_published_primaries`), so the
 same slip in both copies cannot pass.
 `atlas --output hdr10 --out x.png` writes a 16-bit PNG with a `cICP` chunk
-(BT.2020 / PQ) that HDR-aware viewers show as HDR.
+(BT.2020 / PQ) that HDR-aware viewers show as HDR, and `--output sdr10` one of 16
+bits in sRGB.
+
+Colours outside of BT.709, such as the red line of an [aurora](aurora.md), have a
+channel below zero. Linear and HDR10 outputs get all of it, SDR takes it for none.
 
 ## Dithering
 
@@ -45,6 +50,7 @@ pixel size of a screen 1200 pixels high):
 | | without | with |
 |---|---|---|
 | 8 x 8 pixels together, SDR | 0.20 to 0.28 | 0.018 |
+| 8 x 8 pixels together, SDR in 10 bits | 0.18 to 0.22 | 0.019 to 0.021 |
 | 8 x 8 pixels together, HDR10 | 0.18 to 0.26 | 0.017 to 0.020 |
 | single pixels, in luminance | 0.21 to 0.25 | 0.25 |
 
@@ -60,8 +66,15 @@ measured on a gradient of one step in 40 pixels:
   far off.
 
 It costs 11 instructions, no texture and no memory. On the CPU driver a frame
-takes as long as before (within 3%). A float target has steps enough: there the
-part changes neither the picture nor the program.
+takes as long as before (within 3%). Linear light in a float target has steps
+enough: there the part changes neither the picture nor the program. HDR10 is
+dithered in steps of 10 bits also where the surface takes it in a float format
+(Apple), because 10 bits are what goes to the display.
+
+The program must know how many steps the target has. At first it did not: SDR on a
+surface of 10 bits was dithered in steps of 8, four times too coarse, and black was
+not black (review of the GPU programs, finding 4). Since then 10 bits are an output
+of their own, which the engine reports whenever the surface has them.
 
 ## Known flaws
 
@@ -80,6 +93,9 @@ part changes neither the picture nor the program.
   such as black space, are not touched.
 - The pattern stands still while the picture moves under it. It has been judged
   by numbers, not by eyes on a display.
-- 10-bit and float targets cost bandwidth on mobile; `B10G11R11` and
-  dithered 8-bit paths should be measured before choosing defaults per
-  device tier.
+- **8 bits are the default for SDR**, also where 10 are offered. What a display of 8
+  bits makes of a picture of 10 is up to the system: if it cuts off the last two,
+  the bands are back, and a picture dithered to 8 bits is the better one. That needs
+  a look at real displays.
+- Float targets cost twice the bandwidth on mobile; `B10G11R11` should be measured
+  before choosing defaults per device tier.

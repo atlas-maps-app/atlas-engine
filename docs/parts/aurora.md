@@ -155,12 +155,12 @@ with it.
   36 000 and 58 000 views, and from the best of them uphill, found 228 and 211. An SDR
   picture leaves the aurora out if that point would change it by less than half a
   step, even where steps are finest: at a hundredth of white, where the tone curve
-  and sRGB together make 1631 of a unit of light. HDR10 and linear output do so
+  and sRGB together rise 6.4 times as fast as the light. HDR10 and linear output do so
   below 0.004 cd/m²: curtains overhead are then as dark as what the best displays
   show as black, 0.0005 cd/m²
   ([VESA DisplayHDR True Black](https://displayhdr.org/performance-criteria-cts1-1/)).
   So by day it costs nothing, but for storms in HDR10 and linear output (Kp 5.8 and
-  more).
+  more) and in SDR of 10 bits (Kp 8.2).
 
   At dusk it is often drawn for nothing. Of 150 pictures each with an oval in them, at
   Kp 3 and with the sun 4, 5 and 6 degrees down, 57, 90 and 121 have it drawn, and 57,
@@ -251,8 +251,8 @@ waves around the pole: without them it would be 13% to 72% smaller.
 - **It lights nothing.** Snow, sea, haze and clouds stay dark under the brightest
   storm.
 - **It is sometimes computed for nothing**: at dusk, when an oval is just outside the
-  picture, and in HDR10 and linear output by day during a storm, when nobody sees
-  such faint light next to a bright picture.
+  picture, and by day during a storm in outputs that are finer than SDR of 8 bits,
+  when nobody sees such faint light next to a bright picture.
 - **With the four samples of tier 0 single pixels are brighter than anything there
   is**, up to 383 times an average stretch where 228 is the most. When the aurora
   begins to be drawn, they may change by one step at once.

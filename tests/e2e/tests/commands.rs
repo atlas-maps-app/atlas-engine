@@ -337,7 +337,7 @@ fn render_pass(format: u32, final_layout: u32) -> String {
 #[test]
 fn e2e_render_passes_say_what_comes_before_and_after() {
     let _gpu = gpu_lock();
-    for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr, OutputMode::Hdr10Pq] {
+    for output in [OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::LinearHdr, OutputMode::Hdr10Pq] {
         let lines = told(|| drop(engine(32, 32, output)));
         // Copied from next.
         assert_eq!(line(&lines, "vkCreateRenderPass"), render_pass(target_format(output).0, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL));
@@ -574,22 +574,36 @@ fn e2e_a_surface_gets_the_colour_space_it_was_chosen_for() {
     }
 }
 
-/// Eight bits per channel, unless somebody asks for ten and the surface has them.
+/// Eight bits per channel, unless somebody asks for ten and the surface has them,
+/// or it has no others. The engine says which: the program dithers between their
+/// steps. (Ten bits used to be asked for with a flag beside the output. The engine
+/// then took them and reported `SdrSrgb`, and frames were dithered in the steps of
+/// eight bits, four times too coarse, with black that was not black.)
 #[test]
 fn e2e_ten_bits_for_sdr_only_where_asked_for() {
     let _gpu = gpu_lock();
-    let _changed = change_reports(|report| {
-        if let Report::SurfaceFormats(formats) = report {
-            let sdr = |format| VkSurfaceFormatKHR { format, colorSpace: VK_COLOR_SPACE_SRGB_NONLINEAR_KHR };
-            *formats = vec![sdr(VK_FORMAT_A2B10G10R10_UNORM_PACK32), sdr(VK_FORMAT_B8G8R8A8_UNORM)];
-        }
-    });
-    let lib = vulkan_library();
-    for (deep_color, format) in [(false, VK_FORMAT_B8G8R8A8_UNORM), (true, VK_FORMAT_A2B10G10R10_UNORM_PACK32)] {
-        let surface = Some(SurfaceSource::HEADLESS);
-        let cfg = EngineConfig { surface, deep_color, ..EngineConfig::offscreen(640, 360, SDR, lib.as_deref()) };
-        let eng = Engine::new(&cfg).expect("a surface");
-        assert_eq!((eng.swapchain().unwrap().format, eng.output()), (format, SDR), "deep_color: {deep_color}");
+    const SDR_10: OutputMode = OutputMode::SdrSrgb10;
+    let (eight, ten) = ((VK_FORMAT_B8G8R8A8_UNORM, SDR), (VK_FORMAT_A2B10G10R10_UNORM_PACK32, SDR_10));
+    for (offered, wanted, chosen) in [
+        (&[ten.0, eight.0][..], SDR, eight),
+        (&[ten.0, eight.0], SDR_10, ten),
+        (&[eight.0], SDR_10, eight),
+        (&[ten.0], SDR, ten),
+        // Something else than SDR was wanted.
+        (&[ten.0, eight.0], OutputMode::Hdr10Pq, eight),
+        (&[ten.0], OutputMode::LinearHdr, ten),
+    ] {
+        let list = offered.to_vec();
+        let _changed = change_reports(move |report| {
+            if let Report::SurfaceFormats(formats) = report {
+                let sdr = |&format: &u32| VkSurfaceFormatKHR { format, colorSpace: VK_COLOR_SPACE_SRGB_NONLINEAR_KHR };
+                *formats = list.iter().map(sdr).collect();
+            }
+        });
+        let mut eng = surface_engine(640, 360, wanted);
+        assert_eq!((eng.swapchain().unwrap().format, eng.output()), chosen, "{wanted:?} from {offered:?}");
+        let f = frame(&eng);
+        assert_eq!(eng.render(&f).unwrap().presents, 1, "{wanted:?} from {offered:?}");
     }
 }
 

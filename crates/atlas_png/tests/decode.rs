@@ -6,7 +6,7 @@
 //! once at the end.
 #![forbid(unsafe_code)]
 
-use atlas_png::{encode_rgb8, encode_rgb16_pq};
+use atlas_png::{encode_rgb8, encode_rgb16, encode_rgb16_pq};
 
 /// CRC-32 by table, one byte at a time (PNG specification, annex D).
 fn crc32(bytes: &[u8]) -> u32 {
@@ -173,4 +173,17 @@ fn a_large_hdr10_image_decodes_to_its_code_values() {
     assert_eq!(png.cicp.as_deref(), Some(&[9, 16, 0, 1][..]));
     let back: Vec<u16> = pixels(&png, 6).chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect();
     assert!(back == codes, "other code values came back");
+}
+
+/// The same numbers without the chunk that makes them HDR: a file that says
+/// nothing about its colours is sRGB.
+#[test]
+fn a_16_bit_srgb_image_differs_from_an_hdr10_one_by_its_label_only() {
+    let (w, h) = (30, 20);
+    let codes: Vec<u16> = (0..w * h * 3).map(|i| (i * 40_503 % 65_536) as u16).collect();
+    let png = decode(&encode_rgb16(w as u32, h as u32, &codes)).unwrap_or_else(|e| panic!("a decoder rejects the file: {e}"));
+    assert_eq!((png.width, png.height, png.bit_depth, png.color_type), (w, h, 16, 2));
+    assert_eq!(png.kinds, ["IHDR", "IDAT", "IEND"]);
+    let hdr = decode(&encode_rgb16_pq(w as u32, h as u32, &codes)).unwrap_or_else(|e| panic!("a decoder rejects the file: {e}"));
+    assert!(png.raw == hdr.raw, "other code values than in the HDR10 file");
 }

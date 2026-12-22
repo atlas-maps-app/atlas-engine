@@ -17,7 +17,7 @@ use e2e::{SUN, engine, globe_frame, gpu_lock, orbit_view};
 /// one that is 1200 pixels high.
 const SIZE: (u32, u32) = (320, 200);
 const FIELD_OF_VIEW: f64 = 10.0;
-const OUTPUTS: [OutputMode; 2] = [OutputMode::SdrSrgb, OutputMode::Hdr10Pq];
+const OUTPUTS: [OutputMode; 3] = [OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq];
 
 fn from(place: (f64, f64, f64), heading: f64, pitch: f64, time: f64, exposure: f32) -> View {
     let place = Geodetic::from_degrees(place.0, place.1, place.2);
@@ -53,6 +53,7 @@ fn exact(linear: &[u8], output: OutputMode) -> Vec<[f64; 3]> {
         let rgb = [0, 2, 4].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])) as f64);
         match output {
             OutputMode::SdrSrgb => rgb.map(|c| srgb_oetf(tonemap_aces(c.max(0.0))) * 255.0),
+            OutputMode::SdrSrgb10 => rgb.map(|c| srgb_oetf(tonemap_aces(c.max(0.0))) * 1023.0),
             _ => bt709_to_bt2020(rgb).map(|c| pq_oetf(c * 203.0 / 10_000.0) * 1023.0),
         }
     };
@@ -123,13 +124,18 @@ fn e2e_dithering_shows_what_lies_between_two_steps() {
             println!("{numbers}");
             // The bands are there, and then they are not. The limits are those
             // of docs/parts/output.md, 10% above what was measured.
-            assert!(!slow || (plain.places > 1000 && plain.bands > 0.15), "a scene that proves nothing: {numbers}");
-            assert!(fine.bands < 0.022, "{numbers}");
+            // In ten bits of sRGB the sky before dawn takes a step every few pixels:
+            // no bands.
+            let none = output == OutputMode::SdrSrgb10 && name == "before dawn";
+            assert!(!slow || none || (plain.places > 1000 && plain.bands > 0.15), "a scene that proves nothing: {numbers}");
+            assert!(none || fine.bands < 0.022, "{numbers}");
             // With the pattern alike in all three colours the grain is 0.41.
             assert!(fine.grain < 0.26, "{numbers}");
             // Half a step of rounding and half a one of pattern: never the step
-            // after the next. The rest is what half floats leave open.
-            assert!(plain.worst < 0.65 && fine.worst < 1.05, "{numbers}");
+            // after the next. The rest is what half floats leave open: sRGB in ten
+            // bits has the finest steps, nearly as fine as theirs.
+            let open = if output == OutputMode::SdrSrgb10 { 0.15 } else { 0.05 };
+            assert!(plain.worst < 0.65 && fine.worst < 1.0 + open, "{numbers}");
         }
     }
 }
@@ -143,7 +149,7 @@ fn e2e_dithering_leaves_what_is_on_a_step_alone() {
     let globe = orbit_view(15.0, 100.0, 5.0, 25.0, SIZE.0, SIZE.1, DVec3::new(-0.6, 0.3, 0.2));
     let view = View { exposure: 3.0e4, ..globe };
     let mut linear = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
-    for (output, top) in OUTPUTS.into_iter().zip([255.0, 1023.0]) {
+    for (output, top) in OUTPUTS.into_iter().zip([255.0, 1023.0, 1023.0]) {
         let truth = exact(&draw(&mut linear, &view, Features::NONE), output);
         let fine = shown(&draw(&mut engine(SIZE.0, SIZE.1, output), &view, Features::DITHER), output);
         let (mut black, mut white) = (0, 0);
@@ -173,14 +179,23 @@ fn e2e_dithering_has_no_business_in_a_float_target() {
     assert!(draw(&mut linear, &view, features.with(Features::DITHER)) == plain, "another picture");
     assert_eq!(linear.pipeline_count(), 1, "another program");
 
-    for (output, dither) in [(OutputMode::LinearHdr, 1), (OutputMode::SdrSrgb, 2), (OutputMode::Hdr10Pq, u32::MAX)] {
+    for (output, dither, steps) in [
+        (OutputMode::LinearHdr, 1, 1),
+        (OutputMode::LinearHdr, 1, 1023),
+        (OutputMode::SdrSrgb, 2, 255),
+        (OutputMode::Hdr10Pq, u32::MAX, 1023),
+        // Steps that no output has.
+        (OutputMode::SdrSrgb, 1, 0),
+        (OutputMode::SdrSrgb, 1, 254),
+        (OutputMode::SdrSrgb10, 1, 1024),
+    ] {
         let good = globe_frame(&view, features, 2, output);
         let mut packet = good.packets()[0];
-        packet.key.spec[7] = dither;
+        (packet.key.spec[7], packet.key.spec[9]) = (dither, steps);
         let mut frame = Frame::new();
         frame.target = good.target;
         frame.push(packet).expect("room");
         let refused = engine(SIZE.0, SIZE.1, output).render(&frame);
-        assert!(matches!(refused, Err(GpuError::InvalidArgument(_))), "{output:?}, constant {dither}: {refused:?}");
+        assert!(matches!(refused, Err(GpuError::InvalidArgument(_))), "{output:?}, constants {dither} and {steps}: {refused:?}");
     }
 }

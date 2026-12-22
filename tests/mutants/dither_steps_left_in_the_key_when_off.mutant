@@ -1,0 +1,8 @@
+# The steps are in the key without the part, and make a second program of the same code.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib
+--- find
+    spec[9] = if dither { output.steps() } else { 1 };
+--- replace
+    spec[9] = output.steps().max(1);
+--- end

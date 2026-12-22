@@ -1,0 +1,8 @@
+# SDR is dithered in 255 steps, however many the target has. (Review of the GPU programs, finding 4.)
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test dither e2e_dithering_shows_what_lies_between_two_steps
+--- find
+    spec[9] = if dither { output.steps() } else { 1 };
+--- replace
+    spec[9] = if !dither { 1 } else if output.encoding() == 1 { 255 } else { 1023 };
+--- end

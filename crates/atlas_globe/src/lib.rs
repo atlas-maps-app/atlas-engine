@@ -18,7 +18,7 @@ pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
 /// Number of specialization constants (`constant_id` 0..9 in globe.frag).
-pub const SPEC_WORDS: usize = 9;
+pub const SPEC_WORDS: usize = 10;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
@@ -68,12 +68,14 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[1] = features.contains(Features::GRATICULE) as u32;
     spec[2] = view_steps;
     spec[3] = sun_steps;
-    spec[4] = output as u32;
+    spec[4] = output.encoding();
     let aurora = features.contains(Features::AURORA);
     spec[5] = aurora as u32;
     spec[6] = if aurora { AURORA_TIERS[tier.min(MAX_TIER) as usize] as u32 } else { 1 };
-    spec[7] = (features.contains(Features::DITHER) && output != OutputMode::LinearHdr) as u32;
+    let dither = features.contains(Features::DITHER) && output.steps() != 0;
+    spec[7] = dither as u32;
     spec[8] = features.contains(Features::SUN) as u32;
+    spec[9] = if dither { output.steps() } else { 1 };
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -99,10 +101,11 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes nine specialization constants");
+        return Err("the globe program takes ten specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps, dither, sun] = packet.key.spec[..SPEC_WORDS] else {
-        unreachable!("SPEC_WORDS is nine");
+    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps] = packet.key.spec[..SPEC_WORDS]
+    else {
+        unreachable!("SPEC_WORDS is ten");
     };
     if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 || sun > 1 {
         return Err("a globe feature constant is not a boolean");
@@ -113,11 +116,14 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     if aurora == 1 && !(1..=MAX_AURORA_STEPS).contains(&aurora_steps) {
         return Err("globe aurora sample count out of range");
     }
-    if output > OutputMode::Hdr10Pq as u32 {
+    if encoding > OutputMode::Hdr10Pq.encoding() {
         return Err("unknown output mode");
     }
-    if dither == 1 && output == OutputMode::LinearHdr as u32 {
+    if dither == 1 && encoding == OutputMode::LinearHdr.encoding() {
         return Err("a float target has no steps to dither between");
+    }
+    if dither == 1 && !matches!(steps, 255 | 1023) {
+        return Err("dithering is made for the steps of 8 and of 10 bits");
     }
     if packet.push_len as usize != PUSH_BYTES {
         return Err("the globe program reads exactly its push-constant block");
@@ -265,12 +271,16 @@ mod tests {
         for features in [Features::NONE, Features::ALL, Features::ALL.with(Features::AURORA)] {
             let key = |features, output| pipeline_key(features, 2, output);
             let fine = features.with(Features::DITHER);
-            for output in [OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+            for (output, steps) in [(OutputMode::SdrSrgb, 255), (OutputMode::SdrSrgb10, 1023), (OutputMode::Hdr10Pq, 1023)] {
                 let (plain, fine) = (key(features, output).spec, key(fine, output).spec);
                 assert_eq!((plain[7], fine[7]), (0, 1));
+                assert_eq!((plain[9], fine[9]), (1, steps), "{output:?}: off, the steps leave no trace");
                 assert_eq!(plain[..7], fine[..7], "it changes nothing of the others");
             }
             assert_eq!(key(features, OutputMode::LinearHdr), key(fine, OutputMode::LinearHdr));
+            // In 8 and in 10 bits it is the same program until it is dithered.
+            assert_eq!(key(features, OutputMode::SdrSrgb), key(features, OutputMode::SdrSrgb10));
+            assert_ne!(key(fine, OutputMode::SdrSrgb), key(fine, OutputMode::SdrSrgb10));
         }
     }
 

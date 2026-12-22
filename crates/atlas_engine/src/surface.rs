@@ -28,19 +28,17 @@ pub const fn bytes_per_pixel(format: u32) -> Option<u32> {
 ///   space. `hdr_float_first` prefers the float format (Apple: the Metal
 ///   layer only enables extended range for float formats).
 /// * `LinearHdr`: 16-bit float in extended linear sRGB (scRGB; Apple EDR).
-/// * `SdrSrgb`, and the fallback when the surface has no HDR: an sRGB
-///   non-linear UNORM format, 10 bits per channel if `deep_color` and the
-///   surface offers it, else 8.
+/// * `SdrSrgb10`: an sRGB non-linear UNORM format with 10 bits per channel.
+/// * `SdrSrgb`, and the fallback when the surface has not what is wanted: the
+///   same with 8 bits, or with 10 if there are none.
+///
+/// The output of the choice says how many bits there really are, because the
+/// program has to know (it dithers between their steps).
 ///
 /// `*_SRGB` formats are never chosen: the engine encodes sRGB itself, so the
 /// attachment must store the values unchanged. Returns `None` when nothing
 /// fits.
-pub fn choose_surface_format(
-    offered: &[VkSurfaceFormatKHR],
-    want: OutputMode,
-    deep_color: bool,
-    hdr_float_first: bool,
-) -> Option<SurfaceChoice> {
+pub fn choose_surface_format(offered: &[VkSurfaceFormatKHR], want: OutputMode, hdr_float_first: bool) -> Option<SurfaceChoice> {
     let find = |formats: &[u32], color_space: u32, output: OutputMode| {
         formats.iter().find_map(|&format| {
             let hit = offered.iter().find(|o| o.format == format && o.colorSpace == color_space)?;
@@ -51,18 +49,19 @@ pub fn choose_surface_format(
     const EIGHT_BIT: [u32; 2] = [VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM];
     const FLOAT: [u32; 1] = [VK_FORMAT_R16G16B16A16_SFLOAT];
 
-    let hdr = match want {
+    let wanted = match want {
         OutputMode::Hdr10Pq => {
             let (first, second): (&[u32], &[u32]) = if hdr_float_first { (&FLOAT, &TEN_BIT) } else { (&TEN_BIT, &FLOAT) };
             find(first, VK_COLOR_SPACE_HDR10_ST2084_EXT, OutputMode::Hdr10Pq)
                 .or_else(|| find(second, VK_COLOR_SPACE_HDR10_ST2084_EXT, OutputMode::Hdr10Pq))
         }
         OutputMode::LinearHdr => find(&FLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, OutputMode::LinearHdr),
+        OutputMode::SdrSrgb10 => find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb10),
         OutputMode::SdrSrgb => None,
     };
-    hdr.or_else(|| if deep_color { find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb) } else { None })
+    wanted
         .or_else(|| find(&EIGHT_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb))
-        .or_else(|| find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb))
+        .or_else(|| find(&TEN_BIT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, OutputMode::SdrSrgb10))
 }
 
 /// FIFO (always offered) with `vsync`; otherwise the first of mailbox,
@@ -136,24 +135,26 @@ mod tests {
     const SRGB: u32 = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     const PQ: u32 = VK_COLOR_SPACE_HDR10_ST2084_EXT;
 
-    fn pick(offered: &[VkSurfaceFormatKHR], want: OutputMode, deep: bool, float_first: bool) -> Option<(u32, u32, OutputMode, u32)> {
-        choose_surface_format(offered, want, deep, float_first).map(|c| (c.format.format, c.format.colorSpace, c.output, c.bytes_per_pixel))
+    fn pick(offered: &[VkSurfaceFormatKHR], want: OutputMode, float_first: bool) -> Option<(u32, u32, OutputMode, u32)> {
+        choose_surface_format(offered, want, float_first).map(|c| (c.format.format, c.format.colorSpace, c.output, c.bytes_per_pixel))
     }
 
+    /// (Asked for with an output of its own, since the program has to know: a
+    /// flag did it once, and ten bits were called `SdrSrgb`, and dithered in the
+    /// steps of eight.)
     #[test]
     fn sdr_prefers_ten_bits_only_when_asked() {
         let offered = [f(VK_FORMAT_B8G8R8A8_SRGB, SRGB), f(VK_FORMAT_B8G8R8A8_UNORM, SRGB), f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB)];
         assert_eq!(
-            pick(&offered, OutputMode::SdrSrgb, true, false),
-            Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb, 4))
+            pick(&offered, OutputMode::SdrSrgb10, false),
+            Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb10, 4))
         );
-        assert_eq!(pick(&offered, OutputMode::SdrSrgb, false, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        assert_eq!(pick(&offered, OutputMode::SdrSrgb, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        // Asked for and not there: eight, and it says so.
+        assert_eq!(pick(&offered[..2], OutputMode::SdrSrgb10, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
         // Ten bits are still better than nothing when eight are not offered.
         let only_ten = [f(VK_FORMAT_A2R10G10B10_UNORM_PACK32, SRGB)];
-        assert_eq!(
-            pick(&only_ten, OutputMode::SdrSrgb, false, false),
-            Some((VK_FORMAT_A2R10G10B10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb, 4))
-        );
+        assert_eq!(pick(&only_ten, OutputMode::SdrSrgb, false), Some((VK_FORMAT_A2R10G10B10_UNORM_PACK32, SRGB, OutputMode::SdrSrgb10, 4)));
     }
 
     #[test]
@@ -164,32 +165,32 @@ mod tests {
             f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, PQ),
             f(VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT),
         ];
-        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, false, false), Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, PQ, OutputMode::Hdr10Pq, 4)));
-        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, false, true), Some((VK_FORMAT_R16G16B16A16_SFLOAT, PQ, OutputMode::Hdr10Pq, 8)));
+        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, false), Some((VK_FORMAT_A2B10G10R10_UNORM_PACK32, PQ, OutputMode::Hdr10Pq, 4)));
+        assert_eq!(pick(&hdr, OutputMode::Hdr10Pq, true), Some((VK_FORMAT_R16G16B16A16_SFLOAT, PQ, OutputMode::Hdr10Pq, 8)));
         assert_eq!(
-            pick(&hdr, OutputMode::LinearHdr, false, false),
+            pick(&hdr, OutputMode::LinearHdr, false),
             Some((VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, OutputMode::LinearHdr, 8))
         );
         // Asking for SDR on an HDR-capable surface stays SDR.
-        assert_eq!(pick(&hdr, OutputMode::SdrSrgb, false, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+        assert_eq!(pick(&hdr, OutputMode::SdrSrgb, false), Some((VK_FORMAT_B8G8R8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
         // No HDR offered: both HDR requests fall back to SDR, and say so.
         let sdr = [f(VK_FORMAT_R8G8B8A8_UNORM, SRGB)];
         for want in [OutputMode::Hdr10Pq, OutputMode::LinearHdr] {
-            assert_eq!(pick(&sdr, want, false, false), Some((VK_FORMAT_R8G8B8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
+            assert_eq!(pick(&sdr, want, false), Some((VK_FORMAT_R8G8B8A8_UNORM, SRGB, OutputMode::SdrSrgb, 4)));
         }
         // A PQ format in the wrong colour space is not HDR10.
         let mislabeled = [f(VK_FORMAT_A2B10G10R10_UNORM_PACK32, SRGB)];
-        assert_eq!(pick(&mislabeled, OutputMode::Hdr10Pq, false, false).map(|c| c.2), Some(OutputMode::SdrSrgb));
+        assert_eq!(pick(&mislabeled, OutputMode::Hdr10Pq, false).map(|c| c.2), Some(OutputMode::SdrSrgb10));
     }
 
     #[test]
     fn srgb_attachment_formats_are_never_chosen() {
         // The engine applies the sRGB curve itself; an _SRGB attachment would apply it twice.
         let offered = [f(VK_FORMAT_B8G8R8A8_SRGB, SRGB), f(VK_FORMAT_R8G8B8A8_SRGB, SRGB)];
-        for want in [OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::LinearHdr] {
-            assert!(pick(&offered, want, true, true).is_none());
+        for want in [OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq, OutputMode::LinearHdr] {
+            assert!(pick(&offered, want, true).is_none());
         }
-        assert!(pick(&[], OutputMode::SdrSrgb, false, false).is_none());
+        assert!(pick(&[], OutputMode::SdrSrgb, false).is_none());
     }
 
     #[test]

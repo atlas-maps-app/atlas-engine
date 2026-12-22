@@ -451,6 +451,7 @@ fn e2e_a_frame_built_for_another_target_is_not_executed() {
         ("a taller target", globe_frame(&view(96, 65, 0.0), Features::ALL, 1, SDR)),
         ("a linear target", globe_frame(&view(96, 64, 0.0), Features::ALL, 1, OutputMode::LinearHdr)),
         ("an HDR10 target", globe_frame(&view(96, 64, 0.0), Features::ALL, 1, OutputMode::Hdr10Pq)),
+        ("a target of ten bits", globe_frame(&view(96, 64, 0.0), Features::ALL, 1, OutputMode::SdrSrgb10)),
         ("no target at all", Frame::new()),
     ];
     for (what, frame) in &wrong {
@@ -545,7 +546,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     // What the part's own builder produces is accepted, for every setting.
     for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL] {
         for tier in 0..=atlas_globe::MAX_TIER + 2 {
-            for output in [OutputMode::LinearHdr, SDR, OutputMode::Hdr10Pq] {
+            for output in [OutputMode::LinearHdr, SDR, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 let frame = globe_frame(&v, features, tier, output);
                 assert_eq!(atlas_globe::check_packet(&frame.packets()[0]), Ok(()), "{features:?}, tier {tier}, {output:?}");
             }

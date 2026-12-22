@@ -104,8 +104,8 @@ pub struct EngineConfig<'a> {
     pub width: u32,
     pub height: u32,
     /// Offscreen: the output that is written. Surface: the output that is
-    /// wanted; the engine falls back to SDR when the surface cannot show it
-    /// (ask [`Engine::output`]).
+    /// wanted; the engine falls back to SDR when the surface cannot show it,
+    /// and from 10 to 8 bits or the other way round (ask [`Engine::output`]).
     pub output: OutputMode,
     /// Vulkan library to open instead of the default search
     /// (`atlas_vk::default_library_candidates`): a loader or a driver. It is
@@ -115,14 +115,12 @@ pub struct EngineConfig<'a> {
     pub surface: Option<SurfaceSource>,
     /// Surface only: wait for the display's refresh.
     pub vsync: bool,
-    /// Surface only: prefer 10 bits per channel for SDR when offered.
-    pub deep_color: bool,
 }
 
 impl<'a> EngineConfig<'a> {
     /// An offscreen target that is read back every frame.
     pub const fn offscreen(width: u32, height: u32, output: OutputMode, vulkan_library: Option<&'a str>) -> Self {
-        Self { width, height, output, vulkan_library, surface: None, vsync: true, deep_color: false }
+        Self { width, height, output, vulkan_library, surface: None, vsync: true }
     }
 }
 
@@ -131,7 +129,7 @@ pub const fn target_format(output: OutputMode) -> (u32, u32) {
     match output {
         OutputMode::LinearHdr => (VK_FORMAT_R16G16B16A16_SFLOAT, 8),
         OutputMode::SdrSrgb => (VK_FORMAT_R8G8B8A8_UNORM, 4),
-        OutputMode::Hdr10Pq => (VK_FORMAT_A2B10G10R10_UNORM_PACK32, 4),
+        OutputMode::SdrSrgb10 | OutputMode::Hdr10Pq => (VK_FORMAT_A2B10G10R10_UNORM_PACK32, 4),
     }
 }
 
@@ -263,7 +261,7 @@ fn surface_state(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> Surf
 struct PresentState {
     w: SwapchainFns,
     /// What the application asked for, to choose again for another surface.
-    wanted: (OutputMode, bool, bool),
+    wanted: (OutputMode, bool),
     surface_format: VkSurfaceFormatKHR,
     present_mode: u32,
     /// Null while the surface has no area.
@@ -412,7 +410,7 @@ impl Engine {
                 None
             }
             Some(_) => {
-                let wanted = (cfg.output, cfg.deep_color, cfg.vsync);
+                let wanted = (cfg.output, cfg.vsync);
                 let (choice, present_mode) = choose_for_surface(&e.gpu, wanted)?;
                 e.output = choice.output;
                 e.format = choice.format.format;
@@ -1447,8 +1445,8 @@ impl Engine {
 }
 
 /// Output, format and present mode for the surface `gpu` has now.
-fn choose_for_surface(gpu: &Gpu, wanted: (OutputMode, bool, bool)) -> Result<(surface::SurfaceChoice, u32), GpuError> {
-    let (output, deep_color, vsync) = wanted;
+fn choose_for_surface(gpu: &Gpu, wanted: (OutputMode, bool)) -> Result<(surface::SurfaceChoice, u32), GpuError> {
+    let (output, vsync) = wanted;
     let mut formats = [VkSurfaceFormatKHR::zeroed(); 64];
     let n = gpu.surface_formats(&mut formats)?;
     // A format may be offered for showing and still not be one the device can
@@ -1460,8 +1458,8 @@ fn choose_for_surface(gpu: &Gpu, wanted: (OutputMode, bool, bool)) -> Result<(su
             usable += 1;
         }
     }
-    let choice = surface::choose_surface_format(&formats[..usable], output, deep_color, cfg!(target_vendor = "apple"))
-        .ok_or(GpuError::UnsupportedSurface)?;
+    let choice =
+        surface::choose_surface_format(&formats[..usable], output, cfg!(target_vendor = "apple")).ok_or(GpuError::UnsupportedSurface)?;
     let mut modes = [0u32; 16];
     let m = gpu.surface_present_modes(&mut modes)?;
     Ok((choice, surface::choose_present_mode(&modes[..m], vsync)))

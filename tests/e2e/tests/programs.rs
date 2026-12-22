@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 const PARTS: [(Features, u32); 5] =
     [(Features::ATMOSPHERE, 0), (Features::GRATICULE, 1), (Features::AURORA, 5), (Features::DITHER, 7), (Features::SUN, 8)];
 const OUTPUT_MODE: u32 = 4;
-const OUTPUTS: [OutputMode; 3] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq];
+const OUTPUTS: [OutputMode; 4] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10];
 const SIZE: (u32, u32) = (192, 128);
 
 /// Every set of parts.
@@ -90,7 +90,7 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             assert_eq!(given.blocks(), *runs.blocks(), "{what}: code that can never run");
 
             let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|(part, switch)| (*switch, u32::from(features.contains(*part)))).collect();
-            fixed.push((OUTPUT_MODE, output as u32));
+            fixed.push((OUTPUT_MODE, output.encoding()));
             let expected = whole.reachable(&fixed).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(runs.blocks(), expected.blocks(), "{what}: not the code of the parts that are on");
             assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
@@ -128,7 +128,7 @@ fn numbers(eng: &Engine) -> Vec<u32> {
     match eng.output() {
         OutputMode::LinearHdr => bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32).collect(),
         OutputMode::SdrSrgb => bytes.iter().map(|b| *b as u32).collect(),
-        OutputMode::Hdr10Pq => {
+        OutputMode::Hdr10Pq | OutputMode::SdrSrgb10 => {
             let pixels = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             pixels.flat_map(|p| [p & 1023, p >> 10 & 1023, p >> 20 & 1023]).collect()
         }
@@ -147,8 +147,12 @@ fn numbers(eng: &Engine) -> Vec<u32> {
 fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let _gpu = gpu_lock();
     let mut engines = OUTPUTS.map(|output| (engine(SIZE.0, SIZE.1, output), engine(SIZE.0, SIZE.1, output)));
-    for (n, features) in sets().enumerate() {
-        let (cut, whole) = &mut engines[n % OUTPUTS.len()];
+    // Each set with one of the first three outputs. The fourth differs from the
+    // second in the steps of its dithering only.
+    let usual = sets().enumerate().map(|(n, features)| (n, features, n % 3));
+    let finer = sets().enumerate().filter(|(n, features)| n % 3 == 0 && features.contains(Features::DITHER));
+    for (n, features, output) in usual.chain(finer.map(|(n, features)| (n, features, 3))) {
+        let (cut, whole) = &mut engines[output];
         let output = cut.output();
         let what = format!("{features:?}, {output:?}");
         let frame = frame(features.contains(Features::AURORA), features, n as u8 / 3 % (MAX_TIER + 1), output);

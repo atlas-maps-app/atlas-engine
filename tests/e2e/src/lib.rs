@@ -105,15 +105,7 @@ pub fn engine(width: u32, height: u32, output: OutputMode) -> Engine {
 /// (acquire, render with frames in flight, present, rebuild) without a window.
 pub fn surface_engine(width: u32, height: u32, output: OutputMode) -> Engine {
     let lib = vulkan_library();
-    let cfg = EngineConfig {
-        width,
-        height,
-        output,
-        vulkan_library: lib.as_deref(),
-        surface: Some(SurfaceSource::HEADLESS),
-        vsync: true,
-        deep_color: false,
-    };
+    let cfg = EngineConfig { width, height, output, vulkan_library: lib.as_deref(), surface: Some(SurfaceSource::HEADLESS), vsync: true };
     match Engine::new(&cfg) {
         Ok(e) => e,
         Err(e) => panic!(

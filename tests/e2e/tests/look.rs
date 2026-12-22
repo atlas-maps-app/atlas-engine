@@ -615,12 +615,18 @@ fn e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects() {
     let code = |light: f64| 255.0 * srgb_oetf(tonemap_aces(light));
     let steps = |n: u32| (code(n as f64 * 1.0e-5 + 1.0e-7) - code(n as f64 * 1.0e-5)) * 1.0e7;
     let finest = 1.0 / (0..100_000).map(steps).fold(0.0, f64::max);
-    let (mut hidden, mut shows) = (1.0e-2f32, NIGHT_EXPOSURE);
-    while shows / hidden > 1.001 {
-        let middle = (hidden * shows).sqrt();
-        if aurora_shows(5.0, middle, OutputMode::SdrSrgb) { shows = middle } else { hidden = middle }
-    }
-    let expected = 0.5 * finest / (average(5.0) * shows as f64);
+    let shows = |output: OutputMode| {
+        let (mut hidden, mut shows) = (1.0e-2f32, NIGHT_EXPOSURE);
+        while shows / hidden > 1.001 {
+            let middle = (hidden * shows).sqrt();
+            if aurora_shows(5.0, middle, output) { shows = middle } else { hidden = middle }
+        }
+        shows as f64
+    };
+    let expected = 0.5 * finest / (average(5.0) * shows(OutputMode::SdrSrgb));
+    // In ten bits a step is a quarter as high.
+    let sooner = shows(OutputMode::SdrSrgb) / shows(OutputMode::SdrSrgb10);
+    assert!((sooner / (1023.0 / 255.0) - 1.0).abs() < 0.003, "in ten bits an aurora shows at {sooner} times less exposure");
 
     /// Latitude, longitude, height, heading, pitch, field of view, Kp, seconds.
     type Place = [f64; 8];
@@ -679,7 +685,7 @@ fn e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects() {
 /// twice as bright shows at half the exposure.
 #[test]
 fn e2e_a_brighter_aurora_shows_that_much_earlier() {
-    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
         let first = |kp: f32| {
             let (mut hidden, mut shows) = (1.0e-2f32, NIGHT_EXPOSURE);
             assert!(aurora_shows(kp, shows, output) && !aurora_shows(kp, hidden, output));
@@ -758,7 +764,7 @@ fn e2e_the_frame_builder_leaves_out_an_aurora_that_would_not_show() {
     };
     let lit = Features::ALL.with(Features::AURORA);
     let (sky, ground) = (tromso(0.0, 20.0, NIGHT_EXPOSURE), tromso(0.0, -60.0, NIGHT_EXPOSURE));
-    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
         for kp in [0.0, 5.0, 9.0] {
             let (with, without) = (built(&sky, kp, lit, output), built(&sky, kp, Features::ALL, output));
             assert_eq!((with.key.spec[5], without.key.spec[5]), (1, 0), "{output:?}, Kp {kp}: it is there to see");

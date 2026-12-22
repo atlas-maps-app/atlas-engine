@@ -298,6 +298,45 @@ fn e2e_aurora_colours_are_clipped_not_folded() {
     assert!(outside > 500, "{outside} pixels outside BT.709");
 }
 
+/// The red line is a colour outside of BT.709: its green lies below zero, and all
+/// of that reaches a linear and an HDR10 output, or the red would be paler. In the
+/// greatest storm it is 0.15 at the exposure of the night. An application may ask
+/// for more.
+#[test]
+fn e2e_aurora_keeps_its_deepest_red_at_any_exposure() {
+    const MORE: f64 = 40.0;
+    let _gpu = gpu_lock();
+    let size = (64, 120);
+    let v = View { exposure: NIGHT_EXPOSURE, ..from_the_side(size) };
+    let bright = View { exposure: NIGHT_EXPOSURE * MORE as f32, ..v };
+    let sky = Sky { kp: 9.0, seconds: 3.0 };
+    let mut linear = engine(size.0, size.1, LINEAR);
+    let [once, more] = [&v, &bright].map(|v| shoot(&mut linear, v, sky, Features::AURORA, 3));
+    let (mut eng, mut frame) = (engine(size.0, size.1, OutputMode::Hdr10Pq), Frame::new());
+    let settings = Settings { features: Features::AURORA, tier: 3, output: OutputMode::Hdr10Pq };
+    build_frame_under(&mut frame, &bright, &sky, &settings).expect("frame");
+    eng.render(&frame).expect("render");
+    let code = |light: f64| pq_oetf((light * 203.0 / 10_000.0).max(0.0)) * 1023.0;
+    let mut deep = 0;
+    for ((once, more), p) in once.iter().zip(&more).zip(eng.pixels().chunks_exact(4)) {
+        let expected = once.map(|c| c * MORE);
+        if expected[1] > -1.2 {
+            continue;
+        }
+        // Red is ten times as much and more, and none may be off by half a percent
+        // of it.
+        let near = 0.005 * expected[0];
+        assert!((0..3).all(|c| (more[c] - expected[c]).abs() < near), "{expected:.2?} is {more:.2?} in linear light");
+        let wide = bt709_to_bt2020(expected);
+        let word = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        let shown = [0, 10, 20].map(|at| (word >> at & 1023) as f64);
+        let right = |c: usize| (code(wide[c] - near) - 1.0..code(wide[c] + near) + 1.0).contains(&shown[c]);
+        assert!((0..3).all(right), "{expected:.2?} is {shown:?} in HDR10, not {:.0?}", wide.map(code));
+        deep += 1;
+    }
+    assert!(deep > 100, "{deep} pixels of a deep red");
+}
+
 #[test]
 fn e2e_aurora_has_the_heights_and_colours_of_its_lines() {
     let _gpu = gpu_lock();

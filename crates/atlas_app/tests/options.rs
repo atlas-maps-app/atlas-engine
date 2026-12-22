@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
-use atlas_engine::{Settings, build_frame_under};
+use atlas_engine::{PixelLayout, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -47,16 +47,22 @@ fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
 
 /// The picture file it should write.
 fn picture(place: &Place, features: Features, kp: f32) -> Vec<u8> {
+    let (layout, pixels) = rendered(place, features, kp, OutputMode::SdrSrgb);
+    atlas_png::encode_rgb8(SIZE.0, SIZE.1, &decode_rgb8(layout, &pixels).concat())
+}
+
+/// What the engine makes of the same view.
+fn rendered(place: &Place, features: Features, kp: f32, output: OutputMode) -> (PixelLayout, Vec<u8>) {
     let at = Geodetic::from_degrees(place.lat, place.lon, place.alt);
     let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, 45.0f64.to_radians());
     let sun_dir = sun_direction_ecef(place.time);
     let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
-    let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
-    let settings = Settings { features, tier: 2, output: OutputMode::SdrSrgb };
+    let settings = Settings { features, tier: 2, output };
     build_frame_under(&mut frame, &view, &Sky { kp, seconds: place.time }, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
-    atlas_png::encode_rgb8(SIZE.0, SIZE.1, &decode_rgb8(eng.pixel_layout(), eng.pixels()).concat())
+    (eng.pixel_layout(), eng.pixels().to_vec())
 }
 
 #[test]
@@ -91,6 +97,34 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
         assert!(said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}");
         assert!(!pictures.contains(&written), "{options:?} changes nothing: a case that proves nothing");
         pictures.push(written);
+    }
+}
+
+/// Ten bits per channel go into a file of 16, dithered in steps of ten bits. A
+/// file that says nothing about its colours is sRGB, and HDR10 says what it is.
+#[test]
+fn e2e_ten_bits_are_written_as_sixteen() {
+    let _gpu = gpu_lock();
+    let features = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
+        let (written, said) = run(&DAY, &["--output", option]);
+        assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
+        let (layout, pixels) = rendered(&DAY, features, 3.0, output);
+        assert_eq!(layout, PixelLayout::Rgb10A2);
+        let codes: Vec<u16> = pixels
+            .chunks_exact(4)
+            .flat_map(|p| {
+                let word = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                // Ten bits and the first six of them again: 1023 is 65535.
+                [0, 10, 20].map(|at| word >> at & 1023).map(|v| (v << 6 | v >> 4) as u16)
+            })
+            .collect();
+        let expected = if output == OutputMode::SdrSrgb10 {
+            atlas_png::encode_rgb16(SIZE.0, SIZE.1, &codes)
+        } else {
+            atlas_png::encode_rgb16_pq(SIZE.0, SIZE.1, &codes)
+        };
+        assert!(written == expected, "--output {option}: another file");
     }
 }
 

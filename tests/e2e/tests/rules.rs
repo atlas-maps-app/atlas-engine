@@ -791,7 +791,8 @@ const PARTS: &[Part] = &[
         certain: &[glsl::ACOS, glsl::ASIN],
         settings: &[6],
     },
-    // Its pattern is made of fractions.
+    // Its pattern is made of fractions. The setting is the number of the output's
+    // steps.
     Part {
         name: "dithering",
         feature: Features::DITHER,
@@ -799,7 +800,7 @@ const PARTS: &[Part] = &[
         output: OutputMode::SdrSrgb,
         calls: &[glsl::FRACT],
         certain: &[glsl::FRACT],
-        settings: &[],
+        settings: &[9],
     },
     // Nothing else measures how far two directions are apart, or mixes colours
     // after the output's curve.
@@ -849,7 +850,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         // Its calls, with every other part off.
         let alone = |on: u32| {
             let others = others.iter().map(|s| (*s, 0));
-            reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, part.output as u32)]).collect::<Vec<_>>())
+            reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, part.output.encoding())]).collect::<Vec<_>>())
         };
         let (off, on) = (alone(0), alone(1));
         for &f in part.calls {
@@ -866,7 +867,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 
         // And "off" is what the engine really asks for, in every configuration.
         for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, Features::ALL.with(part.feature)] {
-            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
+            for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 for tier in 0..=MAX_TIER {
                     let key = pipeline_key(features, tier, output);
                     assert!(u32::from(key.spec_len) > part.switch);
@@ -920,7 +921,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),
-        (OUTPUT_MODE, output as u32),
+        (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
     (program.instructions(), program.loops())
@@ -941,7 +942,8 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
 
 /// What the outputs add to the scene-linear picture, in instructions that do
 /// work, without and with dithering.
-const OUTPUT_BUDGET: [(OutputMode, usize, usize); 2] = [(OutputMode::SdrSrgb, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
+const OUTPUT_BUDGET: [(OutputMode, usize, usize); 3] =
+    [(OutputMode::SdrSrgb, 14, 25), (OutputMode::SdrSrgb10, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
 
 #[test]
 fn e2e_the_outputs_stay_within_their_budget() {
