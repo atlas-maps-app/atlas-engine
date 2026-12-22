@@ -17,8 +17,8 @@ use atlas_math::DVec3;
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0..8 in globe.frag).
-pub const SPEC_WORDS: usize = 8;
+/// Number of specialization constants (`constant_id` 0..9 in globe.frag).
+pub const SPEC_WORDS: usize = 9;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
@@ -73,6 +73,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[5] = aurora as u32;
     spec[6] = if aurora { AURORA_TIERS[tier.min(MAX_TIER) as usize] as u32 } else { 1 };
     spec[7] = (features.contains(Features::DITHER) && output != OutputMode::LinearHdr) as u32;
+    spec[8] = features.contains(Features::SUN) as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -98,12 +99,12 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes eight specialization constants");
+        return Err("the globe program takes nine specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps, dither] = packet.key.spec[..SPEC_WORDS] else {
-        unreachable!("SPEC_WORDS is eight");
+    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps, dither, sun] = packet.key.spec[..SPEC_WORDS] else {
+        unreachable!("SPEC_WORDS is nine");
     };
-    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 {
+    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 || sun > 1 {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -291,6 +292,20 @@ mod tests {
         let mut short = good;
         short.key.spec_len = 5;
         assert!(check_packet(&short).is_err(), "constants of an older program");
+    }
+
+    #[test]
+    fn a_packet_with_an_impossible_sun_is_refused() {
+        let mut frame = Frame::new();
+        emit(&mut frame, &view(), Features::ALL.with(Features::SUN), 2, OutputMode::SdrSrgb).unwrap();
+        let mut packet = frame.packets()[0];
+        assert_eq!((packet.key.spec[8], check_packet(&packet)), (1, Ok(())));
+        packet.key.spec[8] = 0;
+        assert_eq!(packet.key, pipeline_key(Features::ALL, 2, OutputMode::SdrSrgb), "it changes nothing of the others");
+        for neither in [2, u32::MAX] {
+            packet.key.spec[8] = neither;
+            assert!(check_packet(&packet).is_err());
+        }
     }
 
     #[test]

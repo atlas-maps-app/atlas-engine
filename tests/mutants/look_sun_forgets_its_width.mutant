@@ -1,0 +1,8 @@
+# The eyes hear of the sun when its middle comes into the picture, not its edge.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test sun e2e_eyes_are_told_of_the_sun
+--- find
+n.normalize().dot(sun) < -radius
+--- replace
+n.normalize().dot(sun) < 0.0
+--- end

@@ -24,6 +24,8 @@ struct Place {
 
 /// Africa by day, from high above.
 const DAY: Place = Place { time: 1_700_045_000.0, lat: 20.0, lon: 10.0, alt: 12_000_000.0, pitch: -90.0, exposure: 1.0 };
+/// South of Africa on the same day, looking up at the sun.
+const SUNNY: Place = Place { lat: -60.0, lon: 15.0, alt: 1000.0, pitch: 45.0, ..DAY };
 /// Northern Norway at midnight, looking up.
 const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 400.0, pitch: 25.0, exposure: 1.0e6 };
 
@@ -60,13 +62,15 @@ fn picture(place: &Place, features: Features, kp: f32) -> Vec<u8> {
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::DITHER);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER);
     let lit = usual.with(Features::AURORA);
-    let cases: [(&Place, &[&str], Features, f32); 7] = [
+    let cases: [(&Place, &[&str], Features, f32); 9] = [
         (&DAY, &[], usual, 3.0),
         (&DAY, &["--no-atmosphere"], usual.without(Features::ATMOSPHERE), 3.0),
         (&DAY, &["--no-graticule"], usual.without(Features::GRATICULE), 3.0),
         (&DAY, &["--no-dither"], usual.without(Features::DITHER), 3.0),
+        (&SUNNY, &[], usual, 3.0),
+        (&SUNNY, &["--no-sun"], usual.without(Features::SUN), 3.0),
         (&NIGHT, &["--aurora", "6"], lit, 6.0),
         (&NIGHT, &["--aurora", "2.5"], lit, 2.5),
         // The one that switches off wins, wherever it stands.
@@ -81,6 +85,7 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
             state("atmosphere", Features::ATMOSPHERE),
             state("graticule", Features::GRATICULE),
             state("aurora", Features::AURORA),
+            state("sun", Features::SUN),
             state("dithering", Features::DITHER),
         ];
         assert!(said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}");

@@ -22,17 +22,18 @@ textures, no descriptor sets.
   every GPU: see the known flaws.
 - **Surface.** A constant ocean-like albedo until data layers exist.
 - **Optional parts** in the same program, each with its own document:
-  [atmosphere](atmosphere.md), [aurora](aurora.md) and
-  [dithering](output.md#dithering). Eight specialization constants switch them,
+  [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
+  [dithering](output.md#dithering). Nine specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
-  the view is (`brightest`: 160 rays, 9 µs) and whether an aurora would show in it
-  (`aurora_in_sight`: up to 3 µs). A window sets its exposure by the first
-  ([window](window.md#exposure)); by the second the frame builder leaves an aurora
+  the view is (`brightest`: 160 rays, 9 µs), whether the sun blinds in it
+  (`light_in_view`) and whether an aurora would show in it (`aurora_in_sight`: up to
+  3 µs). A window sets its exposure by the first two
+  ([window](window.md#exposure)); by the third the frame builder leaves an aurora
   out that nobody would see ([aurora](aurora.md#when-it-is-drawn)). Nothing is read
-  back from the GPU. `tests/e2e/tests/look.rs` holds both against what the engine
-  then draws, in some 4000 views.
+  back from the GPU. `tests/e2e/tests/look.rs` and `sun.rs` hold them against what
+  the engine then draws, in some 5500 views.
 
 ## Budget (asserted by tests)
 

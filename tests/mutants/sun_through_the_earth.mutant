@@ -1,0 +1,10 @@
+# It shines through the Earth.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_sun_sets
+--- find
+    if (F_SUN) {
+        if (!hit) {
+--- replace
+    if (F_SUN) {
+        if (true) {
+--- end

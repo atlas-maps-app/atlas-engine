@@ -5,7 +5,7 @@
 //! from the GPU.
 
 use crate::AURORA_LAYER;
-use atlas_frame::{OutputMode, View};
+use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{WGS84_A, WGS84_B, ray_ellipsoid};
 use atlas_math::DVec3;
 
@@ -19,6 +19,8 @@ const DAYLIGHT: f64 = 0.1;
 /// sixth as bright as a white surface by day on an ordinary night (Kp 3), and
 /// as bright as that in a storm (Kp 6).
 pub const NIGHT_EXPOSURE: f32 = 1.0e6;
+/// Angular radius of the sun (docs/parts/sun.md), as in shaders/globe.frag.
+const SUN_RADIUS: f64 = 4.65047e-3;
 /// Geomagnetic north (docs/parts/aurora.md), as in shaders/globe.frag.
 const DIPOLE: DVec3 = DVec3::new(0.047278, -0.152731, 0.987136);
 
@@ -50,6 +52,14 @@ const STRAIGHT_UP: f64 = 13.558e-6 * 8000.0;
 fn way_out(height: f64, climb: f64) -> f64 {
     const LEVEL: f64 = 8.0e-4; // 1 / 35 squared: 2 * 8 km / (pi a)
     STRAIGHT_UP * (-height / THINS_OUT).exp() / (climb * climb + LEVEL).sqrt()
+}
+
+/// Optical depth of the way that sunlight has come to a point this far from the
+/// centre, where the sun stands this high, as a sine. Where it is below the
+/// horizon the light has passed its lowest point and gone up again.
+fn way_from_the_sun(r: f64, up: f64) -> f64 {
+    let passed = (r * (1.0 - up * up).max(0.0).sqrt() - 1.0).max(0.0);
+    if up >= 0.0 { way_out(r - 1.0, up) } else { 2.0 * way_out(passed, 0.0) - way_out(r - 1.0, up) }
 }
 
 /// What a white surface on the ground shows when the sun stands this high (as a
@@ -115,13 +125,9 @@ fn radiance(o: DVec3, d: DVec3, sun: DVec3) -> f64 {
         }
         let at = (-b).clamp(from, to);
         let (r, up) = (radius(at), sun_over(at));
-        // The sunlight's way through the air. Where the sun is below the
-        // horizon it has passed its lowest point, and gone up again.
-        let passed = (r * (1.0 - up * up).max(0.0).sqrt() - 1.0).max(0.0);
-        let came = if up >= 0.0 { way_out(r - 1.0, up) } else { 2.0 * way_out(passed, 0.0) - way_out(r - 1.0, up) };
         // Higher up there is less air to scatter it, and less in its way. The
         // mean over both is (1 - exp(-x)) / x.
-        let came = came.max(1.0e-9);
+        let came = way_from_the_sun(r, up).max(1.0e-9);
         let arrives = -(-came).exp_m1() / came;
         // The air of this stretch, and the air before it, which dims it.
         let (depth, before) = (between(from, to), between(begin, from));
@@ -148,6 +154,46 @@ pub fn brightest(view: &View) -> f64 {
         }
     }
     most
+}
+
+/// What the eyes get used to: the scene, and with [`Features::SUN`] the sun, if
+/// it is in the picture. Even behind the thickest air its disc is far beyond what
+/// an output can show. How much it blinds follows from how the light scatters in
+/// the eye: ten degrees from a source that gives 1 lx it is as if a veil of
+/// 0.1 cd/m^2 lay over everything (Stiles and Holladay). In space, and by day,
+/// that is daylight; when the sun sets, a tenth of it.
+pub fn light_in_view(view: &View, features: Features) -> f64 {
+    let scene = brightest(view);
+    if scene >= DAYLIGHT || !features.contains(Features::SUN) || !sun_in_sight(view) {
+        return scene;
+    }
+    let to_unit = DVec3::new(1.0, 1.0, WGS84_A / WGS84_B);
+    let (o, sun) = (view.camera.pos.mul_elem(to_unit) * (1.0 / WGS84_A), view.sun_dir.mul_elem(to_unit).normalize());
+    let r = o.length();
+    let arrives = (-way_from_the_sun(r, o.dot(sun) / r)).exp();
+    scene.max(0.1 * view.sun_illuminance as f64 * arrives).min(DAYLIGHT)
+}
+
+/// Whether any of the sun's disc may be in the picture: within its frame, and not
+/// behind the Earth. "No" is certain.
+pub fn sun_in_sight(view: &View) -> bool {
+    let (cam, sun) = (&view.camera, view.sun_dir);
+    let tan_y = (cam.fov_y * 0.5).tan();
+    let tan_x = tan_y * view.width as f64 / view.height.max(1) as f64;
+    let half_a_pixel = tan_y / view.height.max(1) as f64;
+    // It is never drawn smaller than a pixel.
+    let radius = SUN_RADIUS.max(half_a_pixel);
+    let (right, up, forward) = (cam.right(), cam.up(), cam.forward());
+    let sides = [forward * tan_x - right, forward * tan_x + right, forward * tan_y - up, forward * tan_y + up];
+    if forward.dot(sun) <= 0.0 || sides.iter().any(|n| n.normalize().dot(sun) < -radius) {
+        return false;
+    }
+    // Its point furthest from the Earth is the last one to set. What shows there
+    // is decided in the middle of a pixel.
+    let hidden = |dir: DVec3| ray_ellipsoid(cam.pos, dir.normalize()).is_some_and(|(near, _)| near > 0.0);
+    let away = cam.pos.normalize();
+    let away = away - sun * away.dot(sun);
+    !hidden(sun) || (away.length() > 1.0e-6 && !hidden(sun + away.normalize() * (radius + half_a_pixel)))
 }
 
 /// Whether anything of an aurora of this activity would show in the picture:

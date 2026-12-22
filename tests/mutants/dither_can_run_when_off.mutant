@@ -1,8 +1,8 @@
-# The pattern is there in 8 bit whether the part is on or not.
+# The pattern is there in 8 bit, whether the part is on or not.
 file: shaders/globe.frag
 killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
 --- find
     if (F_DITHER) {
 --- replace
-    if (F_DITHER || OUTPUT_MODE == 1) {
+    if (OUTPUT_MODE == 1) {
 --- end

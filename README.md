@@ -4,8 +4,8 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation.** It renders the WGS84 ellipsoid with a graticule, a
-physically based atmosphere and northern lights, in SDR, HDR10 or scene-linear
-float, and reports what each frame costs. On a Mac you can fly around it in a
+physically based atmosphere, northern lights and the disc of the sun, in SDR, HDR10
+or scene-linear float, and reports what each frame costs. On a Mac you can fly around it in a
 window.
 There is no map data and no 3D world yet, and it has not run on a real GPU:
 every picture and number here comes from a CPU implementation of Vulkan. What
@@ -41,6 +41,10 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   pictures agree with an independent `f64` reference of the model within 0.5% to
   2.2%. Curtains and movement are invented, not a forecast. By day, or out of
   view, they cost nothing ([docs/parts/aurora.md](docs/parts/aurora.md)).
+- **The disc of the sun.** Where it stands, as large and as bright as it is, 46 239
+  times as bright as a white surface in its light, dimmed and reddened by the air.
+  Its edge is smooth on every output, and whoever looks into it is blinded
+  ([docs/parts/sun.md](docs/parts/sun.md)).
 - **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR outputs
   verified numerically. A fine pattern hides the steps of both: over 8 x 8
   pixels, slow gradients are about ten times as exact as without it
@@ -62,8 +66,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   Its decompressor says the same as the original zlib about 23,000 damaged
   streams. Nothing draws this data yet, and the gate has only seen files made for
   testing ([docs/parts/gate.md](docs/parts/gate.md)).
-- **399 tests**, edge to edge where it matters, in an append-only ledger, and
-  **456 deliberate defects** that the tests are required to notice.
+- **410 tests**, edge to edge where it matters, in an append-only ledger, and
+  **475 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

@@ -14,6 +14,11 @@ at the most each output can show. Without that, one instruction, an extreme expo
 fills a float target with infinities and with what is no number, and pixels in the
 brightest light can turn black.
 
+What covers only part of a pixel and is far brighter than the output can show is mixed
+in between the two halves of the encoding: after the light has been brought to what
+the output can show, and before the sRGB or PQ curve. That is how the edge of the
+[sun](sun.md#how-it-is-drawn) is drawn.
+
 Tests compare the encoded targets with the transforms recomputed on the CPU
 from the linear target: within 1.5 code values in both 8 and 10 bit. The CPU
 copy of the tone curve is itself pinned to exact fractions of the published

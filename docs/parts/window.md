@@ -51,7 +51,7 @@ By default the exposure follows the light as eyes do: 1 where the sun shines, up
 to 1 000 000 in the dark. `atlas_globe::look::brightest` estimates the light
 before anything is drawn, along 160 rays through the picture, for sunlit ground
 and air, for the last glow of the day, and for the edge of the Earth as seen from
-space. Towards light the eyes take 0.15 s to cover two thirds of the way, towards
+space. The sun blinds whoever looks into it ([sun](sun.md#the-eyes)). Towards light the eyes take 0.15 s to cover two thirds of the way, towards
 darkness 0.5 s. So by night the northern lights come out after a moment, and a
 sunrise does not blind for long. A window opens with eyes that are used to what
 there is to see.
@@ -73,7 +73,7 @@ are always the same.
 | shift, control | 4 times faster, 4 times slower |
 | comma, period | turn time back or forward, an hour per second |
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
-| G, T, N | graticule, atmosphere, northern lights on or off |
+| G, T, N, U | graticule, atmosphere, northern lights, sun on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -106,7 +106,7 @@ all Vulkan calls is watched in the program itself (`docs/parts/vk.md`).
 
 `crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway:
 the pictures while the eyes adapt, with the lights on and off, byte for byte;
-what the keys do to the exposure; how many frames and rounds of the loop a still
+what the keys do to the exposure; a sun that blinds until it is switched off; how many frames and rounds of the loop a still
 aurora takes, eyes that adapt, and an evening at dusk; and that neither the
 flight nor the eyes leap after a pause. Rounds that something outside began, like
 a pointer that moves over the window, are counted apart.

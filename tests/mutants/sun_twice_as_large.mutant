@@ -1,0 +1,8 @@
+# Its diameter taken for its radius.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_sun_is_as_large
+--- find
+const float SUN_RADIUS = 4.65047e-3;
+--- replace
+const float SUN_RADIUS = 9.30094e-3;
+--- end

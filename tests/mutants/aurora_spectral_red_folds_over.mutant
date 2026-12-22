@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_colours_are_clipped
 --- find
-        color = max(color, vec3(0.0)); // sRGB cannot show a spectral red
+            radiance = max(radiance, vec3(0.0)); // sRGB cannot show a spectral red
 
 --- replace
 

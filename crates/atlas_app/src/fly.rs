@@ -18,7 +18,7 @@ use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame
 use atlas_frame::adaptive::Adaptive;
 use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
-use atlas_globe::look::{Eyes, aurora_in_sight, brightest, exposure_for};
+use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
 use atlas_measure::FrameStats;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
@@ -34,7 +34,7 @@ pub const KEYS: &str = "\
   , .               turn time back or forward, moving the sun
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
-  G T N             graticule, atmosphere, northern lights on or off
+  G T N U           graticule, atmosphere, northern lights, sun on or off
   home              back to the start
   escape            quit
 ";
@@ -165,6 +165,7 @@ impl App<'_> {
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
+            Key::U => self.features = toggle(self.features, Features::SUN),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -220,7 +221,7 @@ impl App<'_> {
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
         let mut view = view_from(self.camera, self.engine.size(), self.time, 1.0);
-        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(brightest(&view)), dt);
+        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), dt);
         view.exposure = self.exposure();
         let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
         Seen { adapting, aurora }
@@ -283,7 +284,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let engine = Engine::new(&config).map_err(|e| e.to_string())?;
     let time = args.time.unwrap_or_else(now);
     // Nobody waits in the dark for their eyes when the window opens by night.
-    let first_light = exposure_for(brightest(&view_from(args.camera(), engine.size(), time, 1.0)));
+    let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), time, 1.0), args.features));
     let mut app = App {
         args,
         window,
@@ -473,7 +474,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 28] = [
+const SCRIPT_KEYS: [(&str, Key); 29] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -486,6 +487,7 @@ const SCRIPT_KEYS: [(&str, Key); 28] = [
     ("g", Key::G),
     ("t", Key::T),
     ("n", Key::N),
+    ("u", Key::U),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),

@@ -188,7 +188,7 @@ const SHADERS: &[Shader] = &[
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1]],
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1]],
     ),
 ];
 
@@ -1548,9 +1548,9 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The four parts and the three outputs of the globe.
+        // The five parts and the three outputs of the globe.
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     #[test]

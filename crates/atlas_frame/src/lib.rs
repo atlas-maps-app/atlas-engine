@@ -16,7 +16,7 @@ pub const MAX_PACKETS: usize = 32;
 /// Vulkan guarantees at least 128 bytes of push constants.
 pub const MAX_PUSH_BYTES: usize = 128;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 8;
+pub const MAX_SPEC_WORDS: usize = 9;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -32,6 +32,8 @@ impl Features {
     /// Outputs with few steps show what lies between two of them by a fine
     /// pattern. No effect on a float target, which has steps enough.
     pub const DITHER: Self = Self(1 << 3);
+    /// The disc of the sun.
+    pub const SUN: Self = Self(1 << 4);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.

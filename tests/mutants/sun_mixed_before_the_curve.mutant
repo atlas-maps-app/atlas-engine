@@ -1,0 +1,9 @@
+# The obvious way to draw its edge: as much of its light as of the pixel is covered. A
+# hundredth of the sun is white as well, so the edge is jagged.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_edge_of_the_sun
+--- find
+color = mix(color, shown(radiance + air * (sun_e / (PI * size))), cover);
+--- replace
+color = shown(radiance + cover * air * (sun_e / (PI * size)));
+--- end

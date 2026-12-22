@@ -1,0 +1,8 @@
+# As white at sunset as at noon.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_sun_is_dimmed
+--- find
+shown(radiance + air * (sun_e / (PI * size)))
+--- replace
+shown(radiance + sun_e / (PI * size))
+--- end

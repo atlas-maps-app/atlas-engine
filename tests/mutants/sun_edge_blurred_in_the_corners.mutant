@@ -1,0 +1,8 @@
+# Away from the middle of the picture its edge is as soft across as along the stretch.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_sun_is_as_sharp
+--- find
+float along = pixel * sqrt(1.0 - lean * lean);
+--- replace
+float along = pixel;
+--- end

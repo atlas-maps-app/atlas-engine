@@ -1,0 +1,8 @@
+# The option that switches the sun off is read and forgotten.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_every_part
+--- find
+            "--no-sun" => a.features = a.features.without(Features::SUN),
+--- replace
+            "--no-sun" => {}
+--- end

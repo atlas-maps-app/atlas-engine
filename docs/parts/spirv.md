@@ -27,7 +27,7 @@ an `if` that would never be over, an operation or a way to end a block that it d
 not know, a setting without a value.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (48 for the globe) and has `spirv-val` check each
+combination of its settings (96 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again.
 
 It is handed nothing from outside: the only programs are those in the binary.
@@ -37,7 +37,7 @@ It is handed nothing from outside: the only programs are those in the binary.
 - It runs when a pipeline is made, which a steady frame never does: 50 to 95 µs
   for the globe's program, a thousandth of what the driver then takes to compile it.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 27 KB of stack for the result, 10 KB for up to 256 blocks.
+  asserts it): 29 KB of stack for the result, 10 KB for up to 256 blocks.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
 
@@ -83,27 +83,33 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 6 745 | |
-| all | 6 426 | 776 |
-| aurora | 4 719 | 536 |
-| atmosphere and graticule | 3 162 | 283 |
-| atmosphere | 2 915 | 245 |
-| graticule | 1 702 | 81 |
-| none | 1 455 | 43 |
+| the whole shader | 7 240 | |
+| all | 6 799 | 822 |
+| all but the sun | 6 475 | 776 |
+| aurora | 4 768 | 536 |
+| atmosphere and graticule | 3 202 | 283 |
+| atmosphere | 2 955 | 245 |
+| sun | 1 819 | 89 |
+| graticule | 1 742 | 81 |
+| none | 1 495 | 43 |
+
+When the sun came into the shader, every program without it stayed as it was, but for
+40 words that declare constants. 24 pictures without it are the same as before, to the
+last bit.
 
 ## Tried and rejected
 
 - **Writing the values in without cutting** takes the same time off a frame and
-  leaves the code of the parts that are off in the program (6 461 words with nothing
-  on), for the next driver to do with as it likes.
-- **Optimising again** (`spirv-opt -O` on the result): 461 words instead of 591 with
-  nothing on, counted without unused constants, 6 103 instead of 6 213 with
-  everything, and no measurable time, for a tool that would have to ship.
+  leaves the code of the parts that are off in the program (6 461 of 6 745 words with
+  nothing on, before the sun came), for the next driver to do with as it likes.
+- **Optimising again** (`spirv-opt -O` on the result, also before the sun): 461 words
+  instead of 591 with nothing on, counted without unused constants, 6 103 instead of
+  6 213 with everything, and no measurable time, for a tool that would have to ship.
 
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 16 sets of parts and all 3 outputs: it is exactly the code of which the tests'
+all 32 sets of parts and all 3 outputs: it is exactly the code of which the tests'
 own reader of SPIR-V says that it can run. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14% of
 the numbers of a picture differ, almost all by the last bit). The unit tests hold every rule,
@@ -112,7 +118,7 @@ and everything that must be refused, on small programs written out by hand.
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 455 words instead of 591. They cost no
+  are still declared: with nothing on 1 495 words instead of some 590. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

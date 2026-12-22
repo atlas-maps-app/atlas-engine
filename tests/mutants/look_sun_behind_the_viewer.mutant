@@ -1,0 +1,8 @@
+# In a very narrow picture the sun behind the camera is taken for one in front.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test sun e2e_eyes_are_told_of_the_sun
+--- find
+forward.dot(sun) <= 0.0 || 
+--- replace
+
+--- end

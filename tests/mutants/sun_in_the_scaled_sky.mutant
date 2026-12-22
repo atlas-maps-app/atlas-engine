@@ -1,0 +1,9 @@
+# The sun is compared with a direction in unit space, where the sky is stretched
+# towards the poles: up to a fifth of its width beside its place.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_the_sun_is_as_large
+--- find
+            vec3 aside = normalize(d * vec3(1.0, 1.0, B_OVER_A)) - l;
+--- replace
+            vec3 aside = d - l;
+--- end

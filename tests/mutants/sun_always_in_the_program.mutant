@@ -1,0 +1,8 @@
+# Switched off, it is still there.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
+--- find
+    spec[8] = features.contains(Features::SUN) as u32;
+--- replace
+    spec[8] = 1;
+--- end

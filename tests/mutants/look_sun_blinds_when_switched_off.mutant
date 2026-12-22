@@ -1,0 +1,8 @@
+# The eyes shut before a sun that is not drawn.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test sun e2e_the_sun_blinds
+--- find
+scene >= DAYLIGHT || !features.contains(Features::SUN) || 
+--- replace
+scene >= DAYLIGHT || 
+--- end

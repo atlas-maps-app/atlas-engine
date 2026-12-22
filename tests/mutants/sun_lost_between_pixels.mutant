@@ -1,0 +1,8 @@
+# Where it is smaller than a pixel it goes out whenever it is between two of them.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_a_sun_of_less_than_a_pixel
+--- find
+clamp((max(SUN_RADIUS, 0.5 * along) - off) / along + 0.5, 0.0, 1.0)
+--- replace
+clamp((SUN_RADIUS - off) / along + 0.5, 0.0, 1.0)
+--- end

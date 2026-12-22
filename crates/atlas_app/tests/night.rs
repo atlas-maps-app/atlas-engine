@@ -10,7 +10,7 @@ use atlas_camera::Camera;
 use atlas_engine::{Settings, build_frame_under};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
-use atlas_globe::look::{DAY_EXPOSURE, Eyes, NIGHT_EXPOSURE, brightest, exposure_for};
+use atlas_globe::look::{DAY_EXPOSURE, Eyes, NIGHT_EXPOSURE, brightest, exposure_for, light_in_view};
 use atlas_math::DVec3;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
@@ -22,7 +22,7 @@ const TIME: f64 = 1_700_000_000.0;
 const SIZE: (u32, u32) = (320, 200);
 const KP: f32 = 4.0;
 /// What the program has switched on by itself, but for the aurora.
-const PARTS: Features = Features::ALL.with(Features::DITHER);
+const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 
 /// Tromso, looking north and up.
 fn camera() -> Camera {
@@ -69,10 +69,14 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
 
 /// The picture file the program should have written.
 fn picture(exposure: f32, seconds: f64, features: Features) -> Vec<u8> {
+    picture_of(&view(exposure), seconds, features)
+}
+
+fn picture_of(view: &View, seconds: f64, features: Features) -> Vec<u8> {
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 1, output: OutputMode::SdrSrgb };
-    build_frame_under(&mut frame, &view(exposure), &Sky { kp: KP, seconds }, &settings).expect("frame");
+    build_frame_under(&mut frame, view, &Sky { kp: KP, seconds }, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     let rgb: Vec<u8> = decode_rgb8(eng.pixel_layout(), eng.pixels()).concat();
     atlas_png::encode_rgb8(SIZE.0, SIZE.1, &rgb)
@@ -280,4 +284,36 @@ fn e2e_window_rests_at_dusk_while_the_sun_goes_down() {
     // one for every fiftieth of the light that goes.
     assert!((2..=9).contains(&dusk.frames), "{out}");
     assert!(dusk.rounds <= 60, "{out}");
+}
+
+/// From orbit past the Earth, into the sun: it is there, and it blinds. Without
+/// it the eyes get used to the dark.
+#[test]
+fn e2e_window_is_blinded_by_the_sun_until_it_is_switched_off() {
+    let _gpu = gpu_lock();
+    let sun = sun_direction_ecef(TIME);
+    // On the equator, where it still stands 8 degrees high, a little south of west.
+    let east = (8.0f64.to_radians().sin() / sun.x.hypot(sun.y)).acos();
+    let lon = ((sun.y.atan2(sun.x) + east).to_degrees() + 180.0).rem_euclid(360.0) - 180.0;
+    let (heading, pitch) = (251.0f64, 25.0f64);
+    let place = Geodetic::from_degrees(0.0, lon, 400_000.0);
+    let camera = Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, 40.0f64.to_radians());
+    let view = |exposure| View { camera, ..view(exposure) };
+    let dark = exposure_for(brightest(&view(1.0)));
+    assert!(dark > 20.0 && exposure_for(light_in_view(&view(1.0), PARTS)) == DAY_EXPOSURE, "{dark}");
+
+    let shots = ["with", "without", "adapted"].map(|name| file(&format!("sun_{name}.png")));
+    let [with, without, adapted] = shots.each_ref().map(|path| path.display());
+    let script = format!("capture {with}\npress u\nrelease u\ncapture {without}\nframes 300\ncapture {adapted}\n");
+    let options = ["--tier", "1", "--time", &TIME.to_string(), "--no-aurora"];
+    let place = ["--lat", "0", "--lon", &lon.to_string(), "--alt", "400000", "--heading", "251", "--pitch", "25", "--fov", "40"];
+    let Some(_) = run("sun", &options, &place, &script) else { return };
+    let off = PARTS.without(Features::SUN);
+    let expected = [(DAY_EXPOSURE, PARTS), (DAY_EXPOSURE, off), (dark, off)];
+    for (path, (exposure, features)) in shots.iter().zip(expected) {
+        let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(shown == picture_of(&view(exposure), TIME, features), "not the picture that should be on show: {}", path.display());
+    }
+    let pictures = shots.map(|path| std::fs::read(path).expect("read above"));
+    assert!(pictures[0] != pictures[1], "the sun is not in the picture");
 }

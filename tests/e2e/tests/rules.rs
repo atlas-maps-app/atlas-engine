@@ -801,6 +801,9 @@ const PARTS: &[Part] = &[
         certain: &[glsl::FRACT],
         settings: &[],
     },
+    // Nothing else measures how far two directions are apart, or mixes colours
+    // after the output's curve.
+    Part { name: "sun", feature: Features::SUN, switch: 8, output: OutputMode::LinearHdr, calls: &[], certain: &[], settings: &[] },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -862,12 +865,15 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         }
 
         // And "off" is what the engine really asks for, in every configuration.
-        for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL] {
+        for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, Features::ALL.with(part.feature)] {
             for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq] {
                 for tier in 0..=MAX_TIER {
                     let key = pipeline_key(features, tier, output);
                     assert!(u32::from(key.spec_len) > part.switch);
-                    assert_eq!(key.spec[part.switch as usize], u32::from(features.contains(part.feature)), "{}: {features:?}", part.name);
+                    // A float target is never dithered.
+                    let does_something = part.feature != Features::DITHER || output != OutputMode::LinearHdr;
+                    let on = features.contains(part.feature) && does_something;
+                    assert_eq!(key.spec[part.switch as usize], u32::from(on), "{}: {features:?}", part.name);
                 }
             }
         }
@@ -892,13 +898,15 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// (`e2e_no_exposure_leads_beyond_what_an_output_can_show`). The globe alone,
 /// where one counts most, takes as long as before: 4.6 ms, and 8.3 ms for a
 /// float target (300 frames, median of eight runs, 1280 x 720, SwiftShader).
-const PROGRAM_BUDGET: [(Features, usize, usize); 6] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 8] = [
     (Features::NONE, 43, 0),
     (Features::GRATICULE, 81, 0),
     (Features::ATMOSPHERE, 245, 3),
     (Features::ALL, 283, 3),
     (Features::AURORA, 536, 2),
     (Features::ALL.with(Features::AURORA), 776, 5),
+    (Features::SUN, 89, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 822, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -911,6 +919,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (1, on(Features::GRATICULE)),
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
+        (8, on(Features::SUN)),
         (OUTPUT_MODE, output as u32),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

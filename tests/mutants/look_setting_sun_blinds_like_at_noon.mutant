@@ -1,0 +1,9 @@
+# How much the sun blinds does not depend on the air in between: the picture is dark until
+# it has set, and then leaps to its brightness.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test sun e2e_the_sun_blinds
+--- find
+0.1 * view.sun_illuminance as f64 * arrives
+--- replace
+0.1 * view.sun_illuminance as f64
+--- end

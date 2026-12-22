@@ -1,0 +1,9 @@
+# U does not switch the sun.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_is_blinded
+--- find
+            Key::U => self.features = toggle(self.features, Features::SUN),
+
+--- replace
+
+--- end

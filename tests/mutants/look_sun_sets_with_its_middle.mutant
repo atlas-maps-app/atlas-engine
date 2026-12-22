@@ -1,0 +1,8 @@
+# The eyes take the sun for set as soon as its middle is.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test sun e2e_eyes_are_told_of_the_sun
+--- find
+    !hidden(sun) || (away.length() > 1.0e-6 && !hidden(sun + away.normalize() * (radius + half_a_pixel)))
+--- replace
+    !hidden(sun)
+--- end

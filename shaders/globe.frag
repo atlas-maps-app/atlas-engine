@@ -1,7 +1,7 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// graticule, optional atmosphere, optional aurora, the output transform, and
-// optional dithering.
+// graticule, optional atmosphere, optional aurora, optional sun, the output
+// transform, and optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -25,6 +25,7 @@ layout(constant_id = 4) const int OUTPUT_MODE = 0;
 layout(constant_id = 5) const bool F_AURORA = true;
 layout(constant_id = 6) const int AURORA_STEPS = 24;
 layout(constant_id = 7) const bool F_DITHER = true;
+layout(constant_id = 8) const bool F_SUN = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -75,6 +76,10 @@ const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
 const float AURORA_FOOT = 1.0 + 114.0 * KM; // the curtains are brightest here
+
+// The disc of the sun, in radians: 695 700 km at a distance of one astronomical
+// unit (docs/parts/sun.md).
+const float SUN_RADIUS = 4.65047e-3;
 
 // A fixed pattern over the screen, between 0 and 1, that takes every value
 // equally often, also among any few neighbours ("interleaved gradient noise",
@@ -300,11 +305,28 @@ vec3 srgb_oetf(vec3 x) {
 }
 
 vec3 pq_oetf(vec3 y) {
-    // SMPTE ST 2084; y is luminance / 10000 cd/m^2.
+    // SMPTE ST 2084; y is luminance / 10000 cd/m^2, from 0 to 1.
     const float M1 = 0.1593017578125, M2 = 78.84375;
     const float C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
-    vec3 p = pow(clamp(y, 0.0, 1.0), vec3(M1));
+    vec3 p = pow(y, vec3(M1));
     return pow((C1 + C2 * p) / (1.0 + C3 * p), vec3(M2));
+}
+
+// The light that the output gives off for a radiance: still linear, but no more
+// than there can be. A float target holds the radiance itself.
+vec3 shown(vec3 radiance) {
+    // No further than the largest half float, whatever the exposure: beyond it a
+    // float target holds "infinite" or no number at all, and the curves below
+    // would divide one infinity by another.
+    vec3 light = clamp(radiance * pc.cam_r.w, -65504.0, 65504.0);
+    if (OUTPUT_MODE == 1) {
+        light = tonemap_aces(light);
+    } else if (OUTPUT_MODE == 2) {
+        // BT.709 -> BT.2020 primaries; scene 1.0 = 203 cd/m^2 (BT.2408 reference white).
+        const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
+        light = clamp(TO_2020 * light * (203.0 / 10000.0), 0.0, 1.0);
+    }
+    return light;
 }
 
 void main() {
@@ -466,21 +488,41 @@ void main() {
                 radiance += light * (part == 0 ? vec3(1.0) : air) * (km * brightness);
             }
         }
+        if (OUTPUT_MODE == 1) {
+            radiance = max(radiance, vec3(0.0)); // sRGB cannot show a spectral red
+        }
     }
 
-    // No further than the largest half float, whatever the exposure: beyond it a
-    // float target holds "infinite" or no number at all, and the curves below
-    // would divide one infinity by another.
-    vec3 color = clamp(radiance * pc.cam_r.w, -65504.0, 65504.0);
-    if (F_AURORA && OUTPUT_MODE == 1) {
-        color = max(color, vec3(0.0)); // sRGB cannot show a spectral red
+    vec3 color = shown(radiance);
+    if (F_SUN) {
+        if (!hit) {
+            // From the middle of the sun to that of the pixel. Angles this small
+            // are their own chords.
+            vec3 aside = normalize(d * vec3(1.0, 1.0, B_OVER_A)) - l;
+            float pixel = pc.cam_u.w / dir_len; // how large it is, seen from here
+            float reach = SUN_RADIUS + pixel;
+            if (dot(aside, aside) < reach * reach) {
+                // Away from the middle of the picture a pixel is narrower in that
+                // direction than across it.
+                float narrow = pixel / dir_len;
+                float off = max(length(aside), 1e-9);
+                float lean = dot(aside, normalize(pc.cam_f.xyz * vec3(1.0, 1.0, B_OVER_A))) / off;
+                float along = pixel * sqrt(1.0 - lean * lean);
+                // The sun is never less than a pixel wide, or it would come and go
+                // between them. Then it is fainter for that.
+                float cover = clamp((max(SUN_RADIUS, 0.5 * along) - off) / along + 0.5, 0.0, 1.0);
+                float size = max(SUN_RADIUS, 0.5 * pixel) * max(SUN_RADIUS, 0.5 * narrow) + pixel * narrow / 12.0;
+                // The covered part of a pixel shows what the output makes of the
+                // sun. As large a part of the sun's light would be white as well,
+                // and the edge jagged.
+                color = mix(color, shown(radiance + air * (sun_e / (PI * size))), cover);
+            }
+        }
     }
     if (OUTPUT_MODE == 1) {
-        color = srgb_oetf(tonemap_aces(color));
+        color = srgb_oetf(color);
     } else if (OUTPUT_MODE == 2) {
-        // BT.709 -> BT.2020 primaries; scene 1.0 = 203 cd/m^2 (BT.2408 reference white).
-        const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
-        color = pq_oetf(TO_2020 * color * (203.0 / 10000.0));
+        color = pq_oetf(color);
     }
     if (F_DITHER) {
         // Between two steps of the display, as many pixels show the upper one

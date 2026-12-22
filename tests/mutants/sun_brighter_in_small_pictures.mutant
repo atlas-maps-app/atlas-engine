@@ -1,0 +1,9 @@
+# Where a pixel is larger than the sun it is drawn a pixel wide, and as bright as if it
+# were not.
+file: shaders/globe.frag
+killed-by: -p e2e --test sun e2e_a_sun_of_less_than_a_pixel
+--- find
+sun_e / (PI * size)
+--- replace
+sun_e / (PI * SUN_RADIUS * SUN_RADIUS)
+--- end

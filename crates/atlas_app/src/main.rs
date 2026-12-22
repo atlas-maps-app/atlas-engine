@@ -37,6 +37,7 @@ atlas - globe renderer
   --no-aurora            turn the aurora part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
+  --no-sun               turn the disc of the sun off
   --no-dither            turn off the fine pattern that hides the steps of
                          8 and 10 bit colours
   --frames N             frames to render                    [1]
@@ -129,7 +130,7 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: Features::ALL.with(Features::DITHER),
+        features: Features::ALL.with(Features::SUN).with(Features::DITHER),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -192,6 +193,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-aurora" => no_aurora = true,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
+            "--no-sun" => a.features = a.features.without(Features::SUN),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
             "--present" => a.present = true,
@@ -329,13 +331,14 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if a.features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, dithering {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}",
             width,
             height,
             settings.tier,
             on(Features::ATMOSPHERE),
             on(Features::GRATICULE),
             on(Features::AURORA),
+            on(Features::SUN),
             on(Features::DITHER),
         );
         println!("frames           {}", a.frames);

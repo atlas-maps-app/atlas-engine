@@ -19,7 +19,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// The parts, and the specialization constant that switches each of them.
-const PARTS: [(Features, u32); 4] = [(Features::ATMOSPHERE, 0), (Features::GRATICULE, 1), (Features::AURORA, 5), (Features::DITHER, 7)];
+const PARTS: [(Features, u32); 5] =
+    [(Features::ATMOSPHERE, 0), (Features::GRATICULE, 1), (Features::AURORA, 5), (Features::DITHER, 7), (Features::SUN, 8)];
 const OUTPUT_MODE: u32 = 4;
 const OUTPUTS: [OutputMode; 3] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq];
 const SIZE: (u32, u32) = (192, 128);
@@ -33,12 +34,13 @@ fn sets() -> impl Iterator<Item = Features> {
 }
 
 /// Northern Norway from 300 km up: at night, when an aurora shows, or by day,
-/// when all else does.
+/// when all else does, the sun over the horizon included.
 fn frame(night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
     let camera = Camera::from_geodetic(Geodetic::from_degrees(69.6, 19.0, 300_000.0), 0.3, -0.35, 0.0, 1.2);
     let up = camera.pos.normalize();
     let east = DVec3::Z.cross(up).normalize();
-    let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (east + up * 0.5, 1.0) };
+    let ahead = camera.forward() + camera.up() * 0.5 + camera.right() * 0.6;
+    let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
     build_frame_under(&mut frame, &view, &Sky { kp: 5.0, seconds: 40.0 }, &Settings { features, tier, output }).unwrap();
@@ -181,6 +183,8 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
         };
         let (with, without) = (picture(all), picture(all.without(part)));
         let differ = with.iter().zip(&without).filter(|(a, b)| a != b).count();
-        assert!(differ > with.len() / 100, "{part:?} shows in {differ} of {} numbers", with.len());
+        // The sun is a few pixels, and all there is of it.
+        let least = if part == Features::SUN { 9 } else { with.len() / 100 };
+        assert!(differ > least, "{part:?} shows in {differ} of {} numbers", with.len());
     }
 }
