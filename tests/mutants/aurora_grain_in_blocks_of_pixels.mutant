@@ -1,0 +1,9 @@
+# Four by four pixels shift their samples alike. The grain is as coarse as that, and
+# when the camera turns it is no longer single pixels that flicker.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_grain_of_the_aurora
+--- find
+float shift = grain(gl_FragCoord.xy) - 0.5;
+--- replace
+float shift = grain(floor(gl_FragCoord.xy / 4.0)) - 0.5;
+--- end

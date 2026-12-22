@@ -88,7 +88,8 @@ point. On either side of that, one after the other in the same loop:
    each half of that stretch, and the half with more of the curtain counts more.
    The height is that of a straight way over a round Earth.
 4. **Every pixel shifts its samples** by up to half a step, neighbours by
-   different amounts. What few samples get wrong becomes fine grain, not stripes.
+   different amounts. What few samples get wrong becomes fine grain, not stripes
+   and false edges.
 5. **Far away** the pixel's own size widens curtains, rays and layers and keeps
    their light, so nothing flickers and the oval stays as bright as it is.
 
@@ -117,6 +118,21 @@ what an eye sees that does not make out single pixels.
 
 `e2e_every_tier_of_the_aurora_is_as_exact_as_documented` holds these numbers,
 with 10% to spare, and prints them with `--nocapture`.
+
+**In motion** the grain stays on the screen while the sky moves past, so a place shows
+another error in every picture. Here the camera turns by a pixel per picture. Four
+views each from the ground, an aircraft and low orbit, there also of the limb, all
+together:
+
+| | tier 0 | tier 1 | tier 2 | tier 3 |
+|---|---|---|---|---|
+| change from one picture to the next, pixel / 4 x 4 | 28.7 / 2.3 | 19.1 / 1.6 | 15.2 / 1.2 | 9.9 / 0.7 |
+| error of one picture | 24.2 / 17.1 | 18.8 / 14.8 | 15.5 / 12.8 | 8.7 / 6.7 |
+| error of the mean of four, for an eye that follows the turn | 18.5 / 17.0 | 15.7 / 14.8 | 13.3 / 12.7 | 7.1 / 6.6 |
+
+Single pixels flicker, as the grain of a film does. A few of them together hardly do,
+and what one sees over four pictures (67 ms at 60 a second) is 14% to 24% closer to the
+truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_turns`).
 
 ## Budget
 
@@ -239,6 +255,9 @@ that one only.
 | sines for the waves, with the angle first brought back to between −π and π | the same look, 5% to 6% more time than parabolas |
 | the loop written out twice, once for each side of the lowest point | 547 instructions instead of 463, the same time |
 | a 4 x 4 ordered pattern for the shift | the same errors as the noise |
+| no shift | nothing flickers when the camera turns, but every place keeps its error: for an eye that follows, 10% to 100% more per pixel and 2% to 42% more over 4 x 4. In a still picture false shapes with sharp edges |
+| half of the shift | 12% to 29% less flicker of single pixels, 3% to 50% more error for an eye that follows |
+| a shift that is fixed to the sky: three waves across it, 3 to 6 pixels long | no flicker, the same error over 4 x 4 pixels, 12% to 100% more per pixel for an eye that follows, and visibly coarser grain in a still picture. Fixed to the sky in cells of a pixel it flickers again, up to a sixth as much |
 | leaving the loop as soon as no light can follow | no gain on SwiftShader |
 
 About half of the error that is left comes from the two finest folds, with 67 and 251
@@ -260,7 +279,9 @@ waves around the pole: without them it would be 13% to 72% smaller.
   is that of a camera.
 - **Grain at the lowest tiers**, most of all at the limb seen from low orbit,
   where a sight line runs through the layer for up to 3600 km and a step is
-  longer than the folds. A change of tier shows there. Of pictures of a small piece
+  longer than the folds. A change of tier shows there. When the camera turns, single
+  pixels flicker with it (numbers [above](#quality-tiers)); how that looks at few
+  pictures a second or on a large screen has not been judged by eyes. Of pictures of a small piece
   of the limb, 1.7 degrees wide, nine in ten have between 0.8 and 1.8 times the light
   they should have at tier 0, and between 0.83 and 1.16 at tier 3. Only on average
   over many places is it right.

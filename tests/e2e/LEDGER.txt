@@ -744,3 +744,7 @@ crates/atlas_spirv/src/lib.rs::settings_become_constants @ 7d68de1079ea01b6
 crates/atlas_spirv/src/lib.rs::what_is_said_about_a_value_goes_with_it @ ce79a82b45858db8
 crates/atlas_spirv/src/lib.rs::what_it_does_not_understand_is_an_error @ 683270a66dcf6e6f
 xtask/src/main.rs::what_the_validator_says_counts @ 388820ed7543422a
+tests/e2e/tests/aurora.rs::e2e_aurora_takes_no_samples_where_no_oval_is @ d020c23a94666dd4
+tests/e2e/tests/aurora.rs::e2e_grain_of_the_aurora_averages_out_as_the_camera_turns @ bf9f61879e893d0d
+tests/e2e/tests/light.rs::e2e_an_aurora_is_proportional_to_the_sun_too @ 3fc67299fa110f08
+tests/e2e/tests/light.rs::<helpers> @ 58f2b4947501469b

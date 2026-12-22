@@ -2,14 +2,17 @@
 //! suite it is π, the scene unit, and a shader that had π written into it
 //! would look right. Here it is something else.
 //!
-//! There is no light but the sun's and nothing glows, so the picture is
-//! proportional to it, on the ground and in the air.
+//! On the ground and in the air there is no light but the sun's, so the picture
+//! is proportional to it. An aurora glows by itself, but what it is measured in
+//! is the sun's light as well: a white surface in full sun is 133 300 lx worth of
+//! light, whatever number stands for it.
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
-use atlas_engine::Engine;
-use atlas_frame::{Features, OutputMode, View};
+use atlas_engine::{Engine, Settings, build_frame_under};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, enu_basis, surface_normal};
+use atlas_math::f16_to_f32;
 use core::f64::consts::PI;
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature};
 use e2e::{SUN, Shot, engine, gpu_lock, shoot};
@@ -118,4 +121,31 @@ fn e2e_ground_seen_through_the_air_is_proportional_to_the_sun_too() {
     let mut eng = engine(W, H, OutputMode::LinearHdr);
     // Light from the ground and from the air in one pixel, lines included.
     proportional_to_the_sun("ground, lines and air", &mut eng, Features::ALL, |e| view(3.0e5, -70.0, 40.0, e));
+}
+
+/// Over northern Norway at midnight, looking up into a storm.
+#[test]
+fn e2e_an_aurora_is_proportional_to_the_sun_too() {
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let place = Geodetic::from_degrees(69.6, 19.0, 400.0);
+    let (_, _, up) = enu_basis(place.lat, place.lon);
+    let mut green = |sun_illuminance: f32| -> Vec<f64> {
+        let camera = Camera::from_geodetic(place, 0.0, 0.7, 0.0, 1.0);
+        let v = View { camera, width: W, height: H, sun_dir: -up, sun_illuminance, exposure: 1.0e6 };
+        let mut frame = Frame::new();
+        let settings = Settings { features: Features::AURORA, tier: 3, output: OutputMode::LinearHdr };
+        build_frame_under(&mut frame, &v, &Sky { kp: 6.0, seconds: 100.0 }, &settings).expect("frame");
+        eng.render(&frame).expect("render");
+        eng.pixels().chunks_exact(8).map(|p| f64::from(f16_to_f32(u16::from_le_bytes([p[2], p[3]])))).collect()
+    };
+    let unit = green(SUN);
+    let bright = unit.iter().filter(|g| **g > 0.05).count();
+    assert!(bright > 500, "only {bright} pixels show an aurora");
+    for e in ILLUMINANCES {
+        let factor = f64::from(e) / PI;
+        for (a, b) in unit.iter().zip(green(e)).filter(|(a, _)| **a > 0.05) {
+            assert!((b / a / factor - 1.0).abs() < 0.002, "a sun of {e}: {a:.4} becomes {b:.4}, not {factor:.4} times as much");
+        }
+    }
 }
