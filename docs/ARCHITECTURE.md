@@ -4,7 +4,7 @@
 
 ```
 atlas_math      f64 vectors, quaternions                      (no unsafe)
-atlas_geo       WGS84 ellipsoid, sun ephemeris                (no unsafe)
+atlas_geo       WGS84 ellipsoid, sun, places and areas        (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: describes one draw                (no unsafe)
@@ -140,8 +140,9 @@ pass needs the linear image.
 
 One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
-types. It works on bytes in memory and opens nothing. So far it decompresses;
-no map data enters the engine yet (`docs/parts/gate.md`).
+types. It works on bytes in memory and opens nothing. So far it takes files out
+of ZIP archives and areas out of shapefiles; nothing in the engine draws them yet
+(`docs/parts/gate.md`).
 
 Which files of the program reach outside at all, and for what, is a list in
 `tests/e2e/tests/rules.rs`. A file access, a socket, a system function or an

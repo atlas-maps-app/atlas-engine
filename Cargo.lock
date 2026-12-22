@@ -49,6 +49,7 @@ dependencies = [
 name = "atlas_gate"
 version = "0.1.0"
 dependencies = [
+ "atlas_geo",
  "atlas_measure",
 ]
 

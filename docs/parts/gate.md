@@ -18,24 +18,41 @@ Three promises hold for every reader:
 ## What exists
 
 ```rust
-inflate(input, &mut room) -> Result<Inflated { read, written }, Refused { at, why }>
-zlib(input, &mut room)    -> Result<usize, Refused { at, why }>
+inflate(input, &mut room)   -> Result<Inflated { read, written }, Refused { at, why }>
+zlib(input, &mut room)      -> Result<usize, Refused>
+unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
+shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
 ```
 
-Decompression of DEFLATE (RFC 1951), bare and as a zlib stream (RFC 1950). It
-comes first because everything after it needs it: OpenStreetMap's PBF files,
-ZIP archives with shapefiles in them, PNG and GeoTIFF. `room` is the limit: what
-stands for gigabytes stops where `room` ends.
+A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
+`Unsupported(what)`, `Damaged` (a checksum does not fit), `Missing` (what was
+asked for is not in it).
 
-A refusal is one of five: `Truncated`, `TooLarge`, `Malformed(rule)`,
-`Unsupported(what)`, `Damaged` (a checksum does not fit).
+- **Decompression** of DEFLATE (RFC 1951), bare and as a zlib stream (RFC 1950):
+  what OpenStreetMap's PBF files, ZIP archives, PNG and GeoTIFF are packed in.
+  `room` is the limit: what stands for gigabytes stops where `room` ends.
+- **One file out of a ZIP archive.** An archive describes each file twice, and
+  programs that believe different descriptions see different files. Here both
+  have to agree, the name must be there once, nothing may surround the archive,
+  and the checksum must fit. A size is checked against the limit, and against
+  what is possible at all, before memory is reserved.
+- **Areas out of a shapefile**, the format of Natural Earth's coastlines, lakes
+  and countries. They become `Areas`: rings of `Place`s, which are whole steps of
+  1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
+  is checked against the others before it is used, every corner is on the globe,
+  every ring is closed and encloses something.
 
 ## Budget
 
-- **Memory:** nothing is allocated (asserted). Two sets of tables of 10.5 KB
-  each are on the stack.
-- **Time per byte written**, one core of an Apple M1 Pro (a virtual machine
-  under other load, best of 15), in MB/s. The two kinds of map data are imitated:
+- **Memory.** Decompression allocates nothing (asserted); two sets of tables of
+  10.5 KB each are on the stack. `unzip` allocates once, for the result.
+  `shapefile_areas` allocates three times, 0.6 times the size of the file at
+  most.
+- **A file like Natural Earth's finest coastline** (imitated: 410,000 corners,
+  5.2 MB packed, 6.6 MB unpacked) takes 22 ms to unpack and 1.4 ms to read, on
+  one core of an Apple M1 Pro.
+- **Decompression per byte written**, in MB/s, on the same core (a virtual
+  machine under other load, best of 15). The two kinds of map data are imitated:
   numbers with small differences as in PBF, and pairs of `f64` as in shapefiles.
 
   |                                       | text | program | like PBF | like shapefiles |
@@ -48,10 +65,13 @@ A refusal is one of five: `Truncated`, `TooLarge`, `Malformed(rule)`,
 
   Tables for codes of up to 9 bits were slower, of 11 and 12 bits no faster than
   of 10.
-- **Time per byte read, at worst:** about 200 ns, for a stream of nothing but
-  empty blocks that bring codes of their own (11 bytes each). That is 5 MB/s, a
-  fiftieth of the usual: a limit on the size of the input is needed too, not
-  only one on the output.
+- **Decompression per byte read, at worst:** about 200 ns, for a stream of
+  nothing but empty blocks that bring codes of their own (11 bytes each). That is
+  5 MB/s, a fiftieth of the usual: a limit on the size of the input is needed
+  too, not only one on the output.
+- **The checksum of ZIP** takes 8 bytes at a time: 1.7 GB/s with 8 KB of tables.
+  One byte at a time it was 0.37 GB/s, as long as the decompression itself; 16 at
+  a time 3.4 GB/s with 16 KB.
 
 ## How it is judged
 
@@ -63,20 +83,37 @@ A refusal is one of five: `Truncated`, `TooLarge`, `Malformed(rule)`,
   abbreviate a list of lengths occurs.
 - **By the rules:** each rule of the format is broken once, and named in the
   refusal; the nearest thing that is allowed is accepted.
-- During development it was compared with zlib on a few hundred thousand more
-  streams, damaged at random or forbidden on purpose, without a difference.
-  Damage at random alone does not notice when a reader is too lenient about the
-  codes themselves: three defects planted there went unnoticed. That is what the
-  rules above are for.
+- During development the decompressor was compared with zlib on a few hundred
+  thousand more streams, damaged at random or forbidden on purpose, without a
+  difference. Damage at random alone does not notice when a reader is too lenient
+  about the codes themselves: three defects planted there went unnoticed. That is
+  what the rules above are for.
+- **ZIP** is tested with archives of five programs in seven ways
+  (`tests/data/zips.txt`), with every single bit of them wrong in turn (it is
+  noticed, or the file comes out unchanged), and with some 40 archives that break
+  one rule each.
+- **Shapefiles** are written by the tests, after ESRI's description of the
+  format: 500 files of random areas, 31 that break one rule, one with every bit
+  wrong in turn.
 
 ## Known flaws
 
-- Nothing uses it yet: there is no reader for a map format so far.
-- It is slower than the system's zlib by about 28%. The difference is mostly
-  the checks that safe Rust makes at each access. The crate stays without
-  `unsafe`; files the engine writes itself will not use this format.
+- Nothing uses it yet, and it has not seen a real file of map data: none is on
+  the development machine. Real files may use something that is refused here.
+- Files are not opened here either. Whoever does that first needs a limit on
+  their size.
+- Decompression is slower than the system's zlib by about 28%. The crate stays
+  without `unsafe`, so every access is checked; files the engine writes itself
+  will not use this format.
 - A zlib stream says how far back its repetitions reach at most. That is not
   checked (zlib does not check it either).
 - `at` is the end of the input for `Truncated`, and for the others the byte with
   the next unread bit: a little after the cause.
-- A checksum finds damage, not intent.
+- A checksum finds damage, not intent. A shapefile does not even have one: a
+  damaged corner that is still on the globe is let in, unless the file comes out
+  of an archive.
+- That the numbers in a shapefile are degrees on WGS84 stands in another file
+  (`.prj`), which is not read. Metres are refused because they are too large.
+- The boxes that a shapefile puts around its shapes are not compared with the
+  corners, and its rings are not checked for crossing each other.
+- Of the kinds of shape only areas are read, not lines or points.

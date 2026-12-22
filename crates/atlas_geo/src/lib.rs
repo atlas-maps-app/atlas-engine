@@ -1,9 +1,13 @@
 //! WGS84 geodesy. All angles are radians, all lengths metres, all positions
 //! Earth-centred Earth-fixed (ECEF): +X through (0°N, 0°E), +Z through the
-//! north pole.
+//! north pole. The exception is map data: a [`Place`] is a latitude and a
+//! longitude in whole steps.
 #![forbid(unsafe_code)]
 
+mod places;
 pub mod sun;
+
+pub use places::{Areas, Place};
 
 use atlas_math::DVec3;
 

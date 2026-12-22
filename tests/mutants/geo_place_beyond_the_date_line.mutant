@@ -1,0 +1,8 @@
+# A longitude one step beyond 180 degrees is let in.
+file: crates/atlas_geo/src/places.rs
+killed-by: -p atlas_geo --test places e2e_there_is_nothing_beyond_the_poles_and_the_date_line
+--- find
+        if lat.unsigned_abs() <= 90 * Self::DEGREE as u32 && lon.unsigned_abs() <= 180 * Self::DEGREE as u32 {
+--- replace
+        if lat.unsigned_abs() <= 90 * Self::DEGREE as u32 && lon.unsigned_abs() <= 180 * Self::DEGREE as u32 + 1 {
+--- end

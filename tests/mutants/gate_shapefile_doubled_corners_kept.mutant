@@ -1,0 +1,8 @@
+# A corner that is the same as the one before it stays in the outline.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_areas_come_out_as_they_went_in
+--- find
+                if last != Some(place) {
+--- replace
+                if last != Some(place) || corners > 0 {
+--- end

@@ -53,13 +53,14 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind. The exposure
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
-- **A gate for data from outside**, the only way in. So far it decompresses
-  (DEFLATE, zlib): in safe Rust, without allocating, up to the limit the caller
-  sets, and it says the same as the original zlib about 23,000 damaged streams
-  ([docs/parts/gate.md](docs/parts/gate.md)). There is no reader for a map
-  format yet.
-- **332 tests**, edge to edge where it matters, in an append-only ledger, and
-  **301 deliberate defects** that the tests are required to notice.
+- **A gate for data from outside**, the only way in: strict readers in safe
+  Rust, with limits set by the caller. So far it takes files out of ZIP archives
+  and areas out of shapefiles, the way Natural Earth's coastlines come. Its
+  decompressor says the same as the original zlib about 23,000 damaged streams.
+  Nothing draws these areas yet, and it has only seen files made for testing
+  ([docs/parts/gate.md](docs/parts/gate.md)).
+- **346 tests**, edge to edge where it matters, in an append-only ledger, and
+  **316 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

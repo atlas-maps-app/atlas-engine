@@ -52,20 +52,21 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    enter and requests leave (`docs/parts/gate.md`), in steps.
    - 4a ✅ **Decompression** (DEFLATE, zlib) with limits, held against the
      original.
-   - 4b ▶ **First shapes.** One file out of a ZIP archive; outlines from a
-     shapefile (Natural Earth's coastlines) as positions the engine can rely
-     on; files read with a limit on their size.
-   - 4c ◻ **OpenStreetMap.** PBF blocks, nodes, ways and relations.
+   - 4b ✅ **First shapes.** One file out of a ZIP archive; areas out of a
+     shapefile (the format of Natural Earth's coastlines) as places the engine
+     can rely on. Held against files the tests write; real ones have to follow.
+   - 4c ▶ **OpenStreetMap.** PBF blocks, nodes, ways and relations.
    - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. ◻ **World container.** A custom, seekable, compressed tile container
    addressed by a globe-native tiling (candidate: cube-sphere or
    octahedral quadtree in ECEF to avoid Mercator's polar blow-up), designed
    against the 100 GB whole-Earth budget (see below).
-6. ◻ **2D vector layers.** Tessellation-free area and line rendering on the
-   ellipsoid (lines as instanced quads with analytic antialiasing, polygons
-   pre-triangulated in the container), styling, label placement, many layers
-   with per-layer toggles. Base data: OpenStreetMap via Overture / Overpass
-   extracts, ingested offline through the gate.
+6. ◻ **2D vector layers.** First the land, from Natural Earth's coastlines.
+   Tessellation-free area and line rendering on the ellipsoid (lines as
+   instanced quads with analytic antialiasing, polygons pre-triangulated in the
+   container), styling, label placement, many layers with per-layer toggles.
+   Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
+   through the gate.
 7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
    behind the gate), SDF or direct coverage, measured.
 

@@ -1,0 +1,8 @@
+# Memory for corners is reserved by a number in the file.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_memory_for_areas_is_bounded_by_the_file
+--- find
+    let mut places: Vec<Place> = Vec::with_capacity(file.len() / CORNER);
+--- replace
+    let mut places: Vec<Place> = Vec::with_capacity(size as usize);
+--- end

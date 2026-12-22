@@ -1,0 +1,8 @@
+# Of two files with the same name the last one wins, in silence.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+        if this && found.replace((at, start, facts)).is_some() {
+--- replace
+        if this && found.replace((at, start, facts)).is_some() && extra > 65_000 {
+--- end

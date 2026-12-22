@@ -1,0 +1,8 @@
+# The caller's limit is no limit.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_archives_of_every_packer_open
+--- find
+    if size > limit {
+--- replace
+    if size > limit && size > 1 << 30 {
+--- end

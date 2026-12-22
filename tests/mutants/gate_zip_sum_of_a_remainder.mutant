@@ -1,0 +1,8 @@
+# Of the last few bytes, one too few is added up.
+file: crates/atlas_gate/src/sums.rs
+killed-by: -p atlas_gate --test zip the_sum_of_a_file_of_any_length_is_right
+--- find
+    for byte in parts.remainder() {
+--- replace
+    for byte in parts.remainder().iter().take(6) {
+--- end

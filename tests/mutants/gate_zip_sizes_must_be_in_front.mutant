@@ -1,0 +1,8 @@
+# An archive that was written into a pipe has no sizes in front of its files.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_archives_of_every_packer_open
+--- find
+    if there.flags & SIZES_FOLLOW != 0 {
+--- replace
+    if there.flags & UTF8 != 0 {
+--- end

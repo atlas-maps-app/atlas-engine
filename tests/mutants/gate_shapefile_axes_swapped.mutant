@@ -1,0 +1,8 @@
+# Shapefiles say longitude first.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_from_an_archive_to_areas
+--- find
+                let (lon, lat) = (r.f64()?, r.f64()?);
+--- replace
+                let (lat, lon) = (r.f64()?, r.f64()?);
+--- end

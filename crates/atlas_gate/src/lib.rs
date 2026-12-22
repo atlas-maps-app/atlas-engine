@@ -16,9 +16,14 @@
 #![forbid(unsafe_code)]
 
 mod inflate;
+mod reader;
+mod shapefile;
 mod sums;
+mod zip;
 
 pub use inflate::{Inflated, inflate, zlib};
+pub use shapefile::shapefile_areas;
+pub use zip::unzip;
 
 /// Input that is not let in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +46,8 @@ pub enum Why {
     Unsupported(&'static str),
     /// It is well formed, and a checksum says that it is not what was written.
     Damaged,
+    /// What was asked for is not in it.
+    Missing,
 }
 
 impl core::fmt::Display for Refused {
@@ -51,6 +58,7 @@ impl core::fmt::Display for Refused {
             Why::Malformed(what) => write!(f, "malformed: {what}")?,
             Why::Unsupported(what) => write!(f, "not supported: {what}")?,
             Why::Damaged => write!(f, "damaged: a checksum does not fit")?,
+            Why::Missing => write!(f, "what was asked for is missing: noticed")?,
         }
         write!(f, " at byte {}", self.at)
     }

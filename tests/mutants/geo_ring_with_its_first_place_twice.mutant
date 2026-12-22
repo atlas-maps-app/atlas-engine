@@ -1,0 +1,8 @@
+# A ring may repeat its first place at the end, which it promises not to.
+file: crates/atlas_geo/src/places.rs
+killed-by: -p atlas_geo --test places e2e_areas_are_what_they_promise
+--- find
+            ring.len() >= 3 && ring.first() != ring.last() && ring.windows(2).all(|two| two[0] != two[1])
+--- replace
+            ring.len() >= 3 && ring.windows(2).all(|two| two[0] != two[1])
+--- end

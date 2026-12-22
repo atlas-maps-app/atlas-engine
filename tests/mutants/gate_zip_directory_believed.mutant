@@ -1,0 +1,8 @@
+# What stands in front of a file is not compared with the directory.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_every_broken_rule_of_an_archive_is_named
+--- find
+    if here != there || r.bytes(here.name.into())? != name.as_bytes() {
+--- replace
+    if here.name != there.name || r.bytes(here.name.into())? != name.as_bytes() {
+--- end

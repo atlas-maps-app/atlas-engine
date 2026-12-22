@@ -1,0 +1,8 @@
+# A file of 4 bytes says that it unpacks to 4 GB, and gets them.
+file: crates/atlas_gate/src/zip.rs
+killed-by: -p atlas_gate --test zip e2e_a_size_is_checked_before_memory_is_reserved
+--- find
+        DEFLATED => u64::from(there.size) <= 1032 * u64::from(there.packed),
+--- replace
+        DEFLATED => there.size == 0 || there.packed != 0,
+--- end

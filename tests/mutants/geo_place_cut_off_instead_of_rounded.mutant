@@ -1,0 +1,8 @@
+# Places are cut off to the step below: twice the error, and always towards 0.
+file: crates/atlas_geo/src/places.rs
+killed-by: -p atlas_geo --test places e2e_a_place_is_the_nearest_step
+--- find
+        let steps = |degrees: f64| (degrees * f64::from(Self::DEGREE)).round();
+--- replace
+        let steps = |degrees: f64| (degrees * f64::from(Self::DEGREE)).trunc();
+--- end
