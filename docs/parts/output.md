@@ -9,6 +9,11 @@ head-on by the sun in space (sun illuminance = π).
 | `SdrSrgb` | RGBA8 UNORM | Narkowicz ACES fit, then the sRGB OETF |
 | `Hdr10Pq` | A2B10G10R10 | BT.709 -> BT.2020, 1.0 = 203 cd/m² (BT.2408), SMPTE ST 2084 |
 
+In all three the light ends at 65 504, the largest number a half float holds, and
+at the most each output can show. Without that, one instruction, an extreme exposure
+fills a float target with infinities and with what is no number, and pixels in the
+brightest light can turn black.
+
 Tests compare the encoded targets with the transforms recomputed on the CPU
 from the linear target: within 1.5 code values in both 8 and 10 bit. The CPU
 copy of the tone curve is itself pinned to exact fractions of the published

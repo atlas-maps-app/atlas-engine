@@ -640,3 +640,5 @@ tests/e2e/tests/rules.rs::<helpers> @ 6848ce3b41f6e1fe
 tests/e2e/tests/aurora.rs::e2e_aurora_is_not_cut_off_at_its_outermost_edge @ 980c516fa1dc17a5
 tests/e2e/tests/look.rs::e2e_no_place_with_an_aurora_is_overlooked @ c62d0f3174848478
 tests/e2e/tests/look.rs::<helpers> @ 7a124af4b1c9eaf2
+tests/e2e/tests/output.rs::e2e_no_exposure_leads_beyond_what_an_output_can_show @ 7011ef4b6e8246dc
+tests/e2e/tests/rules.rs::<helpers> @ c65d77ff58dc3e5c

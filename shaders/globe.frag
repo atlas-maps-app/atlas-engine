@@ -468,7 +468,10 @@ void main() {
         }
     }
 
-    vec3 color = radiance * pc.cam_r.w;
+    // No further than the largest half float, whatever the exposure: beyond it a
+    // float target holds "infinite" or no number at all, and the curves below
+    // would divide one infinity by another.
+    vec3 color = clamp(radiance * pc.cam_r.w, -65504.0, 65504.0);
     if (F_AURORA && OUTPUT_MODE == 1) {
         color = max(color, vec3(0.0)); // sRGB cannot show a spectral red
     }

@@ -97,6 +97,47 @@ fn e2e_exposure_scales_linear_output_linearly() {
     assert!(judged > 10_000);
 }
 
+/// Exposures beyond all reason, as a program may ask for them: what is lit ends at
+/// the most that each output can show, and what is dark stays dark. No number is
+/// infinite or none, which a display might show as anything.
+#[test]
+fn e2e_no_exposure_leads_beyond_what_an_output_can_show() {
+    let _gpu = gpu_lock();
+    let mut linear = engine(W, H, OutputMode::LinearHdr);
+    let mut sdr = engine(W, H, OutputMode::SdrSrgb);
+    let mut hdr = engine(W, H, OutputMode::Hdr10Pq);
+    for features in [Features::NONE, Features::ALL] {
+        let day = shoot(&mut linear, &scene(1.0), features, 2);
+        for exposure in [1.0e6f32, 1.0e12, 1.0e25, f32::MAX] {
+            let view = scene(exposure);
+            let shot = shoot(&mut linear, &view, features, 2);
+            let (sdr, hdr) = (shoot_encoded(&mut sdr, &view, features, 2), shoot_encoded(&mut hdr, &view, features, 2));
+            let (mut lit, mut dark) = (0, 0);
+            for (n, (day, shown)) in day.rgba.iter().zip(&shot.rgba).enumerate() {
+                let (day, shown, sdr) = (&day[..3], &shown[..3], &sdr[4 * n..4 * n + 3]);
+                let packed = u32::from_le_bytes([hdr[4 * n], hdr[4 * n + 1], hdr[4 * n + 2], hdr[4 * n + 3]]);
+                let hdr = [packed & 0x3ff, (packed >> 10) & 0x3ff, (packed >> 20) & 0x3ff];
+                assert!(shown.iter().all(|c| c.is_finite()), "exposure {exposure:e}: {shown:?}, by day {day:?}");
+                if day.iter().all(|c| *c > 1.0e-3) {
+                    for (day, shown) in day.iter().zip(shown) {
+                        let expected = (*day as f64 * exposure as f64).min(65_504.0);
+                        assert!((*shown as f64 / expected - 1.0).abs() < 0.01, "exposure {exposure:e}: {shown}, not {expected}");
+                    }
+                    assert!(sdr == [255; 3] && hdr == [1023; 3], "exposure {exposure:e}: {day:?} by day, shown as {sdr:?} and {hdr:?}");
+                    lit += 1;
+                } else if features == Features::NONE && day == [0.0; 3] {
+                    assert!(
+                        shown == [0.0; 3] && sdr == [0; 3] && hdr == [0; 3],
+                        "exposure {exposure:e}: {shown:?}, {sdr:?}, {hdr:?} in the dark"
+                    );
+                    dark += 1;
+                }
+            }
+            assert!(lit > 2000 && (dark > 2000 || features != Features::NONE), "{lit} pixels in the light, {dark} in the dark");
+        }
+    }
+}
+
 #[test]
 fn e2e_sdr_transform_is_pinned_to_published_numbers() {
     // `e2e_sdr_output_is_tonemapped_srgb_of_linear` shows GPU = CPU transform;

@@ -1,0 +1,9 @@
+# Nothing ends the light before it becomes more than a number can hold: a float target
+# gets infinities, and the tone curve divides one by another.
+file: shaders/globe.frag
+killed-by: -p e2e --test output e2e_no_exposure
+--- find
+clamp(radiance * pc.cam_r.w, -65504.0, 65504.0)
+--- replace
+radiance * pc.cam_r.w
+--- end

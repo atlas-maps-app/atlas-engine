@@ -127,7 +127,7 @@ with 10% to spare, and prints them with `--nocapture`.
   neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  535 alone, 775 with everything else on (282 without it).
+  536 alone, 776 with everything else on (283 without it).
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn

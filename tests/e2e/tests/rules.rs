@@ -728,14 +728,19 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// and 378 instructions for the first four). Every new part leaves some of
 /// those behind in the others' programs, on constants, where they do nothing,
 /// so the count was no measure of work. Counted as now, the program had 42, 80,
-/// 244 and 282 before the aurora, and has them still.
+/// 244 and 282 before the aurora, and with it too.
+///
+/// One more in each keeps the light below what a half float can hold
+/// (`e2e_no_exposure_leads_beyond_what_an_output_can_show`). The globe alone,
+/// where one counts most, takes as long as before: 4.6 ms, and 8.3 ms for a
+/// float target (300 frames, median of eight runs, 1280 x 720, SwiftShader).
 const PROGRAM_BUDGET: [(Features, usize, usize); 6] = [
-    (Features::NONE, 42, 0),
-    (Features::GRATICULE, 80, 0),
-    (Features::ATMOSPHERE, 244, 3),
-    (Features::ALL, 282, 3),
-    (Features::AURORA, 535, 2),
-    (Features::ALL.with(Features::AURORA), 775, 5),
+    (Features::NONE, 43, 0),
+    (Features::GRATICULE, 81, 0),
+    (Features::ATMOSPHERE, 245, 3),
+    (Features::ALL, 283, 3),
+    (Features::AURORA, 536, 2),
+    (Features::ALL.with(Features::AURORA), 776, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
