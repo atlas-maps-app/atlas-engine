@@ -1,0 +1,9 @@
+# The submission waits for the acquired image only at the very end of the pipeline:
+# the frame is drawn into an image that may still be on show. (Second review, E01.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_presented_frames_are_these_commands_in_this_order
+--- find
+            let wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+--- replace
+            let wait_stage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+--- end

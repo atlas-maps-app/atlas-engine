@@ -1,0 +1,9 @@
+# The swapchain has only as many images as the display keeps for itself, so every
+# frame waits for one.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_swapchain_is_made_of_what_the_surface_offers
+--- find
+        min_image_count: surface::choose_image_count(caps),
+--- replace
+        min_image_count: caps.minImageCount,
+--- end

@@ -1,0 +1,10 @@
+# "Not ready" from acquiring an image ends the engine, although it says only that
+# no image is free yet. (It is what a time limit of zero gets instead of "timeout".)
+# (Second review, E14.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_a_capture_is_of_the_next_frame_that_is_shown
+--- find
+            VK_TIMEOUT | VK_NOT_READY => return Err(GpuError::Timeout),
+--- replace
+            VK_TIMEOUT => return Err(GpuError::Timeout),
+--- end

@@ -1,0 +1,9 @@
+# The pass leaves an offscreen image in the attachment layout, and it is copied
+# from as if it were in another. (Second review, G04.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+PassEnd::CopySource => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+--- replace
+PassEnd::CopySource => VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+--- end

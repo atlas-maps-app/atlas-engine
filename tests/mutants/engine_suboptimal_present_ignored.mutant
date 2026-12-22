@@ -1,0 +1,10 @@
+# "Suboptimal" from a present is taken for success: a surface that changed keeps
+# its old swapchain. (Second review, defect E06.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_suboptimal_means_a_rebuild_when_the_surface_has_changed
+--- find
+                stats.presents = 1;
+                suboptimal = true;
+--- replace
+                stats.presents = 1;
+--- end

@@ -1,0 +1,10 @@
+# Waiting for the display's refresh is on when it is asked to be off, and off when
+# it is asked to be on.
+# (Second review, E18.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_vsync_decides_how_images_are_shown
+--- find
+surface::choose_present_mode(&modes[..m], vsync)
+--- replace
+surface::choose_present_mode(&modes[..m], !vsync)
+--- end

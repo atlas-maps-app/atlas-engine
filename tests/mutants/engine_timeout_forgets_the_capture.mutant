@@ -1,0 +1,15 @@
+# A frame that got no image in time takes the request for a capture with it: the
+# next frame, which is shown, is not captured.
+# (Second review, E25.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_a_capture_is_of_the_next_frame_that_is_shown
+--- find
+        let (w, swapchain) = (p.w, p.swapchain);
+
+--- replace
+        let (w, swapchain) = (p.w, p.swapchain);
+        if let Target::Present(p) = &mut self.target {
+            p.capture_next = false;
+        }
+
+--- end

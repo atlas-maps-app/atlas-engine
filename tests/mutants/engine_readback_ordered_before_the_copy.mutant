@@ -1,0 +1,12 @@
+# The barrier that hands the readback buffer to the host is recorded before the
+# copy into it, where it orders nothing. The commands and their number are the
+# same. (Second review, E03.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_an_offscreen_frame_is_these_commands_in_this_order
+--- find
+            (d.vkCmdCopyImageToBuffer)(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, self.readback.buffer, 1, &region);
+            (d.vkCmdPipelineBarrier)(cmd, after, before, 0, 0, null(), 1, &to_host, 0, null());
+--- replace
+            (d.vkCmdPipelineBarrier)(cmd, after, before, 0, 0, null(), 1, &to_host, 0, null());
+            (d.vkCmdCopyImageToBuffer)(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, self.readback.buffer, 1, &region);
+--- end

@@ -1,0 +1,9 @@
+# The driver was asked whether it can present to the surface, and its "no" is
+# taken for a "yes". (Second review, G12.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_device_that_cannot_present_or_is_too_old_is_refused
+--- find
+        r == VK_SUCCESS && supported != VK_FALSE
+--- replace
+        r == VK_SUCCESS && (supported != VK_FALSE || r == 0)
+--- end

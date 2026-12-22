@@ -1,0 +1,10 @@
+# Only one frame may be in flight: the CPU waits for each frame before it starts
+# the next, and a GPU runs dry in between. Nothing on a CPU driver shows it.
+# (Second review, E24.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_presented_frames_are_these_commands_in_this_order
+--- find
+pub const FRAMES_IN_FLIGHT: usize = 2;
+--- replace
+pub const FRAMES_IN_FLIGHT: usize = 1;
+--- end

@@ -1,0 +1,9 @@
+# A swapchain with one image more than there is room for is accepted, and the driver
+# writes past the end of the array. (Second review, G16.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_no_more_swapchain_images_than_there_is_room_for
+--- find
+        if count as usize > out.len() {
+--- replace
+        if count as usize > out.len() + 1 {
+--- end

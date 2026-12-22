@@ -1,0 +1,10 @@
+# A minimised window that comes back stays empty for ever: the engine does not ask
+# the surface again.
+# (Second review, E34.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test unusual e2e_a_window_without_area_costs_nothing_and_comes_back
+--- find
+            (p.stale, p.built_for) = (true, None);
+--- replace
+            (p.stale, p.built_for) = (false, None);
+--- end

@@ -1,0 +1,13 @@
+# A capture does not wait for an earlier one that timed out: two frames in flight
+# write the same readback buffer.
+# (Second review, E12.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test sequences e2e_a_capture_waits_for_the_one_before
+--- find
+            if let Readback::Pending(busy) = self.readback_state {
+                self.wait_slot(busy, blocked_ns)?;
+            }
+
+--- replace
+
+--- end

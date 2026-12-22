@@ -1,0 +1,9 @@
+# The order watch learns of a submission but not of its command buffers, so nothing
+# they use counts as in use. (Second review, O03.)
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_every_object_destroyed_in_flight_is_noticed
+--- find
+        watch().submitted(queue.0 as Handle, lists.0, lists.1, lists.2, fence.0);
+--- replace
+        watch().submitted(queue.0 as Handle, &[], lists.1, lists.2, fence.0);
+--- end

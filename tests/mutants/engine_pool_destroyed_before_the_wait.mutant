@@ -1,0 +1,12 @@
+# Dropping the engine destroys its command pool before it has waited for the frames
+# in flight.
+# (Second review, E31.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test order e2e_presented_frames_follow_the_order_rules
+--- find
+        let done = match self.wait_for_all(&mut 0) {
+--- replace
+        // SAFETY: none.
+        unsafe { self.gpu.destroy_command_pool(core::mem::replace(&mut self.pool, VkCommandPool::NULL)) };
+        let done = match self.wait_for_all(&mut 0) {
+--- end

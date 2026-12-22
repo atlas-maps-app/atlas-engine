@@ -1,0 +1,9 @@
+# Memory is taken from a type the driver has excluded for the buffer or image.
+# (Second review, G07.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu memory_comes_from_an_ordinary_type_that_fits
+--- find
+            type_bits & (1 << i) != 0 && t.propertyFlags
+--- replace
+            (type_bits & (1 << i) != 0 || i < 32) && t.propertyFlags
+--- end

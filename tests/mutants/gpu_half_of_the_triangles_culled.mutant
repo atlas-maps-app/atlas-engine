@@ -1,0 +1,9 @@
+# The pipeline throws away triangles that face away. The one that covers the screen
+# happens to face the camera.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_what_every_frame_is_recorded_with
+--- find
+            cullMode: VK_CULL_MODE_NONE,
+--- replace
+            cullMode: 0x2,
+--- end

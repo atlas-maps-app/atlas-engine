@@ -1,0 +1,11 @@
+# The extension that shows portability drivers is enabled without the flag that goes
+# with it, so the loader does not list them. (Second review, G15.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu the_instance_enables_what_is_needed_and_offered
+--- find
+        flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+
+--- replace
+        flags |= 0;
+
+--- end

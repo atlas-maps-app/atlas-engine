@@ -1,0 +1,9 @@
+# The pass does not keep what was drawn. A tile-based GPU then never writes it to
+# memory; a CPU driver has it there anyway. (Second review, G29.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
+--- find
+storeOp: VK_ATTACHMENT_STORE_OP_STORE,
+--- replace
+storeOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
+--- end

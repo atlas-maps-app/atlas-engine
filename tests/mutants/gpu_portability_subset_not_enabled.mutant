@@ -1,0 +1,10 @@
+# A device that is not quite Vulkan says so with an extension that has to be
+# enabled, and is not. (Second review, G14.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu the_device_enables_what_is_needed_and_what_it_insists_on
+--- find
+        enable.push(c"VK_KHR_portability_subset");
+
+--- replace
+
+--- end

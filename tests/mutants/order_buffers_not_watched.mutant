@@ -1,0 +1,9 @@
+# The order watch is not told when a buffer is destroyed. (Second review, O01.)
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_every_object_destroyed_in_flight_is_noticed
+--- find
+        vkDestroyBuffer: destroy_buffer,
+
+--- replace
+
+--- end

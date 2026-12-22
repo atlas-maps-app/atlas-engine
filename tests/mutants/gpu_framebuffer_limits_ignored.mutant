@@ -1,0 +1,12 @@
+# Only the size of images is limited; framebuffers and viewports have limits of
+# their own, lower on some devices. (Second review, G18.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test start_up e2e_a_target_keeps_to_every_limit
+--- find
+                .min(props.limits.maxFramebufferWidth)
+                .min(props.limits.maxFramebufferHeight)
+                .min(props.limits.maxViewportDimensions[0])
+                .min(props.limits.maxViewportDimensions[1]),
+--- replace
+                .min(u32::MAX),
+--- end

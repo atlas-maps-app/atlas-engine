@@ -1,0 +1,8 @@
+# The pipeline leaves the alpha channel as the clear made it.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_what_every_frame_is_recorded_with
+--- find
+VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+--- replace
+VK_COLOR_COMPONENT_B_BIT,
+--- end

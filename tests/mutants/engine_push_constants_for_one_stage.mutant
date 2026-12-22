@@ -1,0 +1,11 @@
+# The push constants are pushed for the fragment stage only, although the layout
+# gives the range to both stages: Vulkan demands all of them. (Second review, E05.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_an_offscreen_frame_is_these_commands_in_this_order
+--- find
+                        self.layout,
+                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+--- replace
+                        self.layout,
+                        VK_SHADER_STAGE_FRAGMENT_BIT,
+--- end

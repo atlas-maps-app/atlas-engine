@@ -1,0 +1,9 @@
+# After a capture the image stays in the layout it was copied from, and is
+# presented in it. (Second review, E04.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_captured_frame_borrows_the_image_and_gives_it_back
+--- find
+barrier(0, 0, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+--- replace
+barrier(0, 0, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+--- end

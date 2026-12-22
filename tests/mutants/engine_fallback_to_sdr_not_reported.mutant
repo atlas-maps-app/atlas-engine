@@ -1,0 +1,11 @@
+# The surface cannot show the output that was asked for, the engine falls back to
+# SDR and still says that it writes the other.
+# (Second review, E35.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_surface_gets_the_colour_space_it_was_chosen_for
+--- find
+                e.output = choice.output;
+
+--- replace
+
+--- end

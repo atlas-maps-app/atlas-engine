@@ -1,0 +1,9 @@
+# Without a memory type that has everything wished for there is none at all.
+# (Second review, G26.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu memory_comes_from_an_ordinary_type_that_fits
+--- find
+    find(required | preferred).or_else(|| find(required))
+--- replace
+    find(required | preferred)
+--- end

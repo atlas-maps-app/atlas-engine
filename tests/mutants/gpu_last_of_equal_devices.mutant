@@ -1,0 +1,8 @@
+# Among devices of the same kind the last is taken, not the driver's first.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu a_real_gpu_comes_before_software
+--- find
+is_none_or(|(b, _)| score > *b)
+--- replace
+is_none_or(|(b, _)| score >= *b)
+--- end

@@ -1,0 +1,20 @@
+# A rebuild destroys the views of the swapchain's images before it has waited for
+# the frames that draw to them.
+# (Second review, E32.)
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test order e2e_presented_frames_follow_the_order_rules
+--- find
+        self.wait_for_all(blocked_ns)?;
+        self.release_after_idle();
+        let Target::Present(p) = &mut self.target else { unreachable!() };
+--- replace
+        if let Target::Present(p) = &mut self.target {
+            for view in &mut p.views {
+                // SAFETY: none.
+                unsafe { self.gpu.destroy_image_view(core::mem::replace(view, VkImageView::NULL)) };
+            }
+        }
+        self.wait_for_all(blocked_ns)?;
+        self.release_after_idle();
+        let Target::Present(p) = &mut self.target else { unreachable!() };
+--- end

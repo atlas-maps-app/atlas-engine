@@ -1,0 +1,12 @@
+# The order watch does not notice that an image was acquired when the driver calls
+# the swapchain suboptimal, and accuses a correct engine.
+# (Second review, O06.)
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test unusual e2e_a_driver_that_always_says_suboptimal_costs_no_rebuild
+--- find
+        if matches!(result, VK_SUCCESS | VK_SUBOPTIMAL_KHR) {
+            watch().acquired(swapchain.0, *index, semaphore.0);
+--- replace
+        if result == VK_SUCCESS {
+            watch().acquired(swapchain.0, *index, semaphore.0);
+--- end

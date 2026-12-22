@@ -1,0 +1,11 @@
+# The order watch takes a present that found the swapchain out of date for one that
+# did not happen; its semaphore is waited for all the same.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_calls_that_failed_did_not_happen
+--- find
+VK_SUCCESS | VK_SUBOPTIMAL_KHR | VK_ERROR_OUT_OF_DATE_KHR | VK_ERROR_SURFACE_LOST_KHR) {
+        watch().presented
+--- replace
+VK_SUCCESS | VK_SUBOPTIMAL_KHR) {
+        watch().presented
+--- end

@@ -1,0 +1,12 @@
+# The first queue family that draws is taken, whether or not it can present to the
+# surface.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu one_queue_family_draws_and_presents
+--- find
+            if presenting && !device.presents(idx as u32) {
+                continue;
+            }
+
+--- replace
+
+--- end

@@ -1,0 +1,9 @@
+# The order watch is not told when a fence is reset.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_every_call_out_of_turn_is_noticed
+--- find
+        vkResetFences: reset_fences,
+
+--- replace
+
+--- end

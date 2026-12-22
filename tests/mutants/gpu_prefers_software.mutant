@@ -1,0 +1,8 @@
+# Of several devices the slowest is taken. (Second review, G11.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu a_real_gpu_comes_before_software
+--- find
+is_none_or(|(b, _)| score > *b)
+--- replace
+is_none_or(|(b, _)| score < *b)
+--- end

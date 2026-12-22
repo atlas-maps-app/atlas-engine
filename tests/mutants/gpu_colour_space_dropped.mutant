@@ -1,0 +1,9 @@
+# Every swapchain is made for sRGB, also when the engine writes HDR10 or linear
+# values. (Second review, G25.)
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_a_surface_gets_the_colour_space_it_was_chosen_for
+--- find
+imageColorSpace: desc.format.colorSpace,
+--- replace
+imageColorSpace: VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+--- end
