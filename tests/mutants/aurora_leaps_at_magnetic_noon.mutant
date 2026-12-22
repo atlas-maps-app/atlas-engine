@@ -1,0 +1,9 @@
+# Where the angle around the pole leaps by a turn, a step of a ray takes that for a way
+# around the Earth: the rays of the curtains blur along magnetic noon.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_has_no_seam_at_magnetic_noon
+--- find
+    turn -= round(turn);
+--- replace
+    turn -= 0.0;
+--- end

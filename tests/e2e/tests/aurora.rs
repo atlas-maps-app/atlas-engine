@@ -565,6 +565,67 @@ fn e2e_aurora_has_no_seam_along_the_limb() {
     }
 }
 
+/// The angle around the pole leaps by a whole turn at magnetic noon. The aurora can be
+/// seen there: in December, at midday over Svalbard. The step of a ray that crosses noon
+/// must not take the leap for a way around the Earth, or the rays of the curtains blur
+/// in it and a seam stands in the sky: the errors there grow by a third to four fifths.
+#[test]
+fn e2e_aurora_has_no_seam_at_magnetic_noon() {
+    let _gpu = gpu_lock();
+    let size = (240, 150);
+    let mut eng = engine(size.0, size.1, OutputMode::SdrSrgb);
+    let mut rng = Rng(12);
+    let (sun, night) = winter();
+    let m = magnetic_pole();
+    // By tier: squares of the errors, in steps of an 8-bit display, and how many. First
+    // where a ray crosses noon inside a curtain, then where it does not cross noon.
+    let mut squares = [[(0.0f64, 0u32); 4]; 2];
+    for n in 0..12 {
+        let (colat, around) = (rng.range(12.0, 20.0).to_radians(), rng.range(-0.1, 0.1));
+        let up = m * colat.cos() - (night * around.cos() + m.cross(night) * around.sin()) * colat.sin();
+        let place = Geodetic { height: 10.0, ..ecef_to_geodetic(up * WGS84_A) };
+        let camera = Camera::from_geodetic(place, rng.range(0.0, 2.0 * PI), rng.range(0.2, 1.4), 0.0, 1.0);
+        let v = View { exposure: NIGHT_EXPOSURE, ..view(camera, size, sun) };
+        let sky = Sky { kp: 1.0 + (n % 6) as f32, seconds: rng.range(0.0, 1024.0) };
+        let mut shown = |samples: Option<u32>, tier: u8| {
+            let mut frame = Frame::new();
+            let settings = Settings { features: Features::AURORA, tier, output: OutputMode::SdrSrgb };
+            build_frame_under(&mut frame, &v, &sky, &settings).expect("frame");
+            let frame = if let Some(samples) = samples { with_samples(frame, samples) } else { frame };
+            eng.render(&frame).expect("render");
+            eng.pixels().to_vec()
+        };
+        let exact = shown(Some(512), 3);
+        let tiers = [0, 1, 2, 3].map(|tier| shown(None, tier));
+        let aurora = Aurora::new(sky, sun);
+        for (x, y) in (0..size.1).step_by(3).flat_map(|y| (0..size.0).step_by(3).map(move |x| (x, y))) {
+            let path = spots(&v, x, y, &aurora);
+            let light: Vec<f64> = path.iter().map(|s| aurora.light(&s.place)[1]).collect();
+            let noon = path.windows(2).position(|s| (s[1].place.turn - s[0].place.turn).abs() > 0.5);
+            // A fifth of its light comes from within 15 km of noon.
+            let crosses = noon.is_some_and(|at| {
+                light[at.saturating_sub(4)..light.len().min(at + 6)].iter().sum::<f64>() > 0.2 * light.iter().sum::<f64>()
+            });
+            let pixel = ((y * size.0 + x) * 4) as usize;
+            if (noon.is_some() && !crosses) || exact[pixel..pixel + 3] == [0; 3] {
+                continue;
+            }
+            for (sum, tier) in squares[usize::from(!crosses)].iter_mut().zip(&tiers) {
+                let off = (pixel..pixel + 3).map(|at| tier[at].abs_diff(exact[at])).max().unwrap();
+                *sum = (sum.0 + f64::from(off).powi(2), sum.1 + 1);
+            }
+        }
+    }
+    let [across, elsewhere] = squares.map(|tiers| tiers.map(|(sum, n)| (sum / n as f64).sqrt()));
+    println!("off by {across:.2?} steps across noon ({} pixels), {elsewhere:.2?} elsewhere ({})", squares[0][0].1, squares[1][0].1);
+    assert!(squares[0][0].1 > 1000, "only {} pixels across noon", squares[0][0].1);
+    // 10% above what was measured. The steps are short here, and the errors smaller than
+    // elsewhere.
+    for (tier, (off, allowed)) in across.iter().zip([2.9, 1.65, 1.36, 0.85]).enumerate() {
+        assert!(*off < allowed && *off < elsewhere[tier], "tier {tier}: off by {off:.2} steps across noon, {allowed} allowed");
+    }
+}
+
 /// From orbit, what is in front of the limb has no air before it, what is
 /// behind it all of the air. Of rays that pass 8 to 40 km above the ground and
 /// find an aurora behind the limb only, as much light must be left as the air

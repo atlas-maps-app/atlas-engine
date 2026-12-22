@@ -754,3 +754,4 @@ tests/e2e/tests/aurora.rs::e2e_aurora_is_seen_from_everywhere_it_should_be @ bc5
 tests/e2e/tests/aurora.rs::e2e_aurora_lies_on_the_oval_around_the_magnetic_pole @ 47acc03432a8267d
 tests/e2e/tests/aurora.rs::<helpers> @ 87945c0c33f06112
 tests/e2e/tests/rules.rs::<helpers> @ 44c67a70b513a19c
+tests/e2e/tests/aurora.rs::e2e_aurora_has_no_seam_at_magnetic_noon @ f1bb00664a610021

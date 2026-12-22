@@ -304,6 +304,7 @@ that one only.
 | samples that begin lower by half of the pixel's height, however small it is | up to 9% more error in orbit |
 | fading rays only for the part of the way inside the curtain | the same errors within 2%, one instruction more |
 | always taking the light from the nearest curtain, also where a step crosses several | three instructions less and the same errors, but 2% less light at tier 0 along the limb |
+| taking the angle around the pole as it comes, with its leap of a whole turn at magnetic noon | one instruction less, but 32% to 80% more error where a ray crosses noon, as over Svalbard at midday in December (`e2e_aurora_has_no_seam_at_magnetic_noon`) |
 | leaving the loop as soon as no light can follow | no gain on SwiftShader |
 
 About half of the error that is left comes from the two finest folds, with 67 and 251
