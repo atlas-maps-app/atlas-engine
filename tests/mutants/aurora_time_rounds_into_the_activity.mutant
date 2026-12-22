@@ -1,0 +1,9 @@
+# The time is rounded to the nearest step instead of down. In the last moment before
+# it wraps it becomes 1024 s, which the shader reads as a tenth of Kp more.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe activity_and_time_share_a_float
+--- find
+(seconds * 128.0).floor()
+--- replace
+(seconds * 128.0).round()
+--- end

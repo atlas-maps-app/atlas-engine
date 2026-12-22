@@ -1,0 +1,10 @@
+# The curtains' brightness is taken at the middle of a step instead of its mean
+# over the step. Curtains thinner than a step are missed or counted several times:
+# ribs where they fold.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+    float reach = max(0.5 * abs(ds), 0.002);
+--- replace
+    float reach = 0.002;
+--- end

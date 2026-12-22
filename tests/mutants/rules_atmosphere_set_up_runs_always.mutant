@@ -4,8 +4,8 @@ file: shaders/globe.frag
 killed-by: -p e2e --test rules e2e_the_gpu_program_stays_within_its_budget
 --- find
     vec3 radiance = ground;
-    if (F_ATMOSPHERE) {
+    vec3 air = vec3(1.0); // what the atmosphere lets through along the whole ray
 --- replace
     vec3 radiance = ground + 1e-30 * normalize(l * vec3(1.0, 1.0, A_OVER_B)) * length(d * vec3(1.0, 1.0, B_OVER_A));
-    if (F_ATMOSPHERE) {
+    vec3 air = vec3(1.0); // what the atmosphere lets through along the whole ray
 --- end

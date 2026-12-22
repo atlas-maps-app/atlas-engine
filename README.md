@@ -3,9 +3,10 @@
 A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
-**Status: the foundation.** It renders the WGS84 ellipsoid with a graticule
-and a physically based atmosphere, in SDR, HDR10 or scene-linear float, and
-reports what each frame costs. On a Mac you can fly around it in a window.
+**Status: the foundation.** It renders the WGS84 ellipsoid with a graticule, a
+physically based atmosphere and northern lights, in SDR, HDR10 or scene-linear
+float, and reports what each frame costs. On a Mac you can fly around it in a
+window.
 There is no map data and no 3D world yet, and it has not run on a real GPU:
 every picture and number here comes from a CPU implementation of Vulkan. What
 comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -13,6 +14,10 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
 ![Sunset seen from a 400 km orbit](docs/images/orbit_sunset.png)
+
+![Northern lights over Tromsø](docs/images/aurora_tromso.png)
+
+![The same oval from a 415 km orbit over Canada](docs/images/aurora_orbit.png)
 
 ## What exists
 
@@ -28,6 +33,12 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   tiers. The model agrees with an independent `f64` reference within 0.14%;
   what each tier gives up is measured, regime by regime
   ([docs/parts/atmosphere.md](docs/parts/atmosphere.md)).
+- **Northern and southern lights.** Curtains on the auroral oval around the
+  magnetic poles, at the published heights, in the colours of their spectral
+  lines, as bright as their kilorayleighs, wider and brighter with the
+  geomagnetic activity you set. Curtains and movement are invented, not a
+  forecast. By day, or out of view, they cost nothing
+  ([docs/parts/aurora.md](docs/parts/aurora.md)).
 - **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR outputs
   verified numerically.
 - **A frame builder with contracts.** One draw, three vertices, 80 bytes per
@@ -39,10 +50,10 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   freedom, from orbit down to two metres above the ground. A frame is drawn
   only when it would differ from the one on show, so at rest the program
   sleeps; in motion the quality follows the time the GPU needs, by a
-  controller with a proven bound on how often it changes its mind
-  ([docs/parts/window.md](docs/parts/window.md)).
-- **234 tests**, edge to edge where it matters, in an append-only ledger, and
-  **127 deliberate defects** that the tests are required to notice.
+  controller with a proven bound on how often it changes its mind. The exposure
+  follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
+- **255 tests**, edge to edge where it matters, in an append-only ledger, and
+  **157 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -54,6 +65,8 @@ cargo build --release -p atlas_app
 ATLAS_VK_LIB=/path/to/libvulkan-or-driver \
   target/release/atlas --out globe.png --measure
 target/release/atlas --window
+target/release/atlas --window --lat 69.6 --lon 19 --alt 400 --pitch 30 \
+  --time 1700000000 --aurora 6    # midnight in northern Norway
 target/release/atlas --help
 ```
 

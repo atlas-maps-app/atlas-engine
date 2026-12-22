@@ -1,0 +1,9 @@
+# Seen from far away a pixel widens the height profiles without limit. They reach
+# below the layer, where nothing is added up, and a tenth of the light is lost.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
+--- find
+min(pixel * rise, 40.0)
+--- replace
+min(pixel * rise, 500.0)
+--- end

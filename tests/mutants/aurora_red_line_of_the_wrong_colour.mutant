@@ -1,0 +1,9 @@
+# The red line gets the colour of the display's own red instead of that of light of
+# 630 nm.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_has_the_heights_and_colours
+--- find
+vec3(6.7625e-9, -5.0694e-10, -7.4000e-11)
+--- replace
+vec3(6.7625e-9, 0.0, 0.0)
+--- end

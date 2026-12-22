@@ -25,15 +25,31 @@ engine may outlive the window.
 ## When a frame is drawn
 
 - **Only when it would differ from the one on show** (camera, size, parts,
-  tier, or the sun by more than 0.01 degrees). At rest the program sleeps
-  until something happens; with the real time running it draws a new frame
-  every few seconds, as the sun moves.
+  tier, exposure, or the sun by more than 0.01 degrees). At rest the program
+  sleeps until something happens; with the real time running it draws a new
+  frame every few seconds, as the sun moves.
+- **An aurora over a camera at rest** is drawn 15 times a second, which is all
+  its slow drift needs ([aurora](aurora.md)). In between the program sleeps.
+  It has a quality controller of its own, with the longer time per picture as
+  its target. By day, or with the oval out of view, there is nothing to draw.
 - **Not while nobody can see it**: covered window, locked screen, hidden or
   minimised application.
 - **In motion** the quality tier follows the time the GPU works on a frame
   (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
   A time counts only if its frame was drawn with the present tier.
 - **When the motion ends** one more frame is drawn at the best tier.
+
+## Exposure
+
+By default the exposure follows the light as eyes do. `atlas_globe::look`
+estimates how bright the view is from where the sun stands over the places in
+it: 1 where the sun shines, up to 1 000 000 in the dark. Towards light it takes
+0.15 s to cover two thirds of the way, towards darkness 0.5 s. So by night the
+northern lights come out after a moment, and a sunrise does not blind for long.
+
+Minus and equals fix the exposure and halve or double it, X holds it where it is
+or lets it follow again. `--exposure` fixes it from the start, and so does a
+script, whose pictures must not depend on how long a frame took.
 
 ## Keys
 
@@ -47,7 +63,9 @@ engine may outlive the window.
 | shift, control | 4 times faster, 4 times slower |
 | comma, period | turn time back or forward, an hour per second |
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
-| G, T | graticule, atmosphere on or off |
+| G, T, N | graticule, atmosphere, northern lights on or off |
+| minus, equals | darker, brighter |
+| X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
 
 Keys are places on the keyboard, not letters: W is above S on every layout.
@@ -76,7 +94,12 @@ bit, and the same picture, byte for byte. Two more tests cover drawing only
 when something changes, and resizing, switching parts and closing. The order of
 all Vulkan calls is watched in the program itself (`docs/parts/vk.md`).
 
-A small window appears for about ten seconds and does not take the keyboard.
+`crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway:
+the pictures while the eyes adapt, with the lights on and off, byte for byte, and
+how many frames a still aurora takes.
+
+A small window appears for about ten seconds, twice, and does not take the
+keyboard.
 The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
@@ -92,6 +115,8 @@ The tests need somebody logged in at the screen, but the screen may be locked.
   sleeping and the title have no test that a person's view of them is right.
 - `is_visible` (nothing is drawn when hidden) is tested as a rule, not with a
   window that is really covered.
+- The exposure is an estimate, not a measurement of the picture: at dusk it can
+  be off by a few stops (the test allows a picture up to 30 times too bright).
 - No gamepad, no key bindings to change, no menu bar. Command-Q and Command-W
   close the window.
 - A window without Metal support underneath (some virtual machines) fails when

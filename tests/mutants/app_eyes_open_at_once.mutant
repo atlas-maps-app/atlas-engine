@@ -1,0 +1,8 @@
+# The exposure jumps from day to night in one frame instead of following as eyes do.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_eyes_adapt
+--- find
+self.eyes.adapt(exposure_for(there.brightest), dt)
+--- replace
+self.eyes.adapt(exposure_for(there.brightest), 1.0e3 * dt)
+--- end

@@ -1,0 +1,9 @@
+# One of the folds moves at a pace that is not whole, so the whole sky jumps every
+# 1024 seconds.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_moves_slowly
+--- find
+sin(19.0 * phi - 7.0 * phase
+--- replace
+sin(19.0 * phi - 7.5 * phase
+--- end

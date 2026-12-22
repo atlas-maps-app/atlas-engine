@@ -27,6 +27,11 @@ impl Features {
     pub const NONE: Self = Self(0);
     pub const ATMOSPHERE: Self = Self(1 << 0);
     pub const GRATICULE: Self = Self(1 << 1);
+    /// Northern and southern lights.
+    pub const AURORA: Self = Self(1 << 2);
+    /// The parts of the globe's foundation. Newer parts are named one by one
+    /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
+    /// tested with this set stays what it was.
     pub const ALL: Self = Self(Self::ATMOSPHERE.0 | Self::GRATICULE.0);
 
     #[inline]
@@ -68,6 +73,23 @@ pub struct View {
     pub sun_illuminance: f32,
     /// Linear scale applied to scene radiance before the output transform.
     pub exposure: f32,
+}
+
+/// What goes on in the sky, for the parts that show it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sky {
+    /// Geomagnetic activity, 0 (quiet) to 9 (extreme storm): how far from the
+    /// poles the aurora reaches, and how bright it is.
+    pub kp: f32,
+    /// Time in seconds, for what moves. Any origin.
+    pub seconds: f64,
+}
+
+impl Default for Sky {
+    /// An ordinary night.
+    fn default() -> Self {
+        Self { kp: 3.0, seconds: 0.0 }
+    }
 }
 
 /// Identity of a GPU program: a shader plus its specialization constants.

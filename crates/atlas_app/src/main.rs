@@ -5,8 +5,8 @@
 mod fly;
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Settings, SurfaceSource, build_frame};
-use atlas_frame::{Features, Frame, OutputMode, View};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Settings, SurfaceSource, build_frame_under};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
 use std::process::ExitCode;
@@ -30,8 +30,11 @@ atlas - globe renderer
   --roll DEG             bank clockwise                      [0]
   --fov DEG              vertical field of view              [45]
   --time UNIX_SECONDS    moment (sun position)               [now]
-  --exposure X           linear exposure                     [1]
+  --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
+  --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
+                         (a window shows them where it is dark enough)   [3]
+  --no-aurora            turn the aurora part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --frames N             frames to render                    [1]
@@ -58,10 +61,14 @@ struct Args {
     fov: f64,
     time: Option<f64>,
     exposure: f32,
+    /// The exposure was given; a window otherwise chooses by itself.
+    exposure_given: bool,
     tier: u8,
     /// The tier was given, not left to the default.
     tier_given: bool,
     features: Features,
+    /// Geomagnetic activity, for the aurora.
+    kp: f32,
     frames: u32,
     measure: bool,
     present: bool,
@@ -117,9 +124,11 @@ fn parse_args() -> Result<Args, String> {
         fov: 45.0,
         time: None,
         exposure: 1.0,
+        exposure_given: false,
         tier: 2,
         tier_given: false,
         features: Features::ALL,
+        kp: Sky::default().kp,
         frames: 1,
         measure: false,
         present: false,
@@ -132,6 +141,7 @@ fn parse_args() -> Result<Args, String> {
     };
     // Started from the Finder there are no options: open the window.
     a.window = bundled && std::env::args().len() == 1;
+    let mut no_aurora = false;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
@@ -165,11 +175,19 @@ fn parse_args() -> Result<Args, String> {
             "--roll" => a.roll = num("--roll", value("--roll")?)?,
             "--fov" => a.fov = num("--fov", value("--fov")?)?,
             "--time" => a.time = Some(num("--time", value("--time")?)?),
-            "--exposure" => a.exposure = num("--exposure", value("--exposure")?)?,
+            "--exposure" => (a.exposure, a.exposure_given) = (num("--exposure", value("--exposure")?)?, true),
             "--tier" => (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true),
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
+            "--aurora" => {
+                a.kp = num("--aurora", value("--aurora")?)?;
+                if !(0.0..=9.0).contains(&a.kp) {
+                    return Err("--aurora: KP goes from 0 to 9".into());
+                }
+                a.features = a.features.with(Features::AURORA);
+            }
+            "--no-aurora" => no_aurora = true,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--measure" => a.measure = true,
@@ -180,6 +198,14 @@ fn parse_args() -> Result<Args, String> {
             "--help" | "-h" => return Err(String::new()),
             other => return Err(format!("unknown option '{other}'")),
         }
+    }
+    // A window follows the light as eyes do, so that by night there is
+    // something to see; a single picture has the exposure of the day.
+    if a.window {
+        a.features = a.features.with(Features::AURORA);
+    }
+    if no_aurora {
+        a.features = a.features.without(Features::AURORA);
     }
     if !(1.0..=170.0).contains(&a.fov) {
         return Err("--fov must be between 1 and 170 degrees".into());
@@ -246,6 +272,7 @@ fn run(a: &Args) -> Result<(), String> {
         return Err("the surface has no area".into());
     }
     let view = view_from(a.camera(), (width, height), a.time.unwrap_or_else(now), a.exposure);
+    let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -263,7 +290,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let scope = AllocScope::begin();
         let t = Instant::now();
-        build_frame(&mut frame, &view, &settings).map_err(|_| "frame full".to_string())?;
+        build_frame_under(&mut frame, &view, &sky, &settings).map_err(|_| "frame full".to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
@@ -301,12 +328,13 @@ fn run(a: &Args) -> Result<(), String> {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}",
             width,
             height,
             settings.tier,
             if a.features.contains(Features::ATMOSPHERE) { "on" } else { "off" },
             if a.features.contains(Features::GRATICULE) { "on" } else { "off" },
+            if a.features.contains(Features::AURORA) { "on" } else { "off" },
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

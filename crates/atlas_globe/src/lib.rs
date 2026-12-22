@@ -6,9 +6,10 @@
 //! GPU; `atlas_engine` executes the packet.
 #![forbid(unsafe_code)]
 
+pub mod look;
 pub mod shaders_gen;
 
-use atlas_frame::{DrawPacket, Features, Frame, FrameFull, MAX_SPEC_WORDS, OutputMode, PipelineKey, View};
+use atlas_frame::{DrawPacket, Features, Frame, FrameFull, MAX_SPEC_WORDS, OutputMode, PipelineKey, Sky, View};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 
@@ -16,8 +17,8 @@ use atlas_math::DVec3;
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0..5 in globe.frag).
-pub const SPEC_WORDS: usize = 5;
+/// Number of specialization constants (`constant_id` 0..7 in globe.frag).
+pub const SPEC_WORDS: usize = 7;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
@@ -50,6 +51,12 @@ pub const ATMOSPHERE_TIERS: [AtmosphereTier; 4] = [
 ];
 pub const MAX_TIER: u8 = (ATMOSPHERE_TIERS.len() - 1) as u8;
 
+/// Samples along each stretch of the view ray inside the aurora's layer, per
+/// quality tier.
+pub const AURORA_TIERS: [u8; 4] = [4, 7, 12, 24];
+/// The aurora's layer, metres above the ellipsoid.
+pub const AURORA_LAYER: [f64; 2] = [80_000.0, 330_000.0];
+
 /// The pipeline this configuration needs. Settings that cannot affect the
 /// program are normalised away so they never cause a second pipeline.
 pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> PipelineKey {
@@ -62,6 +69,9 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[2] = view_steps;
     spec[3] = sun_steps;
     spec[4] = output as u32;
+    let aurora = features.contains(Features::AURORA);
+    spec[5] = aurora as u32;
+    spec[6] = if aurora { AURORA_TIERS[tier.min(MAX_TIER) as usize] as u32 } else { 1 };
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -75,6 +85,8 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
 /// anything.
 pub const MAX_VIEW_STEPS: u32 = 8192;
 pub const MAX_SUN_STEPS: u32 = 128;
+/// The same for the aurora.
+pub const MAX_AURORA_STEPS: u32 = 8192;
 
 /// Whether `packet` is one the globe program can execute. The engine asks
 /// before it compiles a pipeline or records a draw, because the driver
@@ -85,16 +97,19 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes five specialization constants");
+        return Err("the globe program takes seven specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, output] = packet.key.spec[..SPEC_WORDS] else {
-        unreachable!("SPEC_WORDS is five");
+    let [atmosphere, graticule, view_steps, sun_steps, output, aurora, aurora_steps] = packet.key.spec[..SPEC_WORDS] else {
+        unreachable!("SPEC_WORDS is seven");
     };
-    if atmosphere > 1 || graticule > 1 {
+    if atmosphere > 1 || graticule > 1 || aurora > 1 {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
         return Err("globe atmosphere sample counts out of range");
+    }
+    if aurora == 1 && !(1..=MAX_AURORA_STEPS).contains(&aurora_steps) {
+        return Err("globe aurora sample count out of range");
     }
     if output > OutputMode::Hdr10Pq as u32 {
         return Err("unknown output mode");
@@ -155,14 +170,36 @@ pub fn pack_push(view: &View) -> [f32; PUSH_BYTES / 4] {
     ]
 }
 
+/// Kp and time in the one float the block has left: Kp in tenths, times 1024,
+/// plus the time in seconds modulo 1024. That leaves 1/128 s; the aurora's
+/// pattern repeats after 1024 s, so nothing jumps when the time wraps.
+pub fn pack_sky(sky: &Sky) -> f32 {
+    let kp = if sky.kp.is_finite() { sky.kp.clamp(0.0, 9.0) } else { 0.0 };
+    let seconds = if sky.seconds.is_finite() { sky.seconds.rem_euclid(1024.0) } else { 0.0 };
+    // Rounded down to the resolution, so that 1023.999 does not become 1024.
+    ((kp * 10.0).round() as f64 * 1024.0 + (seconds * 128.0).floor() / 128.0) as f32
+}
+
 /// Appends the globe to the frame: exactly one packet.
 pub fn emit(frame: &mut Frame, view: &View, features: Features, tier: u8, output: OutputMode) -> Result<(), FrameFull> {
+    emit_under(frame, view, &Sky::default(), features, tier, output)
+}
+
+/// [`emit`] under a given sky.
+pub fn emit_under(frame: &mut Frame, view: &View, sky: &Sky, features: Features, tier: u8, output: OutputMode) -> Result<(), FrameFull> {
     let mut packet = DrawPacket::EMPTY;
     packet.key = pipeline_key(features, tier, output);
     packet.vertex_count = 3;
-    packet.set_push_f32(&pack_push(view));
+    let mut push = pack_push(view);
+    if features.contains(Features::AURORA) {
+        push[SKY_WORD] = pack_sky(sky);
+    }
+    packet.set_push_f32(&push);
     frame.push(packet)
 }
+
+/// Where [`pack_sky`] goes in the push block: `cam_f.w`.
+const SKY_WORD: usize = 15;
 
 #[cfg(test)]
 mod tests {
@@ -204,6 +241,67 @@ mod tests {
         assert_eq!(&d.spec[..5], &[1, 1, 32, 8, 1]);
         // Out-of-range tiers clamp.
         assert_eq!(pipeline_key(Features::ALL, 200, OutputMode::SdrSrgb), d);
+    }
+
+    #[test]
+    fn the_aurora_has_a_switch_and_its_samples_in_the_key() {
+        let key = |features, tier| pipeline_key(features, tier, OutputMode::SdrSrgb).spec;
+        let lit = Features::ALL.with(Features::AURORA);
+        for tier in 0..=MAX_TIER {
+            assert_eq!(key(lit, tier)[5..7], [1, AURORA_TIERS[tier as usize] as u32]);
+            assert_eq!(key(lit, tier)[..5], key(Features::ALL, tier)[..5], "it changes nothing of the others");
+            assert_eq!(key(Features::ALL, tier)[5..7], [0, 1], "off, the tier leaves no trace");
+        }
+        assert_eq!(key(lit, 200), key(lit, MAX_TIER));
+    }
+
+    #[test]
+    fn a_packet_with_an_impossible_aurora_is_refused() {
+        let mut frame = Frame::new();
+        emit(&mut frame, &view(), Features::ALL.with(Features::AURORA), 2, OutputMode::LinearHdr).unwrap();
+        let good = frame.packets()[0];
+        let with = |switch: u32, samples: u32| {
+            let mut p = good;
+            (p.key.spec[5], p.key.spec[6]) = (switch, samples);
+            check_packet(&p)
+        };
+        assert_eq!(check_packet(&good), Ok(()));
+        assert_eq!((with(1, 1), with(1, MAX_AURORA_STEPS), with(0, 1)), (Ok(()), Ok(()), Ok(())));
+        assert!(with(2, 14).is_err(), "neither on nor off");
+        assert!(with(1, 0).is_err(), "the shader divides by it");
+        assert!(with(1, MAX_AURORA_STEPS + 1).is_err() && with(1, u32::MAX).is_err(), "a frame that never ends");
+        let mut short = good;
+        short.key.spec_len = 5;
+        assert!(check_packet(&short).is_err(), "constants of an older program");
+    }
+
+    #[test]
+    fn activity_and_time_share_a_float_and_come_out_whole() {
+        // As the shader takes them apart, in f32.
+        let unpack = |w: f32| {
+            let tenths = (w / 1024.0).floor();
+            (tenths * 0.1, w - tenths * 1024.0)
+        };
+        for tenths in 0..=90 {
+            let kp = tenths as f32 * 0.1;
+            for seconds in [0.0, 1.0 / 128.0, 0.5, 777.375, 1023.0, 1024.0 - 1.0 / 128.0] {
+                let (k, s) = unpack(pack_sky(&Sky { kp, seconds }));
+                assert!((k - kp).abs() < 1.0e-5, "Kp {kp} became {k}");
+                assert_eq!(s as f64, seconds, "at Kp {kp}");
+            }
+        }
+        // Time wraps after 1024 s, never a moment too late, and runs before 1970 too.
+        let time = |seconds| unpack(pack_sky(&Sky { kp: 9.0, seconds })).1 as f64;
+        assert_eq!((time(1024.0), time(1.7e9), time(-1.0)), (0.0, 1.7e9f64.rem_euclid(1024.0), 1023.0));
+        for just_before in [1023.999999, -1.0e-9] {
+            let (kp, seconds) = unpack(pack_sky(&Sky { kp: 5.0, seconds: just_before }));
+            assert_eq!((kp, seconds), (5.0, 1024.0 - 1.0 / 128.0), "time spills over into the activity");
+        }
+        // Nonsense becomes a quiet sky, not a broken one.
+        for (kp, seconds) in [(f32::NAN, f64::NAN), (f32::INFINITY, f64::INFINITY), (-3.0, 0.0)] {
+            assert_eq!(pack_sky(&Sky { kp, seconds }), 0.0);
+        }
+        assert_eq!(unpack(pack_sky(&Sky { kp: 1.0e30, seconds: 0.0 })).0, 9.0);
     }
 
     #[test]

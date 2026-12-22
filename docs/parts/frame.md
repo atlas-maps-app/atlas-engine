@@ -19,7 +19,11 @@ trusted:
   none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
 
-- `Features`: which parts are on.
+- `Features`: which parts are on. `ALL` is the foundation (atmosphere and
+  graticule); newer parts are named one by one, so that what was built and
+  tested with this set stays what it was.
+- `Sky`: activity and time for the parts that show something in the sky
+  (`build_frame_under`). `build_frame` takes an ordinary night.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a

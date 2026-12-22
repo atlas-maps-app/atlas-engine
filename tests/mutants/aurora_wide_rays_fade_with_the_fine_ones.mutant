@@ -1,0 +1,9 @@
+# Both sets of rays fade as soon as the finer one cannot be told apart any more:
+# curtains lose the wide rays that everyone can see.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
++ w.ray) * often * often);
+--- replace
++ w.ray) * often.y * often.y);
+--- end

@@ -1,0 +1,9 @@
+# The oval is a ring of the same width all around: it does not reach further from
+# the pole at midnight than at noon.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_lies_on_the_oval
+--- find
+    float edge = aurora_reach(kp) - (8.0 + 0.7 * kp) * noon;
+--- replace
+    float edge = aurora_reach(kp);
+--- end

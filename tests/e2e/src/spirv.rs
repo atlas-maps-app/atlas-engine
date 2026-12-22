@@ -71,7 +71,9 @@ pub mod op {
 pub mod glsl {
     pub const ROUND: u32 = 1;
     pub const ROUND_EVEN: u32 = 2;
+    pub const SIN: u32 = 13;
     pub const COS: u32 = 14;
+    pub const ACOS: u32 = 17;
     pub const ATAN: u32 = 18;
     pub const ATAN2: u32 = 25;
     pub const POW: u32 = 26;
@@ -462,16 +464,23 @@ impl Reachable<'_> {
         &self.blocks
     }
 
-    /// How many instructions can run.
+    /// How many instructions that do work can run: labels, branches, merge
+    /// points and the choice of a value by where control came from are not
+    /// counted. A part that is off leaves a few of those behind, on constants,
+    /// and nothing else.
     pub fn instructions(&self) -> usize {
-        self.module.blocks_in(&self.blocks).map(|(_, b)| b.instructions.len()).sum()
+        // OpPhi, OpLoopMerge, OpSelectionMerge, OpLabel, OpBranch,
+        // OpBranchConditional, OpSwitch
+        const STRUCTURE: [u16; 7] = [245, 246, 247, 248, 249, 250, 251];
+        let instructions = self.module.blocks_in(&self.blocks).flat_map(|(_, b)| &b.instructions);
+        instructions.filter(|i| !STRUCTURE.contains(&i.op)).count()
     }
 
     /// How many loops can run.
     pub fn loops(&self) -> usize {
         const LOOP_MERGE: u16 = 246;
         let instructions = self.module.blocks_in(&self.blocks).flat_map(|(_, b)| &b.instructions);
-        instructions.filter(|i| u32::from(i.op) == u32::from(LOOP_MERGE)).count()
+        instructions.filter(|i| i.op == LOOP_MERGE).count()
     }
 
     /// How many reachable instructions call this GLSL.std.450 function.

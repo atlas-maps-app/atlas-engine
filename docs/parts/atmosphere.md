@@ -179,6 +179,6 @@ smallest of four runs:
   most 5e-6, far below the first code of an 8-bit display.
 - Accuracy is measured on SwiftShader only. Real GPUs may evaluate `exp` and
   `pow` less precisely.
-- No sun disc, no stars, no clouds, no aurora yet (roadmap).
+- No sun disc, no stars, no clouds yet (roadmap).
 - No aerial perspective on geometry other than the ellipsoid (there is none
   yet).

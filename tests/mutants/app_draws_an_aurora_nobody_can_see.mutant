@@ -1,0 +1,9 @@
+# By day the aurora is drawn although it is a million times too faint to be seen:
+# twice the work for the same picture, fifteen times a second.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night
+--- find
+ && there.aurora && aurora_shows(self.args.kp, self.exposure())
+--- replace
+ && there.aurora
+--- end

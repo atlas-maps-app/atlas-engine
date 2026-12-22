@@ -1,0 +1,8 @@
+# The curtains are brightest at 134 km instead of 114 km.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_has_the_heights_and_colours
+--- find
+114.0 - 0.5772
+--- replace
+134.0 - 0.5772
+--- end

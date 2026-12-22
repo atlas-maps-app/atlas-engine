@@ -1,0 +1,9 @@
+# The test that leaves out rays which miss the oval forgets how far the ray
+# travels, and leaves out rays that pass through it on the way.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_seen_from_everywhere
+--- find
+    return sum - way < radians(2.0 * aurora_reach(kp)) &&
+--- replace
+    return sum < radians(2.0 * aurora_reach(kp)) &&
+--- end

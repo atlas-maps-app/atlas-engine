@@ -1,0 +1,11 @@
+# With the aurora off its activity and time are still sent to the GPU: the packet of
+# a still picture changes with every frame.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test aurora e2e_aurora_that_is_off_is_absent
+--- find
+    if features.contains(Features::AURORA) {
+        push[SKY_WORD] = pack_sky(sky);
+    }
+--- replace
+    push[SKY_WORD] = pack_sky(sky);
+--- end

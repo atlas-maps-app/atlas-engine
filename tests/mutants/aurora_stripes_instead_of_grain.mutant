@@ -1,0 +1,9 @@
+# All pixels take their samples at the same places of the way. The error of few
+# samples is no larger, but it lines up into stripes and saw teeth.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+float shift = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+--- replace
+float shift = 0.0;
+--- end

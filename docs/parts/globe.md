@@ -17,6 +17,15 @@ textures, no descriptor sets.
   depend on how a GPU forms them. That does not make it bit-identical on
   every GPU: see the known flaws.
 - **Surface.** A constant ocean-like albedo until data layers exist.
+- **Optional parts** in the same program, each with its own document:
+  [atmosphere](atmosphere.md) and [aurora](aurora.md). Seven specialization
+  constants switch them, set their sample counts and choose the output.
+- **`atlas_globe::look`** tells with 160 rays on the CPU (4 µs) how bright the
+  view is and whether the aurora can be in it, before anything is drawn. A
+  window sets its exposure by it ([window](window.md)). Nothing is read back
+  from the GPU. `e2e_the_exposure_fits_the_picture` and
+  `e2e_an_aurora_in_the_picture_is_always_noticed` hold it against what the
+  engine then draws, in 160 and 250 random views.
 
 ## Budget (asserted by tests)
 

@@ -1,0 +1,10 @@
+# Over a camera at rest the aurora's time does not pass: one picture, and then
+# nothing moves any more.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test night e2e_window_draws_a_still_aurora
+--- find
+        app.sky += passed;
+
+--- replace
+
+--- end

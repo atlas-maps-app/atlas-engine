@@ -1,0 +1,10 @@
+# Between two samples the height is read off a straight line. Looking along the
+# horizon the lowest part of the way, where the light is, lies between two samples
+# and is missed: a sixth of the light at the lowest quality.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+    float sag = way * way / (2.0 * 6400.0);
+--- replace
+    float sag = 0.0;
+--- end

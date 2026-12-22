@@ -1,0 +1,11 @@
+# The height profile is averaged over the whole step instead of the part inside the
+# curtain: curtains lose their sharp lower edge at low quality.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+    float x0 = max(meet - half_way, 0.0);
+    float x1 = min(meet + half_way, 1.0);
+--- replace
+    float x0 = 0.0;
+    float x1 = 1.0;
+--- end

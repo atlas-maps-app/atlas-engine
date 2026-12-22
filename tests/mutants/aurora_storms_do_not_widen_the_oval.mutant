@@ -1,0 +1,9 @@
+# The activity makes the aurora brighter and leaves the oval where it is on a
+# quiet night.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_lies_on_the_oval
+--- find
+    return 23.5 + 2.04 * kp;
+--- replace
+    return 23.5 + 2.04;
+--- end

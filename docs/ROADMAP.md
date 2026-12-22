@@ -34,11 +34,17 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
      pre-rotation, surface loss and return, frame pacing; first numbers from
      Mali and Adreno; resolution as a second axis of the controller.
-3. ◻ **Sky done properly.** Hillaire LUT atmosphere measured against the
-   marcher; multiple scattering; sun disc; stars and planets (port of the
-   stardroid catalogues and ephemerides); aurora (emissive curtains on the
-   auroral oval, driven by a Kp index); 8-bit dithering.
-   *Adoption rule:* LUT path ships only on devices where it measures faster.
+3. **Sky done properly**, in steps.
+   - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
+     index, integrated in closed form between samples; exposure that adapts to
+     the light (`docs/parts/aurora.md`).
+   - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
+     the marcher; multiple scattering; 8-bit dithering. *Adoption rule:* it
+     ships only on devices where it measures faster.
+   - 3c ◻ **Sun disc, stars and planets** (port of the stardroid catalogues and
+     ephemerides). By night they are what gives a sense of direction.
+   - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
+     the first use of a tier, is not a hitch.
 
 ## Phase B: data and 2D
 
@@ -95,8 +101,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 ## Cross-cutting, scheduled when measurements call for them
 
-- GPU sub-allocator, lazily allocated transient attachments, pipeline
-  warm-up and cache, timestamp-query timings, on-screen measure overlay.
+- GPU sub-allocator, lazily allocated transient attachments, pipeline cache,
+  on-screen measure overlay.
 - Validation-layer runs and real-device runs (Mali, Adreno, PowerVR, Apple)
   in the test matrix.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so

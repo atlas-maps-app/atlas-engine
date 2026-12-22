@@ -1,0 +1,10 @@
+# The samples are spread evenly over the way through the layer instead of lying
+# closer together at the bottom, where the light is: the same cost and up to twice
+# the error.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
+--- find
+mix(s, to, 0.75)
+--- replace
+s
+--- end

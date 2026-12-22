@@ -1,0 +1,9 @@
+# The oval is centred on the pole of the Earth's rotation instead of the magnetic
+# pole, 9 degrees away: Norway's lights end up over Siberia.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_lies_on_the_oval
+--- find
+const vec3 DIPOLE = vec3(0.047278, -0.152731, 0.987136);
+--- replace
+const vec3 DIPOLE = vec3(0.0, 0.0, 1.0);
+--- end

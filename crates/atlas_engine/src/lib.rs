@@ -31,7 +31,7 @@
 
 pub mod surface;
 
-use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, View};
+use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_vk::*;
@@ -79,9 +79,14 @@ pub struct Settings {
 /// allocates, never touches the GPU. The frame is built for a target of the
 /// view's size and the settings' output, and only such an engine renders it.
 pub fn build_frame(frame: &mut Frame, view: &View, settings: &Settings) -> Result<(), FrameFull> {
+    build_frame_under(frame, view, &Sky::default(), settings)
+}
+
+/// [`build_frame`] under a given sky: activity and movement of the aurora.
+pub fn build_frame_under(frame: &mut Frame, view: &View, sky: &Sky, settings: &Settings) -> Result<(), FrameFull> {
     frame.reset();
     frame.target = FrameTarget { width: view.width, height: view.height, output: settings.output };
-    atlas_globe::emit(frame, view, settings.features, settings.tier, settings.output)
+    atlas_globe::emit_under(frame, view, sky, settings.features, settings.tier, settings.output)
 }
 
 #[derive(Clone, Copy, Debug)]

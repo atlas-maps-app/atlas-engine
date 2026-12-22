@@ -1,0 +1,9 @@
+# The aurora is seen from the ground as if there were no air in between: far too
+# bright and too blue near the horizon.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_shines_through_the_air
+--- find
+vec3 seen = from + to > air_from + air_to ? air : vec3(1.0);
+--- replace
+vec3 seen = vec3(1.0);
+--- end

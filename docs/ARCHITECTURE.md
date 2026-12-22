@@ -84,7 +84,11 @@ Three levels, all in use:
    runs; whether a driver also drops it from the compiled program is up to the
    driver.
 3. **Key normalisation**: settings of a disabled part are removed from the key
-   (`atlas_globe::pipeline_key`), so they can never cause a recompile.
+   (`atlas_globe::pipeline_key`), so they can never cause a recompile. What
+   changes with time for a disabled part is left out of the packet as well.
+
+A part that is on but has nothing to show is off for that frame: a window draws
+the aurora only where `atlas_globe::look` finds that it can be seen.
 
 When parts become separate crates they also get a cargo feature in
 `atlas_engine`, so a build can exclude them entirely.

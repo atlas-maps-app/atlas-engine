@@ -1,0 +1,12 @@
+# A packet may ask for any number of samples of the aurora: a frame that never ends,
+# or a division by zero.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe a_packet_with_an_impossible_aurora
+--- find
+    if aurora == 1 && !(1..=MAX_AURORA_STEPS).contains(&aurora_steps) {
+        return Err("globe aurora sample count out of range");
+    }
+
+--- replace
+
+--- end

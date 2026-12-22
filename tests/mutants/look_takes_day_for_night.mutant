@@ -1,0 +1,9 @@
+# The estimate of the light takes the sun for being on the other side: by day the
+# exposure opens until everything is white.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test look e2e_the_exposure_fits
+--- find
+brightness(place.dot(view.sun_dir))
+--- replace
+brightness(-place.dot(view.sun_dir))
+--- end

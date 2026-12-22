@@ -1,0 +1,9 @@
+# An aurora over a camera at rest is redrawn as fast as the screen allows, at four
+# times the power for a difference nobody can see.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app an_aurora_moves_a_still_picture_fifteen_times
+--- find
+(new.sky - old.sky).abs() >= SKY_INTERVAL
+--- replace
+new.sky != old.sky
+--- end

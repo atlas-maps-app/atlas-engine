@@ -14,10 +14,11 @@
 
 use crate::{Args, now, save_png, view_from};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame_under};
 use atlas_frame::adaptive::Adaptive;
-use atlas_frame::{Features, Frame};
+use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
+use atlas_globe::look::{Eyes, aurora_shows, exposure_for, look};
 use atlas_measure::FrameStats;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
@@ -31,8 +32,9 @@ pub const KEYS: &str = "\
   wheel, pinch      push forwards or back
   shift / control   faster / slower
   , .               turn time back or forward, moving the sun
+  - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
-  G T               graticule, atmosphere on or off
+  G T N             graticule, atmosphere, northern lights on or off
   home              back to the start
   escape            quit
 ";
@@ -43,6 +45,10 @@ const CONFIG: FlyConfig = FlyConfig { speed_per_altitude: 0.8, min_speed: 5.0, m
 const TIME_LAPSE: f64 = 3600.0;
 /// The share of a refresh interval the GPU may work on a frame.
 const GPU_SHARE: f64 = 0.85;
+/// Seconds between two pictures of an aurora over a camera at rest. It drifts
+/// so slowly that 99.9% of the picture changes by two of 255 steps at most in
+/// this time (docs/parts/aurora.md).
+const SKY_INTERVAL: f64 = 1.0 / 15.0;
 /// A sun that moved less than this (as a cosine: 0.01 degrees) is the same.
 const SAME_SUN: f64 = 1.0 - 1.5e-8;
 
@@ -55,6 +61,18 @@ struct Scene {
     tier: u8,
     /// Unix time, which places the sun.
     time: f64,
+    /// Seconds, which move the aurora.
+    sky: f64,
+    exposure: f32,
+}
+
+/// What a look around found.
+#[derive(Clone, Copy)]
+struct Seen {
+    /// The eyes are still getting used to the light.
+    adapting: bool,
+    /// The aurora is on, may be in view, and is bright enough to be seen.
+    aurora: bool,
 }
 
 struct App<'a> {
@@ -68,6 +86,12 @@ struct App<'a> {
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun.
     time: f64,
+    /// The aurora's own time. It drifts at its own pace also when the sun is
+    /// told to stand still or to hurry.
+    sky: f64,
+    /// `None`: the exposure follows the light, as eyes do.
+    fixed_exposure: Option<f32>,
+    eyes: Eyes,
     /// The keys that turn time back and forward.
     time_keys: [bool; 2],
     quit: bool,
@@ -136,6 +160,13 @@ impl App<'_> {
             }
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
+            Key::N => self.features = toggle(self.features, Features::AURORA),
+            Key::X => self.fixed_exposure = self.fixed_exposure.is_none().then(|| self.eyes.exposure()),
+            Key::Minus | Key::Equal => {
+                let now = self.fixed_exposure.unwrap_or(self.eyes.exposure());
+                let changed = if key == Key::Minus { now * 0.5 } else { now * 2.0 };
+                self.fixed_exposure = Some(changed.clamp(1.0e-3, 1.0e7));
+            }
             Key::Home => self.camera = self.args.camera(),
             Key::Escape => self.quit = true,
             _ => {}
@@ -174,15 +205,30 @@ impl App<'_> {
         Ok(true)
     }
 
-    fn scene(&self, tier: u8) -> Scene {
-        Scene { camera: self.camera, size: self.engine.size(), features: self.features, tier, time: self.time }
+    fn exposure(&self) -> f32 {
+        self.fixed_exposure.unwrap_or(self.eyes.exposure())
+    }
+
+    /// Looks around for `dt` seconds, in which the eyes adapt to the light.
+    fn look_around(&mut self, dt: f64) -> Seen {
+        let there = look(&view_from(self.camera, self.engine.size(), self.time, 1.0), self.args.kp);
+        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(there.brightest), dt);
+        let aurora = self.features.contains(Features::AURORA) && there.aurora && aurora_shows(self.args.kp, self.exposure());
+        Seen { adapting, aurora }
+    }
+
+    /// The picture to draw: what is on, less what cannot be seen anyway.
+    fn scene(&self, tier: u8, seen: Seen) -> Scene {
+        let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
+        Scene { camera: self.camera, size: self.engine.size(), features, tier, time: self.time, sky: self.sky, exposure: self.exposure() }
     }
 
     fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
         let begin = Instant::now();
-        let view = view_from(scene.camera, scene.size, scene.time, self.args.exposure);
+        let view = view_from(scene.camera, scene.size, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
-        build_frame(&mut self.frame, &view, &settings).map_err(|_| "frame full".to_string())?;
+        let sky = Sky { kp: self.args.kp, seconds: scene.sky };
+        build_frame_under(&mut self.frame, &view, &sky, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = self.engine.render(&self.frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
@@ -192,10 +238,14 @@ impl App<'_> {
 }
 
 /// Whether `new` would look like `old`. The sun may move a little: with the
-/// real time running, a still view is redrawn every few seconds.
+/// real time running, a still view is redrawn every few seconds. So may an
+/// aurora, for a moment.
 fn looks_the_same(old: &Scene, new: &Scene) -> bool {
     let sun = |s: &Scene| atlas_geo::sun::sun_direction_ecef(s.time);
-    Scene { time: 0.0, ..*old } == Scene { time: 0.0, ..*new } && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
+    let but_time = |s: &Scene| Scene { time: 0.0, sky: 0.0, ..*s };
+    but_time(old) == but_time(new)
+        && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
+        && !(new.features.contains(Features::AURORA) && (new.sky - old.sky).abs() >= SKY_INTERVAL)
 }
 
 /// Whether to draw `new` now: not when nobody can see it (once there is a
@@ -231,6 +281,9 @@ pub fn run(args: &Args) -> Result<(), String> {
         features: args.features,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
         time: args.time.unwrap_or_else(now),
+        sky: args.time.unwrap_or_else(now),
+        fixed_exposure: (args.exposure_given || args.script.is_some()).then_some(args.exposure),
+        eyes: Eyes::used_to(args.exposure),
         time_keys: [false; 2],
         quit: false,
         events: Vec::with_capacity(64),
@@ -259,7 +312,11 @@ pub fn run(args: &Args) -> Result<(), String> {
 fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>, String> {
     let begin = Instant::now();
     let timed = app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
-    let mut quality = Adaptive::new(app.args.tier.min(MAX_TIER), MAX_TIER);
+    // One controller for flight, and one for an aurora over a camera at rest,
+    // which has more time per picture.
+    let mut quality = [Adaptive::new(app.args.tier.min(MAX_TIER), MAX_TIER); 2];
+    let frame_time = 1.0 / app.window.refresh_rate();
+    let time_for_a_picture = [frame_time, frame_time.max(SKY_INTERVAL)];
     // The tiers of the frames whose GPU time is still to come: a time is
     // reported with the frame that uses the same slot next.
     let mut tiers_in_flight = [None; FRAMES_IN_FLIGHT];
@@ -273,12 +330,13 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
         }
         let passed = last.elapsed().as_secs_f64();
         last = Instant::now();
+        app.sky += passed;
         if app.args.time.is_none() {
             app.time += passed; // the real time, unless one was given
         }
         // After a pause (asleep, or the window being dragged) the flight goes
         // on from here, not with a leap.
-        let moving = app.advance(passed.min(0.1));
+        let flying = app.advance(passed.min(0.1));
         if !app.follow_window()? {
             app.window.wait(Duration::from_millis(250));
             continue;
@@ -286,15 +344,21 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
         // Behind other windows, or with the screen locked, nothing is seen.
         // A script does not care, so that tests can run then too.
         let visible = at_most.is_some() || app.window.is_visible();
-        let tier = app.fixed_tier.unwrap_or(if moving { quality.tier() } else { MAX_TIER });
-        let scene = app.scene(tier);
+        let seen = app.look_around(passed.min(0.1));
+        let flying = flying || seen.adapting;
+        let moving = flying || seen.aurora;
+        let pace = !flying as usize;
+        let tier = app.fixed_tier.unwrap_or(if moving { quality[pace].tier() } else { MAX_TIER });
+        let scene = app.scene(tier, seen);
         if !worth_drawing(shown.as_ref(), &scene, visible) {
             title.show(app, tier, None, moving);
-            let nap = Duration::from_millis(match (visible, moving) {
-                (false, _) => 250,
-                (true, true) => 4,
-                (true, false) => 1000,
-            });
+            let nap = match &shown {
+                _ if !visible => 0.25,
+                _ if flying => 0.004,
+                Some(old) if seen.aurora => (old.sky + SKY_INTERVAL - app.sky).clamp(0.001, SKY_INTERVAL),
+                _ => 1.0,
+            };
+            let nap = Duration::from_secs_f64(nap);
             app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
         }
@@ -307,8 +371,8 @@ fn interactive(app: &mut App, at_most: Option<Duration>) -> Result<Option<Scene>
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
         if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
-            let target = GPU_SHARE * 1.0e9 / app.window.refresh_rate();
-            quality.update_drawn_at(drawn_at, ns, target as u64);
+            let target = GPU_SHARE * 1.0e9 * time_for_a_picture[pace];
+            quality[pace].update_drawn_at(drawn_at, ns, target as u64);
         }
         title.show(app, tier, stats.gpu_ns, moving);
     }
@@ -375,7 +439,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 23] = [
+const SCRIPT_KEYS: [(&str, Key); 28] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -387,6 +451,10 @@ const SCRIPT_KEYS: [(&str, Key); 23] = [
     ("l", Key::L),
     ("g", Key::G),
     ("t", Key::T),
+    ("n", Key::N),
+    ("x", Key::X),
+    ("-", Key::Minus),
+    ("=", Key::Equal),
     ("1", Key::Digit1),
     ("2", Key::Digit2),
     ("3", Key::Digit3),
@@ -398,6 +466,7 @@ const SCRIPT_KEYS: [(&str, Key); 23] = [
     ("down", Key::Down),
     (",", Key::Comma),
     (".", Key::Period),
+    ("home", Key::Home),
     ("escape", Key::Escape),
 ];
 
@@ -456,7 +525,8 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 for _ in 0..*count {
                     app.poll();
                     app.advance(1.0 / 60.0);
-                    present(app, tier)?;
+                    app.sky += 1.0 / 60.0;
+                    present(app, tier, 1.0 / 60.0)?;
                 }
             }
             Step::Press(_) | Step::Release(_) | Step::Drag(..) => {
@@ -478,7 +548,7 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 if !app.engine.capture_next_frame() {
                     return Err("this surface cannot be read back".into());
                 }
-                present(app, tier)?;
+                present(app, tier, 0.0)?;
                 save_png(path, &app.engine).map_err(|e| format!("{path}: {e}"))?;
             }
             Step::Live(seconds) => {
@@ -500,11 +570,14 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
 }
 
 /// Draws the present scene until it is on show: a frame that meets a surface
-/// that has just changed is not presented.
-fn present(app: &mut App, tier: u8) -> Result<(), String> {
+/// that has just changed is not presented. `dt` seconds have passed since the
+/// last one.
+fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
+    app.follow_window()?;
+    let seen = app.look_around(dt);
     for _ in 0..10 {
         app.follow_window()?;
-        let scene = app.scene(tier);
+        let scene = app.scene(tier, seen);
         if app.draw(&scene)?.presents == 1 {
             return Ok(());
         }
@@ -519,7 +592,7 @@ mod tests {
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
-        Scene { camera, size: (640, 400), features: Features::ALL, tier: 3, time: 1.7e9 }
+        Scene { camera, size: (640, 400), features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0 }
     }
 
     #[test]
@@ -538,6 +611,7 @@ mod tests {
             Scene { features: Features::NONE, ..old },
             Scene { tier: 2, ..old },
             Scene { time: old.time + 60.0, ..old },
+            Scene { exposure: 1.1, ..old },
         ];
         for new in &changes {
             assert!(worth_drawing(Some(&old), new, true));
@@ -551,6 +625,16 @@ mod tests {
         let after = |seconds: f64| !worth_drawing(Some(&old), &Scene { time: old.time + seconds, ..old }, true);
         assert!(after(1.0) && after(2.0), "the sun has not moved by a hundredth of a degree yet");
         assert!(!after(3.0));
+    }
+
+    #[test]
+    fn an_aurora_moves_a_still_picture_fifteen_times_a_second() {
+        let old = scene();
+        let later = |old: Scene, seconds: f64| worth_drawing(Some(&old), &Scene { sky: old.sky + seconds, ..old }, true);
+        // Without one its time makes no difference.
+        assert!(!later(old, 1000.0));
+        let lit = Scene { features: Features::ALL.with(Features::AURORA), ..old };
+        assert!(!later(lit, 0.05) && later(lit, 0.067) && later(lit, 1000.0));
     }
 
     #[test]
