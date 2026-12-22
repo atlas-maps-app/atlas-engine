@@ -1,0 +1,8 @@
+# A block may stand before the only one that still leads to it. Not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+if next <= n && !blocks[next].runs {
+--- replace
+if false {
+--- end

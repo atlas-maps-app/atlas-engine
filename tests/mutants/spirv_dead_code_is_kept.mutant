@@ -3,7 +3,7 @@
 file: crates/atlas_spirv/src/lib.rs
 killed-by: -p atlas_spirv
 --- find
-    for block in blocks.iter().filter(|b| b.runs) {
+    for (n, block) in blocks.iter().enumerate().filter(|(_, b)| b.runs) {
 --- replace
-    for block in blocks.iter() {
+    for (n, block) in blocks.iter().enumerate() {
 --- end

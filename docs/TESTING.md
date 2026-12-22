@@ -141,7 +141,8 @@ run. `ci` does not run the mutants.
   the code that can run, all of it, and no other.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings and has `spirv-val` check each result, so a shader that cannot be cut
-  is never checked in.
+  is never checked in. `spirv-val` is itself put to the test each time: with half a
+  shader, which it has to refuse.
 - **Several checkouts.** With a build directory shared between checkouts,
   cargo may run a test binary built from the other one's sources. The guards
   ask at run time which checkout they belong to, and `ci` builds in the

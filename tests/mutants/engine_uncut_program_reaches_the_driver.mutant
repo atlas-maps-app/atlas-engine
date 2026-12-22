@@ -1,0 +1,11 @@
+# A program that cannot be cut goes to the driver whole, and nobody hears that all that
+# is off is in it again.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_engine a_program_that_cannot_be_cut_is_an_error
+--- find
+room).map_err(GpuError::InvalidArgument)?;
+    Ok((vert, frag))
+--- replace
+room).unwrap_or(frag);
+    Ok((vert, frag))
+--- end

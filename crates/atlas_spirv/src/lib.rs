@@ -9,8 +9,9 @@
 //!
 //! It understands what `glslc -O` makes of this repository's shaders: one
 //! function, and an `if` on a setting or on a comparison of settings. Anything
-//! else is an error, not a guess. `xtask shaders` cuts every shader in every way,
-//! so that one that cannot be cut is never checked in.
+//! else is an error, not a guess. `xtask shaders` cuts every shader in every way
+//! and asks `spirv-val` about the result, so that one that cannot be cut is never
+//! checked in.
 //!
 //! Nothing is allocated: a frame that needs another program allocates no more
 //! than any other.
@@ -18,6 +19,9 @@
 
 /// Instructions by number (SPIR-V 1.3, section 3.32).
 mod op {
+    pub const NAME: u16 = 5;
+    pub const TYPE_VOID: u16 = 19;
+    pub const TYPE_FORWARD_POINTER: u16 = 39;
     pub const CONSTANT_TRUE: u16 = 41;
     pub const CONSTANT_FALSE: u16 = 42;
     pub const CONSTANT: u16 = 43;
@@ -45,6 +49,8 @@ const SPEC_ID: u32 = 1;
 
 /// The most blocks (runs of instructions without a branch) a program may have.
 const MAX_BLOCKS: usize = 256;
+/// Ids are smaller than this.
+const MAX_IDS: usize = 8192;
 
 /// Why a program cannot be cut.
 pub type Reason = &'static str;
@@ -59,6 +65,7 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
     let (head, blocks) = source.function(&mut blocks)?;
     mark_what_runs(blocks)?;
     let runs = |label: u32| blocks.iter().find(|b| b.runs && b.label == label);
+    let gone = source.gone(blocks)?;
 
     if room.len() < program.len() {
         return Err("no room for the program");
@@ -68,6 +75,8 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
     for declaration in Instructions(source.declarations) {
         match declaration {
             (op::DECORATE, [_, SPEC_ID, _]) => {}
+            // How exact a value need be, say, when nobody computes it any more.
+            (op::NAME | op::DECORATE, [id, ..]) if gone.contains(*id) => {}
             (op::SPEC_CONSTANT_TRUE..=op::SPEC_CONSTANT_OP, words) => {
                 let (op, value) = source.settled(declaration)?;
                 out.put(op, words[..2].iter().chain(value));
@@ -76,7 +85,7 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
         }
     }
     out.put(op::FUNCTION, head);
-    for block in blocks.iter().filter(|b| b.runs) {
+    for (n, block) in blocks.iter().enumerate().filter(|(_, b)| b.runs) {
         out.put(op::LABEL, &[block.label]);
         for instruction in Instructions(block.words) {
             match (instruction, block.decision) {
@@ -85,13 +94,17 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
                 ((op::BRANCH_CONDITIONAL, _), Some(to)) => out.put(op::BRANCH, &[to]),
                 // A value chosen by where control came from: from where it still can.
                 ((op::PHI, words), _) => {
-                    let comes = |from: u32| runs(from).is_some_and(|b| b.exits().any(|to| *to == block.label));
+                    let comes = |from: u32| runs(from).is_some_and(|b| b.leads_to(block.label));
                     let choices = words[2..].chunks_exact(2).filter(|choice| comes(choice[1]));
                     out.put(op::PHI, words[..2].iter().chain(choices.flatten()));
                 }
                 // Where an `if` or a loop is over, or a loop begins its next round.
                 ((op::SELECTION_MERGE, [over, _]), _) if runs(*over).is_none() => return Err("an `if` that is never over"),
-                ((op::LOOP_MERGE, [over, again, ..]), _) if runs(*over).is_none() || runs(*again).is_none() => {
+                ((op::LOOP_MERGE, [over, again, ..]), _)
+                    if runs(*over).is_none()
+                        || runs(*again).is_none()
+                        || !blocks[n..].iter().any(|b| b.runs && b.leads_to(block.label)) =>
+                {
                     return Err("a loop that is never over or never begins again");
                 }
                 ((op, words), _) => out.put(op, words),
@@ -168,7 +181,8 @@ impl<'a> Source<'a> {
         match (op, words) {
             (op::CONSTANT_TRUE | op::CONSTANT_FALSE | op::CONSTANT, _) => Ok((op, &words[2..])),
             (op::SPEC_CONSTANT_TRUE | op::SPEC_CONSTANT_FALSE, _) => Ok(truth(setting()? != [0])),
-            (op::SPEC_CONSTANT, _) => Ok((op::CONSTANT, setting()?)),
+            // (One of 64 bits has a fourth word.)
+            (op::SPEC_CONSTANT, [_, _, _]) => Ok((op::CONSTANT, setting()?)),
             (op::SPEC_CONSTANT_OP, &[_, _, op::I_EQUAL, a, b]) => Ok(truth(known(a)? == known(b)?)),
             (op::SPEC_CONSTANT_OP, &[_, _, op::LOGICAL_AND, a, b]) => Ok(truth(known(a)? == truth(true) && known(b)? == truth(true))),
             (op::SPEC_CONSTANT_OP, &[_, _, op::SELECT, which, a, b]) => known(if known(which)? == truth(true) { a } else { b }),
@@ -181,6 +195,28 @@ impl<'a> Source<'a> {
         let is_constant = |op: u16| (op::CONSTANT_TRUE..=op::SPEC_CONSTANT_OP).contains(&op);
         let found = Instructions(self.declarations).find(|(op, words)| is_constant(*op) && words[1] == id);
         found.map(|constant| self.settled(constant)).transpose()
+    }
+
+    /// The ids of the blocks that do not run, and of what is computed in them.
+    fn gone(&self, blocks: &[Block]) -> Result<Ids, Reason> {
+        let (mut types, mut gone) = (Ids::NONE, Ids::NONE);
+        for (op, words) in Instructions(self.declarations) {
+            if let (op::TYPE_VOID..=op::TYPE_FORWARD_POINTER, [id, ..]) = (op, words) {
+                types.insert(*id)?;
+            }
+        }
+        for block in blocks.iter().filter(|b| !b.runs) {
+            gone.insert(block.label)?;
+            for (_, words) in Instructions(block.words) {
+                // An instruction names the type of what it computes, and then its id.
+                // One that computes nothing never begins with a type.
+                match words {
+                    [of, id, ..] if types.contains(*of) => gone.insert(*id)?,
+                    _ => {}
+                }
+            }
+        }
+        Ok(gone)
     }
 
     /// The words of `OpFunction`, and the function's blocks in their order.
@@ -254,23 +290,46 @@ impl Block<'_> {
         };
         words.iter().skip(first).step_by(step).take(most)
     }
+
+    fn leads_to(&self, label: u32) -> bool {
+        self.exits().any(|to| *to == label)
+    }
 }
 
+/// Marks the blocks control can come to.
+///
+/// Each has to stand behind one that leads to it, as `glslc` writes them. SPIR-V
+/// wants every block behind those without which it is never reached, and where a
+/// part is cut out, those can be more than they were.
 fn mark_what_runs(blocks: &mut [Block]) -> Result<(), Reason> {
     blocks[0].runs = true;
-    let mut found = true;
-    while found {
-        found = false;
-        for n in 0..blocks.len() {
-            let block = blocks[n];
-            for to in block.exits().filter(|_| block.runs) {
-                let next = blocks.iter_mut().find(|b| b.label == *to).ok_or("a branch to nowhere")?;
-                found |= !next.runs;
-                next.runs = true;
+    for n in 0..blocks.len() {
+        let block = blocks[n];
+        for to in block.exits().filter(|_| block.runs) {
+            let next = blocks.iter().position(|b| b.label == *to).ok_or("a branch to nowhere")?;
+            if next <= n && !blocks[next].runs {
+                return Err("a block that stands before all that lead to it");
             }
+            blocks[next].runs = true;
         }
     }
     Ok(())
+}
+
+/// A set of ids.
+struct Ids([u64; MAX_IDS / 64]);
+
+impl Ids {
+    const NONE: Self = Self([0; MAX_IDS / 64]);
+
+    fn insert(&mut self, id: u32) -> Result<(), Reason> {
+        *self.0.get_mut(id as usize / 64).ok_or("more ids than `atlas_spirv` has room for")? |= 1 << (id % 64);
+        Ok(())
+    }
+
+    fn contains(&self, id: u32) -> bool {
+        self.0.get(id as usize / 64).is_some_and(|ids| ids >> (id % 64) & 1 == 1)
+    }
 }
 
 /// The program being written.
@@ -311,12 +370,14 @@ mod tests {
 
     const DECORATE_LOCATION: Instruction = (op::DECORATE, &[X, 30, 0]);
     const TYPE_BOOL: Instruction = (20, &[BOOL]);
+    const TYPE_FLOAT: Instruction = (22, &[FLOAT, 32]);
     const HALF_IS: Instruction = (op::CONSTANT, &[FLOAT, HALF, 0x3f00_0000]);
     const DECLARATIONS: &[Instruction] = &[
         (op::DECORATE, &[PART, SPEC_ID, 0]),
         DECORATE_LOCATION,
         (op::DECORATE, &[MODE, SPEC_ID, 3]),
         TYPE_BOOL,
+        TYPE_FLOAT,
         (op::SPEC_CONSTANT_TRUE, &[BOOL, PART]),
         (op::SPEC_CONSTANT, &[INT, MODE, 7]),
         (op::CONSTANT, &[INT, TWO, 2]),
@@ -363,6 +424,7 @@ mod tests {
             let expected: &[Instruction] = &[
                 DECORATE_LOCATION,
                 TYPE_BOOL,
+                TYPE_FLOAT,
                 (bool(part == 1), &[BOOL, PART]),
                 (op::CONSTANT, &[INT, MODE, mode]),
                 (op::CONSTANT, &[INT, TWO, 2]),
@@ -428,6 +490,85 @@ mod tests {
         assert_function(function, 1, &on.concat());
         let off = [&function[..1], &[(op::BRANCH, &[52])], &function[6..7], &[(op::PHI, &[FLOAT, 61, HALF, 50]), DONE]];
         assert_function(function, 0, &off.concat());
+    }
+
+    /// `mediump float y = ...` or `precise float y = ...` within a part: how exact
+    /// the value has to be is said at the beginning of the program, and nothing may
+    /// be said there about what is gone. What the part only uses is still there, and
+    /// so is what is said about it.
+    #[test]
+    fn what_is_said_about_a_value_goes_with_it() {
+        const RELAXED: u32 = 0;
+        const NO_CONTRACTION: u32 = 42;
+        // 60 is computed before, 61 and block 51 are of the part, 62 and 52 of its `else`.
+        let said: &[Instruction] = &[
+            (op::NAME, &[60, 0x0061]),
+            (op::NAME, &[61, 0x0062]),
+            (op::NAME, &[52, 0x0063]),
+            (op::DECORATE, &[60, RELAXED]),
+            (op::DECORATE, &[61, RELAXED]),
+            (op::DECORATE, &[62, NO_CONTRACTION]),
+        ];
+        let function: &[Instruction] = &[
+            FUNCTION,
+            (op::LABEL, &[50]),
+            (100, &[FLOAT, 60]),
+            (op::SELECTION_MERGE, &[53, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[51]),
+            (100, &[FLOAT, 61]),
+            // OpStore, and OpLine: from line 60, as it happens.
+            (62, &[X, 60]),
+            (8, &[X, 60, 1]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[52]),
+            (100, &[FLOAT, 62]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[53]),
+            DONE,
+            END,
+        ];
+        let program = words(&[said, DECLARATIONS, function].concat());
+        for (part, gone) in [(1, [52, 62]), (0, [51, 61])] {
+            let mut room = vec![0; program.len()];
+            let cut = cut(&program, &[part, 99, 99, 0], &mut room).unwrap();
+            let begin: Vec<Instruction> = Instructions(&cut[5..]).take_while(|i| *i != DECORATE_LOCATION).collect();
+            let expected: Vec<Instruction> = said.iter().copied().filter(|(_, words)| !gone.contains(&words[0])).collect();
+            assert_eq!(begin, expected, "with the part {}", if part == 1 { "on" } else { "off" });
+        }
+    }
+
+    /// `do { if (x) break; ... } while (part)`: begins again and again until `x`, or
+    /// is no loop.
+    #[test]
+    fn a_loop_has_to_begin_again() {
+        let function: &[Instruction] = &[
+            (op::LABEL, &[50]),
+            (op::BRANCH, &[51]),
+            (op::LABEL, &[51]),
+            (op::LOOP_MERGE, &[54, 53, 0]),
+            (op::BRANCH, &[52]),
+            (op::LABEL, &[52]),
+            (op::SELECTION_MERGE, &[53, 0]),
+            (op::BRANCH_CONDITIONAL, &[X, 54, 53]),
+            (op::LABEL, &[53]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 54]),
+            (op::LABEL, &[54]),
+            DONE,
+        ];
+        assert_function(function, 1, &[&function[..9], &[(op::BRANCH, &[51])], &function[10..]].concat());
+        assert_eq!(cut_to(function, 0, 0), Err("a loop that is never over or never begins again"));
+        // All of it in one block.
+        let once: &[Instruction] = &[
+            function[0],
+            function[1],
+            function[2],
+            (op::LOOP_MERGE, &[54, 51, 0]),
+            (op::BRANCH_CONDITIONAL, &[X, 51, 54]),
+            function[10],
+            DONE,
+        ];
+        assert_function(once, 0, once);
     }
 
     /// A loop, and `glslc`'s way to leave a function early: a switch with one
@@ -505,6 +646,20 @@ mod tests {
             assert_eq!(error(once), "a loop that is never over or never begins again");
         }
         assert_eq!(error(&[start, (op::BRANCH, &[77])]), "a branch to nowhere");
+        // What follows an `if`, written down before its two sides. That is valid
+        // until one of them is gone: then it stands before the only way to it.
+        let sides: &[Instruction] = &[
+            start,
+            (op::SELECTION_MERGE, &[53, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[53]),
+            DONE,
+            (op::LABEL, &[51]),
+            (op::BRANCH, &[53]),
+            (op::LABEL, &[52]),
+            (op::BRANCH, &[53]),
+        ];
+        assert_eq!(error(sides), "a block that stands before all that lead to it");
         // OpKill, OpUnreachable: no shader here uses them.
         for other in [252, 255] {
             assert_eq!(error(&[start, (other, &[])]), "a block that ends in a way `atlas_spirv` does not understand");
@@ -517,6 +672,9 @@ mod tests {
         let blocks: Vec<Instruction> = many.chunks(1).flat_map(|label| [(op::LABEL, label), DONE]).collect();
         assert_eq!(error(&blocks), "more blocks than `atlas_spirv` has room for");
         assert!(cut_to(&blocks[2..], 1, 2).is_ok());
+        let far = |id: u32| cut_to(&[start, DONE, (op::LABEL, &[id]), DONE], 1, 2).map(|_| ());
+        assert_eq!(far(MAX_IDS as u32 - 1), Ok(()));
+        assert_eq!(far(MAX_IDS as u32), Err("more ids than `atlas_spirv` has room for"));
 
         // Whole programs.
         let function = [FUNCTION, start, DONE, END];
@@ -527,8 +685,9 @@ mod tests {
         assert_eq!(error(DECLARATIONS), "a setting without a value", "there is one value, for setting 0");
         assert_eq!(error(&[(op::SPEC_CONSTANT, &[INT, MODE, 7])]), "a setting without a value", "and this one has no number");
         assert_eq!(error(&[(op::SPEC_CONSTANT_OP, &[BOOL, BOTH, op::LOGICAL_AND, X, X])]), "an operation on what is no constant");
-        // OpIAdd in a constant, and a composite of settings.
-        for odd in [(op::SPEC_CONSTANT_OP, &[INT, BOTH, 128, TWO, TWO][..]), (51, &[INT, BOTH, TWO])] {
+        // OpIAdd in a constant, a composite of settings, and a setting of 64 bits.
+        let double = (op::SPEC_CONSTANT, &[FLOAT, MODE, 0, 0x3ff0_0000][..]);
+        for odd in [(op::SPEC_CONSTANT_OP, &[INT, BOTH, 128, TWO, TWO][..]), (51, &[INT, BOTH, TWO]), double] {
             assert_eq!(error(&[odd]), "a constant that `atlas_spirv` does not understand");
         }
 

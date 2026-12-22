@@ -1,0 +1,9 @@
+# The same for a block that has a name.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+            gone.insert(block.label)?;
+
+--- replace
+
+--- end

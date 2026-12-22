@@ -197,17 +197,19 @@ fn combinations(lists: &[&[u32]]) -> Vec<Vec<u32>> {
     lists.iter().fold(vec![vec![]], |made, values| made.iter().flat_map(|m| values.iter().map(|v| [&m[..], &[*v]].concat())).collect())
 }
 
-/// Asks `spirv-val` whether a program is valid.
-fn validate(what: &str, words: &[u32]) -> Result<(), String> {
-    let spirv_val = tool("ATLAS_SPIRV_VAL", "spirv-val");
-    let mut validator = Command::new(&spirv_val)
-        .args(["--target-env", "vulkan1.1"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|e| missing(&spirv_val, "ATLAS_SPIRV_VAL", e))?;
+fn spirv_val() -> Command {
+    let mut validator = Command::new(tool("ATLAS_SPIRV_VAL", "spirv-val"));
+    validator.args(["--target-env", "vulkan1.1"]);
+    validator
+}
+
+/// Asks `spirv-val`, or who takes its place, whether a program is valid.
+fn validate(mut validator: Command, what: &str, words: &[u32]) -> Result<(), String> {
+    let mut running =
+        validator.stdin(Stdio::piped()).spawn().map_err(|e| missing(Path::new(validator.get_program()), "ATLAS_SPIRV_VAL", e))?;
     let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-    let fed = validator.stdin.take().expect("piped stdin").write_all(&bytes);
-    let valid = validator.wait().map_err(|e| format!("shaders: spirv-val: {e}"))?.success();
+    let fed = running.stdin.take().expect("piped stdin").write_all(&bytes);
+    let valid = running.wait().map_err(|e| format!("shaders: spirv-val: {e}"))?.success();
     if !valid || fed.is_err() {
         return Err(format!("shaders: spirv-val rejects {what}"));
     }
@@ -243,11 +245,18 @@ fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, 
         return Err(format!("shaders: {file}: bad SPIR-V magic 0x{:08x}", words[0]));
     }
 
-    validate(file, &words)?;
+    validate(spirv_val(), file, &words)?;
+    // One that finds nothing wrong with half a program has not looked.
+    let mut silent = spirv_val();
+    silent.stdout(Stdio::null()).stderr(Stdio::null());
+    if validate(silent, file, &words[..words.len() / 2]).is_ok() {
+        return Err(format!("shaders: spirv-val finds nothing wrong with half of {file}"));
+    }
     for settings in combinations(settings) {
         let what = format!("{file} with the settings {settings:?}");
         let mut room = vec![0; words.len()];
-        validate(&what, atlas_spirv::cut(&words, &settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?)?;
+        let cut = atlas_spirv::cut(&words, &settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?;
+        validate(spirv_val(), &what, cut)?;
     }
     Ok((fnv1a64(&source), words))
 }
@@ -1551,6 +1560,23 @@ mod tests {
         // The five parts and the three outputs of the globe.
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
         assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 3);
+    }
+
+    /// `spirv-val` is all that keeps a program that was cut wrong from the drivers.
+    /// Here a shell says what it might say.
+    #[test]
+    fn what_the_validator_says_counts() {
+        let asked = |script: &str| {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", script]);
+            validate(shell, "a program", &[0x0723_0203, 1])
+        };
+        assert_eq!(asked("cat > /dev/null"), Ok(()));
+        assert_eq!(asked("cat > /dev/null; exit 1"), Err("shaders: spirv-val rejects a program".into()));
+        // It is asked about this program: these eight bytes, and no more.
+        assert_eq!(asked("test \"$(od -An -v -tx1 | tr -d ' \\n')\" = 0302230701000000"), Ok(()));
+        let nobody = validate(Command::new("no-such-validator"), "a program", &[]).unwrap_err();
+        assert!(nobody.contains("cannot start no-such-validator") && nobody.contains("ATLAS_SPIRV_VAL"), "{nobody}");
     }
 
     #[test]

@@ -729,13 +729,8 @@ impl Engine {
             c.last_used = now;
             return Ok((c.pipeline, false));
         }
-        let (vert, frag) = match key.shader {
-            atlas_globe::SHADER_ID => (&GLOBE_VERT, &GLOBE_FRAG),
-            _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
-        };
-        // The driver gets the parts that are on and never hears of the others.
         let mut room = [0; GLOBE_FRAG.len()];
-        let frag = atlas_spirv::cut(frag, &key.spec[..key.spec_len as usize], &mut room).map_err(GpuError::InvalidArgument)?;
+        let (vert, frag) = programs(key, &mut room)?;
         // A free slot, else the least recently used pipeline that the current
         // frame is not using (one always exists: MAX_PIPELINES >= MAX_PACKETS).
         let slot = match self.pipelines.iter().position(Option::is_none) {
@@ -1607,9 +1602,38 @@ impl Drop for Engine {
     }
 }
 
+/// The vertex and the fragment program that `key` asks for, for the driver. It
+/// gets the parts that are on and never hears of the others: a program that
+/// cannot be cut down to them is an error.
+fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<(&'static [u32], &'r [u32]), GpuError> {
+    let (vert, frag) = match key.shader {
+        atlas_globe::SHADER_ID => (&GLOBE_VERT, &GLOBE_FRAG),
+        _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
+    };
+    let frag = atlas_spirv::cut(frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
+    Ok((vert, frag))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No shader is checked in that cannot be cut, and no packet gets here that
+    /// `check_packet` refuses. This is what happens if one does all the same: the
+    /// driver is not handed the whole program, with all that is off in it.
+    #[test]
+    fn a_program_that_cannot_be_cut_is_an_error() {
+        let mut key =
+            PipelineKey { shader: atlas_globe::SHADER_ID, spec_len: atlas_globe::SPEC_WORDS as u8, spec: [0; atlas_frame::MAX_SPEC_WORDS] };
+        let mut room = [0; GLOBE_FRAG.len()];
+        let (vert, frag) = programs(&key, &mut room).unwrap();
+        assert!(vert == GLOBE_VERT && frag.len() < GLOBE_FRAG.len());
+        assert_eq!(programs(&key, &mut room[1..]), Err(GpuError::InvalidArgument("no room for the program")));
+        key.spec_len -= 1;
+        assert_eq!(programs(&key, &mut room), Err(GpuError::InvalidArgument("a setting without a value")));
+        key.shader = 0;
+        assert_eq!(programs(&key, &mut room), Err(GpuError::InvalidArgument("a packet names a program that does not exist")));
+    }
 
     #[test]
     fn overlapping_frames_are_not_counted_twice() {

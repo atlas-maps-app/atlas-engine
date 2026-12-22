@@ -1,0 +1,9 @@
+# `do ... while (part)` with the part off: a loop is announced that never begins again.
+# Not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+!blocks[n..].iter().any(|b| b.runs && b.leads_to(block.label))
+--- replace
+false
+--- end

@@ -3,7 +3,7 @@
 file: crates/atlas_spirv/src/lib.rs
 killed-by: -p atlas_spirv
 --- find
-runs(from).is_some_and(|b| b.exits().any(|to| *to == block.label))
+runs(from).is_some_and(|b| b.leads_to(block.label))
 --- replace
 runs(from).is_some()
 --- end

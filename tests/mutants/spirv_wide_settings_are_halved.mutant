@@ -1,0 +1,8 @@
+# A setting of 64 bits gets a value of 32, and what follows is read as the rest of it.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+(op::SPEC_CONSTANT, [_, _, _]) =>
+--- replace
+(op::SPEC_CONSTANT, _) =>
+--- end

@@ -1,0 +1,10 @@
+# Whatever stands in the second place is taken for something computed, with or without
+# a type before it: a line number, and what a part only stores somewhere. What was said
+# about the value of that number is lost.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+[of, id, ..] if types.contains(*of) =>
+--- replace
+[_, id, ..] =>
+--- end

@@ -14,7 +14,9 @@ run:
 - an `if` that they decide becomes a jump to the side that is taken;
 - blocks that nothing leads to any more go, loops and all;
 - a value chosen by where control came from (`OpPhi`) forgets the ways that are
-  gone.
+  gone;
+- what is said at the beginning about a value that is gone goes with it: its name,
+  and that it need not be exact (`mediump`) or has to be (`precise`).
 
 Everything else is copied as it is. The program is not optimised again.
 
@@ -22,13 +24,18 @@ Everything else is copied as it is. The program is not optimised again.
 
 What `glslc -O` makes of this repository's shaders, and no more: one function; an
 `if` on a setting, on a comparison of settings, or on two of them joined by "and".
-Anything else is an error with a reason, not a guess: a loop that a setting decides,
-an `if` that would never be over, an operation or a way to end a block that it does
-not know, a setting without a value.
+Anything else is an error with a reason, not a guess: a setting that decides whether
+a loop runs or begins again, an `if` that would never be over, an operation or a way
+to end a block that it does not know, a setting without a value or of 64 bits, a
+block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
 combination of its settings (96 for the globe) and has `spirv-val` check each
-result before anything is written, and `ci` does it again.
+result before anything is written, and `ci` does it again. The last word is
+`spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
+"invalid" in its place, and it has to find something wrong with half of every shader.
+If a program could not be cut on a device after all, `render` would say why. The
+driver never gets a whole one.
 
 It is handed nothing from outside: the only programs are those in the binary.
 
@@ -36,8 +43,10 @@ It is handed nothing from outside: the only programs are those in the binary.
 
 - It runs when a pipeline is made, which a steady frame never does: 50 to 95 µs
   for the globe's program, a thousandth of what the driver then takes to compile it.
+  With all of it in `mediump`, which makes 840 names and decorations of 14, 0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 29 KB of stack for the result, 10 KB for up to 256 blocks.
+  asserts it): 29 KB of stack for the result, 10 KB for up to 256 blocks, 2 KB for two
+  sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
 
@@ -99,6 +108,11 @@ last bit.
 
 ## Tried and rejected
 
+- **Looking through all removed code for each name and decoration** is six lines
+  shorter and as fast for the shader as it is (57 to 77 µs, now 54 to 73), but takes
+  up to 2.4 ms when all of it is `mediump`.
+- **A list of the instructions that compute nothing** would have to be complete. Every
+  other one names the type of its result first, so that is what is looked for.
 - **Writing the values in without cutting** takes the same time off a frame and
   leaves the code of the parts that are off in the program (6 461 of 6 745 words with
   nothing on, before the sun came), for the next driver to do with as it likes.
@@ -109,11 +123,18 @@ last bit.
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 32 sets of parts and all 3 outputs: it is exactly the code of which the tests'
+all 32 sets of parts and all 4 outputs: it is exactly the code of which the tests'
 own reader of SPIR-V says that it can run. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14% of
 the numbers of a picture differ, almost all by the last bit). The unit tests hold every rule,
 and everything that must be refused, on small programs written out by hand.
+
+An independent review wrote 400 random shaders with `if`s, loops, `break`, `continue`
+and `return` on settings and on values. Of 4800 ways to cut them 255 are refused, and
+`spirv-val` finds nothing wrong with the other 4545, which draw what the whole ones
+draw. It also found four kinds of programs, none of them in use here, that came out
+invalid and without an error. They are now cut right (`mediump` and `precise`) or
+refused, and in the unit tests.
 
 ## Known flaws
 
@@ -123,8 +144,10 @@ and everything that must be refused, on small programs written out by hand.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and
   `e2e_disabled_parts_are_unreachable_in_the_gpu_program` fails if one does not.
-- A setting cannot choose the case of a `switch`, nor whether a loop runs at all.
-  (How often one runs may depend on a setting.)
+- A setting cannot choose the case of a `switch`, nor whether a loop runs at all or
+  begins again. (How often one runs may depend on a setting.)
 - It has to be extended when a shader needs more: a second function that is not
-  inlined, `discard`, arithmetic on settings.
+  inlined, `discard`, arithmetic on settings, "not" and "or".
+- That blocks stand in an order SPIR-V allows is asked of all that run, whether or not
+  something was cut there: a program may be refused that would have come out valid.
 - Measured on one driver, which runs on the CPU.

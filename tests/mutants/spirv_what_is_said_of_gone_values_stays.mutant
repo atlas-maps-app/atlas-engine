@@ -1,0 +1,9 @@
+# `mediump` within a part that is off: how exact its values need be is still said, of
+# values that are not there. Not valid SPIR-V.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv
+--- find
+            (op::NAME | op::DECORATE, [id, ..]) if gone.contains(*id) => {}
+--- replace
+
+--- end

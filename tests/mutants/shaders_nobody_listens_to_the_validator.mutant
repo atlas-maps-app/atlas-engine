@@ -1,0 +1,8 @@
+# `spirv-val` is asked about every program, and what it says makes no difference.
+file: xtask/src/main.rs
+killed-by: -p xtask what_the_validator_says_counts
+--- find
+if !valid || fed.is_err() {
+--- replace
+if fed.is_err() {
+--- end

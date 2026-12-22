@@ -738,3 +738,9 @@ tests/e2e/tests/dither.rs::<helpers> @ bc042eb4eebe197f
 tests/e2e/tests/output.rs::<helpers> @ d63b7a074ce8e7fc
 tests/e2e/tests/programs.rs::<helpers> @ 5abffee760695b05
 tests/e2e/tests/rules.rs::<helpers> @ 089a98098283b13c
+crates/atlas_engine/src/lib.rs::a_program_that_cannot_be_cut_is_an_error @ 8beb377e8783466b
+crates/atlas_spirv/src/lib.rs::a_loop_has_to_begin_again @ f7a84241b5930786
+crates/atlas_spirv/src/lib.rs::settings_become_constants @ 7d68de1079ea01b6
+crates/atlas_spirv/src/lib.rs::what_is_said_about_a_value_goes_with_it @ ce79a82b45858db8
+crates/atlas_spirv/src/lib.rs::what_it_does_not_understand_is_an_error @ 683270a66dcf6e6f
+xtask/src/main.rs::what_the_validator_says_counts @ 388820ed7543422a
