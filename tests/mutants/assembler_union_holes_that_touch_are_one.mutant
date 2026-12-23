@@ -1,0 +1,9 @@
+# Where outlines touch in a corner, holes become one ring, or one with what is around the area.
+# How large each hole is cannot be said any more.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_areas_have_in_common_is_no_outline
+--- find
+                .max_by(|a, b| {
+--- replace
+                .min_by(|a, b| {
+--- end

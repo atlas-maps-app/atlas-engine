@@ -1,0 +1,9 @@
+# Edges are cut where they cross once, and not again where the parts cross others, after the
+# place was moved to a whole step.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union rounding_leaves_no_two_outlines_that_cross
+--- find
+    while cut(&mut edges) {}
+--- replace
+    cut(&mut edges);
+--- end

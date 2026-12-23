@@ -1,8 +1,8 @@
 # A tile whose islands are too small to be drawn has no finer ones, in which they would be seen.
-file: assembler/src/lib.rs
+file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size
 --- find
-            let real = outlines.contains_key(&tile);
+            outlines.real = true;
 --- replace
-            let real = outlines.get(&tile).is_some_and(|here| !here.chains.is_empty());
+            outlines.real = !outlines.chains.is_empty();
 --- end

@@ -1,9 +1,9 @@
 # A tile without a coast is asked about at its middle. That is a pole for two faces, and there
 # the map ends.
-file: assembler/src/lib.rs
+file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic a_world_without_a_coast_has_one_piece_for_each_face
 --- find
-holds(&inside, tile.at(0.37, 0.61))
+[[0.37, 0.61], 
 --- replace
-holds(&inside, tile.at(0.5, 0.5))
+[[0.5, 0.5], 
 --- end

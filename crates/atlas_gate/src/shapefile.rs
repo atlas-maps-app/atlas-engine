@@ -25,6 +25,17 @@ const AREA: usize = 8 + 44 + RING;
 ///
 /// Memory is reserved three times, no more than 0.6 times the size of `file`.
 pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
+    read(file, false).map(|(areas, _)| areas)
+}
+
+/// As [`shapefile_areas`], but rings of which rounding leaves nothing are left out, and areas
+/// that have no others. Says how many rings that were. (They are 11 mm wide at most. Natural
+/// Earth's glaciers have one.)
+pub fn shapefile_areas_without_narrow(file: &[u8]) -> Result<(Areas, usize), Refused> {
+    read(file, true)
+}
+
+fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
     let refuse = |at: usize, why: Why| Err(Refused { at, why });
     let mut r = Reader { input: file, at: 0, short: Why::Truncated };
     if r.u32_big()? != 9994 || r.bytes(20)? != [0; 20] {
@@ -50,9 +61,11 @@ pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
     let mut places: Vec<Place> = Vec::with_capacity(file.len() / CORNER);
     let mut ring_ends: Vec<u32> = Vec::with_capacity(file.len() / RING);
     let mut area_ends: Vec<u32> = Vec::with_capacity(file.len() / AREA);
+    let (mut shapes, mut left_out) = (0, 0);
     while r.at < file.len() {
         let start = r.at;
-        if r.u32_big()? as usize != area_ends.len() + 1 {
+        shapes += 1;
+        if r.u32_big()? != shapes {
             return refuse(start, Why::Malformed("shapes that are not in order"));
         }
         let size = 2 * u64::from(r.u32_big()?);
@@ -105,12 +118,21 @@ pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
                 let steps = corners().zip(corners().skip(1)).filter(|(one, next)| one != next).count();
                 let nothing = Why::Malformed("a ring that encloses nothing");
                 let narrow = Why::Unsupported("a ring that vanishes in steps of 1e-7 degrees");
-                return refuse(r.at - CORNER, if steps < 3 { nothing } else { narrow });
+                if steps < 3 || !without_narrow {
+                    return refuse(r.at - CORNER, if steps < 3 { nothing } else { narrow });
+                }
+                // As if it had not been there.
+                places.truncate(from);
+                left_out += 1;
+            } else {
+                ring_ends.push(places.len() as u32);
             }
-            ring_ends.push(places.len() as u32);
             begin = end;
         }
-        area_ends.push(ring_ends.len() as u32);
+        if ring_ends.len() as u32 > area_ends.last().copied().unwrap_or(0) {
+            area_ends.push(ring_ends.len() as u32);
+        }
     }
-    Areas::new(places, ring_ends, area_ends).ok_or(Refused { at: file.len(), why: Why::Malformed("areas that are none") })
+    let areas = Areas::new(places, ring_ends, area_ends);
+    areas.map(|areas| (areas, left_out)).ok_or(Refused { at: file.len(), why: Why::Malformed("areas that are none") })
 }

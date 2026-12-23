@@ -1,0 +1,8 @@
+# The place where outlines cross goes to the step before it, not to the nearest one.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_areas_have_in_common_is_no_outline
+--- find
+    let at = |a: i64, b: i64| a + (2 * i128::from(b - a) * part + whole).div_euclid(2 * whole) as i64;
+--- replace
+    let at = |a: i64, b: i64| a + (i128::from(b - a) * part).div_euclid(whole) as i64;
+--- end

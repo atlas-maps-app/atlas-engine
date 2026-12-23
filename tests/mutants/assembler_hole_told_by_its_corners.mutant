@@ -1,0 +1,8 @@
+# Whether a ring is a hole is asked at its corners, in which rings may touch.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --test union what_is_one_can_always_be_cut_into_tiles
+--- find
+        let middle = |axis: fn(Place) -> i32| i64::from(axis(edge.from)) + i64::from(axis(edge.to));
+--- replace
+        let middle = |axis: fn(Place) -> i32| 2 * i64::from(axis(edge.from));
+--- end

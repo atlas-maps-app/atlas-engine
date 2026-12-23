@@ -1,0 +1,9 @@
+# The areas of a second file have the numbers of those of the first: where two of them overlap
+# there is nothing.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
+--- find
+        before += areas.len() as u32;
+--- replace
+        before += areas.len() as u32 / 1000;
+--- end

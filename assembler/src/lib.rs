@@ -13,6 +13,8 @@
 //! before anything is simplified. Every tile is made from what is in it alone.
 //!
 //! [`write`] makes a file of them. `atlas_gate::mosaic` reads it.
+//!
+//! Areas that overlap have to become one before that, with [`union`].
 #![forbid(unsafe_code)]
 
 mod faces;
@@ -20,6 +22,7 @@ mod file;
 mod inside;
 mod rings;
 mod tiles;
+mod union;
 
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
@@ -27,6 +30,7 @@ use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
 pub use file::write;
 use inside::Inside;
+pub use union::{filled, square_km, union};
 
 /// Cuts areas into the tiles of so many levels. A tile has finer ones if there is anything
 /// of a real outline in it.
@@ -39,22 +43,18 @@ pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
         let mut outlines = tiles::cut(&lines, level);
         let mut finer = Vec::new();
         for tile in tiles {
-            let real = outlines.contains_key(&tile);
-            let mut here = outlines.remove(&tile).unwrap_or_default();
-            // Outlines tell what is on their two sides. Without any the tile is the same all
-            // over, and any place tells. Not its middle: there are the poles and the meridian
-            // where maps end.
-            let corner = here.corner_inside().unwrap_or_else(|| holds(&inside, tile.at(0.37, 0.61)));
+            let here = outlines.remove(&tile).unwrap_or_default();
+            let corner = here.corner_inside(|[x, y]| holds(&inside, tile.at(x, y)));
             let cover = match corner {
                 corner if !here.chains.is_empty() => Cover::Part { corner },
                 true => Cover::All,
                 false => Cover::None,
             };
-            let more = real && level + 1 < levels;
+            let more = here.real && level + 1 < levels;
             if more {
                 finer.extend([0, 1, 2, 3].map(|i| tile.quarter(i)));
             }
-            pieces.push((tile, cover, more, std::mem::take(&mut here.chains)));
+            pieces.push((tile, cover, more, here.chains));
         }
         if let Some((tile, _)) = outlines.iter().find(|(_, here)| !here.chains.is_empty()) {
             return Err(format!("an outline in {tile:?} that is not in the tile before it"));

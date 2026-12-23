@@ -24,6 +24,7 @@ inflate(input, &mut room)   -> Result<Inflated { read, written }, Refused { at, 
 zlib(input, &mut room)      -> Result<usize, Refused>
 unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
+shapefile_areas_without_narrow(file) -> Result<(atlas_geo::Areas, usize), Refused>
 osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
 mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
@@ -48,7 +49,9 @@ asked for is not in it).
   countries. They become `Areas`: rings of `Place`s, which are whole steps of
   1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
   is checked against the others before it is used, every corner is on the globe,
-  every ring is closed and has three corners or more.
+  every ring is closed and has three corners or more. Of a ring that is narrower than a
+  step nothing may be left after rounding. Whoever makes maps can ask for the areas
+  without such rings, and is told how many there were; everybody else is refused.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
@@ -66,7 +69,7 @@ asked for is not in it).
 
 - **Memory.** Decompression allocates nothing (asserted); two sets of tables of
   10.5 KB each are on the stack. `unzip` allocates once, for the result.
-  `shapefile_areas` allocates three times, 0.6 times the size of the file at
+  Reading a shapefile allocates three times, 0.6 times the size of the file at
   most. Of an OpenStreetMap file one block is in memory at a time, unpacked and as
   what was made of it, each within the caller's limit (asserted to the byte, for
   blocks full of nothing but nodes, texts, tags, references, members ...). To know
@@ -134,21 +137,24 @@ asked for is not in it).
   random damage. One was written by a Python script with the original zlib.
 - **Shapefiles** are written by the tests, after ESRI's description of the
   format: 500 files of random areas, 35 that break one rule, one with every bit
-  wrong in turn.
+  wrong in turn, and 300 with more than a thousand rings too narrow for a step, without
+  which everything has to come out as if they had not been there.
 - **Areas in tiles** are written by the tests, after the description of the format: 500
   random files, 35 that break one rule, one with every bit wrong in turn, with a sum that
   fits and with one that does not, and 20,000 with random damage and a sum that fits. What
   the assembler writes comes back as it was.
-- **Four real files** were let in at the first attempt: Natural Earth's land for maps at
-  1:10, 1:50 and 1:110 million, and OpenStreetMap's Monaco as Geofabrik packs it (41,911
-  nodes, 6,307 ways, 354 relations, read in 8.2 ms). The smallest is in the repository, and
-  a test reads it.
+- **Six real files** were let in at the first attempt: Natural Earth's land for maps at
+  1:10, 1:50 and 1:110 million, its lakes, its ice shelves, and OpenStreetMap's Monaco as
+  Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations, read in 8.2 ms). The smallest
+  is in the repository, and a test reads it. **A seventh was refused**, Natural Earth's
+  glaciers: one of its 2,558 rings is a metre long and a centimetre wide. That is what the
+  way without such rings was made for.
 - The tests also say **where** each refusal has to point to, in archives and in
   shapefiles to the byte.
 
 ## Known flaws
 
-- It has seen four real files of map data. Others may use something that is refused here.
+- It has seen seven real files of map data. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.
@@ -177,8 +183,8 @@ asked for is not in it).
   corners. Its rings may cross themselves or each other, be there twice, or run
   back on their own way and enclose nothing: whoever fills them must cope with
   that.
-- A ring that vanishes when its corners are rounded (it is less than 11 mm wide)
-  refuses the whole file. Data that was cut along a grid may have some.
+- A ring of which rounding leaves something is let in, however narrow it is: also one that
+  runs back on its own way after that and encloses nothing.
 - Of the kinds of shape only areas are read. Natural Earth's coastlines and
   rivers are lines, so its coast has to come from the land. Areas with heights
   and shapes that are nothing are refused too.

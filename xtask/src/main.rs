@@ -9,16 +9,18 @@
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
+//!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
+//!   cargo run -p xtask -- ice ...                and assets/ice.mosaic, out of two files
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_VAL /
 //! ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
 
+mod areas;
 mod bundle;
 mod claims;
 mod history;
-mod land;
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -45,10 +47,10 @@ fn main() {
         ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
-        ["land", ref options @ ..] => land::command(&root, options),
+        [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|land [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|land|lakes|ice [--check] FILE...>"
             );
             std::process::exit(2);
         }

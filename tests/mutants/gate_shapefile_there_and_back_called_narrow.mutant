@@ -1,0 +1,8 @@
+# Where narrow rings are left out, those are too that are nothing in the file already.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
+--- find
+                if steps < 3 || !without_narrow {
+--- replace
+                if !without_narrow {
+--- end

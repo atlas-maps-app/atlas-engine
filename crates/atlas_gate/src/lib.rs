@@ -27,7 +27,7 @@ mod zip;
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
 pub use mosaic::mosaic;
-pub use shapefile::shapefile_areas;
+pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow};
 pub use zip::unzip;
 
 /// Input that is not let in.

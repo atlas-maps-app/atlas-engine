@@ -1,0 +1,8 @@
+# How large a hole is, is taken from the map, where everything is wider towards the poles.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union gaps_are_closed_and_holes_are_not
+--- find
+    let height = |p: Place| radians(p.lat().into()).sin();
+--- replace
+    let height = |p: Place| radians(p.lat().into());
+--- end

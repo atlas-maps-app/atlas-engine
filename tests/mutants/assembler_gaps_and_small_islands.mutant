@@ -1,0 +1,8 @@
+# With the gaps between areas small islands are left out.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union gaps_are_closed_and_holes_are_not
+--- find
+!(-smallest..0.0).contains(&square_km(ring))
+--- replace
+!(-smallest..smallest).contains(&square_km(ring))
+--- end

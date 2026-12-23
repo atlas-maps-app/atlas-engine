@@ -1,0 +1,8 @@
+# Asked what is beside an edge, that edge is in the way itself.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
+--- find
+            (side < 0) == (by > ay) && side != 0
+--- replace
+            (side < 0) == (by > ay)
+--- end

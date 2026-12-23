@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/shapefile.rs
 killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_is_named
 --- find
-        if r.u32_big()? as usize != area_ends.len() + 1 {
+        if r.u32_big()? != shapes {
 --- replace
         if r.u32_big()? == 0 {
 --- end

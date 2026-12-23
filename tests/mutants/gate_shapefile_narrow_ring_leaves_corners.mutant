@@ -1,0 +1,8 @@
+# A ring that vanishes leaves its corners to the next one.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_rings_of_which_rounding_leaves_nothing_can_be_left_out
+--- find
+                places.truncate(from);
+--- replace
+                places.truncate(from + 1);
+--- end

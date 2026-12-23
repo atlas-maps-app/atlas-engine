@@ -3,7 +3,7 @@
 file: crates/atlas_geo/src/mosaic.rs
 killed-by: -p atlas_geo --lib mosaic
 --- find
-        let [x, y] = place.map(|at| at.min(f64::from(STEPS) - 1e-9));
+    let [x, y] = place.map(|at| at.min(f64::from(STEPS) - 1e-9));
 --- replace
-        let [x, y] = place;
+    let [x, y] = place;
 --- end

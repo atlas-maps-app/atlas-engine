@@ -2,7 +2,7 @@
 //! the format (1998), right and with one thing wrong.
 #![forbid(unsafe_code)]
 
-use atlas_gate::{Refused, Why, shapefile_areas, unzip};
+use atlas_gate::{Refused, Why, shapefile_areas, shapefile_areas_without_narrow, unzip};
 use atlas_geo::{Areas, Place};
 use atlas_measure::{AllocScope, CountingAlloc};
 
@@ -233,6 +233,13 @@ fn e2e_every_broken_rule_of_a_shapefile_is_named() {
             file[*at..at + bytes.len()].copy_from_slice(bytes);
         }
         assert_eq!(shapefile_areas(&file), Err(Refused { at: *at, why: *why }), "{name}");
+        // The other way in differs in one point only.
+        let other = shapefile_areas_without_narrow(&file);
+        if *why == rare("a ring that vanishes in steps of 1e-7 degrees") {
+            assert_eq!(other.map(|(areas, left_out)| (areas.rings().len(), left_out)), Ok((2, 1)), "{name}");
+        } else {
+            assert_eq!(other, Err(Refused { at: *at, why: *why }), "{name}");
+        }
     }
 
     // An area without rings has the size it says.
@@ -250,6 +257,55 @@ fn e2e_every_broken_rule_of_a_shapefile_is_named() {
     }
 }
 
+/// Rings of which rounding leaves nothing, wherever they are: they are left out, and the areas
+/// that have no others. What is left is as if they had not been in the file.
+#[test]
+fn e2e_rings_of_which_rounding_leaves_nothing_can_be_left_out() {
+    let mut r = Random(2026);
+    let (mut rings_out, mut areas_out) = (0, 0);
+    for n in 0..300 {
+        let (shapes, _) = random_areas(&mut r);
+        let mut with = Vec::new();
+        let mut narrow = 0;
+        for rings in &shapes {
+            let mut more = Vec::new();
+            // Of up to 100 km, there and back beside it, by less than half a step. And of
+            // millimetres, around a place.
+            let mut nothing = |r: &mut Random| {
+                let (lon, lat) = (f64::from(r.within(1_790_000_000)) / 1e7, f64::from(r.within(890_000_000)) / 1e7);
+                let long = if r.below(2) == 0 { f64::from(r.within(10_000_000)) / 1e7 } else { 0.0 };
+                let beside = 0.3e-7;
+                narrow += 1;
+                vec![(lon, lat), (lon + beside, lat + long), (lon - beside, lat + long + beside), (lon, lat)]
+            };
+            for ring in rings {
+                if r.below(3) == 0 {
+                    more.push(nothing(&mut r));
+                }
+                more.push(ring.clone());
+            }
+            if r.below(3) == 0 {
+                more.push(nothing(&mut r));
+            }
+            with.push(more);
+            if r.below(3) == 0 {
+                with.push((0..1 + r.below(2)).map(|_| nothing(&mut r)).collect());
+                areas_out += 1;
+            }
+        }
+        let file = shapefile(&with);
+        let expected = shapefile_areas(&shapefile(&shapes)).unwrap();
+        assert_eq!(shapefile_areas_without_narrow(&file), Ok((expected, narrow)), "file {n}");
+        assert_eq!(shapefile_areas(&file).is_ok(), narrow == 0, "file {n}");
+        rings_out += narrow;
+    }
+    assert!(rings_out > 1000 && areas_out > 200, "{rings_out} {areas_out}");
+    // Nothing else in the file: no areas.
+    let file = shapefile(&vec![vec![vec![(10.0, 50.0), (10.000_000_01, 50.0), (10.0, 50.000_000_01), (10.0, 50.0)]]]);
+    let (areas, left_out) = shapefile_areas_without_narrow(&file).unwrap();
+    assert_eq!((areas.len(), areas.rings().len(), areas.places().len(), left_out), (0, 0, 0, 1));
+}
+
 /// Any bit may be wrong: the format has no checksum. What is let in then is still
 /// what [`Areas`] promises.
 #[test]
@@ -261,7 +317,13 @@ fn e2e_a_damaged_shapefile_gives_areas_or_nothing() {
     let before = shapefile_areas(&good).unwrap();
     for bit in 0..8 * good.len() {
         file[bit / 8] ^= 1 << (bit % 8);
+        let without_narrow = shapefile_areas_without_narrow(&file);
+        if let Ok((areas, left_out)) = &without_narrow {
+            assert!(areas.rings().all(|ring| ring.len() >= 3 && ring.first() != ring.last()), "bit {bit}");
+            assert_eq!(areas.rings().len() + left_out, before.rings().len(), "bit {bit}");
+        }
         if let Ok(areas) = shapefile_areas(&file) {
+            assert_eq!(without_narrow, Ok((areas.clone(), 0)), "bit {bit}");
             accepted += 1;
             other += usize::from(areas != before);
             assert_eq!(areas.len(), before.len(), "bit {bit}");
@@ -280,7 +342,11 @@ fn e2e_memory_for_areas_is_bounded_by_the_file() {
     let measure = |file: &[u8]| {
         let scope = AllocScope::begin();
         let result = shapefile_areas(file).is_ok();
-        (result, scope.allocs(), scope.bytes() as usize)
+        let cost = (result, scope.allocs(), scope.bytes() as usize);
+        let scope = AllocScope::begin();
+        let result = shapefile_areas_without_narrow(file).is_ok();
+        assert_eq!((result, scope.allocs(), scope.bytes() as usize), cost);
+        cost
     };
     let triangles = vec![vec![HOLE.to_vec()]; 1000];
     let mut long = vec![(0.0, 0.0)];

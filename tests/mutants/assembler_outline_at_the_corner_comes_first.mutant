@@ -1,0 +1,9 @@
+# What an outline does that ends exactly in the corner of a tile is taken for what is behind that
+# corner.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic outlines_along_the_borders_of_tiles_do_no_harm
+--- find
+                ends.push((if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
+--- replace
+                ends.push((at, turn));
+--- end

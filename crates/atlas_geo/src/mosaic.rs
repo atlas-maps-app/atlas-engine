@@ -119,31 +119,35 @@ impl Mosaic {
     /// all. Only where outlines were simplified so much that they cross each other it may be
     /// another number, and then the place is inside unless that is 0.
     pub fn winding(&self, i: usize, place: [f64; 2]) -> i32 {
-        let corner = match self.pieces[i].cover {
-            Cover::None => return 0,
-            Cover::All => return 1,
-            Cover::Part { corner } => corner,
-        };
-        // What is on the right or the upper border counts as just inside of it.
-        let [x, y] = place.map(|at| at.min(f64::from(STEPS) - 1e-9));
-        // From the place to the right. Crossing an outline that goes up leads out of the area.
-        let mut winding = i32::from(corner);
-        for chain in self.chains(i) {
-            for two in chain.windows(2) {
-                let [[ax, ay], [bx, by]] = [two[0], two[1]].map(|corner| corner.map(f64::from));
-                if (ay <= y) != (by <= y) && ax + (y - ay) / (by - ay) * (bx - ax) > x {
-                    winding += if by > ay { 1 } else { -1 };
-                }
-            }
-            // And there round the border, from its beginning to where that way meets it.
-            let ends = [(chain[0], -1), (chain[chain.len() - 1], 1)];
-            let before = |corner| along(corner).is_some_and(|at| at > 0 && f64::from(at) <= f64::from(STEPS) + y);
-            if chain[0] != chain[chain.len() - 1] {
-                winding += ends.iter().filter(|end| before(end.0)).map(|end| end.1).sum::<i32>();
+        match self.pieces[i].cover {
+            Cover::None => 0,
+            Cover::All => 1,
+            Cover::Part { corner } => winding(self.chains(i), corner, place),
+        }
+    }
+}
+
+/// [`Mosaic::winding`] of a piece that has these outlines.
+pub fn winding<'a>(chains: impl Iterator<Item = &'a [Corner]>, corner: bool, place: [f64; 2]) -> i32 {
+    // What is on the right or the upper border counts as just inside of it.
+    let [x, y] = place.map(|at| at.min(f64::from(STEPS) - 1e-9));
+    // From the place to the right. Crossing an outline that goes up leads out of the area.
+    let mut winding = i32::from(corner);
+    for chain in chains {
+        for two in chain.windows(2) {
+            let [[ax, ay], [bx, by]] = [two[0], two[1]].map(|corner| corner.map(f64::from));
+            if (ay <= y) != (by <= y) && ax + (y - ay) / (by - ay) * (bx - ax) > x {
+                winding += if by > ay { 1 } else { -1 };
             }
         }
-        winding
+        // And there round the border, from its beginning to where that way meets it.
+        let ends = [(chain[0], -1), (chain[chain.len() - 1], 1)];
+        let before = |corner| along(corner).is_some_and(|at| at > 0 && f64::from(at) <= f64::from(STEPS) + y);
+        if chain[0] != chain[chain.len() - 1] {
+            winding += ends.iter().filter(|end| before(end.0)).map(|end| end.1).sum::<i32>();
+        }
     }
+    winding
 }
 
 /// Makes a [`Mosaic`], piece by piece in its order, and sees to it that it is as promised

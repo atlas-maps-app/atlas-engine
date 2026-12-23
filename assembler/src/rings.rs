@@ -1,7 +1,7 @@
 //! From areas on a map, which ends at 180 degrees and at the poles, to rings on a globe,
 //! which does not.
 
-use crate::inside::Inside;
+use crate::inside::{Edge, Inside};
 use atlas_geo::{Areas, Geodetic, Place, cube, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::collections::HashMap;
@@ -72,8 +72,9 @@ pub fn rings(areas: &Areas, inside: &Inside) -> Result<Vec<Ring>, String> {
         for places in areas.rings_of(area) {
             let n = places.len();
             // Which side of the ring the area is on: the inner one, unless the ring is around
-            // a hole. By three corners, because rings may touch in one.
-            let votes = [0, n / 3, 2 * n / 3].map(|i| inside.others(area as u32, ring, places[i]));
+            // a hole. By three edges, because rings may touch in one.
+            let edge = |i: usize| Edge { from: places[i], to: places[(i + 1) % n], ring, area: area as u32 };
+            let votes = [0, n / 3, 2 * n / 3].map(|i| inside.others(edge(i)));
             let hole = votes.iter().filter(|hole| **hole).count() >= 2;
             let turned = (twice_area(places) > 0) == hole;
             let at = |i: usize| places[if turned { n - 1 - i % n } else { i % n }];

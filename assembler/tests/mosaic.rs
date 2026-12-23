@@ -7,7 +7,7 @@ use atlas_assembler::{mosaic, write};
 use atlas_gate::{Refused, Why};
 use atlas_geo::cube::{self, FACES};
 use atlas_geo::mosaic::{Cover, Mosaic, STEPS};
-use atlas_geo::{Areas, Geodetic, Place, WGS84_A, geodetic_to_ecef};
+use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::collections::HashMap;
 
@@ -61,6 +61,12 @@ fn position([lat, lon]: Degrees) -> DVec3 {
     geodetic_to_ecef(Geodetic::from_degrees(lat, lon, 0.0))
 }
 
+/// Where a place on the unit sphere is on the map.
+fn on_the_map(unit: DVec3) -> Degrees {
+    let place = ecef_to_geodetic(unit.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)));
+    [place.lat.to_degrees(), place.lon.to_degrees()]
+}
+
 /// Every outline as places a tenth of a degree apart at most, the ends of the map left out,
 /// where land goes on.
 fn coast(areas: &Areas) -> Vec<[DVec3; 2]> {
@@ -108,7 +114,7 @@ fn check_places(areas: &Areas, mosaic: &Mosaic, level: u8, random: &mut Random, 
         let place = if i % 2 == 0 {
             [random.between(-1.0, 1.0).asin().to_degrees(), random.between(-180.0, 180.0)]
         } else {
-            let near = atlas_geo::ecef_to_geodetic(coast[random.below(coast.len())][0]);
+            let near = ecef_to_geodetic(coast[random.below(coast.len())][0]);
             let [north, east] = [0, 1].map(|_| random.between(-15.0, 15.0) * step(level) / 111_000.0);
             let lon = near.lon.to_degrees() + east / near.lat.cos().max(0.01);
             [(near.lat.to_degrees() + north).clamp(-90.0, 90.0), (lon + 180.0).rem_euclid(360.0) - 180.0]
@@ -350,6 +356,57 @@ fn an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size() {
     }
 }
 
+/// What a tile without any outline to draw is, sea or land, is asked at places in it. One of them
+/// may be on an island that is too small to be drawn, or in such a lake.
+#[test]
+fn a_tile_is_not_what_is_too_small_to_be_drawn_in_it() {
+    let p = |lat: f64, lon: f64| Place::from_degrees(lat, lon).unwrap();
+    let around = |[lat, lon]: Degrees, d: f64| vec![p(lat - d, lon - d), p(lat - d, lon + d), p(lat + d, lon + d), p(lat + d, lon - d)];
+    let tile = cube::Tile { level: 2, face: 0, x: 1, y: 2 };
+    for at in [[0.37, 0.61], [0.83, 0.19], [0.5, 0.5]] {
+        let middle = on_the_map(tile.at(at[0], at[1]));
+        // 200 m, where a step is 780 m. And as a lake in land that fills the tile.
+        let island = areas_of(&[vec![around(middle, 0.001)]]);
+        let lake = areas_of(&[vec![around(middle, 40.0), around(middle, 0.001)]]);
+        for (areas, cover) in [(island, Cover::None), (lake, Cover::All)] {
+            let mosaic = mosaic(&areas, 8).unwrap();
+            let piece = mosaic.pieces().iter().find(|piece| piece.tile == tile).unwrap();
+            assert_eq!(piece.cover, cover, "{at:?}");
+            // It is there where it can be seen.
+            assert!(piece.quarters().is_some() && in_tiles(&mosaic, 7, middle) == (cover == Cover::None), "{at:?}");
+        }
+    }
+}
+
+/// An outline that is in one tile as a whole says nothing about the corner of that tile. That is
+/// asked at places, and all of them are inside of this one: a continent that fills a face of the
+/// cube but for a rim, and a sea like that in a world of land.
+#[test]
+fn around_a_continent_that_fills_a_tile_there_is_sea() {
+    let p = |lat: f64, lon: f64| Place::from_degrees(lat, lon).unwrap();
+    // Around the face against the clock, ten corners for each side, 0.04 from its edge.
+    let sides = |i: usize| match (i / 10, i as f64 % 10.0 * 0.092 + 0.04) {
+        (0, at) => (at, 0.04),
+        (1, at) => (0.96, at),
+        (2, at) => (1.0 - at, 0.96),
+        (_, at) => (0.04, 1.0 - at),
+    };
+    let around: Vec<Place> =
+        (0..40).map(sides).map(|(x, y)| on_the_map(cube::Tile::whole(0).at(x, y))).map(|[lat, lon]| p(lat, lon)).collect();
+    let map = vec![p(-90.0, -180.0), p(-90.0, 180.0), p(90.0, 180.0), p(90.0, -180.0)];
+    let mut random = Random(4);
+    for (rings, land_around) in [(vec![around.clone()], false), (vec![map, around], true)] {
+        let areas = areas_of(&[rings]);
+        let mosaic = mosaic(&areas, 4).unwrap();
+        let first = mosaic.pieces()[mosaic.find(DVec3::X, 0).0];
+        assert_eq!(first.cover, Cover::Part { corner: land_around });
+        check_borders(&mosaic);
+        for level in 0..4 {
+            check_places(&areas, &mosaic, level, &mut random, 600);
+        }
+    }
+}
+
 #[test]
 fn e2e_the_gate_reads_what_the_assembler_writes() {
     for levels in [1, 4, 6] {
@@ -383,6 +440,172 @@ fn areas_that_overlap_are_refused() {
     let why = mosaic(&areas_of(&[square(0.0, 30.0), square(5.0, 35.0)]), 1).unwrap_err();
     assert!(why.contains("do not fit together"), "{why}");
     assert!(mosaic(&areas_of(&[square(0.0, 30.0), square(25.0, 35.0)]), 1).is_ok());
+}
+
+/// A file that ships, made by `xtask` out of Natural Earth's finest maps.
+fn that_ships(name: &str) -> Mosaic {
+    let file = std::fs::read(format!("{}/../assets/{name}.mosaic", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let mosaic = atlas_gate::mosaic(&file, 8 << 20).unwrap();
+    assert_eq!(mosaic.levels(), 7);
+    check_borders(&mosaic);
+    check_quarters(&mosaic);
+    mosaic
+}
+
+/// Square kilometres of what is in the tiles between two parallels and two meridians.
+fn square_km(mosaic: &Mosaic, level: u8, [south, north]: Degrees, [west, east]: Degrees) -> f64 {
+    let n = 200;
+    let [low, high] = [south, north].map(|lat| lat.to_radians().sin());
+    let place = |k: i32| [(f64::from(k / n) + 0.5) / f64::from(n), (f64::from(k % n) + 0.5) / f64::from(n)];
+    let held = (0..n * n)
+        .map(place)
+        .filter(|[up, right]| in_tiles(mosaic, level, [(low + up * (high - low)).asin().to_degrees(), west + right * (east - west)]))
+        .count();
+    held as f64 / f64::from(n * n) * (high - low) * (east - west).to_radians() * 6371.0 * 6371.0
+}
+
+/// Areas have the size that everybody can look up, in square kilometres, on the last level.
+/// Coarser ones may differ from that by a little.
+fn check_sizes(mosaic: &Mosaic, known: &[(&str, f64, Degrees, Degrees)]) {
+    for &(name, size, lat, lon) in known {
+        let last = square_km(mosaic, 6, lat, lon);
+        assert!((last / size - 1.0).abs() < 0.06, "{name} has {last:.0} square kilometres and not {size:.0}");
+        for level in 2..6 {
+            let shown = square_km(mosaic, level, lat, lon);
+            assert!(
+                (shown / last - 1.0).abs() < 0.02,
+                "{name} has {shown:.0} square kilometres at level {level}, and {last:.0} on the last"
+            );
+        }
+    }
+}
+
+/// Places that everybody can look up. On the first two levels a step is 3 and 1.6 km.
+fn check_known(mosaic: &Mosaic, places: &[(&str, f64, f64, bool)]) {
+    for &(name, lat, lon, inside) in places {
+        for level in 2..7 {
+            assert_eq!(in_tiles(mosaic, level, [lat, lon]), inside, "{name} at level {level}");
+        }
+    }
+}
+
+#[test]
+fn e2e_the_lakes_that_ship_are_lakes_of_the_earth() {
+    let mosaic = that_ships("lakes");
+    check_sizes(
+        &mosaic,
+        &[
+            ("Lake Superior", 82_100.0, [46.4, 49.1], [-92.2, -84.3]),
+            ("Lake Tanganyika", 32_900.0, [-8.9, -3.2], [29.0, 31.3]),
+            ("Lake Baikal", 31_700.0, [51.4, 55.9], [103.6, 110.0]),
+            ("the Great Bear Lake", 31_200.0, [64.7, 67.1], [-125.3, -117.4]),
+            ("Lake Titicaca", 8_370.0, [-16.8, -15.2], [-70.1, -68.5]),
+            ("Vänern", 5_650.0, [58.3, 59.5], [12.3, 14.2]),
+        ],
+    );
+    check_known(
+        &mosaic,
+        &[
+            ("Lake Victoria", -1.0, 33.0, true),
+            ("Lake Baikal", 53.6, 108.3, true),
+            ("Lake Geneva", 46.45, 6.6, true),
+            ("Lake Constance", 47.6, 9.4, true),
+            ("Lake Balaton", 46.85, 17.8, true),
+            ("the Dead Sea", 31.5, 35.48, true),
+            ("the Great Salt Lake", 41.1, -112.6, true),
+            ("Lake Nasser", 23.0, 32.7, true),
+            ("Lake Taupo", -38.8, 175.9, true),
+            // Islands in lakes.
+            ("Isle Royale", 48.0, -88.9, false),
+            ("Manitoulin", 45.75, -82.2, false),
+            ("Olkhon", 53.15, 107.4, false),
+            ("Samosir", 2.6, 98.8, false),
+            // Seas, one of them without a way to the ocean. It is in the file of the land.
+            ("the Caspian Sea", 42.0, 51.0, false),
+            ("the Black Sea", 43.0, 34.0, false),
+            ("Paris", 48.85, 2.35, false),
+            ("the south pole", -90.0, 0.0, false),
+        ],
+    );
+}
+
+#[test]
+fn e2e_the_ice_that_ships_is_the_ice_of_the_earth() {
+    let mosaic = that_ships("ice");
+    check_sizes(
+        &mosaic,
+        &[
+            // With its shelves, which are 1.5 million.
+            ("Antarctica", 13_920_000.0, [-90.0, -63.0], [-180.0, 180.0]),
+            // To 60 degrees west. A twentieth of it is further west, beside Canada's.
+            ("Greenland", 1_800_000.0 * 0.96, [59.5, 83.7], [-60.0, -12.0]),
+            ("Vatnajökull", 8_100.0, [63.8, 64.9], [-18.3, -15.2]),
+            ("the Southern Patagonian Ice Field", 12_400.0, [-51.6, -48.2], [-74.4, -72.8]),
+        ],
+    );
+    check_known(
+        &mosaic,
+        &[
+            ("the south pole", -90.0, 0.0, true),
+            ("Vostok", -78.46, 106.84, true),
+            ("the Ross Ice Shelf", -81.0, -175.0, true),
+            ("the Ross Ice Shelf where maps end", -81.0, 180.0, true),
+            ("the Ronne Ice Shelf", -78.5, -60.0, true),
+            ("the Filchner Ice Shelf", -80.0, -40.0, true),
+            ("the Amery Ice Shelf", -70.0, 71.0, true),
+            ("the top of Greenland", 72.58, -38.46, true),
+            ("Austfonna", 79.7, 25.0, true),
+            ("Jostedalsbreen", 61.7, 7.0, true),
+            ("the Aletsch Glacier", 46.45, 8.05, true),
+            ("the Columbia Icefield", 52.15, -117.3, true),
+            ("the Fedchenko Glacier", 38.8, 72.3, true),
+            ("the Siachen Glacier", 35.45, 77.1, true),
+            ("the Ross Sea", -76.0, -175.0, false),
+            ("Drake Passage", -60.0, -65.0, false),
+            // What floats and comes and goes is another thing.
+            ("the north pole", 90.0, 0.0, false),
+            ("Tromsø", 69.65, 18.95, false),
+            ("Berlin", 52.5, 13.4, false),
+        ],
+    );
+    // Rocks that rise out of the ice are more than a square kilometre each. What is smaller is
+    // a gap between the ice and its shelves, which come from two files.
+    let last = mosaic.pieces().iter().enumerate().filter(|(_, piece)| piece.tile.level == 6);
+    let holes = last.flat_map(|(i, _)| mosaic.chains(i)).filter(|chain| chain.first() == chain.last()).filter_map(|chain| {
+        let twice: i64 =
+            chain.windows(2).map(|two| [two[0], two[1]].map(|c| c.map(i64::from))).map(|[a, b]| a[0] * b[1] - b[0] * a[1]).sum();
+        (twice < 0).then_some(-0.5 * twice as f64 * (step(6) / 1000.0).powi(2))
+    });
+    let holes: Vec<f64> = holes.collect();
+    let smallest = holes.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(holes.len() > 300 && smallest > 1.0, "{} holes, the smallest has {smallest} square kilometres", holes.len());
+}
+
+/// Lakes are in the land, and so is the ice but for its shelves. No land in Antarctica is
+/// without ice. Whoever draws one over the other leaves nothing open between them.
+#[test]
+fn e2e_the_files_that_ship_fit_each_other() {
+    let [land, lakes, ice] = ["land", "lakes", "ice"].map(that_ships);
+    let n = 200_000;
+    let (mut lake, mut on_land, mut shelf, mut both) = (0, 0, 0, 0);
+    for i in 0..n {
+        let z = (2.0 * f64::from(i) + 1.0) / f64::from(n) - 1.0;
+        let lon = (f64::from(i) * 0.618_033_988_749_895).fract() * 360.0 - 180.0;
+        let place = [z.asin().to_degrees(), lon];
+        let [land, lakes, ice] = [&land, &lakes, &ice].map(|mosaic| in_tiles(mosaic, 6, place));
+        let antarctica = place[0] < -60.0;
+        assert!(land || !lakes, "{place:?} is a lake at sea");
+        assert!(land || !ice || antarctica, "{place:?} is ice at sea");
+        assert!(ice || !land || !antarctica, "{place:?} is land without ice");
+        lake += u32::from(lakes);
+        on_land += u32::from(ice && land);
+        shelf += u32::from(ice && !land);
+        both += u32::from(ice && lakes);
+    }
+    // Of 510 million square kilometres 1.26 are lakes, 14.7 ice on land, 1.57 shelves.
+    let millions = [lake, on_land, shelf].map(|count| f64::from(count) / f64::from(n) * 510.07);
+    assert!((millions[0] - 1.26).abs() < 0.05 && (millions[1] - 14.67).abs() < 0.1 && (millions[2] - 1.57).abs() < 0.05, "{millions:?}");
+    assert!(both < 3, "{both} places are ice and a lake");
 }
 
 /// The file that ships, made of Natural Earth's finest land by `xtask land`.

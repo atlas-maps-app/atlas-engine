@@ -3,7 +3,7 @@
 file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
 --- find
-            return Some(turn < 0);
+            return turn < 0;
 --- replace
-            return Some(turn > 0);
+            return turn > 0;
 --- end

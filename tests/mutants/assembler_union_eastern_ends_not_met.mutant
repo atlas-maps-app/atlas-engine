@@ -1,0 +1,8 @@
+# Edges that touch each other only at the eastern end of one are never compared.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
+--- find
+take_while(|other| other.0 == strip && other.1 <= east)
+--- replace
+take_while(|other| other.0 == strip && other.1 < east)
+--- end
