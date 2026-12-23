@@ -1,0 +1,9 @@
+# The layer in which the aurora is followed is widened by what a pixel sees from the ray's middle,
+# not from the viewer: from far away a part of the light is lost.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_tall_from_the_moon
+--- find
+min(0.5 * (turn - eye) * pc.cam_u.w
+--- replace
+min(0.5 * turn * pc.cam_u.w
+--- end

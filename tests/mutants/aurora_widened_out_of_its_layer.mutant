@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
 --- find
-+ vec2(-1.0, 1.0) * min(0.5 * turn * pc.cam_u.w / dir_len, AURORA_TALL * KM);
++ vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
 --- replace
 + vec2(-1.0, 1.0) * 0.0;
 --- end

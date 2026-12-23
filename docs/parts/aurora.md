@@ -138,6 +138,12 @@ they save. From far away 5 steps stay whatever the tier. A pixel there covers se
 folds of a curtain, and the program knows only how steep they are on average
 (`e2e_aurora_from_far_away_is_what_many_rays_see`).
 
+**From the Moon and beyond**, through lenses that are long enough: seen from the side from
+60, 157 and 600 radii it gives 0.996 to 1.002 of its light, and at most 0.8% of that in
+other rows than it should. Until ways along a ray were counted from its place nearest to
+the Earth's centre ([globe](globe.md)) a quarter was in other rows from 600 radii
+(`e2e_aurora_is_as_tall_from_the_moon`).
+
 **In motion** the grain stays on the screen while the sky moves past, so a place shows
 another error in every picture. Here the camera turns by a pixel per picture. Four
 views each from the ground, an aircraft and low orbit, there also of the limb, all

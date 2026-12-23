@@ -913,17 +913,23 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// middle meets. Where the aurora stands on the edge of a far-away Earth, up to 3.6
 /// times the light that should be there was in the picture, or a fiftieth of it, as the
 /// rows happened to lie; now it is within 3%. A frame takes 0% to 2% longer.
+///
+/// 5 to 8 more count ways along a ray from its place nearest to the centre when the viewer is
+/// far away. Before, the globe's edge was up to a pixel beside its place as seen from the Moon
+/// through a long lens, and the air there wrong by up to a third; from 157 radii by up to
+/// 90%. The bare globe takes 0.3 ms longer (3.3 instead of 3.0, best of 14 runs, 1280 x 720,
+/// SwiftShader), and with all parts on nothing can be measured (44 ms).
 const PROGRAM_BUDGET: [(Features, usize, usize); 10] = [
-    (Features::NONE, 43, 0),
-    (Features::GRATICULE, 81, 0),
-    (Features::ATMOSPHERE, 245, 3),
-    (Features::ALL, 283, 3),
-    (Features::AURORA, 558, 2),
-    (Features::ALL.with(Features::AURORA), 798, 5),
-    (Features::SUN, 89, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 844, 5),
-    (Features::LAND, 55, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 856, 5),
+    (Features::NONE, 50, 0),
+    (Features::GRATICULE, 89, 0),
+    (Features::ATMOSPHERE, 251, 3),
+    (Features::ALL, 290, 3),
+    (Features::AURORA, 563, 2),
+    (Features::ALL.with(Features::AURORA), 803, 5),
+    (Features::SUN, 96, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 849, 5),
+    (Features::LAND, 63, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 862, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts

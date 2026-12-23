@@ -1,0 +1,9 @@
+# From far away the way through the air begins where the ray is nearest to the centre: the nearer
+# half of the air is missing.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_is_as_exact_from_far_away
+--- find
+float t0 = max(-b - sq, eye);
+--- replace
+float t0 = max(-b - sq, 0.0);
+--- end

@@ -94,12 +94,18 @@ fn from_above(radii: f64, fov: f64, size: (u32, u32), sun: DVec3) -> View {
 /// From the side: where the rays graze the Earth they are over the middle of
 /// the oval at midnight, 25 degrees from the magnetic pole.
 fn from_the_side(size: (u32, u32)) -> View {
+    from_farther_aside(size, 1.2)
+}
+
+/// The same from so many radii beside that place, and as large in the picture.
+fn from_farther_aside(size: (u32, u32), radii: f64) -> View {
     let (sun, night) = winter();
     let m = magnetic_pole();
     let over = m * 25.0f64.to_radians().cos() + night * 25.0f64.to_radians().sin();
     let back = night * 25.0f64.to_radians().cos() - m * 25.0f64.to_radians().sin();
-    let from = over * WGS84_A + back * (1.2 * WGS84_A);
-    let camera = Camera::look_at(from, over * (WGS84_A * 1.03), over, 4.6f64.to_radians());
+    let from = over * WGS84_A + back * (radii * WGS84_A);
+    let lens = 2.0 * (2.3f64.to_radians().tan() * 1.2 / radii).atan();
+    let camera = Camera::look_at(from, over * (WGS84_A * 1.03), over, lens);
     view(camera, size, sun)
 }
 
@@ -886,16 +892,29 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
 /// while the Earth moves through the picture.
 #[test]
 fn e2e_aurora_is_as_tall_from_far_away() {
+    // Rows in 615 km, and how much of the light may be in other rows, or missing.
+    aurora_is_as_tall_from(1.2, &[(20, 0.01), (12, 0.02), (6, 0.03), (3, 0.03)]);
+}
+
+/// From the Moon's distance and beyond, too, where a place on the ray that is counted from the
+/// viewer is as coarse as the distance is large.
+#[test]
+fn e2e_aurora_is_as_tall_from_the_moon() {
+    for radii in [60.0, 157.0, 600.0] {
+        aurora_is_as_tall_from(radii, &[(20, 0.015), (6, 0.03)]);
+    }
+}
+
+fn aurora_is_as_tall_from(radii: f64, rows_and_allowed: &[(u32, f64)]) {
     let _gpu = gpu_lock();
     let mut rng = Rng(30);
-    // Rows in 615 km, and how much of the light may be in other rows, or missing.
-    for (rows, allowed) in [(20, 0.01), (12, 0.02), (6, 0.03), (3, 0.03)] {
+    for &(rows, allowed) in rows_and_allowed {
         let size = (rows * 3 / 2, rows);
         let km = 614.7 / rows as f64;
         let mut eng = engine(size.0, size.1, LINEAR);
         let at: Vec<(u32, u32)> = (0..size.0 * size.1).map(|n| (n % size.0, n / size.0)).collect();
         for lower in [0.0, 0.5] {
-            let mut v = from_the_side(size);
+            let mut v = from_farther_aside(size, radii);
             let c = v.camera;
             let row = 2.0 * (0.5 * c.fov_y).tan() / rows as f64;
             v.camera = Camera::look_at(c.pos, c.pos + (c.forward() + c.up() * (lower * row)) * 1.0e6, c.up(), c.fov_y);
@@ -918,9 +937,12 @@ fn e2e_aurora_is_as_tall_from_far_away() {
                 let all: f64 = exact.iter().map(|row| row[c]).sum();
                 let elsewhere = shown.iter().zip(&exact).map(|(a, b)| (a[c] - b[c]).abs()).sum::<f64>() / all;
                 let share = shown.iter().map(|row| row[c]).sum::<f64>() / all;
-                println!("pixels of {km:.0} km, {lower} lower, {colour}: {share:.3} of the light, {elsewhere:.3} in other rows");
-                assert!(elsewhere < allowed, "pixels of {km:.0} km: {:.1}% of the {colour} light is in other rows", 100.0 * elsewhere);
-                assert!((share - 1.0).abs() < allowed, "pixels of {km:.0} km: {share:.3} of the {colour} light");
+                println!(
+                    "{radii} radii, pixels of {km:.0} km, {lower} lower, {colour}: {share:.3} of the light, {elsewhere:.3} in other rows"
+                );
+                let from = format!("from {radii} radii, pixels of {km:.0} km");
+                assert!(elsewhere < allowed, "{from}: {:.1}% of the {colour} light is in other rows", 100.0 * elsewhere);
+                assert!((share - 1.0).abs() < allowed, "{from}: {share:.3} of the {colour} light");
             }
         }
     }

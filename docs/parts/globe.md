@@ -10,7 +10,21 @@ image that says how much of each pixel is land.)
   `normalize(s * (1, 1, a/b))`.
 - **Precision.** The CPU packs the camera in unit space and the term
   `c = |o|² − 1` computed in `f64`; the shader uses the cancellation-free near
-  root `t = c / (−b + √(b² − c))`.
+  root `t = c / (−b + √(b² − c))`. **From far away** (c > 1, more than 2,600 km up)
+  `b² − c` is a difference of two numbers as large as the square of the distance. There
+  the shader first goes to the place on the ray that is nearest to the Earth's centre,
+  and counts all ways from it: ground, air and aurora are small numbers then, however far
+  away the viewer is. In `f32`, how far a ray passes from the centre is off by this much
+  (rms, in units of a; 200,000 rays at the globe's edge for each):
+
+  | distance from the centre | 1.02 | 1.3 | 2 | 10 | 60 | 1000 |
+  |---|---:|---:|---:|---:|---:|---:|
+  | by `b² − c` | **5e-9** | **4e-8** | 1.6e-7 | 6e-6 | 1.9e-4 | 5e-2 |
+  | by the nearest place | 3e-8 | 4e-8 | **4.8e-8** | **2.3e-7** | **1.3e-6** | **2.2e-5** |
+
+  The last row is what the direction of the ray allows, 2e-8 radians. Seven instructions
+  of 50, and 0.3 ms of 3.3 on SwiftShader for the bare globe at 1280x720. With all parts
+  on, nothing can be measured.
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
   coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
   covered, fading out over 1 px on each side), in a neutral grey of
@@ -73,6 +87,7 @@ was measured there.
 |------|------------------------|--------|
 | `e2e_horizon_is_exact_under_a_telephoto_lens` | geodetic altitude along the ray, `f64` | 0.25° field of view, 2 m up, 5 places: horizon 0 px off. `f32` `c` would be 4 to 6 px off, and the test asserts at least 2 px at each place |
 | `e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel` | the same | 75 poses, 2 m to 30 000 km, sun behind the camera so that no ground is black: 99.94 % of the pixels judged, none wrong |
+| `e2e_silhouette_is_as_exact_from_far_away` | the same | 100 poses, 1.3 to 4500 radii, pixels of 3.3e-6 radians and more: none wrong. Before, up to a pixel beside its place from the Moon, 47 from 1000 radii |
 | `e2e_limb_has_the_closed_form_size` | tan θ = a / √(d² − b²) from the polar axis, semi-axes a, b / √(d² − a²) from the equatorial plane; no ray casting | 6 views: centre and semi-axes within 0.046 px, no judged pixel wrong |
 | `e2e_graticule_lines_have_true_places_and_one_width` | forward projection of the geodetic line; the 2 px stated above | from above, latitudes 0° to 80°: centres within 0.04 px, widths 1.994 to 2.013 px |
 
@@ -91,6 +106,10 @@ And `tests/e2e/tests/graticule.rs`, under a second:
 | `e2e_lines_keep_their_width_near_the_corner_of_a_wide_picture` | 2 px | 90° field of view, up to 48° off the axis: 2.000 to 2.012 px |
 | `e2e_lines_are_a_neutral_grey_over_the_ground` | the reflectances stated above | all three channels within 0.2 %, on the line and beside it |
 
+From far away `globe_geometry.rs` also compares light, colours and lines, up to 1000 radii,
+[atmosphere_reference.rs](atmosphere.md#accuracy) the air and `aurora.rs` the aurora, up to 600.
+Nothing of the Earth is seen when it is behind the viewer.
+
 `tests/e2e/tests/light.rs` renders with a sun of 2π, 10 and 1 instead of the
 usual π: ground and sky are proportional to it within 0.1 %, and right in
 absolute terms.
@@ -104,31 +123,23 @@ absolute terms.
 
   | camera altitude | rms | worst | worst across the ray |
   |-----------------|-----|-------|----------------------|
-  | 2 m to 10 km | 0.2 m | 0.6 m | 0.5 m |
-  | 1 000 km | 0.3 m | 0.8 m | 0.6 m |
-  | 10 000 km | 1.7 m | 7.3 m | 1.9 m |
-  | 30 000 km | 12 m | 49 m | 5.3 m |
+  | 2 m to 10 km | 0.2 m | 0.6 m | 0.6 m |
+  | 1 000 km | 0.3 m | 0.9 m | 0.6 m |
+  | 3 000 km | 0.7 m | 2.7 m | 1.1 m |
+  | 10 000 km | 1.3 m | 5.3 m | 1.9 m |
+  | 30 000 km | 3.2 m | 12 m | 4.7 m |
+  | 380 000 km (the Moon) | 33 m | 123 m | 54 m |
 
+  (Where ways are counted from the ray's nearest place, from 2 600 km on, it is mostly less
+  than before. From the Moon it was 1.3 km. From 3 000 km up it was 0.4 m.)
   Narrowing the camera position explains up to 0.4 m near the surface and
   2.1 m at 30 000 km. The rest is rounding in the shader's root, mostly along
   the ray, where it does not show. Irrelevant for the base globe; real
   geometry (tiles, buildings) must use relative-to-centre coordinates.
-- **From very far away through a long lens the edge of the globe is not exact.** The root's
-  `b² - c` is a difference of two numbers as large as the square of the distance, and `f32` has
-  seven digits. Against rays in `f64`, four views each, straight down; the distance is counted
-  from the centre in radii of the Earth:
-
-  | distance | the globe is 100 pixels wide | 600 pixels wide |
-  |---:|---|---|
-  | 10 | right in every pixel | 0.2% of the pixels at the edge are wrong |
-  | 60 (the Moon) | 0.5% of the pixels at the edge are wrong | 4%, up to a pixel beside it |
-  | 157 (as far as `--alt` goes) | 7% | 40%, up to 2 pixels |
-  | 600 | up to 3 pixels beside it | up to 25 |
-  | 1000 | up to 7 | up to 47 |
-
-  In a window one can fly that far. What would help is a root that begins with the place on the
-  ray that is nearest to the centre. It costs a few instructions, and comes with the Moon
-  ([roadmap](../ROADMAP.md), 3c) at the latest.
+- **Pixels of less than 3.3e-6 radians** (a lens of 0.2° on 1080 rows) are finer than
+  what `f32` makes of a ray's direction: 2e-8 radians, and 1.4e-7 at worst. At a
+  fifth of that size, 600 pixels for the globe from 4600 radii, 2% of the pixels at its edge
+  are wrong.
 - **Graticule lines break up close to the ground.** One step of
   `f32` longitude is 0.8 m at the equator beyond 57° east or west, 1.5 m
   beyond 115°. Seen from 200 m, straight down, at 36 meridians

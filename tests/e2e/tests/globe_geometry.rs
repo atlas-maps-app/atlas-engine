@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
-use atlas_frame::{Features, OutputMode, View};
+use atlas_frame::{Features, Frame, FrameTarget, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, geodetic_to_ecef};
 use atlas_math::{DQuat, DVec3};
 use e2e::reference::{self, Reference};
@@ -182,6 +182,64 @@ fn e2e_horizon_is_exact_from_two_metres() {
         assert!((131..=136).contains(&cpu), "reference horizon row {cpu} (expected ~128 + 5.8)");
     }
     assert!(worst <= 1, "horizon off by {worst} px at 2 m altitude");
+}
+
+/// Light, colours and lines from the Moon's distance and beyond, through a lens in which the
+/// globe is 200 pixels wide. From 1000 radii a place on the ground is off by up to a thousandth
+/// of a pixel in `f32`, and next to the globe's edge, where the ground falls away, by more.
+#[test]
+fn e2e_globe_from_far_away_matches_the_reference() {
+    let _gpu = gpu_lock();
+    let (w, h) = (280, 240);
+    let mut eng = engine(w, h, OutputMode::LinearHdr);
+    let mut rng = Rng(0x0060_0157);
+    for (radii, allowed) in [(1.4, 2.0e-5), (1.45, 2.0e-5), (60.0, 2.0e-5), (157.0, 2.0e-5), (1000.0f64, 1.0e-4)] {
+        let (under, sun) = (rng.direction(), rng.direction());
+        let fov = 2.0 * ((1.0 / radii).asin().tan() * f64::from(h) / 200.0).atan();
+        let view = orbit_view(under.z.asin().to_degrees(), under.y.atan2(under.x).to_degrees(), radii, fov.to_degrees(), w, h, sun + under);
+        let plain = compare(&shoot(&mut eng, &view, Features::NONE, 0), &reference::render(&view, false), 1);
+        assert_eq!(plain.mask_mismatches, 0, "from {radii} radii");
+        assert!(plain.compared > 60_000 && plain.worst_color_error < allowed, "from {radii} radii: off by {}", plain.worst_color_error);
+        // A line is two pixels wide: beside its place by a hundredth of one its edge is off by a
+        // hundredth of the difference between line and ground.
+        let reference = reference::render(&view, true);
+        let lines = compare(&shoot(&mut eng, &view, Features::GRATICULE, 0), &reference, 1);
+        let on_lines = reference.pixels.iter().filter(|p| p.line > 0.5).count();
+        assert!(
+            on_lines > 1500 && lines.worst_color_error < 0.01,
+            "from {radii} radii: {on_lines} on lines, off by {}",
+            lines.worst_color_error
+        );
+    }
+}
+
+/// The Earth exactly behind the viewer, whose rays all lead through it the other way: nothing
+/// of it is in the picture, neither ground nor air nor aurora, from near by nor from far away.
+#[test]
+fn e2e_nothing_is_seen_of_what_is_behind_the_viewer() {
+    let _gpu = gpu_lock();
+    let (w, h) = (64, 48);
+    let mut eng = engine(w, h, OutputMode::LinearHdr);
+    let mut rng = Rng(0xbac2);
+    for radii in [1.2, 1.4, 1.5, 3.0, 60.0, 1000.0f64] {
+        let under = rng.direction();
+        let fov = (3.0 * (1.0 / radii).asin()).min(1.5);
+        let ahead = Camera::look_at(under * (radii * atlas_geo::WGS84_A), DVec3::ZERO, DVec3::Z, fov);
+        let behind = Camera::look_at(ahead.pos, ahead.pos * 2.0, DVec3::Z, fov);
+        let mut lit = |camera, features| {
+            let view = View { camera, width: w, height: h, sun_dir: under, sun_illuminance: SUN, exposure: 1.0 };
+            // (The frame builder would leave an aurora out that nobody sees.)
+            let mut frame = Frame::new();
+            frame.target = FrameTarget { width: w, height: h, output: OutputMode::LinearHdr };
+            atlas_globe::emit_under(&mut frame, &view, &Sky { kp: 9.0, seconds: 1.0 }, features, 3, OutputMode::LinearHdr).unwrap();
+            eng.render(&frame).expect("render");
+            eng.pixels().chunks_exact(8).filter(|p| p[..6].iter().any(|byte| *byte != 0)).count()
+        };
+        for part in [Features::NONE, Features::GRATICULE, Features::ATMOSPHERE, Features::AURORA] {
+            assert!(lit(ahead, part) > 400, "{part:?} from {radii} radii");
+            assert_eq!(lit(behind, part), 0, "{part:?} behind the viewer, {radii} radii away");
+        }
+    }
 }
 
 #[test]

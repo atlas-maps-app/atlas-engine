@@ -1,0 +1,9 @@
+# Near the ground, too, the shader works with the ray's place nearest to the centre, and forgets the
+# exact |o|^2 - 1 that it was given.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_horizon_is_exact_under_a_telephoto_lens
+--- find
+const float FAR = 1.0;
+--- replace
+const float FAR = -2.0;
+--- end

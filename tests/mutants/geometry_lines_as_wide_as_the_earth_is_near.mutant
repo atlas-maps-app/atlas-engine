@@ -1,0 +1,9 @@
+# How large a pixel is on the ground is taken from the ground's distance to the ray's middle, not
+# to the viewer: from far away lines are too thin to be seen.
+file: shaders/globe.frag
+killed-by: -p e2e --test globe_geometry e2e_globe_from_far_away_matches_the_reference
+--- find
+max((t_ground - eye) * pc.cam_u.w
+--- replace
+max(t_ground * pc.cam_u.w
+--- end

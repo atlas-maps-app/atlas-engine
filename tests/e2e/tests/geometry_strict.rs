@@ -177,7 +177,7 @@ fn sun_behind(camera: Camera, width: u32, height: u32) -> View {
     View { camera, width, height, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct SilhouetteCheck {
     judged: usize,
     unjudged: usize,
@@ -327,6 +327,39 @@ fn e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel() {
     assert_eq!(total, poses.len() * (w * h) as usize);
     assert!(judged * 1000 >= total * 999, "only {judged} of {total} pixels judged");
     assert!(edges > 10_000, "only {edges} pixel edges on the limb in the whole sweep");
+}
+
+/// From as far away as one likes, through a lens that makes up for it. In `f32` the way to the
+/// globe's edge, computed as from near by, is a difference of two numbers as large as the
+/// square of the distance: it was off by up to a pixel from the Moon (60 radii away) and by 47
+/// from 1000. Pixels are no smaller than 3.3e-6 radians here, a lens of 0.2 degrees on 1080
+/// rows: what `f32` makes of the direction of a ray is 0.04 of that at most.
+#[test]
+fn e2e_silhouette_is_as_exact_from_far_away() {
+    const SMALLEST: f64 = 3.3e-6;
+    let _gpu = gpu_lock();
+    let (w, h) = (160, 120);
+    let mut eng = engine(w, h, OutputMode::LinearHdr);
+    let mut rng = Rng(0xfa7_ed6e);
+    // On both sides of where the shader changes how it computes, and then up to 4500 radii.
+    let fixed = [1.3, 1.41, 1.4141, 1.4143, 1.42, 1.6];
+    let (mut judged, mut edges) = (0usize, 0usize);
+    for n in 0..100 {
+        let radii = fixed.get(n).copied().unwrap_or_else(|| 1.5 * 3000.0f64.powf(rng.unit()));
+        let p = rng.direction() * (radii * WGS84_A);
+        // From the smallest pixels to those of which 80 are the whole globe.
+        let widest = 2.0 * (1.0 / radii).asin() / 80.0;
+        let pixel = SMALLEST * (widest / SMALLEST).powf(rng.unit());
+        let limb = limb_direction(p, rng.range(0.0, core::f64::consts::TAU));
+        let camera = aimed_camera(p, limb, rng.range(0.0, core::f64::consts::TAU), 2.0 * (pixel * 0.5 * f64::from(h)).atan());
+        let view = sun_behind(camera, w, h);
+        let c = check_silhouette(&view, &shoot(&mut eng, &view, Features::NONE, 0));
+        let name = format!("view {n}, {radii:.4} radii away, pixels of {pixel:.2e}");
+        assert_eq!(c.mismatches, 0, "{name}: {} judged pixels disagree, first at {:?}", c.mismatches, c.first_mismatch);
+        assert!(c.unjudged <= w as usize && c.judged_hits >= 100 && c.judged_misses >= 100 && c.edges >= 50, "{name}: {c:?}");
+        (judged, edges) = (judged + c.judged, edges + c.edges);
+    }
+    assert!(judged > 1_900_000 && edges > 15_000, "{judged} pixels judged, {edges} pixel edges on the limb");
 }
 
 /// An axis-aligned ellipse in the image, in pixels from the top-left corner.

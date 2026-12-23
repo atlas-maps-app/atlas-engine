@@ -57,6 +57,10 @@ const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
 const float GRATICULE_MAX_LAT = 1.48352986; // 85 degrees: meridians stop here
 
+// |o|^2 - 1 of a viewer who is far away: from 1.41 radii on, 2 600 km up. There both ways
+// to find the globe's edge are about as exact (docs/parts/globe.md).
+const float FAR = 1.0;
+
 // Atmosphere (Bruneton/Hillaire Earth parameters), lengths in units of a.
 const float R_TOP = 1.0 + 100000.0 / WGS84_A;
 const float R_TOP2_M1 = R_TOP * R_TOP - 1.0;
@@ -346,8 +350,17 @@ void main() {
     // Ray / unit sphere. `c` arrives f64-accurate, and the near root uses the
     // cancellation-free form c / (-b + sqrt(disc)).
     float b = dot(o, d);
+    bool down = b < 0.0;
+    // Where on the ray the viewer is. From far away `b * b - c` is a difference of two
+    // numbers as large as the square of the distance, in which the small one that counts
+    // is lost. There, ways along the ray begin at its place nearest to the centre, so that
+    // everything near the Earth is a small number.
+    float eye = c > FAR ? b : 0.0;
+    o -= d * eye;
+    c = c > FAR ? dot(o, o) - 1.0 : c;
+    b -= eye;
     float disc = b * b - c;
-    bool hit = disc > 0.0 && b < 0.0;
+    bool hit = disc > 0.0 && down;
     float t_ground = 0.0;
     vec3 ground = vec3(0.0);
     vec3 s = vec3(0.0);
@@ -366,7 +379,7 @@ void main() {
             // nothing: the two that are higher than its middle, and in the last tenth of a pixel
             // one more. The others say what it is. (Towards the sides of the picture pixels are
             // smaller than in its middle: there it is some more of them.)
-            float below = -b / pc.cam_u.w;
+            float below = -(b + eye) / pc.cam_u.w;
             if (below < 1.42) {
                 land = step(below < 0.1 ? 0.125 : 0.375, land);
             }
@@ -378,7 +391,7 @@ void main() {
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
-            float w = max(t_ground * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
             float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * cos(lat);
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
@@ -399,10 +412,10 @@ void main() {
         // Length of one unit-space unit, in a: along the view ray, along the sun ray.
         vec2 k = vec2(length(de), 1.0 / length(ls));
         // Segment of the ray inside the atmosphere shell.
-        float disc_top = b * b - (c - R_TOP2_M1);
+        float disc_top = disc + R_TOP2_M1;
         if (disc_top > 0.0) {
             float sq = sqrt(disc_top);
-            float t0 = max(-b - sq, 0.0);
+            float t0 = max(-b - sq, eye);
             float t1 = hit ? t_ground : -b + sq;
             if (t1 > t0) {
                 float ds = (t1 - t0) / float(VIEW_STEPS);
@@ -443,9 +456,9 @@ void main() {
         // Where the ray is lowest, or the ground ends it. The pixel sees half its
         // height further up and down than this ray: from far away also a ray that
         // passes above or below the layer stands for light from there.
-        float turn = max(hit ? t_ground : -b, 0.0);
-        vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * turn * pc.cam_u.w / dir_len, AURORA_TALL * KM);
-        float disc_hi = b * b - (c - (shell.y * shell.y - 1.0));
+        float turn = max(hit ? t_ground : -b, eye);
+        vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
+        float disc_hi = disc + (shell.y * shell.y - 1.0);
         if (disc_hi > 0.0) {
             vec3 night = normalize(DIPOLE * dot(l, DIPOLE) - l);
             vec3 east = cross(DIPOLE, night);
@@ -454,12 +467,12 @@ void main() {
             // ground ends the way.
             float far = sqrt(disc_hi);
             float end = hit ? t_ground : -b + far;
-            vec4 span = vec4(max(-b - far, 0.0), turn, turn, end);
-            float disc_lo = b * b - (c - (shell.x * shell.x - 1.0));
+            vec4 span = vec4(max(-b - far, eye), turn, turn, end);
+            float disc_lo = disc + (shell.x * shell.x - 1.0);
             if (disc_lo > 0.0) {
                 float near = sqrt(disc_lo);
                 span.y = min(-b - near, end);
-                span.z = max(-b + near, 0.0);
+                span.z = max(-b + near, eye);
             }
             float km = length(d * vec3(1.0, 1.0, B_OVER_A)) / KM; // per unit along the ray
             // Kilorayleighs straight up under an average stretch of the oval,
@@ -481,7 +494,7 @@ void main() {
                 float r = length(low);
                 float h = (r - 1.0) / KM;
                 float climb = abs(dot(d, low));
-                Widths w = widths(km * lowest * pc.cam_u.w / dir_len, sqrt(max(1.0 - climb * climb / (r * r), 0.0)));
+                Widths w = widths(km * (lowest - eye) * pc.cam_u.w / dir_len, sqrt(max(1.0 - climb * climb / (r * r), 0.0)));
                 // The samples lie where the light is. They begin where a curtain
                 // does, with a hundredth of its light below, and half of them
                 // cover the next six tenths (or six tenths of what is left, if

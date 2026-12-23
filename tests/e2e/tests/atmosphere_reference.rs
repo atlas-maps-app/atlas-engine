@@ -24,7 +24,7 @@ use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
 use atlas_math::{DVec3, f16_to_f32};
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature, Ray};
-use e2e::{SUN, engine, globe_frame, gpu_lock, shoot};
+use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, shoot};
 use std::sync::OnceLock;
 
 const W: u32 = 64;
@@ -371,6 +371,58 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
         }
     }
     assert!(failures.is_empty(), "tiers against the truth:\n  {}", failures.join("\n  "));
+}
+
+/// The air at the globe's edge from farther and farther away, through longer and longer lenses.
+/// In `f32` a place on the ray, counted from the viewer, is as coarse as the distance is large:
+/// computed like that, pixels were off by up to 88% from 157 radii, and from 600 there was up to
+/// 74 times the light. Pixels are no smaller than 3.3e-6 radians here
+/// (`e2e_silhouette_is_as_exact_from_far_away`): from 600 radii one is 13 km high. What is left
+/// is what `f32` makes of a ray's direction, 0.04 pixels at most. There that is 500 m of height,
+/// in which the air loses 6% of its density.
+#[test]
+fn e2e_atmosphere_is_as_exact_from_far_away() {
+    // Measured: the largest error of tier 3, and the largest and mean one with many steps, percent.
+    let measured = [(3.0, 1.23, 0.08, 0.03), (60.0, 1.30, 0.46, 0.08), (157.0, 1.31, 1.02, 0.16), (600.0, 4.61, 4.56, 0.58)];
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let mut failures = Vec::new();
+    for (radii, tier3, converged, mean) in measured {
+        let mut rng = Rng(0x7e1e);
+        let (mut coarse, mut fine) = (Vec::new(), Vec::new());
+        for _ in 0..6 {
+            let up = rng.direction();
+            let side = up.cross(rng.direction()).normalize();
+            let (eye, limb) = (up * (radii * WGS84_A), up * (1.0 / radii) + side * (1.0 - 1.0 / (radii * radii)).sqrt());
+            // 50 km above the ground there, in the middle of a picture that is 200 km high or more.
+            let aim = geodetic_to_ecef(Geodetic { height: 50.0e3, ..ecef_to_geodetic(limb * WGS84_A) });
+            let angle = (200.0e3 / f64::from(H) / (aim - eye).length()).max(3.3e-6);
+            let camera = Camera::look_at(eye, aim, limb, 2.0 * (angle * 0.5 * f64::from(H)).atan());
+            let v = view(camera, (up + side * rng.range(0.2, 1.0) + rng.direction() * 0.5).normalize());
+            let at = judged_pixels(&v);
+            let shot = shoot(&mut eng, &v, Features::ATMOSPHERE, 3);
+            let many = shoot_converged(&mut eng, &v, CONVERGED);
+            for (&(x, y), r) in at.iter().zip(truth::pixels(&EARTH, &v, &at, Quadrature::DEFAULT)) {
+                if r.length > 0.0 && r.lowest_height <= TOP_REGION && r.rgb.iter().any(|&c| c >= 10.0 * FLOOR) {
+                    coarse.push(error(shot.at(x, y), &r));
+                    fine.push(error(pixel(&many, x, y), &r));
+                }
+            }
+        }
+        let most = |errors: &[f64]| errors.iter().copied().fold(0.0, f64::max) * 100.0;
+        let of_all = fine.iter().sum::<f64>() / fine.len() as f64 * 100.0;
+        println!(
+            "from {radii} radii: {} px, tier 3 max {:.2}%, converged max {:.2}% mean {of_all:.3}%",
+            fine.len(),
+            most(&coarse),
+            most(&fine)
+        );
+        assert!(fine.len() > 300, "only {} pixels from {radii} radii", fine.len());
+        if most(&coarse) > tier3 * MARGIN || most(&fine) > converged * MARGIN || of_all > mean * MARGIN {
+            failures.push(format!("from {radii} radii: tier 3 {:.2}%, converged {:.2}%, mean {of_all:.3}%", most(&coarse), most(&fine)));
+        }
+    }
+    assert!(failures.is_empty(), "the air from far away:\n  {}", failures.join("\n  "));
 }
 
 /// The highest 20 km of the shell, where the shader's top is not the

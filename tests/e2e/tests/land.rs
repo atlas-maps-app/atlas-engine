@@ -285,6 +285,25 @@ fn e2e_land_keeps_its_place_from_far_away() {
     }
     assert!(seen > 3500, "{seen} pixels of an Earth 1 to 5 pixels wide");
 
+    // From the Moon's distance on, through longer and longer lenses: somewhere on an Earth 30 to
+    // 6000 pixels wide, or next to it, down to pixels of 3.3e-6 radians.
+    let (mut at_the_edge, mut seen) = (0, 0);
+    for n in 0..400 {
+        let radii = 60.0 * 75f64.powf(tiny.unit());
+        let wide = 30.0 * (6000.0f64.min(2.0 / (3.3e-6 * radii)) / 30.0).powf(tiny.unit());
+        let up = tiny.direction();
+        let aside = up.cross(tiny.direction()).normalize() * tiny.range(0.0, 1.05);
+        let lens = 2.0 * (f64::from(size.1) / (radii * wide)).atan();
+        let view = lit(Camera::look_at(up * (radii * WGS84_A), aside * WGS84_A, up.cross(tiny.direction()), lens), size);
+        let (shot, _) = shoot_land(&mut eng, &view, &world, Features::LAND, 0);
+        let ground: Vec<f64> = shot.rgba.iter().filter_map(|pixel| land_in(*pixel)).collect();
+        let open = ground.iter().filter(|land| **land < 0.98).count();
+        assert_eq!(open, 0, "view {n}, {radii} radii away, {wide} pixels wide, {view:?}");
+        seen += ground.len();
+        at_the_edge += usize::from(!ground.is_empty() && ground.len() < shot.rgba.len());
+    }
+    assert!(seen > 500_000 && at_the_edge > 150, "{seen} pixels, {at_the_edge} views of the edge");
+
     let (world, map, size) = (World::coarse(), Map::coarse(), (320, 240));
     let mut eng = engine_with(world, size);
     // In the middle of the globe, and at its edge, where a pixel is thousands of kilometres deep.

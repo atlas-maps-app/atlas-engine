@@ -1,0 +1,9 @@
+# From far away the globe's edge comes from the difference of two numbers as large as the square
+# of the distance: from the Moon it is up to a pixel beside its place through a long lens.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_silhouette_is_as_exact_from_far_away
+--- find
+const float FAR = 1.0;
+--- replace
+const float FAR = 1.0e30;
+--- end

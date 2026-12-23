@@ -1,0 +1,8 @@
+# A ray that leads away from the Earth meets the ground behind the viewer.
+file: shaders/globe.frag
+killed-by: -p e2e --test globe_geometry e2e_nothing_is_seen_of_what_is_behind_the_viewer
+--- find
+bool hit = disc > 0.0 && down;
+--- replace
+bool hit = disc > 0.0;
+--- end

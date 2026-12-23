@@ -870,3 +870,15 @@ tests/e2e/tests/programs.rs::<helpers> @ c0f69f4b7891cfab
 tests/e2e/tests/rules.rs::<helpers> @ 7c3c10eef2459b61
 tests/e2e/tests/soundness.rs::<helpers> @ 1cbc383c5af85f8a
 tests/e2e/tests/start_up.rs::<helpers> @ c639be3321b99e5a
+tests/e2e/tests/atmosphere_reference.rs::e2e_atmosphere_is_as_exact_from_far_away @ dad027a34bbfcd3b
+tests/e2e/tests/aurora.rs::e2e_aurora_is_as_tall_from_far_away @ a6b18ba4aa621cad
+tests/e2e/tests/aurora.rs::e2e_aurora_is_as_tall_from_the_moon @ 605a5986b406638c
+tests/e2e/tests/geometry_strict.rs::e2e_silhouette_is_as_exact_from_far_away @ 5e0b4512295d35e5
+tests/e2e/tests/globe_geometry.rs::e2e_globe_from_far_away_matches_the_reference @ 3724f57605bee559
+tests/e2e/tests/globe_geometry.rs::e2e_nothing_is_seen_of_what_is_behind_the_viewer @ 808d28f5b222abf6
+tests/e2e/tests/land.rs::e2e_land_keeps_its_place_from_far_away @ e618a262f6e2f0e9
+tests/e2e/tests/atmosphere_reference.rs::<helpers> @ 857e634c38d74bcc
+tests/e2e/tests/aurora.rs::<helpers> @ 70badb105ab9786e
+tests/e2e/tests/geometry_strict.rs::<helpers> @ bebd2e0ed57e5771
+tests/e2e/tests/globe_geometry.rs::<helpers> @ 04adb32e55368f2f
+tests/e2e/tests/rules.rs::<helpers> @ e1d5e96def1da2a8

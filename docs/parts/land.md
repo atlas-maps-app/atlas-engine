@@ -109,8 +109,8 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 
 - A picture without land in it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table.
-- The globe's program has 12 instructions more: 55 instead of 43 for the bare globe, 856
-  instead of 844 with everything.
+- The globe's program has 13 instructions more: 63 instead of 50 for the bare globe, 862
+  instead of 849 with everything.
 - `atlas` grew from 536 to 586 KB, by 46 KB of code and constants. (Its file grows in steps of
   16 KB on a Mac.) It would have been 65 more. Building the program's own crate for size took 33
   KB off, and one way of sorting numbers in place of four ways of sorting other things as many
@@ -270,7 +270,8 @@ In whole pictures, up to their border and to the edge of the globe (`tests/e2e/t
 - **Low over the ground**: 1661 views from half a metre to 10 km, through coarse pixels and fine
   ones, with the head in any position, along the sides of tiles, and eleven that something was
   open in once. Of 168 million pixels none is open.
-- **From far away**: 2600 views of an Earth without sea, 1 to 30 pixels wide. Nothing is open.
+- **From far away**: 2600 views of an Earth without sea, 1 to 30 pixels wide, and 400 from 60 to
+  4500 radii away through long lenses, where it is up to 6000 pixels wide. Nothing is open.
   In 240 of the real one, against the map (next line), 32,285 pixels are off by 0.034 on
   average, and 8,436 at its edge, where a pixel is thousands of kilometres deep, by 0.085.
 - **Against the map.** Rays through every pixel ask Natural Earth's own polygons, in latitude
@@ -324,9 +325,6 @@ place opposite the viewer, and several tests that would not have noticed what th
   seen to be made of straight pieces. Lakes and glaciers are files of their own that are not
   here yet, so Lake Victoria is land and so is the ice.
 - **One colour** for deserts, forests and ice. It is a placeholder until there is land cover.
-- **From very far away through a long lens** something is open at the edge of the globe, because
-  [that itself is not exact there](globe.md#known-flaws). It begins at some 600 radii of the
-  Earth. (`--alt` ends at 157. In a window one can fly on.)
 - **An edge is straight in space**, so its middle is under the ground. On coarse levels that is
   up to a pixel when seen from the side. Near the ground no edge is longer than 45 steps, 2.2
   km, whose middle is 10 cm deep: seen from a height of 2 m, a coast is up to 5% nearer than it

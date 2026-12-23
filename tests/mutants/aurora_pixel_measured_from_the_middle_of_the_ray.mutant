@@ -1,0 +1,9 @@
+# How much of the aurora a pixel sees is taken from its distance to the ray's middle, not to the
+# viewer: from far away it sees no more than a ray.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_as_tall_from_the_moon
+--- find
+km * (lowest - eye) * pc.cam_u.w
+--- replace
+km * lowest * pc.cam_u.w
+--- end
