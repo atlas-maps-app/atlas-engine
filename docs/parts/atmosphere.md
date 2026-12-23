@@ -182,6 +182,22 @@ smallest of four runs:
 - Single scattering only: no multiple scattering, so twilight and the sky
   near the horizon are too dark, and the Earth's shadow edge is too hard. The
   accuracy above is against the single-scattering model, not against nature.
+- **The sky gives the ground no light.** Only what comes straight from the sun
+  does, so white ice is brown where the sun is low. Worked out with the tests'
+  reference, light that is scattered once would add this much to red, green and
+  blue:
+
+  | sun above the horizon | red | green | blue |
+  |---|---:|---:|---:|
+  | 90 degrees | 3% | 5% | 11% |
+  | 60 | 3% | 6% | 13% |
+  | 30 | 5% | 11% | 24% |
+  | 23, the most at the South Pole | 6% | 14% | 32% |
+  | 10 | 15% | 36% | 111% |
+  | 5 | 33% | 94% | 475% |
+
+  At the South Pole blue is 59% of red in the light on the ground. With the sky
+  it would be 73%, and more with light that is scattered more than once.
 - **The few steps are the largest error of every tier**, not the model.
   Looking toward the sun from the ground it is the view ray: uniform steps of
   3 km and more meet a haze with a scale height of 1.2 km (tier 3 is up to

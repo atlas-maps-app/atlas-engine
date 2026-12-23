@@ -39,8 +39,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      index, integrated in closed form between samples; exposure that adapts to
      the light (`docs/parts/aurora.md`).
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
-     the marcher; multiple scattering. *Adoption rule:* it ships only on
-     devices where it measures faster.
+     the marcher; multiple scattering; the light that the sky gives the ground.
+     *Adoption rule:* it ships only on devices where it measures faster.
    - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
      (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
      stardroid catalogues and ephemerides). By night they are what gives a sense of
