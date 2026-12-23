@@ -1,0 +1,8 @@
+# The land of a repository is taken before the one next to the program.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
+--- find
+&["land.mosaic", "../../assets/land.mosaic"]
+--- replace
+&["../../assets/land.mosaic", "land.mosaic"]
+--- end

@@ -1,0 +1,8 @@
+# Only the smallest format for counts is asked for, which a device need not have.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land_life e2e_land_makes_do_with_what_a_device_has
+--- find
+        [VK_FORMAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT]
+--- replace
+        [VK_FORMAT_S8_UINT]
+--- end

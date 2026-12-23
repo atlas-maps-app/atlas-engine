@@ -1,0 +1,9 @@
+# Tiles end a pixel behind the horizon, but nobody thinks of the straight lines between their
+# corners, which pass in front of it.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_the_horizon_is_closed_through_a_telescope
+--- find
+        self.pixel + (self.pixel * (self.pixel + 2.0 * self.sight) + 4.0 * square * square).sqrt()
+--- replace
+        (0.0 * square + self.pixel) + (self.pixel * (self.pixel + 2.0 * self.sight)).sqrt()
+--- end

@@ -1,0 +1,9 @@
+# The order watch is not told when a render pass is made. If it gets the handle of one that was destroyed,
+# what is right is complained about.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+        vkCreateRenderPass: create_render_pass,
+--- replace
+
+--- end

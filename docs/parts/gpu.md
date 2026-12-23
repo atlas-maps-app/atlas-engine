@@ -81,13 +81,31 @@ drivers such as KosmicKrisp need neither.
 
 Memory comes from the first type that fits and is of the ordinary kind:
 protected memory and AMD's coherent, uncached and RDMA types need features that
-nobody enables, and are never chosen.
+nobody enables, and are never chosen. Images that are worth nothing outside of a pass
+ask for memory that takes no place until it is used (`LAZILY_ALLOCATED`), which GPUs
+that draw in tiles offer.
+
+## What layers are drawn with (`layer.rs`)
+
+Made when the first layer needs it, and only then are its commands loaded:
+
+- a **buffer of numbers** for vertex shaders, filled once, when it is made;
+- a **mask**: an image that counts how often areas go around each of four samples of a
+  pixel (the smallest format with a stencil that the device can draw to), one that says
+  which samples are inside, and one with the mean of each pixel's samples;
+- a **pass in two parts**: the first makes the mask, the second draws to the target and
+  may read the mask of the pixel it is at. The two are ordered pixel by pixel, not picture
+  by picture, so that a GPU that draws in tiles need not finish the first part of the whole
+  picture before it begins the second;
+- pipelines that count and that paint what was counted, and the one descriptor set with
+  the buffer and the mask in it.
 
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for two resources; a sub-allocator
-  (per-usage arenas, lazily allocated memory for transient attachments) is
-  needed before tiles and textures arrive.
+- One `VkDeviceMemory` per resource. Fine for the six there are with land; a
+  sub-allocator is needed before textures arrive, and tiles that come and go.
+- One mask for all frames in flight. Each frame waits until the one before has done with
+  it, which it would have to on the way to one queue anyway.
 - No validation layers are available on the development machine, so Vulkan
   usage rules are enforced by review, by the argument checks above and by
   the command lists the tests assert, not by the validator.

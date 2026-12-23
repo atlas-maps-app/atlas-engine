@@ -1,0 +1,20 @@
+[package]
+name = "atlas_land"
+description = "Land and coastlines on the globe: areas in tiles, as triangles that a GPU counts with."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_frame = { workspace = true }
+atlas_geo = { workspace = true }
+atlas_math = { workspace = true }
+
+[dev-dependencies]
+atlas_camera = { workspace = true }
+atlas_gate = { workspace = true }
+
+[lints]
+workspace = true

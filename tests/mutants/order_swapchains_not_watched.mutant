@@ -5,5 +5,6 @@ killed-by: -p e2e --test order_stage e2e_every_object_destroyed_in_flight_is_not
         vkDestroySwapchainKHR: destroy_swapchain,
 
 --- replace
+        vkDestroySwapchainKHR: table.vkDestroySwapchainKHR,
 
 --- end

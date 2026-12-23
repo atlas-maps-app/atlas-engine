@@ -1,0 +1,8 @@
+# The gate may take as much memory as a file asks for.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
+--- find
+atlas_gate::mosaic(&file, LARGEST)
+--- replace
+atlas_gate::mosaic(&file, usize::MAX)
+--- end

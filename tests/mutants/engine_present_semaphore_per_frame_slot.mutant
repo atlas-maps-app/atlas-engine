@@ -5,7 +5,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test order e2e_presented_frames_follow_the_order_rules
 --- find
-        let rendered = p.rendered[image_index as usize];
+        let (image, rendered) = (p.images[image_index as usize], p.rendered[image_index as usize]);
 --- replace
-        let rendered = p.rendered[slot_index % p.image_count];
+        let (image, rendered) = (p.images[image_index as usize], p.rendered[slot_index % p.image_count]);
 --- end

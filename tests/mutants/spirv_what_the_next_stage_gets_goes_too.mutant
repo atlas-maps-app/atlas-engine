@@ -1,0 +1,8 @@
+# A variable between two stages that no block mentions is taken out, though the beginning of the
+# program lists it.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_variable_goes_with_the_only_code_that_reads_it
+--- find
+!matches!(*within, INPUT | OUTPUT) && 
+--- replace
+--- end

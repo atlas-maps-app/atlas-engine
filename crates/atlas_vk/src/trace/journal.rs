@@ -144,6 +144,10 @@ impl Journal {
                 | "pSetLayouts"
                 | "pPushConstantRanges"
                 | "pQueueFamilyIndices"
+                | "pBindings"
+                | "pPoolSizes"
+                | "pImageInfo"
+                | "pBufferInfo"
                 | "pVertexBindingDescriptions"
                 | "pVertexAttributeDescriptions"
         )
@@ -298,7 +302,8 @@ macro_rules! handles {
 handles!(
     pointers: VkInstance, VkPhysicalDevice, VkDevice, VkQueue, VkCommandBuffer;
     numbers: VkDeviceMemory, VkImage, VkImageView, VkBuffer, VkRenderPass, VkFramebuffer, VkShaderModule, VkPipelineLayout,
-    VkPipeline, VkPipelineCache, VkCommandPool, VkFence, VkSemaphore, VkDescriptorSetLayout, VkSurfaceKHR, VkSwapchainKHR, VkQueryPool,
+    VkPipeline, VkPipelineCache, VkCommandPool, VkFence, VkSemaphore, VkDescriptorSetLayout, VkDescriptorPool, VkDescriptorSet,
+    VkSampler, VkBufferView, VkSurfaceKHR, VkSwapchainKHR, VkQueryPool,
 );
 
 macro_rules! opaques {
@@ -316,6 +321,6 @@ opaques!(
     VkVertexInputBindingDescription,
     VkVertexInputAttributeDescription,
     VkPipelineTessellationStateCreateInfo,
-    VkPipelineDepthStencilStateCreateInfo,
-    VkCommandBufferInheritanceInfo
+    VkCommandBufferInheritanceInfo,
+    VkCopyDescriptorSet
 );

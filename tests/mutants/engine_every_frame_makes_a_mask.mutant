@@ -1,0 +1,8 @@
+# Once an engine has land, frames without any go through the pass with a mask too.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_without_land_a_frame_is_what_it_was
+--- find
+.filter(|_| !frame.tiles().is_empty())
+--- replace
+.filter(|_| frame.target == frame.target)
+--- end

@@ -11,7 +11,7 @@
 
 #![forbid(unsafe_code)]
 
-use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, vulkan_trace};
+use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Settings, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
 use atlas_gpu::{Gpu, PassEnd};
 use atlas_math::DVec3;
@@ -19,6 +19,7 @@ use atlas_vk::{
     VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VkSurfaceFormatKHR,
 };
+use e2e::land::{World, land_frame};
 use e2e::{decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine, vulkan_library};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -152,7 +153,7 @@ fn e2e_steady_frames_send_exactly_these_commands_to_the_driver() {
 }
 
 /// Each kind of object the engine creates, with the command that destroys it.
-const OBJECT_PAIRS: [(&str, &str); 16] = [
+const OBJECT_PAIRS: [(&str, &str); 18] = [
     ("vkCreateInstance", "vkDestroyInstance"),
     ("vkCreateDevice", "vkDestroyDevice"),
     ("vkCreateHeadlessSurfaceEXT", "vkDestroySurfaceKHR"),
@@ -170,6 +171,8 @@ const OBJECT_PAIRS: [(&str, &str); 16] = [
     ("vkCreateCommandPool", "vkDestroyCommandPool"),
     ("vkCreateFence", "vkDestroyFence"),
     ("vkCreateSemaphore", "vkDestroySemaphore"),
+    ("vkCreateDescriptorSetLayout", "vkDestroyDescriptorSetLayout"),
+    ("vkCreateDescriptorPool", "vkDestroyDescriptorPool"),
 ];
 
 #[test]
@@ -186,6 +189,15 @@ fn e2e_every_vulkan_object_is_destroyed_exactly_once() {
         eng.resize(80, 40).unwrap();
         eng.render(&globe_frame(&view(80, 40, 0.0), Features::ALL, 0, SDR)).unwrap();
         assert!(eng.resize(0, 0).is_err());
+        // Land comes, is replaced, moves to another size, and is there at the end.
+        let settings = Settings { features: Features::LAND, tier: 0, output: SDR };
+        let coast = land_frame(&view(80, 40, 0.0), Some(World::coarse()), settings);
+        assert!(!coast.tiles().is_empty());
+        for _ in 0..2 {
+            eng.set_land(Some(&World::coarse().corners)).unwrap();
+            eng.render(&coast).unwrap();
+        }
+        eng.resize(64, 48).unwrap();
         drop(eng);
 
         // A presenting engine: evictions with frames in flight, captures, a
@@ -218,10 +230,11 @@ fn e2e_every_vulkan_object_is_destroyed_exactly_once() {
         assert_eq!(count(&issued, create), count(&issued, destroy), "{create} / {destroy}");
     }
     // No kind of object escapes the list above. (Command buffers are freed
-    // with their pool.)
+    // with their pool, and so are descriptor sets.)
     for (name, _) in &issued {
         let creates = name.starts_with("vkCreate") || name.starts_with("vkAllocate");
-        let followed = *name == "vkAllocateCommandBuffers" || OBJECT_PAIRS.iter().any(|(c, _)| c == name);
+        let with_their_pool = ["vkAllocateCommandBuffers", "vkAllocateDescriptorSets"].contains(name);
+        let followed = with_their_pool || OBJECT_PAIRS.iter().any(|(c, _)| c == name);
         assert!(!creates || followed, "{name} creates something this test does not follow");
     }
 }
@@ -500,7 +513,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
 
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 20] = [
+    let broken: [(&str, DrawPacket); 21] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -509,6 +522,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("no sun samples", with(|p| p.key.spec[3] = 0)),
         ("sun samples beyond the bound", with(|p| p.key.spec[3] = atlas_globe::MAX_SUN_STEPS + 1)),
         ("an output mode that does not exist", with(|p| p.key.spec[4] = 3)),
+        ("land that is 2", with(|p| p.key.spec[10] = 2)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
@@ -590,6 +604,21 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
             {
                 assert!(gpu.create_push_layout(in_stages, bytes).is_err(), "a layout for stages {in_stages:#x} with {bytes} bytes");
             }
+            // What layers are drawn with.
+            for not_a_format in [VK_FORMAT_UNDEFINED, 185, 999_999, u32::MAX] {
+                assert!(gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource).is_err(), "a pass of format {not_a_format}");
+            }
+            for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
+                assert!(gpu.create_mask_images(w, h).is_err(), "a mask of {w}x{h}");
+            }
+            for bytes in [0, 3, 81, max_push + 4] {
+                assert!(gpu.create_bindings(bytes).is_err(), "bindings with {bytes} bytes");
+            }
+            assert!(gpu.create_word_buffer(&[]).is_err(), "no words");
+            // (Zeros that nobody looks at take no memory.)
+            let too_many = vec![0; gpu.info().max_storage_buffer as usize / 4 + 1];
+            assert!(gpu.create_word_buffer(&too_many).is_err(), "{} words", too_many.len());
+            assert!(gpu.loaded_layer_fns().is_none(), "commands that nobody has needed yet");
             // Presentation, on a device that was opened without a surface.
             assert!(gpu.surface_capabilities().is_err());
             assert!(gpu.surface_formats(&mut [VkSurfaceFormatKHR { format: 0, colorSpace: 0 }; 4]).is_err());
@@ -601,6 +630,7 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
+            assert!(gpu.create_masked_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");
         assert_eq!(gpu.stats(), settled, "a refused request left something behind");
@@ -712,25 +742,34 @@ fn handle_types(vk: &str) -> Vec<String> {
 /// though no handle or pointer is involved (SPIR-V is not validated).
 /// It goes into the driver with the pipeline that is made of it, and by no
 /// other way.
-const TRUSTS_ITS_DATA: [&str; 1] = ["create_screen_pipeline"];
+const TRUSTS_ITS_DATA: [&str; 3] = ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline"];
+
+/// The one function that takes words which are no program: it copies them.
+const TAKES_WORDS: &str = "create_word_buffer";
 
 #[test]
 fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
     let handles = handle_types(&code_of("crates/atlas_vk/src/lib.rs"));
     assert!(handles.len() >= 15 && handles.iter().any(|h| h == "VkImage"), "handle discovery is broken: {handles:?}");
-    let gpu = code_of("crates/atlas_gpu/src/lib.rs");
+    let files = e2e::source::files(&root(), &|file| file.starts_with("crates/atlas_gpu/src/") && file.ends_with(".rs"));
+    assert!(files.len() >= 2, "file discovery is broken: {files:?}");
+    let gpu = files.iter().map(|file| code_of(file)).collect::<Vec<_>>().join("\n");
 
     // Whatever carries a raw handle or pointer: the handle types, and this
-    // crate's structures with one in a public field.
-    let is_raw = |text: &str| text.contains("*const") || text.contains("*mut") || handles.iter().any(|h| has_word(text, h));
+    // crate's structures with one in a public field, or with another such structure.
     let structs = public_structs(&gpu);
     let mut carriers = handles.clone();
-    for (name, body) in &structs {
-        if body.lines().any(|field| field.trim_start().starts_with("pub ") && is_raw(field)) {
-            carriers.push(name.clone());
+    loop {
+        let is_raw = |text: &str| text.contains("*const") || text.contains("*mut") || carriers.iter().any(|c| has_word(text, c));
+        let carries = |body: &str| body.lines().any(|field| field.trim_start().starts_with("pub ") && is_raw(field));
+        let more: Vec<String> =
+            structs.iter().filter(|(name, body)| !carriers.contains(name) && carries(body)).map(|(name, _)| name.clone()).collect();
+        if more.is_empty() {
+            break;
         }
+        carriers.extend(more);
     }
-    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc"] {
+    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc", "MaskImages", "Bindings"] {
         assert!(carriers.iter().any(|c| c == expected), "structure discovery is broken: {expected} is not seen as carrying handles");
     }
 
@@ -740,7 +779,8 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
         let trusts_the_caller = f.params.contains("*const")
             || f.params.contains("*mut")
             || carriers.iter().any(|c| has_word(&f.params, c))
-            || TRUSTS_ITS_DATA.contains(&f.name.as_str());
+            || TRUSTS_ITS_DATA.contains(&f.name.as_str())
+            || (f.params.contains("&[u32]") && f.name != TAKES_WORDS);
         assert!(
             !trusts_the_caller || f.is_unsafe,
             "atlas_gpu::{}({}) is a safe function, but Vulkan trusts what it is given: a stale, foreign or doubly \
@@ -755,8 +795,14 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
     }
     assert!(!fns.iter().any(|f| f.params.contains("spirv")), "a second way for SPIR-V into the driver");
+    for name in TRUSTS_ITS_DATA.iter().chain(&["bind", "destroy_bindings", "destroy_mask_images", "create_masked_framebuffer"]) {
+        assert!(fns.iter().any(|f| f.name == *name && f.is_unsafe), "{name} should be found, and unsafe");
+    }
     for name in ["create_screen_pipeline", "create_swapchain", "swapchain_images", "metal", "android"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
+    }
+    for name in [TAKES_WORDS, "create_mask_images", "create_masked_render_pass", "create_bindings"] {
+        assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");
     }
     for name in ["create_image", "check_image", "create_host_buffer", "create_push_layout", "wait_idle", "stats"] {
         assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");

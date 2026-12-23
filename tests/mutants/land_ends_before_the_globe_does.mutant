@@ -1,0 +1,7 @@
+# At the edge of the globe, where some samples of a pixel are in the sky, land fades into sea.
+file: shaders/globe.frag
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+                land = step(below < 0.1 ? 0.125 : 0.375, land);
+--- replace
+--- end

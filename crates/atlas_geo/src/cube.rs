@@ -62,6 +62,20 @@ pub fn from_face(face: u8, q: DVec3) -> DVec3 {
     }
 }
 
+/// The axes of space (0 to 2) that go across a face, up it and out of it. Out of every
+/// second face it is the other way.
+pub const fn axes(face: u8) -> [usize; 3] {
+    let out = face as usize / 2;
+    let (one, two) = ((out + 1) % 3, (out + 2) % 3);
+    if face % 2 == 0 { [one, two, out] } else { [two, one, out] }
+}
+
+/// The sides of a tile, in the order in which [`Tile::beside`] counts them.
+pub const RIGHT: u8 = 0;
+pub const LEFT: u8 = 1;
+pub const ABOVE: u8 = 2;
+pub const BELOW: u8 = 3;
+
 /// One tile: at level 0 a whole face, at every next one a quarter of the one
 /// before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -82,6 +96,28 @@ impl Tile {
     /// A quarter: 0 is the lower left one, 1 to the right of it, 2 and 3 above.
     pub const fn quarter(self, i: u32) -> Self {
         Self { level: self.level + 1, face: self.face, x: 2 * self.x + (i & 1), y: 2 * self.y + (i >> 1) }
+    }
+
+    /// The tile of the same level on the other side of a side, and which of its own
+    /// sides that is. Beyond the edge of a face the next face goes on.
+    pub fn beside(self, side: u8) -> (Self, u8) {
+        let last = (1u32 << self.level) - 1;
+        // Across or up, and to larger numbers or to smaller ones.
+        let (axis, on) = (usize::from(side / 2), side % 2 == 0);
+        let mut at = [self.x, self.y];
+        if at[axis] != if on { last } else { 0 } {
+            at[axis] = if on { at[axis] + 1 } else { at[axis] - 1 };
+            return (Self { x: at[0], y: at[1], ..self }, side ^ 1);
+        }
+        let [across, up, out] = axes(self.face);
+        let face = 2 * [across, up][axis] as u8 + u8::from(!on);
+        // Along the edge both faces count the same. The other way that face ends where this
+        // one is.
+        let edge = if self.face % 2 == 0 { last } else { 0 };
+        let along = at[1 - axis];
+        let first = axes(face)[0] == out;
+        let [x, y] = if first { [edge, along] } else { [along, edge] };
+        (Self { face, x, y, ..self }, 2 * u8::from(!first) + self.face % 2)
     }
 
     /// Where on its face, from -1 to 1 across and up, a point of the tile is.
@@ -161,6 +197,43 @@ mod tests {
             }
             // Ten metres across by now.
             assert!((tile.at(0.5, 0.5) - s).length() * WGS84_A < 20.0);
+        }
+    }
+
+    #[test]
+    fn beside_a_tile_is_the_one_that_shares_its_side() {
+        // A side from one end to the other, as the tile counts along it.
+        let ends = |t: Tile, side: u8| match side {
+            RIGHT => [t.at(1.0, 0.0), t.at(1.0, 1.0)],
+            LEFT => [t.at(0.0, 0.0), t.at(0.0, 1.0)],
+            ABOVE => [t.at(0.0, 1.0), t.at(1.0, 1.0)],
+            _ => [t.at(0.0, 0.0), t.at(1.0, 0.0)],
+        };
+        for level in 0..4 {
+            let tiles = (0..FACES).flat_map(|face| (0..1 << (2 * level)).map(move |i| (face, i)));
+            for (face, i) in tiles {
+                let tile = Tile { level, face, x: i % (1 << level), y: i >> level };
+                let mut around = Vec::new();
+                for side in [RIGHT, LEFT, ABOVE, BELOW] {
+                    let (other, back) = tile.beside(side);
+                    assert_eq!(other.level, level);
+                    assert!(other.x < 1 << level && other.y < 1 << level && other != tile);
+                    // Nothing else is there: the same two places, in the same order.
+                    assert_eq!(ends(tile, side), ends(other, back), "{tile:?}, side {side}");
+                    assert_eq!(other.beside(back), (tile, side), "and back");
+                    around.push(other);
+                }
+                around.sort_unstable();
+                around.dedup();
+                assert_eq!(around.len(), 4, "four different ones");
+            }
+        }
+        for face in 0..FACES {
+            for (i, axis) in axes(face).into_iter().enumerate() {
+                let one = |k: usize| DVec3::new(f64::from(u8::from(k == 0)), f64::from(u8::from(k == 1)), f64::from(u8::from(k == 2)));
+                let sign = if i == 2 && face % 2 == 1 { -1.0 } else { 1.0 };
+                assert_eq!(from_face(face, one(i)), one(axis) * sign);
+            }
         }
     }
 

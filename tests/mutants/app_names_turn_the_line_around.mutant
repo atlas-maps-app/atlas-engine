@@ -1,0 +1,9 @@
+# A file's name with a mark in it that turns the direction of writing around: the line that names
+# it reads as another one.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
+--- find
+if c.is_control() || turns(c) {
+--- replace
+if c.is_control() || (turns(c) && c != '\u{202e}') {
+--- end

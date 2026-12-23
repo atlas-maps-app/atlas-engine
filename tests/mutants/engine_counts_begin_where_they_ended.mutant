@@ -1,0 +1,8 @@
+# Nothing says from which number the counting begins.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_a_frame_with_land_is_these_commands_in_this_order
+--- find
+clearValueCount: if land.is_some() { 3 } else { 1 },
+--- replace
+clearValueCount: if land.is_some() { 2 } else { 1 },
+--- end

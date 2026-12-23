@@ -5,7 +5,13 @@ file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test sequences e2e_a_resize_waits_for_a_frame_that_timed_out
 --- find
         self.wait_for_all(&mut 0)?;
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
         match &mut self.target {
 --- replace
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
         match &mut self.target {
 --- end

@@ -1,0 +1,10 @@
+# What was made of the mask before something of it failed is kept.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_land_that_fails_in_a_window_leaves_nothing_behind
+--- find
+        if made.is_err() {
+            // (No frame has seen any of them.)
+            self.release(gpu);
+        }
+--- replace
+--- end

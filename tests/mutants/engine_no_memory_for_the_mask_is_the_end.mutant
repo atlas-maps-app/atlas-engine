@@ -1,0 +1,8 @@
+# A window that has no memory for the land's images cannot be drawn to at all.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_that_fails_in_a_window_leaves_nothing_behind
+--- find
+        let _without_land = self.fit_land();
+--- replace
+        self.fit_land()?;
+--- end

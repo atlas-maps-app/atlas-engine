@@ -1,0 +1,8 @@
+# The tiles of a frame are still there in the next one.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib tiles_of_land
+--- find
+        (self.len, self.tiles_len, self.land) = (0, 0, LandDraw::EMPTY);
+--- replace
+        (self.len, self.land) = (0, LandDraw::EMPTY);
+--- end

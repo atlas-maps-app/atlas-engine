@@ -12,9 +12,10 @@
 #![forbid(unsafe_code)]
 
 use atlas_engine::vulkan_trace::order::{self, Semaphore, Watch};
-use atlas_engine::{Engine, FRAMES_IN_FLIGHT, MAX_PIPELINES};
+use atlas_engine::{Engine, FRAMES_IN_FLIGHT, MAX_PIPELINES, Settings};
 use atlas_frame::{Features, Frame, OutputMode};
 use atlas_math::DVec3;
+use e2e::land::{World, land_frame};
 use e2e::{decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine};
 
 const SDR: OutputMode = OutputMode::SdrSrgb;
@@ -72,12 +73,34 @@ fn e2e_presented_frames_follow_the_order_rules() {
 fn e2e_every_swapchain_image_carries_its_own_frame() {
     let _gpu = gpu_lock();
     let _display = order::hold_shown_images();
-    let mut eng = surface_engine(640, 360, SDR);
+    let eng = surface_engine(640, 360, SDR);
     let (w, h) = eng.size();
     let sun = DVec3::new(1.0, 0.2, 0.3);
     // Three pictures in turn on two or more images: every image gets each.
     let frames = [20.0, 35.0, 50.0].map(|fov| globe_frame(&orbit_view(20.0, 10.0, 2.0, fov, w, h, sun), Features::GRATICULE, 0, SDR));
+    images_take_turns(eng, engine(w, h, SDR), &frames);
+}
+
+/// The same with land, which goes to the image through a pass and a framebuffer of its own.
+#[test]
+fn e2e_every_swapchain_image_carries_its_own_land() {
+    let _gpu = gpu_lock();
+    let _display = order::hold_shown_images();
+    let mut eng = surface_engine(320, 200, SDR);
+    let (w, h) = eng.size();
     let mut offscreen = engine(w, h, SDR);
+    let world = World::shipped();
+    for engine in [&mut eng, &mut offscreen] {
+        engine.set_land(Some(&world.corners)).expect("land");
+    }
+    let sun = DVec3::new(0.5, 0.2, 1.0);
+    let settings = Settings { features: Features::GRATICULE.with(Features::LAND), tier: 0, output: SDR };
+    let frames = [20.0, 35.0, 50.0].map(|fov| land_frame(&orbit_view(60.0, 10.0, 2.0, fov, w, h, sun), Some(world), settings));
+    assert!(frames.iter().all(|frame| !frame.tiles().is_empty()), "no land in the pictures");
+    images_take_turns(eng, offscreen, &frames);
+}
+
+fn images_take_turns(mut eng: Engine, mut offscreen: Engine, frames: &[Frame; 3]) {
     let expected = frames.each_ref().map(|f| {
         offscreen.render(f).expect("offscreen");
         decode_rgb8(offscreen.pixel_layout(), offscreen.pixels())

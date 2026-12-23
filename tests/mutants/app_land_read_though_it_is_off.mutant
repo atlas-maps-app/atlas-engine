@@ -1,0 +1,8 @@
+# The file is read and the engine gets the land also when it is switched off.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
+--- find
+    if !features.contains(Features::LAND) {
+--- replace
+    if features == Features::NONE {
+--- end

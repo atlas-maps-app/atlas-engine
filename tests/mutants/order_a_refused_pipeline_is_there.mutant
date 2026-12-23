@@ -1,0 +1,12 @@
+# A pipeline that the driver refused to make counts as made.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+        if result == VK_SUCCESS {
+            for i in 0..count as usize {
+                watch().made(("pipeline",
+--- replace
+        if result != VK_INCOMPLETE {
+            for i in 0..count as usize {
+                watch().made(("pipeline",
+--- end

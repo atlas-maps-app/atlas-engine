@@ -1,0 +1,9 @@
+# The count of a sample does not go below nothing. What is counted down first and up again later
+# is one too many.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land e2e_land_is_where_the_map_has_it
+--- find
+face(VK_STENCIL_OP_DECREMENT_AND_WRAP, VK_COMPARE_OP_ALWAYS)
+--- replace
+face(4, VK_COMPARE_OP_ALWAYS)
+--- end

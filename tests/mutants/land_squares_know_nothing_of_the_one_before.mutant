@@ -1,0 +1,8 @@
+# A square is not told whether its lower left corner is inside.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans e2e_fans_cover_the_land_of_every_tile
+--- find
+        (words.len() <= most).then_some(inside + after)
+--- replace
+        (words.len() <= most).then_some(after)
+--- end

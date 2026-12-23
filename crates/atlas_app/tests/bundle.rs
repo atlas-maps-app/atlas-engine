@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use e2e::land::shipped_file;
 use e2e::shim::{Shim, build};
 use e2e::source::{artefacts, root};
 use e2e::{gpu_lock, vulkan_library};
@@ -40,12 +41,24 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
     assert!(run.status.success(), "{}", text(&run));
     assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
-    let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real).output().expect("start");
-    assert!(run.status.success(), "{}", text(&run));
+    assert!(text(&run).contains("land on"), "{}", text(&run));
+    let mut same = Command::new(env!("CARGO_BIN_EXE_atlas"));
+    same.args(PICTURE).arg(&plain).arg("--land").arg(shipped_file()).env("ATLAS_VK_LIB", &real);
+    let run = same.output().expect("start");
+    assert!(run.status.success() && text(&run).contains("land on"), "{}", text(&run));
     assert!(std::fs::read(&bundled).unwrap() == std::fs::read(&plain).unwrap(), "the bundle draws another picture");
 
     let run = Command::new(&program).args(["--vulkan", &real]).output().expect("start");
     assert!(!run.status.success() && text(&run).contains("uses its own driver only"), "{}", text(&run));
+
+    // Without its land it draws the globe alone, and does not take what lies
+    // next to it, or where a repository would have it.
+    let land = app.join("Contents/Resources/land.mosaic");
+    std::fs::create_dir_all(app.join("assets")).expect("a folder");
+    std::fs::copy(&land, app.join("assets/land.mosaic")).expect("a copy of the land");
+    std::fs::rename(&land, app.join("Contents/MacOS/land.mosaic")).expect("put the land elsewhere");
+    let run = Command::new(&program).args(PICTURE).arg(&bundled).output().expect("start");
+    assert!(run.status.success() && text(&run).contains("land off") && text(&run).contains("no land: "), "{}", text(&run));
 
     // Without its driver it does not go looking for one, not even for the
     // working one the environment names.

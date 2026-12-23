@@ -155,8 +155,20 @@ pub struct Builder {
     done: usize,
     /// Ends of chains on the border of the piece in work: how far round it, against the
     /// clock from just behind the lower left corner, and whether the areas begin there (1)
-    /// or end (-1). [`ENDS`] at most.
-    ends: Vec<(u32, i32)>,
+    /// or end (-1). [`ENDS`] at most, each made by [`turn_at`].
+    ends: Vec<u64>,
+}
+
+/// Where on a way round areas begin or end, and how many more of them there are from there
+/// on, as one number, by which the places stand in order. (Sorting pairs takes no longer,
+/// but three times as much code as sorting numbers.)
+pub fn turn_at(place: u32, more: i32) -> u64 {
+    u64::from(place) << 32 | u64::from(more as u32)
+}
+
+/// What [`turn_at`] put into one number.
+pub fn place_and_turn(turn: u64) -> (u32, i32) {
+    ((turn >> 32) as u32, turn as u32 as i32)
 }
 
 /// Twice as many as there are steps round a tile.
@@ -271,16 +283,18 @@ impl Builder {
             self.join_ends();
         }
         // What happens at the lower left corner itself comes last.
-        self.ends.push((if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
+        self.ends.push(turn_at(if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
     }
 
     /// Puts them in order, and those at the same place into one.
     fn join_ends(&mut self) {
         self.ends.sort_unstable();
         self.ends.dedup_by(|next, end| {
-            let same = next.0 == end.0;
-            end.1 += if same { next.1 } else { 0 };
-            same
+            let ((at, more), (before, turn)) = (place_and_turn(*next), place_and_turn(*end));
+            if at == before {
+                *end = turn_at(at, turn + more);
+            }
+            at == before
         });
     }
 
@@ -288,8 +302,8 @@ impl Builder {
     fn check_border(&mut self, corner: bool) -> Result<(), &'static str> {
         self.join_ends();
         let mut inside = i32::from(corner);
-        for (_, turn) in self.ends.drain(..) {
-            inside += turn;
+        for turn in self.ends.drain(..) {
+            inside += place_and_turn(turn).1;
             if !(0..=1).contains(&inside) {
                 return Err("outlines that do not fit together");
             }

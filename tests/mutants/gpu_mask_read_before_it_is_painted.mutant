@@ -1,0 +1,11 @@
+# Nothing says that the mask of a pixel has to be painted before that pixel is drawn. A CPU
+# driver shows nothing of this.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land_life e2e_the_mask_lives_inside_of_a_pass
+--- find
+                srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                dstAccessMask: VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+--- replace
+                srcAccessMask: 0,
+                dstAccessMask: 0,
+--- end

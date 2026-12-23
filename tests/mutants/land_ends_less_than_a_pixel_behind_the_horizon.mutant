@@ -1,0 +1,9 @@
+# Tiles end two squares behind the horizon, however large the pixels are: samples in the sky
+# have nothing.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_land_keeps_its_place_from_far_away
+--- find
+        self.pixel + (self.pixel * (self.pixel + 2.0 * self.sight) + 4.0 * square * square).sqrt()
+--- replace
+        2.0 * square
+--- end

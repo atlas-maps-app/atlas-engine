@@ -1,0 +1,9 @@
+# Only a tile that has the place opposite the viewer in it is divided. Drawn as it is, one that
+# passes close to that place exchanges land and sea all over the picture.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_land_keeps_its_place_from_far_away
+--- find
+> square(tile.level).cos()
+--- replace
+>= 1.0
+--- end

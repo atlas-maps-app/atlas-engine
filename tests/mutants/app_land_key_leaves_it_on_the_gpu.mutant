@@ -1,0 +1,7 @@
+# The key takes the land out of the picture, but not off the GPU.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_switches_the_land
+--- find
+        self.engine.set_land(None).map_err(|e| e.to_string())?;
+--- replace
+--- end

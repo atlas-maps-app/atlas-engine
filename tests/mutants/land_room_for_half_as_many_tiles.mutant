@@ -1,0 +1,8 @@
+# A picture has room for 64 tiles, not for 128: towards the horizon that is not enough for a phone.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_land --lib a_phone_hardly_ever_needs_more_tiles_than_there_can_be
+--- find
+pub const MAX_TILES: usize = 128;
+--- replace
+pub const MAX_TILES: usize = 64;
+--- end

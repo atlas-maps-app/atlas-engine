@@ -15,6 +15,9 @@ run:
 - blocks that nothing leads to any more go, loops and all;
 - a value chosen by where control came from (`OpPhi`) forgets the ways that are
   gone;
+- a variable that only code that is gone has mentioned goes: a program without land does
+  not ask for the image that says where land is. (What connects one stage with the next
+  stays, used or not.)
 - what is said at the beginning about a value that is gone goes with it: its name,
   and that it need not be exact (`mediump`) or has to be (`precise`).
 
@@ -30,14 +33,16 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (96 for the globe) and has `spirv-val` check each
+combination of its settings (192 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
 If a program could not be cut on a device after all, `render` would say why. The
 driver never gets a whole one.
 
-It is handed nothing from outside: the only programs are those in the binary.
+It is handed nothing from outside: the only programs are those in the binary. One in
+SPIR-V newer than 1.3 is refused: from 1.4 on a program lists its variables at the
+beginning as well, and one that was left out would still be in that list.
 
 ## Budget
 
@@ -45,7 +50,7 @@ It is handed nothing from outside: the only programs are those in the binary.
   for the globe's program, a thousandth of what the driver then takes to compile it.
   With all of it in `mediump`, which makes 840 names and decorations of 14, 0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 29 KB of stack for the result, 10 KB for up to 256 blocks, 2 KB for two
+  asserts it): 30 KB of stack for the result, 10 KB for up to 256 blocks, 2 KB for two
   sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
@@ -92,19 +97,21 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 7 427 | |
-| all | 6 982 | 844 |
-| all but the sun | 6 658 | 798 |
-| aurora | 4 951 | 558 |
-| atmosphere and graticule | 3 234 | 283 |
-| atmosphere | 2 987 | 245 |
-| sun | 1 851 | 89 |
-| graticule | 1 774 | 81 |
-| none | 1 527 | 43 |
+| the whole shader | 7 602 | |
+| all, with land | 7 146 | 856 |
+| all but the land | 7 040 | 844 |
+| all but the land and the sun | 6 716 | 798 |
+| aurora | 5 009 | 558 |
+| atmosphere and graticule | 3 292 | 283 |
+| atmosphere | 3 045 | 245 |
+| sun | 1 909 | 89 |
+| graticule | 1 832 | 81 |
+| land | 1 691 | 55 |
+| none | 1 585 | 43 |
 
 When the sun came into the shader, every program without it stayed as it was, but for
 40 words that declare constants. 24 pictures without it are the same as before, to the
-last bit.
+last bit. When the land came it was 58 words.
 
 ## Tried and rejected
 
@@ -123,7 +130,7 @@ last bit.
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 32 sets of parts and all 4 outputs: it is exactly the code of which the tests'
+all 64 sets of parts and all 4 outputs: it is exactly the code of which the tests'
 own reader of SPIR-V says that it can run. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14%
 of the numbers of a picture differ, almost all by the last bit). The unit tests hold
@@ -139,7 +146,7 @@ refused, and in the unit tests.
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 527 words instead of some 590. They cost no
+  are still declared: with nothing on 1 585 words instead of some 590. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

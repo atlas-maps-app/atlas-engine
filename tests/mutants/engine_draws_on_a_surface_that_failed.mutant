@@ -1,0 +1,17 @@
+# When a new surface does not say how large it is that is reported as an error, and the engine
+# draws on it all the same.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_moves_to_a_surface_of_another_format
+--- find
+        self.measure_surface()?;
+        // Not before all of this has worked: it would be drawn with.
+        if let Target::Present(p) = &mut self.target {
+            (p.stale, p.lost) = (true, false);
+        }
+        Ok(())
+--- replace
+        if let Target::Present(p) = &mut self.target {
+            (p.stale, p.lost) = (true, false);
+        }
+        self.measure_surface()
+--- end

@@ -1,0 +1,17 @@
+# The samples of the mask and their counts are kept at the end of the pass: a GPU that draws in
+# tiles writes them all to memory, for nobody.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land_life e2e_the_mask_lives_inside_of_a_pass
+--- find
+            storeOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+            finalLayout: layout,
+--- replace
+            storeOp: VK_ATTACHMENT_STORE_OP_STORE,
+            stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            stencilStoreOp: VK_ATTACHMENT_STORE_OP_STORE,
+            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+            finalLayout: layout,
+--- end

@@ -1,0 +1,9 @@
+# Beyond the edge of a face the tile at the far end of the next face is taken for the one that
+# goes on there.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --lib cube
+--- find
+        let edge = if self.face % 2 == 0 { last } else { 0 };
+--- replace
+        let edge = if self.face % 2 == 0 { 0 } else { last };
+--- end

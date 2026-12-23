@@ -4,7 +4,7 @@
 //!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
 //!   cargo run -p xtask -- abi               regenerate the Vulkan ABI truth table from the C header
 //!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
-//!   cargo run -p xtask -- mutants [FILTER]  prove the tests notice every defect in tests/mutants/
+//!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
@@ -42,14 +42,13 @@ fn main() {
             android(&root);
             Ok(())
         }
-        ["mutants"] => mutants::command(&root, ""),
-        ["mutants", filter] => mutants::command(&root, filter),
+        ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         ["land", ref options @ ..] => land::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [FILTER]|ci|bundle --driver FILE|land [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|land [--check] FILE>"
             );
             std::process::exit(2);
         }
@@ -194,8 +193,11 @@ const SHADERS: &[Shader] = &[
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255]],
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1]],
     ),
+    ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    ("cover.frag", "COVER_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.
@@ -297,7 +299,8 @@ fn generate_shaders(root: &Path) -> Result<String, String> {
         fs::write(root.join(dest), format!("{header}{}", body.trim_end().to_string() + "\n"))
             .map_err(|e| format!("shaders: cannot write {dest}: {e}"))?;
         // As `cargo fmt` would leave it, so that unchanged shaders make no diff.
-        run(cargo(root).args(["fmt", "--package", "atlas_globe"]));
+        let package = dest.split('/').nth(1).expect("crates/<package>/src/...");
+        run(cargo(root).args(["fmt", "--package", package]));
         report.push(format!("shaders: wrote {dest}"));
     }
     Ok(report.join("\n"))
@@ -1021,12 +1024,33 @@ mod mutants {
         Invalid(String),
     }
 
-    pub fn command(root: &Path, filter: &str) -> Result<(), String> {
-        let start = Instant::now();
-        let mutants: Vec<Mutant> = load(&root.join(DIR))?.into_iter().filter(|m| m.name.contains(filter)).collect();
-        if mutants.is_empty() {
-            return Err(format!("mutants: no mutant in {DIR} matches `{filter}`"));
+    /// Those that are asked for: with one of the parts of names given (`land_,gpu_mask`),
+    /// and of these every Nth from the Kth on (`2/4`), so that several runs at the same
+    /// time, each in a copy of its own, do the work of one.
+    pub fn chosen(mutants: Vec<Mutant>, options: &[&str]) -> Result<Vec<Mutant>, String> {
+        let (mut names, mut share) = (None, None);
+        for option in options {
+            let twice = match option.split_once('/') {
+                Some((k, n)) => {
+                    let numbers = k.parse().ok().zip(n.parse().ok()).filter(|(k, n)| (1..=*n).contains(k));
+                    let numbers = numbers.ok_or_else(|| format!("mutants: `{option}` is no share such as 2/4"))?;
+                    share.replace(numbers).is_some()
+                }
+                None => names.replace(option).is_some(),
+            };
+            if twice {
+                return Err(format!("mutants: `{option}` is one too many: names go in one list, with commas"));
+            }
         }
+        let (names, share) = (names.map_or("", |names| *names), share.unwrap_or((1, 1)));
+        let asked = |m: &Mutant| names.split(',').any(|name| m.name.contains(name));
+        let chosen: Vec<Mutant> = mutants.into_iter().filter(asked).skip(share.0 - 1).step_by(share.1).collect();
+        if chosen.is_empty() { Err(format!("mutants: no mutant in {DIR} matches `{}`", options.join(" "))) } else { Ok(chosen) }
+    }
+
+    pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
+        let start = Instant::now();
+        let mutants = chosen(load(&root.join(DIR))?, options)?;
         let verdicts = run(root, &repository_files(root)?, &mutants)?;
         let count = |f: fn(&Verdict) -> bool| verdicts.iter().filter(|v| f(v)).count();
         let killed = count(|v| matches!(v, Verdict::Killed { .. }));
@@ -1398,6 +1422,30 @@ mod tests {
     }
 
     #[test]
+    fn several_runs_share_the_mutants() {
+        let one = |name: &str| Mutant { name: name.into(), ..mutants::parse("", MUTANT).unwrap() };
+        let all: Vec<Mutant> = ["a_1", "a_2", "b_1", "b_2", "c_1"].map(one).into();
+        let chosen = |options: &[&str]| -> Result<Vec<String>, String> {
+            Ok(mutants::chosen(all.clone(), options)?.into_iter().map(|m| m.name).collect())
+        };
+        assert_eq!(chosen(&[]).unwrap(), ["a_1", "a_2", "b_1", "b_2", "c_1"]);
+        assert_eq!(chosen(&["b_"]).unwrap(), ["b_1", "b_2"]);
+        assert_eq!(chosen(&["c_,a_"]).unwrap(), ["a_1", "a_2", "c_1"]);
+        // All of them, and none twice.
+        assert_eq!(chosen(&["1/2"]).unwrap(), ["a_1", "b_1", "c_1"]);
+        assert_eq!(chosen(&["2/2"]).unwrap(), ["a_2", "b_2"]);
+        assert_eq!(chosen(&["_1", "2/3"]).unwrap(), ["b_1"]);
+        // Nothing to do is no success.
+        for nothing in [&["d_"][..], &["b_", "3/3"], &["0/2"], &["3/2"], &["1/0"], &["x/2"], &["/"]] {
+            assert!(chosen(nothing).is_err(), "{nothing:?}");
+        }
+        // Nor is half of what was asked for.
+        for twice in [&["a_", "b_"][..], &["1/2", "2/2"], &["a_", "1/2", "b_"]] {
+            assert!(chosen(twice).is_err_and(|why| why.contains("one too many")), "{twice:?}");
+        }
+    }
+
+    #[test]
     fn the_ledgers_own_test_is_no_kill() {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let ledger = "test e2e_test_ledger_is_append_only ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed\n";
@@ -1563,9 +1611,9 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The five parts and the three outputs of the globe.
+        // The six parts and the three outputs of the globe.
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` is all that keeps a program that was cut wrong from the drivers.

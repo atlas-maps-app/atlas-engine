@@ -1,0 +1,9 @@
+# What is behind the horizon is drawn where it would be if the Earth were made of glass, which
+# is inside of the globe's edge.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+    if (h < 0.5 * o * dot(x, x)) {
+--- replace
+    if (h < -1.0) {
+--- end

@@ -1,0 +1,9 @@
+# Corners that were mirrored may come up to the height of the viewer and above it, where their
+# picture turns over.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+    return x - up * max(0.0, high - h + max(0.5 * g * length(x - up * high), ROOM * pc.hair * depth));
+--- replace
+    return x;
+--- end

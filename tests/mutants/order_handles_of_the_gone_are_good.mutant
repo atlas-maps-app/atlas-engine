@@ -1,0 +1,9 @@
+# The order watch believes that a handle stands for something, though what it stood for was
+# destroyed before.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+if is_gone { GONE } else { handle }
+--- replace
+if is_gone && handle == 0 { GONE } else { handle }
+--- end

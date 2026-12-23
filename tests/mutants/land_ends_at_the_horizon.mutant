@@ -1,0 +1,9 @@
+# Tiles that begin just behind the horizon are left out. Their neighbours end with a straight
+# line, which passes in front of it.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+(eye.horizon + eye.behind(square(tile.level))).min(PI).cos()
+--- replace
+eye.horizon.min(PI).cos()
+--- end

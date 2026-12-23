@@ -44,7 +44,7 @@ They are at `https://naciscdn.org/naturalearth/10m/physical/` and
 ## What comes out
 
 `assets/land.mosaic`: 2,633,718 bytes, made in 0.24 s, read by the gate in 9.5 ms,
-4.9 MB in memory (one core of an Apple M1 Pro).
+4.9 MB in memory (one core of an Apple M1 Pro). [Land](land.md) is what draws it.
 
 | level | a step in the middle of a face | tiles | with a coast | corners | most in one tile |
 |------:|-------:|------:|------:|--------:|------:|

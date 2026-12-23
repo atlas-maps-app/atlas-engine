@@ -22,6 +22,8 @@ atlas_geo.workspace = true
 atlas_camera.workspace = true
 atlas_frame.workspace = true
 atlas_globe.workspace = true
+atlas_land.workspace = true
+atlas_gate.workspace = true
 atlas_engine.workspace = true
 atlas_measure.workspace = true
 atlas_png.workspace = true
@@ -29,6 +31,8 @@ atlas_window.workspace = true
 
 [dev-dependencies]
 e2e.workspace = true
+# Another land than the one that ships.
+atlas_assembler.workspace = true
 
 [lints]
 workspace = true

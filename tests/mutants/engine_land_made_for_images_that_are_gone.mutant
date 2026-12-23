@@ -1,0 +1,9 @@
+# Between a change of the window's size and the next frame the land is made for the old images
+# with the new size.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_goes_along_with_the_window
+--- find
+        if matches!(&self.target, Target::Present(p) if p.stale || p.lost) {
+--- replace
+        if matches!(&self.target, Target::Present(p) if p.lost) {
+--- end

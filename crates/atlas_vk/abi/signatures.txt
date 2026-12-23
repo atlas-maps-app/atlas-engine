@@ -82,3 +82,11 @@ sig vkDestroyQueryPool fn(VkDevice, VkQueryPool, Alloc)
 sig vkCmdResetQueryPool fn(VkCommandBuffer, VkQueryPool, u32, u32)
 sig vkCmdWriteTimestamp fn(VkCommandBuffer, u32, VkQueryPool, u32)
 sig vkGetQueryPoolResults fn(VkDevice, VkQueryPool, u32, u32, usize, *mut c_void, VkDeviceSize, VkFlags) -> VkResult
+sig vkCreateDescriptorSetLayout fn(VkDevice, *const VkDescriptorSetLayoutCreateInfo, Alloc, *mut VkDescriptorSetLayout) -> VkResult
+sig vkDestroyDescriptorSetLayout fn(VkDevice, VkDescriptorSetLayout, Alloc)
+sig vkCreateDescriptorPool fn(VkDevice, *const VkDescriptorPoolCreateInfo, Alloc, *mut VkDescriptorPool) -> VkResult
+sig vkDestroyDescriptorPool fn(VkDevice, VkDescriptorPool, Alloc)
+sig vkAllocateDescriptorSets fn(VkDevice, *const VkDescriptorSetAllocateInfo, *mut VkDescriptorSet) -> VkResult
+sig vkUpdateDescriptorSets fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet)
+sig vkCmdBindDescriptorSets fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32)
+sig vkCmdNextSubpass fn(VkCommandBuffer, u32)

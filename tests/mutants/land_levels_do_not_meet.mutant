@@ -1,0 +1,7 @@
+# A tile does not go along with the straight sides of a coarser one beside it, and leaves a gap.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+        wide = (pc.sides >> (upright ? 2 - 2 * side.x : 10 - 2 * side.y)) & 15u;
+--- replace
+--- end

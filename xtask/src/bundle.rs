@@ -5,6 +5,7 @@
 //!   Info.plist
 //!   MacOS/atlas
 //!   Frameworks/libvulkan_driver.dylib   opened directly, without a loader
+//!   Resources/land.mosaic               the land of the Earth
 //!   Resources/LICENSE, and a notice for the driver if one is given
 //! ```
 //!
@@ -75,6 +76,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     };
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
+    copy(&root.join("assets/land.mosaic"), "Resources/land.mosaic")?;
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;
     if let Some(notice) = &notice {
         copy(notice, "Resources/VULKAN-DRIVER-LICENSE")?;

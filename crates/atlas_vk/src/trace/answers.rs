@@ -13,10 +13,14 @@
 //!
 //! [`change_programs`] goes the other way: it shows the programs the engine hands
 //! over, and can hand over others.
+//!
+//! A test cannot call [`answer`] in a program that it starts. It says so in the
+//! environment instead: `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` are the command,
+//! `after`, `times` and `result` of one [`Answer`] that is not `done`.
 
 use super::super::*;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 
 /// What to answer, to which call.
 #[derive(Clone, Copy, Debug)]
@@ -74,8 +78,21 @@ impl Drop for Answering {
     }
 }
 
+/// The answer that the environment asks for. See the module documentation.
+fn answer_from_outside() {
+    let Ok(text) = std::env::var("ATLAS_ANSWERS") else { return };
+    let words: Vec<&'static str> = text.leak().split_whitespace().collect();
+    let [command, after, times, result] = words[..] else { panic!("ATLAS_ANSWERS takes four words, not {words:?}") };
+    let number = |word: &str| word.parse::<i64>().unwrap_or_else(|_| panic!("ATLAS_ANSWERS: {word} is no number"));
+    let (after, times, result) = (number(after) as u64, number(times) as u64, number(result) as VkResult);
+    lock(&ANSWERS).push(Answer { command, after, times, result, done: false });
+    ANY.store(true, Ordering::Release);
+}
+
 /// The answer for this call of `command`, if one is due.
 pub(super) fn due(command: &str) -> Option<Answer> {
+    static ASKED: Once = Once::new();
+    ASKED.call_once(answer_from_outside);
     if !ANY.load(Ordering::Acquire) {
         return None;
     }
@@ -130,6 +147,8 @@ pub enum Report<'a> {
     Device(&'a mut VkPhysicalDeviceProperties),
     QueueFamilies(&'a mut Vec<VkQueueFamilyProperties>),
     Memory(&'a mut VkPhysicalDeviceMemoryProperties),
+    /// What can be done with a format.
+    Format(u32, &'a mut VkFormatProperties),
     /// What an image of a certain format and usage may be.
     Image(&'a mut VkImageFormatProperties),
     SurfaceFormats(&'a mut Vec<VkSurfaceFormatKHR>),
@@ -203,6 +222,7 @@ pub unsafe fn instance(table: InstanceFns) -> InstanceFns {
         vkGetPhysicalDeviceProperties: device_properties,
         vkGetPhysicalDeviceQueueFamilyProperties: queue_families,
         vkGetPhysicalDeviceMemoryProperties: memory_properties,
+        vkGetPhysicalDeviceFormatProperties: format_properties,
         vkGetPhysicalDeviceImageFormatProperties: image_format_properties,
         ..table
     }
@@ -292,6 +312,14 @@ unsafe extern "system" fn memory_properties(device: VkPhysicalDevice, out: *mut 
     unsafe {
         (next().vkGetPhysicalDeviceMemoryProperties)(device, out);
         change(Report::Memory(&mut *out));
+    }
+}
+
+unsafe extern "system" fn format_properties(device: VkPhysicalDevice, format: u32, out: *mut VkFormatProperties) {
+    // SAFETY: see above.
+    unsafe {
+        (next().vkGetPhysicalDeviceFormatProperties)(device, format, out);
+        change(Report::Format(format, &mut *out));
     }
 }
 

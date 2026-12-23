@@ -1,0 +1,9 @@
+# If the new target cannot be made the engine keeps the old size, which nothing has any more.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_that_fails_anywhere_leaves_nothing_behind
+--- find
+                (self.width, self.height) = (width, height);
+                *image
+--- replace
+                *image
+--- end

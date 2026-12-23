@@ -1,0 +1,9 @@
+# A corner exactly beside the viewer is thousands of millions of pixels away, which is more than
+# a GPU counts to.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
+--- find
+max(abs(w), max(most.x, most.y) / 1073741824.0)
+--- replace
+max(abs(w), 0.0)
+--- end

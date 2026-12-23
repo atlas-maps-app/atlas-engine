@@ -1,0 +1,8 @@
+# The GPU rounds corners and the shader does not do so first. Two that fall together take the
+# triangle between them away, also from where it is cut off and wider.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_long_straight_coast_stays_on_the_ground
+--- find
+        p = round(p / w * grid) / grid * w;
+--- replace
+--- end

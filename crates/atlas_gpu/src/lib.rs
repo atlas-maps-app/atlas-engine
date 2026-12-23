@@ -56,7 +56,8 @@ pub enum GpuError {
     UnsupportedSurface,
     /// The swapchain has more images than the engine keeps slots for.
     TooManySwapchainImages(u32),
-    /// The render target could not be recreated after a resize.
+    /// The render target, or something else that has its size and that the frame
+    /// needs, could not be made after a resize.
     NoTarget,
     /// The Vulkan implementation is older than 1.1 (the value is the version
     /// found, as `VK_MAKE_API_VERSION`).
@@ -65,7 +66,8 @@ pub enum GpuError {
     TargetTooLarge { max: u32 },
     /// An argument that Vulkan would not accept was refused before the call.
     InvalidArgument(&'static str),
-    /// The frame was built for another target size or output than the engine's.
+    /// The frame was built for another target size or output than the engine's,
+    /// or with another land.
     FrameMismatch,
     /// An earlier error left the engine in a state it cannot continue from.
     Failed,
@@ -94,7 +96,7 @@ impl core::fmt::Display for GpuError {
             Self::VulkanTooOld(v) => write!(f, "Vulkan 1.1 is required, found {}.{}", VK_API_VERSION_MAJOR(*v), VK_API_VERSION_MINOR(*v)),
             Self::TargetTooLarge { max } => write!(f, "render target too large: this device supports at most {max} pixels per side"),
             Self::InvalidArgument(what) => write!(f, "invalid argument: {what}"),
-            Self::FrameMismatch => write!(f, "the frame was built for another target size or output"),
+            Self::FrameMismatch => write!(f, "the frame was built for another target size or output, or with another land"),
             Self::Failed => write!(f, "the engine stopped after an earlier Vulkan error"),
         }
     }
@@ -135,6 +137,8 @@ pub struct DeviceInfo {
     pub max_target_dimension: u32,
     /// `maxPushConstantsSize` (at least 128).
     pub max_push_constants: u32,
+    /// Largest buffer a shader can read, in bytes (at least 128 MiB).
+    pub max_storage_buffer: u32,
     /// How many memory allocations may exist at a time (at least 4096).
     pub max_allocations: u32,
     /// Nanoseconds per tick of a GPU timestamp.
@@ -151,7 +155,7 @@ impl DeviceInfo {
     }
 }
 
-/// A 2D colour image with its view and dedicated memory.
+/// A 2D image with its view and dedicated memory.
 #[derive(Clone, Copy, Debug)]
 pub struct Image {
     pub image: VkImage,
@@ -277,6 +281,10 @@ macro_rules! traced {
     }};
 }
 
+// (Below the macro, so that it can use it.)
+mod layer;
+pub use layer::{Bindings, MaskImages};
+
 /// The first memory type among those `type_bits` allows that has every
 /// `required` and `preferred` property, else the first with the required ones.
 ///
@@ -296,6 +304,51 @@ fn choose_memory_type(types: &[VkMemoryType], type_bits: u32, required: u32, pre
         types.iter().enumerate().position(fits).map(|i| i as u32)
     };
     find(required | preferred).or_else(|| find(required))
+}
+
+/// The memory type for the first of `wishes` that can be had, else for none.
+fn choose_by_wishes(types: &[VkMemoryType], type_bits: u32, required: u32, wishes: &[u32]) -> Option<u32> {
+    let granted = |wish: &u32| choose_memory_type(types, type_bits, required | wish, 0);
+    wishes.iter().find_map(granted).or_else(|| choose_memory_type(types, type_bits, required, 0))
+}
+
+/// How a frame's drawing to its target in part `subpass` of a pass is ordered
+/// after the use of the target before, and before the copy out of it.
+const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
+    [
+        // The previous frame's copy must finish before this frame clears.
+        VkSubpassDependency {
+            srcSubpass: VK_SUBPASS_EXTERNAL,
+            dstSubpass: subpass,
+            srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
+            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dependencyFlags: 0,
+        },
+        // Rendering must finish before the copy reads the image.
+        VkSubpassDependency {
+            srcSubpass: subpass,
+            dstSubpass: VK_SUBPASS_EXTERNAL,
+            srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT,
+            srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
+            dependencyFlags: 0,
+        },
+    ]
+}
+
+/// One sample per pixel, of colour; the rest is up to whoever makes it.
+const COLOR_IMAGE: ImageKind =
+    ImageKind { format: VK_FORMAT_UNDEFINED, usage: 0, samples: VK_SAMPLE_COUNT_1_BIT, aspect: VK_IMAGE_ASPECT_COLOR_BIT };
+
+/// What an image is made for.
+struct ImageKind {
+    format: u32,
+    usage: u32,
+    samples: u32,
+    aspect: u32,
 }
 
 /// Most swapchain images the engine keeps views and framebuffers for.
@@ -321,6 +374,20 @@ pub struct ScreenPipelineDesc<'a> {
     pub frag: &'a [u32],
     pub layout: VkPipelineLayout,
     pub render_pass: VkRenderPass,
+    /// The part of the pass it draws in: 0, or 1 in one with a mask.
+    pub subpass: u32,
+}
+
+/// What a pipeline does with the pixels its triangles cover.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Paints {
+    /// Its fragment shader writes their colour.
+    Color,
+    /// Nothing is shaded. For each sample it is counted how often a triangle
+    /// covers it: up for one side, down for the other.
+    Counts,
+    /// Its fragment shader writes the samples whose count is not zero.
+    Counted,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -348,6 +415,8 @@ pub struct Gpu {
     w: Option<SwapchainFns>,
     /// Timestamp query commands; `None` until something is timed.
     t: Option<TimingFns>,
+    /// What layers of the map need; `None` until there is one.
+    l: Option<LayerFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
     /// Objects are left behind on purpose (see [`Gpu::abandon`]).
@@ -471,8 +540,8 @@ fn pointers(names: &[&'static CStr]) -> Vec<*const c_char> {
 }
 
 /// `null` for an empty list: a `Vec` has no memory then.
-fn list_or_null(names: &[*const c_char]) -> *const *const c_char {
-    if names.is_empty() { null() } else { names.as_ptr() }
+fn list_or_null<T>(items: &[T]) -> *const T {
+    if items.is_empty() { null() } else { items.as_ptr() }
 }
 
 /// What a physical device says about itself when it is asked.
@@ -808,6 +877,7 @@ impl Gpu {
                 .min(props.limits.maxViewportDimensions[0])
                 .min(props.limits.maxViewportDimensions[1]),
             max_push_constants: props.limits.maxPushConstantsSize,
+            max_storage_buffer: props.limits.maxStorageBufferRange,
             max_allocations: props.limits.maxMemoryAllocationCount,
             timestamp_period: props.limits.timestampPeriod,
             timestamp_bits,
@@ -829,6 +899,7 @@ impl Gpu {
             s,
             w,
             t: None,
+            l: None,
             mem_props,
             stats: GpuMemStats::default(),
             abandoned: false,
@@ -886,9 +957,10 @@ impl Gpu {
         if width > max || height > max { Err(GpuError::TargetTooLarge { max }) } else { Ok(()) }
     }
 
-    fn allocate(&mut self, req: &VkMemoryRequirements, required: u32, preferred: u32) -> Result<VkDeviceMemory, GpuError> {
+    /// Memory with all of `required` and the first of `wishes` that can be had.
+    fn allocate(&mut self, req: &VkMemoryRequirements, required: u32, wishes: &[u32]) -> Result<VkDeviceMemory, GpuError> {
         let types = &self.mem_props.memoryTypes[..self.mem_props.memoryTypeCount.min(VK_MAX_MEMORY_TYPES) as usize];
-        let memory_type = choose_memory_type(types, req.memoryTypeBits, required, preferred).ok_or(GpuError::NoMemoryType)?;
+        let memory_type = choose_by_wishes(types, req.memoryTypeBits, required, wishes).ok_or(GpuError::NoMemoryType)?;
         // Vulkan leaves both of these to the caller.
         let heap = self.mem_props.memoryHeaps.get(types[memory_type as usize].heapIndex as usize);
         if heap.is_none_or(|h| req.size > h.size) {
@@ -938,10 +1010,16 @@ impl Gpu {
         if usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT != 0 && !self.can_render_to(format) {
             return Err(GpuError::UnsupportedFormat(format));
         }
-        // What the device supports for exactly this combination.
+        self.check_combination(width, height, &ImageKind { format, usage, ..COLOR_IMAGE })
+    }
+
+    /// What the device supports for exactly this combination, whose values
+    /// are all known to be Vulkan's.
+    fn check_combination(&self, width: u32, height: u32, kind: &ImageKind) -> Result<(), GpuError> {
+        let &ImageKind { format, usage, samples, .. } = kind;
         let mut limits = VkImageFormatProperties::zeroed();
-        // SAFETY: valid physical device; format and usage were checked to be
-        // values Vulkan defines; out-pointer to a local.
+        // SAFETY: valid physical device; format and usage are values Vulkan
+        // defines, per the contract above; out-pointer to a local.
         let supported = unsafe {
             (self.i.vkGetPhysicalDeviceImageFormatProperties)(
                 self.physical,
@@ -958,6 +1036,9 @@ impl Gpu {
             VK_ERROR_FORMAT_NOT_SUPPORTED => return Err(GpuError::UnsupportedFormat(format)),
             result => return Err(GpuError::Vk { call: "vkGetPhysicalDeviceImageFormatProperties", result }),
         }
+        if limits.sampleCounts & samples == 0 {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
         if width > limits.maxExtent.width || height > limits.maxExtent.height {
             return Err(GpuError::TargetTooLarge { max: limits.maxExtent.width.min(limits.maxExtent.height) });
         }
@@ -969,13 +1050,20 @@ impl Gpu {
     /// ([`check_image`](Self::check_image)).
     pub fn create_image(&mut self, width: u32, height: u32, format: u32, usage: u32) -> Result<Image, GpuError> {
         self.check_image(width, height, format, usage)?;
+        self.make_image(width, height, &ImageKind { format, usage, ..COLOR_IMAGE }, &[VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT])
+    }
+
+    /// An image whose size and kind [`check_combination`](Self::check_combination)
+    /// has accepted.
+    fn make_image(&mut self, width: u32, height: u32, kind: &ImageKind, memory: &[u32]) -> Result<Image, GpuError> {
+        let &ImageKind { format, usage, samples, aspect } = kind;
         let ci = VkImageCreateInfo {
             imageType: VK_IMAGE_TYPE_2D,
             format,
             extent: VkExtent3D { width, height, depth: 1 },
             mipLevels: 1,
             arrayLayers: 1,
-            samples: VK_SAMPLE_COUNT_1_BIT,
+            samples,
             tiling: VK_IMAGE_TILING_OPTIMAL,
             usage,
             sharingMode: VK_SHARING_MODE_EXCLUSIVE,
@@ -989,7 +1077,7 @@ impl Gpu {
         let mut req = VkMemoryRequirements::zeroed();
         unsafe { (self.d.vkGetImageMemoryRequirements)(self.device, out.image, &mut req) };
         let result: Result<(), GpuError> = (|| {
-            out.memory = self.allocate(&req, 0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)?;
+            out.memory = self.allocate(&req, 0, memory)?;
             out.bytes = req.size;
             check("vkBindImageMemory", unsafe { (self.d.vkBindImageMemory)(self.device, out.image, out.memory, 0) })?;
             let vi = VkImageViewCreateInfo {
@@ -997,7 +1085,7 @@ impl Gpu {
                 viewType: VK_IMAGE_VIEW_TYPE_2D,
                 format,
                 subresourceRange: VkImageSubresourceRange {
-                    aspectMask: VK_IMAGE_ASPECT_COLOR_BIT,
+                    aspectMask: aspect,
                     baseMipLevel: 0,
                     levelCount: 1,
                     baseArrayLayer: 0,
@@ -1047,6 +1135,12 @@ impl Gpu {
         if usage == 0 || usage & !(VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT) != 0 {
             return Err(GpuError::InvalidArgument("buffer usage"));
         }
+        self.make_buffer(size, usage, VK_MEMORY_PROPERTY_HOST_CACHED_BIT)
+    }
+
+    /// A mapped buffer of a size other than 0, for a usage Vulkan knows, in
+    /// host-visible memory that has the property `wish` if there is such.
+    fn make_buffer(&mut self, size: u64, usage: u32, wish: u32) -> Result<HostBuffer, GpuError> {
         // Larger than all of the device's memory: refused before the driver
         // rounds the size up.
         let heaps = &self.mem_props.memoryHeaps[..self.mem_props.memoryHeapCount.min(VK_MAX_MEMORY_HEAPS) as usize];
@@ -1061,11 +1155,7 @@ impl Gpu {
         let mut req = VkMemoryRequirements::zeroed();
         unsafe { (self.d.vkGetBufferMemoryRequirements)(self.device, out.buffer, &mut req) };
         let result: Result<(), GpuError> = (|| {
-            out.memory = self.allocate(
-                &req,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-            )?;
+            out.memory = self.allocate(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &[wish])?;
             out.bytes = req.size;
             check("vkBindBufferMemory", unsafe { (self.d.vkBindBufferMemory)(self.device, out.buffer, out.memory, 0) })?;
             let mut p: *mut c_void = null_mut();
@@ -1084,7 +1174,8 @@ impl Gpu {
     }
 
     /// # Safety
-    /// `buf` came from [`create_host_buffer`](Self::create_host_buffer) of
+    /// `buf` came from [`create_host_buffer`](Self::create_host_buffer) or
+    /// [`create_word_buffer`](Self::create_word_buffer) of
     /// this `Gpu` (or is [`HostBuffer::NULL`]), has not been destroyed, no
     /// pending command buffer uses it, and nothing reads `buf.mapped` after
     /// this call.
@@ -1104,26 +1195,7 @@ impl Gpu {
     /// image (a copy, or the wait for a swapchain image) and before the next
     /// copy out of it.
     pub fn create_color_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
-        if !self.can_render_to(format) {
-            return Err(GpuError::UnsupportedFormat(format));
-        }
-        let final_layout = match end {
-            PassEnd::CopySource => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            // The layout exists only with the swapchain extension enabled.
-            PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-            PassEnd::Present => return Err(GpuError::InvalidArgument("a presenting pass needs a surface")),
-        };
-        let attachment = VkAttachmentDescription {
-            flags: 0,
-            format,
-            samples: VK_SAMPLE_COUNT_1_BIT,
-            loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
-            storeOp: VK_ATTACHMENT_STORE_OP_STORE,
-            stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
-            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
-            finalLayout: final_layout,
-        };
+        let attachment = self.target_attachment(format, end)?;
         let color_ref = VkAttachmentReference { attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
         let subpass = VkSubpassDescription {
             pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -1131,28 +1203,7 @@ impl Gpu {
             pColorAttachments: &color_ref,
             ..VkSubpassDescription::zeroed()
         };
-        let deps = [
-            // The previous frame's copy must finish before this frame clears.
-            VkSubpassDependency {
-                srcSubpass: VK_SUBPASS_EXTERNAL,
-                dstSubpass: 0,
-                srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
-                dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                dependencyFlags: 0,
-            },
-            // Rendering must finish before the copy reads the image.
-            VkSubpassDependency {
-                srcSubpass: 0,
-                dstSubpass: VK_SUBPASS_EXTERNAL,
-                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                dstStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT,
-                srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
-                dependencyFlags: 0,
-            },
-        ];
+        let deps = target_dependencies(0);
         let ci = VkRenderPassCreateInfo {
             attachmentCount: 1,
             pAttachments: &attachment,
@@ -1162,11 +1213,42 @@ impl Gpu {
             pDependencies: deps.as_ptr(),
             ..VkRenderPassCreateInfo::new()
         };
+        // SAFETY: all pointers reference live locals.
+        unsafe { self.make_render_pass(&ci) }
+    }
+
+    /// # Safety
+    /// `ci` describes a pass this device can do, and points to what it says.
+    unsafe fn make_render_pass(&mut self, ci: &VkRenderPassCreateInfo) -> Result<VkRenderPass, GpuError> {
         let mut pass = VkRenderPass::NULL;
-        // SAFETY: valid device; all pointers reference live locals.
-        check("vkCreateRenderPass", unsafe { (self.d.vkCreateRenderPass)(self.device, &ci, null(), &mut pass) })?;
+        // SAFETY: valid device and out-pointer; per the contract above.
+        check("vkCreateRenderPass", unsafe { (self.d.vkCreateRenderPass)(self.device, ci, null(), &mut pass) })?;
         self.stats.live_objects += 1;
         Ok(pass)
+    }
+
+    /// The target of a pass: cleared, drawn to, and left as `end` says.
+    fn target_attachment(&self, format: u32, end: PassEnd) -> Result<VkAttachmentDescription, GpuError> {
+        if !self.can_render_to(format) {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
+        let final_layout = match end {
+            PassEnd::CopySource => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            // The layout exists only with the swapchain extension enabled.
+            PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            PassEnd::Present => return Err(GpuError::InvalidArgument("a presenting pass needs a surface")),
+        };
+        Ok(VkAttachmentDescription {
+            flags: 0,
+            format,
+            samples: VK_SAMPLE_COUNT_1_BIT,
+            loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
+            storeOp: VK_ATTACHMENT_STORE_OP_STORE,
+            stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+            finalLayout: final_layout,
+        })
     }
 
     /// # Safety
@@ -1192,10 +1274,24 @@ impl Gpu {
         width: u32,
         height: u32,
     ) -> Result<VkFramebuffer, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_framebuffer(pass, &[view], width, height) }
+    }
+
+    /// # Safety
+    /// As for [`create_framebuffer`](Self::create_framebuffer), with a view for
+    /// every attachment of the pass.
+    unsafe fn make_framebuffer(
+        &mut self,
+        pass: VkRenderPass,
+        views: &[VkImageView],
+        width: u32,
+        height: u32,
+    ) -> Result<VkFramebuffer, GpuError> {
         let ci = VkFramebufferCreateInfo {
             renderPass: pass,
-            attachmentCount: 1,
-            pAttachments: &view,
+            attachmentCount: views.len() as u32,
+            pAttachments: views.as_ptr(),
             width,
             height,
             layers: 1,
@@ -1244,14 +1340,32 @@ impl Gpu {
     /// A layout with no descriptor sets and one push-constant range of
     /// `bytes` bytes for the vertex and/or fragment stage.
     pub fn create_push_layout(&mut self, stages: u32, bytes: u32) -> Result<VkPipelineLayout, GpuError> {
+        // SAFETY: no handles.
+        unsafe { self.make_layout(stages, bytes, &[]) }
+    }
+
+    fn check_push_range(&self, stages: u32, bytes: u32) -> Result<(), GpuError> {
         if stages == 0 || stages & !(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT) != 0 {
             return Err(GpuError::InvalidArgument("push-constant stages"));
         }
         if bytes == 0 || bytes % 4 != 0 || bytes > self.info.max_push_constants {
             return Err(GpuError::InvalidArgument("push-constant size"));
         }
+        Ok(())
+    }
+
+    /// # Safety
+    /// `sets` are live descriptor set layouts of this `Gpu`.
+    unsafe fn make_layout(&mut self, stages: u32, bytes: u32, sets: &[VkDescriptorSetLayout]) -> Result<VkPipelineLayout, GpuError> {
+        self.check_push_range(stages, bytes)?;
         let range = VkPushConstantRange { stageFlags: stages, offset: 0, size: bytes };
-        let ci = VkPipelineLayoutCreateInfo { pushConstantRangeCount: 1, pPushConstantRanges: &range, ..VkPipelineLayoutCreateInfo::new() };
+        let ci = VkPipelineLayoutCreateInfo {
+            setLayoutCount: sets.len() as u32,
+            pSetLayouts: list_or_null(sets),
+            pushConstantRangeCount: 1,
+            pPushConstantRanges: &range,
+            ..VkPipelineLayoutCreateInfo::new()
+        };
         let mut layout = VkPipelineLayout::NULL;
         // SAFETY: valid device; pointers reference live locals.
         check("vkCreatePipelineLayout", unsafe { (self.d.vkCreatePipelineLayout)(self.device, &ci, null(), &mut layout) })?;
@@ -1276,29 +1390,43 @@ impl Gpu {
     /// undefined behaviour), a vertex and a fragment shader with an entry point
     /// `main` whose interfaces match each other, the layout and the pass.
     pub unsafe fn create_screen_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(desc, Paints::Color) }
+    }
+
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), except
+    /// that where nothing is shaded there is no fragment shader: `frag` is
+    /// empty then. The part of the pass it is for has the images that `paints`
+    /// asks for.
+    unsafe fn make_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>, paints: Paints) -> Result<VkPipeline, GpuError> {
         // SAFETY: the caller vouches for the programs and the handles; each module
         // is destroyed once, after its only use.
         unsafe {
             let vert = self.create_shader_module(desc.vert)?;
-            let pipeline = self.create_shader_module(desc.frag).and_then(|frag| {
-                let pipeline = self.create_pipeline(vert, frag, desc.layout, desc.render_pass);
-                self.destroy_shader_module(frag);
-                pipeline
-            });
+            let pipeline = if paints == Paints::Counts {
+                self.create_pipeline(vert, None, desc, paints)
+            } else {
+                self.create_shader_module(desc.frag).and_then(|frag| {
+                    let pipeline = self.create_pipeline(vert, Some(frag), desc, paints);
+                    self.destroy_shader_module(frag);
+                    pipeline
+                })
+            };
             self.destroy_shader_module(vert);
             pipeline
         }
     }
 
     /// # Safety
-    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), with its
-    /// two programs as live modules of this `Gpu`.
+    /// As for [`make_pipeline`](Self::make_pipeline), with its programs as live
+    /// modules of this `Gpu`.
     unsafe fn create_pipeline(
         &mut self,
         vert: VkShaderModule,
-        frag: VkShaderModule,
-        layout: VkPipelineLayout,
-        render_pass: VkRenderPass,
+        frag: Option<VkShaderModule>,
+        desc: &ScreenPipelineDesc<'_>,
+        paints: Paints,
     ) -> Result<VkPipeline, GpuError> {
         let stage = |stage, module| VkPipelineShaderStageCreateInfo {
             stage,
@@ -1306,7 +1434,8 @@ impl Gpu {
             pName: c"main".as_ptr(),
             ..VkPipelineShaderStageCreateInfo::new()
         };
-        let stages = [stage(VK_SHADER_STAGE_VERTEX_BIT, vert), stage(VK_SHADER_STAGE_FRAGMENT_BIT, frag)];
+        let stages = [stage(VK_SHADER_STAGE_VERTEX_BIT, vert), stage(VK_SHADER_STAGE_FRAGMENT_BIT, frag.unwrap_or(VkShaderModule::NULL))];
+        let stage_count = 1 + frag.is_some() as u32;
         let vertex_input = VkPipelineVertexInputStateCreateInfo::new();
         let input_assembly = VkPipelineInputAssemblyStateCreateInfo {
             topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
@@ -1321,14 +1450,19 @@ impl Gpu {
             lineWidth: 1.0,
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
-        let multisample = VkPipelineMultisampleStateCreateInfo {
-            rasterizationSamples: VK_SAMPLE_COUNT_1_BIT,
-            ..VkPipelineMultisampleStateCreateInfo::new()
+        let (samples, writes) = match paints {
+            Paints::Color => (
+                VK_SAMPLE_COUNT_1_BIT,
+                VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+            ),
+            Paints::Counts => (layer::SAMPLES, 0),
+            Paints::Counted => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
         };
-        let blend_attachment = VkPipelineColorBlendAttachmentState {
-            colorWriteMask: VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-            ..VkPipelineColorBlendAttachmentState::zeroed()
-        };
+        let multisample =
+            VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
+        let stencil = layer::stencil_state(paints);
+        let blend_attachment =
+            VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() };
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: 1,
             pAttachments: &blend_attachment,
@@ -1341,18 +1475,19 @@ impl Gpu {
             ..VkPipelineDynamicStateCreateInfo::new()
         };
         let ci = VkGraphicsPipelineCreateInfo {
-            stageCount: stages.len() as u32,
+            stageCount: stage_count,
             pStages: stages.as_ptr(),
             pVertexInputState: &vertex_input,
             pInputAssemblyState: &input_assembly,
             pViewportState: &viewport,
             pRasterizationState: &raster,
             pMultisampleState: &multisample,
+            pDepthStencilState: stencil.as_ref().map_or(null(), |s| s as *const _),
             pColorBlendState: &blend,
             pDynamicState: &dynamic,
-            layout,
-            renderPass: render_pass,
-            subpass: 0,
+            layout: desc.layout,
+            renderPass: desc.render_pass,
+            subpass: desc.subpass,
             basePipelineIndex: -1,
             ..VkGraphicsPipelineCreateInfo::new()
         };
@@ -1764,6 +1899,22 @@ mod tests {
         assert_eq!(choose_memory_type(&desktop, any, SEEN, CACHED), Some(4));
         assert_eq!(choose_memory_type(&desktop, any & !(1 << 4), SEEN, CACHED), Some(2));
         assert_eq!(choose_memory_type(&[], any, 0, 0), None);
+    }
+
+    #[test]
+    fn what_a_pass_forgets_gets_memory_that_costs_nothing() {
+        const LOCAL: u32 = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        const LAZY: u32 = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+        const SEEN: u32 = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        let types = |flags: &[u32]| flags.iter().map(|f| VkMemoryType { propertyFlags: *f, heapIndex: 0 }).collect::<Vec<_>>();
+        let any = u32::MAX;
+        let phone = types(&[LOCAL, LOCAL | SEEN, LOCAL | LAZY]);
+        assert_eq!(choose_by_wishes(&phone, any, 0, &layer::FORGOTTEN), Some(2), "a phone has some that is filled only if it must be");
+        assert_eq!(choose_by_wishes(&phone, 0b011, 0, &layer::FORGOTTEN), Some(0), "but not for this image");
+        let desktop = types(&[SEEN, LOCAL]);
+        assert_eq!(choose_by_wishes(&desktop, any, 0, &layer::FORGOTTEN), Some(1), "the second wish");
+        assert_eq!(choose_by_wishes(&desktop, 0b01, 0, &layer::FORGOTTEN), Some(0), "none is granted: they are wishes");
+        assert_eq!(choose_by_wishes(&desktop, 0b01, LOCAL, &layer::FORGOTTEN), None, "what is required is not");
     }
 
     #[test]

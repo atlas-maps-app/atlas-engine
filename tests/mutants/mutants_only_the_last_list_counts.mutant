@@ -1,0 +1,8 @@
+# Of two lists of names the first is forgotten without a word.
+file: xtask/src/main.rs
+killed-by: -p xtask --bin xtask several_runs_share_the_mutants
+--- find
+            if twice {
+--- replace
+            if twice && options.is_empty() {
+--- end

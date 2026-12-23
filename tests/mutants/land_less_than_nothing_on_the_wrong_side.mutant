@@ -1,0 +1,9 @@
+# Where outlines cross and less than nothing is inside, the way back along the side of a square
+# is counted for the square on the other side.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans any_outline_counts_as_often_as_it_goes_round
+--- find
+                fan.extend((times..0).flat_map(|_| [(to, inner), (inner, from)]));
+--- replace
+                fan.extend((times..0).flat_map(|_| [(to, from)]).filter(|_| inner[0] > 0));
+--- end

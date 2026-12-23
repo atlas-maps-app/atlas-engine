@@ -95,7 +95,9 @@ unchanged; which of the two an engine does is fixed when it is created
   wait that protects an evicted pipeline.
 - **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
   packet), `SurfaceLost`, `TargetTooLarge` and `NoTarget` leave the engine
-  usable. Any other error is final: later calls return `GpuError::Failed`, and
+  usable. (`NoTarget`: something of the target's size could not be made. If that is only
+  the mask of [the land](land.md), frames without land are drawn all the same.) Any
+  other error is final: later calls return `GpuError::Failed`, and
   dropping the engine still releases everything, unless waiting for the GPU
   fails: then everything is left behind rather than destroyed while in use.
 - **Deferred pipeline destruction**: a pipeline evicted from the cache may

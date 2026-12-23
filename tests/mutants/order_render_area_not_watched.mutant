@@ -1,0 +1,8 @@
+# The watch does not see that a pass draws beyond its framebuffer.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_drawn_beyond_an_image
+--- find
+        w.fits("a render area", end, ("framebuffer", framebuffer.0));
+--- replace
+        let _ = end;
+--- end

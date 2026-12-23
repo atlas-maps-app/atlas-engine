@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 714 entries today. This catches a field at the
+entry, in both directions: 820 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (415 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (474 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (82 today) and
+declarations go to `abi/signatures.txt` (90 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -95,13 +95,27 @@ In the same builds `src/trace/order.rs` sits between the engine and the
 driver and applies the rules a CPU driver never enforces: a semaphore must be
 free before it is signalled, a command buffer finished before it is recorded
 over and recorded anew after a one-time submission, nothing in flight may use an
-object that is destroyed. (Watched are pipelines, framebuffers, render passes,
-buffers, images, image views, command pools, swapchains, fences and
-semaphores; not device memory and query pools.) "Finished" means
-what an application may know (a fence it waited for, an image it got back), not
-what the driver happens to have done. It is a small state machine in safe
-code, tested by itself with twenty-six kinds of misuse; every GPU test ends by
-requiring that no rule was broken (`e2e::gpu_lock`).
+object that is destroyed, nor may a descriptor set be written that something in flight
+uses. "Finished" means what an application may know (a fence it waited for, an image it
+got back), not what the driver happens to have done.
+
+Commands name few of the objects that they need. The others are behind them: the views of
+a framebuffer, their images, the memory of those, and all that a descriptor set leads to.
+The watch notes what needs what when it is made. So it notices when any of it is destroyed
+under a frame in flight, and also when commands are submitted that lead to something that
+is gone: whether it was destroyed after anything was made from it or before, and even if
+something else has got its handle since. (Memory that was freed may still hold the right
+picture: a CPU driver does not show that.) For this it hears of everything that is made
+and destroyed. Watched are pipelines, framebuffers, render passes, buffers, images, their
+views and their memory, descriptor pools and their sets, command pools, swapchains, fences
+and semaphores; not query pools.
+
+And nothing may be drawn beyond an image: how large each one is, is noted, too, and a
+framebuffer has to fit into all of its images and a pass into its framebuffer.
+
+It is a small state machine in safe code. Every one of its rules is broken on purpose, by
+itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
+test ends by requiring that none was broken (`e2e::gpu_lock`).
 
 The state machine is fed by functions that stand in front of the driver. A
 correct engine cannot show that they notice anything, so
@@ -136,7 +150,10 @@ Three more tools in the same builds:
   missing, and what the driver reports can be changed after the fact: limits,
   queue families, memory types, surface formats, the number of swapchain images
   (`change_reports`). A made-up number never makes the driver write more than
-  there is room for.
+  there is room for. A test that starts a whole program cannot call any of that in it:
+  it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
+  how many calls to let through, how many to answer, and what). The shipping program does
+  not look there.
 - **Programs** (`answers::change_programs`) are shown to a test on their way into
   the driver, which can be given another one instead. So the tests see what is
   compiled, and can compare its pictures with those of the program it was made of
@@ -153,6 +170,8 @@ Three more tools in the same builds:
 - Structures the engine only ever points at with a null pointer
   (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
   declared as opaque types: their names are verified, they have no layout.
+- The order watch does not look at the parts of a pass, at the dependencies between them, or
+  at whether a program was made for the pass it draws in.
 - Call tracing supports one Vulkan driver per process, and its counters are
   process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the

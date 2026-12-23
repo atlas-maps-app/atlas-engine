@@ -1,0 +1,8 @@
+# The land is taken away while a program that was made for its pass still waits to be destroyed.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_goes_with_all_of_its_programs
+--- find
+            // Some of them may have been made for the land's pass.
+            self.destroy_retired(u64::MAX);
+--- replace
+--- end

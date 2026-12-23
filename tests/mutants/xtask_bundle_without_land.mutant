@@ -1,0 +1,7 @@
+# The application bundle is made without the land.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+    copy(&root.join("assets/land.mosaic"), "Resources/land.mosaic")?;
+--- replace
+--- end

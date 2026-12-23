@@ -3,7 +3,7 @@
 file: crates/atlas_geo/src/mosaic.rs
 killed-by: -p atlas_assembler --test mosaic outlines_along_the_borders_of_tiles_do_no_harm
 --- find
-        self.ends.push((if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
+        self.ends.push(turn_at(if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
 --- replace
-        self.ends.push((at, turn));
+        self.ends.push(turn_at(at, turn));
 --- end

@@ -37,11 +37,11 @@ nothing of it exists: no query pool, no command, not even the functions are
 loaded. This is the number the adaptive controller needs: with vsync the
 interval between frames never shows that there is headroom.
 
-`atlas --measure` prints all of it; with `--present` it measures the swapchain
-path on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
-`measure` cargo feature (on by default); without it the app uses the system
-allocator untouched. What it writes down at each allocation is in the program once,
-as a function: copied into every place that allocates it took 20 KB.
+`atlas --measure` prints all of it; with `--present` it measures the swapchain path on a
+headless surface (frame interval, time blocked, presents). The allocator is behind the app's
+`measure` cargo feature (on by default); without it the app uses the system allocator untouched.
+What it writes down at each allocation is in the program once, as a function: copied into every
+place that allocates it took 20 KB.
 
 ## Known flaws
 
@@ -55,5 +55,9 @@ as a function: copied into every place that allocates it took 20 KB.
   overlap the work of neighbouring frames and may round timestamps to coarse
   points; whether the number is good enough to steer by has to be checked on
   each kind of GPU.
-- `upload_bytes` is always 0: nothing but push constants is uploaded yet, and
-  those are counted as `push_constant_bytes`.
+- On a surface the work on vertices may begin before the swapchain's image is there, and
+  so before the first timestamp. That was next to nothing, but the land has up to 50 000
+  triangles in a frame: on a tile-based GPU a part of their time may be missing.
+- `upload_bytes` is always 0: no frame uploads anything but push constants, and
+  those are counted as `push_constant_bytes`. The corners of the land are copied once,
+  when the engine is given them, and show in the GPU memory only.

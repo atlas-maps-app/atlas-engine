@@ -28,6 +28,7 @@ static USED: AtomicU64 = AtomicU64::new(HANDLES);
 pub struct Stage {
     d: DeviceFns,
     w: SwapchainFns,
+    l: LayerFns,
     /// Added to the handles given, so that no two stages share one.
     base: u64,
 }
@@ -48,14 +49,22 @@ impl Stage {
         // SAFETY: every entry is replaced below or `not_played`, which never
         // returns, whatever it is called with. `traced` panics if the process
         // has another driver.
-        let (d, w) = unsafe {
+        let (d, w, l) = unsafe {
             let d = DeviceFns::load(|_| not_played as *const c_void).expect("all there");
-            let w = SwapchainFns::load(|_| not_played as *const c_void).expect("all there");
+            let l = LayerFns::load(|_| not_played as *const c_void).expect("all there");
             let d = DeviceFns {
                 vkGetDeviceQueue: get_device_queue,
                 vkDeviceWaitIdle: device_wait_idle,
                 vkAllocateCommandBuffers: allocate_command_buffers,
                 vkCreateFramebuffer: create_framebuffer,
+                vkCreateImage: create_image,
+                vkCreateImageView: create_image_view,
+                vkCreateBuffer: create_buffer,
+                vkCreateRenderPass: create_render_pass,
+                vkCreateGraphicsPipelines: create_graphics_pipelines,
+                vkAllocateMemory: allocate_memory,
+                vkBindImageMemory: bind_image_memory,
+                vkBindBufferMemory: bind_buffer_memory,
                 vkBeginCommandBuffer: begin_command_buffer,
                 vkEndCommandBuffer: end_command_buffer,
                 vkCmdBeginRenderPass: cmd_begin_render_pass,
@@ -73,17 +82,27 @@ impl Stage {
                 vkDestroyImage: destroy,
                 vkDestroyImageView: destroy,
                 vkDestroyCommandPool: destroy,
+                vkFreeMemory: destroy,
                 ..d
             };
             let w = SwapchainFns {
                 vkAcquireNextImageKHR: acquire_next_image,
                 vkQueuePresentKHR: queue_present,
+                vkCreateSwapchainKHR: create_swapchain,
+                vkGetSwapchainImagesKHR: get_swapchain_images,
                 vkDestroySwapchainKHR: destroy,
-                ..w
             };
-            (order::device(d.traced()), order::swapchain(w.traced()))
+            let l = LayerFns {
+                vkCreateDescriptorPool: create_descriptor_pool,
+                vkAllocateDescriptorSets: allocate_descriptor_sets,
+                vkUpdateDescriptorSets: update_descriptor_sets,
+                vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
+                vkDestroyDescriptorPool: destroy,
+                ..l
+            };
+            (order::device(d.traced()), order::swapchain(w.traced()), order::layers(l.traced()))
         };
-        let stage = Self { d, w, base: USED.fetch_add(HANDLES, Ordering::Relaxed) };
+        let stage = Self { d, w, l, base: USED.fetch_add(HANDLES, Ordering::Relaxed) };
         NEXT.store(stage.number(1), Ordering::Relaxed);
         let mut queue = VkQueue::NULL;
         // SAFETY (this block and all below): the commands are those above, which
@@ -122,12 +141,123 @@ impl Stage {
         unsafe { (self.d.vkAllocateCommandBuffers)(self.device(), &info, &mut out) }
     }
 
+    /// Without a size: whatever is behind `view`, it fits.
     pub fn create_framebuffer(&self, framebuffer: u64, view: u64) -> VkResult {
+        self.create_framebuffer_of(framebuffer, &[view], [0, 0])
+    }
+
+    pub fn create_framebuffer_of(&self, framebuffer: u64, views: &[u64], [width, height]: [u32; 2]) -> VkResult {
         NEXT.store(self.number(framebuffer), Ordering::Relaxed);
-        let view = VkImageView(self.number(view));
-        let info = VkFramebufferCreateInfo { attachmentCount: 1, pAttachments: &view, ..VkFramebufferCreateInfo::new() };
+        let views: Vec<VkImageView> = views.iter().map(|view| VkImageView(self.number(*view))).collect();
+        let (attachmentCount, pAttachments) = (views.len() as u32, views.as_ptr());
+        let info = VkFramebufferCreateInfo { attachmentCount, pAttachments, width, height, ..VkFramebufferCreateInfo::new() };
         let mut out = VkFramebuffer::NULL;
         unsafe { (self.d.vkCreateFramebuffer)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn create_image(&self, image: u64, [width, height]: [u32; 2]) -> VkResult {
+        NEXT.store(self.number(image), Ordering::Relaxed);
+        let info = VkImageCreateInfo { extent: VkExtent3D { width, height, depth: 1 }, ..VkImageCreateInfo::new() };
+        let mut out = VkImage::NULL;
+        unsafe { (self.d.vkCreateImage)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn create_image_view(&self, view: u64, image: u64) -> VkResult {
+        NEXT.store(self.number(view), Ordering::Relaxed);
+        let info = VkImageViewCreateInfo { image: VkImage(self.number(image)), ..VkImageViewCreateInfo::new() };
+        let mut out = VkImageView::NULL;
+        unsafe { (self.d.vkCreateImageView)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn create_buffer(&self, buffer: u64) -> VkResult {
+        NEXT.store(self.number(buffer), Ordering::Relaxed);
+        let (info, mut out) = (VkBufferCreateInfo::new(), VkBuffer::NULL);
+        unsafe { (self.d.vkCreateBuffer)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn create_render_pass(&self, render_pass: u64) -> VkResult {
+        NEXT.store(self.number(render_pass), Ordering::Relaxed);
+        let (info, mut out) = (VkRenderPassCreateInfo::new(), VkRenderPass::NULL);
+        unsafe { (self.d.vkCreateRenderPass)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn create_pipeline(&self, pipeline: u64) -> VkResult {
+        NEXT.store(self.number(pipeline), Ordering::Relaxed);
+        let (info, mut out) = (VkGraphicsPipelineCreateInfo::new(), VkPipeline::NULL);
+        unsafe { (self.d.vkCreateGraphicsPipelines)(self.device(), VkPipelineCache::NULL, 1, &info, null(), &mut out) }
+    }
+
+    pub fn create_descriptor_pool(&self, pool: u64) -> VkResult {
+        NEXT.store(self.number(pool), Ordering::Relaxed);
+        let (info, mut out) = (VkDescriptorPoolCreateInfo::new(), VkDescriptorPool::NULL);
+        unsafe { (self.l.vkCreateDescriptorPool)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn allocate_memory(&self, memory: u64) -> VkResult {
+        NEXT.store(self.number(memory), Ordering::Relaxed);
+        let (info, mut out) = (VkMemoryAllocateInfo::new(), VkDeviceMemory::NULL);
+        unsafe { (self.d.vkAllocateMemory)(self.device(), &info, null(), &mut out) }
+    }
+
+    pub fn bind_image(&self, image: u64, memory: u64) -> VkResult {
+        let (image, memory) = (VkImage(self.number(image)), VkDeviceMemory(self.number(memory)));
+        unsafe { (self.d.vkBindImageMemory)(self.device(), image, memory, 0) }
+    }
+
+    pub fn bind_buffer(&self, buffer: u64, memory: u64) -> VkResult {
+        let (buffer, memory) = (VkBuffer(self.number(buffer)), VkDeviceMemory(self.number(memory)));
+        unsafe { (self.d.vkBindBufferMemory)(self.device(), buffer, memory, 0) }
+    }
+
+    pub fn create_swapchain(&self, swapchain: u64, [width, height]: [u32; 2]) -> VkResult {
+        NEXT.store(self.number(swapchain), Ordering::Relaxed);
+        let info = VkSwapchainCreateInfoKHR { imageExtent: VkExtent2D { width, height }, ..VkSwapchainCreateInfoKHR::new() };
+        let mut out = VkSwapchainKHR::NULL;
+        unsafe { (self.w.vkCreateSwapchainKHR)(self.device(), &info, null(), &mut out) }
+    }
+
+    /// Asks for the images of a swapchain; this driver has two, `first` and the next.
+    pub fn swapchain_images(&self, swapchain: u64, first: u64) -> VkResult {
+        NEXT.store(self.number(first), Ordering::Relaxed);
+        let (mut count, mut images) = (2, [VkImage::NULL; 2]);
+        let swapchain = VkSwapchainKHR(self.number(swapchain));
+        unsafe { (self.w.vkGetSwapchainImagesKHR)(self.device(), swapchain, &mut count, images.as_mut_ptr()) }
+    }
+
+    /// One descriptor set from `pool`.
+    pub fn allocate_set(&self, pool: u64, set: u64) -> VkResult {
+        NEXT.store(self.number(set), Ordering::Relaxed);
+        let layout = VkDescriptorSetLayout::NULL;
+        let info = VkDescriptorSetAllocateInfo {
+            descriptorPool: VkDescriptorPool(self.number(pool)),
+            descriptorSetCount: 1,
+            pSetLayouts: &layout,
+            ..VkDescriptorSetAllocateInfo::new()
+        };
+        let mut out = VkDescriptorSet::NULL;
+        unsafe { (self.l.vkAllocateDescriptorSets)(self.device(), &info, &mut out) }
+    }
+
+    /// Binding 0 of `set` leads to `buffer`, binding 1 to `view`.
+    pub fn describe(&self, set: u64, buffer: u64, view: u64) {
+        let buffer = VkDescriptorBufferInfo { buffer: VkBuffer(self.number(buffer)), offset: 0, range: VK_WHOLE_SIZE };
+        let view = VkDescriptorImageInfo {
+            sampler: VkSampler::NULL,
+            imageView: VkImageView(self.number(view)),
+            imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        };
+        let write = VkWriteDescriptorSet { dstSet: VkDescriptorSet(self.number(set)), descriptorCount: 1, ..VkWriteDescriptorSet::new() };
+        let writes = [
+            VkWriteDescriptorSet { descriptorType: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, pBufferInfo: &buffer, ..write },
+            VkWriteDescriptorSet { dstBinding: 1, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &view, ..write },
+        ];
+        unsafe { (self.l.vkUpdateDescriptorSets)(self.device(), 2, writes.as_ptr(), 0, null()) }
+    }
+
+    pub fn bind_set(&self, command: u64, set: u64) {
+        let (command, set) = (VkCommandBuffer(self.pointer(command)), VkDescriptorSet(self.number(set)));
+        let (point, layout) = (VK_PIPELINE_BIND_POINT_GRAPHICS, VkPipelineLayout::NULL);
+        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, 0, 1, &set, 0, null()) }
     }
 
     pub fn begin(&self, command: u64, flags: VkFlags) -> VkResult {
@@ -139,10 +269,16 @@ impl Stage {
         unsafe { (self.d.vkEndCommandBuffer)(VkCommandBuffer(self.pointer(command))) }
     }
 
+    /// With an empty area to draw to.
     pub fn begin_render_pass(&self, command: u64, render_pass: u64, framebuffer: u64) {
+        self.begin_render_pass_on(command, render_pass, framebuffer, VkRenderPassBeginInfo::new().renderArea);
+    }
+
+    pub fn begin_render_pass_on(&self, command: u64, render_pass: u64, framebuffer: u64, renderArea: VkRect2D) {
         let info = VkRenderPassBeginInfo {
             renderPass: VkRenderPass(self.number(render_pass)),
             framebuffer: VkFramebuffer(self.number(framebuffer)),
+            renderArea,
             ..VkRenderPassBeginInfo::new()
         };
         unsafe { (self.d.vkCmdBeginRenderPass)(VkCommandBuffer(self.pointer(command)), &info, VK_SUBPASS_CONTENTS_INLINE) }
@@ -229,8 +365,14 @@ impl Stage {
     pub fn destroy_image(&self, image: u64) {
         unsafe { (self.d.vkDestroyImage)(self.device(), VkImage(self.number(image)), null()) }
     }
+    pub fn free(&self, memory: u64) {
+        unsafe { (self.d.vkFreeMemory)(self.device(), VkDeviceMemory(self.number(memory)), null()) }
+    }
     pub fn destroy_image_view(&self, view: u64) {
         unsafe { (self.d.vkDestroyImageView)(self.device(), VkImageView(self.number(view)), null()) }
+    }
+    pub fn destroy_descriptor_pool(&self, pool: u64) {
+        unsafe { (self.l.vkDestroyDescriptorPool)(self.device(), VkDescriptorPool(self.number(pool)), null()) }
     }
     pub fn destroy_command_pool(&self, pool: u64) {
         unsafe { (self.d.vkDestroyCommandPool)(self.device(), VkCommandPool(self.number(pool)), null()) }
@@ -271,14 +413,82 @@ unsafe extern "system" fn allocate_command_buffers(
     unsafe { *out = VkCommandBuffer(next_handle()) };
     VK_SUCCESS
 }
-unsafe extern "system" fn create_framebuffer(
+
+macro_rules! creators {
+    ($( $name:ident($info:ty) -> $handle:ident; )*) => {$(
+        unsafe extern "system" fn $name(_: VkDevice, _: *const $info, _: *const c_void, out: *mut $handle) -> VkResult {
+            unsafe { *out = $handle(NEXT.load(Ordering::Relaxed)) };
+            VK_SUCCESS
+        }
+    )*};
+}
+
+creators! {
+    create_framebuffer(VkFramebufferCreateInfo) -> VkFramebuffer;
+    create_image(VkImageCreateInfo) -> VkImage;
+    create_image_view(VkImageViewCreateInfo) -> VkImageView;
+    create_buffer(VkBufferCreateInfo) -> VkBuffer;
+    create_render_pass(VkRenderPassCreateInfo) -> VkRenderPass;
+    create_descriptor_pool(VkDescriptorPoolCreateInfo) -> VkDescriptorPool;
+    create_swapchain(VkSwapchainCreateInfoKHR) -> VkSwapchainKHR;
+    allocate_memory(VkMemoryAllocateInfo) -> VkDeviceMemory;
+}
+
+unsafe extern "system" fn create_graphics_pipelines(
     _: VkDevice,
-    _: *const VkFramebufferCreateInfo,
+    _: VkPipelineCache,
+    _: u32,
+    _: *const VkGraphicsPipelineCreateInfo,
     _: *const c_void,
-    out: *mut VkFramebuffer,
+    out: *mut VkPipeline,
 ) -> VkResult {
-    unsafe { *out = VkFramebuffer(NEXT.load(Ordering::Relaxed)) };
+    unsafe { *out = VkPipeline(NEXT.load(Ordering::Relaxed)) };
     VK_SUCCESS
+}
+unsafe extern "system" fn bind_image_memory(_: VkDevice, _: VkImage, _: VkDeviceMemory, _: VkDeviceSize) -> VkResult {
+    VK_SUCCESS
+}
+unsafe extern "system" fn bind_buffer_memory(_: VkDevice, _: VkBuffer, _: VkDeviceMemory, _: VkDeviceSize) -> VkResult {
+    VK_SUCCESS
+}
+/// (`out` may be null: then the number is all that is asked for.)
+unsafe extern "system" fn get_swapchain_images(_: VkDevice, _: VkSwapchainKHR, count: *mut u32, out: *mut VkImage) -> VkResult {
+    unsafe {
+        if !out.is_null() {
+            for i in 0..2 {
+                *out.add(i) = VkImage(NEXT.load(Ordering::Relaxed) + i as u64);
+            }
+        }
+        *count = 2;
+    }
+    VK_SUCCESS
+}
+unsafe extern "system" fn allocate_descriptor_sets(
+    _: VkDevice,
+    _: *const VkDescriptorSetAllocateInfo,
+    out: *mut VkDescriptorSet,
+) -> VkResult {
+    unsafe { *out = VkDescriptorSet(NEXT.load(Ordering::Relaxed)) };
+    VK_SUCCESS
+}
+unsafe extern "system" fn update_descriptor_sets(
+    _: VkDevice,
+    _: u32,
+    _: *const VkWriteDescriptorSet,
+    _: u32,
+    _: *const VkCopyDescriptorSet,
+) {
+}
+unsafe extern "system" fn cmd_bind_descriptor_sets(
+    _: VkCommandBuffer,
+    _: u32,
+    _: VkPipelineLayout,
+    _: u32,
+    _: u32,
+    _: *const VkDescriptorSet,
+    _: u32,
+    _: *const u32,
+) {
 }
 unsafe extern "system" fn begin_command_buffer(_: VkCommandBuffer, _: *const VkCommandBufferBeginInfo) -> VkResult {
     VK_SUCCESS

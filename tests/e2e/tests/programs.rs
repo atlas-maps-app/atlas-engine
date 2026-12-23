@@ -6,22 +6,31 @@
 
 use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::change_programs;
-use atlas_engine::{Engine, Settings, build_frame_under};
+use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_math::DVec3;
+use e2e::land::World;
 use e2e::spirv::{Module, op};
-use e2e::{SUN, engine, gpu_lock};
+use e2e::{SUN, gpu_lock};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// The parts, and the specialization constant that switches each of them.
-const PARTS: [(Features, u32); 5] =
-    [(Features::ATMOSPHERE, 0), (Features::GRATICULE, 1), (Features::AURORA, 5), (Features::DITHER, 7), (Features::SUN, 8)];
+const PARTS: [(Features, u32); 6] = [
+    (Features::ATMOSPHERE, 0),
+    (Features::GRATICULE, 1),
+    (Features::AURORA, 5),
+    (Features::DITHER, 7),
+    (Features::SUN, 8),
+    (Features::LAND, 10),
+];
 const OUTPUT_MODE: u32 = 4;
+/// Where a program keeps what it is connected with, but for buffers (a storage class).
+const UNIFORM_CONSTANT: u32 = 0;
 const OUTPUTS: [OutputMode; 4] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10];
 const SIZE: (u32, u32) = (192, 128);
 
@@ -31,6 +40,13 @@ fn sets() -> impl Iterator<Item = Features> {
         let on = PARTS.iter().enumerate().filter(|(n, _)| set >> n & 1 == 1);
         on.fold(Features::NONE, |features, (_, (part, _))| features.with(*part))
     })
+}
+
+/// One that has everything a frame may ask for, whatever is on.
+fn engine(output: OutputMode) -> Engine {
+    let mut engine = e2e::engine(SIZE.0, SIZE.1, output);
+    engine.set_land(Some(&World::shipped().corners)).unwrap();
+    engine
 }
 
 /// Northern Norway from 300 km up: at night, when an aurora shows, or by day,
@@ -43,7 +59,8 @@ fn frame(night: bool, features: Features, tier: u8, output: OutputMode) -> Frame
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    build_frame_under(&mut frame, &view, &Sky { kp: 5.0, seconds: 40.0 }, &Settings { features, tier, output }).unwrap();
+    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::shipped().land) };
+    build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
     frame
 }
 
@@ -69,7 +86,7 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
     let whole = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     assert!(whole.settings().len() >= PARTS.len(), "the shipped program has all the switches");
     for output in OUTPUTS {
-        let mut eng = engine(SIZE.0, SIZE.1, output);
+        let mut eng = engine(output);
         for (n, features) in sets().enumerate() {
             let what = format!("{features:?}, {output:?}");
             let frame = frame(true, features, n as u8 % (MAX_TIER + 1), output);
@@ -96,6 +113,74 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
         }
     }
+}
+
+/// What a program has to do with pictures that others have drawn: the types of such
+/// pictures, the variables that are one, and the places where it looks at one.
+fn of_images(program: &[u32]) -> (usize, usize, usize) {
+    let instructions = instructions(program);
+    let count = |what: &dyn Fn(&[u32]) -> bool| instructions.iter().filter(|i| what(i)).count();
+    let variable = |i: &[u32]| i[0] as u16 == op::VARIABLE && i[3] == UNIFORM_CONSTANT;
+    (count(&|i| i[0] as u16 == op::TYPE_IMAGE), count(&variable), count(&|i| i[0] as u16 == op::IMAGE_READ))
+}
+
+/// The instructions of a program, one after the other.
+fn instructions(program: &[u32]) -> Vec<&[u32]> {
+    let mut rest = &program[5..];
+    let mut out = Vec::new();
+    while !rest.is_empty() {
+        let (instruction, after) = rest.split_at((rest[0] >> 16) as usize);
+        out.push(instruction);
+        rest = after;
+    }
+    out
+}
+
+/// Rule 6 for what a program is connected with: without land no driver hears that
+/// there could be an image of it. (One that did would look for it where nothing is.)
+#[test]
+fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
+    let _gpu = gpu_lock();
+    assert_eq!(of_images(&GLOBE_FRAG), (1, 1, 1), "the shipped program looks at one image");
+    for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr] {
+        let mut eng = engine(output);
+        for features in [Features::NONE, Features::ALL.with(Features::SUN), Features::LAND, Features::ALL.with(Features::LAND)] {
+            let frame = frame(false, features, 1, output);
+            assert_eq!(frame.tiles().is_empty(), !features.contains(Features::LAND), "{features:?}");
+            let programs = handed_over(|| {
+                eng.render(&frame).unwrap();
+            });
+            let (_, variables, reads) = of_images(&programs[1]);
+            let land = usize::from(features.contains(Features::LAND));
+            assert_eq!((variables, reads), (land, land), "{features:?}, {output:?}");
+        }
+    }
+}
+
+/// The program without the image it looks at. What it would find there is anything.
+///
+/// The whole program names that image, and where there is no land no pipeline has a
+/// place for it: such a program must not be handed over then, whether the code that
+/// looks at the image can run or not (Vulkan's specification, "Descriptor Set Interface").
+/// SwiftShader ends the process. So the comparison below takes the image out where
+/// land is off. That changes no number of the picture, since the code cannot run, and
+/// hides nothing: that the engine leaves the image out itself is what the test above
+/// is for.
+fn without_its_image(program: &[u32]) -> Vec<u32> {
+    let mut out = Vec::from(&program[..5]);
+    let all = instructions(program);
+    let image = all.iter().find(|i| i[0] as u16 == op::VARIABLE && i[3] == UNIFORM_CONSTANT).expect("the image")[2];
+    let looks: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::LOAD && i[3] == image).map(|i| i[2]).collect();
+    for i in all {
+        match i[0] as u16 {
+            op::VARIABLE if i[2] == image => {}
+            op::NAME | op::DECORATE if i[1] == image => {}
+            op::LOAD if i[3] == image => {}
+            op::IMAGE_READ if looks.contains(&i[3]) => out.extend([3 << 16 | u32::from(op::UNDEF), i[1], i[2]]),
+            _ => out.extend(i),
+        }
+    }
+    out
 }
 
 /// The whole program with other defaults for its specialization constants. A
@@ -146,7 +231,9 @@ fn numbers(eng: &Engine) -> Vec<u32> {
 #[test]
 fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let _gpu = gpu_lock();
-    let mut engines = OUTPUTS.map(|output| (engine(SIZE.0, SIZE.1, output), engine(SIZE.0, SIZE.1, output)));
+    let mut engines = OUTPUTS.map(|output| (engine(output), engine(output)));
+    let no_image = without_its_image(&GLOBE_FRAG);
+    assert_eq!(of_images(&no_image), (1, 0, 0));
     // Each set with one of the first three outputs. The fourth differs from the
     // second in the steps of its dithering only.
     let usual = sets().enumerate().map(|(n, features)| (n, features, n % 3));
@@ -161,10 +248,12 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
         let settings = frame.packets()[0].key.spec;
         let replaced = Arc::new(Mutex::new(0));
         let count = replaced.clone();
-        let _watching = change_programs(move |program| {
-            (program[..] != GLOBE_VERT[..]).then(|| {
+        let program = if features.contains(Features::LAND) { &GLOBE_FRAG[..] } else { &no_image };
+        let program = with_defaults(program, &settings);
+        let _watching = change_programs(move |given| {
+            (given[..] != GLOBE_VERT[..]).then(|| {
                 *count.lock().unwrap() += 1;
-                with_defaults(&GLOBE_FRAG, &settings)
+                program.clone()
             })
         });
         whole.render(&frame).unwrap();

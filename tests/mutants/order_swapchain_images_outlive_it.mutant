@@ -1,0 +1,8 @@
+# The watch does not know that the images of a swapchain go with it.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_the_images_of_a_swapchain_go_with_it
+--- find
+        self.forget_with_its_parts(("swapchain", swapchain));
+--- replace
+        self.forget(("swapchain", swapchain));
+--- end

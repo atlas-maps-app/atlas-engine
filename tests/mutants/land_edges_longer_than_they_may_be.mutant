@@ -1,0 +1,8 @@
+# A long edge is cut into one part too few.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans no_edge_is_longer_than_it_may_be
+--- find
+(d[0].hypot(d[1]) / longest).ceil()
+--- replace
+(d[0].hypot(d[1]) / longest).floor().max(1.0)
+--- end

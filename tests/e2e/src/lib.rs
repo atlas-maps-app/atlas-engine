@@ -8,6 +8,8 @@
 
 pub mod atmosphere_reference;
 pub mod aurora_reference;
+pub mod failing;
+pub mod land;
 pub mod reference;
 pub mod shim;
 pub mod source;

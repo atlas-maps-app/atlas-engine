@@ -93,7 +93,7 @@ are always the same.
 | shift, control | 4 times faster, 4 times slower |
 | comma, period | turn time back or forward, an hour per second |
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
-| G, T, N, U | graticule, atmosphere, northern lights, sun on or off |
+| G, T, N, U, C | graticule, atmosphere, northern lights, sun, land (its coasts) on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -121,15 +121,18 @@ Keys and pointer movements are posted to the system's event queue and come
 back the way a person's would. The test works out the same flight from the
 camera's rules, draws it offscreen, and requires the same camera, to the last
 bit, and the same picture, byte for byte. Two more tests cover drawing only
-when something changes, and resizing, switching parts and closing. The order of
+when something changes, and resizing, switching parts and closing. Two are about the
+land: switched off, it leaves nothing behind on the GPU (the step `memory` of a script
+says how many bytes and objects there are, and the test knows how many there have to be);
+and a window that grows until there is no memory for it goes on without. The order of
 all Vulkan calls is watched in the program itself (`docs/parts/vk.md`).
 
-`crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway:
-the pictures while the eyes adapt, with the lights on and off, byte for byte;
-what the keys do to the exposure; a sun that blinds until it is switched off; how many frames and rounds of the loop a still
-aurora takes, eyes that adapt, and an evening at dusk; and that neither the
-flight nor the eyes leap after a pause. Rounds that something outside began, like
-a pointer that moves over the window, are counted apart.
+`crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway: the pictures
+while the eyes adapt, with the lights on and off, byte for byte; what the keys do to the
+exposure; a sun that blinds until it is switched off; how many frames and rounds of the loop a
+still aurora takes, eyes that adapt, and an evening at dusk; and that neither the flight nor the
+eyes leap after a pause. Rounds that something outside began, like a pointer that moves over the
+window, are counted apart.
 
 A small window appears several times, for up to ten seconds, and does not take
 the keyboard.

@@ -1,0 +1,9 @@
+# A new object gets the handle of one that was destroyed, and the order watch takes it for the
+# old one: it complains about programs that are right.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+        self.gone.retain(|gone| *gone != object);
+--- replace
+        let _ = object;
+--- end

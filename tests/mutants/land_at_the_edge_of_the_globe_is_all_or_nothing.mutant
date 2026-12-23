@@ -1,0 +1,9 @@
+# A pixel at the edge of the globe is all land or all sea, as if its samples in the sky had
+# nothing. They have what is behind the horizon.
+file: shaders/globe.frag
+killed-by: -p e2e --test land e2e_land_goes_on_to_the_edge_of_the_globe
+--- find
+            if (below < 1.42) {
+--- replace
+            if (disc < 0.71 * pc.cam_u.w * (2.0 * sqrt(c) + 0.71 * pc.cam_u.w)) {
+--- end

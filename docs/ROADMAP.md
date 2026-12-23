@@ -70,14 +70,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
      the land of the Earth in it (`docs/parts/assembler.md`).
-   - 6b ▶ **Land on the globe.** Two ways to be measured against each other: flat
-     triangles into an attachment that never leaves the tile, read by the globe's
-     program, which then lights each pixel once; and looking up in the globe's program
-     itself on which side of the coast a pixel is.
-   - 6c ◻ **Many layers.** Lines on the ellipsoid as instanced quads with analytic
-     antialiasing, more kinds of area, styling, label placement, a switch for each
-     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
-     through the gate.
+   - 6b ✅ **Land on the globe.** Its outlines are counted in a stencil and become a mask
+     that the globe's program reads in the same pass, so each pixel is lit once. Measured
+     against looking up in the globe's program itself on which side of the coast a pixel
+     is, and to be measured again on the first GPU (`docs/parts/land.md`).
+   - 6c ▶ **Many layers.** Lakes and ice first (other files of Natural Earth), then more
+     kinds of area, lines on the ellipsoid as instanced quads with analytic antialiasing,
+     styling, label placement, a switch for each layer. Base data: OpenStreetMap via
+     Overture / Overpass extracts, ingested offline through the gate.
 7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
    behind the gate), SDF or direct coverage, measured.
 

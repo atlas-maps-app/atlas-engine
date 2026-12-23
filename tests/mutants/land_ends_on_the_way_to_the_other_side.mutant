@@ -1,0 +1,9 @@
+# No ground is drawn that is more than 110 degrees away. If the Earth is some pixels wide that
+# is not enough for the samples at its edge.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_land_keeps_its_place_from_far_away
+--- find
+.min(PI).cos()
+--- replace
+.min(110f64.to_radians()).cos()
+--- end

@@ -7,6 +7,9 @@ cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # build, the README's numbers, Android
                                 # type-check
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
+cargo run -p xtask -- mutants land_,gpu_mask 2/4
+                                # only those with one of these in their names,
+                                # and of them the 2nd, 6th, 10th, ...
 ```
 
 ## Edge to edge
@@ -23,6 +26,10 @@ read back and judged. Four kinds of judgement, in order of preference:
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
      The converged shader matches it within 0.14%, tier 3 within 2% to 18%
      depending on the regime.
+   - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
+     with rays through every pixel. They know nothing of tiles, levels or the cube.
+     Where those are too coarse, close to the ground, the outlines of the finest
+     tiles are asked, still with rays.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -40,8 +47,11 @@ read back and judged. Four kinds of judgement, in order of preference:
    (journal): a barrier with the wrong mask changes neither the counts nor the
    picture a CPU driver draws. Every test that uses the GPU also fails if
    a semaphore, a fence, a command buffer or a destroyed object was used out of
-   order (order watch). What a driver rarely says (out of date, surface lost,
-   out of memory) is said in its place (answers).
+   order, or something was drawn beyond the end of an image (order watch). What a
+   driver rarely says (out of date, surface lost, out of memory) is said in its place
+   (answers): `failing.rs` lets every call that something consists of fail in turn and
+   requires that nothing is left behind. In a program that a test starts, the
+   environment says it (`ATLAS_ANSWERS`).
 
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
@@ -116,11 +126,12 @@ new hash, which shows as a line in the diff. Not covered: helper code inside a
 
 A test that passes proves little unless it fails when the code is wrong.
 `tests/mutants/` holds deliberate defects, each naming the test that must
-notice it. `xtask mutants [FILTER]` applies each one to a copy of the
+notice it. `xtask mutants [NAME,...] [K/N]` applies each one to a copy of the
 repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
-compiling. The ledger's own test is no kill unless the mutant names it: it
-fails for every edit of a test. See `tests/mutants/README.md`.
+compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
+own, do the work of one run. The ledger's own test is no kill unless the mutant names
+it: it fails for every edit of a test. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
 run. `ci` does not run the mutants.
@@ -197,6 +208,8 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
+| Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
+| Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was |
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; the file that ships: the Earth's land area on every level, known places, agreement with a coarser map drawn apart |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |

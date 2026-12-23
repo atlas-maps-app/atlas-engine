@@ -25,6 +25,7 @@ atlas_png = { path = "crates/atlas_png" }
 atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
+atlas_land = { path = "crates/atlas_land" }
 atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
 
@@ -43,4 +44,10 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+strip = "symbols"
+
+# Options, keys and what is printed: 33 KB less, and a frame takes no longer.
+# (What strips the program has to be said again.)
+[profile.release.package.atlas_app]
+opt-level = "s"
 strip = "symbols"

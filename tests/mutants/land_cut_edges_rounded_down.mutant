@@ -1,0 +1,9 @@
+# Where an edge is cut the new corner is on the next lower step, not on the nearest one: up to
+# 1.4 steps beside its line.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans no_edge_is_longer_than_it_may_be
+--- find
+(a[axis] + t * d[axis]).round() as u16
+--- replace
+(a[axis] + t * d[axis]).floor() as u16
+--- end

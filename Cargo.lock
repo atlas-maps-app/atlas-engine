@@ -6,11 +6,14 @@ version = 4
 name = "atlas_app"
 version = "0.1.0"
 dependencies = [
+ "atlas_assembler",
  "atlas_camera",
  "atlas_engine",
  "atlas_frame",
+ "atlas_gate",
  "atlas_geo",
  "atlas_globe",
+ "atlas_land",
  "atlas_math",
  "atlas_measure",
  "atlas_png",
@@ -42,6 +45,7 @@ dependencies = [
  "atlas_frame",
  "atlas_globe",
  "atlas_gpu",
+ "atlas_land",
  "atlas_measure",
  "atlas_spirv",
  "atlas_vk",
@@ -88,6 +92,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas_land"
+version = "0.1.0"
+dependencies = [
+ "atlas_camera",
+ "atlas_frame",
+ "atlas_gate",
+ "atlas_geo",
+ "atlas_math",
+]
+
+[[package]]
 name = "atlas_math"
 version = "0.1.0"
 
@@ -121,12 +136,15 @@ dependencies = [
 name = "e2e"
 version = "0.1.0"
 dependencies = [
+ "atlas_assembler",
  "atlas_camera",
  "atlas_engine",
  "atlas_frame",
+ "atlas_gate",
  "atlas_geo",
  "atlas_globe",
  "atlas_gpu",
+ "atlas_land",
  "atlas_math",
  "atlas_measure",
  "atlas_png",

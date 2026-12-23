@@ -149,6 +149,9 @@ fn e2e_unsafe_is_fenced() {
 const REACHES: &[(&str, &[(&str, usize)])] = &[
     // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("std::fs", 1)]),
+    // The file with the land, which goes through the gate.
+    // (Before it is opened it has to be a file, and not too large.)
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 2), ("Path::metadata", 1), ("std::fs", 2)]),
     // The arguments (read twice), `ATLAS_VK_LIB` and whether this is a bundle;
     // the picture the user asked for (`--out`); the exit code.
     ("crates/atlas_app/src/main.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
@@ -156,6 +159,9 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_gpu/src/lib.rs", &[("std::env", 1)]),
     // Declared and used once each, like most functions below.
     ("crates/atlas_vk/src/loader.rs", &[("dlopen", 2), ("dlsym", 2)]),
+    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`). It is
+    // in test builds only, as all of `trace` is.
+    ("crates/atlas_vk/src/trace/answers.rs", &[("std::env", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -805,6 +811,9 @@ const PARTS: &[Part] = &[
     // Nothing else measures how far two directions are apart, or mixes colours
     // after the output's curve.
     Part { name: "sun", feature: Features::SUN, switch: 8, output: OutputMode::LinearHdr, calls: &[], certain: &[], settings: &[] },
+    // Nothing else reads what another shader has drawn. (That its image is not even
+    // named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part { name: "land", feature: Features::LAND, switch: 10, output: OutputMode::LinearHdr, calls: &[], certain: &[], settings: &[] },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -904,7 +913,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// middle meets. Where the aurora stands on the edge of a far-away Earth, up to 3.6
 /// times the light that should be there was in the picture, or a fiftieth of it, as the
 /// rows happened to lie; now it is within 3%. A frame takes 0% to 2% longer.
-const PROGRAM_BUDGET: [(Features, usize, usize); 8] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 10] = [
     (Features::NONE, 43, 0),
     (Features::GRATICULE, 81, 0),
     (Features::ATMOSPHERE, 245, 3),
@@ -913,6 +922,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 8] = [
     (Features::ALL.with(Features::AURORA), 798, 5),
     (Features::SUN, 89, 0),
     (Features::ALL.with(Features::AURORA).with(Features::SUN), 844, 5),
+    (Features::LAND, 55, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 856, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -926,6 +937,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),
+        (10, on(Features::LAND)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

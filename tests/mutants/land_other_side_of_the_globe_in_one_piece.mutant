@@ -1,0 +1,9 @@
+# A tile that has the place opposite the viewer in it, or comes close to it, is drawn as it is.
+# What goes round that place goes round the whole picture.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+            f64::INFINITY
+--- replace
+            0.0
+--- end

@@ -3,12 +3,14 @@
 #![forbid(unsafe_code)]
 
 mod fly;
+mod land;
 
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Settings, SurfaceSource, build_frame_under};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -36,6 +38,9 @@ atlas - globe renderer
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
   --no-aurora            turn the aurora part off
+  --land FILE            the land of the Earth                [land.mosaic, which
+                         comes with the program]
+  --no-land              turn the land part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
@@ -80,6 +85,11 @@ struct Args {
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
+    /// The file with the land, if not the one that comes with the program.
+    land: Option<String>,
+    /// The program's own file, and whether it is in an application bundle.
+    program: Option<PathBuf>,
+    bundled: bool,
 }
 
 impl Args {
@@ -113,7 +123,8 @@ fn view_from(camera: Camera, (width, height): (u32, u32), unix_time: f64, exposu
 }
 
 fn parse_args() -> Result<Args, String> {
-    let bundled = std::env::current_exe().is_ok_and(|exe| atlas_engine::in_bundle(&exe));
+    let program = std::env::current_exe().ok();
+    let bundled = program.as_deref().is_some_and(atlas_engine::in_bundle);
     let mut a = Args {
         out: None,
         width: 1280,
@@ -131,7 +142,7 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: Features::ALL.with(Features::SUN).with(Features::DITHER),
+        features: Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -142,6 +153,9 @@ fn parse_args() -> Result<Args, String> {
         // Inside an application bundle the bundle's own driver is the only
         // one: nothing in the environment can put another in its place.
         vulkan: if bundled { None } else { std::env::var("ATLAS_VK_LIB").ok() },
+        land: None,
+        program,
+        bundled,
     };
     // Started from the Finder there are no options: open the window.
     a.window = bundled && std::env::args().len() == 1;
@@ -193,6 +207,8 @@ fn parse_args() -> Result<Args, String> {
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
             "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
+            "--land" => a.land = Some(value("--land")?),
+            "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
@@ -278,7 +294,10 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let view = view_from(a.camera(), (width, height), a.time.unwrap_or_else(now), a.exposure);
     let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
-    let settings = Settings { features: a.features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
+    let land = land::give(a, a.features, &mut engine)?;
+    let features = if land.is_some() { a.features } else { a.features.without(Features::LAND) };
+    let scene = Scene { sky, land: land.as_ref() };
+    let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
     let mut first = FrameStats::default();
@@ -295,7 +314,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let scope = AllocScope::begin();
         let t = Instant::now();
-        build_frame_under(&mut frame, &view, &sky, &settings).map_err(|_| "frame full".to_string())?;
+        build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "frame full".to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
@@ -333,9 +352,9 @@ fn run(a: &Args) -> Result<(), String> {
         if atlas_engine::CALL_TRACING {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }
-        let on = |part| if a.features.contains(part) { "on" } else { "off" };
+        let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}",
             width,
             height,
             settings.tier,
@@ -344,6 +363,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::AURORA),
             on(Features::SUN),
             on(Features::DITHER),
+            on(Features::LAND),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));
@@ -381,12 +401,22 @@ fn run(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Says what went wrong. A file's name or a line of a script may be in it, which somebody else
+/// may have thought up: what would command the terminal, or turn the direction of writing
+/// around so that a line reads as another, is left out, and seen to be.
+fn complain(what: &str, why: &str) {
+    let turns = |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let text: String = why.chars().map(|c| if c.is_control() || turns(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
+    eprintln!("{what}: {text}");
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
         Err(msg) => {
             if !msg.is_empty() {
-                eprintln!("error: {msg}\n");
+                complain("error", &msg);
+                eprintln!();
             }
             eprint!("{USAGE}");
             return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
@@ -395,7 +425,7 @@ fn main() -> ExitCode {
     match if args.window { fly::run(&args) } else { run(&args) } {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
-            eprintln!("error: {msg}");
+            complain("error", &msg);
             ExitCode::FAILURE
         }
     }

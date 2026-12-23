@@ -1,7 +1,7 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// graticule, optional atmosphere, optional aurora, optional sun, the output
-// transform, and optional dithering.
+// land, optional graticule, optional atmosphere, optional aurora, optional sun,
+// the output transform, and optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -27,6 +27,7 @@ layout(constant_id = 6) const int AURORA_STEPS = 24;
 layout(constant_id = 7) const bool F_DITHER = true;
 layout(constant_id = 8) const bool F_SUN = true;
 layout(constant_id = 9) const int OUTPUT_STEPS = 255; // 255 or 1023, for the dithering
+layout(constant_id = 10) const bool F_LAND = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -35,6 +36,9 @@ layout(push_constant, std430) uniform Push {
     vec4 cam_f; // xyz: forward                     w: Kp and time (see atlas_globe::pack_sky)
     vec4 sun;   // xyz: direction to the sun (ECEF) w: sun illuminance
 } pc;
+
+// How much of the pixel is land (shaders/land.vert), 0 to 1.
+layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_land;
 
 layout(location = 0) in vec3 v_dir;
 layout(location = 0) out vec4 o_color;
@@ -46,7 +50,8 @@ const float B_OVER_A = 0.9966471893352525;
 const float HALF_E2 = 0.0033471899950706583; // half the first eccentricity squared
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
-const vec3 ALBEDO = vec3(0.020, 0.060, 0.140);
+const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea, and all if there is no land
+const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
 const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
@@ -352,6 +357,21 @@ void main() {
         // Geodetic normal: gradient of the ellipsoid, back in ECEF.
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
+        if (F_LAND) {
+            float land = subpassLoad(u_land).x;
+            // A pixel shows the ground if its middle does. Samples of it may be in the sky all
+            // the same. They have what is just behind the horizon, for the ground goes on
+            // there, but never higher than half as far below the viewer's level (land.vert).
+            // So in a pixel that is less than 1.42 of them below that level samples may have
+            // nothing: the two that are higher than its middle, and in the last tenth of a pixel
+            // one more. The others say what it is. (Towards the sides of the picture pixels are
+            // smaller than in its middle: there it is some more of them.)
+            float below = -b / pc.cam_u.w;
+            if (below < 1.42) {
+                land = step(below < 0.1 ? 0.125 : 0.375, land);
+            }
+            albedo = mix(albedo, LAND_ALBEDO, land);
+        }
         if (F_GRATICULE) {
             float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
             float lon = atan(s.y, s.x);

@@ -1,0 +1,8 @@
+# The land's pass and programs are still for the format of the surface before.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_moves_to_a_surface_of_another_format
+--- find
+            land.paint_on(&mut self.gpu, self.format, PassEnd::Present)?;
+--- replace
+            let _ = land;
+--- end

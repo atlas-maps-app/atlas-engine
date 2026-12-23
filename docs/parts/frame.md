@@ -1,8 +1,9 @@
 # Frame builder (`atlas_frame`, `atlas_engine`)
 
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes
-of push constants, vertex count). Parts append packets; `Engine::render`
-executes them. Building a frame performs no heap allocation and no Vulkan
+of push constants, vertex count) and one of up to 128 tiles of [land](land.md) (which
+corners, and 20 bytes that say where they are). Parts add to it; `Engine::render`
+executes it. Building a frame performs no heap allocation and no Vulkan
 call, so its cost is known before submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
@@ -18,12 +19,16 @@ trusted:
   one the program reads, the vertex count is the part's. Vulkan itself checks
   none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
+- Tiles name the land they were made for. The engine refuses them if it has another one
+  or none, or if they ask for corners that there are not
+  (`e2e_a_frame_with_land_that_does_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
   tested with this set stays what it was.
-- `Sky`: activity and time for the parts that show something in the sky
-  (`build_frame_under`). `build_frame` takes an ordinary night.
+- `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
+  activity and time for the parts that show something there, and the land, if any.
+  `build_frame` takes an ordinary night and no land.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a
@@ -38,7 +43,8 @@ trusted:
 ## Budget (asserted)
 
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
-created, 80 bytes sent per frame.
+created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
+[land](land.md#budget-asserted-by-tests).)
 
 ## Adaptive quality controller
 
@@ -179,12 +185,12 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 
 ## Known flaws
 
-- One render pass, one colour target, screen-covering draws only. Vertex and
-  index buffers, descriptor sets, depth, and multi-pass frames (with subpass
-  input attachments to stay on-tile) come with the first mesh part.
-- A new kind of packet needs a new arm in the engine (`resolve_pipelines`
-  and `pipeline_for` know the globe's program by name). A table of parts,
-  each with its shaders and its packet check, comes with the second part.
+- One render pass and one colour target. All but the land covers the screen, and the
+  land comes before the globe, never after it. Vertex and index buffers, depth and
+  further passes come with the first mesh part.
+- The engine knows both parts by name (`resolve_pipelines` and `pipeline_for` the
+  globe's program, `LandLayer` the land's). A third one needs a new arm in the engine, or
+  the table of parts that would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
   samples. `build_frame` never asks for more than one packet of 32 x 8.

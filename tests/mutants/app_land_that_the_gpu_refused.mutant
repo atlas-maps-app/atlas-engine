@@ -1,0 +1,8 @@
+# Whether the engine could take the land is not looked at.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_no_memory_for_the_land_is_said
+--- find
+    engine.set_land(Some(&corners)).map_err(|e| e.to_string())?;
+--- replace
+    let _ = engine.set_land(Some(&corners));
+--- end

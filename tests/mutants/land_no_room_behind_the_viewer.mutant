@@ -1,0 +1,8 @@
+# Behind the viewer, where depths are less than nothing, there is no room for rounding.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
+--- find
+    float depth = abs(dot(pc.ahead.xyz, x) + pc.ahead.w);
+--- replace
+    float depth = dot(pc.ahead.xyz, x) + pc.ahead.w;
+--- end

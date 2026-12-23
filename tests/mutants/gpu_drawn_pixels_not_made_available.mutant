@@ -3,9 +3,9 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
 --- find
-                srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
+            srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
 --- replace
-                srcAccessMask: 0,
-                dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
+            srcAccessMask: 0,
+            dstAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
 --- end

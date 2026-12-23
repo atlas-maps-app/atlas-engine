@@ -1,0 +1,8 @@
+# A program in a bundle also looks where a repository would have the land.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test bundle
+--- find
+&["../Resources/land.mosaic"]
+--- replace
+&["../Resources/land.mosaic", "../../assets/land.mosaic"]
+--- end

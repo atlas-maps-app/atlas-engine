@@ -184,7 +184,7 @@ pub struct FrameStats {
     /// Bytes of push constants sent.
     pub push_constant_bytes: u32,
     /// Bytes uploaded into GPU buffers/textures. Always 0 so far: push
-    /// constants are the only data the engine sends.
+    /// constants are the only data a frame sends.
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from
@@ -199,8 +199,9 @@ pub struct FrameStats {
     pub gpu_ns: Option<u64>,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,
-    /// Pixels the passes cover (width x height each; every draw so far fills
-    /// the target). Not a GPU counter.
+    /// Pixels that the draws over the whole target cover, width x height each:
+    /// one, and with land in the picture another for its mask. (The triangles
+    /// that the land is counted with shade nothing.) Not a GPU counter.
     pub shaded_pixels: u64,
     /// Bytes copied from the GPU back to memory this frame (offscreen
     /// targets: the whole frame, every frame; surfaces: only captures).

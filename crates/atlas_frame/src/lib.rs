@@ -15,8 +15,14 @@ use atlas_math::DVec3;
 pub const MAX_PACKETS: usize = 32;
 /// Vulkan guarantees at least 128 bytes of push constants.
 pub const MAX_PUSH_BYTES: usize = 128;
+/// Hard cap on the tiles of land in a frame.
+pub const MAX_TILES: usize = 128;
+/// Push constants of the land, in words: first those that all tiles of a frame
+/// share, then those of the tile.
+pub const LAND_WORDS: usize = 26;
+pub const TILE_WORDS: usize = 5;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 10;
+pub const MAX_SPEC_WORDS: usize = 11;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -34,6 +40,8 @@ impl Features {
     pub const DITHER: Self = Self(1 << 3);
     /// The disc of the sun.
     pub const SUN: Self = Self(1 << 4);
+    /// Land and coastlines. No effect without the data (`atlas_land`).
+    pub const LAND: Self = Self(1 << 5);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -157,6 +165,33 @@ impl DrawPacket {
     }
 }
 
+/// What all tiles of land in a frame share. `atlas_land` says what the push
+/// constants mean, here and in [`TileDraw`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LandDraw {
+    /// Whose corners the tiles name: the land's own number. The engine draws them
+    /// only out of that land.
+    pub id: u64,
+    pub push: [u32; LAND_WORDS],
+}
+
+impl LandDraw {
+    pub const EMPTY: Self = Self { id: 0, push: [0; LAND_WORDS] };
+}
+
+/// One tile of the land: which corners of the engine's buffer it consists of, and
+/// where they belong. All tiles are drawn by the same program.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TileDraw {
+    pub first: u32,
+    pub count: u32,
+    pub push: [u32; TILE_WORDS],
+}
+
+impl TileDraw {
+    pub const EMPTY: Self = Self { first: 0, count: 0, push: [0; TILE_WORDS] };
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FrameFull;
 
@@ -174,6 +209,10 @@ pub struct FrameTarget {
 pub struct Frame {
     len: usize,
     packets: [DrawPacket; MAX_PACKETS],
+    tiles_len: usize,
+    tiles: [TileDraw; MAX_TILES],
+    /// Of no meaning in a frame without tiles.
+    pub land: LandDraw,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -191,13 +230,16 @@ impl Frame {
         Self {
             len: 0,
             packets: [DrawPacket::EMPTY; MAX_PACKETS],
+            tiles_len: 0,
+            tiles: [TileDraw::EMPTY; MAX_TILES],
+            land: LandDraw::EMPTY,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
         }
     }
     #[inline]
     pub fn reset(&mut self) {
-        self.len = 0;
+        (self.len, self.tiles_len, self.land) = (0, 0, LandDraw::EMPTY);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -212,9 +254,21 @@ impl Frame {
     pub fn packets(&self) -> &[DrawPacket] {
         &self.packets[..self.len]
     }
+    #[inline]
+    pub fn push_tile(&mut self, tile: TileDraw) -> Result<(), FrameFull> {
+        *self.tiles.get_mut(self.tiles_len).ok_or(FrameFull)? = tile;
+        self.tiles_len += 1;
+        Ok(())
+    }
+    /// The land in this picture. The engine draws it before the packets.
+    #[inline]
+    pub fn tiles(&self) -> &[TileDraw] {
+        &self.tiles[..self.tiles_len]
+    }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
-        self.packets().iter().map(|p| p.push_len as u32).sum()
+        let land = if self.tiles_len == 0 { 0 } else { 4 * (LAND_WORDS + self.tiles_len * TILE_WORDS) };
+        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + land as u32
     }
 }
 
@@ -240,6 +294,28 @@ mod tests {
         assert_eq!(f.packets().len(), MAX_PACKETS);
         f.reset();
         assert!(f.packets().is_empty());
+    }
+
+    #[test]
+    fn tiles_of_land_are_bounded_and_gone_with_the_next_frame() {
+        let mut f = Frame::new();
+        assert_eq!((f.tiles().len(), f.push_bytes()), (0, 0));
+        f.land = LandDraw { id: 7, push: [1; LAND_WORDS] };
+        let tile = |i: usize| TileDraw { first: i as u32, count: 3, push: [i as u32; TILE_WORDS] };
+        for i in 0..MAX_TILES {
+            assert_eq!(f.push_tile(tile(i)), Ok(()));
+            // What all share once, and what is each one's own.
+            assert_eq!(f.push_bytes() as usize, 4 * LAND_WORDS + 4 * TILE_WORDS * (i + 1));
+        }
+        assert_eq!(f.push_tile(TileDraw::EMPTY), Err(FrameFull));
+        assert_eq!(f.tiles().len(), MAX_TILES);
+        assert!(f.tiles().iter().enumerate().all(|(i, t)| *t == tile(i)), "one too many has replaced one of them");
+        // They come on top of the packets.
+        let land = f.push_bytes();
+        f.push(DrawPacket { push_len: 80, ..DrawPacket::EMPTY }).unwrap();
+        assert_eq!(f.push_bytes(), land + 80);
+        f.reset();
+        assert_eq!((f.tiles().len(), f.land, f.push_bytes()), (0, LandDraw::EMPTY, 0));
     }
 
     #[test]

@@ -1,0 +1,8 @@
+# Of a file that is larger than any it reads the program takes the beginning.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
+--- find
+    if about.len() > LARGEST as u64 {
+--- replace
+    if about.len() == u64::MAX {
+--- end

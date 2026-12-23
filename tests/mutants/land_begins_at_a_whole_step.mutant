@@ -1,0 +1,9 @@
+# The part of a step between the viewer and the steps around them is forgotten: near the ground
+# land is up to 49 m beside its place.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_beach_is_where_the_outlines_have_it
+--- find
+    return drawn(vec3(whole(q)) - pc.part, n);
+--- replace
+    return drawn(vec3(whole(q)), n);
+--- end

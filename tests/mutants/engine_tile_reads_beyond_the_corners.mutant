@@ -1,0 +1,8 @@
+# A tile may name one corner more than there are.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_a_frame_with_land_that_does_not_fit_is_refused
+--- find
+is_some_and(|end| end <= self.count)
+--- replace
+is_some_and(|end| end <= self.count + 1)
+--- end

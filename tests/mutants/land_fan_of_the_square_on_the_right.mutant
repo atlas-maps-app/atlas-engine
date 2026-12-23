@@ -1,0 +1,9 @@
+# An edge along the side of a square belongs to the square on its right for the GPU, and to the
+# one on its left for whoever closed the outlines.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_land_is_where_the_map_has_it
+--- find
+        ivec2 left = ivec2(-sign(b.y - a.y), sign(b.x - a.x));
+--- replace
+        ivec2 left = ivec2(sign(b.y - a.y), -sign(b.x - a.x));
+--- end

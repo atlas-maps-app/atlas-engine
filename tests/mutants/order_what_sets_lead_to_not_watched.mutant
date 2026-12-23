@@ -1,0 +1,8 @@
+# The watch sees what commands name themselves, and nothing that is behind it.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_what_a_descriptor_set_leads_to_is_watched
+--- find
+            _ => self.used_in_flight(user),
+--- replace
+            _ => false,
+--- end

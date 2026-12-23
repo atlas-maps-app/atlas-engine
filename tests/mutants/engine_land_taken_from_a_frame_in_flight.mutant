@@ -1,0 +1,9 @@
+# The land is destroyed while a frame that draws it is in flight.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_land_stays_until_the_gpu_is_done_with_it
+--- find
+            self.wait_for_all(&mut 0)?;
+            // Some of them may have been made for the land's pass.
+--- replace
+            // Some of them may have been made for the land's pass.
+--- end

@@ -19,7 +19,7 @@ Tiles of latitude and longitude, or of Mercator's map, shrink to nothing at the 
 never get there. Here no place is special, and the smallest tile of a level covers a
 fifth of what the largest does. Level 6 has 24,576 tiles of 156 km.
 
-**Areas in tiles** (`mosaic`) is what is drawn. A `Mosaic` has every area once for each
+**Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once for each
 level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
 corners on 4096 steps, with the area on their left, from border to border or closed.
 Coming round the border of a tile, inside and outside take turns. A `Builder` checks all

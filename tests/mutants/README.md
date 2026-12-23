@@ -5,6 +5,9 @@ Each file here describes one deliberate defect (a *mutant*) and names the
 tests that must notice it. `cargo run -p xtask -- mutants` applies every
 mutant to a copy of the repository in a temporary directory outside it (the
 working tree is never written to) and fails if any of them survives.
+`mutants land_,gpu_mask` takes only those with one of these in their names, and
+`mutants 2/4` every fourth from the second on: four such shares at the same time do the
+work of one run.
 
 The first independent review found eight defects that the suite of the time
 did not notice. Those eight, the holes found since, and one mutant for each

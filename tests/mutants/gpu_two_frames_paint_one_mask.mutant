@@ -1,0 +1,9 @@
+# A frame begins to count while the frame before may still be counting in the same images. A CPU
+# driver shows nothing of this.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land_life e2e_the_mask_lives_inside_of_a_pass
+--- find
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+--- replace
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+--- end

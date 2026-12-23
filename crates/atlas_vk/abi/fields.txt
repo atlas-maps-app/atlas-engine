@@ -37,6 +37,7 @@ field VkExtensionProperties.extensionName [c_char; 256]
 field VkExtensionProperties.specVersion u32
 field VkPhysicalDeviceLimits.maxImageDimension1D u32
 field VkPhysicalDeviceLimits.maxImageDimension2D u32
+field VkPhysicalDeviceLimits.maxStorageBufferRange u32
 field VkPhysicalDeviceLimits.maxPushConstantsSize u32
 field VkPhysicalDeviceLimits.maxMemoryAllocationCount u32
 field VkPhysicalDeviceLimits.maxViewportDimensions [u32; 2]
@@ -192,6 +193,45 @@ field VkShaderModuleCreateInfo.pNext *const c_void
 field VkShaderModuleCreateInfo.flags VkFlags
 field VkShaderModuleCreateInfo.codeSize usize
 field VkShaderModuleCreateInfo.pCode *const u32
+field VkDescriptorSetLayoutBinding.binding u32
+field VkDescriptorSetLayoutBinding.descriptorType u32
+field VkDescriptorSetLayoutBinding.descriptorCount u32
+field VkDescriptorSetLayoutBinding.stageFlags VkFlags
+field VkDescriptorSetLayoutBinding.pImmutableSamplers *const VkSampler
+field VkDescriptorSetLayoutCreateInfo.sType u32
+field VkDescriptorSetLayoutCreateInfo.pNext *const c_void
+field VkDescriptorSetLayoutCreateInfo.flags VkFlags
+field VkDescriptorSetLayoutCreateInfo.bindingCount u32
+field VkDescriptorSetLayoutCreateInfo.pBindings *const VkDescriptorSetLayoutBinding
+field VkDescriptorPoolSize.type u32
+field VkDescriptorPoolSize.descriptorCount u32
+field VkDescriptorPoolCreateInfo.sType u32
+field VkDescriptorPoolCreateInfo.pNext *const c_void
+field VkDescriptorPoolCreateInfo.flags VkFlags
+field VkDescriptorPoolCreateInfo.maxSets u32
+field VkDescriptorPoolCreateInfo.poolSizeCount u32
+field VkDescriptorPoolCreateInfo.pPoolSizes *const VkDescriptorPoolSize
+field VkDescriptorSetAllocateInfo.sType u32
+field VkDescriptorSetAllocateInfo.pNext *const c_void
+field VkDescriptorSetAllocateInfo.descriptorPool VkDescriptorPool
+field VkDescriptorSetAllocateInfo.descriptorSetCount u32
+field VkDescriptorSetAllocateInfo.pSetLayouts *const VkDescriptorSetLayout
+field VkDescriptorImageInfo.sampler VkSampler
+field VkDescriptorImageInfo.imageView VkImageView
+field VkDescriptorImageInfo.imageLayout u32
+field VkDescriptorBufferInfo.buffer VkBuffer
+field VkDescriptorBufferInfo.offset VkDeviceSize
+field VkDescriptorBufferInfo.range VkDeviceSize
+field VkWriteDescriptorSet.sType u32
+field VkWriteDescriptorSet.pNext *const c_void
+field VkWriteDescriptorSet.dstSet VkDescriptorSet
+field VkWriteDescriptorSet.dstBinding u32
+field VkWriteDescriptorSet.dstArrayElement u32
+field VkWriteDescriptorSet.descriptorCount u32
+field VkWriteDescriptorSet.descriptorType u32
+field VkWriteDescriptorSet.pImageInfo *const VkDescriptorImageInfo
+field VkWriteDescriptorSet.pBufferInfo *const VkDescriptorBufferInfo
+field VkWriteDescriptorSet.pTexelBufferView *const VkBufferView
 field VkPushConstantRange.stageFlags VkFlags
 field VkPushConstantRange.offset u32
 field VkPushConstantRange.size u32
@@ -250,6 +290,25 @@ field VkPipelineMultisampleStateCreateInfo.minSampleShading f32
 field VkPipelineMultisampleStateCreateInfo.pSampleMask *const u32
 field VkPipelineMultisampleStateCreateInfo.alphaToCoverageEnable VkBool32
 field VkPipelineMultisampleStateCreateInfo.alphaToOneEnable VkBool32
+field VkStencilOpState.failOp u32
+field VkStencilOpState.passOp u32
+field VkStencilOpState.depthFailOp u32
+field VkStencilOpState.compareOp u32
+field VkStencilOpState.compareMask u32
+field VkStencilOpState.writeMask u32
+field VkStencilOpState.reference u32
+field VkPipelineDepthStencilStateCreateInfo.sType u32
+field VkPipelineDepthStencilStateCreateInfo.pNext *const c_void
+field VkPipelineDepthStencilStateCreateInfo.flags VkFlags
+field VkPipelineDepthStencilStateCreateInfo.depthTestEnable VkBool32
+field VkPipelineDepthStencilStateCreateInfo.depthWriteEnable VkBool32
+field VkPipelineDepthStencilStateCreateInfo.depthCompareOp u32
+field VkPipelineDepthStencilStateCreateInfo.depthBoundsTestEnable VkBool32
+field VkPipelineDepthStencilStateCreateInfo.stencilTestEnable VkBool32
+field VkPipelineDepthStencilStateCreateInfo.front VkStencilOpState
+field VkPipelineDepthStencilStateCreateInfo.back VkStencilOpState
+field VkPipelineDepthStencilStateCreateInfo.minDepthBounds f32
+field VkPipelineDepthStencilStateCreateInfo.maxDepthBounds f32
 field VkPipelineColorBlendAttachmentState.blendEnable VkBool32
 field VkPipelineColorBlendAttachmentState.srcColorBlendFactor u32
 field VkPipelineColorBlendAttachmentState.dstColorBlendFactor u32

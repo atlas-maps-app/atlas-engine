@@ -1,0 +1,12 @@
+# An image that only a part reads that is off is still asked for by the program.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_variable_goes_with_the_only_code_that_reads_it
+--- find
+                    gone.insert(*id)?;
+                }
+            }
+--- replace
+                    let _ = id;
+                }
+            }
+--- end

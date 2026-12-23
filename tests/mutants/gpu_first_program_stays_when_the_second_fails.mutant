@@ -3,12 +3,12 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test start_up e2e_a_first_frame_that_fails_anywhere_leaves_nothing_behind
 --- find
-            });
+            };
             self.destroy_shader_module(vert);
             pipeline
 
 --- replace
-            })?;
+            }?;
             self.destroy_shader_module(vert);
             Ok(pipeline)
 

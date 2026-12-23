@@ -12,11 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The instructions (SPIR-V 1.x, section 3.49) this reader treats specially.
 pub mod op {
     pub const UNDEF: u16 = 1;
+    pub const NAME: u16 = 5;
     pub const EXT_INST_IMPORT: u16 = 11;
     pub const EXT_INST: u16 = 12;
     pub const ENTRY_POINT: u16 = 15;
     pub const TYPE_BOOL: u16 = 20;
     pub const TYPE_INT: u16 = 21;
+    pub const TYPE_IMAGE: u16 = 25;
     pub const CONSTANT_TRUE: u16 = 41;
     pub const CONSTANT_FALSE: u16 = 42;
     pub const CONSTANT: u16 = 43;
@@ -28,12 +30,14 @@ pub mod op {
     pub const FUNCTION: u16 = 54;
     pub const FUNCTION_END: u16 = 56;
     pub const FUNCTION_CALL: u16 = 57;
+    pub const VARIABLE: u16 = 59;
     pub const LOAD: u16 = 61;
     pub const STORE: u16 = 62;
     pub const DECORATE: u16 = 71;
     pub const VECTOR_SHUFFLE: u16 = 79;
     pub const COMPOSITE_EXTRACT: u16 = 81;
     pub const COMPOSITE_INSERT: u16 = 82;
+    pub const IMAGE_READ: u16 = 98;
     pub const I_ADD: u16 = 128;
     pub const I_SUB: u16 = 130;
     pub const I_MUL: u16 = 132;

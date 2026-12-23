@@ -1,0 +1,9 @@
+# In the last tenth of a pixel below the viewer's level one sample says what a pixel shows. Two
+# are asked for.
+file: shaders/globe.frag
+killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
+--- find
+step(below < 0.1 ? 0.125 : 0.375, land)
+--- replace
+step(0.375, land)
+--- end

@@ -8,6 +8,7 @@ atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: describes one draw                (no unsafe)
+atlas_land      land part: outlines as fans, which tiles      (no unsafe)
 atlas_spirv     cuts a GPU program to the parts that are on   (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -24,12 +25,13 @@ tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, later vector tiles,
-terrain, buildings, ...) never see Vulkan: they turn a `View` into
-`DrawPacket`s and say which packets their program can execute. The engine
-executes packets. With a single part it still names the globe's program and
-its packet check directly; a table of parts replaces that when the second one
-arrives.
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, later
+roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
+`Frame` holds, and say what their programs can execute. The engine executes it. It
+knows both parts by name, and they have little in common: the globe is one draw whose
+program depends on the settings, the land is many draws with two programs that never
+change. A table of parts was meant to replace that when the second one arrived. What it
+has to say about each will be clear when there is a third.
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
@@ -37,23 +39,24 @@ arrives.
 ## One frame
 
 ```
-Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket} ──► Engine::render ──► display
-                       parts emit        fixed arrays,            check packets;       or
-                       packets           no heap, no GPU          pipelines from a     pixels
-                                                                  bounded cache;
-                                                                  record; submit
+Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ──► Engine::render ──► display
+                       parts emit        ≤128 tiles of land}     check packets;       or
+                       packets, tiles    fixed arrays,           pipelines from a     pixels
+                                         no heap, no GPU         bounded cache;
+                                                                 record; submit
 ```
 
-1. **Build** (`atlas_engine::build_frame`): every enabled part appends
-   packets to a `Frame`. A packet is a pipeline key (shader id + the shader's
-   settings), up to 128 bytes of push constants and a vertex count. No
+1. **Build** (`atlas_engine::build_frame_with`): every enabled part adds what it
+   draws to a `Frame`. A packet is a pipeline key (shader id + the shader's
+   settings), up to 128 bytes of push constants and a vertex count. A tile of land
+   says which corners it has and, in 20 bytes, where it is. No
    allocation, no Vulkan calls. What the frame will cost is known before
    anything is submitted. The frame records the size and output it was built
    for.
 2. **Execute** (`Engine::render`): check every packet and the target (nothing
    of a refused frame is recorded), resolve keys to pipelines (the program cut
    to the parts that are on and compiled on first use, LRU-bounded), record one
-   render pass, submit. Offscreen it then
+   render pass (in two parts if there is land in the picture), submit. Offscreen it then
    waits and reads the picture back; on a surface two frames are in flight
    (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
@@ -74,14 +77,17 @@ The Earth is 6.4e6 m; `f32` resolves 0.5 m there. So:
   place the horizon within 1 px from 2 m above the ground, even at 0.25° field
   of view, where `f32` would be 4 to 6 px off
   (`e2e_horizon_is_exact_under_a_telephoto_lens`).
-- Future mesh parts (tiles, buildings) will use relative-to-centre
+- The land counts places in whole steps from the one under the viewer. Integers are
+  exact, small ones stay so in `f32`, and a place has the same numbers whatever tile it
+  is taken from, so that nothing opens between two (`docs/parts/land.md`).
+- Future mesh parts (terrain, buildings) will use relative-to-centre
   coordinates per tile for the same reason.
 
 ## Parts that are off are absent
 
-Three levels, all in use:
+Four levels, all in use:
 
-1. **Frame level**: a disabled part emits no packets.
+1. **Frame level**: a disabled part emits no packets and no tiles.
 2. **Program level**: optional code inside a shader is behind specialization
    constants, whose values are part of the pipeline key. A driver never hears of
    them: `atlas_spirv` writes the values into the program and cuts out what can
@@ -92,12 +98,15 @@ Three levels, all in use:
 3. **Key normalisation**: settings of a disabled part are removed from the key
    (`atlas_globe::pipeline_key`), so they can never cause a recompile. What
    changes with time for a disabled part is left out of the packet as well.
+4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
+   while it is on. `Engine::set_land(None)` leaves nothing of the land behind.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
-leaves out an aurora of which `atlas_globe::look` finds that it would not show.
+leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
+without land in the picture a frame is the one it always was.
 
-When parts become separate crates they also get a cargo feature in
-`atlas_engine`, so a build can exclude them entirely.
+A build that leaves a part out entirely is not possible yet. A part that is a crate of
+its own, as the land is, could have a cargo feature in `atlas_engine` for that.
 
 ## Adaptive quality
 
@@ -124,10 +133,10 @@ setting of the program:
 The two with few steps per colour are dithered, so that slow gradients show no
 bands (`docs/parts/output.md`).
 
-While the globe is the only pass, the transform is folded into it: one pass,
-one write per pixel, nothing sampled. That is the cheapest possible frame on a
-tile-based GPU, and the frame builder will keep choosing it whenever no later
-pass needs the linear image.
+The globe is the last to draw, so the transform is folded into its program: one
+write per pixel. That is the cheapest possible frame on a tile-based GPU, and the
+frame builder will keep choosing it whenever no later pass needs the linear image. The
+land does not change it. It comes before, as a mask that the globe's program reads.
 
 ## Vulkan
 
@@ -156,7 +165,7 @@ Map data goes this way: a file from outside → the gate → `atlas_geo`'s types
 assembler, which cuts them into tiles and simplifies them for each level of detail → a
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
-strictly as anything else. Nothing draws it yet.
+strictly as anything else, and `atlas_land` draws it (`docs/parts/land.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

@@ -9,6 +9,12 @@
 //! submission is finished when its fence (or the fence of a later one on the
 //! same queue) has been waited for, not when the driver happens to be done.
 //!
+//! Commands name few of the objects they need. The others are behind them: a
+//! framebuffer's views, their images, the memory of those. The watch knows what
+//! needs what, so it notices when something is destroyed under a frame that
+//! reaches it in any way, and when commands are submitted that lead to something
+//! that is gone. (Memory that was freed may well look as if it were not.)
+//!
 //! [`Watch`] is the state machine: plain safe code that is told about calls
 //! and collects [`violations`](Watch::take_violations). [`device`] and
 //! [`swapchain`] put it between the engine and the driver. In a steady state
@@ -18,8 +24,11 @@
 //! image for ever. [`hold_shown_images`] plays a display that behaves like a
 //! real one, so that tests see the images take turns.
 //!
-//! Not watched: image layouts, memory barriers, device memory, query pools,
-//! anything on several queues.
+//! The size of every image is noted as well, for nothing may be drawn beyond
+//! one, and no driver has to say so if something is.
+//!
+//! Not watched: image layouts, memory barriers, the parts of a pass and whether a
+//! program fits them, query pools, anything on several queues.
 
 use super::super::*;
 use core::ffi::c_void;
@@ -27,6 +36,14 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 
 /// A handle of any kind, as a number.
 pub type Handle = u64;
+/// An object: what it is, and its handle.
+pub type Object = (&'static str, Handle);
+
+/// Stands for an object that was destroyed, in what needs it. (Its handle may be
+/// given to a new one.)
+const GONE: Handle = Handle::MAX;
+/// Where a descriptor set needs the pool it is from. Its bindings are numbers.
+const POOL: u32 = u32::MAX;
 
 /// What an application may assume about a binary semaphore.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -101,12 +118,17 @@ pub struct Watch {
     one_time: Vec<Handle>,
     /// `(command pool, command buffer)`.
     pools: Vec<(Handle, Handle)>,
-    /// `(framebuffer, image view)`.
-    views: Vec<(Handle, Handle)>,
+    /// `(object, where, needed)`: the first is good for nothing without the last.
+    /// Command buffers need what was recorded into them, framebuffers their views,
+    /// descriptor sets what they lead to at each binding, views their image, an
+    /// image its swapchain or its memory. `where` is 0 if it makes no difference.
+    needs: Vec<(Object, u32, Object)>,
+    /// What was destroyed, until something new gets its handle.
+    gone: Vec<Object>,
+    /// `(object, [width, height])`, of everything that has a size.
+    sizes: Vec<(Object, [u32; 2])>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
-    /// `(command buffer, kind, object)`: what a recording refers to.
-    uses: Vec<(Handle, &'static str, Handle)>,
     /// In submission order.
     in_flight: Vec<Submission>,
     /// `(swapchain, image)`: acquired and not presented yet.
@@ -129,9 +151,10 @@ impl Default for Watch {
             commands: Vec::with_capacity(ROOM),
             one_time: Vec::with_capacity(ROOM),
             pools: Vec::with_capacity(ROOM),
-            views: Vec::with_capacity(ROOM),
+            needs: Vec::with_capacity(8 * ROOM),
+            gone: Vec::with_capacity(ROOM),
+            sizes: Vec::with_capacity(ROOM),
             acquired_from: Vec::with_capacity(ROOM),
-            uses: Vec::with_capacity(4 * ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
             presented: Vec::with_capacity(ROOM),
@@ -195,6 +218,9 @@ impl Watch {
         self.in_flight.retain(|s| !mine(s.queue));
         self.presented.retain(|(q, ..)| !mine(*q));
         self.queues.retain(|(_, d)| *d != device);
+        // (What another device has lost is forgotten as well. Nothing is said without reason
+        // for that.)
+        self.gone.clear();
     }
 
     /// Before `vkAcquireNextImageKHR`.
@@ -238,7 +264,7 @@ impl Watch {
         if self.commands.contains(&(command, Recording::Open)) {
             self.broken("vkBeginCommandBuffer is called twice without vkEndCommandBuffer".into());
         }
-        self.uses.retain(|(c, ..)| *c != command);
+        self.needs.retain(|(user, ..)| *user != ("command buffer", command));
         self.one_time.retain(|c| *c != command);
         self.set_recording(command, Recording::Open);
     }
@@ -263,9 +289,94 @@ impl Watch {
         self.pools.push((pool, command));
     }
 
+    /// `object` was made. Another one may have had its handle before.
+    pub fn made(&mut self, object: Object) {
+        self.gone.retain(|gone| *gone != object);
+    }
+
+    /// `object` is good for nothing without `needed`, which may be gone already.
+    fn need(&mut self, object: Object, place: u32, (kind, handle): Object) {
+        let is_gone = self.gone.iter().any(|gone| gone.1 == handle && gone.0 == kind);
+        let needed = (kind, if is_gone { GONE } else { handle });
+        if !self.needs.contains(&(object, place, needed)) {
+            self.needs.push((object, place, needed));
+        }
+    }
+
+    /// Whether a frame in flight uses `object`, itself or through others.
+    fn used_in_flight(&self, object: Object) -> bool {
+        self.needs.iter().filter(|(.., needed)| *needed == object).any(|&(user, ..)| match user {
+            ("command buffer", command) => self.is_in_flight(command),
+            _ => self.used_in_flight(user),
+        })
+    }
+
+    /// What is gone of all that `object` needs, itself or through others.
+    fn missing(&self, object: Object) -> Option<&'static str> {
+        self.needs.iter().filter(|(user, ..)| *user == object).find_map(|&(.., needed)| match needed {
+            (kind, GONE) => Some(kind),
+            _ => self.missing(needed),
+        })
+    }
+
+    /// `object` does not exist any more.
+    fn forget(&mut self, object: Object) {
+        self.needs.retain(|(user, ..)| *user != object);
+        for (.., needed) in self.needs.iter_mut().filter(|(.., needed)| *needed == object) {
+            needed.1 = GONE;
+        }
+        self.sizes.retain(|(o, _)| *o != object);
+        // (Nothing happens when a null handle is destroyed.)
+        if object.1 != 0 && !self.gone.contains(&object) {
+            self.gone.push(object);
+        }
+    }
+
+    /// `whole` does not exist any more, nor does what belongs to it: the sets of a
+    /// pool, the images of a swapchain.
+    fn forget_with_its_parts(&mut self, whole: Object) {
+        while let Some((part, ..)) = self.needs.iter().copied().find(|(.., needed)| *needed == whole) {
+            self.forget(part);
+        }
+        self.forget(whole);
+    }
+
     /// `framebuffer` was made for `view`.
     pub fn framebuffer_of(&mut self, framebuffer: Handle, view: Handle) {
-        self.views.push((framebuffer, view));
+        self.need(("framebuffer", framebuffer), 0, ("image view", view));
+    }
+
+    /// `object`, an image or a buffer, got its memory.
+    pub fn bound(&mut self, object: Object, memory: Handle) {
+        self.need(object, 0, ("piece of memory", memory));
+    }
+
+    /// `object` was made as large as `size` says.
+    pub fn sized(&mut self, object: Object, size: [u32; 2]) {
+        self.made(object);
+        self.sizes.retain(|(o, _)| *o != object);
+        self.sizes.push((object, size));
+    }
+
+    /// `object` was made from `from`, needs it, and has its size.
+    pub fn made_from(&mut self, object: Object, from: Object) {
+        self.made(object);
+        self.need(object, 0, from);
+        if let Some(size) = self.size_of(from) {
+            self.sized(object, size);
+        }
+    }
+
+    fn size_of(&self, object: Object) -> Option<[u32; 2]> {
+        self.sizes.iter().find(|(o, _)| *o == object).map(|(_, size)| *size)
+    }
+
+    /// `what`, which is `size` pixels large, has to fit into `object`. (One whose size
+    /// nobody has told is not judged.)
+    pub fn fits(&mut self, what: &str, size: [u32; 2], object: Object) {
+        if let Some(room) = self.size_of(object).filter(|room| size[0] > room[0] || size[1] > room[1]) {
+            self.broken(format!("{what} of {size:?} pixels does not fit into its {} of {room:?}", object.0));
+        }
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -277,9 +388,30 @@ impl Watch {
 
     /// A command recorded into `command` refers to an object.
     pub fn uses(&mut self, command: Handle, kind: &'static str, object: Handle) {
-        if !self.uses.contains(&(command, kind, object)) {
-            self.uses.push((command, kind, object));
+        self.need(("command buffer", command), 0, (kind, object));
+    }
+
+    /// `set` was allocated from the descriptor pool `pool`.
+    pub fn set_of(&mut self, pool: Handle, set: Handle) {
+        self.made(("descriptor set", set));
+        self.need(("descriptor set", set), POOL, ("descriptor pool", pool));
+    }
+
+    /// Before `vkUpdateDescriptorSets`: from now on `set` leads to `object`.
+    pub fn describe(&mut self, set: Handle, binding: u32, kind: &'static str, object: Handle) {
+        let set = ("descriptor set", set);
+        if self.used_in_flight(set) {
+            self.broken("a descriptor set is written while a frame in flight uses it".into());
         }
+        // Commands that were recorded with the set as it was are good for nothing now.
+        let in_flight = &self.in_flight;
+        for ((_, command), _, needed) in self.needs.iter_mut().filter(|(.., needed)| *needed == set) {
+            if !in_flight.iter().any(|s| s.commands.has(*command)) {
+                needed.1 = GONE;
+            }
+        }
+        self.needs.retain(|(user, place, _)| (*user, *place) != (set, binding));
+        self.need(set, binding, (kind, object));
     }
 
     /// Before `vkQueueSubmit`, for each batch. `fence` is 0 without one.
@@ -290,6 +422,8 @@ impl Watch {
             }
             if !self.commands.contains(&(c, Recording::Closed)) {
                 self.broken("vkQueueSubmit is given a command buffer that is not recorded".into());
+            } else if let Some(kind) = self.missing(("command buffer", c)) {
+                self.broken(format!("vkQueueSubmit is given commands that need something that is gone or was changed: {kind}"));
             }
         }
         for &s in waits {
@@ -426,23 +560,31 @@ impl Watch {
 
     /// Before an object that commands can refer to is destroyed.
     pub fn destroy(&mut self, kind: &'static str, object: Handle) {
-        let used = self.uses.iter().any(|&(c, k, o)| (k, o) == (kind, object) && self.is_in_flight(c));
-        if object != 0 && used {
+        if object != 0 && self.used_in_flight((kind, object)) {
             self.broken(format!("a {kind} is destroyed while a frame in flight uses it"));
         }
-        self.uses.retain(|(_, k, o)| (*k, *o) != (kind, object));
-        if kind == "framebuffer" {
-            self.views.retain(|(f, _)| *f != object);
-        }
+        self.forget((kind, object));
     }
 
     /// Before `vkDestroyImageView`.
     pub fn destroy_view(&mut self, view: Handle) {
-        let drawn_to = |f: Handle| self.uses.iter().any(|&(c, k, o)| (k, o) == ("framebuffer", f) && self.is_in_flight(c));
-        if self.views.iter().any(|(f, v)| *v == view && drawn_to(*f)) {
-            self.broken("an image view is destroyed while a frame in flight draws to it".into());
+        let view = ("image view", view);
+        for (through, does) in [("framebuffer", "draws to"), ("descriptor set", "reads")] {
+            let mut users = self.needs.iter().filter(|(user, _, needed)| *needed == view && user.0 == through);
+            if users.any(|(user, ..)| self.used_in_flight(*user)) {
+                self.broken(format!("an image view is destroyed while a frame in flight {does} it"));
+            }
         }
-        self.views.retain(|(_, v)| *v != view);
+        self.forget(view);
+    }
+
+    /// Before `vkDestroyDescriptorPool`, which destroys the sets as well.
+    pub fn destroy_descriptor_pool(&mut self, pool: Handle) {
+        let pool = ("descriptor pool", pool);
+        if self.used_in_flight(pool) {
+            self.broken("a descriptor pool is destroyed while a frame in flight uses a set of it".into());
+        }
+        self.forget_with_its_parts(pool);
     }
 
     /// Before `vkDestroyCommandPool`.
@@ -453,6 +595,7 @@ impl Watch {
         let gone: Vec<Handle> = self.pools.iter().filter(|(p, _)| *p == pool).map(|(_, c)| *c).collect();
         self.pools.retain(|(p, _)| *p != pool);
         self.commands.retain(|(c, _)| !gone.contains(c));
+        self.needs.retain(|((kind, user), ..)| *kind != "command buffer" || !gone.contains(user));
     }
 
     /// Before `vkDestroySemaphore`.
@@ -477,7 +620,7 @@ impl Watch {
     /// Before `vkDestroySwapchainKHR`.
     pub fn destroy_swapchain(&mut self, swapchain: Handle) {
         let drawn_to = |s: &Submission| s.waits.iter().any(|w| self.acquired_from.contains(&(w, swapchain)));
-        if self.in_flight.iter().any(drawn_to) {
+        if self.in_flight.iter().any(drawn_to) || self.used_in_flight(("swapchain", swapchain)) {
             self.broken("a swapchain is destroyed while a frame in flight draws to it".into());
         }
         if self.presented.iter().any(|(_, sc, ..)| *sc == swapchain) {
@@ -486,6 +629,7 @@ impl Watch {
         self.taken.retain(|(sc, _)| *sc != swapchain);
         self.presented.retain(|(_, sc, ..)| *sc != swapchain);
         self.acquired_from.retain(|(_, sc)| *sc != swapchain);
+        self.forget_with_its_parts(("swapchain", swapchain));
     }
 }
 
@@ -495,6 +639,7 @@ impl Watch {
 
 static DEVICE: OnceLock<DeviceFns> = OnceLock::new();
 static SWAPCHAIN: OnceLock<SwapchainFns> = OnceLock::new();
+static LAYERS: OnceLock<LayerFns> = OnceLock::new();
 static WATCH: LazyLock<Mutex<Watch>> = LazyLock::new(Default::default);
 
 fn watch() -> MutexGuard<'static, Watch> {
@@ -572,6 +717,10 @@ fn next_swapchain() -> &'static SwapchainFns {
     SWAPCHAIN.get().expect("a watched command was called, so `swapchain` was too")
 }
 
+fn next_layers() -> &'static LayerFns {
+    LAYERS.get().expect("a watched command was called, so `layers` was too")
+}
+
 /// A device's command table with the watched commands put in front.
 ///
 /// Like the call counters, this supports one Vulkan driver per process: the
@@ -605,6 +754,15 @@ pub unsafe fn device(table: DeviceFns) -> DeviceFns {
         vkDestroyCommandPool: destroy_command_pool,
         vkAllocateCommandBuffers: allocate_command_buffers,
         vkCreateFramebuffer: create_framebuffer,
+        vkCreateImage: create_image,
+        vkCreateImageView: create_image_view,
+        vkCreateBuffer: create_buffer,
+        vkCreateRenderPass: create_render_pass,
+        vkCreateGraphicsPipelines: create_graphics_pipelines,
+        vkAllocateMemory: allocate_memory,
+        vkBindImageMemory: bind_image_memory,
+        vkBindBufferMemory: bind_buffer_memory,
+        vkFreeMemory: free_memory,
         ..table
     }
 }
@@ -620,7 +778,26 @@ pub unsafe fn swapchain(table: SwapchainFns) -> SwapchainFns {
     SwapchainFns {
         vkAcquireNextImageKHR: acquire_next_image,
         vkQueuePresentKHR: queue_present,
+        vkCreateSwapchainKHR: create_swapchain,
+        vkGetSwapchainImagesKHR: get_swapchain_images,
         vkDestroySwapchainKHR: destroy_swapchain,
+    }
+}
+
+/// The same for the commands of the map's layers.
+///
+/// # Safety
+/// `table` holds the driver's commands.
+#[must_use]
+pub unsafe fn layers(table: LayerFns) -> LayerFns {
+    drop(watch());
+    LAYERS.get_or_init(|| table);
+    LayerFns {
+        vkCreateDescriptorPool: create_descriptor_pool,
+        vkAllocateDescriptorSets: allocate_descriptor_sets,
+        vkUpdateDescriptorSets: update_descriptor_sets,
+        vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
+        vkDestroyDescriptorPool: destroy_descriptor_pool,
         ..table
     }
 }
@@ -701,9 +878,107 @@ unsafe extern "system" fn create_framebuffer(
         let result = (next().vkCreateFramebuffer)(device, info, alloc, out);
         if result == VK_SUCCESS {
             let views = list((*info).pAttachments, (*info).attachmentCount, |v| v.0);
+            let size = [(*info).width, (*info).height];
+            let mut w = watch();
+            w.sized(("framebuffer", (*out).0), size);
             for view in views.iter() {
-                watch().framebuffer_of((*out).0, view);
+                w.framebuffer_of((*out).0, view);
+                w.fits("a framebuffer", size, ("image view", view));
             }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn create_image(
+    device: VkDevice,
+    info: *const VkImageCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkImage,
+) -> VkResult {
+    // SAFETY: see above; `info` is readable, and the driver has written `*out`
+    // when it reports success.
+    unsafe {
+        let result = (next().vkCreateImage)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+            let extent = (*info).extent;
+            watch().sized(("image", (*out).0), [extent.width, extent.height]);
+        }
+        result
+    }
+}
+
+macro_rules! makers {
+    ($( $name:ident: $next:ident, $command:ident($info:ty) -> $handle:ty, $kind:literal; )*) => {$(
+        unsafe extern "system" fn $name(device: VkDevice, info: *const $info, alloc: *const c_void, out: *mut $handle) -> VkResult {
+            // SAFETY: as in `create_image`.
+            unsafe {
+                let result = ($next().$command)(device, info, alloc, out);
+                if result == VK_SUCCESS {
+                    watch().made(($kind, (*out).0));
+                }
+                result
+            }
+        }
+    )*};
+}
+
+makers! {
+    create_buffer: next, vkCreateBuffer(VkBufferCreateInfo) -> VkBuffer, "buffer";
+    create_render_pass: next, vkCreateRenderPass(VkRenderPassCreateInfo) -> VkRenderPass, "render pass";
+    create_descriptor_pool: next_layers, vkCreateDescriptorPool(VkDescriptorPoolCreateInfo) -> VkDescriptorPool, "descriptor pool";
+    allocate_memory: next, vkAllocateMemory(VkMemoryAllocateInfo) -> VkDeviceMemory, "piece of memory";
+}
+
+unsafe extern "system" fn create_graphics_pipelines(
+    device: VkDevice,
+    cache: VkPipelineCache,
+    count: u32,
+    infos: *const VkGraphicsPipelineCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkPipeline,
+) -> VkResult {
+    // SAFETY: see above; the driver has written `count` handles when it reports success.
+    unsafe {
+        let result = (next().vkCreateGraphicsPipelines)(device, cache, count, infos, alloc, out);
+        if result == VK_SUCCESS {
+            for i in 0..count as usize {
+                watch().made(("pipeline", (*out.add(i)).0));
+            }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn bind_image_memory(device: VkDevice, image: VkImage, memory: VkDeviceMemory, offset: VkDeviceSize) -> VkResult {
+    // SAFETY: see above.
+    let result = unsafe { (next().vkBindImageMemory)(device, image, memory, offset) };
+    if result == VK_SUCCESS {
+        watch().bound(("image", image.0), memory.0);
+    }
+    result
+}
+
+unsafe extern "system" fn bind_buffer_memory(device: VkDevice, buffer: VkBuffer, memory: VkDeviceMemory, offset: VkDeviceSize) -> VkResult {
+    // SAFETY: see above.
+    let result = unsafe { (next().vkBindBufferMemory)(device, buffer, memory, offset) };
+    if result == VK_SUCCESS {
+        watch().bound(("buffer", buffer.0), memory.0);
+    }
+    result
+}
+
+unsafe extern "system" fn create_image_view(
+    device: VkDevice,
+    info: *const VkImageViewCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkImageView,
+) -> VkResult {
+    // SAFETY: as in `create_image`.
+    unsafe {
+        let result = (next().vkCreateImageView)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+            watch().made_from(("image view", (*out).0), ("image", (*info).image.0));
         }
         result
     }
@@ -745,8 +1020,11 @@ unsafe extern "system" fn end_command_buffer(cmd: VkCommandBuffer) -> VkResult {
 unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *const VkRenderPassBeginInfo, contents: u32) {
     // SAFETY: see above; `info` is readable.
     unsafe {
-        let (pass, framebuffer) = ((*info).renderPass, (*info).framebuffer);
+        let (pass, framebuffer, area) = ((*info).renderPass, (*info).framebuffer, (*info).renderArea);
         let mut w = watch();
+        let far_end = |offset: i32, length: u32| u32::try_from(offset).unwrap_or(u32::MAX).saturating_add(length);
+        let end = [far_end(area.offset.x, area.extent.width), far_end(area.offset.y, area.extent.height)];
+        w.fits("a render area", end, ("framebuffer", framebuffer.0));
         w.uses(command(cmd), "render pass", pass.0);
         w.uses(command(cmd), "framebuffer", framebuffer.0);
         drop(w);
@@ -758,6 +1036,76 @@ unsafe extern "system" fn cmd_bind_pipeline(cmd: VkCommandBuffer, bind_point: u3
     watch().uses(command(cmd), "pipeline", pipeline.0);
     // SAFETY: see above.
     unsafe { (next().vkCmdBindPipeline)(cmd, bind_point, pipeline) }
+}
+
+unsafe extern "system" fn allocate_descriptor_sets(
+    device: VkDevice,
+    info: *const VkDescriptorSetAllocateInfo,
+    out: *mut VkDescriptorSet,
+) -> VkResult {
+    // SAFETY: see above; `info` is readable, and the driver has written as many
+    // sets as it asks for when it reports success.
+    unsafe {
+        let result = (next_layers().vkAllocateDescriptorSets)(device, info, out);
+        if result == VK_SUCCESS {
+            for i in 0..(*info).descriptorSetCount as usize {
+                watch().set_of((*info).descriptorPool.0, (*out.add(i)).0);
+            }
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn update_descriptor_sets(
+    device: VkDevice,
+    count: u32,
+    writes: *const VkWriteDescriptorSet,
+    copies: u32,
+    copied: *const VkCopyDescriptorSet,
+) {
+    assert!(copies == 0, "atlas_vk::trace::order does not watch copies of descriptors");
+    for i in 0..count as usize {
+        // SAFETY: see above; `writes` points to `count` readable values, each
+        // with as many descriptors of its type as it states.
+        let (write, kind, object) = unsafe {
+            let write = &*writes.add(i);
+            assert!(write.descriptorCount == 1, "atlas_vk::trace::order watches one descriptor per write");
+            match write.descriptorType {
+                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER => (write, "buffer", (*write.pBufferInfo).buffer.0),
+                VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT => (write, "image view", (*write.pImageInfo).imageView.0),
+                other => panic!("atlas_vk::trace::order does not watch descriptors of type {other}"),
+            }
+        };
+        watch().describe(write.dstSet.0, write.dstBinding, kind, object);
+    }
+    // SAFETY: see above.
+    unsafe { (next_layers().vkUpdateDescriptorSets)(device, count, writes, copies, copied) }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "system" fn cmd_bind_descriptor_sets(
+    cmd: VkCommandBuffer,
+    bind_point: u32,
+    layout: VkPipelineLayout,
+    first: u32,
+    count: u32,
+    sets: *const VkDescriptorSet,
+    offsets: u32,
+    offset: *const u32,
+) {
+    // SAFETY: see above; `sets` points to `count` handles.
+    let bound = unsafe { list(sets, count, |s| s.0) };
+    for set in bound.iter() {
+        watch().uses(command(cmd), "descriptor set", set);
+    }
+    // SAFETY: see above.
+    unsafe { (next_layers().vkCmdBindDescriptorSets)(cmd, bind_point, layout, first, count, sets, offsets, offset) }
+}
+
+unsafe extern "system" fn destroy_descriptor_pool(device: VkDevice, pool: VkDescriptorPool, alloc: *const c_void) {
+    watch().destroy_descriptor_pool(pool.0);
+    // SAFETY: see above.
+    unsafe { (next_layers().vkDestroyDescriptorPool)(device, pool, alloc) }
 }
 
 unsafe extern "system" fn cmd_copy_image_to_buffer(
@@ -859,6 +1207,7 @@ destroyers! {
     destroy_render_pass: vkDestroyRenderPass(VkRenderPass), "render pass";
     destroy_buffer: vkDestroyBuffer(VkBuffer), "buffer";
     destroy_image: vkDestroyImage(VkImage), "image";
+    free_memory: vkFreeMemory(VkDeviceMemory), "piece of memory";
 }
 
 unsafe extern "system" fn acquire_next_image(
@@ -915,6 +1264,42 @@ unsafe extern "system" fn queue_present(queue: VkQueue, info: *const VkPresentIn
         watch().presented(queue.0 as Handle, swapchain, image, waits);
     }
     result
+}
+
+unsafe extern "system" fn create_swapchain(
+    device: VkDevice,
+    info: *const VkSwapchainCreateInfoKHR,
+    alloc: *const c_void,
+    out: *mut VkSwapchainKHR,
+) -> VkResult {
+    // SAFETY: as in `create_image`.
+    unsafe {
+        let result = (next_swapchain().vkCreateSwapchainKHR)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+            let extent = (*info).imageExtent;
+            watch().sized(("swapchain", (*out).0), [extent.width, extent.height]);
+        }
+        result
+    }
+}
+
+unsafe extern "system" fn get_swapchain_images(
+    device: VkDevice,
+    swapchain: VkSwapchainKHR,
+    count: *mut u32,
+    images: *mut VkImage,
+) -> VkResult {
+    // SAFETY: see above; asked for the images, the driver has written as many as
+    // `*count` says when it reports any success.
+    unsafe {
+        let result = (next_swapchain().vkGetSwapchainImagesKHR)(device, swapchain, count, images);
+        if matches!(result, VK_SUCCESS | VK_INCOMPLETE) && !images.is_null() {
+            for i in 0..*count as usize {
+                watch().made_from(("image", (*images.add(i)).0), ("swapchain", swapchain.0));
+            }
+        }
+        result
+    }
 }
 
 unsafe extern "system" fn destroy_swapchain(device: VkDevice, swapchain: VkSwapchainKHR, alloc: *const c_void) {

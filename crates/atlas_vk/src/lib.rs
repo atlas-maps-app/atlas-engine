@@ -41,8 +41,8 @@ opaque!(
     VkVertexInputBindingDescription,
     VkVertexInputAttributeDescription,
     VkPipelineTessellationStateCreateInfo,
-    VkPipelineDepthStencilStateCreateInfo,
     VkCommandBufferInheritanceInfo,
+    VkCopyDescriptorSet,
 );
 
 macro_rules! dispatchable {
@@ -84,10 +84,20 @@ non_dispatchable!(
     VkFence,
     VkSemaphore,
     VkDescriptorSetLayout,
+    VkDescriptorPool,
+    VkDescriptorSet,
+    VkSampler,
+    VkBufferView,
     VkSurfaceKHR,
     VkSwapchainKHR,
     VkQueryPool,
 );
+
+/// The C name of a field: `type` is a word of Rust.
+#[cfg(any(feature = "abi-table", feature = "trace"))]
+fn c_name(field: &str) -> &str {
+    field.strip_prefix("r#").unwrap_or(field)
+}
 
 macro_rules! vk_consts {
     ($( $name:ident : $t:ty = $v:expr; )*) => {
@@ -119,7 +129,7 @@ macro_rules! vk_structs {
                     j.open(stringify!($name));
                     // SAFETY: the caller vouches for the structure, and so for
                     // what its fields point to.
-                    $( unsafe { j.field(stringify!($f), &self.$f, &mut count) }; )*
+                    $( unsafe { j.field(c_name(stringify!($f)), &self.$f, &mut count) }; )*
                     let _ = count;
                     j.close();
                 }
@@ -130,12 +140,12 @@ macro_rules! vk_structs {
             $(
                 out.push((format!("size {}", stringify!($name)), core::mem::size_of::<$name>() as u64));
                 out.push((format!("align {}", stringify!($name)), core::mem::align_of::<$name>() as u64));
-                $( out.push((format!("off {}.{}", stringify!($name), stringify!($f)), core::mem::offset_of!($name, $f) as u64)); )*
+                $( out.push((format!("off {}.{}", stringify!($name), c_name(stringify!($f))), core::mem::offset_of!($name, $f) as u64)); )*
             )*
         }
         #[cfg(feature = "abi-table")]
         fn abi_struct_fields(out: &mut Vec<(String, String)>) {
-            $( $( out.push((format!("{}.{}", stringify!($name), stringify!($f)), stringify!($t).to_string())); )* )*
+            $( $( out.push((format!("{}.{}", stringify!($name), c_name(stringify!($f))), stringify!($t).to_string())); )* )*
         }
     };
     (@new $name:ident $st:ident) => {
@@ -203,6 +213,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(AndroidSurfaceFns::signatures());
     raw.extend(SwapchainFns::signatures());
     raw.extend(TimingFns::signatures());
+    raw.extend(LayerFns::signatures());
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
@@ -273,10 +284,15 @@ vk_consts! {
     VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO: u32 = 22;
     VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO: u32 = 23;
     VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO: u32 = 24;
+    VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO: u32 = 25;
     VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO: u32 = 26;
     VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO: u32 = 27;
     VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO: u32 = 28;
     VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO: u32 = 30;
+    VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO: u32 = 32;
+    VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO: u32 = 33;
+    VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO: u32 = 34;
+    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET: u32 = 35;
     VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO: u32 = 37;
     VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO: u32 = 38;
     VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO: u32 = 39;
@@ -309,6 +325,7 @@ vk_consts! {
     VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT: u32 = 0x10;
 
     VK_FORMAT_UNDEFINED: u32 = 0;
+    VK_FORMAT_R8_UNORM: u32 = 9;
     VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
     VK_FORMAT_R8G8B8A8_SRGB: u32 = 43;
     VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
@@ -318,12 +335,17 @@ vk_consts! {
     VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
     VK_FORMAT_B10G11R11_UFLOAT_PACK32: u32 = 122;
     VK_FORMAT_D32_SFLOAT: u32 = 126;
+    VK_FORMAT_S8_UINT: u32 = 127;
+    VK_FORMAT_D24_UNORM_S8_UINT: u32 = 129;
+    VK_FORMAT_D32_SFLOAT_S8_UINT: u32 = 130;
 
     VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT: u32 = 0x80;
+    VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT: u32 = 0x200;
 
     VK_IMAGE_TYPE_2D: u32 = 1;
     VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
     VK_SAMPLE_COUNT_1_BIT: u32 = 0x1;
+    VK_SAMPLE_COUNT_4_BIT: u32 = 0x4;
     VK_IMAGE_TILING_OPTIMAL: u32 = 0;
     VK_SHARING_MODE_EXCLUSIVE: u32 = 0;
 
@@ -338,6 +360,7 @@ vk_consts! {
     VK_IMAGE_LAYOUT_UNDEFINED: u32 = 0;
     VK_IMAGE_LAYOUT_GENERAL: u32 = 1;
     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL: u32 = 2;
+    VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL: u32 = 3;
     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL: u32 = 5;
     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL: u32 = 6;
     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL: u32 = 7;
@@ -360,6 +383,7 @@ vk_consts! {
 
     VK_IMAGE_ASPECT_COLOR_BIT: u32 = 0x1;
     VK_IMAGE_ASPECT_DEPTH_BIT: u32 = 0x2;
+    VK_IMAGE_ASPECT_STENCIL_BIT: u32 = 0x4;
 
     VK_ATTACHMENT_LOAD_OP_LOAD: u32 = 0;
     VK_ATTACHMENT_LOAD_OP_CLEAR: u32 = 1;
@@ -370,16 +394,22 @@ vk_consts! {
     VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
     VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
     VK_SUBPASS_EXTERNAL: u32 = !0;
+    VK_DEPENDENCY_BY_REGION_BIT: u32 = 0x1;
 
     VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT: u32 = 0x1;
     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT: u32 = 0x80;
+    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT: u32 = 0x100;
+    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT: u32 = 0x200;
     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT: u32 = 0x400;
     VK_PIPELINE_STAGE_TRANSFER_BIT: u32 = 0x1000;
     VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT: u32 = 0x2000;
     VK_PIPELINE_STAGE_HOST_BIT: u32 = 0x4000;
 
+    VK_ACCESS_INPUT_ATTACHMENT_READ_BIT: u32 = 0x10;
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT: u32 = 0x80;
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
+    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT: u32 = 0x200;
+    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT: u32 = 0x400;
     VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
     VK_ACCESS_TRANSFER_WRITE_BIT: u32 = 0x1000;
     VK_ACCESS_HOST_READ_BIT: u32 = 0x2000;
@@ -396,6 +426,12 @@ vk_consts! {
     VK_FRONT_FACE_COUNTER_CLOCKWISE: u32 = 0;
     VK_FRONT_FACE_CLOCKWISE: u32 = 1;
 
+    VK_COMPARE_OP_NOT_EQUAL: u32 = 5;
+    VK_COMPARE_OP_ALWAYS: u32 = 7;
+    VK_STENCIL_OP_KEEP: u32 = 0;
+    VK_STENCIL_OP_INCREMENT_AND_WRAP: u32 = 6;
+    VK_STENCIL_OP_DECREMENT_AND_WRAP: u32 = 7;
+
     VK_COLOR_COMPONENT_R_BIT: u32 = 0x1;
     VK_COLOR_COMPONENT_G_BIT: u32 = 0x2;
     VK_COLOR_COMPONENT_B_BIT: u32 = 0x4;
@@ -407,8 +443,12 @@ vk_consts! {
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
     VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT: u32 = 0x10;
+    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT: u32 = 0x20;
     VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 0x40;
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT: u32 = 0x80;
+
+    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER: u32 = 7;
+    VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT: u32 = 10;
 
     VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT: u32 = 0x2;
     VK_COMMAND_BUFFER_LEVEL_PRIMARY: u32 = 0;
@@ -443,12 +483,13 @@ vk_structs! {
     }
     struct VkExtensionProperties { extensionName: [c_char; 256], specVersion: u32 }
 
-    // Only the first two limits are named; the remainder is opaque padding of
+    // Only the limits the engine asks for are named; the remainder is opaque padding of
     // the exact C size (checked by the ABI test through the enclosing struct).
     struct VkPhysicalDeviceLimits {
         maxImageDimension1D: u32,
         maxImageDimension2D: u32,
-        _a: [u32; 6],
+        _a: [u32; 5],
+        maxStorageBufferRange: u32,
         maxPushConstantsSize: u32,
         maxMemoryAllocationCount: u32,
         _b: [u32; 60],
@@ -552,6 +593,30 @@ vk_structs! {
     struct VkShaderModuleCreateInfo = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, codeSize: usize, pCode: *const u32,
     }
+    struct VkDescriptorSetLayoutBinding {
+        binding: u32, descriptorType: u32, descriptorCount: u32, stageFlags: VkFlags, pImmutableSamplers: *const VkSampler,
+    }
+    struct VkDescriptorSetLayoutCreateInfo = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags,
+        bindingCount: u32, pBindings: *const VkDescriptorSetLayoutBinding,
+    }
+    struct VkDescriptorPoolSize { r#type: u32, descriptorCount: u32 }
+    struct VkDescriptorPoolCreateInfo = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags, maxSets: u32,
+        poolSizeCount: u32, pPoolSizes: *const VkDescriptorPoolSize,
+    }
+    struct VkDescriptorSetAllocateInfo = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO {
+        sType: u32, pNext: *const c_void, descriptorPool: VkDescriptorPool,
+        descriptorSetCount: u32, pSetLayouts: *const VkDescriptorSetLayout,
+    }
+    struct VkDescriptorImageInfo { sampler: VkSampler, imageView: VkImageView, imageLayout: u32 }
+    struct VkDescriptorBufferInfo { buffer: VkBuffer, offset: VkDeviceSize, range: VkDeviceSize }
+    struct VkWriteDescriptorSet = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET {
+        sType: u32, pNext: *const c_void, dstSet: VkDescriptorSet, dstBinding: u32, dstArrayElement: u32,
+        descriptorCount: u32, descriptorType: u32, pImageInfo: *const VkDescriptorImageInfo,
+        pBufferInfo: *const VkDescriptorBufferInfo, pTexelBufferView: *const VkBufferView,
+    }
+
     struct VkPushConstantRange { stageFlags: VkFlags, offset: u32, size: u32 }
     struct VkPipelineLayoutCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags,
@@ -584,6 +649,14 @@ vk_structs! {
         sType: u32, pNext: *const c_void, flags: VkFlags, rasterizationSamples: u32,
         sampleShadingEnable: VkBool32, minSampleShading: f32, pSampleMask: *const u32,
         alphaToCoverageEnable: VkBool32, alphaToOneEnable: VkBool32,
+    }
+    struct VkStencilOpState {
+        failOp: u32, passOp: u32, depthFailOp: u32, compareOp: u32, compareMask: u32, writeMask: u32, reference: u32,
+    }
+    struct VkPipelineDepthStencilStateCreateInfo = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags, depthTestEnable: VkBool32, depthWriteEnable: VkBool32,
+        depthCompareOp: u32, depthBoundsTestEnable: VkBool32, stencilTestEnable: VkBool32,
+        front: VkStencilOpState, back: VkStencilOpState, minDepthBounds: f32, maxDepthBounds: f32,
     }
     struct VkPipelineColorBlendAttachmentState {
         blendEnable: VkBool32, srcColorBlendFactor: u32, dstColorBlendFactor: u32, colorBlendOp: u32,
@@ -853,6 +926,21 @@ vk_fns! {
         vkCmdResetQueryPool: fn(VkCommandBuffer, VkQueryPool, u32, u32);
         vkCmdWriteTimestamp: fn(VkCommandBuffer, u32, VkQueryPool, u32);
         vkGetQueryPoolResults: fn(VkDevice, VkQueryPool, u32, u32, usize, *mut c_void, VkDeviceSize, VkFlags) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// What the layers of the map need and the globe alone does not
+    /// (device-level). Loaded only while a layer is on.
+    LayerFns {
+        vkCreateDescriptorSetLayout: fn(VkDevice, *const VkDescriptorSetLayoutCreateInfo, Alloc, *mut VkDescriptorSetLayout) -> VkResult;
+        vkDestroyDescriptorSetLayout: fn(VkDevice, VkDescriptorSetLayout, Alloc);
+        vkCreateDescriptorPool: fn(VkDevice, *const VkDescriptorPoolCreateInfo, Alloc, *mut VkDescriptorPool) -> VkResult;
+        vkDestroyDescriptorPool: fn(VkDevice, VkDescriptorPool, Alloc);
+        vkAllocateDescriptorSets: fn(VkDevice, *const VkDescriptorSetAllocateInfo, *mut VkDescriptorSet) -> VkResult;
+        vkUpdateDescriptorSets: fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet);
+        vkCmdBindDescriptorSets: fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32);
+        vkCmdNextSubpass: fn(VkCommandBuffer, u32);
     }
 }
 

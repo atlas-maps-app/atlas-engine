@@ -1,0 +1,7 @@
+# The watch does not know which memory an image has.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_that_a_frame_needs_is_gone
+--- find
+        vkBindImageMemory: bind_image_memory,
+--- replace
+--- end

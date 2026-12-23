@@ -10,6 +10,8 @@
 //!
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
+//! The corners of the land's outlines are in the GPU's memory once and for all
+//! ([`Engine::set_land`]).
 //!
 //! # Safety boundary
 //!
@@ -29,16 +31,19 @@
 //! * while `readback_state` is `Pending`, the GPU may be writing the
 //!   readback buffer and nobody reads it.
 
+mod land;
 pub mod surface;
 
 use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
+use atlas_land::{Corners, Land};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
+use land::LandLayer;
 use std::time::{Duration, Instant};
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
@@ -88,11 +93,30 @@ pub fn build_frame(frame: &mut Frame, view: &View, settings: &Settings) -> Resul
 /// aurora that would not show in this picture, because it is out of view or too
 /// faint, is off for this frame.
 pub fn build_frame_under(frame: &mut Frame, view: &View, sky: &Sky, settings: &Settings) -> Result<(), FrameFull> {
+    build_frame_with(frame, view, &Scene { sky: *sky, land: None }, settings)
+}
+
+/// What there is to be seen.
+#[derive(Clone, Copy, Default)]
+pub struct Scene<'a> {
+    pub sky: Sky,
+    /// The land, if there are data. The engine has to have its corners
+    /// ([`Engine::set_land`]).
+    pub land: Option<&'a Land>,
+}
+
+/// [`build_frame_under`] a sky, with all else that there is. Land that would not
+/// show in this picture is off for this frame, as an aurora is.
+pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
+    let sky = &scene.sky;
     frame.reset();
     frame.target = FrameTarget { width: view.width, height: view.height, output: settings.output };
     let mut features = settings.features;
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
+    }
+    if features.contains(Features::LAND) && !scene.land.is_some_and(|land| land.emit(frame, view)) {
+        features = features.without(Features::LAND);
     }
     atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
@@ -299,6 +323,31 @@ enum Target {
     Present(PresentState),
 }
 
+impl Target {
+    /// Of its images. Some are null if there is no image.
+    fn views(&self) -> &[VkImageView] {
+        match self {
+            Self::Offscreen { image, .. } => core::slice::from_ref(&image.view),
+            Self::Present(p) => &p.views[..p.image_count],
+        }
+    }
+
+    fn framebuffer(&self, image: usize) -> VkFramebuffer {
+        match self {
+            Self::Offscreen { framebuffer, .. } => *framebuffer,
+            Self::Present(p) => p.framebuffers[image],
+        }
+    }
+
+    /// What its images are for once a pass is over.
+    fn pass_end(&self) -> PassEnd {
+        match self {
+            Self::Offscreen { .. } => PassEnd::CopySource,
+            Self::Present(_) => PassEnd::Present,
+        }
+    }
+}
+
 /// Usage of the offscreen target: rendered to, then copied out.
 const OFFSCREEN_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
@@ -365,6 +414,8 @@ pub struct Engine {
     deadline: Option<Instant>,
     /// `None` while the GPU is not timed: then nothing of it exists.
     timing: Option<Timing>,
+    /// `None` while there is no land: then nothing of it exists.
+    land: Option<LandLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -396,6 +447,7 @@ impl Engine {
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
             deadline: None,
             timing: None,
+            land: None,
             failed: false,
             gpu,
         };
@@ -600,15 +652,15 @@ impl Engine {
     /// Shows the following frames on `source`, a surface of the kind this
     /// engine was created with, instead of the one that was detached or lost.
     /// Its output and size may differ: ask [`output`](Self::output) and
-    /// [`size`](Self::size).
+    /// [`size`](Self::size). After an error there is no surface; this can be
+    /// called again.
     pub fn attach_surface(&mut self, source: SurfaceSource) -> Result<(), GpuError> {
         self.detach_surface()?;
         self.gpu.create_surface(source)?;
         let Target::Present(p) = &mut self.target else { unreachable!("checked by detach_surface") };
         let (choice, present_mode) = choose_for_surface(&self.gpu, p.wanted)?;
         (p.surface_format, p.present_mode) = (choice.format, present_mode);
-        (p.stale, p.lost) = (true, false);
-        if choice.format.format != self.format {
+        if choice.format.format != self.format || self.render_pass.is_null() {
             // Pass and programs belong to a format. Rare: the same screen.
             self.destroy_retired(u64::MAX);
             // SAFETY: the engine's own objects, replaced by null; the device
@@ -624,7 +676,15 @@ impl Engine {
             self.render_pass = self.gpu.create_color_render_pass(choice.format.format, PassEnd::Present)?;
         }
         (self.output, self.format, self.bytes_per_pixel) = (choice.output, choice.format.format, choice.bytes_per_pixel);
-        self.measure_surface()
+        if let Some(land) = &mut self.land {
+            land.paint_on(&mut self.gpu, self.format, PassEnd::Present)?;
+        }
+        self.measure_surface()?;
+        // Not before all of this has worked: it would be drawn with.
+        if let Target::Present(p) = &mut self.target {
+            (p.stale, p.lost) = (true, false);
+        }
+        Ok(())
     }
 
     /// Notes that the surface is gone.
@@ -673,8 +733,11 @@ impl Engine {
         self.gpu.wait_idle()
     }
 
-    /// Changes the target size. Offscreen: now; a size the device cannot
-    /// provide is refused and the target stays as it was. Surface: the
+    /// Changes the target size. Offscreen: now. A size that the device cannot
+    /// provide is refused, and the target stays as it was, as it does after
+    /// [`GpuError::Timeout`]. After any other error the engine has the new size,
+    /// and frames get [`GpuError::NoTarget`] if they need what could not be made:
+    /// the target, or the images that land is drawn with. Surface: the
     /// swapchain is rebuilt before the next frame, with the surface's own
     /// size if it has one (a window) and with this size otherwise; from this
     /// call on [`size`](Self::size) says which. Call it whenever the window
@@ -695,6 +758,9 @@ impl Engine {
         // A frame that timed out may still be rendering into the target.
         self.start_clock();
         self.wait_for_all(&mut 0)?;
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
         match &mut self.target {
             Target::Present(_) => unreachable!("returned above"),
             Target::Offscreen { image, framebuffer } => {
@@ -707,22 +773,75 @@ impl Engine {
                     self.gpu.destroy_image(core::mem::replace(image, Image::NULL));
                     self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL));
                 }
+                (self.width, self.height) = (width, height);
                 *image = self.gpu.create_image(width, height, self.format, OFFSCREEN_USAGE)?;
                 // SAFETY: the engine's pass and the view just created, same format and size.
                 *framebuffer = unsafe { self.gpu.create_framebuffer(self.render_pass, image.view, width, height)? };
-                self.width = width;
-                self.height = height;
                 let bytes = width as u64 * height as u64 * self.bytes_per_pixel as u64;
                 self.readback = self.gpu.create_host_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
-                Ok(())
+                self.fit_land()
             }
         }
+    }
+
+    /// Gives the engine the corners of a land (`atlas_land::Land::new`), of which it
+    /// keeps a copy in the GPU's memory, or takes it away. Only an engine that has
+    /// a land renders frames with tiles of it. Without one (as an engine starts)
+    /// nothing of it exists: no buffer, no image, no program.
+    ///
+    /// The land there was is gone first, for which the frames in flight are waited
+    /// for. If they cannot be waited for ([`GpuError::Timeout`], or worse) it stays.
+    /// After an error from then on there is none, and the engine goes on without.
+    pub fn set_land(&mut self, corners: Option<&Corners>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.land.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            // Some of them may have been made for the land's pass.
+            self.destroy_retired(u64::MAX);
+            self.drop_land();
+        }
+        let Some(corners) = corners else { return Ok(()) };
+        self.land = Some(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
+        self.fit_land().inspect_err(|_| self.drop_land())
+    }
+
+    /// Makes what the land needs for the images of the target, of which there are
+    /// new ones, or none.
+    fn fit_land(&mut self) -> Result<(), GpuError> {
+        // Images that no frame will be drawn to any more: the engine may have the
+        // size of the next ones already. Whoever makes those comes here again.
+        if matches!(&self.target, Target::Present(p) if p.stale || p.lost) {
+            return Ok(());
+        }
+        let (Some(land), views) = (&mut self.land, self.target.views()) else { return Ok(()) };
+        if views.iter().any(|view| view.is_null()) {
+            return Ok(());
+        }
+        land.fit(&mut self.gpu, views, self.width, self.height)
+    }
+
+    /// Destroys the land and the programs that draw with it. No frame in flight
+    /// uses any of that.
+    fn drop_land(&mut self) {
+        let Some(mut land) = self.land.take() else { return };
+        for slot in &mut self.pipelines {
+            if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key)) {
+                // SAFETY: a pipeline in the cache is live, and it leaves the cache;
+                // nothing uses it, per the contract above.
+                unsafe { self.gpu.destroy_pipeline(c.pipeline) };
+            }
+        }
+        land.destroy(&mut self.gpu);
     }
 
     /// Returns the pipeline for `key`, creating it on first use.
     ///
     /// The caller has checked the packet the key belongs to with its part's
-    /// `check_packet`, so its settings are valid.
+    /// `check_packet`, so its settings are valid, and that there is land if it
+    /// draws with that.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
@@ -749,15 +868,18 @@ impl Engine {
                 victim
             }
         };
+        let (layout, render_pass, subpass) = match &self.land {
+            Some(land) if atlas_globe::reads_land(key) => (land.bindings.layout, land.pass, land::SEEN),
+            _ => (self.layout, self.render_pass, 0),
+        };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
-        // `main`, use only the push-constant block of that layout and write one
+        // `main`, use only the push-constant block of that layout, and the mask if
+        // the key says so (then there is land, see above), and write one
         // colour. Cut in any way they are valid (`xtask shaders` asks
         // `spirv-val`), and `check_packet` accepted the settings (see above).
-        let pipeline = unsafe {
-            self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert, frag, layout: self.layout, render_pass: self.render_pass })?
-        };
+        let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert, frag, layout, render_pass, subpass })? };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
     }
@@ -770,6 +892,13 @@ impl Engine {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
                 _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
             }
+            if atlas_globe::reads_land(&packet.key) == frame.tiles().is_empty() {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land"));
+            }
+        }
+        if !frame.tiles().is_empty() {
+            let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
+            land.check(&frame.land, frame.tiles(), self.target.views().len())?;
         }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
             let (pipeline, created) = self.pipeline_for(&packet.key)?;
@@ -991,13 +1120,20 @@ impl Engine {
         p.can_capture = can_capture;
         rebuild_swapchain(&mut self.gpu, p, self.render_pass, self.format, &caps, extent)?;
         (self.width, self.height) = (extent.width, extent.height);
+        // These are the largest images there are, and only frames with land need them:
+        // without them those get `NoTarget`, and all others are drawn.
+        let _without_land = self.fit_land();
         Ok(true)
     }
 
-    /// Destroys what only waited for the frames in flight, and the capture
-    /// buffer, which has the size of the old swapchain. The device is idle.
+    /// Destroys what only waited for the frames in flight, and what has the
+    /// size of the old swapchain: the capture buffer and the land's images. The
+    /// device is idle.
     fn release_after_idle(&mut self) {
         self.destroy_retired(u64::MAX);
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
         self.readback_state = Readback::Empty;
         // SAFETY: the engine's own buffer (or null), replaced by null; the
         // caller has waited for the device.
@@ -1041,12 +1177,15 @@ impl Engine {
     /// [`size`](Self::size)).
     ///
     /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
-    /// (the frame was built for another output, or for another size of an
-    /// offscreen target), [`GpuError::InvalidArgument`] (a packet no program
+    /// (the frame was built for another output, for another size of an
+    /// offscreen target, or with a land that the engine does not have),
+    /// [`GpuError::InvalidArgument`] (a packet no program
     /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again),
     /// [`GpuError::SurfaceLost`] (attach another surface),
     /// [`GpuError::TargetTooLarge`] (the surface is larger than the device
-    /// can draw) and [`GpuError::NoTarget`]. Any other error is final: later
+    /// can draw) and [`GpuError::NoTarget`] (something of the target's size could
+    /// not be made, for want of memory; if the frame has land, one without it may
+    /// be drawn all the same). Any other error is final: later
     /// calls return [`GpuError::Failed`].
     pub fn render(&mut self, frame: &Frame) -> Result<FrameStats, GpuError> {
         if self.failed {
@@ -1096,7 +1235,7 @@ impl Engine {
             return Err(GpuError::FrameMismatch);
         }
         let Target::Offscreen { image, framebuffer } = &self.target else { unreachable!() };
-        let (image, framebuffer) = (image.image, *framebuffer);
+        let image = image.image;
         if framebuffer.is_null() || self.readback.buffer.is_null() {
             return Err(GpuError::NoTarget);
         }
@@ -1113,15 +1252,15 @@ impl Engine {
         // SAFETY: all handles are the engine's live objects; every pointer
         // references a local that outlives the call; the command buffer and
         // the fence are not pending (slot 0 was waited for above); the
-        // helpers' contracts hold: `framebuffer` is the current target's,
-        // `resolved` holds this frame's pipelines and its packets were
-        // checked, the pass leaves the image in TRANSFER_SRC_OPTIMAL and the
-        // readback buffer holds one frame and is not being read (`&mut self`).
+        // helpers' contracts hold: the target has a framebuffer, `resolved`
+        // holds this frame's pipelines and all of it was checked, the pass
+        // leaves the image in TRANSFER_SRC_OPTIMAL and the readback buffer
+        // holds one frame and is not being read (`&mut self`).
         unsafe {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, 0);
-            self.record_pass(cmd, framebuffer, frame, &resolved, stats);
+            self.record_pass(cmd, 0, frame, &resolved, stats);
             self.record_readback(cmd, image);
             self.record_timing_end(cmd, 0);
             vk("vkEndCommandBuffer", (d.vkEndCommandBuffer)(cmd))?;
@@ -1210,8 +1349,7 @@ impl Engine {
             return Err(GpuError::Vk { call: "vkAcquireNextImageKHR", result: VK_ERROR_INITIALIZATION_FAILED });
         }
         p.capture_next = false;
-        let (image, framebuffer) = (p.images[image_index as usize], p.framebuffers[image_index as usize]);
-        let rendered = p.rendered[image_index as usize];
+        let (image, rendered) = (p.images[image_index as usize], p.rendered[image_index as usize]);
 
         let d = self.gpu.fns();
         let cmd = slot.cmd;
@@ -1221,7 +1359,6 @@ impl Engine {
         // fence and `slot.acquired` are not pending (the slot was waited for
         // above), nor is `rendered`: its last use was the last present of
         // `image`, which is over since `image` was acquired again above;
-        // `image` belongs to `framebuffer`;
         // the helpers' contracts hold as in `render_offscreen`, the capture
         // barriers putting the image in TRANSFER_SRC_OPTIMAL for the copy,
         // and no frame in flight writes the readback buffer (waited above).
@@ -1229,7 +1366,7 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, slot_index);
-            self.record_pass(cmd, framebuffer, frame, &resolved, stats);
+            self.record_pass(cmd, image_index as usize, frame, &resolved, stats);
             if capture {
                 // The render pass left the image ready to present, and its
                 // dependency made that visible to the transfer stage. Borrow
@@ -1342,34 +1479,41 @@ impl Engine {
         Ok(())
     }
 
-    /// Records the render pass with every packet of `frame`.
+    /// Records the render pass with the land and every packet of `frame`.
     ///
     /// # Safety
-    /// `cmd` is recording; `framebuffer` belongs to this engine's render
-    /// pass and has its current size; `resolve_pipelines` accepted `frame`
-    /// and `resolved[i]` is the live pipeline it found for packet `i`.
+    /// `cmd` is recording; the target has an image number `image`, with a
+    /// framebuffer; `resolve_pipelines` accepted `frame` and `resolved[i]` is
+    /// the live pipeline it found for packet `i`.
     unsafe fn record_pass(
         &self,
         cmd: VkCommandBuffer,
-        framebuffer: VkFramebuffer,
+        image: usize,
         frame: &Frame,
         resolved: &[VkPipeline; MAX_PACKETS],
         stats: &mut FrameStats,
     ) {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
+        // Without land in the picture it is the pass without the land's images.
+        let land = self.land.as_ref().filter(|_| !frame.tiles().is_empty());
+        let (render_pass, framebuffer, layout) = match land {
+            Some(land) => (land.pass, land.framebuffer(image), land.bindings.layout),
+            None => (self.render_pass, self.target.framebuffer(image), self.layout),
+        };
         // SAFETY: per the contract above; pointers reference live locals; a
         // checked packet's push constants are a multiple of four bytes, lie
         // inside the packet's array and inside the layout's range, and cover
         // what its program reads.
         unsafe {
-            let clear = VkClearValue { color: frame.clear_color };
+            // The target, and with land its samples and their counts, from 0.
+            let clear = [VkClearValue { color: frame.clear_color }, VkClearValue { color: [0.0; 4] }, VkClearValue { color: [0.0; 4] }];
             let pass = VkRenderPassBeginInfo {
-                renderPass: self.render_pass,
+                renderPass: render_pass,
                 framebuffer,
                 renderArea: VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent },
-                clearValueCount: 1,
-                pClearValues: &clear,
+                clearValueCount: if land.is_some() { 3 } else { 1 },
+                pClearValues: clear.as_ptr(),
                 ..VkRenderPassBeginInfo::new()
             };
             (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
@@ -1378,6 +1522,10 @@ impl Engine {
             (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
             let scissor = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent };
             (d.vkCmdSetScissor)(cmd, 0, 1, &scissor);
+            if let Some(land) = land {
+                land.record(d, cmd, &frame.land, frame.tiles(), stats);
+                stats.shaded_pixels += self.width as u64 * self.height as u64;
+            }
 
             let mut bound = VkPipeline::NULL;
             for (packet, &pipeline) in frame.packets().iter().zip(resolved) {
@@ -1389,7 +1537,7 @@ impl Engine {
                 if packet.push_len > 0 {
                     (d.vkCmdPushConstants)(
                         cmd,
-                        self.layout,
+                        layout,
                         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                         0,
                         packet.push_len as u32,
@@ -1563,6 +1711,7 @@ impl Drop for Engine {
             return self.gpu.abandon();
         }
         self.destroy_retired(u64::MAX);
+        self.drop_land();
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
         // destroyed before what they use (pipelines before layout and pass;

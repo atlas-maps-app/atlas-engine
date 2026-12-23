@@ -1,0 +1,9 @@
+# Edges of outlines are as long as they are also on the last level. A straight line of 50 km
+# passes 49 m under the ground, and a beach is where it comes out.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p e2e --test land e2e_a_long_straight_coast_stays_on_the_ground
+--- find
+const LONGEST: f64 = 45.0;
+--- replace
+const LONGEST: f64 = 4500.0;
+--- end

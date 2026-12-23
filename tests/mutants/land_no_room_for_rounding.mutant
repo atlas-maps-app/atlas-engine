@@ -1,0 +1,9 @@
+# Corners may come closer to the viewer's own height than a GPU moves them when it rounds. Low
+# over the ground triangles turn over.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
+--- find
+max(0.5 * g * length(x - up * high), ROOM * pc.hair * depth)
+--- replace
+0.5 * g * length(x - up * high)
+--- end

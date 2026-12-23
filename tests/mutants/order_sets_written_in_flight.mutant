@@ -1,0 +1,7 @@
+# The watch does not see that a descriptor set is written while a frame in flight uses it.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_what_a_descriptor_set_leads_to_is_watched
+--- find
+            self.broken("a descriptor set is written while a frame in flight uses it".into());
+--- replace
+--- end

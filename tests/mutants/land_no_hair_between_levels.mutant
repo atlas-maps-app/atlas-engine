@@ -1,0 +1,8 @@
+# Where tiles of two levels meet, the corners of the finer one are rounded to either side of the
+# coarser one's straight line. Between them the sea shows.
+file: shaders/land.vert
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+        x += off * (pc.hair * sqrt(dot(seen, seen) / max(dot(off, off), 1e-30)));
+--- replace
+--- end

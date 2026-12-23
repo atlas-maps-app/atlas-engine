@@ -1,0 +1,9 @@
+# The side of a square gets a corner where an outline only touches it. The square on the other
+# side does not have it, and the line between them opens.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans nothing_is_open_between_squares_and_tiles
+--- find
+        if turn != 0 {
+--- replace
+        if turn != 0 || here.len() > 1 {
+--- end

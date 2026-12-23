@@ -31,6 +31,7 @@ mod op {
     pub const SPEC_CONSTANT_OP: u16 = 52;
     pub const FUNCTION: u16 = 54;
     pub const FUNCTION_END: u16 = 56;
+    pub const VARIABLE: u16 = 59;
     pub const DECORATE: u16 = 71;
     pub const LOGICAL_AND: u32 = 167;
     pub const SELECT: u32 = 169;
@@ -45,7 +46,14 @@ mod op {
     pub const RETURN: u16 = 253;
 }
 const MAGIC: u32 = 0x0723_0203;
+/// The newest version it understands, 1.3. From 1.4 on a program's beginning lists all of its
+/// variables, so that one that is left out would have to go there too.
+const NEWEST: u32 = 0x0001_0300;
 const SPEC_ID: u32 = 1;
+/// Where the variables are that connect one stage with the next. The program's
+/// beginning lists them.
+const INPUT: u32 = 1;
+const OUTPUT: u32 = 3;
 
 /// The most blocks (runs of instructions without a branch) a program may have.
 const MAX_BLOCKS: usize = 256;
@@ -77,6 +85,8 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
             (op::DECORATE, [_, SPEC_ID, _]) => {}
             // How exact a value need be, say, when nobody computes it any more.
             (op::NAME | op::DECORATE, [id, ..]) if gone.contains(*id) => {}
+            // What only code that is gone has read: an image, say.
+            (op::VARIABLE, [_, id, ..]) if gone.contains(*id) => {}
             (op::SPEC_CONSTANT_TRUE..=op::SPEC_CONSTANT_OP, words) => {
                 let (op, value) = source.settled(declaration)?;
                 out.put(op, words[..2].iter().chain(value));
@@ -145,13 +155,17 @@ struct Source<'a> {
 
 impl<'a> Source<'a> {
     fn read(program: &'a [u32], settings: &'a [u32]) -> Result<Self, Reason> {
-        let Some((&[MAGIC, ..], instructions)) = program.split_at_checked(5) else { return Err("not SPIR-V") };
+        let Some((&[MAGIC, version, ..], instructions)) = program.split_at_checked(5) else { return Err("not SPIR-V") };
+        if version > NEWEST {
+            return Err("SPIR-V that is newer than 1.3");
+        }
         let (mut at, mut function) = (0, None);
         while at < instructions.len() {
             let (len, op) = ((instructions[at] >> 16) as usize, instructions[at] as u16);
             // As many words as are looked at without asking.
             let least = match op {
                 op::CONSTANT_TRUE..=op::SPEC_CONSTANT_OP | op::PHI => 3,
+                op::VARIABLE => 4,
                 op::LABEL => 2,
                 _ => 1,
             };
@@ -197,7 +211,8 @@ impl<'a> Source<'a> {
         found.map(|constant| self.settled(constant)).transpose()
     }
 
-    /// The ids of the blocks that do not run, and of what is computed in them.
+    /// The ids of the blocks that do not run, of what is computed in them, and of
+    /// the variables that no block that runs mentions.
     fn gone(&self, blocks: &[Block]) -> Result<Ids, Reason> {
         let (mut types, mut gone) = (Ids::NONE, Ids::NONE);
         for (op, words) in Instructions(self.declarations) {
@@ -213,6 +228,14 @@ impl<'a> Source<'a> {
                 match words {
                     [of, id, ..] if types.contains(*of) => gone.insert(*id)?,
                     _ => {}
+                }
+            }
+        }
+        for declaration in Instructions(self.declarations) {
+            if let (op::VARIABLE, [_, id, within, ..]) = declaration {
+                let mentioned = |b: &Block| Instructions(b.words).any(|(_, words)| words.contains(id));
+                if !matches!(*within, INPUT | OUTPUT) && !blocks.iter().any(|b| b.runs && mentioned(b)) {
+                    gone.insert(*id)?;
                 }
             }
         }
@@ -538,6 +561,52 @@ mod tests {
         }
     }
 
+    /// An image that only one part reads is no longer asked for without that part,
+    /// and nothing is said about it. Others stay, and so does what the next stage
+    /// gets, used or not.
+    #[test]
+    fn a_variable_goes_with_the_only_code_that_reads_it() {
+        const READS: Instruction = (61, &[FLOAT, 60, 30]); // OpLoad
+        let declared: &[Instruction] = &[
+            (op::NAME, &[30, 0x0061]),
+            (op::NAME, &[31, 0x0062]),
+            (op::DECORATE, &[30, 33, 1]),
+            (op::DECORATE, &[31, 33, 2]),
+            (op::DECORATE, &[32, 30, 0]),
+            (op::VARIABLE, &[FLOAT, 30, 0]),
+            (op::VARIABLE, &[FLOAT, 31, 9]),
+            (op::VARIABLE, &[FLOAT, 32, INPUT]),
+            (op::VARIABLE, &[FLOAT, 33, OUTPUT]),
+        ];
+        let function: &[Instruction] = &[
+            FUNCTION,
+            (op::LABEL, &[50]),
+            (61, &[FLOAT, 61, 31]),
+            (op::SELECTION_MERGE, &[52, 0]),
+            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
+            (op::LABEL, &[51]),
+            READS,
+            (op::BRANCH, &[52]),
+            (op::LABEL, &[52]),
+            DONE,
+            END,
+        ];
+        let program = words(&[DECLARATIONS, declared, function].concat());
+        for part in [1, 0] {
+            let mut room = vec![0; program.len()];
+            let cut = cut(&program, &[part, 99, 99, 0], &mut room).unwrap();
+            let whole: Vec<Instruction> = Instructions(&cut[5..]).collect();
+            assert_eq!(whole.contains(&READS), part == 1);
+            let left: Vec<Instruction> = whole.into_iter().filter(|i| declared.contains(i)).collect();
+            let expected: Vec<Instruction> =
+                declared.iter().copied().filter(|(op, words)| part == 1 || words[if *op == op::VARIABLE { 1 } else { 0 }] != 30).collect();
+            assert_eq!(left, expected, "with the part {}", if part == 1 { "on" } else { "off" });
+        }
+        // A variable is as long as it says.
+        let short = words(&[&[(op::VARIABLE, &[FLOAT, 30][..])][..], &function[..2], &[DONE, END]].concat());
+        assert_eq!(cut(&short, &[], &mut vec![0; short.len()]), Err("an instruction of an impossible length"));
+    }
+
     /// `do { if (x) break; ... } while (part)`: begins again and again until `x`, or
     /// is no loop.
     #[test]
@@ -695,7 +764,13 @@ mod tests {
         let mut room = vec![0; program.len()];
         assert_eq!(cut(&program, &[], &mut room), Ok(&program[..]), "nothing to settle, nothing to cut");
         assert_eq!(cut(&program, &[], &mut room[1..]), Err("no room for the program"));
+        // From SPIR-V 1.4 on the entry point lists all variables. One that is left out would
+        // still be in that list: no driver has to take such a program.
+        let of_version = |version: u32| [&[MAGIC, version], &program[2..]].concat();
+        assert!(cut(&of_version(0x0001_0300), &[], &mut room).is_ok());
         for (broken, why) in [
+            (&of_version(0x0001_0400)[..], "SPIR-V that is newer than 1.3"),
+            (&of_version(0x0002_0000), "SPIR-V that is newer than 1.3"),
             (&program[1..], "not SPIR-V"),
             (&program[..4], "not SPIR-V"),
             (&program[..5], "a program without a function"),

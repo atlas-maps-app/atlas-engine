@@ -1,0 +1,8 @@
+# What happens at the lower left corner of a tile is counted, though it is in what is said about
+# that corner already.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans outlines_may_run_along_the_sides_of_squares
+--- find
+        self.turns.retain(|turn| place_and_turn(*turn).0 != 0);
+--- replace
+--- end

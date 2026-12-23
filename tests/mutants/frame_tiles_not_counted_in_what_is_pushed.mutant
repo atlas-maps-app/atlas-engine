@@ -1,0 +1,8 @@
+# A frame forgets the tiles when it says how much it sends to the GPU.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib tiles_of_land
+--- find
+sum::<u32>() + land as u32
+--- replace
+sum::<u32>() + (land as u32).min(100)
+--- end

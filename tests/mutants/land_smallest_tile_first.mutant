@@ -1,0 +1,12 @@
+# Of the tiles that are too large the smallest is divided first. There is no room any more when
+# the large ones have their turn.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib the_tiles_of_a_picture_show_all_of_it_once
+--- find
+tiles[*a].size.total_cmp(&tiles[*b].size)
+--- replace
+{
+            let [a, b] = [*a, *b].map(|i| if tiles[i].size > 1.0 { tiles[i].size.recip() } else { -1.0 });
+            a.total_cmp(&b)
+        }
+--- end

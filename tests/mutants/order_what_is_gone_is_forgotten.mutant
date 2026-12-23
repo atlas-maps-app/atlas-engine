@@ -1,0 +1,13 @@
+# The watch forgets that something needed what is destroyed.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_that_a_frame_needs_is_gone
+--- find
+            needed.1 = GONE;
+        }
+        self.sizes
+--- replace
+            let _ = needed;
+        }
+        self.needs.retain(|(.., needed)| *needed != object);
+        self.sizes
+--- end

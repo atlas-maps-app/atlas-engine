@@ -1,0 +1,10 @@
+# What a driver refused to make counts as made.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+                if result == VK_SUCCESS {
+                    watch().made(($kind, (*out).0));
+--- replace
+                if result != VK_INCOMPLETE {
+                    watch().made(($kind, (*out).0));
+--- end

@@ -1,0 +1,8 @@
+# The watch complains only when a framebuffer is both wider and higher than its image.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_drawn_beyond_an_image
+--- find
+size[0] > room[0] || size[1] > room[1]
+--- replace
+size[0] > room[0] && size[1] > room[1]
+--- end

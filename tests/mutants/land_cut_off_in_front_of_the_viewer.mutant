@@ -1,0 +1,9 @@
+# The plane in front of the viewer from which on things are drawn is as far away as the ground
+# under them. It cuts into the ground beside that.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
+--- find
+            near: 0.25 * height / (1.0 + tan_x * tan_x + tan_y * tan_y).sqrt(),
+--- replace
+            near: height,
+--- end

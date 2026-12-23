@@ -91,6 +91,11 @@ pub fn pixel_ray(view: &View, x: u32, y: u32) -> DVec3 {
 
 /// Renders the globe (no atmosphere) on the CPU.
 pub fn render(view: &View, graticule: bool) -> Reference {
+    render_with(view, graticule, &|_| ALBEDO)
+}
+
+/// [`render`] with an albedo for every place on the ground, given in ECEF.
+pub fn render_with(view: &View, graticule: bool, albedo_at: &dyn Fn(DVec3) -> [f64; 3]) -> Reference {
     let cam = &view.camera;
     let tan_y = (cam.fov_y * 0.5).tan();
     let pixel_angle = 2.0 * tan_y / view.height as f64;
@@ -107,7 +112,7 @@ pub fn render(view: &View, graticule: bool) -> Reference {
                 let g = ecef_to_geodetic(p);
                 let n = surface_normal(g.lat, g.lon);
                 let n_dot_l = n.dot(view.sun_dir).max(0.0);
-                let mut albedo = ALBEDO;
+                let mut albedo = albedo_at(p);
                 if graticule {
                     let step = GRATICULE_STEP_DEG.to_radians();
                     let d_lat = (g.lat - (g.lat / step).round() * step).abs();

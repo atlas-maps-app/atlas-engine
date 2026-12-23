@@ -12,10 +12,12 @@
 #![forbid(unsafe_code)]
 
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_frame::{Features, OutputMode, View};
+use atlas_engine::{Scene, Settings, build_frame_with};
+use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, ecef_to_geodetic, sun::sun_direction_ecef};
 use atlas_math::{DQuat, DVec3};
-use e2e::{SUN, decode_rgb8, engine, globe_frame, gpu_lock};
+use e2e::land::{World, shipped_file};
+use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -24,7 +26,7 @@ const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64")
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, but for the aurora, which does
 /// not show by day.
-const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
+const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
 
 /// How the program flies, as documented: 0.8 altitudes per second, following
 /// the ground.
@@ -32,13 +34,23 @@ const RULES: FlyConfig = FlyConfig { speed_per_altitude: 0.8, min_speed: 5.0, mi
 
 /// Runs the program with a script and returns what it printed.
 fn fly(name: &str, size: &str, script: &str) -> Option<String> {
+    fly_with_a_driver_that_says(name, size, script, "").map(|(out, _)| out)
+}
+
+/// The same, with an answer that the driver does not give by itself (`ATLAS_ANSWERS`).
+/// Returns what the program complained about as well.
+fn fly_with_a_driver_that_says(name: &str, size: &str, script: &str, answer: &str) -> Option<(String, String)> {
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
     atlas.args(["--window", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
     atlas.args(["--lat", "45", "--lon", "5", "--alt", "4000000", "--pitch", "-60", "--script"]).arg(&path);
+    atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
+    }
+    if !answer.is_empty() {
+        atlas.env("ATLAS_ANSWERS", answer);
     }
     let run = atlas.output().expect("start the program");
     let (out, err) = (String::from_utf8_lossy(&run.stdout).to_string(), String::from_utf8_lossy(&run.stderr).to_string());
@@ -49,7 +61,7 @@ fn fly(name: &str, size: &str, script: &str) -> Option<String> {
     assert!(run.status.success(), "{name}: the program failed\n{out}{err}");
     // The program checks this itself at the end, in builds that can.
     assert!(out.contains("the order of Vulkan calls was watched"), "{out}");
-    Some(out)
+    Some((out, err))
 }
 
 fn file(name: &str) -> PathBuf {
@@ -77,7 +89,10 @@ fn start() -> Camera {
 fn picture(camera: Camera, features: Features, (width, height): (u32, u32)) -> Vec<u8> {
     let view = View { camera, width, height, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure: 1.0 };
     let mut eng = engine(width, height, OutputMode::SdrSrgb);
-    eng.render(&globe_frame(&view, features, 1, OutputMode::SdrSrgb)).expect("offscreen");
+    let mut frame = Frame::new();
+    let scene = Scene { land: World::given(&mut eng, features), ..Scene::default() };
+    build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 1, output: OutputMode::SdrSrgb }).expect("frame");
+    eng.render(&frame).expect("offscreen");
     let rgb: Vec<u8> = decode_rgb8(eng.pixel_layout(), eng.pixels()).concat();
     assert!(rgb.iter().any(|b| *b > 40), "a black picture proves nothing");
     atlas_png::encode_rgb8(width, height, &rgb)
@@ -146,7 +161,7 @@ fn e2e_window_keeps_up_with_resizing_switches_and_closing() {
     for (n, (w, h)) in [(400, 260), (260, 400), (500, 200)].into_iter().enumerate() {
         script += &format!("resize {w} {h}\nframes 2\ncapture {}\n", shots[n].display());
     }
-    // Graticule and atmosphere off; then the user closes the window.
+    // Graticule and atmosphere off (the land stays); then the user closes the window.
     script += &format!("press g\nrelease g\npress t\nrelease t\ncapture {}\nclose\n", shots[3].display());
     let Some(out) = fly("storm", "320x200", &script) else { return };
     let sizes = [(400, 260), (260, 400), (500, 200), (500, 200)];
@@ -156,4 +171,59 @@ fn e2e_window_keeps_up_with_resizing_switches_and_closing() {
         assert!(shown == picture(start(), features, size), "picture {n} at {size:?}: {}", path.display());
     }
     assert_eq!(line(&out, "frames:")[1..], ["size:", "500x200", "quit:", "true"], "{out}");
+}
+
+/// The key that switches the land. Off, the picture is that of a program without
+/// it, and of the land nothing is left on the GPU; on again, that of the beginning.
+#[test]
+fn e2e_window_switches_the_land() {
+    let _gpu = gpu_lock();
+    let shots: Vec<PathBuf> = ["there", "gone", "back"].iter().map(|n| file(&format!("land_{n}.png"))).collect();
+    let script = format!(
+        "capture {}\nmemory\npress c\nrelease c\ncapture {}\nframes 3\nmemory\npress c\nrelease c\ncapture {}\nmemory\npress c\nrelease c\nframes 3\nmemory\n",
+        shots[0].display(),
+        shots[1].display(),
+        shots[2].display()
+    );
+    let Some(out) = fly("land", "400x260", &script) else { return };
+    let shown: Vec<Vec<u8>> = shots.iter().map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).collect();
+    assert!(shown[0] == picture(start(), PARTS, (400, 260)), "the first picture");
+    assert!(shown[1] == picture(start(), PARTS.without(Features::LAND), (400, 260)), "the picture without land");
+    assert!(shown[2] == shown[0] && shown[1] != shown[0], "the land is not back");
+    // Bytes, allocations and objects, each time. What land takes is the business of
+    // `land_life.rs`; here, that a key gives all of it back.
+    let memory = |line: &str| -> Vec<u64> { line.split_whitespace().filter_map(|word| word.parse().ok()).collect() };
+    let there: Vec<Vec<u64>> = out.lines().filter_map(|line| line.strip_prefix("memory: ")).map(memory).collect();
+    let [with, without, again, gone] = &there[..] else { panic!("{out}") };
+    let corners = 4 * World::shipped().corners.words().len() as u64;
+    assert!(with[0] - without[0] > corners && with[1] - without[1] == 4, "{there:?}");
+    // The program for the globe without land was not there at the beginning. It stays.
+    assert_eq!(again, &[with[0], with[1], with[2] + 1], "{there:?}");
+    assert_eq!(gone, without, "{there:?}");
+    // At least 13 objects of its own, a framebuffer, and the program for a globe with land.
+    assert!(again[2] - without[2] >= 15, "{there:?}");
+}
+
+/// The window grows, and there is no memory for what the land is drawn with in that size:
+/// the globe goes on without it, and the program says so. The key brings the land back.
+#[test]
+fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
+    let _gpu = gpu_lock();
+    let shots: Vec<PathBuf> = ["before", "without", "again"].iter().map(|n| file(&format!("memory_{n}.png"))).collect();
+    let script = format!(
+        "capture {}\nresize 400 260\ncapture {}\nframes 3\npress c\nrelease c\ncapture {}\n",
+        shots[0].display(),
+        shots[1].display(),
+        shots[2].display()
+    );
+    // Until the window grows memory is asked for eight times: for the corners, for three
+    // images, for three others when the first capture needs a swapchain that can be copied
+    // from, and for that copy.
+    let Some((_, complaint)) = fly_with_a_driver_that_says("memory", "320x200", &script, "vkAllocateMemory 8 1 -2") else { return };
+    assert_eq!(complaint, "no land: the GPU has no memory for it in a window of this size\n");
+    let bare = PARTS.without(Features::LAND);
+    for (path, features, size) in [(&shots[0], PARTS, (320, 200)), (&shots[1], bare, (400, 260)), (&shots[2], PARTS, (400, 260))] {
+        let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(shown == picture(start(), features, size), "not the picture that should be on show: {}", path.display());
+    }
 }

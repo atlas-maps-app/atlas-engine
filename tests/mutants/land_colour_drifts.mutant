@@ -1,0 +1,8 @@
+# Land is a little bluer than it is said to be.
+file: shaders/globe.frag
+killed-by: -p e2e --test land e2e_only_the_ground_changes_its_colour
+--- find
+const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
+--- replace
+const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.076);
+--- end

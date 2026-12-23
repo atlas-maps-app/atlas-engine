@@ -12,13 +12,14 @@
 //! passes in steps of 1/60 s and the tier is fixed: the same script always
 //! gives the same pictures. The input still goes through the window system.
 
-use crate::{Args, now, save_png, view_from};
+use crate::{Args, land, now, save_png, view_from};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, Settings, build_frame_under};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
 use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
+use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
@@ -34,7 +35,7 @@ pub const KEYS: &str = "\
   , .               turn time back or forward, moving the sun
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
-  G T N U           graticule, atmosphere, northern lights, sun on or off
+  G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   home              back to the start
   escape            quit
 ";
@@ -87,6 +88,8 @@ struct App<'a> {
     controls: FlyControls,
     camera: Camera,
     features: Features,
+    /// There while its part is on, as the engine's share of it is.
+    land: Option<Land>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun.
@@ -167,6 +170,7 @@ impl App<'_> {
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
+            Key::C => self.toggle_land(),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -181,6 +185,29 @@ impl App<'_> {
             Key::Escape => self.quit = true,
             _ => {}
         }
+    }
+
+    /// Off, nothing of it is left in anybody's memory; on, its file is read again.
+    fn toggle_land(&mut self) {
+        if self.land.is_some() {
+            // (If the GPU does not come to an end the land stays, and so does its key.)
+            let _ = self.drop_land();
+            return;
+        }
+        match land::give(self.args, Features::LAND, &mut self.engine) {
+            Ok(land) => self.land = land,
+            Err(why) => crate::complain("no land", &why),
+        }
+        if self.land.is_some() {
+            self.features = self.features.with(Features::LAND);
+        }
+    }
+
+    fn drop_land(&mut self) -> Result<(), String> {
+        self.engine.set_land(None).map_err(|e| e.to_string())?;
+        self.land = None;
+        self.features = self.features.without(Features::LAND);
+        Ok(())
     }
 
     fn poll(&mut self) {
@@ -238,10 +265,17 @@ impl App<'_> {
         let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
-        let sky = Sky { kp: self.args.kp, seconds: scene.sky };
-        build_frame_under(&mut self.frame, &view, &sky, &settings).map_err(|_| "frame full".to_string())?;
+        let shown = atlas_engine::Scene { sky: Sky { kp: self.args.kp, seconds: scene.sky }, land: self.land.as_ref() };
+        build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
-        let mut stats = self.engine.render(&self.frame).map_err(|e| e.to_string())?;
+        let mut stats = match self.engine.render(&self.frame) {
+            Err(GpuError::NoTarget) if self.land.is_some() => {
+                crate::complain("no land", "the GPU has no memory for it in a window of this size");
+                self.drop_land()?;
+                return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
+            }
+            result => result.map_err(|e| e.to_string())?,
+        };
         stats.cpu_build_ns = built;
         self.drawn += stats.presents as u64;
         Ok(stats)
@@ -282,7 +316,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         surface: Some(window.surface()),
         ..EngineConfig::offscreen(args.width, args.height, args.output, args.vulkan.as_deref())
     };
-    let engine = Engine::new(&config).map_err(|e| e.to_string())?;
+    let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
+    let land = land::give(args, args.features, &mut engine)?;
     let time = args.time.unwrap_or_else(now);
     // Nobody waits in the dark for their eyes when the window opens by night.
     let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), time, 1.0), args.features));
@@ -292,7 +327,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         engine,
         controls: FlyControls::default(),
         camera: args.camera(),
-        features: args.features,
+        features: if land.is_some() { args.features } else { args.features.without(Features::LAND) },
+        land,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
         time,
         sky: time,
@@ -475,6 +511,8 @@ enum Step {
     Resize(u32, u32),
     /// Render a frame and store it.
     Capture(String),
+    /// Say what there is on the GPU.
+    Memory,
     /// Hand over to the interactive loop for this many seconds of real time,
     /// and say what it did. As if it had been held up for the second number of
     /// seconds before.
@@ -482,7 +520,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 29] = [
+const SCRIPT_KEYS: [(&str, Key); 30] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -496,6 +534,7 @@ const SCRIPT_KEYS: [(&str, Key); 29] = [
     ("t", Key::T),
     ("n", Key::N),
     ("u", Key::U),
+    ("c", Key::C),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),
@@ -538,6 +577,7 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             ["resize", w, h] => Step::Resize(w.parse().map_err(|_| wrong())?, h.parse().map_err(|_| wrong())?),
             ["live", time] => Step::Live(seconds(time)?, 0.0),
             ["live", time, pause] => Step::Live(seconds(time)?, seconds(pause)?),
+            ["memory"] => Step::Memory,
             ["close"] => Step::Close,
             _ => return Err(wrong()),
         });
@@ -596,6 +636,10 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 }
                 present(app, tier, 0.0)?;
                 save_png(path, &app.engine).map_err(|e| format!("{path}: {e}"))?;
+            }
+            Step::Memory => {
+                let there = app.engine.gpu_stats();
+                println!("memory: {} bytes in {} allocations, {} objects", there.live_bytes, there.live_allocations, there.live_objects);
             }
             Step::Live(seconds, pause) => {
                 let before = app.drawn;

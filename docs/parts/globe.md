@@ -2,7 +2,8 @@
 
 Renders the WGS84 ellipsoid exactly, per pixel, by ray casting in the
 fragment shader of one screen-covering triangle. No vertex buffers, no
-textures, no descriptor sets.
+textures, no descriptor sets. (With [land](land.md) in the picture there is one, for the
+image that says how much of each pixel is land.)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -20,10 +21,11 @@ textures, no descriptor sets.
   horizon; seen at a lower angle, lines across the view get thinner in
   proportion, to 1 px at 1.4°. That does not make it bit-identical on
   every GPU: see the known flaws.
-- **Surface.** A constant ocean-like albedo until data layers exist.
+- **Surface.** One colour for the sea and one for land, mixed by how much of the pixel
+  is land. Without the land part all of it is sea.
 - **Optional parts** in the same program, each with its own document:
-  [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
-  [dithering](output.md#dithering). Ten specialization constants switch them,
+  [land](land.md), [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
+  [dithering](output.md#dithering). Eleven specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
@@ -37,6 +39,8 @@ textures, no descriptor sets.
   the engine then draws, in some 5800 views.
 
 ## Budget (asserted by tests)
+
+Without land, whose budget is in [its own document](land.md#budget-asserted-by-tests):
 
 | per frame | value |
 |-----------|-------|
@@ -109,6 +113,22 @@ absolute terms.
   2.1 m at 30 000 km. The rest is rounding in the shader's root, mostly along
   the ray, where it does not show. Irrelevant for the base globe; real
   geometry (tiles, buildings) must use relative-to-centre coordinates.
+- **From very far away through a long lens the edge of the globe is not exact.** The root's
+  `b² - c` is a difference of two numbers as large as the square of the distance, and `f32` has
+  seven digits. Against rays in `f64`, four views each, straight down; the distance is counted
+  from the centre in radii of the Earth:
+
+  | distance | the globe is 100 pixels wide | 600 pixels wide |
+  |---:|---|---|
+  | 10 | right in every pixel | 0.2% of the pixels at the edge are wrong |
+  | 60 (the Moon) | 0.5% of the pixels at the edge are wrong | 4%, up to a pixel beside it |
+  | 157 (as far as `--alt` goes) | 7% | 40%, up to 2 pixels |
+  | 600 | up to 3 pixels beside it | up to 25 |
+  | 1000 | up to 7 | up to 47 |
+
+  In a window one can fly that far. What would help is a root that begins with the place on the
+  ray that is nearest to the centre. It costs a few instructions, and comes with the Moon
+  ([roadmap](../ROADMAP.md), 3c) at the latest.
 - **Graticule lines break up close to the ground.** One step of
   `f32` longitude is 0.8 m at the equator beyond 57° east or west, 1.5 m
   beyond 115°. Seen from 200 m, straight down, at 36 meridians

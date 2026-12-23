@@ -3,9 +3,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test start_up e2e_pixels_are_read_from_coherent_memory_only
 --- find
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-
+            out.memory = self.allocate(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &[wish])?;
 --- replace
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-
+            out.memory = self.allocate(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, &[wish])?;
 --- end
