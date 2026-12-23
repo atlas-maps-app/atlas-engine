@@ -378,6 +378,30 @@ fn a_tile_is_not_what_is_too_small_to_be_drawn_in_it() {
     }
 }
 
+/// A coast that goes to and fro, farther each time. Parted where it is farthest from what it becomes
+/// it lost one corner each time, and 20,000 took 9 s instead of a tenth.
+#[test]
+fn a_coast_that_loses_its_corners_one_by_one_takes_no_longer() {
+    let place = |north: i32, east: i32| Place::new(north, east).unwrap();
+    let n = 20_000;
+    let time = |far: &dyn Fn(i32) -> i32| {
+        let coast = (0..n).map(|k| place(100 * k, far(k) * (500 + k % 2 * 500))).chain([place(100 * n, -10), place(0, -10)]);
+        let areas = areas_of(&[vec![coast.collect()]]);
+        let begin = std::time::Instant::now();
+        let mosaic = mosaic(&areas, 7).unwrap();
+        (begin.elapsed().as_secs_f64(), areas, mosaic)
+    };
+    // As far, but in any order.
+    let (mixed, ..) = time(&|k| k * 7919 % n);
+    let (one_by_one, areas, mosaic) = time(&|k| k);
+    assert!(one_by_one < 10.0 * mixed + 1.0, "{one_by_one:.2} s, and {mixed:.2} s in any order");
+    check_borders(&mosaic);
+    let mut random = Random(23);
+    for level in 0..7 {
+        assert!(check_places(&areas, &mosaic, level, &mut random, 200) > 90);
+    }
+}
+
 /// Islands that are too small to be drawn on every place that a tile is asked at first: it was
 /// land then if there were more of them than places without one.
 #[test]
@@ -448,9 +472,6 @@ fn what_is_a_few_centimetres_wide_makes_no_tile_sea_or_land() {
     assert!(tiles_beside > 2000, "{tiles_beside}");
 }
 
-/// An outline that is in one tile as a whole says nothing about the corner of that tile. That is
-/// asked at places, and all of them are inside of this one: a continent that fills a face of the
-/// cube but for a rim, and a sea like that in a world of land.
 /// Half of the Earth, with most of its corners in one place. (It was left out as too small to be
 /// drawn, and there was no word of it: two in three places on the first level were wrong.)
 #[test]
@@ -494,6 +515,9 @@ fn a_wedge_that_ends_in_a_pole_has_one_outline() {
     }
 }
 
+/// An outline that is in one tile as a whole says nothing about the corner of that tile. That is
+/// asked at places, and all of them are inside of this one: a continent that fills a face of the
+/// cube but for a rim, and a sea like that in a world of land.
 #[test]
 fn around_a_continent_that_fills_a_tile_there_is_sea() {
     let p = |lat: f64, lon: f64| Place::from_degrees(lat, lon).unwrap();

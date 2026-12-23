@@ -1,0 +1,12 @@
+# An edge is compared with all places near it however many there are: a thousand lines through
+# one place take minutes.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union outlines_that_come_near_each_other_too_often_are_refused
+--- find
+            }));
+            enough(looks)?;
+
+--- replace
+            }));
+
+--- end

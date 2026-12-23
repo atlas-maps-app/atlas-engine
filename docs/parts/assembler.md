@@ -49,10 +49,12 @@ shelves in another file. So `union` makes one area of all of them (`union.rs`):
 
 Edges are compared with each other in strips of latitude, each pair once. The strips are as high
 as an edge is on average. So there is little in each of them, on a map of a harbour as well as
-on one of the Earth. What lies on both sides of an edge is found on one way over the map, from
-place to place and from south to north: the edges that pass there are kept from west to east,
-each with the areas beyond it. All of that takes some 85 bytes for each corner, however long the
-edges are.
+on one of the Earth. What lies on both sides of an edge is found on a way over the map, from
+place to place and from south to north, on which the edges that pass are kept from west to east.
+That is done twice: for every area by itself, to know on which side of its edges it is, and then for
+all together, where it is enough to count them. All of that takes 83 to 115 bytes for each corner
+of Natural Earth's files. With long edges, areas in each other and whatever else was tried it was
+never more than 120, if the places at which edges are cut are counted as corners.
 
 Two things are repaired, because maps have them and the Earth has not (`repair.rs`):
 
@@ -102,8 +104,8 @@ Two things are repaired, because maps have them and the Earth has not (`repair.r
 | `assets/lakes.mosaic` | 1,355 | 1,597 | 1,522 | 4,582 | 354,873 | 819,992 | 1.6 MB |
 | `assets/ice.mosaic` | 2,044 | 2,778 | 2,360 | 1,874 | 419,574 | 928,950 | 1.8 MB |
 
-The land is made in 1.5 s on one core of an Apple M1 Pro, with 234 MB of memory at most, the
-lakes in 0.6 and the ice in 0.9. Half to two thirds of that is `union`, which is done two or
+The land is made in 1.6 s on one core of an Apple M1 Pro, with 250 MB of memory at most, the
+lakes in 0.7 and the ice in 1.0. Half to two thirds of that is `union`, which is done two or
 three times: the tiles want to know for themselves that nothing overlaps.
 [Land, lakes and ice](land.md) draws them.
 
@@ -128,6 +130,20 @@ bits they take 2.40 MB, 2.1 bytes each. One byte for two small ones: 2.47 MB.
 Differences of differences: 2.39 MB. Close to the best that a code for their sizes could
 do: 1.97 MB, 18% less. The simplest was taken. Compression is a matter for the world's
 container, which will hold much more than this.
+
+## What it refuses
+
+Memory goes by the size of a file, and time too, as long as it is a map. A small file that is made
+for it could take any amount of both. So there are limits, far above what maps need, and what
+is beyond them is refused, within some seconds:
+
+| no more than | Natural Earth's finest land | what is refused |
+|---|---:|---|
+| 1,000,000 places where edges cross | none, and 61,326 together with the next coarser land | 1,600 lines from pole to pole that all cross |
+| 4,000,000 places on edges where others end | none | 2,100 copies of an outline beside one with 2,000 corners |
+| 200,000,000 times an edge is compared with another one that is near, and as often with a place | 153,011 and 917,979 | 10,500 long areas side by side; 1,200 lines through one place |
+| 10,000,000 points on curves, 480 MB | 1.6 million | 250 such lines, once they are to be tiles |
+| 2,000,000 borders of tiles that outlines pass on the last level, 250 MB | 8,000 | 8,000 strips from pole to pole |
 
 ## How it is judged
 
@@ -154,10 +170,11 @@ container, which will hold much more than this.
   a digit less. Every corner that comes out is that close to an outline that went in, and all
   that is farther from every outline is as it was.
 - **What it costs** is limited: 200 lines from pole to pole that all cross each other need no
-  more than 120 bytes for each corner that goes in or comes out, and 80 narrow triangles from
-  pole to pole no more than 60 MB in tiles. A coast of 80,000 corners in a place 4 km high may
-  not take much longer than one that is 1,100 km long. If outlines cross more than a million
-  times they are refused, and so are thousands of copies that lie on each other.
+  more than 120 bytes for each corner that goes in or comes out, 4,000 squares in each other the
+  same, and 80 narrow triangles from pole to pole no more than 60 MB in tiles. A coast of 80,000
+  corners in a place 4 km high may not take much longer than one that is 1,100 km long, nor one
+  that goes to and fro, farther each time, longer than one that does so in any order. Each of
+  the limits above is passed once and has to refuse, and tiles do so before they take memory.
 - **What is repaired**: a lake on an island in a gap goes with it. What a hole measures is
   compared with Simpson's rule on a thousand parts of every edge. A continent whose eastern half
   ends a little before the map does has no coast there.
@@ -212,11 +229,13 @@ container, which will hold much more than this.
   the file is refused, and the tile is named. It happened once, with a wedge 2 cm wide that ends
   in the pole, where four tiles meet. (Not to any of 28,000 needles that are a centimetre to a
   metre wide.) To round once more on each face of the cube would help.
-- **A file made to be large is large.** An edge from pole to pole that goes half way round the
-  globe is a curve with 57,000 corners, 2.2 MB in tiles: 3 KB with 200 of them take 450 MB and
-  1.6 s. (To make them one takes 1.7 MB. With 1,400, just within the limit of a million
-  crossings, it takes 2.3 s and 140 MB. Natural Earth's finest coast and its next coarser one
-  cross each other some 61,000 times, and are one after 0.45 s.)
+- **A file made to be slow can be slow.** How long it takes to make one area goes by the number
+  of corners times how many edges pass one parallel. With five of Natural Earth's files on each
+  other those are 315 at most. A comb with 100,000 teeth, each a kilometre long, takes 8 s and
+  47 MB, and one with twice as many four times as long.
+- An edge from pole to pole that goes half way round the globe is a curve with 57,000 corners,
+  2.2 MB in tiles. Nobody draws such an edge, but a file of 3 KB with 200 of them is let in and
+  takes 450 MB.
 - Everything is in memory at once. That will do for this file, not for the planet's
   buildings.
 - It is not split into regions yet that can be made apart from each other
@@ -233,7 +252,7 @@ it on input made to break it. The three files that shipped were right, but for t
 | Places where edges cross were rounded one after the other. Two outlines almost on each other were carried away by up to 313 steps, or it took minutes. | all at once, 0.71 steps at most |
 | Outlines less than a metre apart could cross on the globe, where edges were off by as much: whole tiles inside of a continent were sea. | off by 5 mm, and a tile is judged where no outline is near |
 | An island in a gap that was closed became a hole in what closed it. | goes with the gap |
-| 3 KB with 200 lines from pole to pole took 2.4 GB of memory. | 2.5 MB |
+| 3 KB with 200 lines from pole to pole took 2.4 GB of memory. | 1.9 MB |
 | How large a hole is was measured by the corners alone, whatever the way between them: with edges of ten degrees one of 11,000 square kilometres had half a one and was closed. | exact |
 | Whether a ring is a hole was told by the middles of its edges, most of them deciding: wrong for holes that share more than one side with others. Areas that overlap were mostly refused, but not always. | outlines are always made anew, and overlaps found exactly |
 | Small islands that are not drawn could lie on most of the nine places at which a tile was asked. | see above |
@@ -252,3 +271,12 @@ files were right, but for a hole 15 m wide around the South Pole. These are mend
 | 2,000 copies of an outline beside another one with 2,000 corners took 37 s and 208 MB. | 1.5 s, 146 MB, and not many more are let in |
 | Edges that begin at one longitude were compared twice, so outlines that cross 602,253 times were refused. | compared once |
 | Nothing was tested at the North Pole. | the same as at the South Pole |
+
+Read once more by who had written it, it still was no match for some files that are made for it:
+
+| what happened | now |
+|---|---|
+| 10,000 squares in each other took 404 MB, and ten times as many would have taken 40 GB: with every edge all areas were kept that lie beyond it. | 3.6 MB |
+| 20,000 long areas side by side, and some from pole to pole beside them, took 20 s, and 200,000 would have taken half an hour. | refused after a second |
+| 6 KB with 400 lines from pole to pole took 900 MB in tiles, because they are curves on the globe, and 60,000 straight strips would have taken 2 GB. | refused at once |
+| A coast of 20,000 corners that goes to and fro, farther each time, took 9 s, and one of 40,000 more than 40: parted where it is farthest from what it becomes, it lost one corner each time. From the 200th time on it is halved now. (The coasts of the Earth are parted 27 times at most.) | 0.3 s, 1.8 s |

@@ -19,6 +19,11 @@ const CLEAR: f64 = 5.0;
 /// that is clear.)
 const PLACES: u32 = 64;
 
+/// So often a chain is parted where it is farthest from what it becomes, then its parts, and theirs.
+/// After that they are halved. (Those of the Earth are done after 27 times at most. One that goes to
+/// and fro, farther each time, would lose one corner each time.)
+const DEEP: u32 = 200;
+
 /// A place on a face, in steps of the level from its middle.
 pub type Point = [f64; 2];
 
@@ -34,6 +39,14 @@ pub struct Outlines {
 /// Steps from the middle of a face to its edge.
 fn half(level: u8) -> f64 {
     f64::from(STEPS) * 0.5 * f64::from(level).exp2()
+}
+
+/// How many borders of tiles all lines together pass on a level, give or take one for each: as many
+/// as they are long, to the side and up, in tiles.
+pub fn borders(lines: &[Line], level: u8) -> f64 {
+    let long = |two: &[Point]| (two[0][0] - two[1][0]).abs() + (two[0][1] - two[1][1]).abs();
+    let all: f64 = lines.iter().flat_map(|line| line.points.windows(2)).map(long).sum();
+    all * half(level) / f64::from(STEPS)
 }
 
 /// All tiles of a level that have outlines in them.
@@ -161,15 +174,15 @@ fn thinned(chain: &[Point], tolerance: f64) -> Vec<usize> {
     let last = chain.len() - 1;
     let mut keep = vec![false; chain.len()];
     (keep[0], keep[last]) = (true, true);
-    let mut open = vec![(0, last)];
+    let mut open = vec![(0, last, 0)];
     if chain[0] == chain[last] {
         // It has no direction before it has a third corner.
         let distance = |i: &usize| (chain[*i][0] - chain[0][0]).hypot(chain[*i][1] - chain[0][1]);
         let far = (0..last).max_by(|i, j| distance(i).total_cmp(&distance(j))).unwrap_or(0);
         keep[far] = true;
-        open = vec![(0, far), (far, last)];
+        open = vec![(0, far, 0), (far, last, 0)];
     }
-    while let Some((from, to)) = open.pop() {
+    while let Some((from, to, deep)) = open.pop() {
         let (mut worst, mut far) = (tolerance * tolerance, 0);
         for i in from + 1..to {
             let d = distance_squared(chain[i], chain[from], chain[to]);
@@ -178,8 +191,11 @@ fn thinned(chain: &[Point], tolerance: f64) -> Vec<usize> {
             }
         }
         if far != 0 {
+            if deep >= DEEP {
+                far = (from + to) / 2;
+            }
             keep[far] = true;
-            open.extend([(from, far), (far, to)]);
+            open.extend([(from, far, deep + 1), (far, to, deep + 1)]);
         }
     }
     (0..chain.len()).filter(|i| keep[*i]).collect()

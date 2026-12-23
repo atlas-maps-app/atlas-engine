@@ -473,6 +473,70 @@ fn outlines_that_lie_on_each_other_too_often_are_refused() {
     assert_eq!(one.rings().map(<[_]>::len).collect::<Vec<_>>(), [6], "{:?}", one.places());
 }
 
+/// Nor does it matter how many areas lie on each other. (With every edge all of them had been kept
+/// that lie beyond it: 10,000 squares in each other took 404 MB, and ten times as many would have
+/// taken a hundred times as much.)
+#[test]
+fn areas_in_each_other_take_no_more_memory_than_others() {
+    let square = |k: i32| [[-k, -k], [-k, k], [k, k], [k, -k]].map(|[north, east]| Place::new(1000 * north, 1000 * east).unwrap());
+    let areas = areas_of(&(1..=4000).map(|k| vec![square(k).to_vec()]).collect::<Vec<_>>());
+    let scope = HeldScope::begin();
+    let one = union(std::slice::from_ref(&areas));
+    let most = scope.peak() as usize;
+    assert_eq!(one.places().len(), 4);
+    assert!(most < 120 * areas.places().len() + 150_000, "{most} bytes for {} corners", areas.places().len());
+}
+
+/// Long edges side by side are compared, each with all others, and so is an edge with all places
+/// where others cross close to it. (20,000 long areas took 20 s, and ten times as many would have taken
+/// half an hour.)
+#[test]
+fn outlines_that_come_near_each_other_too_often_are_refused() {
+    let place = |north: i32, east: i32| Place::new(north, east).unwrap();
+    // Each begins where no other one is near, and so it ends. Beside them there is a coast full of
+    // detail: without it their ends would be compared as often.
+    let side_by_side = |n: i32| {
+        let long =
+            |k: i32| [(0, 0), (0, 2), (10_000_000, 10_000_002), (10_000_000, 10_000_000)].map(|(y, x)| place(y - 900 * k, x + 4 * k));
+        let coast = (0..100_000).map(|k| place(k % 2 * 10, 800_000_000 + 20 * k)).chain([place(-9, 802_000_000), place(-9, 800_000_000)]);
+        areas_of(&(0..n).map(|k| vec![long(k).to_vec()]).chain([vec![coast.collect()]]).collect::<Vec<_>>())
+    };
+    // Each crosses all others within some hundred metres, less than a million times in all.
+    let through_one_place = |n: i32| {
+        let long = |k: i32| {
+            let (east, beside) = (2_000_000 * k - 600_000_000, k * k % 9973);
+            [(-1, 0), (-1, 3), (1, 3), (1, 0)].map(|(up, wide)| place(450_000_000 * up, beside + wide - up * east)).to_vec()
+        };
+        areas_of(&(0..n).map(|k| vec![long(k)]).collect::<Vec<_>>())
+    };
+    for (many, few) in [(side_by_side(10_500), side_by_side(1000)), (through_one_place(600), through_one_place(100))] {
+        let why = atlas_assembler::union(&[many]).err();
+        assert_eq!(why.as_deref(), Some("outlines that come near each other more than 200000000 times"));
+        assert!(atlas_assembler::union(&[few]).is_ok());
+    }
+}
+
+/// Some lines make a large file. On the globe they are curves, each of up to 57,000 points, and in
+/// tiles there is a part of them in every one that they pass. (400 of the first ones took 900 MB. And
+/// 100,000 of the others would have taken 10 GB.) How many that will be is told before.
+#[test]
+fn outlines_that_are_too_long_for_tiles_are_refused() {
+    let from_pole_to_pole = |n: i32| {
+        let place = |north: i32, k: i32| Place::new(north * Place::DEGREE, 20 * k).unwrap();
+        let strip = |k: i32| vec![vec![place(-89, 2 * k), place(-89, 2 * k + 1), place(89, 2 * k + 1), place(89, 2 * k)]];
+        areas_of(&(0..n).map(strip).collect::<Vec<_>>())
+    };
+    let curved = (union(&[zigzag(400, true)]), zigzag(30, true), "outlines with more than 10000000 points on their curves");
+    let straight = (from_pole_to_pole(10_000), from_pole_to_pole(100), "outlines that pass more than 2000000 borders of tiles");
+    for (many, few, expected) in [curved, straight] {
+        let scope = HeldScope::begin();
+        assert_eq!(mosaic(&many, 7).err().as_deref(), Some(expected));
+        let most = scope.peak() as usize;
+        assert!(most < 500 * many.places().len() + 1_000_000, "{most} bytes for {} corners: {expected}", many.places().len());
+        assert!(mosaic(&union(&[few]), 7).is_ok(), "{expected}");
+    }
+}
+
 /// A coast full of detail takes about as long wherever it is. (Edges had been compared in strips and
 /// kept in bands of a tenth of a degree. A coast that is all in one of them took fifty times as long as
 /// one that goes through many, and would have taken two hundred with four times the corners. Areas

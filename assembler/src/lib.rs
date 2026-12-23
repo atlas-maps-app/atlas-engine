@@ -35,6 +35,10 @@ use inside::Inside;
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use union::union;
 
+/// So many borders of tiles all outlines together may pass on one level. (Those of Natural Earth's
+/// finest land pass 8,000 on their last one.)
+const BORDERS: u32 = 2_000_000;
+
 /// Cuts areas into the tiles of so many levels. A tile has finer ones if there is anything
 /// of a real outline in it. The areas may touch each other, but must not overlap.
 pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
@@ -44,6 +48,9 @@ pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
     }
     let inside = Inside::of(inside::edges(&one));
     let lines = faces::lines(rings::rings(&one)?);
+    if tiles::borders(&lines, levels.saturating_sub(1)) > f64::from(BORDERS) {
+        return Err(format!("outlines that pass more than {BORDERS} borders of tiles"));
+    }
     let mut pieces: Vec<(Tile, Cover, bool, Vec<Vec<Corner>>)> = Vec::new();
     let mut tiles: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
     for level in 0..levels {

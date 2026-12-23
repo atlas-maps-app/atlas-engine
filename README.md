@@ -92,8 +92,8 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   [Natural Earth](https://www.naturalearthdata.com/) (public domain). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **592 tests**, edge to edge where it matters, in an append-only ledger, and
-  **793 deliberate defects** that the tests are required to notice.
+- **596 tests**, edge to edge where it matters, in an append-only ledger, and
+  **800 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

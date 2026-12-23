@@ -3,7 +3,7 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-for Edge { area, .. } in same {
+areas = same.iter().fold(left, &cross);
 --- replace
-for Edge { area, .. } in &same[..1] {
+areas = same[..1].iter().fold(left, &cross);
 --- end

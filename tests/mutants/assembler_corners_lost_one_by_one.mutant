@@ -1,0 +1,9 @@
+# A chain is parted where it is farthest from what it becomes, however often: one that goes to
+# and fro, farther each time, loses one corner each time.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic a_coast_that_loses_its_corners_one_by_one_takes_no_longer
+--- find
+if deep >= DEEP {
+--- replace
+if deep == u32::MAX {
+--- end

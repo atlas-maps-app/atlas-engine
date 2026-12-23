@@ -3,7 +3,7 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-        begun.sort_unstable_by(|a, b| side(at, a[0].to, b[0].to).cmp(&0));
+        begun.sort_unstable_by(|a, b| side(at, ends(&a[0])[1], ends(&b[0])[1]).cmp(&0));
 --- replace
-        begun.sort_unstable_by_key(|a| a[0].to.lon());
+        begun.sort_unstable_by_key(|a| ends(&a[0])[1].lon());
 --- end

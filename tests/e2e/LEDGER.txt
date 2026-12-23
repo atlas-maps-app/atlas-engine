@@ -1001,3 +1001,7 @@ assembler/tests/mosaic.rs::<helpers> @ b1cedbce5d5c596f
 assembler/tests/union.rs::<helpers> @ b6b777b0f90f42ca
 tests/e2e/src/land.rs::<helpers> @ 97edfdcbf1651ce7
 tests/e2e/tests/lakes_and_ice.rs::<helpers> @ 7437d3d6cb1b94eb
+assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer @ abfdf84f89cf57cc
+assembler/tests/union.rs::areas_in_each_other_take_no_more_memory_than_others @ 1a2d158fb8cc2397
+assembler/tests/union.rs::outlines_that_are_too_long_for_tiles_are_refused @ 7b27a80e5e954398
+assembler/tests/union.rs::outlines_that_come_near_each_other_too_often_are_refused @ ad716510e14c4ec0

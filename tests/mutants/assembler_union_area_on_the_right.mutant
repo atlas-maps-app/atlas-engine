@@ -2,7 +2,7 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-outline.push(if left > 0 { [at, to] } else { [to, at] });
+outline.push(turned(ends, left));
 --- replace
-outline.push(if left > 0 { [to, at] } else { [at, to] });
+outline.push(turned(ends, right));
 --- end

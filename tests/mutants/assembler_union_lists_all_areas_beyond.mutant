@@ -1,0 +1,9 @@
+# Every edge keeps a list of all areas that lie beyond it: ten thousand in each other take 400
+# MB.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union areas_in_each_other_take_no_more_memory_than_others
+--- find
+Passed { from, to, beyond: areas }
+--- replace
+Passed { from, to, beyond: vec![1u32; areas as usize].leak().iter().sum() }
+--- end

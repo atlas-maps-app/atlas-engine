@@ -20,6 +20,10 @@ const CROSSINGS: usize = 1_000_000;
 /// outlines that lie on each other: a thousand copies of an edge on which another area has a
 /// thousand corners are a million parts.
 const CUTS: usize = 4 * CROSSINGS;
+/// Nor do they come near each other more often than this, each time to be compared. (Those of
+/// Natural Earth's finest land do it about a million times.) What is above that are thousands of long
+/// edges side by side, or thousands that meet in one place.
+const LOOKS: usize = 200 * CROSSINGS;
 
 /// What lies in any of the areas, as one area. All of its rings have it on their left, those
 /// around it as well as those around holes, and every hole has a ring of its own.
@@ -106,6 +110,11 @@ impl Strips {
     }
 }
 
+/// Refuses to compare edges with what is near them more often than [`LOOKS`].
+fn enough(looks: usize) -> Result<(), String> {
+    if looks > LOOKS { Err(format!("outlines that come near each other more than {LOOKS} times")) } else { Ok(()) }
+}
+
 /// The places at which edges cross each other, once for every two that do.
 fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
     let strips = Strips::of(edges, edges.len());
@@ -113,12 +122,13 @@ fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
     let mut coming: Vec<&Edge> = edges.iter().collect();
     coming.sort_unstable_by_key(|edge| edge.lats()[0]);
     let mut coming = coming.into_iter().peekable();
-    let mut places = Vec::new();
+    let (mut places, mut looks) = (Vec::new(), 0);
     // With those of the others that begin before `a` ends. All of them begin as far west as it
     // does, or further east.
     let mut compare = |a: &Edge, others: &[&Edge]| {
-        let near = others.iter().take_while(|b| west(b) < a.lons()[1]);
+        let near = others.iter().take_while(|b| west(b) < a.lons()[1]).inspect(|_| looks += 1);
         places.extend(near.filter_map(|b| crossing(a, b)));
+        enough(looks)?;
         if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
     };
     // Strip by strip from south to north, with those that pass it from west to east. Two are
@@ -161,18 +171,19 @@ fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
     places.sort_unstable_by_key(order);
     places.dedup();
     let mut parts = Vec::with_capacity(edges.len().max(places.len()));
-    let mut on: Vec<Place> = Vec::new();
+    let (mut on, mut looks) = (Vec::new(), 0);
     for edge in edges {
         let [south, north] = edge.lats();
         let [west, east] = edge.lons();
         for strip in strips.at(south)..=strips.at(north) {
             let [from, to] = strips.reach(edge, strip);
             let first = places.partition_point(|p| order(p) < (strip, from, i32::MIN));
-            let near = places[first..].iter().copied().take_while(|p| order(p) <= (strip, to, i32::MAX));
-            on.extend(near.filter(|p| {
+            let near = places[first..].iter().take_while(|p| order(p) <= (strip, to, i32::MAX)).inspect(|_| looks += 1);
+            on.extend(near.copied().filter(|p| {
                 let beside = !(south..=north).contains(&p.lat()) || !(west..=east).contains(&p.lon());
                 !beside && if bent { passes(edge, *p) } else { side(edge.from, edge.to, *p) == 0 }
             }));
+            enough(looks)?;
         }
         // On its way it goes only north or only south, and only east or only west.
         let [x, y] = xy(edge.from);
@@ -186,66 +197,85 @@ fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
     Ok(parts)
 }
 
-/// An edge between two places, the first of which comes before the other one, and what lies in
-/// which areas on its other side, as far as the next edge to the east.
+/// An edge that has begun and not ended, from the end that comes first to the other one, and in how
+/// many areas lies what is beyond it, as far as the next one to the east. (A place comes before
+/// another one if it is further south, or as far and further west.)
 struct Passed {
     from: Place,
     to: Place,
-    beyond: Vec<u32>,
+    beyond: u32,
 }
 
-/// The edges that have the areas on one side only, turned so that this is their left one. And
-/// whether any has more than one area on a side.
+/// Says of all edges in how many areas lies what is on their left and what is on their right, seen
+/// from the end that comes first: of all at once that have the same ends. `cross` is how many they
+/// are after one more edge, on the way from west to east.
 ///
 /// From place to place where edges end or begin, from south to north and on a parallel from west
-/// to east. The edges that pass there are kept from west to east, each with the areas beyond it:
-/// those are the same from one end of it to the other, since nothing crosses it.
-fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
-    // A place comes before another one if it is further south, or as far and further west.
-    for edge in edges.iter_mut().filter(|edge| edge.to < edge.from) {
-        std::mem::swap(&mut edge.from, &mut edge.to);
-    }
-    edges.sort_unstable_by_key(|edge| (edge.from, edge.to, edge.area));
-    let mut places: Vec<Place> = edges.iter().flat_map(|edge| [edge.from, edge.to]).collect();
+/// to east. The edges that pass there are kept from west to east, each with the number beyond it:
+/// that is the same from one end of it to the other, since nothing crosses it.
+fn sides(edges: &mut [Edge], cross: impl Fn(u32, &Edge) -> u32, mut say: impl FnMut([Place; 2], [u32; 2])) {
+    let ends = |edge: &Edge| if edge.from < edge.to { [edge.from, edge.to] } else { [edge.to, edge.from] };
+    edges.sort_unstable_by_key(ends);
+    let mut places: Vec<Place> = edges.iter().flat_map(ends).collect();
     places.sort_unstable();
     places.dedup();
-    let (mut outline, mut overlap) = (Vec::new(), false);
-    // The edges that have begun and not ended, from west to east.
+    // From west to east.
     let mut passed: Vec<Passed> = Vec::new();
-    let mut edges = edges.as_slice();
+    let mut edges = &*edges;
     for at in places {
         // Those to the west of the place, then those that end there, then all others.
         let west = passed.partition_point(|edge| side(edge.from, edge.to, at) < 0);
         let ended = passed[west..].iter().take_while(|edge| edge.to == at).count();
         let begun;
-        (begun, edges) = edges.split_at(edges.iter().take_while(|edge| edge.from == at).count());
-        let mut begun: Vec<&[Edge]> = begun.chunk_by(|a, b| a.to == b.to).collect();
+        (begun, edges) = edges.split_at(edges.iter().take_while(|edge| ends(edge)[0] == at).count());
+        let mut begun: Vec<&[Edge]> = begun.chunk_by(|a, b| ends(a) == ends(b)).collect();
         // From west to east. (One that goes east along the parallel is the last.)
-        begun.sort_unstable_by(|a, b| side(at, a[0].to, b[0].to).cmp(&0));
-        let mut areas = if west > 0 { passed[west - 1].beyond.clone() } else { Vec::new() };
-        let cross = |same: &[Edge]| {
-            let to = same[0].to;
-            let left = areas.len();
-            // Whoever crosses the edge leaves or enters the areas that it belongs to.
-            for Edge { area, .. } in same {
-                match areas.binary_search(area) {
-                    Ok(i) => {
-                        areas.remove(i);
-                    }
-                    Err(i) => areas.insert(i, *area),
-                }
-            }
-            let right = areas.len();
-            // (What is on its left is on the right of the one before.)
-            overlap |= right > 1;
-            if (left > 0) != (right > 0) {
-                outline.push(if left > 0 { [at, to] } else { [to, at] });
-            }
-            Passed { from: at, to, beyond: areas.clone() }
-        };
-        let begun: Vec<Passed> = begun.into_iter().map(cross).collect();
+        begun.sort_unstable_by(|a, b| side(at, ends(&a[0])[1], ends(&b[0])[1]).cmp(&0));
+        let mut areas = if west > 0 { passed[west - 1].beyond } else { 0 };
+        let begun = begun.into_iter().map(|same| {
+            let ([from, to], left) = (ends(&same[0]), areas);
+            areas = same.iter().fold(left, &cross);
+            say([from, to], [left, areas]);
+            Passed { from, to, beyond: areas }
+        });
         passed.splice(west..west + ended, begun);
     }
+}
+
+/// The edges that have the areas on one side only, turned so that this is their left one. And
+/// whether any has more than one area on a side.
+fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
+    let turned = |[from, to]: [Place; 2], left: u32| if left > 0 { [from, to] } else { [to, from] };
+    // First every area by itself: whoever crosses one of its edges leaves or enters it. Those that
+    // stay take the place of those before.
+    let (mut begin, mut stay, mut own) = (0, 0, Vec::new());
+    while begin < edges.len() {
+        let area = edges[begin].area;
+        let end = begin + edges[begin..].iter().take_while(|edge| edge.area == area).count();
+        let cross = |inside: u32, _: &Edge| 1 - inside;
+        sides(&mut edges[begin..end], cross, |ends, [left, right]| {
+            if left != right {
+                let [from, to] = turned(ends, left);
+                own.push(Edge { from, to, area });
+            }
+        });
+        edges[stay..stay + own.len()].copy_from_slice(&own);
+        (begin, stay) = (end, stay + own.len());
+        own.clear();
+    }
+    edges.truncate(stay);
+    drop(own);
+    // Then all together. Each has its area on its left now, so it can be told who leaves one. (To
+    // know which ones they are is not needed, and with many in each other they were many.)
+    let (mut outline, mut overlap) = (Vec::new(), false);
+    let cross = |areas: u32, edge: &Edge| if edge.from < edge.to { areas - 1 } else { areas + 1 };
+    sides(&mut edges, cross, |ends, [left, right]| {
+        // (What is on the left of one is on the right of the one before.)
+        overlap |= right > 1;
+        if (left > 0) != (right > 0) {
+            outline.push(turned(ends, left));
+        }
+    });
     (outline, overlap)
 }
 

@@ -2,7 +2,7 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-let mut areas = if west > 0 { passed[west - 1].beyond.clone() }
+let mut areas = if west > 0 { passed[west - 1].beyond }
 --- replace
-let mut areas = if west > 1 { passed[west - 1].beyond.clone() }
+let mut areas = if west > 1 { passed[west - 1].beyond }
 --- end

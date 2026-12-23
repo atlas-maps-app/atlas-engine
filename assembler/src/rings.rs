@@ -23,6 +23,10 @@ const OFF: f64 = 0.005 / WGS84_A;
 /// No way between two points is longer, in steps. (From half of the globe on, the straight one goes
 /// the other way round.)
 const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
+/// All curves together have no more points than this, their ends not counted. (Those of Natural
+/// Earth's finest land have 1.6 million. An edge from pole to pole, half way round the globe, has
+/// 57,000.)
+const POINTS: usize = 10_000_000;
 const EAST: i32 = 180 * Place::DEGREE;
 const POLE: i32 = 90 * Place::DEGREE;
 
@@ -46,7 +50,7 @@ fn direction(lat: f64, lon: f64) -> DVec3 {
 
 /// An edge of the map on the globe, without its last point. It is straight in latitude and
 /// longitude, which on the globe is a curve, and goes in as many parts as that asks for.
-fn along(a: Place, b: Place) -> impl Iterator<Item = DVec3> {
+fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
     let [from, to] = [a, b].map(|p| [p.lat(), p.lon()].map(f64::from));
     let steps = [to[0] - from[0], to[1] - from[1]];
     let radians = |steps: f64| (steps / f64::from(Place::DEGREE)).to_radians();
@@ -72,11 +76,16 @@ fn along(a: Place, b: Place) -> impl Iterator<Item = DVec3> {
 
 /// All outlines, as rings on the globe. One after the other: a long edge has many points.
 pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Ring>, String> {
+    let outlines = outlines(one)?;
+    let edges = outlines.iter().flatten().flat_map(|way| way.windows(2));
+    if edges.map(|two| along(two[0], two[1]).len() - 1).sum::<usize>() > POINTS {
+        return Err(format!("outlines with more than {POINTS} points on their curves"));
+    }
     let ring = |ways: Vec<Way>| {
         let points: Vec<DVec3> = ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).collect();
         Ring { area: enclosed(&points), points }
     };
-    Ok(outlines(one)?.into_iter().map(ring))
+    Ok(outlines.into_iter().map(ring))
 }
 
 /// All outlines, without the cuts that a map makes along 180 degrees and at the poles. Each is
