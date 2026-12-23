@@ -1,0 +1,8 @@
+# A piece may not begin with a lower rank than the one before it ended with.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::strokes_give_back_what_went_in
+--- find
+if self.all.ends[first..].last()
+--- replace
+if self.all.ends[first.min(0)..].last()
+--- end

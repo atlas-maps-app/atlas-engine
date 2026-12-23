@@ -82,7 +82,7 @@ fn sunlit(view: &View, x: u32, y: u32) -> bool {
 }
 
 fn view(camera: Camera, size: (u32, u32), sun_dir: DVec3) -> View {
-    View { camera, width: size.0, height: size.1, sun_dir, sun_illuminance: SUN, exposure: EXPOSURE }
+    View { camera, width: size.0, height: size.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: EXPOSURE }
 }
 
 /// Above the magnetic pole, looking down at it.

@@ -1,0 +1,8 @@
+# A course that is written from its end to its beginning is put behind another as it is.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes courses_that_follow_each_other_are_one_line
+--- find
+courses[i].iter().rev().copied().collect()
+--- replace
+courses[i].to_vec()
+--- end

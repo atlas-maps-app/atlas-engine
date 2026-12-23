@@ -56,8 +56,8 @@ place that allocates it took 20 KB.
   points; whether the number is good enough to steer by has to be checked on
   each kind of GPU.
 - On a surface the work on vertices may begin before the swapchain's image is there, and
-  so before the first timestamp. That was next to nothing, but the land has up to 50 000
-  triangles in a frame: on a tile-based GPU a part of their time may be missing.
+  so before the first timestamp. That was next to nothing, but land and what is on it have up to
+  84 000 triangles in a frame: on a tile-based GPU a part of their time may be missing.
 - `upload_bytes` is always 0: no frame uploads anything but push constants, and
   those are counted as `push_constant_bytes`. The corners of the land are copied once,
   when the engine is given them, and show in the GPU memory only.

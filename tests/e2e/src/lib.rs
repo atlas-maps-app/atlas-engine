@@ -10,6 +10,8 @@ pub mod atmosphere_reference;
 pub mod aurora_reference;
 pub mod failing;
 pub mod land;
+pub mod life;
+pub mod lines;
 pub mod reference;
 pub mod shim;
 pub mod source;
@@ -160,6 +162,7 @@ pub fn orbit_view(lat_deg: f64, lon_deg: f64, distance_radii: f64, fov_deg: f64,
         camera: Camera::look_at(dir * (distance_radii * WGS84_A), DVec3::ZERO, DVec3::Z, fov_deg.to_radians()),
         width,
         height,
+        density: 1.0,
         sun_dir: sun_dir.normalize(),
         sun_illuminance: SUN,
         exposure: 1.0,

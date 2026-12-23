@@ -1,0 +1,8 @@
+# Whatever the language calls a number is one: also 1e99, and infinity.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+if decimal { text.parse().ok().map(Some) } else { None }
+--- replace
+if decimal || !text.is_empty() { text.parse().ok().map(Some) } else { None }
+--- end

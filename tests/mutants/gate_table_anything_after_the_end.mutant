@@ -1,0 +1,8 @@
+# After the mark at the end there may be more.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+[] | [26])
+--- replace
+[] | [26, ..])
+--- end

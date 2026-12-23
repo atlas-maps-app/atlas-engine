@@ -1,0 +1,10 @@
+# An area among lines becomes a line, around it.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_of_lines_is_named
+--- find
+        if r.u32()? != kind as u32 {
+            return refuse(start + 8,
+--- replace
+        if !matches!(r.u32()?, 3 | 5) || kind == Kind::Areas && file[start + 8] != 5 {
+            return refuse(start + 8,
+--- end

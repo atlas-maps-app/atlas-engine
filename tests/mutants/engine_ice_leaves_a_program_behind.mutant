@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test land_life e2e_ice_that_fails_anywhere_leaves_nothing_behind
 --- find
-[&mut self.counting, &mut self.covering, &mut self.covering_first, &mut self.icing]
+[it.counting, it.covering, it.covering_first, it.icing, it.lining]
 --- replace
-[&mut self.counting, &mut self.covering, &mut self.covering_first]
+[it.counting, it.covering, it.covering_first, it.lining]
 --- end

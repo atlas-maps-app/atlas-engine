@@ -1,0 +1,8 @@
+# Edges of lines may be as long as a tile. In their middle they are kilometres under the ground.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib a_land_knows_which_lines_are_on_it
+--- find
+if level + 1 == levels { LONGEST_LINE } else {
+--- replace
+if level + 1 == levels { 4096.0 } else {
+--- end

@@ -1,0 +1,8 @@
+# A window that draws every pixel of a fine display draws lines as if it were an ordinary one.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_draws_lines_as_wide_as_its_display_is_dense
+--- find
+self.args.density.unwrap_or(self.window.density() as f32)
+--- replace
+self.args.density.unwrap_or(1.0)
+--- end

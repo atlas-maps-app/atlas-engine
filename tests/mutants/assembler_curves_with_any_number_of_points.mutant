@@ -2,7 +2,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --test union outlines_that_are_too_long_for_tiles_are_refused
 --- find
-.sum::<usize>() > POINTS {
+if points > POINTS {
 --- replace
-.sum::<usize>() == usize::MAX {
+if points == usize::MAX {
 --- end

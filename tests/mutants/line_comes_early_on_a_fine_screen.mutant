@@ -1,0 +1,8 @@
+# When a line begins to be seen depends on how many pixels a screen has.
+file: shaders/line.vert
+killed-by: -p e2e --test lines e2e_a_finer_screen_shows_the_same_lines
+--- find
+-log2(pixel * pc.density)
+--- replace
+-log2(pixel)
+--- end

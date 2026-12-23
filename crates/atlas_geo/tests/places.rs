@@ -1,7 +1,7 @@
-//! Places in whole steps, and areas made of them.
+//! Places in whole steps, and areas and lines made of them.
 #![forbid(unsafe_code)]
 
-use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, geodetic_to_ecef};
+use atlas_geo::{Areas, Geodetic, Lines, Place, WGS84_A, WGS84_B, geodetic_to_ecef};
 
 fn distance(a: Geodetic, b: Geodetic) -> f64 {
     let (a, b) = (geodetic_to_ecef(a), geodetic_to_ecef(b));
@@ -82,6 +82,37 @@ fn e2e_areas_are_what_they_promise() {
         ("an area of rings that do not exist", areas(&[a, b, c], &[3], &[2])),
         ("an area without a ring", areas(&[a, b, c], &[3], &[0, 1])),
         ("places, and no ring", areas(&[a, b, c], &[], &[])),
+    ] {
+        assert_eq!(wrong, None, "{what}");
+    }
+}
+
+/// And so is what the other type says about its courses.
+#[test]
+fn e2e_lines_are_what_they_promise() {
+    let [a, b, c, d] = [(0, 0), (0, 9), (9, 9), (9, 0)].map(|(lat, lon)| Place::new(lat, lon).unwrap());
+    let lines = |places: &[Place], courses: &[u32], lines: &[u32]| Lines::new(places.to_vec(), courses.to_vec(), lines.to_vec());
+    // The second one ends where it began, and goes there and back.
+    let good = lines(&[a, b, c, d, a, b, a, d, c], &[4, 7, 9], &[2, 3]).unwrap();
+    assert_eq!((good.len(), good.is_empty()), (2, false));
+    assert_eq!(good.courses_of(0).collect::<Vec<_>>(), [&[a, b, c, d][..], &[a, b, a]]);
+    assert_eq!(good.courses_of(1).collect::<Vec<_>>(), [[d, c]]);
+    assert_eq!(good.courses().len(), 3);
+    assert!(good.courses().flatten().eq(good.places()));
+    let none = lines(&[], &[], &[]).unwrap();
+    assert_eq!((none.len(), none.is_empty(), none.courses().len()), (0, true, 0));
+
+    for (what, wrong) in [
+        ("one place", lines(&[a], &[1], &[1])),
+        ("a place twice", lines(&[a, b, b, c], &[4], &[1])),
+        ("a place in no course", lines(&[a, b, c], &[2], &[1])),
+        ("a course that ends beyond the places", lines(&[a, b], &[3], &[1])),
+        ("courses that go back", lines(&[a, b, c, d, a], &[4, 2, 5], &[3])),
+        ("an empty course", lines(&[a, b], &[2, 2], &[2])),
+        ("a course in no line", lines(&[a, b, c, d], &[2, 4], &[1])),
+        ("a line of courses that do not exist", lines(&[a, b], &[2], &[2])),
+        ("a line without a course", lines(&[a, b], &[2], &[0, 1])),
+        ("places, and no course", lines(&[a, b], &[], &[])),
     ] {
         assert_eq!(wrong, None, "{what}");
     }

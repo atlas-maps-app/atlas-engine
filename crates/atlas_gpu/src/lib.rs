@@ -374,7 +374,7 @@ pub struct ScreenPipelineDesc<'a> {
     pub frag: &'a [u32],
     pub layout: VkPipelineLayout,
     pub render_pass: VkRenderPass,
-    /// The part of the pass it draws in: 0, or 1 in one with a mask.
+    /// The part of the pass it draws in: 0, or the last one in a pass with a mask.
     pub subpass: u32,
 }
 
@@ -389,6 +389,9 @@ enum Paints {
     /// Its fragment shader writes the samples whose count is more than nothing. If
     /// other areas are to be counted after that, all counts begin `again`.
     Counted { again: bool },
+    /// Its fragment shader writes two numbers. Of all that is written to a pixel the
+    /// most remains, of each of the two.
+    Most,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -1458,12 +1461,26 @@ impl Gpu {
             ),
             Paints::Counts => (layer::SAMPLES, 0),
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
+            Paints::Most => (VK_SAMPLE_COUNT_1_BIT, VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT),
         };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
         let stencil = layer::stencil_state(paints);
-        let blend_attachment =
-            VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() };
+        let blend_attachment = if paints == Paints::Most {
+            // (The factors are of no meaning then.)
+            VkPipelineColorBlendAttachmentState {
+                blendEnable: VK_TRUE,
+                srcColorBlendFactor: VK_BLEND_FACTOR_ONE,
+                dstColorBlendFactor: VK_BLEND_FACTOR_ONE,
+                colorBlendOp: VK_BLEND_OP_MAX,
+                srcAlphaBlendFactor: VK_BLEND_FACTOR_ONE,
+                dstAlphaBlendFactor: VK_BLEND_FACTOR_ONE,
+                alphaBlendOp: VK_BLEND_OP_MAX,
+                colorWriteMask: writes,
+            }
+        } else {
+            VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
+        };
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: 1,
             pAttachments: &blend_attachment,

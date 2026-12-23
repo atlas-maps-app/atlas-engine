@@ -51,43 +51,50 @@ fn on_face(face: u8, p: DVec3) -> bool {
     q.x.abs() <= q.z && q.y.abs() <= q.z
 }
 
+/// A way over the globe, cut where it goes from one face to the next: every part, on which face
+/// it is, and its points there. Each begins where the one before it ends.
+pub fn parts(points: impl IntoIterator<Item = DVec3>) -> Vec<(u8, Vec<[f64; 2]>)> {
+    let on = |face: u8, p: DVec3| {
+        let q = cube::to_face(face, p);
+        [q.x / q.z, q.y / q.z]
+    };
+    let mut points = points.into_iter();
+    let mut parts = Vec::new();
+    let Some(mut a) = points.next() else { return parts };
+    let mut face = cube::face_of(a);
+    let mut part = vec![on(face, a)];
+    for b in points {
+        // The shortest way between two places meets three edges at most.
+        for _ in 0..4 {
+            if on_face(face, b) {
+                break;
+            }
+            let (edge, next) = leave(face, a, b);
+            part.push(on(face, edge));
+            parts.push((face, std::mem::replace(&mut part, vec![on(next, edge)])));
+            (a, face) = (edge, next);
+        }
+        assert!(on_face(face, b), "a way over the globe that does not arrive");
+        part.push(on(face, b));
+        a = b;
+    }
+    parts.push((face, part));
+    parts
+}
+
 /// All parts of all rings.
 pub fn lines(rings: impl IntoIterator<Item = impl Borrow<Ring>>) -> Vec<Line> {
     let mut lines = Vec::new();
     for ring in rings {
         let ring = ring.borrow();
-        let first = lines.len();
-        let mut line = Line { face: cube::face_of(ring.points[0]), points: Vec::new(), area: ring.area };
-        let put = |line: &mut Line, p: DVec3| {
-            let q = cube::to_face(line.face, p);
-            line.points.push([q.x / q.z, q.y / q.z]);
-        };
-        let mut a = ring.points[0];
-        put(&mut line, a);
-        for i in 1..=ring.points.len() {
-            let b = ring.points[i % ring.points.len()];
-            // The shortest way between two places meets three edges at most.
-            for _ in 0..4 {
-                if on_face(line.face, b) {
-                    break;
-                }
-                let (edge, face) = leave(line.face, a, b);
-                put(&mut line, edge);
-                lines.push(std::mem::replace(&mut line, Line { face, points: Vec::new(), area: ring.area }));
-                put(&mut line, edge);
-                a = edge;
-            }
-            assert!(on_face(line.face, b), "a way over the globe that does not arrive");
-            put(&mut line, b);
-            a = b;
-        }
+        let mut parts = parts(ring.points.iter().chain(&ring.points[..1]).copied());
         // The ring began somewhere on a face: what came first goes on from what comes last.
-        if lines.len() > first && lines[first].face == line.face {
-            line.points.extend_from_slice(&lines[first].points[1..]);
-            lines[first] = line;
-        } else {
-            lines.push(line);
+        if parts.len() > 1 && parts[0].0 == parts[parts.len() - 1].0 {
+            let (face, mut points) = parts.pop().expect("two or more");
+            points.extend_from_slice(&parts[0].1[1..]);
+            parts[0] = (face, points);
         }
+        lines.extend(parts.into_iter().map(|(face, points)| Line { face, points, area: ring.area }));
     }
     lines
 }

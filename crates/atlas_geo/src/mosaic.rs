@@ -9,6 +9,9 @@ use atlas_math::DVec3;
 pub const STEPS: u16 = 4096;
 /// Levels a mosaic can have. On the last of so many a step is 10 cm.
 pub const MAX_LEVELS: u8 = 16;
+/// The largest that a tile is drawn, in pixels in the middle of the picture, if there are finer
+/// ones that show the same. Whoever makes tiles leaves out what nobody can see at that size.
+pub const PIXELS: f64 = 724.0;
 
 /// A corner of an outline: steps to the right of the tile's lower left corner, and
 /// up from it. Both borders belong to the tile, 0 and [`STEPS`].

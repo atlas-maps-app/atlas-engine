@@ -3,7 +3,7 @@
 file: assembler/src/faces.rs
 killed-by: -p atlas_assembler --lib faces
 --- find
-        if lines.len() > first && lines[first].face == line.face {
+if parts.len() > 1 && parts[0].0 == parts[parts.len() - 1].0 {
 --- replace
-        if lines.len() > first + 9 && lines[first].face == line.face {
+if parts.len() > 9 && parts[0].0 == parts[parts.len() - 1].0 {
 --- end

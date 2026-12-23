@@ -1,0 +1,8 @@
+# A line's courses begin with the last one of the line before.
+file: crates/atlas_geo/src/places.rs
+killed-by: -p atlas_geo --test places e2e_lines_are_what_they_promise
+--- find
+        part(&self.line_ends, i).map(|i| &self.places[part(&self.course_ends, i)])
+--- replace
+        part(&self.line_ends, i).map(|i| &self.places[part(&self.course_ends, i.saturating_sub(1))])
+--- end

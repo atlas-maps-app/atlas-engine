@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test order e2e_every_swapchain_image_carries_its_own_land
 --- find
-gpu.create_masked_framebuffer(self.pass, *view, &self.images, width, height)?
+gpu.create_masked_framebuffer(it.pass, *view, images, width, height)?
 --- replace
-gpu.create_masked_framebuffer(self.pass, views[(view.0 == 0) as usize], &self.images, width, height)?
+gpu.create_masked_framebuffer(it.pass, views[(view.0 == 0) as usize], images, width, height)?
 --- end

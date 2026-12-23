@@ -1,0 +1,8 @@
+# Dashes are as long as the gaps between them.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes dashes_go_on_from_tile_to_tile
+--- find
+const DASH: f64 = 48.0;
+--- replace
+const DASH: f64 = 56.0;
+--- end

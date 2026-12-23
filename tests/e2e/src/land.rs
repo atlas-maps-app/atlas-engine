@@ -6,15 +6,17 @@
 //! no GPU. Together with the rays of [`crate::reference`] it says what every pixel
 //! has to show.
 
+use crate::lines::shipped_strokes;
 use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::mosaic::{Builder, Cover, Mosaic, STEPS, Size};
+use atlas_geo::strokes::Strokes;
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO};
-use atlas_land::{Corners, Ground, Land};
+use atlas_land::{Corners, Ground, Land, Lines};
 use atlas_math::{DVec3, f16_to_f32};
 use std::f64::consts::TAU;
 use std::path::PathBuf;
@@ -41,6 +43,8 @@ pub struct World {
     pub mosaic: Mosaic,
     pub lakes: Option<Mosaic>,
     pub ice: Option<Mosaic>,
+    pub rivers: Option<Strokes>,
+    pub borders: Option<Strokes>,
     pub land: Land,
     pub corners: Corners,
 }
@@ -49,13 +53,21 @@ impl World {
     /// Land with nothing on it.
     pub fn new(mosaic: Mosaic) -> Self {
         let (land, corners) = Land::new(&mosaic).expect("land that can be drawn");
-        Self { mosaic, lakes: None, ice: None, land, corners }
+        Self { mosaic, lakes: None, ice: None, rivers: None, borders: None, land, corners }
     }
 
     pub fn of(mosaic: Mosaic, lakes: Option<Mosaic>, ice: Option<Mosaic>) -> Self {
         let ground = Ground { land: &mosaic, lakes: lakes.as_ref(), ice: ice.as_ref() };
         let (land, corners) = Land::of(ground).expect("a ground that can be drawn");
-        Self { mosaic, lakes, ice, land, corners }
+        Self { mosaic, lakes, ice, rivers: None, borders: None, land, corners }
+    }
+
+    /// The same with lines on it.
+    pub fn with(mosaic: Mosaic, lakes: Option<Mosaic>, ice: Option<Mosaic>, rivers: Option<Strokes>, borders: Option<Strokes>) -> Self {
+        let ground = Ground { land: &mosaic, lakes: lakes.as_ref(), ice: ice.as_ref() };
+        let lines = Lines { rivers: rivers.as_ref(), borders: borders.as_ref() };
+        let (land, corners) = Land::with(ground, lines).expect("a ground that can be drawn");
+        Self { mosaic, lakes, ice, rivers, borders, land, corners }
     }
 
     /// The land that ships, read as an application reads it.
@@ -70,11 +82,27 @@ impl World {
         WORLD.get_or_init(|| Self::of(shipped_mosaic(0), Some(shipped_mosaic(1)), Some(shipped_mosaic(2))))
     }
 
+    /// And that with the rivers and the borders that ship.
+    pub fn with_lines() -> &'static Self {
+        static WORLD: OnceLock<World> = OnceLock::new();
+        WORLD.get_or_init(|| {
+            let [rivers, borders] = shipped_strokes().map(Some);
+            Self::with(shipped_mosaic(0), Some(shipped_mosaic(1)), Some(shipped_mosaic(2)), rivers, borders)
+        })
+    }
+
     /// Gives an engine the land that ships if `features` have land, as the program does, and
     /// what is on it if they have any of that. Returns what a frame needs of it.
     pub fn given(engine: &mut Engine, features: Features) -> Option<&'static Land> {
-        let on_it = features.contains(Features::LAKES) || features.contains(Features::ICE);
-        if on_it { Self::everything() } else { Self::shipped() }.given_to(engine, features)
+        let any = |parts: [Features; 2]| parts.iter().any(|part| features.contains(*part));
+        let world = if any([Features::RIVERS, Features::BORDERS]) {
+            Self::with_lines()
+        } else if any([Features::LAKES, Features::ICE]) {
+            Self::everything()
+        } else {
+            Self::shipped()
+        };
+        world.given_to(engine, features)
     }
 
     pub fn given_to(&'static self, engine: &mut Engine, features: Features) -> Option<&'static Land> {
@@ -495,7 +523,7 @@ pub fn turned(lat: f64, lon: f64, height: f64, look: [f64; 4], size: Pixels) -> 
 }
 
 pub fn lit(camera: Camera, (width, height): Pixels) -> View {
-    View { camera, width, height, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width, height, density: 1.0, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// From 2 m to 50,000 km over any place, in any direction from up to down. Every fourth

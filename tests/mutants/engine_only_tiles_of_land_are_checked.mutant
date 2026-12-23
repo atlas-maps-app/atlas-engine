@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test land_life e2e_a_frame_with_ice_that_does_not_fit_is_refused
 --- find
-for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)) {
+for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)).chain(lines) {
 --- replace
-for tile in frame.tiles() {
+for tile in frame.tiles().iter().chain(lines) {
 --- end

@@ -1,0 +1,8 @@
+# Rivers are drawn in tiles that are all ice, or all lake, where nobody can see them.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib rivers_are_left_out_where_nobody_can_see_them
+--- find
+let hidden = line == Line::Rivers && candidate.is_hidden();
+--- replace
+let hidden = line == Line::Rivers && candidate.is_hidden() && candidate.node == NO_NODE;
+--- end

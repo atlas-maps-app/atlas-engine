@@ -1,0 +1,8 @@
+# Only spaces fill up a column. Natural Earth fills some with zeros, which are then refused.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_columns_come_out_as_they_went_in
+--- find
+trim_end_matches([' ', '\0'])
+--- replace
+trim_end_matches(' ')
+--- end

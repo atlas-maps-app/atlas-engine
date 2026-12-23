@@ -8,6 +8,7 @@ use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
+use e2e::lines::shipped_line_files;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -33,6 +34,9 @@ const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 4
 
 /// Baffin Island and Greenland on an afternoon in June: land, lakes and ice.
 const NORTH: Place = Place { time: 1_719_000_000.0, lat: 66.0, lon: -72.0, alt: 3_000_000.0, pitch: -90.0, exposure: 1.0 };
+
+/// Europe from the north of Africa to Norway: rivers and borders.
+const EUROPE: Place = Place { lat: 48.0, lon: 12.0, alt: 3_000_000.0, ..DAY };
 
 /// The picture file the program writes with these options, and what it prints.
 fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
@@ -73,10 +77,15 @@ fn picture(place: &Place, features: Features, kp: f32) -> Vec<u8> {
 
 /// What the engine makes of the same view.
 fn rendered(place: &Place, features: Features, kp: f32, output: OutputMode) -> (PixelLayout, Vec<u8>) {
+    drawn(place, features, kp, output, 1.0)
+}
+
+/// The same on a screen of any density.
+fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density: f32) -> (PixelLayout, Vec<u8>) {
     let at = Geodetic::from_degrees(place.lat, place.lon, place.alt);
     let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, 45.0f64.to_radians());
     let sun_dir = sun_direction_ecef(place.time);
-    let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
+    let view = View { camera, width: SIZE.0, height: SIZE.1, density, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
@@ -339,6 +348,118 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 
+/// Rivers and borders have theirs just so: on the program's own land there are its own, on one that
+/// somebody names there is what they name.
+#[test]
+fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("options_lines").join("a program alone");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("a folder");
+    let (program, out) = (home.join("atlas"), home.join("picture.png"));
+    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    let files: Vec<_> = shipped_files().into_iter().chain(shipped_line_files()).collect();
+    for file in &files {
+        std::fs::copy(file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
+    }
+    let names: Vec<&str> = files.iter().map(|file| file.to_str().expect("a path of letters")).collect();
+    let [land, lakes, _, rivers, borders] = names[..] else { panic!("{names:?}") };
+    let look = |options: &[&str]| {
+        let _ = std::fs::remove_file(&out);
+        let run = start(&program, &EUROPE, options, &out);
+        (run.status.success(), std::fs::read(&out).ok(), said(&run))
+    };
+    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let only_land = bare.with(Features::LAND);
+    let ground = only_land.with(Features::LAKES).with(Features::ICE);
+    let (with_rivers, with_borders) = (ground.with(Features::RIVERS), ground.with(Features::BORDERS));
+    let all = with_rivers.with(Features::BORDERS);
+    let land_and_lines = only_land.with(Features::RIVERS).with(Features::BORDERS);
+    let sets = [bare, only_land, only_land.with(Features::RIVERS), land_and_lines, ground, with_rivers, with_borders, all]
+        .map(|features| (features, picture(&EUROPE, features, 3.0)));
+    for (n, (features, one)) in sets.iter().enumerate() {
+        assert!(sets[..n].iter().all(|(_, other)| other != one), "{features:?}: a set that proves nothing");
+    }
+    // That the options give the picture of these features, and what the program says to it.
+    let gives = |options: &[&str], features: Features, complains: &str| {
+        let (ended_well, seen, (said, complaint)) = look(options);
+        let parts = [("ice", Features::ICE), ("rivers", Features::RIVERS), ("borders", Features::BORDERS)];
+        let parts = parts.map(|(name, part)| format!("{name} {}", if features.contains(part) { "on" } else { "off" }));
+        assert!(ended_well && said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}{complaint}");
+        let expected = sets.iter().find(|(set, _)| *set == features).expect("one of the sets");
+        assert!(seen.as_ref() == Some(&expected.1), "{options:?}: not the picture of {features:?}");
+        assert!(complaint.contains(complains) && complaint.is_empty() == complains.is_empty(), "{options:?}: {complaint}");
+    };
+    gives(&[], all, "");
+    gives(&["--no-rivers"], with_borders, "");
+    gives(&["--no-borders"], with_rivers, "");
+    gives(&["--no-rivers", "--no-borders"], ground, "");
+    gives(&["--no-land"], bare, "");
+    gives(&["--land", land], only_land, "");
+    gives(&["--land", land, "--rivers", rivers], only_land.with(Features::RIVERS), "");
+    gives(&["--borders", borders, "--land", land, "--rivers", rivers], land_and_lines, "");
+    gives(&["--borders", borders], all, "");
+    // What is off is not even looked at.
+    gives(&["--no-rivers", "--rivers", "/no/such/file"], with_borders, "");
+    gives(&["--no-land", "--borders", "/no/such/file"], bare, "");
+
+    // Something wrong with a file that somebody names is an error. Areas are no lines, and lines no
+    // areas.
+    let own = |name: &str| home.join(name);
+    let mut damaged = std::fs::read(rivers).expect("the rivers");
+    let middle = damaged.len() / 2;
+    damaged[middle] ^= 4;
+    std::fs::write(own("damaged"), &damaged).expect("write");
+    let mut one = atlas_geo::strokes::Builder::new(2, atlas_geo::strokes::Size { pieces: 6, strokes: 0, corners: 0 }).expect("room");
+    (0..6).for_each(|_| one.end_piece(false).expect("a piece"));
+    std::fs::write(own("two levels"), atlas_assembler::write_strokes(&one.finish().expect("strokes"))).expect("write");
+    let two_levels = own("two levels");
+    let [damaged_file, two_levels_file] =
+        [own("damaged"), two_levels.clone()].map(|path| path.to_str().expect("a path of letters").to_string());
+    for (options, why) in [
+        (["--rivers", "/no/such/file"], "/no/such/file"),
+        (["--borders", &damaged_file], "damaged: "),
+        (["--rivers", &two_levels_file], "do not have the same levels"),
+        (["--rivers", lakes], "something else than strokes"),
+        (["--lakes", rivers], "something else than a mosaic"),
+    ] {
+        let (ended_well, seen, (_, complaint)) = look(&options);
+        assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
+    }
+    // The same in the program's own place takes away what is in the file, and nothing else.
+    std::fs::write(own("rivers.strokes"), &damaged).expect("write");
+    gives(&[], with_borders, "no rivers: ");
+    gives(&["--no-rivers"], with_borders, "");
+    std::fs::copy(&two_levels, own("rivers.strokes")).expect("a copy of the file");
+    gives(&[], with_borders, "no rivers: ");
+    std::fs::remove_file(own("rivers.strokes")).expect("take the rivers away");
+    gives(&[], with_borders, "");
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
+/// Where a screen has several small pixels in place of one, lines are as many times as wide, and
+/// nothing else is another.
+#[test]
+fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
+    let _gpu = gpu_lock();
+    let files = shipped_line_files().map(|file| file.to_str().expect("a path of letters").to_string());
+    let ground = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let lines = ground.with(Features::RIVERS).with(Features::BORDERS);
+    let mut pictures = Vec::new();
+    for (density, option) in [(1.0, None), (1.0, Some("1")), (2.6, Some("2.6")), (8.0, Some("8"))] {
+        let mut options = vec!["--rivers", &files[0], "--borders", &files[1]];
+        options.extend(option.iter().flat_map(|density| ["--density", density]));
+        let (written, _) = run(&EUROPE, &options);
+        let (layout, pixels) = drawn(&EUROPE, lines, 3.0, OutputMode::SdrSrgb, density);
+        let expected = atlas_png::encode_rgb8(SIZE.0, SIZE.1, &decode_rgb8(layout, &pixels).concat());
+        assert!(written == expected, "{options:?}: not the picture at density {density}");
+        pictures.push(written);
+    }
+    assert!(pictures[0] == pictures[1] && pictures[1] != pictures[2] && pictures[2] != pictures[3]);
+    // Without lines it says nothing.
+    assert!(run(&EUROPE, &["--density", "3"]).0 == picture(&EUROPE, ground, 3.0));
+}
+
 /// The GPU has no memory for the corners. It is the same as with anything else that is wrong:
 /// an error for a land that somebody named, and a globe without land for the program's own.
 #[test]
@@ -372,7 +493,7 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         let err = String::from_utf8_lossy(&run.stderr).to_string();
         assert!(!run.status.success() && err.contains(option), "{option} {value}: {err}");
     };
-    let numbers = ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora"];
+    let numbers = ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora", "--density"];
     for option in numbers {
         for value in ["nan", "NaN", "inf", "-inf", "1e999", "1e40", "x", ""] {
             refused(option, value);
@@ -387,6 +508,8 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         ("--exposure", "-1"),
         ("--aurora", "9.1"),
         ("--aurora", "-0.1"),
+        ("--density", "0.9"),
+        ("--density", "8.1"),
         ("--size", "0x5"),
         ("--size", "16385x5"),
     ];

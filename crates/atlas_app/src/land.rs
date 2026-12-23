@@ -1,11 +1,13 @@
-//! The land that comes with the program, and the lakes and the ice on it: where their files
-//! are, and the way in, which leads through the gate (`atlas_gate`).
+//! The land that comes with the program, and what is on it, that is lakes, ice, rivers and
+//! borders: where their files are, and the way in, which leads through the gate (`atlas_gate`).
 
 use crate::Args;
 use atlas_engine::Engine;
-use atlas_frame::{Features, Layer};
+use atlas_frame::{Features, Layer, Line};
+use atlas_gate::Refused;
 use atlas_geo::mosaic::Mosaic;
-use atlas_land::{Corners, Ground, Land};
+use atlas_geo::strokes::Strokes;
+use atlas_land::{Corners, Ground, Land, Lines};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +20,13 @@ const LARGEST: usize = 64 << 20;
 /// what frames need of it. Without the land's file the program goes on without land, and says
 /// so. But if somebody named one of the files, it is an error not to show what they asked for.
 pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Option<Land>, String> {
-    let files = [(Features::LAND, &args.land), (Features::LAKES, &args.lakes), (Features::ICE, &args.ice)];
+    let files = [
+        (Features::LAND, &args.land),
+        (Features::LAKES, &args.lakes),
+        (Features::ICE, &args.ice),
+        (Features::RIVERS, &args.rivers),
+        (Features::BORDERS, &args.borders),
+    ];
     let is_named = files.iter().any(|(part, file)| features.contains(*part) && file.is_some());
     let given = load(args, features, Asked::ToStart).and_then(|loaded| {
         let Some((land, corners)) = loaded else { return Ok(None) };
@@ -37,8 +45,9 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
 /// The parts that are on, less those of the ground that are not there after all.
 pub fn present(features: Features, land: Option<&Land>) -> Features {
     let Some(land) = land else { return features.without(Features::LAND) };
-    let missing = Layer::ALL.into_iter().filter(|layer| !land.has(*layer));
-    missing.fold(features, |features, layer| features.without(layer.feature()))
+    let areas = Layer::ALL.into_iter().filter(|layer| !land.has(*layer)).map(Layer::feature);
+    let lines = Line::ALL.into_iter().filter(|line| !land.has_line(*line)).map(Line::feature);
+    areas.chain(lines).fold(features, Features::without)
 }
 
 /// Why the files are read.
@@ -51,48 +60,81 @@ pub enum Asked {
     ByKey,
 }
 
+/// What a file is read with.
+type Reader<T> = fn(&[u8], usize) -> Result<T, Refused>;
+
 /// The land and what is on it, as far as that is switched on, out of their files.
 pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Land, Corners)>, String> {
     if !features.contains(Features::LAND) {
         return Ok(None);
     }
-    let land = match &args.land {
-        Some(named) => read(Path::new(named))?,
-        None => read(&own_file(args, "land").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?)?,
+    let land: Mosaic = match &args.land {
+        Some(named) => read(Path::new(named), atlas_gate::mosaic)?,
+        None => {
+            let own = own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?;
+            read(&own, atlas_gate::mosaic)?
+        }
     };
-    let on_it = |part: Features, named: &Option<String>, name: &str| {
+    let on_it = OnTheLand { args, features, asked, levels: land.levels() };
+    let areas = |part, named, file| on_it.load(part, named, file, atlas_gate::mosaic, Mosaic::levels);
+    let lines = |part, named, file| on_it.load(part, named, file, atlas_gate::strokes, Strokes::levels);
+    let (lakes, ice) = (areas(Features::LAKES, &args.lakes, "lakes.mosaic")?, areas(Features::ICE, &args.ice, "ice.mosaic")?);
+    let rivers = lines(Features::RIVERS, &args.rivers, "rivers.strokes")?;
+    let borders = lines(Features::BORDERS, &args.borders, "borders.strokes")?;
+    let ground = Ground { land: &land, lakes: lakes.as_ref(), ice: ice.as_ref() };
+    Ok(Some(Land::with(ground, Lines { rivers: rivers.as_ref(), borders: borders.as_ref() })?))
+}
+
+/// Looks for what is on a land that has so many levels.
+struct OnTheLand<'a> {
+    args: &'a Args,
+    features: Features,
+    asked: Asked,
+    levels: u8,
+}
+
+impl OnTheLand<'_> {
+    /// One of its parts, if that is on and there is a file: the one somebody `named`, or else
+    /// the program's own, `file`.
+    fn load<T>(
+        &self,
+        part: Features,
+        named: &Option<String>,
+        file: &str,
+        reader: Reader<T>,
+        levels: fn(&T) -> u8,
+    ) -> Result<Option<T>, String> {
+        let name = file.split('.').next().unwrap_or(file);
         // What comes with the program is made for the land that does. So one that somebody names
         // has only on it what they name too.
         let path = match named {
-            _ if !features.contains(part) => return Ok(None),
+            _ if !self.features.contains(part) => return Ok(None),
             Some(named) => Some(PathBuf::from(named)),
-            None if args.land.is_some() => None,
-            None => own_file(args, name),
+            None if self.args.land.is_some() => None,
+            None => own_file(self.args, file),
         };
         let it = match path {
-            Some(path) => read(&path).and_then(|it| match it.levels() == land.levels() {
+            Some(path) => read(&path, reader).and_then(|it| match levels(&it) == self.levels {
                 true => Ok(it),
                 false => Err(format!("{}: this and the land do not have the same levels", path.display())),
             }),
             // It is no mistake if there is none. But who presses its key wants to know.
-            None if asked == Asked::ToStart => return Ok(None),
-            None => Err(format!("there is no {name}.mosaic for this land")),
+            None if self.asked == Asked::ToStart => return Ok(None),
+            None => Err(format!("there is no {file} for this land")),
         };
         match it {
             Ok(it) => Ok(Some(it)),
-            Err(why) if asked == Asked::ToStart && named.is_some() => Err(why),
+            Err(why) if self.asked == Asked::ToStart && named.is_some() => Err(why),
             Err(why) => {
                 crate::complain(&format!("no {name}"), &why);
                 Ok(None)
             }
         }
-    };
-    let (lakes, ice) = (on_it(Features::LAKES, &args.lakes, "lakes")?, on_it(Features::ICE, &args.ice, "ice")?);
-    Ok(Some(Land::of(Ground { land: &land, lakes: lakes.as_ref(), ice: ice.as_ref() })?))
+    }
 }
 
-/// The areas in a file, if there is nothing wrong with it.
-fn read(path: &Path) -> Result<Mosaic, String> {
+/// What is in a file, if there is nothing wrong with it.
+fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
     let mut file = Vec::new();
     let wrong = |why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
     let about = std::fs::metadata(path).map_err(|e| wrong(&e))?;
@@ -104,13 +146,13 @@ fn read(path: &Path) -> Result<Mosaic, String> {
     }
     // (It may grow while it is read.)
     std::fs::File::open(path).and_then(|f| f.take(LARGEST as u64).read_to_end(&mut file)).map_err(|e| wrong(&e))?;
-    atlas_gate::mosaic(&file, LARGEST).map_err(|refused| wrong(&refused))
+    reader(&file, LARGEST).map_err(|refused| wrong(&refused))
 }
 
 /// A file that comes with the program. An application bundle has it inside. Else it is next
 /// to the program, or where the repository has it, seen from where `cargo` puts programs.
-fn own_file(args: &Args, name: &str) -> Option<PathBuf> {
+fn own_file(args: &Args, file: &str) -> Option<PathBuf> {
     let folder = args.program.as_deref().and_then(Path::parent)?;
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
-    places.iter().map(|place| folder.join(place).join(format!("{name}.mosaic"))).find(|path| path.is_file())
+    places.iter().map(|place| folder.join(place).join(file)).find(|path| path.is_file())
 }

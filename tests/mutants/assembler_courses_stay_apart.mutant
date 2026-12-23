@@ -1,0 +1,9 @@
+# Where one course of a line ends and another begins there is an end, with dashes that begin
+# again.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes courses_that_follow_each_other_are_one_line
+--- find
+[one, other] => Some(
+--- replace
+[one, other] if one.0 == other.0 => Some(
+--- end

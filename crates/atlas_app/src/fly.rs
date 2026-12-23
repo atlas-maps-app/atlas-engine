@@ -37,7 +37,7 @@ pub const KEYS: &str = "\
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
-  K I               lakes, ice on or off
+  K I V B           lakes, ice, rivers, borders on or off
   home              back to the start
   escape            quit
 ";
@@ -65,6 +65,7 @@ const SAME_SUN: f64 = 1.0 - 1.5e-8;
 struct Scene {
     camera: Camera,
     size: (u32, u32),
+    density: f32,
     features: Features,
     tier: u8,
     /// Unix time, which places the sun.
@@ -178,6 +179,8 @@ impl App<'_> {
             Key::C => self.toggle_ground(Features::LAND),
             Key::K => self.toggle_ground(Features::LAKES),
             Key::I => self.toggle_ground(Features::ICE),
+            Key::V => self.toggle_ground(Features::RIVERS),
+            Key::B => self.toggle_ground(Features::BORDERS),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -213,7 +216,12 @@ impl App<'_> {
                 self.land = Some(land);
                 break;
             };
-            let on_the_land = [(Features::LAKES, "no lakes"), (Features::ICE, "no ice")];
+            let on_the_land = [
+                (Features::LAKES, "no lakes"),
+                (Features::ICE, "no ice"),
+                (Features::RIVERS, "no rivers"),
+                (Features::BORDERS, "no borders"),
+            ];
             let new_on_it = on_the_land.iter().find(|(layer, _)| *layer == part && wanted.contains(part));
             crate::complain(new_on_it.map_or("no land", |(_, what)| what), &why.to_string());
             if new_on_it.is_none() {
@@ -263,13 +271,17 @@ impl App<'_> {
         Ok(true)
     }
 
+    fn density(&self) -> f32 {
+        self.args.density.unwrap_or(self.window.density() as f32)
+    }
+
     fn exposure(&self) -> f32 {
         self.fixed_exposure.unwrap_or(self.eyes.exposure())
     }
 
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
-        let mut view = view_from(self.camera, self.engine.size(), self.time, 1.0);
+        let mut view = view_from(self.camera, self.engine.size(), self.density(), self.time, 1.0);
         let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), dt);
         view.exposure = self.exposure();
         let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
@@ -279,12 +291,21 @@ impl App<'_> {
     /// The picture to draw: what is on, less what cannot be seen anyway.
     fn scene(&self, tier: u8, seen: Seen) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
-        Scene { camera: self.camera, size: self.engine.size(), features, tier, time: self.time, sky: self.sky, exposure: self.exposure() }
+        Scene {
+            camera: self.camera,
+            size: self.engine.size(),
+            density: self.density(),
+            features,
+            tier,
+            time: self.time,
+            sky: self.sky,
+            exposure: self.exposure(),
+        }
     }
 
     fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
         let begin = Instant::now();
-        let view = view_from(scene.camera, scene.size, scene.time, scene.exposure);
+        let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let shown = atlas_engine::Scene { sky: Sky { kp: self.args.kp, seconds: scene.sky }, land: self.land.as_ref() };
         build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
@@ -341,7 +362,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let land = land::give(args, args.features, &mut engine)?;
     let time = args.time.unwrap_or_else(now);
     // Nobody waits in the dark for their eyes when the window opens by night.
-    let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), time, 1.0), args.features));
+    let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), 1.0, time, 1.0), args.features));
     let mut app = App {
         args,
         window,
@@ -541,7 +562,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 32] = [
+const SCRIPT_KEYS: [(&str, Key); 34] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -558,6 +579,8 @@ const SCRIPT_KEYS: [(&str, Key); 32] = [
     ("c", Key::C),
     ("k", Key::K),
     ("i", Key::I),
+    ("v", Key::V),
+    ("b", Key::B),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),
@@ -709,7 +732,7 @@ mod tests {
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
-        Scene { camera, size: (640, 400), features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0 }
+        Scene { camera, size: (640, 400), density: 1.0, features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0 }
     }
 
     #[test]
@@ -725,6 +748,7 @@ mod tests {
         let changes = [
             moved,
             Scene { size: (641, 400), ..old },
+            Scene { density: 2.0, ..old },
             Scene { features: Features::NONE, ..old },
             Scene { tier: 2, ..old },
             Scene { time: old.time + 60.0, ..old },

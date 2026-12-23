@@ -1,4 +1,4 @@
-# Cutting GPU programs (`atlas_spirv`)
+# Cutting and packing GPU programs (`atlas_spirv`)
 
 A shader holds all of its optional parts. Which of them are on, how many samples
 they take and what the output is are its *settings*: its specialization constants.
@@ -33,7 +33,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (384 for the globe) and has `spirv-val` check each
+combination of its settings (1,536 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -43,6 +43,38 @@ driver never gets a whole one.
 It is handed nothing from outside: the only programs are those in the binary. One in
 SPIR-V newer than 1.3 is refused: from 1.4 on a program lists its variables at the
 beginning as well, and one that was left out would still be in that list.
+
+## Packed
+
+The seven programs have 65,212 bytes. In the application they take 21,673 (`pack.rs`). A word
+of a program is a small number for the most part, or an id: the number of a value that an
+instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
+(`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
+
+- a byte below 64 is that number;
+- a byte from 64 to 127 is an id, so many before the next new one;
+- everything else takes groups of seven bits, as many as it needs;
+- the first word of an instruction, which has its length in the upper half, is turned so that it
+  fits into two or three of them.
+
+It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is made.
+What comes out is what `xtask` made, word for word: a test looks at each of the seven on its way
+into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`, and the one below for
+the globe's). Bytes that are no packed program are an error, as everything is here that cannot
+happen.
+
+| | bytes |
+|---|---:|
+| as they are | 65,212 |
+| groups of seven bits, nothing else | 31,840 |
+| and the first word of an instruction turned | 28,355 |
+| **and ids by how new they are** | **21,673** |
+| DEFLATE, as the gate undoes it | 22,472 |
+| DEFLATE, after ids were numbered anew | 21,559 |
+
+A general compression would be no better, and the gate's decompressor is for what comes from
+outside. Without this the lines would have made the program larger than its budget: 618,720 bytes
+instead of 585,696.
 
 ## Budget
 
@@ -133,8 +165,9 @@ table: the globe's program does not know of them.)
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 96 sets of parts that there can be and all 4 outputs: it is exactly the code of which the tests'
-own reader of SPIR-V says that it can run. The pictures are those of the whole
+all 288 sets of parts that there can be (the 96 without lines with all 4 outputs, the others with
+one of them, in turn): it is exactly the code of which the tests' own reader of SPIR-V says that it
+can run. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14%
 of the numbers of a picture differ, almost all by the last bit). The unit tests hold
 every rule, and everything that must be refused, on small programs written out by hand.

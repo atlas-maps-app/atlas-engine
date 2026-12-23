@@ -1,0 +1,10 @@
+# A number of more than five bytes is cut off after them.
+file: crates/atlas_spirv/src/pack.rs
+killed-by: -p atlas_spirv --lib broken_bytes_are_an_error
+--- find
+            if byte >= MORE {
+                return Err(BROKEN);
+--- replace
+            if byte > 0xff {
+                return Err(BROKEN);
+--- end

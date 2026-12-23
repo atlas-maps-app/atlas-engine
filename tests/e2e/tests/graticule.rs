@@ -29,7 +29,7 @@ fn looking_at(target: Geodetic, from: DVec3, up: DVec3, roll: f64, fov_deg: f64)
     let mut camera = Camera::look_at(from, geodetic_to_ecef(target), up, fov_deg.to_radians());
     camera.orient = camera.orient.mul(DQuat::from_axis_angle(DVec3::Z, -roll)).normalize();
     let sun_dir = enu_basis(target.lat, target.lon).2;
-    View { camera, width: N, height: N, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: N, height: N, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// The same view with and without the lines.

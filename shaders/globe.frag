@@ -29,6 +29,8 @@ layout(constant_id = 8) const bool F_SUN = true;
 layout(constant_id = 9) const int OUTPUT_STEPS = 255; // 255 or 1023, for the dithering
 layout(constant_id = 10) const bool F_LAND = true; // and what is on it
 layout(constant_id = 11) const bool F_ICE = true;
+layout(constant_id = 12) const bool F_RIVERS = true;
+layout(constant_id = 13) const bool F_BORDERS = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -42,6 +44,8 @@ layout(push_constant, std430) uniform Push {
 // is land and what is ice, in 255ths: one for each of the pixel's four samples that is land, five
 // for each that is ice (shaders/cover.frag). The rest is water.
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
+// How much of it is covered by rivers, and by borders (shaders/line.frag).
+layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
 
 layout(location = 0) in vec3 v_dir;
 layout(location = 0) out vec4 o_color;
@@ -56,6 +60,7 @@ const float HALF_E2 = 0.0033471899950706583; // half the first eccentricity squa
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
 const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
 const vec3 ICE_ALBEDO = vec3(0.700, 0.750, 0.800);
+const vec3 BORDER_COLOR = vec3(0.900, 0.350, 0.100);
 const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
@@ -377,6 +382,9 @@ void main() {
         if (F_LAND) {
             float land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
+            if (F_RIVERS) {
+                its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
+            }
             if (F_ICE) {
                 // How many samples are land, and five times as many as are ice. The mask has 12 steps
                 // for each of these numbers (cover.frag), so it does not matter which way a GPU
@@ -386,7 +394,7 @@ void main() {
                 // From here on ice is land of another colour.
                 samples -= 4.0 * ice;
                 land = 0.25 * samples;
-                its_albedo = mix(LAND_ALBEDO, ICE_ALBEDO, ice / max(samples, 1.0));
+                its_albedo = mix(its_albedo, ICE_ALBEDO, ice / max(samples, 1.0));
             }
             // A pixel shows the ground if its middle does. Samples of it may be in the sky all
             // the same. They have what is just behind the horizon, for the ground goes on
@@ -413,6 +421,11 @@ void main() {
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
             float line = clamp(1.5 - dist / w, 0.0, 1.0);
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
+        }
+        if (F_LAND) {
+            if (F_BORDERS) { // over all that is drawn on the ground
+                albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
+            }
         }
         ground = albedo * (sun_e / PI) * max(dot(n, l), 0.0);
     }

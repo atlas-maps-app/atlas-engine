@@ -1,0 +1,8 @@
+# Borders grow as slowly as rivers.
+file: shaders/line.vert
+killed-by: -p e2e --test lines e2e_rivers_and_borders_from_afar_are_where_they_are_from_close_by
+--- find
+min(4.0 * levels, 1.8)
+--- replace
+min(0.7 * levels, 1.8)
+--- end

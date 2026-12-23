@@ -117,6 +117,7 @@ fn e2e_fly_every_angle_matches_reference() {
             camera: Camera { pos: geodetic_to_ecef(g), orient, fov_y: rng.range(20.0, 120.0f64).to_radians() },
             width: w,
             height: h,
+            density: 1.0,
             sun_dir: rng.direction(),
             sun_illuminance: SUN,
             exposure: 1.0,
@@ -165,6 +166,7 @@ fn e2e_horizon_is_exact_from_two_metres() {
         camera: Camera::from_geodetic(g, 0.7, 0.0, 0.0, (2.0f64).to_radians()),
         width: w,
         height: h,
+        density: 1.0,
         sun_dir: atlas_geo::surface_normal(g.lat, g.lon),
         sun_illuminance: SUN,
         exposure: 1.0,
@@ -227,7 +229,7 @@ fn e2e_nothing_is_seen_of_what_is_behind_the_viewer() {
         let ahead = Camera::look_at(under * (radii * atlas_geo::WGS84_A), DVec3::ZERO, DVec3::Z, fov);
         let behind = Camera::look_at(ahead.pos, ahead.pos * 2.0, DVec3::Z, fov);
         let mut lit = |camera, features| {
-            let view = View { camera, width: w, height: h, sun_dir: under, sun_illuminance: SUN, exposure: 1.0 };
+            let view = View { camera, width: w, height: h, density: 1.0, sun_dir: under, sun_illuminance: SUN, exposure: 1.0 };
             // (The frame builder would leave an aurora out that nobody sees.)
             let mut frame = Frame::new();
             frame.target = FrameTarget { width: w, height: h, output: OutputMode::LinearHdr };
@@ -254,6 +256,7 @@ fn e2e_graticule_follows_geodetic_coordinates() {
         camera: Camera::from_geodetic(g, 0.0, -core::f64::consts::FRAC_PI_2, 0.0, (50.0f64).to_radians()),
         width: w,
         height: h,
+        density: 1.0,
         sun_dir: atlas_geo::surface_normal(g.lat, g.lon),
         sun_illuminance: SUN,
         exposure: 1.0,

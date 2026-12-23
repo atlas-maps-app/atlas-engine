@@ -1,0 +1,9 @@
+# Nobody tells the driver to keep the mask of the land while lines are drawn. A CPU driver keeps
+# it all the same.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
+--- find
+                preserveAttachmentCount: 1,
+--- replace
+                preserveAttachmentCount: 0,
+--- end

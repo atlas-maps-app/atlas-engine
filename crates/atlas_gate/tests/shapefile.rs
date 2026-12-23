@@ -1,9 +1,9 @@
-//! Areas out of shapefiles that are written here after ESRI's description of
+//! Areas and lines out of shapefiles that are written here after ESRI's description of
 //! the format (1998), right and with one thing wrong.
 #![forbid(unsafe_code)]
 
-use atlas_gate::{Refused, Why, shapefile_areas, shapefile_areas_without_narrow, unzip};
-use atlas_geo::{Areas, Place};
+use atlas_gate::{Refused, Why, shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, unzip};
+use atlas_geo::{Areas, Lines, Place};
 use atlas_measure::{AllocScope, CountingAlloc};
 
 #[global_allocator]
@@ -33,13 +33,14 @@ impl Random {
     }
 }
 
-fn shape(number: u32, rings: &[Vec<Corner>]) -> Vec<u8> {
+/// `kind`: 3 for lines, 5 for areas.
+fn shape(kind: u32, number: u32, rings: &[Vec<Corner>]) -> Vec<u8> {
     let corners: Vec<Corner> = rings.concat();
     let bounds = |f: fn(&Corner) -> f64| corners.iter().map(f).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
     let ((west, east), (south, north)) = (bounds(|c| c.0), bounds(|c| c.1));
     let mut out = number.to_be_bytes().to_vec();
     out.extend((22 + 2 * rings.len() as u32 + 8 * corners.len() as u32).to_be_bytes());
-    out.extend(5u32.to_le_bytes());
+    out.extend(kind.to_le_bytes());
     out.extend([west, south, east, north].map(f64::to_le_bytes).concat());
     out.extend([rings.len() as u32, corners.len() as u32].map(u32::to_le_bytes).concat());
     let mut begin = 0;
@@ -52,11 +53,15 @@ fn shape(number: u32, rings: &[Vec<Corner>]) -> Vec<u8> {
 }
 
 fn shapefile(shapes: &Shapes<Corner>) -> Vec<u8> {
-    let shapes: Vec<u8> = shapes.iter().enumerate().flat_map(|(i, rings)| shape(i as u32 + 1, rings)).collect();
+    shapefile_of(5, shapes)
+}
+
+fn shapefile_of(kind: u32, shapes: &Shapes<Corner>) -> Vec<u8> {
+    let shapes: Vec<u8> = shapes.iter().enumerate().flat_map(|(i, rings)| shape(kind, i as u32 + 1, rings)).collect();
     let mut out = 9994u32.to_be_bytes().to_vec();
     out.extend([0; 20]);
     out.extend((50 + shapes.len() as u32 / 2).to_be_bytes());
-    out.extend([1000u32, 5].map(u32::to_le_bytes).concat());
+    out.extend([1000u32, kind].map(u32::to_le_bytes).concat());
     out.extend([-180.0, -90.0, 180.0, 90.0, 0.0, 0.0, 0.0, 0.0].map(f64::to_le_bytes).concat());
     out.extend(shapes);
     out
@@ -360,5 +365,177 @@ fn e2e_memory_for_areas_is_bounded_by_the_file() {
         assert!(bytes * 10 <= file.len() * 6, "{bytes} for {}", file.len());
     }
     // Nothing for what is no shapefile.
+    assert_eq!(measure(&[0; 1000]), (false, 0, 0));
+}
+
+fn courses(lines: &Lines) -> Shapes<Place> {
+    (0..lines.len()).map(|i| lines.courses_of(i).map(<[_]>::to_vec).collect()).collect()
+}
+
+/// Lines of random places: what is in the file, and what has to come out. Some end where they began,
+/// some go there and back.
+fn random_lines(r: &mut Random) -> (Shapes<Corner>, Shapes<Place>) {
+    let (mut shapes, mut expected) = (Vec::new(), Vec::new());
+    for _ in 0..1 + r.below(5) {
+        let (mut parts, mut places) = (Vec::new(), Vec::new());
+        for _ in 0..1 + r.below(4) {
+            let (mut corners, mut line): (Vec<Corner>, Vec<Place>) = (Vec::new(), Vec::new());
+            let n = 2 + r.below(30);
+            while (line.len() as u64) < n {
+                let new = Place::new(r.within(90 * Place::DEGREE), r.within(180 * Place::DEGREE)).unwrap();
+                // Now and then one that was there before.
+                let place = if r.below(8) == 0 && line.len() > 1 { line[r.below(line.len() as u64 - 1) as usize] } else { new };
+                if line.last() == Some(&place) {
+                    continue;
+                }
+                line.push(place);
+                // And now and then twice, up to 0.4 steps beside the place.
+                for _ in 0..1 + r.below(8) / 7 {
+                    let beside = |r: &mut Random, steps: i32| (f64::from(steps) + f64::from(r.within(400)) / 1000.0) / 1e7;
+                    corners.push((beside(r, place.lon()), beside(r, place.lat())));
+                }
+            }
+            parts.push(corners);
+            places.push(line);
+        }
+        shapes.push(parts);
+        expected.push(places);
+    }
+    (shapes, expected)
+}
+
+#[test]
+fn e2e_lines_come_out_as_they_went_in() {
+    let mut r = Random(1804);
+    let (mut doubled, mut closed) = (0, 0);
+    for n in 0..500 {
+        let (shapes, expected) = random_lines(&mut r);
+        let file = shapefile_of(3, &shapes);
+        let lines = shapefile_lines(&file).unwrap_or_else(|refused| panic!("file {n}: {refused}"));
+        assert_eq!(courses(&lines), expected, "file {n}");
+        // All at once, in the same order.
+        assert_eq!(lines.courses().map(<[_]>::to_vec).collect::<Vec<_>>(), expected.concat(), "file {n}");
+        doubled += shapes.concat().concat().len() - lines.places().len();
+        closed += lines.courses().filter(|course| course.first() == course.last()).count();
+        // Lines are no areas, and areas no lines.
+        let other = Refused { at: 32, why: Why::Unsupported("shapes that are not areas") };
+        assert_eq!((shapefile_areas(&file), shapefile_areas_without_narrow(&file)), (Err(other), Err(other)));
+    }
+    assert!(doubled > 500 && closed > 20, "{doubled} corners that are the same as the one before, {closed} closed lines");
+}
+
+const COAST: [Corner; 4] = [(10.0, 50.0), (10.0, 51.0), (11.0, 51.0), (11.0, 50.0)];
+const BROOK: [Corner; 3] = [(10.2, 50.2), (10.8, 50.2), (10.5, 50.8)];
+
+#[test]
+fn e2e_every_broken_rule_of_a_shapefile_of_lines_is_named() {
+    let good = shapefile_of(3, &vec![vec![BROOK.to_vec()], vec![COAST.to_vec(), BROOK.to_vec()]]);
+    assert_eq!(shapefile_lines(&good).unwrap().len(), 2);
+    // The second shape, and its corners, as with areas.
+    let shape = 100 + 8 + 44 + 4 + 3 * 16;
+    let corner = |i: usize| shape + 60 + 16 * i;
+    let (bad, rare) = (Why::Malformed, Why::Unsupported);
+    let little = |n: u32| n.to_le_bytes().to_vec();
+    let big = |n: u32| n.to_be_bytes().to_vec();
+    let number = |n: f64| n.to_le_bytes().to_vec();
+    let few = bad("a line of fewer than two corners");
+    let contradiction = bad("a size that contradicts itself");
+    type Changes = Vec<(usize, Vec<u8>)>;
+    let changes: Vec<(&str, usize, Changes, Why)> = vec![
+        ("another number at the beginning", 0, vec![(0, big(9995))], bad("something else than a shapefile")),
+        ("a larger size", good.len(), vec![(24, big(good.len() as u32 / 2 + 1))], Why::Truncated),
+        ("a smaller size", good.len() - 2, vec![(24, big(good.len() as u32 / 2 - 1))], bad("more after the end")),
+        ("another version", 28, vec![(28, little(1001))], rare("another version than 1000")),
+        ("a file of areas", 32, vec![(32, little(5))], rare("shapes that are not lines")),
+        ("a file of places", 32, vec![(32, little(1))], rare("shapes that are not lines")),
+        ("a file of lines with heights", 32, vec![(32, little(13))], rare("shapes that are not lines")),
+        ("a shape left out", shape, vec![(shape, big(3))], bad("shapes that are not in order")),
+        ("a shape of 8 GB", shape + 4, vec![(shape + 4, big(!0))], bad("a shape that is larger than the file")),
+        ("a shape two bytes smaller", shape + 4, vec![(shape + 4, big((good.len() - shape - 8) as u32 / 2 - 1))], contradiction),
+        ("a shape that is nothing", shape + 8, vec![(shape + 8, little(0))], rare("a shape that is not a line")),
+        ("an area among the lines", shape + 8, vec![(shape + 8, little(5))], rare("a shape that is not a line")),
+        ("a part more", shape + 4, vec![(shape + 44, little(3))], contradiction),
+        ("a corner less", shape + 4, vec![(shape + 48, little(6))], contradiction),
+        ("a corner before the first part", shape + 52, vec![(shape + 52, little(1))], bad("corners that belong to no line")),
+        ("a line of one corner", shape + 60, vec![(shape + 56, little(1))], few),
+        ("a line of one corner at the end", corner(6), vec![(shape + 56, little(6))], few),
+        ("a line without corners", shape + 60, vec![(shape + 56, little(0))], few),
+        ("a part beyond the end", shape + 60, vec![(shape + 56, little(8))], few),
+        ("a part four billion further", shape + 60, vec![(shape + 56, little(!0))], few),
+        ("no number", corner(1), vec![(corner(1), number(f64::NAN))], bad("a corner that is not on the globe")),
+        ("a latitude of 90.0000001", corner(6), vec![(corner(6) + 8, number(90.000_000_1))], bad("a corner that is not on the globe")),
+        (
+            "a line from a place to itself",
+            corner(1),
+            vec![(shape + 56, little(2)), (corner(1) + 8, number(50.0))],
+            rare("a line that vanishes in steps of 1e-7 degrees"),
+        ),
+        (
+            "a line of 3 mm",
+            corner(1),
+            vec![(shape + 56, little(2)), (corner(1) + 8, number(50.000_000_03))],
+            rare("a line that vanishes in steps of 1e-7 degrees"),
+        ),
+    ];
+    for (name, at, changes, why) in &changes {
+        let mut file = good.clone();
+        for (at, bytes) in changes {
+            assert_ne!(file[*at..at + bytes.len()], bytes[..], "{name}: no change");
+            file[*at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        assert_eq!(shapefile_lines(&file), Err(Refused { at: *at, why: *why }), "{name}");
+    }
+    let nothing = shapefile_of(3, &vec![vec![BROOK.to_vec()], vec![]]);
+    assert_eq!(shapefile_lines(&nothing), Err(Refused { at: shape + 44, why: rare("a line without a course") }));
+    // What is allowed: no lines at all, one that ends where it began, one that goes there and back, one of a
+    // single step, and two corners where one is the end of one part and the beginning of the next.
+    assert_eq!(shapefile_lines(&shapefile_of(3, &vec![])).unwrap().len(), 0);
+    let step = [(10.0, 50.0), (10.0, 50.000_000_1)];
+    for odd in [&SQUARE[..], &[COAST[0], COAST[1], COAST[0]], &step] {
+        let lines = shapefile_lines(&shapefile_of(3, &vec![vec![odd.to_vec(), odd.to_vec()]])).unwrap();
+        assert_eq!(courses(&lines), [vec![odd.iter().map(|corner| place(*corner)).collect::<Vec<_>>(); 2]]);
+    }
+    // Whatever is cut off, it is missed.
+    for end in 0..good.len() {
+        assert_eq!(shapefile_lines(&good[..end]), Err(Refused { at: end, why: Why::Truncated }), "{end} bytes of it");
+    }
+}
+
+#[test]
+fn e2e_a_damaged_shapefile_gives_lines_or_nothing() {
+    let (shapes, _) = random_lines(&mut Random(6));
+    let good = shapefile_of(3, &shapes);
+    let (mut accepted, mut other) = (0, 0);
+    let mut file = good.clone();
+    let before = shapefile_lines(&good).unwrap();
+    for bit in 0..8 * good.len() {
+        file[bit / 8] ^= 1 << (bit % 8);
+        if let Ok(lines) = shapefile_lines(&file) {
+            accepted += 1;
+            other += usize::from(lines != before);
+            assert_eq!((lines.len(), lines.courses().len()), (before.len(), before.courses().len()), "bit {bit}");
+            assert!(lines.courses().all(|line| line.len() >= 2 && line.windows(2).all(|two| two[0] != two[1])), "bit {bit}");
+        }
+        file[bit / 8] ^= 1 << (bit % 8);
+    }
+    assert!(other > 1000 && accepted > other && accepted < 8 * good.len(), "{accepted} of {}, {other} are others", 8 * good.len());
+}
+
+#[test]
+fn e2e_memory_for_lines_is_bounded_by_the_file() {
+    let measure = |file: &[u8]| {
+        let scope = AllocScope::begin();
+        let result = shapefile_lines(file).is_ok();
+        (result, scope.allocs(), scope.bytes() as usize)
+    };
+    let short = vec![vec![COAST[..2].to_vec()]; 1000];
+    let long = vec![vec![(0..10_000).map(|i| (f64::from(i) / 100.0, 1.0)).collect()]];
+    let mut absurd = shapefile_of(3, &short);
+    absurd[100 + 44..][..8].fill(0xff);
+    for (file, sound) in [(shapefile_of(3, &short), true), (shapefile_of(3, &long), true), (absurd, false)] {
+        let (accepted, times, bytes) = measure(&file);
+        assert_eq!((accepted, times), (sound, 3));
+        assert!(bytes * 10 <= file.len() * 7, "{bytes} for {}", file.len());
+    }
     assert_eq!(measure(&[0; 1000]), (false, 0, 0));
 }

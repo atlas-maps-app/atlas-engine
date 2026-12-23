@@ -1,6 +1,8 @@
 //! What the engine draws land with, and what is on it (`atlas_land`): the corners of
-//! all outlines, a pass with a mask, and the programs that make the mask. All of it
-//! exists only while the engine has land ([`Engine::set_land`]).
+//! all outlines and lines, a pass with a mask, and the programs that make the mask and
+//! draw the lines. All of it exists only while the engine has land
+//! ([`Engine::set_land`]), and what is for lines only if that has some. Then there are two
+//! passes, and a frame that shows no line is drawn as if there were none anywhere.
 //!
 //! The functions here are for the engine, which owns the one `Gpu` that made all
 //! of these objects. What it has to see to is said at each of them.
@@ -8,55 +10,69 @@
 use super::*;
 use atlas_frame::{LAND_WORDS, TILE_WORDS};
 use atlas_gpu::{Bindings, MaskImages};
-use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT};
+use atlas_land::shaders_gen::COVER_FRAG;
 use atlas_land::{Corners, paint};
-
-/// The part of the pass that draws what is seen. The mask is made before it.
-pub(crate) const SEEN: u32 = 1;
 
 pub(crate) struct LandLayer {
     l: LayerFns,
     /// Which land it is: [`Corners::id`].
     id: u64,
-    /// How many corners there are, and whether some are of ice.
+    /// How many corners there are, and whether some are of ice, or of lines.
     count: u32,
     has_ice: bool,
+    has_lines: bool,
     corners: HostBuffer,
     pub bindings: Bindings,
-    /// What pass and programs were made for. Undefined while there are none.
+    /// What the passes were made for. Undefined while there are none.
     format: u32,
-    pub pass: VkRenderPass,
+    /// For frames without lines, and for those with some: null if there are none.
+    passes: [MaskPass; 2],
+    /// As large as the target. Null while that has no size.
+    images: MaskImages,
+}
+
+/// A pass with a mask, with a part for lines or without, and what is made for it.
+struct MaskPass {
+    pass: VkRenderPass,
     counting: VkPipeline,
     /// Paints land where some was counted, if that is all.
     covering: VkPipeline,
     /// Paint land before ice is counted, and then ice over it. Null without any.
     covering_first: VkPipeline,
     icing: VkPipeline,
-    /// As large as the target. Null while that has no size.
-    images: MaskImages,
+    /// Draws lines. Null in the pass without.
+    lining: VkPipeline,
     /// One for each image of the target.
     framebuffers: [VkFramebuffer; MAX_SWAPCHAIN_IMAGES],
+}
+
+impl MaskPass {
+    const NULL: Self = Self {
+        pass: VkRenderPass::NULL,
+        counting: VkPipeline::NULL,
+        covering: VkPipeline::NULL,
+        covering_first: VkPipeline::NULL,
+        icing: VkPipeline::NULL,
+        lining: VkPipeline::NULL,
+        framebuffers: [VkFramebuffer::NULL; MAX_SWAPCHAIN_IMAGES],
+    };
 }
 
 impl LandLayer {
     /// Everything but what depends on the target's size ([`fit`](Self::fit)).
     pub fn new(gpu: &mut Gpu, corners: &Corners, format: u32, end: PassEnd) -> Result<Self, GpuError> {
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, corners.has_lines())?;
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: corners.id(),
             count: corners.words().len() as u32,
             has_ice: corners.has_ice(),
+            has_lines: corners.has_lines(),
             corners: HostBuffer::NULL,
             bindings,
             format: VK_FORMAT_UNDEFINED,
-            pass: VkRenderPass::NULL,
-            counting: VkPipeline::NULL,
-            covering: VkPipeline::NULL,
-            covering_first: VkPipeline::NULL,
-            icing: VkPipeline::NULL,
+            passes: [MaskPass::NULL; 2],
             images: MaskImages::NULL,
-            framebuffers: [VkFramebuffer::NULL; MAX_SWAPCHAIN_IMAGES],
         };
         let mut made = gpu.create_word_buffer(corners.words()).map(|buffer| layer.corners = buffer);
         made = made.and_then(|()| layer.paint_on(gpu, format, end));
@@ -69,33 +85,45 @@ impl LandLayer {
         }
     }
 
-    /// Makes pass and programs for targets of `format`, unless they are. No frame
+    /// Makes passes and programs for targets of `format`, unless they are. No frame
     /// in flight uses the ones there are, and nothing else that was made for them
     /// is left: no framebuffer, no pipeline of the engine's.
     pub fn paint_on(&mut self, gpu: &mut Gpu, format: u32, end: PassEnd) -> Result<(), GpuError> {
         if self.format == format {
             return Ok(());
         }
-        self.release_pass(gpu);
-        self.pass = gpu.create_masked_render_pass(format, end)?;
+        self.release_passes(gpu);
+        let layout = self.bindings.layout;
+        let land_vert = packed::whole(&packed::LAND_VERT)?;
+        let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
         let mut room = [0; COVER_FRAG.len()];
-        let (layout, pass) = (self.bindings.layout, self.pass);
-        // SAFETY: the pass was just made, the layout is this layer's own. The
-        // programs are what `glslc` produced from this repository's shaders for
-        // Vulkan 1.1, and the device is no older; with any paint they are valid
-        // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
-        // use of the layout the push constants and the buffer at binding 0, the
-        // last one writes one number.
-        unsafe {
-            self.counting = gpu.create_count_pipeline(&LAND_VERT, layout, pass)?;
-            let mut cover = |paint: f32, again| {
-                let frag = atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
-                gpu.create_cover_pipeline(&COVER_VERT, frag, layout, pass, again)
-            };
-            self.covering = cover(paint::LAND_ALONE, false)?;
-            if self.has_ice {
-                self.covering_first = cover(paint::LAND, true)?;
-                self.icing = cover(paint::ICE, false)?;
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
+            if lines && !self.has_lines {
+                break;
+            }
+            it.pass = gpu.create_masked_render_pass(format, end, lines)?;
+            let pass = it.pass;
+            // SAFETY: the pass was just made, the layout is this layer's own. The
+            // programs are what `glslc` produced from this repository's shaders for
+            // Vulkan 1.1, and the device is no older; with any paint they are valid
+            // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
+            // use of the layout the push constants and the buffer at binding 0. What
+            // covers writes one number, and what draws lines two, in a pass with lines.
+            unsafe {
+                it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
+                let mut cover = |paint: f32, again| {
+                    let frag = atlas_spirv::cut(&cover_frag, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
+                    gpu.create_cover_pipeline(&cover_vert, frag, layout, pass, again)
+                };
+                it.covering = cover(paint::LAND_ALONE, false)?;
+                if self.has_ice {
+                    it.covering_first = cover(paint::LAND, true)?;
+                    it.icing = cover(paint::ICE, false)?;
+                }
+                if lines {
+                    let (line_vert, line_frag) = (packed::whole(&packed::LINE_VERT)?, packed::whole(&packed::LINE_FRAG)?);
+                    it.lining = gpu.create_line_pipeline(&line_vert, &line_frag, layout, pass)?;
+                }
             }
         }
         self.format = format;
@@ -115,11 +143,15 @@ impl LandLayer {
     }
 
     fn make_images(&mut self, gpu: &mut Gpu, views: &[VkImageView], width: u32, height: u32) -> Result<(), GpuError> {
-        self.images = gpu.create_mask_images(width, height)?;
-        for (framebuffer, view) in self.framebuffers.iter_mut().zip(views) {
-            // SAFETY: the layer's own pass, a view as the contract above says, and
-            // the images just made for this size.
-            *framebuffer = unsafe { gpu.create_masked_framebuffer(self.pass, *view, &self.images, width, height)? };
+        self.images = gpu.create_mask_images(width, height, self.has_lines)?;
+        // The pass without lines never hears of their image.
+        let without = MaskImages { lines: atlas_gpu::Image::NULL, ..self.images };
+        for (it, images) in self.passes.iter_mut().zip([&without, &self.images]).take(1 + self.has_lines as usize) {
+            for (framebuffer, view) in it.framebuffers.iter_mut().zip(views) {
+                // SAFETY: the layer's own pass, a view as the contract above says, and
+                // the images just made for this size.
+                *framebuffer = unsafe { gpu.create_masked_framebuffer(it.pass, *view, images, width, height)? };
+            }
         }
         // SAFETY: the layer's own live objects. No command buffer in flight uses
         // the set: those that did had framebuffers, and there were none.
@@ -133,29 +165,33 @@ impl LandLayer {
         // framebuffers before the images that they consist of; nothing uses them,
         // per the contract above.
         unsafe {
-            for framebuffer in &mut self.framebuffers {
+            for framebuffer in self.passes.iter_mut().flat_map(|it| &mut it.framebuffers) {
                 gpu.destroy_framebuffer(core::mem::replace(framebuffer, VkFramebuffer::NULL));
             }
             gpu.destroy_mask_images(core::mem::replace(&mut self.images, MaskImages::NULL));
         }
     }
 
-    fn release_pass(&mut self, gpu: &mut Gpu) {
+    /// The framebuffers are gone ([`release`](Self::release)).
+    fn release_passes(&mut self, gpu: &mut Gpu) {
         self.format = VK_FORMAT_UNDEFINED;
-        // SAFETY: as in `release`, the programs before their pass.
-        unsafe {
-            for program in [&mut self.counting, &mut self.covering, &mut self.covering_first, &mut self.icing] {
-                gpu.destroy_pipeline(core::mem::replace(program, VkPipeline::NULL));
+        for it in &mut self.passes {
+            let it = core::mem::replace(it, MaskPass::NULL);
+            // SAFETY: as in `release`, the programs before their pass.
+            unsafe {
+                for program in [it.counting, it.covering, it.covering_first, it.icing, it.lining] {
+                    gpu.destroy_pipeline(program);
+                }
+                gpu.destroy_render_pass(it.pass);
             }
-            gpu.destroy_render_pass(core::mem::replace(&mut self.pass, VkRenderPass::NULL));
         }
     }
 
     /// Destroys all of it. No frame in flight uses any of it, and no pipeline that
-    /// was made for its pass is left.
+    /// was made for its passes is left.
     pub fn destroy(&mut self, gpu: &mut Gpu) {
         self.release(gpu);
-        self.release_pass(gpu);
+        self.release_passes(gpu);
         // SAFETY: as in `release`; the set in the bindings, which leads to the
         // buffer, goes first.
         unsafe {
@@ -171,7 +207,8 @@ impl LandLayer {
             return Err(GpuError::FrameMismatch);
         }
         let mut corners = 0;
-        for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)) {
+        let lines = Line::ALL.into_iter().flat_map(|line| frame.lines_of(line));
+        for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)).chain(lines) {
             // An edge has two corners.
             if tile.count < 2 || tile.first.checked_add(tile.count).is_none_or(|end| end > self.count) {
                 return Err(GpuError::InvalidArgument("a tile names corners that do not exist"));
@@ -186,25 +223,37 @@ impl LandLayer {
         if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
             return Err(GpuError::InvalidArgument("tiles of ice, of a land without any"));
         }
-        if self.framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {
+        if !self.has_lines && frame.line_count() > 0 {
+            return Err(GpuError::InvalidArgument("tiles with lines, of a land without any"));
+        }
+        if self.passes[0].framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {
             return Err(GpuError::NoTarget);
         }
         Ok(())
     }
 
-    pub fn framebuffer(&self, image: usize) -> VkFramebuffer {
-        self.framebuffers[image]
+    /// The pass for frames with `lines`, of a land with some, or for those without any. And which
+    /// part of it draws what is seen: the mask is made before it, and the lines are drawn.
+    pub fn pass(&self, lines: bool) -> (VkRenderPass, u32) {
+        (self.passes[lines as usize].pass, 1 + lines as u32)
     }
 
-    /// Records the making of the mask, and goes on to the part of the pass that
-    /// draws what is seen.
+    pub fn framebuffer(&self, lines: bool, image: usize) -> VkFramebuffer {
+        self.passes[lines as usize].framebuffers[image]
+    }
+
+    /// Records the making of the mask and the drawing of the lines, and goes on to the
+    /// part of the pass that draws what is seen.
     ///
     /// # Safety
-    /// `cmd` is recording in the first part of a pass begun with this layer's pass
-    /// and one of its framebuffers, with viewport and scissor set; [`check`](Self::check)
-    /// accepted `frame`; `d` are the commands of the device that all of this belongs to.
+    /// `cmd` is recording in the first part of a pass begun with this layer's
+    /// [`pass`](Self::pass) for such a frame and one of its framebuffers, with viewport and
+    /// scissor set; [`check`](Self::check) accepted `frame`; `d` are the commands of the
+    /// device that all of this belongs to.
     pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, frame: &Frame, stats: &mut FrameStats) {
         let layout = self.bindings.layout;
+        let has_lines = frame.line_count() > 0;
+        let it = &self.passes[has_lines as usize];
         let mut push = |from: usize, words: &[u32]| {
             let (from, bytes) = (4 * from as u32, size_of_val(words) as u32);
             stats.push_constant_bytes += bytes;
@@ -222,15 +271,16 @@ impl LandLayer {
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             // Lakes are counted together with the land, the other way round.
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-            let covering = if ice.is_empty() { self.covering } else { self.covering_first };
+            let covering = if ice.is_empty() { it.covering } else { it.covering_first };
+            // Once, after the first program: all of them have the same layout.
             let mut shared = Some(&frame.land.push);
-            for (areas, program) in [([land, lakes], covering), ([ice, &[]], self.icing)] {
+            for (areas, program) in [([land, lakes], covering), ([ice, &[]], it.icing)] {
                 if areas.iter().all(|tiles| tiles.is_empty()) {
                     continue;
                 }
-                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.counting);
+                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
                 if let Some(shared) = shared.take() {
-                    push(0, shared); // once: all programs have the same layout
+                    push(0, shared);
                 }
                 for tile in areas.into_iter().flatten() {
                     push(LAND_WORDS, &tile.push);
@@ -248,6 +298,21 @@ impl LandLayer {
                 stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
+            if has_lines {
+                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
+                if let Some(shared) = shared.take() {
+                    push(0, shared);
+                }
+                stats.pipeline_binds += 1;
+                for tile in Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)) {
+                    push(LAND_WORDS, &tile.push);
+                    let vertices = 3 * (tile.count - 1);
+                    (d.vkCmdDraw)(cmd, vertices, 1, 3 * tile.first, 0);
+                    stats.vertices += vertices;
+                    stats.draw_calls += 1;
+                }
+                (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
+            }
         }
     }
 }

@@ -1,0 +1,8 @@
+# Where three courses meet two of them are taken for one line.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes courses_that_follow_each_other_are_one_line
+--- find
+        [one, other] => Some(
+--- replace
+        [one, other] | [one, other, _] => Some(
+--- end

@@ -22,6 +22,7 @@ atlas_assembler.workspace = true
 atlas_engine = { workspace = true, features = ["trace"] }
 atlas_measure.workspace = true
 atlas_png.workspace = true
+atlas_spirv.workspace = true
 # For tests of the safe part of the GPU crate's own interface.
 atlas_gpu.workspace = true
 atlas_vk.workspace = true

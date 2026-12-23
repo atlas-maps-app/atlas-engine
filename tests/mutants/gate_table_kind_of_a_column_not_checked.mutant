@@ -1,0 +1,8 @@
+# Text may stand in a column of another kind.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+put(&texts, &mut text_at, kind == b'C')?;
+--- replace
+put(&texts, &mut text_at, kind != b'M')?;
+--- end

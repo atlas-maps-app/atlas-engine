@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test land_life e2e_a_layer_that_is_off_decides_nothing
 --- find
-.map_or([0, 0, all], |node| [node.finer, node.outline, node.all]).map(|set| set & eye.layers);
+.map_or([0, 0, all], |node| [node.finer, node.outline, node.all]).map(|set| set & eye.parts);
 --- replace
-.map_or([0, 0, all & eye.layers], |node| [node.finer, node.outline & eye.layers, node.all & eye.layers]);
+.map_or([0, 0, all & eye.parts], |node| [node.finer, node.outline & eye.parts, node.all & eye.parts]);
 --- end

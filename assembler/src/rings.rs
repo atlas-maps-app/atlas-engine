@@ -31,7 +31,7 @@ const EAST: i32 = 180 * Place::DEGREE;
 const POLE: i32 = 90 * Place::DEGREE;
 
 /// Where on the globe a place is. On the map some have several longitudes.
-fn key(p: Place) -> (i32, i32) {
+pub fn key(p: Place) -> (i32, i32) {
     let lon = if p.lat().abs() == POLE {
         0
     } else if p.lon() == -EAST {
@@ -74,13 +74,22 @@ fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
     })
 }
 
+/// Refuses ways whose curves have too many points.
+pub fn check<'a>(ways: impl Iterator<Item = &'a Way>) -> Result<(), String> {
+    let points: usize = ways.flat_map(|way| way.windows(2)).map(|two| along(two[0], two[1]).len() - 1).sum();
+    if points > POINTS { Err(format!("outlines with more than {POINTS} points on their curves")) } else { Ok(()) }
+}
+
+/// Ways that follow each other, on the globe.
+pub fn over_the_globe(ways: &[Way]) -> impl Iterator<Item = DVec3> {
+    let end = ways.last().and_then(|way| way.last()).map(|p| direction(f64::from(p.lat()), f64::from(p.lon())));
+    ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).chain(end)
+}
+
 /// All outlines, as rings on the globe. One after the other: a long edge has many points.
 pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Ring>, String> {
     let outlines = outlines(one)?;
-    let edges = outlines.iter().flatten().flat_map(|way| way.windows(2));
-    if edges.map(|two| along(two[0], two[1]).len() - 1).sum::<usize>() > POINTS {
-        return Err(format!("outlines with more than {POINTS} points on their curves"));
-    }
+    check(outlines.iter().flatten())?;
     let ring = |ways: Vec<Way>| {
         let points: Vec<DVec3> = ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).collect();
         Ring { area: enclosed(&points), points }

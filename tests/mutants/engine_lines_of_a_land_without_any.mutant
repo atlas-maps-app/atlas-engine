@@ -1,0 +1,8 @@
+# A frame may have lines though the land has none, and there is no program that draws them.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_that_does_not_fit_is_refused
+--- find
+if !self.has_lines && frame.line_count() > 0 {
+--- replace
+if !self.has_lines && frame.line_count() > usize::from(u8::MAX) {
+--- end

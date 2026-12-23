@@ -1,0 +1,8 @@
+# A border that nobody has agreed on is drawn as if all had.
+file: xtask/src/lines.rs
+killed-by: -p xtask lines::
+--- find
+("borders", "Indeterminant frontier" | "Unrecognized") => true,
+--- replace
+("borders", "Indeterminant frontier" | "Unrecognized") => false,
+--- end

@@ -1,10 +1,10 @@
 # Frame builder (`atlas_frame`, `atlas_engine`)
 
-`Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes
-of push constants, vertex count) and one of up to 128 tiles for each of [land, lakes and
-ice](land.md) (which corners, and 20 bytes that say where they are). Parts add to it; `Engine::render`
-executes it. Building a frame performs no heap allocation and no Vulkan
-call, so its cost is known before submission.
+`Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
+vertex count) and one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
+borders](lines.md) (which corners, and 20 bytes that say where they are). Parts add to it;
+`Engine::render` executes it. Building a frame performs no heap allocation and no Vulkan call, so
+its cost is known before submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -20,8 +20,9 @@ trusted:
   none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
 - Tiles name the land they were made for. The engine refuses them if it has another one
-  or none, if they ask for corners that there are not, or if they are of ice and the land
-  has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, and `…_with_ice_…`).
+  or none, if they ask for corners that there are not, or if they are of ice or lines and the
+  land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
+  `…_with_lines_…`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
@@ -30,6 +31,8 @@ trusted:
   activity and time for the parts that show something there, and the land, if any, with what
   is on it.
   `build_frame` takes an ordinary night and no land.
+- `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so
+  many times as wide.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a

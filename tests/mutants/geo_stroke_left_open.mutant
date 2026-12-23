@@ -1,0 +1,8 @@
+# A piece may end while a stroke is in work: its corners belong to the next piece.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::strokes_have_the_size_that_was_announced
+--- find
+if !self.stroke().is_empty() {
+--- replace
+if self.stroke().len() > 99 {
+--- end

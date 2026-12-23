@@ -3,15 +3,19 @@
 A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
-**Status: the foundation, and the first layers of a map.** It renders the WGS84
-ellipsoid with the land of the Earth, its coasts, lakes and ice, a graticule, a
-physically based atmosphere, northern lights and the disc of the sun, in SDR, HDR10 or
-scene-linear float, and reports what each frame costs. On a Mac you can fly around it in
-a window. There are no rivers, roads or names yet and no 3D world, and it has not run on
-a real GPU: every picture and number here comes from a CPU implementation of Vulkan. What
-comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
+land of the Earth, its coasts, lakes, ice, rivers and borders, a graticule, a physically based
+atmosphere, northern lights and the disc of the sun, in SDR, HDR10 or scene-linear float, and
+reports what each frame costs. On a Mac you can fly around it in a window. There are no roads or
+names yet and no 3D world, and it has not run on a real GPU: every picture and number here comes
+from a CPU implementation of Vulkan. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
+
+![Rivers and borders of Europe from 700 km](docs/images/lines_europe.png)
+
+![The Himalaya from 1500 km: borders on which countries do not agree are
+dashed](docs/images/lines_himalaya.png)
 
 ![Greenland and its ice from 1500 km](docs/images/ice_greenland.png)
 
@@ -31,7 +35,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 821 layouts and constants, 474 field types, 90
+  real `vulkan_core.h`: 824 layouts and constants, 474 field types, 90
   function signatures. The release binary has about 590 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -51,6 +55,12 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   ice shelves, each kind with a switch of its own. Lakes are counted together with the land,
   the other way round, so what one takes away is what the other has put there, sample by
   sample. All three are chosen in the time that land alone took before.
+- **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each
+  begins as nothing and grows as you come closer, so nothing is there all at once. A border on
+  which countries do not agree is dashed. A line is drawn as one small triangle for every edge,
+  and a pixel works out how much of its square the line covers. Against rays that ask the map
+  itself, in 160 views, all lines together cover 99.4% of what they should. Both cost 5% of a
+  frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
 - **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
   tiers. The model agrees with an independent `f64` reference within 0.14%;
   what each tier gives up is measured, regime by regime
@@ -70,12 +80,11 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   10 bit) outputs verified numerically. A fine pattern hides the steps of each:
   over 8 x 8 pixels, slow gradients are about ten times as exact as without it
   ([docs/parts/output.md](docs/parts/output.md)).
-- **A frame builder with contracts.** One draw, three vertices and 80 bytes per
-  frame for the globe; 20 bytes and a draw for each tile of land, lakes or ice. A steady frame
-  allocates nothing and creates nothing, and that is counted at the driver, not only
-  by the engine. The code of a part that is off
-  is cut out of the GPU program before the driver sees it, and what is left is
-  held to an instruction budget ([docs/parts/spirv.md](docs/parts/spirv.md)).
+- **A frame builder with contracts.** One draw, three vertices and 80 bytes per frame for the globe;
+  20 bytes and a draw for each tile of land, lakes, ice or lines. A steady frame allocates nothing
+  and creates nothing, and that is counted at the driver, not only by the engine. The code of a part
+  that is off is cut out of the GPU program before the driver sees it, and what is left is held to
+  an instruction budget ([docs/parts/spirv.md](docs/parts/spirv.md)).
 - **A window to fly in** (macOS on Apple silicon so far), with six degrees of
   freedom, from orbit down to two metres above the ground. A frame is drawn
   only when it would differ from the one on show, so at rest the program
@@ -84,16 +93,17 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
-  (PBF) and areas out of zipped shapefiles, the way Natural Earth's land comes.
+  (PBF), and areas and lines out of zipped shapefiles with the tables beside them, the way
+  Natural Earth's land and rivers come.
   Its decompressor says the same as the original zlib about 23,000 damaged
   streams ([docs/parts/gate.md](docs/parts/gate.md)).
-- **An assembler** that makes the world's files. So far those are three: land, lakes and
-  ice, 4.4 MB for seven levels of detail, made from
+- **An assembler** that makes the world's files. So far those are five: land, lakes, ice,
+  rivers and borders, 6.2 MB for seven levels of detail, made from
   [Natural Earth](https://www.naturalearthdata.com/) (public domain). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **596 tests**, edge to edge where it matters, in an append-only ledger, and
-  **800 deliberate defects** that the tests are required to notice.
+- **658 tests**, edge to edge where it matters, in an append-only ledger, and
+  **896 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -145,5 +155,5 @@ Free Software Foundation. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
 
-Land, lakes and ice in `assets/`, and the land in `assembler/tests/data/`, come from Natural
-Earth, which is in the public domain.
+Land, lakes, ice, rivers and borders in `assets/`, and the land in `assembler/tests/data/`, come
+from Natural Earth, which is in the public domain.

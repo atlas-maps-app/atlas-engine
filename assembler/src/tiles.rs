@@ -7,7 +7,7 @@ use atlas_geo::mosaic::{Corner, STEPS, winding};
 use std::collections::HashMap;
 
 /// How far a simplified outline may be from the real one, in steps of its tile. A tile is
-/// drawn with 724 pixels at most, 5.7 steps each.
+/// drawn with 724 pixels at most (`PIXELS`), 5.7 steps each.
 const TOLERANCE: f64 = 4.0;
 /// Rings around less than this are left out, in square steps. That is 0.6 pixels.
 const SMALLEST: f64 = 19.2;
@@ -44,9 +44,24 @@ fn half(level: u8) -> f64 {
 /// How many borders of tiles all lines together pass on a level, give or take one for each: as many
 /// as they are long, to the side and up, in tiles.
 pub fn borders(lines: &[Line], level: u8) -> f64 {
+    in_tiles(lines.iter().map(|line| long(&line.points, level)).sum())
+}
+
+/// How long a part of a line on a face is on a level, to the side and up, in steps.
+pub fn long(points: &[Point], level: u8) -> f64 {
     let long = |two: &[Point]| (two[0][0] - two[1][0]).abs() + (two[0][1] - two[1][1]).abs();
-    let all: f64 = lines.iter().flat_map(|line| line.points.windows(2)).map(long).sum();
-    all * half(level) / f64::from(STEPS)
+    points.windows(2).map(long).sum::<f64>() * half(level)
+}
+
+/// So many steps, in tiles.
+pub fn in_tiles(steps: f64) -> f64 {
+    steps / f64::from(STEPS)
+}
+
+/// Places on a face, in steps of a level from its middle.
+pub fn on_level(points: &[Point], level: u8) -> Vec<Point> {
+    let half = half(level);
+    points.iter().map(|[x, y]| [x * half, y * half]).collect()
 }
 
 /// All tiles of a level that have outlines in them.
@@ -54,8 +69,7 @@ pub fn cut(lines: &[Line], level: u8) -> HashMap<Tile, Outlines> {
     let half = half(level);
     let mut tiles: HashMap<Tile, Outlines> = HashMap::new();
     for line in lines {
-        let points: Vec<Point> = line.points.iter().map(|[x, y]| [x * half, y * half]).collect();
-        for (tile, chain) in chains(line.face, level, &points) {
+        for (tile, chain) in chains(line.face, level, &on_level(&line.points, level)) {
             let outlines = tiles.entry(tile).or_default();
             if line.area * half * half >= SMALLEST {
                 outlines.drawn.extend(simplified(tile, &chain));
@@ -67,7 +81,7 @@ pub fn cut(lines: &[Line], level: u8) -> HashMap<Tile, Outlines> {
 }
 
 /// Cuts a line at the borders of tiles.
-fn chains(face: u8, level: u8, points: &[Point]) -> Vec<(Tile, Vec<Point>)> {
+pub fn chains(face: u8, level: u8, points: &[Point]) -> Vec<(Tile, Vec<Point>)> {
     let half = half(level);
     let side = f64::from(STEPS);
     let last = (half / side * 2.0) as i64 - 1;
@@ -129,6 +143,14 @@ fn corner(tile: Tile, p: Point) -> Corner {
     let half = half(tile.level);
     let step = |p: f64, tile: u32| (p.round() + half - f64::from(tile) * f64::from(STEPS)).clamp(0.0, f64::from(STEPS)) as u16;
     [step(p[0], tile.x), step(p[1], tile.y)]
+}
+
+/// A part of a line in a tile, with fewer corners, on whole steps of the tile. `None` if nothing is
+/// left of it.
+pub fn line(tile: Tile, chain: &[Point]) -> Option<Vec<Corner>> {
+    let mut corners: Vec<Corner> = thinned(chain, TOLERANCE).into_iter().map(|i| corner(tile, chain[i])).collect();
+    corners.dedup();
+    (corners.len() > 1).then_some(corners)
 }
 
 /// A chain with fewer corners, on whole steps of its tile. `None` if nothing is left of it.

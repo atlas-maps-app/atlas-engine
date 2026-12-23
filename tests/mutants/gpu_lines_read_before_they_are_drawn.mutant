@@ -1,0 +1,9 @@
+# Nothing says that the lines have to be drawn before they are read. A CPU driver shows nothing
+# of this.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
+--- find
+            given_to_the_last(1),
+--- replace
+            given_to_the_last(0),
+--- end

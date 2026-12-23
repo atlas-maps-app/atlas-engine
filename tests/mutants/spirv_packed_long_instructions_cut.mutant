@@ -1,0 +1,8 @@
+# An instruction of 128 words or more loses the highest part of its length.
+file: crates/atlas_spirv/src/pack.rs
+killed-by: -p atlas_spirv --lib whatever_the_words_are_they_come_back
+--- find
+word = (until_next >> 4) << 20 |
+--- replace
+word = (until_next >> 4 & 7) << 20 |
+--- end

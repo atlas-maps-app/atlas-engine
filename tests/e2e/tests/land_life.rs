@@ -3,40 +3,30 @@
 //! fail. (Where it shows is what `land.rs` is about.)
 #![forbid(unsafe_code)]
 
-use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_reports, change_surface_capabilities};
-use atlas_engine::vulkan_trace::{self, journal, order};
+use atlas_engine::vulkan_trace::{journal, order};
 use atlas_engine::{
-    DEFAULT_FRAME_TIMEOUT, Engine, FRAMES_IN_FLIGHT, GpuError, GpuMemStats, MAX_PIPELINES, Scene, Settings, SurfaceSource, build_frame_with,
+    DEFAULT_FRAME_TIMEOUT, Engine, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Scene, Settings, SurfaceSource, build_frame_with,
 };
-use atlas_frame::{DrawPacket, Features, Frame, LAND_WORDS, Layer, OutputMode, Sky, TILE_WORDS, TileDraw, View};
+use atlas_frame::{DrawPacket, Features, Frame, LAND_WORDS, Layer, Sky, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::to_unit;
 use atlas_geo::mosaic::Cover;
 use atlas_geo::{Geodetic, geodetic_to_ecef};
 use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::*;
-use e2e::failing::{FAILURE, command, fail_each_call};
-use e2e::land::{World, anywhere, land_frame};
-use e2e::{Rng, SUN, decode_rgb8, engine, gpu_lock, surface_engine};
-use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use e2e::failing::{command, fail_each_call};
+use e2e::land::{World, anywhere};
+use e2e::life::{
+    SDR, Simple, above, alone, calls, counting, fails_anywhere, fails_in_a_window, frame_of, list_of, live, more_than_none,
+    moves_to_another_format, norway, seen, shown_as,
+};
+use e2e::{Rng, decode_rgb8, engine, gpu_lock, surface_engine};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-const SDR: OutputMode = OutputMode::SdrSrgb;
 const WITH_LAND: Features = Features::ALL.with(Features::LAND);
 const WITH_ALL: Features = WITH_LAND.with(Features::LAKES).with(Features::ICE);
-
-fn above(lat: f64, lon: f64, height: f64, pitch: f64, (width, height_px): (u32, u32)) -> View {
-    let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), 0.3, pitch, 0.0, 1.0);
-    View { camera, width, height: height_px, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
-}
-
-/// The coast of Norway, in tiles of several levels. Every `step` another place.
-fn norway(step: u32, size: (u32, u32)) -> View {
-    above(58.0 + 0.1 * f64::from(step), 5.0 + 0.1 * f64::from(step), 400_000.0, -0.6, size)
-}
 
 /// Baffin Island, with lakes and glaciers.
 fn baffin_island(step: u32, size: (u32, u32)) -> View {
@@ -58,79 +48,14 @@ fn ocean(size: (u32, u32)) -> View {
     above(-48.0, -125.0, 100_000.0, -0.5, size)
 }
 
-fn frame_of(view: &View, world: Option<&World>, features: Features) -> Frame {
-    land_frame(view, world, Settings { features, tier: 1, output: SDR })
-}
-
 /// Norway, for the size the engine has now, with the land that ships.
 fn picture(eng: &Engine) -> Frame {
     seen(eng, World::shipped(), WITH_LAND)
 }
 
-/// A world of few corners and the same picture of it with nothing else in it, for tests that
-/// begin anew a hundred times.
-#[derive(Clone, Copy)]
-struct Simple {
-    world: &'static World,
-    features: Features,
-    /// How many programs it takes, but for the one that draws the globe.
-    programs: usize,
-}
-
-impl Simple {
-    fn land() -> Self {
-        Self { world: World::coarse(), features: Features::LAND, programs: 2 }
-    }
-
-    /// All of the land is under ice.
-    fn with_ice() -> Self {
-        static ICY: OnceLock<World> = OnceLock::new();
-        let coarse = &World::coarse().mosaic;
-        let world = ICY.get_or_init(|| World::of(coarse.clone(), None, Some(coarse.clone())));
-        Self { world, features: Features::LAND.with(Features::ICE), programs: 4 }
-    }
-
-    fn picture(self, eng: &Engine) -> Frame {
-        let frame = seen(eng, self.world, self.features);
-        assert_eq!(frame.tiles_of(Layer::Ice).is_empty(), !self.features.contains(Features::ICE));
-        frame
-    }
-
-    /// What it has to look like.
-    fn right(self, size: (u32, u32)) -> Vec<[u8; 3]> {
-        alone(size, self.world, |eng| self.picture(eng))
-    }
-}
-
-fn seen(eng: &Engine, world: &World, features: Features) -> Frame {
-    let (width, height) = eng.size();
-    let frame = frame_of(&norway(0, (width.max(1), height.max(1))), Some(world), features);
-    assert!(!frame.tiles().is_empty());
-    frame
-}
-
 /// What such a frame has to look like: drawn by an engine that does nothing else.
 fn right_picture(size: (u32, u32)) -> Vec<[u8; 3]> {
     alone(size, World::shipped(), picture)
-}
-
-fn alone(size: (u32, u32), world: &World, picture: impl Fn(&Engine) -> Frame) -> Vec<[u8; 3]> {
-    let mut eng = engine(size.0, size.1, SDR);
-    eng.set_land(Some(&world.corners)).unwrap();
-    eng.render(&picture(&eng)).unwrap();
-    decode_rgb8(eng.pixel_layout(), eng.pixels())
-}
-
-/// What the driver is told while `f` runs, sorted by name.
-fn calls(f: impl FnOnce()) -> Vec<(&'static str, u64)> {
-    let before = vulkan_trace::counts();
-    f();
-    vulkan_trace::since(&before)
-}
-
-/// What is there, whatever there has been before.
-fn live(eng: &Engine) -> GpuMemStats {
-    GpuMemStats { peak_bytes: 0, ..eng.gpu_stats() }
 }
 
 /// Memory, objects, commands and bytes: equalities, as for the globe in `budget.rs`.
@@ -360,14 +285,6 @@ fn e2e_a_frame_with_land_that_does_not_fit_is_refused() {
     assert_eq!(eng.gpu_stats(), settled);
 }
 
-/// Whether these calls, which make everything that has the target's size, went as far as
-/// the land's images. They come last, and with them comes the question whether the GPU can
-/// count in bytes.
-fn as_far_as_the_mask(calls: &[String]) -> bool {
-    let question = format!("vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice#1, {VK_FORMAT_S8_UINT}, out)");
-    calls.contains(&question)
-}
-
 /// Every call that land consists of fails once: when it comes, when another one takes its
 /// place, and when the picture gets another size. Nothing is left behind, the engine goes
 /// on, and the next try works.
@@ -380,107 +297,6 @@ fn e2e_land_that_fails_anywhere_leaves_nothing_behind() {
 #[test]
 fn e2e_land_with_ice_that_fails_anywhere_leaves_nothing_behind() {
     fails_anywhere(Simple::with_ice());
-}
-
-fn fails_anywhere(simple: Simple) {
-    let _gpu = gpu_lock();
-    let (size, world, other) = ((96, 64), simple.world, World::without_sea(2));
-    let right = simple.right(size);
-    let plain_picture = |eng: &mut Engine| eng.render(&frame_of(&norway(0, size), None, Features::NONE));
-    // Compiling programs takes longer than all else together, so the picture afterwards is
-    // drawn once for each command, not for each call of it.
-    let drawn = RefCell::new(BTreeSet::new());
-    let first_of_its_kind = |what: &str, line: &str| drawn.borrow_mut().insert(format!("{what}: {}", command(line)));
-    let draws_again = |eng: &mut Engine, line: &str| {
-        eng.render(&simple.picture(eng)).unwrap_or_else(|e| panic!("{e} after {line}"));
-        assert!(decode_rgb8(eng.pixel_layout(), eng.pixels()) == right, "another picture after {line}");
-    };
-
-    let failed = fail_each_call("land", |journal, failing| {
-        let mut eng = engine(size.0, size.1, SDR);
-        let (before, plain) = (journal.take(), live(&eng));
-        let set = eng.set_land(Some(&world.corners));
-        let calls = [before, journal.take()];
-        let Some(line) = failing else {
-            set.expect("land");
-            draws_again(&mut eng, "nothing");
-            return calls;
-        };
-        let expected = match command(line) {
-            "vkGetDeviceProcAddr" => format!("MissingCommand({})", line.split(", ").nth(1).unwrap().trim_end_matches(')')),
-            name => format!("Vk {{ call: {name:?}, result: {FAILURE} }}"),
-        };
-        assert_eq!(format!("{:?}", set.unwrap_err()), expected, "{line}");
-        assert_eq!(live(&eng), plain, "{line}: what was made before it is still there");
-        assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::FrameMismatch), "{line}: there is no land");
-        let first = first_of_its_kind("land", line);
-        if first {
-            plain_picture(&mut eng).unwrap_or_else(|e| panic!("{e} without land, after {line}"));
-        }
-        eng.set_land(Some(&world.corners)).unwrap_or_else(|e| panic!("{e} after {line}"));
-        if first {
-            draws_again(&mut eng, line);
-        }
-        calls
-    });
-    assert!(failed >= 30, "only {failed} calls were made to fail");
-
-    let failed = fail_each_call("another land", |journal, failing| {
-        let mut eng = engine(size.0, size.1, SDR);
-        let plain = live(&eng);
-        eng.set_land(Some(&other.corners)).unwrap();
-        let before = journal.take();
-        let set = eng.set_land(Some(&world.corners));
-        let calls = [before, journal.take()];
-        let Some(line) = failing else {
-            set.expect("another land");
-            draws_again(&mut eng, "nothing");
-            return calls;
-        };
-        assert!(set.is_err(), "went on without {line}");
-        // A wait that failed proves nothing about frames in flight: that is the end.
-        if command(line) == "vkDeviceWaitIdle" {
-            return calls;
-        }
-        assert_eq!(live(&eng), plain, "{line}: neither of the two is there");
-        eng.set_land(Some(&world.corners)).unwrap_or_else(|e| panic!("{e} after {line}"));
-        if first_of_its_kind("another land", line) {
-            draws_again(&mut eng, line);
-        }
-        calls
-    });
-    assert!(failed >= 30, "only {failed} calls were made to fail");
-
-    let failed = fail_each_call("land in another size", |journal, failing| {
-        let mut eng = engine(48, 80, SDR);
-        eng.set_land(Some(&world.corners)).unwrap();
-        let before = journal.take();
-        let resized = eng.resize(size.0, size.1);
-        let calls = [before, journal.take()];
-        let Some(line) = failing else {
-            resized.expect("another size");
-            draws_again(&mut eng, "nothing");
-            return calls;
-        };
-        assert!(resized.is_err(), "went on without {line}");
-        // With no images there is nothing to draw land with, until they are made. (An
-        // error that came before all else leaves the size there was.)
-        if eng.size() == size {
-            assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");
-            // The target comes before them: everything else can be drawn if it is there.
-            let expected = (!as_far_as_the_mask(&calls[1])).then_some(GpuError::NoTarget);
-            assert_eq!(plain_picture(&mut eng).err(), expected, "{line}");
-        }
-        // Land that comes now finds a target of the new size, or none, but nothing that is
-        // left of the old one.
-        eng.set_land(Some(&world.corners)).unwrap_or_else(|e| panic!("{e} after {line}"));
-        eng.resize(size.0, size.1).unwrap_or_else(|e| panic!("{e} after {line}"));
-        if first_of_its_kind("land in another size", line) {
-            draws_again(&mut eng, line);
-        }
-        calls
-    });
-    assert!(failed >= 25, "only {failed} calls were made to fail");
 }
 
 /// What is made when a window with land in it gets another size, call by call. What fails
@@ -497,56 +313,9 @@ fn e2e_land_with_ice_that_fails_in_a_window_leaves_nothing_behind() {
     fails_in_a_window(Simple::with_ice());
 }
 
-fn fails_in_a_window(simple: Simple) {
-    let _gpu = gpu_lock();
-    static WIDTH: AtomicU32 = AtomicU32::new(320);
-    let _changed = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: WIDTH.load(Ordering::Relaxed), height: 120 });
-    let right = simple.right((320, 120));
-    let without_land = Cell::new(0);
-    let failed = fail_each_call("land in a window of another size", |journal, failing| {
-        WIDTH.store(320, Ordering::Relaxed);
-        let mut eng = surface_engine(320, 120, SDR);
-        eng.set_land(Some(&simple.world.corners)).unwrap();
-        let frame = simple.picture(&eng);
-        eng.render(&frame).unwrap();
-        let before = journal.take();
-        // Built for the size before, so that it makes a new swapchain and draws nothing.
-        WIDTH.store(400, Ordering::Relaxed);
-        let rebuilt = eng.resize(400, 120).and_then(|()| eng.render(&frame));
-        let calls = [before, journal.take()];
-        match failing {
-            Some(line) if !as_far_as_the_mask(&calls[1]) => {
-                assert!(rebuilt.is_err(), "went on without {line}");
-                return calls;
-            }
-            _ => assert_eq!(rebuilt.map(|s| (s.swapchain_recreations, s.presents)), Ok((1, 0)), "{failing:?}"),
-        }
-        let Some(line) = failing else { return calls };
-        assert_eq!(live(&eng).live_allocations, 1, "{line}: more than the corners is left of the land");
-        for _ in 0..2 {
-            assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");
-            let plain = frame_of(&norway(0, (400, 120)), None, Features::NONE);
-            assert_eq!(eng.render(&plain).map(|s| s.presents), Ok(1), "without land, after {line}");
-        }
-        WIDTH.store(320, Ordering::Relaxed);
-        eng.resize(320, 120).unwrap();
-        assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "{line}: another picture in the next size");
-        without_land.set(without_land.get() + 1);
-        calls
-    });
-    assert!(failed >= 30 && without_land.get() >= 15, "only {failed} calls were made to fail, and {} of the land", without_land.get());
-}
-
 /// Shows the frame and returns the picture as it was presented.
 fn shown(eng: &mut Engine) -> Vec<[u8; 3]> {
     shown_as(eng, picture)
-}
-
-fn shown_as(eng: &mut Engine, picture: impl Fn(&Engine) -> Frame) -> Vec<[u8; 3]> {
-    assert!(eng.capture_next_frame());
-    let frame = picture(eng);
-    assert_eq!(eng.render(&frame).unwrap().presents, 1);
-    decode_rgb8(eng.pixel_layout(), eng.pixels())
 }
 
 /// In a window: land comes and goes while frames are in flight, and it is there after a
@@ -644,49 +413,6 @@ fn e2e_land_with_ice_moves_to_a_surface_of_another_format() {
     moves_to_another_format(Simple::with_ice());
 }
 
-fn moves_to_another_format(simple: Simple) {
-    let _gpu = gpu_lock();
-    static FORMAT: AtomicU32 = AtomicU32::new(0);
-    FORMAT.store(VK_FORMAT_B8G8R8A8_UNORM, Ordering::Relaxed);
-    let _formats = change_reports(|report| {
-        if let Report::SurfaceFormats(formats) = report {
-            let format = FORMAT.load(Ordering::Relaxed);
-            *formats = vec![VkSurfaceFormatKHR { format, colorSpace: VK_COLOR_SPACE_SRGB_NONLINEAR_KHR }];
-        }
-    });
-    let _size = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: 160, height: 120 });
-    let right = simple.right((160, 120));
-    let failed = fail_each_call("a surface of another format", |journal, failing| {
-        FORMAT.store(VK_FORMAT_B8G8R8A8_UNORM, Ordering::Relaxed);
-        let mut eng = surface_engine(160, 120, SDR);
-        eng.set_land(Some(&simple.world.corners)).unwrap();
-        assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right);
-        let before = journal.take();
-        FORMAT.store(VK_FORMAT_R8G8B8A8_UNORM, Ordering::Relaxed);
-        let attached = eng.attach_surface(SurfaceSource::HEADLESS);
-        let calls = [before, journal.take()];
-        let Some(line) = failing else {
-            attached.expect("a surface");
-            let made = calls[1].iter().filter(|line| command(line) == "vkCreateGraphicsPipelines").count();
-            assert_eq!(made, simple.programs, "all of them belong to the pass, which is another one now");
-            assert_eq!(eng.swapchain().unwrap().format, VK_FORMAT_R8G8B8A8_UNORM);
-            assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "in another format");
-            return calls;
-        };
-        assert!(attached.is_err(), "went on without {line}");
-        if command(line) == "vkDeviceWaitIdle" {
-            return calls;
-        }
-        // It has none, and says so before it draws with what is not there.
-        assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::SurfaceLost), "{line}");
-        assert_eq!(eng.resize(160, 120).err(), Some(GpuError::SurfaceLost), "{line}");
-        eng.attach_surface(SurfaceSource::HEADLESS).unwrap_or_else(|e| panic!("{e} after {line}"));
-        assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "another picture after {line}");
-        calls
-    });
-    assert!(failed >= 12, "only {failed} calls were made to fail");
-}
-
 /// More programs than the engine keeps, all of them with land: those that had to make room
 /// still wait for their frames when the land goes.
 #[test]
@@ -744,11 +470,6 @@ fn e2e_land_stays_until_the_gpu_is_done_with_it() {
     assert_eq!(eng.gpu_stats(), settled);
     eng.render(&frame).expect("the land that was there");
     assert!(eng.pixels() == &right[..]);
-}
-
-/// As the journal writes a list.
-fn list_of(items: &[String]) -> String {
-    format!("[{}]", items.join(", "))
 }
 
 const BOTH: VkFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -812,23 +533,6 @@ fn e2e_a_frame_with_land_is_these_commands_in_this_order() {
     let as_without =
         ["vkCmdCopyImageToBuffer", "vkCmdPipelineBarrier", "vkEndCommandBuffer", "vkQueueSubmit", "vkWaitForFences", "vkResetFences"];
     assert_eq!(rest, as_without);
-}
-
-/// How a program counts for one side of its triangles.
-fn counting(op: u32) -> String {
-    format!(
-        "VkStencilOpState {{ failOp: {VK_STENCIL_OP_KEEP}, passOp: {op}, depthFailOp: {VK_STENCIL_OP_KEEP}, \
-         compareOp: {VK_COMPARE_OP_ALWAYS}, compareMask: 255, writeMask: 255, reference: 0 }}"
-    )
-}
-
-/// How it picks the samples that have more than none, which is 127: those have the highest bit,
-/// which that has not. `op`: what becomes of the count of every sample, picked or not.
-fn more_than_none(op: u32, write: u32) -> String {
-    format!(
-        "VkStencilOpState {{ failOp: {op}, passOp: {op}, depthFailOp: {VK_STENCIL_OP_KEEP}, \
-         compareOp: {VK_COMPARE_OP_NOT_EQUAL}, compareMask: 128, writeMask: {write}, reference: 127 }}"
-    )
 }
 
 /// What the mask is made with. Two frames in flight share its images: what a pass does

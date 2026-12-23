@@ -7,6 +7,7 @@
 //!   Frameworks/libvulkan_driver.dylib   opened directly, without a loader
 //!   Resources/land.mosaic               the land of the Earth,
 //!   Resources/lakes.mosaic, ice.mosaic  and what is on it
+//!   Resources/rivers.strokes, borders.strokes
 //!   Resources/LICENSE, and a notice for the driver if one is given
 //! ```
 //!
@@ -77,7 +78,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     };
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
-    for file in ["land.mosaic", "lakes.mosaic", "ice.mosaic"] {
+    for file in ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"] {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;

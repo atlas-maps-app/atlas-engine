@@ -33,6 +33,7 @@ fn view(height: f64, pitch: f64, elevation: f64, sun_illuminance: f32) -> View {
         camera: Camera::from_geodetic(g, 1.0, pitch.to_radians(), 0.0, 40f64.to_radians()),
         width: W,
         height: H,
+        density: 1.0,
         sun_dir: up * s - north * c,
         sun_illuminance,
         exposure: 1.0,
@@ -132,7 +133,7 @@ fn e2e_an_aurora_is_proportional_to_the_sun_too() {
     let (_, _, up) = enu_basis(place.lat, place.lon);
     let mut green = |sun_illuminance: f32| -> Vec<f64> {
         let camera = Camera::from_geodetic(place, 0.0, 0.7, 0.0, 1.0);
-        let v = View { camera, width: W, height: H, sun_dir: -up, sun_illuminance, exposure: 1.0e6 };
+        let v = View { camera, width: W, height: H, density: 1.0, sun_dir: -up, sun_illuminance, exposure: 1.0e6 };
         let mut frame = Frame::new();
         let settings = Settings { features: Features::AURORA, tier: 3, output: OutputMode::LinearHdr };
         build_frame_under(&mut frame, &v, &Sky { kp: 6.0, seconds: 100.0 }, &settings).expect("frame");

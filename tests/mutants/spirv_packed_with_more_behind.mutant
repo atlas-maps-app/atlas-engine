@@ -1,0 +1,8 @@
+# Bytes that nobody read are left over, and nobody says so.
+file: crates/atlas_spirv/src/pack.rs
+killed-by: -p atlas_spirv --lib broken_bytes_are_an_error
+--- find
+if next().is_ok() { Err(BROKEN) } else { Ok(()) }
+--- replace
+Ok(())
+--- end

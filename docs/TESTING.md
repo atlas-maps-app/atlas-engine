@@ -31,6 +31,9 @@ read back and judged. Four kinds of judgement, in order of preference:
      Where those are too coarse, close to the ground, the outlines of the finest
      tiles are asked, still with rays. `lakes_and_ice.rs` does the same for what is on
      the land.
+   - `lines.rs`: how far it is from each of 64 places in a pixel to the next river or border
+     on the map, and how wide that is as seen from there. It knows nothing of tiles, levels or
+     triangles either, nor of the way a shader finds out how much of a pixel is covered.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -61,8 +64,8 @@ Readers of foreign formats (`atlas_gate`) are held against the programs that
 everybody else reads and writes the format with, as far as the development machine
 has them: the decompressor against zlib, by what that wrote and by what it says
 about the same with every single bit wrong in turn; ZIP by what four packers
-wrote. It is stored beside the tests, with the scripts that asked. Shapefiles,
-OpenStreetMap's files and the engine's own are written by the tests themselves, after the
+wrote. It is stored beside the tests, with the scripts that asked. Shapefiles, the tables
+beside them, OpenStreetMap's files and the engine's own are written by the tests themselves, after the
 descriptions of the formats: what their author misunderstood goes unnoticed there. One
 real shapefile is in the repository (Natural Earth's coarsest land).
 
@@ -152,6 +155,9 @@ run. `ci` does not run the mutants.
   `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
   program on its way into the driver: with any set of parts and any output it is
   the code that can run, all of it, and no other.
+- **Packed programs.** The application carries its shaders in a packed form, which the Rust
+  compiler makes of the checked-in words. Two tests in `programs.rs` look at all seven on their
+  way into the driver: they are those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings and has `spirv-val` check each result, so a shader that cannot be cut
   is never checked in. `spirv-val` is itself put to the test each time: with half a

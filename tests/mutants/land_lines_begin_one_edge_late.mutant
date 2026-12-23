@@ -1,0 +1,8 @@
+# Where the strokes of a rank begin is said one word too far.
+file: crates/atlas_land/src/lines.rs
+killed-by: -p atlas_land --lib strokes_become_words_in_the_order_of_their_ranks
+--- find
+begins.push(Begin { rank: stroke.rank, at: words.len() as u32 });
+--- replace
+begins.push(Begin { rank: stroke.rank, at: words.len() as u32 + 1 });
+--- end

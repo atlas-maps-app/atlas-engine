@@ -1,0 +1,8 @@
+# Leased land on one side of a border is drawn as if it had a border of its own.
+file: xtask/src/lines.rs
+killed-by: -p xtask lines::
+--- find
+("borders", "Overlay limit" | "Lease limit") => return Ok(None),
+--- replace
+("borders", "Overlay limit" | "Lease limit") => true,
+--- end

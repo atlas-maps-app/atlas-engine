@@ -1,0 +1,8 @@
+# A line may have a course of a single place.
+file: crates/atlas_geo/src/places.rs
+killed-by: -p atlas_geo --test places e2e_lines_are_what_they_promise
+--- find
+r.len() >= 2 && 
+--- replace
+r.len() >= 1 && 
+--- end

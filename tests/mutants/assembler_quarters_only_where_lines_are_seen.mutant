@@ -1,0 +1,9 @@
+# A tile has no finer ones if there is a line in it that is too thin to be seen there. It never
+# comes.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes a_line_is_in_the_tiles_in_which_it_can_be_seen
+--- find
+let more = level + 1 < usize::from(levels) && passed[level].contains(&tile);
+--- replace
+let more = level + 1 < usize::from(levels) && passed[level].contains(&tile) && (level == 0 || !strokes.is_empty());
+--- end

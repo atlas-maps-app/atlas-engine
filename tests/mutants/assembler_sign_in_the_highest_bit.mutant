@@ -2,7 +2,7 @@
 file: assembler/src/file.rs
 killed-by: -p atlas_assembler --test mosaic e2e_the_gate_reads_what_the_assembler_writes
 --- find
-                    number(&mut out, (steps << 1 ^ steps >> 31) as u32);
+number(out, (steps << 1 ^ steps >> 31) as u32);
 --- replace
-                    number(&mut out, steps as u32);
+number(out, steps as u32);
 --- end

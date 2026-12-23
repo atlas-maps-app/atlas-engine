@@ -24,6 +24,8 @@ atlas - globe renderer
   --window               open a window and fly (keys are printed at the start)
   --out FILE.png         write the frame (sdr: 8 bits, sdr10: 16, hdr10: 16, PQ with cICP)
   --size WxH             target size                         [1280x720]
+  --density N            lines are N times as wide, for screens with N small
+                         pixels where others have one  [1, a window: the display's]
   --output MODE          sdr | sdr10 | hdr10 | linear        [sdr]
                          (8 bits where a display does not offer the others)
   --lat DEG --lon DEG    camera position                     [20, 10]
@@ -43,9 +45,13 @@ atlas - globe renderer
   --lakes FILE           the lakes on it                      [lakes.mosaic, for the
                          program's own land only]
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
+  --rivers FILE          its rivers                          [rivers.strokes, likewise]
+  --borders FILE         the borders between countries       [borders.strokes, likewise]
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
+  --no-rivers            turn the rivers part off
+  --no-borders           turn the borders part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
@@ -65,6 +71,7 @@ struct Args {
     out: Option<String>,
     width: u32,
     height: u32,
+    density: Option<f32>,
     output: OutputMode,
     lat: f64,
     lon: f64,
@@ -90,11 +97,13 @@ struct Args {
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
-    /// The files with the land, the lakes and the ice, if not those that come with the
+    /// The files with the land and with what is on it, if not those that come with the
     /// program.
     land: Option<String>,
     lakes: Option<String>,
     ice: Option<String>,
+    rivers: Option<String>,
+    borders: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<PathBuf>,
     bundled: bool,
@@ -118,11 +127,12 @@ fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-fn view_from(camera: Camera, (width, height): (u32, u32), unix_time: f64, exposure: f32) -> View {
+fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_time: f64, exposure: f32) -> View {
     View {
         camera,
         width,
         height,
+        density,
         sun_dir: sun_direction_ecef(unix_time),
         // Scene unit: 1.0 = a white Lambertian surface lit head-on by the sun.
         sun_illuminance: core::f32::consts::PI,
@@ -137,6 +147,7 @@ fn parse_args() -> Result<Args, String> {
         out: None,
         width: 1280,
         height: 720,
+        density: None,
         output: OutputMode::SdrSrgb,
         lat: 20.0,
         lon: 10.0,
@@ -150,7 +161,9 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND).with(Features::LAKES).with(Features::ICE),
+        features: [Features::SUN, Features::DITHER, Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS]
+            .into_iter()
+            .fold(Features::ALL, Features::with),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -164,6 +177,8 @@ fn parse_args() -> Result<Args, String> {
         land: None,
         lakes: None,
         ice: None,
+        rivers: None,
+        borders: None,
         program,
         bundled,
     };
@@ -193,6 +208,7 @@ fn parse_args() -> Result<Args, String> {
                     return Err("--size out of range".into());
                 }
             }
+            "--density" => a.density = Some(real(1.0, 8.0)? as f32),
             "--output" => {
                 a.output = match value("--output")?.as_str() {
                     "sdr" => OutputMode::SdrSrgb,
@@ -220,9 +236,13 @@ fn parse_args() -> Result<Args, String> {
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
             "--ice" => a.ice = Some(value("--ice")?),
+            "--rivers" => a.rivers = Some(value("--rivers")?),
+            "--borders" => a.borders = Some(value("--borders")?),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
+            "--no-rivers" => a.features = a.features.without(Features::RIVERS),
+            "--no-borders" => a.features = a.features.without(Features::BORDERS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
@@ -306,7 +326,7 @@ fn run(a: &Args) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err("the surface has no area".into());
     }
-    let view = view_from(a.camera(), (width, height), a.time.unwrap_or_else(now), a.exposure);
+    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), a.time.unwrap_or_else(now), a.exposure);
     let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let land = land::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
@@ -368,7 +388,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}",
             width,
             height,
             settings.tier,
@@ -381,6 +401,8 @@ fn run(a: &Args) -> Result<(), String> {
             // On nothing there is nothing.
             on(Features::LAND.with(Features::LAKES)),
             on(Features::LAND.with(Features::ICE)),
+            on(Features::LAND.with(Features::RIVERS)),
+            on(Features::LAND.with(Features::BORDERS)),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

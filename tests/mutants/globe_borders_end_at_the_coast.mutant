@@ -1,0 +1,8 @@
+# Borders are drawn on land only. Many go through a lake, or a river as wide as one.
+file: shaders/globe.frag
+killed-by: -p e2e --test lines e2e_rivers_are_under_the_ice_and_borders_over_everything
+--- find
+albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
+--- replace
+albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y * step(0.5, subpassLoad(u_ground).x));
+--- end

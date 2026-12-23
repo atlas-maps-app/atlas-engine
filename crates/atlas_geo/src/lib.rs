@@ -7,9 +7,10 @@
 pub mod cube;
 pub mod mosaic;
 mod places;
+pub mod strokes;
 pub mod sun;
 
-pub use places::{Areas, Place};
+pub use places::{Areas, Lines, Place};
 
 use atlas_math::DVec3;
 

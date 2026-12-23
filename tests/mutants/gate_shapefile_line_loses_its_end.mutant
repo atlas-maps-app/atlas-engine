@@ -1,0 +1,11 @@
+# A line is taken for a ring, whose last corner is the first one again: it loses its end.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_lines_come_out_as_they_went_in
+--- find
+                part_ends.push(places.len() as u32);
+                continue;
+--- replace
+                places.truncate((places.len() - 1).max(from + 2));
+                part_ends.push(places.len() as u32);
+                continue;
+--- end

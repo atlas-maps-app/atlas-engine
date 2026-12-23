@@ -62,8 +62,9 @@ pub enum Semaphore {
     AwaitedByPresent,
 }
 
-/// Handles per list of one submission or present; the engine uses one.
-const MAX_LIST: usize = 4;
+/// Handles per list of one submission or present, of which the engine uses one, and views per
+/// framebuffer: with lines on the ground it has five.
+const MAX_LIST: usize = 8;
 /// Room reserved per table, so that watching a frame allocates nothing.
 const ROOM: usize = 1024;
 

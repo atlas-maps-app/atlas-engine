@@ -1,0 +1,9 @@
+# Which lines are drawn does not depend on how fine the screen is, though what is seen of them
+# does.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib every_line_that_shows_is_drawn_and_few_others
+--- find
+eye.distance(nearest) * eye.pixel * eye.density * WGS84_A
+--- replace
+eye.distance(nearest) * eye.pixel * WGS84_A
+--- end

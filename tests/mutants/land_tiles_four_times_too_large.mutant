@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test land e2e_a_coast_from_afar_is_where_it_is_from_close_by
 --- find
-const LARGEST: f64 = 724.0;
+const LARGEST: f64 = PIXELS;
 --- replace
-const LARGEST: f64 = 2896.0;
+const LARGEST: f64 = 4.0 * PIXELS;
 --- end

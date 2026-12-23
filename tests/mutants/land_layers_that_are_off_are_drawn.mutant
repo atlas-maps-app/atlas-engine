@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test land_life e2e_lakes_or_ice_that_are_off_are_not_there
 --- find
-.map(|set| set & eye.layers)
+.map(|set| set & eye.parts)
 --- replace
 
 --- end

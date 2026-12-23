@@ -1,0 +1,8 @@
+# A rank of 259 is one of 3.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_every_broken_rule_of_strokes_is_named
+--- find
+rank.min(u32::from(u8::MAX)) as u8
+--- replace
+rank as u8
+--- end

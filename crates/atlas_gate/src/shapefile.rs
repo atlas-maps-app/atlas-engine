@@ -1,17 +1,40 @@
-//! Areas out of an ESRI shapefile (the `.shp`), whose coordinates are longitude
+//! Areas and lines out of an ESRI shapefile (the `.shp`), whose coordinates are longitude
 //! and latitude in degrees.
 
 use crate::reader::Reader;
 use crate::{Refused, Why};
-use atlas_geo::{Areas, Place};
+use atlas_geo::{Areas, Lines, Place};
 
-/// The one kind of shape that is an area.
-const POLYGON: u32 = 5;
+/// The kinds of shape that are read, by their numbers in the format.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Lines = 3,
+    Areas = 5,
+}
 
-// How many bytes the smallest ones take up.
+impl Kind {
+    /// How many corners a part of a shape has at least, as the file has them: a ring begins and ends
+    /// with the same one.
+    const fn fewest(self) -> usize {
+        match self {
+            Self::Lines => 2,
+            Self::Areas => 4,
+        }
+    }
+}
+
+/// How many bytes a corner takes up.
 const CORNER: usize = 16;
-const RING: usize = 4 + 4 * CORNER;
-const AREA: usize = 8 + 44 + RING;
+
+/// What is in a file: the corners of all parts, where in them each part ends, and where in the parts
+/// each shape ends.
+struct Shapes {
+    places: Vec<Place>,
+    part_ends: Vec<u32>,
+    shape_ends: Vec<u32>,
+    /// Rings that are not in it.
+    left_out: usize,
+}
 
 /// Reads the areas of a shapefile, in the order of the file.
 ///
@@ -25,18 +48,36 @@ const AREA: usize = 8 + 44 + RING;
 ///
 /// Memory is reserved three times, no more than 0.6 times the size of `file`.
 pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
-    read(file, false).map(|(areas, _)| areas)
+    areas(file, false).map(|(areas, _)| areas)
 }
 
 /// As [`shapefile_areas`], but rings of which rounding leaves nothing are left out, and areas
 /// that have no others. Says how many rings that were. (They are narrower than the diagonal of a
 /// step, 16 mm. Natural Earth's glaciers have one.)
 pub fn shapefile_areas_without_narrow(file: &[u8]) -> Result<(Areas, usize), Refused> {
-    read(file, true)
+    areas(file, true)
 }
 
-fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
+fn areas(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
+    let Shapes { places, part_ends, shape_ends, left_out } = read(file, Kind::Areas, without_narrow)?;
+    let areas = Areas::new(places, part_ends, shape_ends);
+    areas.map(|areas| (areas, left_out)).ok_or(Refused { at: file.len(), why: Why::Malformed("areas that are none") })
+}
+
+/// Reads the lines of a shapefile, in the order of the file.
+///
+/// Corners are rounded and left out as those of areas are. What is left of every part of a line has
+/// two of them or more. Whether it crosses itself or another one is not looked at.
+///
+/// Memory is reserved three times, no more than 0.7 times the size of `file`.
+pub fn shapefile_lines(file: &[u8]) -> Result<Lines, Refused> {
+    let Shapes { places, part_ends, shape_ends, .. } = read(file, Kind::Lines, false)?;
+    Lines::new(places, part_ends, shape_ends).ok_or(Refused { at: file.len(), why: Why::Malformed("lines that are none") })
+}
+
+fn read(file: &[u8], kind: Kind, without_narrow: bool) -> Result<Shapes, Refused> {
     let refuse = |at: usize, why: Why| Err(Refused { at, why });
+    let of = |areas: &'static str, lines: &'static str| if kind == Kind::Areas { areas } else { lines };
     let mut r = Reader { input: file, at: 0, short: Why::Truncated };
     if r.u32_big()? != 9994 || r.bytes(20)? != [0; 20] {
         return refuse(0, Why::Malformed("something else than a shapefile"));
@@ -52,15 +93,18 @@ fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
     if r.u32()? != 1000 {
         return refuse(28, Why::Unsupported("another version than 1000"));
     }
-    if r.u32()? != POLYGON {
-        return refuse(32, Why::Unsupported("shapes that are not areas"));
+    if r.u32()? != kind as u32 {
+        return refuse(32, Why::Unsupported(of("shapes that are not areas", "shapes that are not lines")));
     }
     // The box around everything. It says nothing that the corners do not say.
     r.bytes(64)?;
 
+    // How many bytes the smallest ones take up.
+    let part = 4 + kind.fewest() * CORNER;
+    let shape = 8 + 44 + part;
     let mut places: Vec<Place> = Vec::with_capacity(file.len() / CORNER);
-    let mut ring_ends: Vec<u32> = Vec::with_capacity(file.len() / RING);
-    let mut area_ends: Vec<u32> = Vec::with_capacity(file.len() / AREA);
+    let mut part_ends: Vec<u32> = Vec::with_capacity(file.len() / part);
+    let mut shape_ends: Vec<u32> = Vec::with_capacity(file.len() / shape);
     let (mut shapes, mut left_out) = (0, 0);
     while r.at < file.len() {
         let start = r.at;
@@ -72,28 +116,28 @@ fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
         if size > (file.len() - r.at) as u64 {
             return refuse(start + 4, Why::Malformed("a shape that is larger than the file"));
         }
-        if r.u32()? != POLYGON {
-            return refuse(start + 8, Why::Unsupported("a shape that is not an area"));
+        if r.u32()? != kind as u32 {
+            return refuse(start + 8, Why::Unsupported(of("a shape that is not an area", "a shape that is not a line")));
         }
         // The box around it.
         r.bytes(32)?;
-        let (rings, corners) = (r.u32()?, r.u32()?);
-        if size != 44 + 4 * u64::from(rings) + 16 * u64::from(corners) {
+        let (parts, corners) = (r.u32()?, r.u32()?);
+        if size != 44 + 4 * u64::from(parts) + 16 * u64::from(corners) {
             return refuse(start + 4, Why::Malformed("a size that contradicts itself"));
         }
-        if rings == 0 {
-            return refuse(start + 44, Why::Unsupported("an area without an outline"));
+        if parts == 0 {
+            return refuse(start + 44, Why::Unsupported(of("an area without an outline", "a line without a course")));
         }
-        let begins = r.bytes(4 * rings as usize)?;
+        let begins = r.bytes(4 * parts as usize)?;
         let mut begins = begins.chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap_or_default()));
         let mut begin = begins.next().unwrap_or(0);
         if begin != 0 {
-            return refuse(start + 52, Why::Malformed("corners that belong to no ring"));
+            return refuse(start + 52, Why::Malformed(of("corners that belong to no ring", "corners that belong to no line")));
         }
         for end in begins.chain([corners]) {
-            // The last corner is the first one again.
-            if end > corners || end < begin.saturating_add(4) {
-                return refuse(r.at, Why::Malformed("a ring of fewer than four corners"));
+            // The last corner of a ring is the first one again.
+            if end > corners || end < begin.saturating_add(kind.fewest() as u32) {
+                return refuse(r.at, Why::Malformed(of("a ring of fewer than four corners", "a line of fewer than two corners")));
             }
             let (start, from) = (r.at, places.len());
             let mut last = None;
@@ -107,6 +151,14 @@ fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
                     places.push(place);
                 }
                 last = Some(place);
+            }
+            begin = end;
+            if kind == Kind::Lines {
+                if places.len() < from + 2 {
+                    return refuse(r.at - CORNER, Why::Unsupported("a line that vanishes in steps of 1e-7 degrees"));
+                }
+                part_ends.push(places.len() as u32);
+                continue;
             }
             if last != Some(places[from]) {
                 return refuse(r.at - CORNER, Why::Malformed("a ring that is not closed"));
@@ -125,14 +177,12 @@ fn read(file: &[u8], without_narrow: bool) -> Result<(Areas, usize), Refused> {
                 places.truncate(from);
                 left_out += 1;
             } else {
-                ring_ends.push(places.len() as u32);
+                part_ends.push(places.len() as u32);
             }
-            begin = end;
         }
-        if ring_ends.len() as u32 > area_ends.last().copied().unwrap_or(0) {
-            area_ends.push(ring_ends.len() as u32);
+        if part_ends.len() as u32 > shape_ends.last().copied().unwrap_or(0) {
+            shape_ends.push(part_ends.len() as u32);
         }
     }
-    let areas = Areas::new(places, ring_ends, area_ends);
-    areas.map(|areas| (areas, left_out)).ok_or(Refused { at: file.len(), why: Why::Malformed("areas that are none") })
+    Ok(Shapes { places, part_ends, shape_ends, left_out })
 }

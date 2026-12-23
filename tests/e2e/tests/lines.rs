@@ -1,0 +1,398 @@
+//! Rivers and borders in the picture are where they are on the Earth, and as wide as they should
+//! be, with smooth edges.
+//!
+//! What a pixel has to show is asked of the lines themselves with 64 rays through it
+//! (`e2e::lines::Courses`). What has to be exact is shown with lines that are the very same on
+//! every level of tiles.
+#![forbid(unsafe_code)]
+
+use atlas_engine::Engine;
+use atlas_frame::{Features, Frame, Line, View};
+use atlas_geo::ray_ellipsoid;
+use atlas_globe::{ALBEDO, BORDER_COLOR, ICE_ALBEDO, LAND_ALBEDO};
+use e2e::land::{Pixels, World, engine_with, from, made_up, shares_in, shoot_land};
+use e2e::lines::{Apart, Courses, LINES, draw, drawn_by_nobody, of_the_shipped, shipped_on_all_land, toward, woven};
+use e2e::reference::screen_ray;
+use e2e::{Rng, gpu_lock};
+
+/// Pictures of lines, and what they have to show.
+#[derive(Default, Debug)]
+struct Found {
+    /// Rivers and borders.
+    apart: [Apart; 2],
+    /// Pixels that have no line in them, nor any of those up to two away.
+    clear: u64,
+    /// Those of them that show some of a line all the same, and the most that one does.
+    stray: (u64, f64),
+    /// Pixels that show less of a line than any of those around them should, or more.
+    beside: [u32; 2],
+}
+
+/// How far pictures may be from what they have to show, rivers and borders alike.
+struct Limits {
+    /// The usual distance, for pixels with some of a line in them.
+    usual: f64,
+    /// How much more or less all lines together may cover, of what they have to.
+    share: f64,
+    /// The part of those pixels that may be beside what is around them.
+    beside: f64,
+}
+
+impl Found {
+    /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
+    fn add(
+        &mut self,
+        engine: &mut Engine,
+        view: &View,
+        (world, courses): &(World, [Courses; 2]),
+        unsure: Option<&[Courses; 2]>,
+        is_meant: impl FnOnce(&Frame) -> bool,
+    ) {
+        let (drawn, frame) = draw(engine, view, world, LINES);
+        if !is_meant(&frame) {
+            return;
+        }
+        let right = courses.each_ref().map(|courses| courses.covered(view));
+        let unsure = unsure.map(|unsure| unsure.each_ref().map(|courses| courses.covered(view)));
+        for (i, drawn) in drawn.iter().enumerate() {
+            let Some(drawn) = drawn else { continue };
+            let (x, y) = (i % view.width as usize, i / view.width as usize);
+            for line in Line::ALL {
+                // What is under a border nobody sees.
+                let k = line as usize;
+                let is_hidden = line == Line::Rivers && drawn[1] > 0.5;
+                if is_hidden || unsure.as_ref().is_some_and(|unsure| unsure[k].around(x, y, 2)[1] > 0.0) {
+                    continue;
+                }
+                let (drawn, right) = (drawn[k], &right[k]);
+                self.apart[k].add(drawn, right.at(x, y));
+                if right.around(x, y, 2)[1] == 0.0 {
+                    self.clear += 1;
+                    self.stray = (self.stray.0 + u64::from(drawn > 0.008), self.stray.1.max(drawn));
+                }
+                let [least, most] = right.around(x, y, 1);
+                self.beside[k] += u32::from(drawn < least - 0.1 || drawn > most + 0.1);
+            }
+        }
+    }
+
+    /// Where no line is near none is seen, but for one in 100,000 pixels, which shows up to a third
+    /// of one: seen from low over the ground, a line's sharp corner goes on for some pixels
+    /// (`docs/parts/lines.md`, "Known flaws").
+    fn within(&self, limits: Limits, pixels: u32) {
+        assert!(self.stray.0 * 100_000 < self.clear && self.stray.1 < 0.33, "{self:?}");
+        for (apart, beside) in self.apart.iter().zip(self.beside) {
+            let share = apart.covered[0] / apart.covered[1];
+            assert!(apart.pixels > pixels, "too few to say anything: {self:?}");
+            assert!(
+                apart.usual() < limits.usual && (share - 1.0).abs() < limits.share,
+                "{} apart, {share} covered: {self:?}",
+                apart.usual()
+            );
+            assert!(f64::from(beside) < limits.beside * f64::from(apart.pixels), "{beside} beside: {self:?}");
+        }
+    }
+}
+
+const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
+
+/// Lines that are the same on every level, seen from 1 km to 30,000 km, from anywhere, on ordinary
+/// screens and on finer ones. (0.028 apart is what `docs/parts/lines.md` says about the way they are
+/// drawn. Lines that turn or cross in a pixel make most of it.)
+#[test]
+fn e2e_lines_cover_as_much_as_they_have_to() {
+    let _gpu = gpu_lock();
+    let woven = woven();
+    let (mut rng, mut found) = (Rng(0x11e5), Found::default());
+    for size in SIZES {
+        let mut eng = engine_with(&woven.0, size);
+        for n in 0..150 {
+            let (place, height) = (woven.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(3.0, 7.5)));
+            let density = [1.0, 1.0, 2.6][n % 3];
+            let view = View { density, ..toward(&mut rng, place, height, size) };
+            found.add(&mut eng, &view, woven, None, |_| true);
+        }
+    }
+    found.within(Limits { usual: 0.032, share: 0.002, beside: 0.001 }, 150_000);
+}
+
+/// The rivers and borders that ship, dashes and all, from 300 m to 60 km: as the last level has them,
+/// which is all that is drawn from there.
+#[test]
+fn e2e_rivers_and_borders_are_as_the_last_level_has_them() {
+    let _gpu = gpu_lock();
+    let shipped = shipped_on_all_land();
+    let unsure = of_the_shipped(Courses::that_are_cut);
+    let (mut rng, mut found, mut pictures) = (Rng(0x5417), Found::default(), 0);
+    // (A tile says how many levels there are below its own.)
+    let is_last = |frame: &Frame| Line::ALL.iter().flat_map(|line| frame.lines_of(*line)).all(|tile| tile.push[3] >> 4 & 15 == 0);
+    for size in SIZES {
+        let mut eng = engine_with(&shipped.0, size);
+        for n in 0..100 {
+            let (place, height) = (shipped.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(2.5, 4.8)));
+            let view = toward(&mut rng, place, height, size);
+            found.add(&mut eng, &view, shipped, Some(&unsure), |frame| {
+                pictures += u32::from(is_last(frame));
+                is_last(frame)
+            });
+        }
+    }
+    assert!(pictures > 100, "{pictures} pictures with nothing but the last level");
+    found.within(Limits { usual: 0.025, share: 0.003, beside: 0.001 }, 30_000);
+}
+
+/// From afar coarser levels are drawn, from which most corners are gone. All the same nothing is more
+/// than a pixel beside its place, nothing is missing, and all is as wide.
+#[test]
+fn e2e_rivers_and_borders_from_afar_are_where_they_are_from_close_by() {
+    let _gpu = gpu_lock();
+    let shipped = shipped_on_all_land();
+    let unsure = of_the_shipped(Courses::that_are_dashed);
+    let (mut rng, mut found) = (Rng(0xafa2), Found::default());
+    for size in SIZES {
+        let mut eng = engine_with(&shipped.0, size);
+        for n in 0..60 {
+            let (place, height) = (shipped.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(5.0, 7.5)));
+            let view = toward(&mut rng, place, height, size);
+            found.add(&mut eng, &view, shipped, Some(&unsure), |_| true);
+        }
+    }
+    found.within(Limits { usual: 0.08, share: 0.02, beside: 0.005 }, 60_000);
+}
+
+/// Lines that nobody has ever drawn, from a map through the assembler to the picture. Here the map is
+/// asked, in latitude and longitude.
+#[test]
+fn e2e_lines_are_where_the_map_has_them() {
+    let _gpu = gpu_lock();
+    let made = drawn_by_nobody();
+    let (mut rng, mut found) = (Rng(0x0a9), Found::default());
+    for size in SIZES {
+        let mut eng = engine_with(&made.0, size);
+        for n in 0..80 {
+            let (place, height) = (made.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(5.0, 7.5)));
+            let view = toward(&mut rng, place, height, size);
+            found.add(&mut eng, &view, made, None, |_| true);
+        }
+    }
+    found.within(Limits { usual: 0.07, share: 0.01, beside: 0.002 }, 200_000);
+}
+
+/// What everybody can look up on another map: a river or a border goes through these places. The files
+/// are made for maps at 1:10 million, on which a pen's line is 3 km wide.
+#[test]
+fn e2e_known_rivers_and_borders_are_there() {
+    let _gpu = gpu_lock();
+    let (world, _) = shipped_on_all_land();
+    let size = (160, 160);
+    let mut eng = engine_with(world, size);
+    // What there is of each in the middle of a picture from 100 km up, less than 5 km away.
+    let mut there = |lat: f64, lon: f64| {
+        let view = from(lat, lon, 100_000.0, [0.0, -90.0, 45.0], size);
+        let (drawn, _) = draw(&mut eng, &view, world, LINES);
+        let metres = 2.0 * 100_000.0 * 22.5f64.to_radians().tan() / 160.0;
+        let near = |i: usize| (i as f64 % 160.0 - 79.5).hypot((i / 160) as f64 - 79.5) * metres < 5_000.0;
+        let mut most = [0.0f64; 2];
+        for drawn in drawn.iter().enumerate().filter(|(i, _)| near(*i)).filter_map(|(_, drawn)| *drawn) {
+            most = [most[0].max(drawn[0]), most[1].max(drawn[1])];
+        }
+        most
+    };
+    for (name, lat, lon) in [
+        ("the Rhine at Cologne", 50.941, 6.965),
+        ("the Danube in Budapest", 47.499, 19.044),
+        ("the Nile in Cairo", 30.044, 31.229),
+        ("where the two Niles meet", 15.612, 32.495),
+        ("the Seine in Paris", 48.855, 2.347),
+        ("the Mississippi at St. Louis", 38.625, -90.182),
+        ("the Yangtze in Wuhan", 30.550, 114.288),
+        ("the Amazon at Obidos", -1.919, -55.518),
+        ("the Congo at Kinshasa", -4.300, 15.300),
+        ("the Volga at Volgograd", 48.708, 44.530),
+        ("the Ganges at Varanasi", 25.307, 83.012),
+        ("the Murray at Mildura", -34.180, 142.160),
+    ] {
+        let [river, _] = there(lat, lon);
+        assert!(river > 0.9, "{name}: {river}");
+    }
+    for (name, lat, lon) in [
+        ("Germany, France and Switzerland", 47.590, 7.589),
+        ("Germany, Belgium and the Netherlands", 50.755, 6.021),
+        ("Norway, Sweden and Finland", 69.060, 20.549),
+        ("the top of Mount Everest", 27.988, 86.925),
+        ("the Peace Arch", 49.002, -122.757),
+        ("the 49th parallel, far from anything", 49.0, -105.0),
+        ("the 141st meridian, between Alaska and the Yukon", 65.0, -141.0),
+        ("Egypt and Sudan on the 22nd parallel", 22.0, 28.0),
+        ("Argentina, Brazil and Paraguay", -25.594, -54.594),
+        ("the Aconcagua's neighbour, the pass of Los Libertadores", -32.826, -70.071),
+    ] {
+        let [_, border] = there(lat, lon);
+        assert!(border > 0.9, "{name}: {border}");
+    }
+    for (name, lat, lon) in [
+        ("the middle of Australia", -25.61, 134.35),
+        ("the ice of Greenland", 72.58, -38.46),
+        ("the South Pole", -89.9, 0.0),
+        ("the Pacific", 0.0, -150.0),
+        ("the Empty Quarter", 20.5, 49.5),
+    ] {
+        assert!(there(lat, lon).iter().all(|line| *line < 0.005), "{name}: {:?}", there(lat, lon));
+    }
+}
+
+/// On a screen with twice as many pixels for the same thing a line has twice as many, and looks the
+/// same: four pixels there show together what one shows here.
+#[test]
+fn e2e_a_finer_screen_shows_the_same_lines() {
+    let _gpu = gpu_lock();
+    let (world, courses) = woven();
+    let mut rng = Rng(0xf1e5);
+    let (size, fine) = ((240, 180), (480, 360));
+    let (mut eng, mut finer) = (engine_with(world, size), engine_with(world, fine));
+    let (mut apart, mut as_ever) = ([Apart::default(); 2], [Apart::default(); 2]);
+    for n in 0..60 {
+        let (place, height) = (courses[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(3.0, 7.5)));
+        let view = toward(&mut rng, place, height, size);
+        let (here, _) = draw(&mut eng, &view, world, LINES);
+        let of_four = |drawn: &[Option<[f64; 2]>], i: usize| {
+            let (x, y) = (i % 240 * 2, i / 240 * 2);
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| drawn[(y + dy) * 480 + x + dx]);
+            let all = four.into_iter().collect::<Option<Vec<_>>>()?;
+            Some([0, 1].map(|k| all.iter().map(|drawn| drawn[k]).sum::<f64>() / 4.0))
+        };
+        for (density, apart) in [(2.0, &mut apart), (1.0, &mut as_ever)] {
+            let (there, _) = draw(&mut finer, &View { width: 480, height: 360, density, ..view }, world, LINES);
+            for (i, here) in here.iter().enumerate() {
+                let (Some(here), Some(there)) = (here, of_four(&there, i)) else { continue };
+                // What is under a border nobody sees.
+                for k in (0..2).filter(|k| here[*k].max(there[*k]) > 0.02 && (*k == 1 || here[1].max(there[1]) < 0.1)) {
+                    apart[k].add(there[k], here[k]);
+                }
+            }
+        }
+    }
+    let share = |apart: Apart| apart.covered[0] / apart.covered[1];
+    for (apart, as_ever) in apart.iter().zip(as_ever) {
+        assert!(
+            apart.pixels > 10_000 && apart.usual() < 0.035 && (share(*apart) - 1.0).abs() < 0.01,
+            "{} {}: {apart:?}",
+            apart.usual(),
+            share(*apart)
+        );
+        // Which says something, for without that they would be lost there.
+        assert!(share(as_ever) < 0.75 && as_ever.usual() > 0.2, "{} {}", as_ever.usual(), share(as_ever));
+    }
+}
+
+/// From 30,000 km down to 3 km over the same place, by one part in a hundred from picture to picture:
+/// lines come as nothing and grow, so that there never is one all at once, be it because a finer
+/// level begins.
+#[test]
+fn e2e_lines_come_and_grow_without_a_jump() {
+    let _gpu = gpu_lock();
+    let (world, _) = shipped_on_all_land();
+    let size = (200, 200);
+    let mut eng = engine_with(world, size);
+    for (lat, lon) in [(47.6, 9.5), (30.0, 78.0), (-25.6, -54.6)] {
+        let mut before: Option<[f64; 2]> = None;
+        // The largest step from one picture to the next, and the most there was in any.
+        let (mut jumps, mut most) = ([0.0f64; 2], [0.0f64; 2]);
+        let mut height = 30_000_000.0;
+        while height > 3_000.0 {
+            let view = from(lat, lon, height, [0.0, -90.0, 45.0], size);
+            let (drawn, _) = draw(&mut eng, &view, world, LINES);
+            let mut covered = [0.0; 2];
+            drawn.iter().flatten().for_each(|drawn| covered.iter_mut().zip(drawn).for_each(|(sum, one)| *sum += one));
+            if let Some(before) = before {
+                for k in 0..2 {
+                    jumps[k] = jumps[k].max((covered[k] - before[k]).abs() / 40_000.0);
+                }
+            }
+            most = [0, 1].map(|k| most[k].max(covered[k]));
+            before = Some(covered);
+            height *= 0.99;
+        }
+        // One in 500 pixels: that much a line covers that is one pixel wide and goes through two
+        // fifths of the picture.
+        assert!(jumps.iter().all(|jump| *jump < 0.002), "{lat} {lon}: {jumps:?}");
+        assert!(most.iter().all(|most| *most > 200.0), "{lat} {lon}: there have to be rivers and borders on the way: {most:?}");
+    }
+}
+
+/// Rivers are part of the land, and under the ice; lakes and the sea look like them. Borders go over
+/// everything. So from what a pixel shows without lines, and how much of it is covered on a globe
+/// that is all land, follows what it shows with them.
+#[test]
+fn e2e_rivers_are_under_the_ice_and_borders_over_everything() {
+    let _gpu = gpu_lock();
+    let (bare, courses) = woven();
+    let (made, _) = made_up();
+    let world = World::with(made.mosaic.clone(), made.lakes.clone(), made.ice.clone(), bare.rivers.clone(), bare.borders.clone());
+    let size = (320, 240);
+    let (mut eng, mut on_land) = (engine_with(&world, size), engine_with(bare, size));
+    let ground = Features::LAND.with(Features::LAKES).with(Features::ICE);
+    let mut rng = Rng(0x0e2);
+    // How many pixels of each kind are under a river, and under a border.
+    let mut under = [[0u32; 2]; 3];
+    for n in 0..60 {
+        let (place, height) = (courses[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(5.0, 7.5)));
+        let view = toward(&mut rng, place, height, size);
+        let (without, _) = shoot_land(&mut eng, &view, &world, ground, 0);
+        let (with, _) = shoot_land(&mut eng, &view, &world, ground.with(LINES), 0);
+        let (covered, _) = draw(&mut on_land, &view, bare, LINES);
+        for ((without, with), covered) in without.rgba.iter().zip(&with.rgba).zip(&covered) {
+            let (Some([river, border]), Some(shares)) = (covered, shares_in(*without)) else { continue };
+            // (Under a border nobody knows how much of a river there is.)
+            if *border > 0.01 && *river > 0.01 {
+                continue;
+            }
+            let [water, land, ice] = shares;
+            let brightest = without[0].max(without[1]).max(without[2]);
+            for rgb in 0..3 {
+                let of = |land_albedo: f64| water * ALBEDO[rgb] + land * land_albedo + ice * ICE_ALBEDO[rgb];
+                let ground = of(LAND_ALBEDO[rgb] + river * (ALBEDO[rgb] - LAND_ALBEDO[rgb]));
+                let albedo = ground + border * (BORDER_COLOR[rgb] - ground);
+                let expected = f64::from(without[rgb]) * albedo / of(LAND_ALBEDO[rgb]);
+                let off = (f64::from(with[rgb]) - expected).abs() / f64::from(brightest);
+                assert!(off < 0.04, "{with:?} on {without:?}, {covered:?}");
+            }
+            if let Some(kind) = shares.iter().position(|share| *share > 0.99) {
+                under[kind][0] += u32::from(*river > 0.5);
+                under[kind][1] += u32::from(*border > 0.5);
+            }
+        }
+    }
+    assert!(under.iter().flatten().all(|pixels| *pixels > 300), "water, land and ice under rivers and under borders: {under:?}");
+}
+
+/// Where no line is the picture is the one without them, to the last bit: the sky, the edge of the
+/// globe and all of the ground. (But for the few pixels of which `Found::within` speaks.)
+#[test]
+fn e2e_lines_change_nothing_but_the_ground_they_cover() {
+    let _gpu = gpu_lock();
+    let (world, courses) = woven();
+    let size = (320, 240);
+    let mut eng = engine_with(world, size);
+    let mut rng = Rng(0x5ca1);
+    // On the ground, and in the sky.
+    let (mut same, mut other) = ([0u32; 2], [0u32; 2]);
+    for n in 0..40 {
+        let (place, height) = (courses[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(3.0, 7.5)));
+        let view = toward(&mut rng, place, height, size);
+        // Everything that there is in the sky as well.
+        let all = Features::ALL.with(Features::SUN).with(Features::LAND);
+        let (without, _) = shoot_land(&mut eng, &view, world, all, 0);
+        let (with, _) = shoot_land(&mut eng, &view, world, all.with(LINES), 0);
+        let covered = courses.each_ref().map(|courses| courses.covered(&view));
+        for (i, (without, with)) in without.rgba.iter().zip(&with.rgba).enumerate() {
+            let (x, y) = (i % 320, i / 320);
+            if covered.iter().all(|covered| covered.around(x, y, 2)[1] == 0.0) {
+                let ray = screen_ray(&view, x as f64 + 0.5, y as f64 + 0.5).normalize();
+                let is_sky = ray_ellipsoid(view.camera.pos, ray).is_none_or(|(near, _)| near < 0.0);
+                if without == with { same[usize::from(is_sky)] += 1 } else { other[usize::from(is_sky)] += 1 }
+            }
+        }
+    }
+    assert!(same[0] > 2_000_000 && same[1] > 100_000 && other[0] * 100_000 < same[0] && other[1] == 0, "{same:?} and {other:?}");
+}

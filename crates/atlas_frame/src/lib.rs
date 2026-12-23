@@ -15,14 +15,14 @@ use atlas_math::DVec3;
 pub const MAX_PACKETS: usize = 32;
 /// Vulkan guarantees at least 128 bytes of push constants.
 pub const MAX_PUSH_BYTES: usize = 128;
-/// Hard cap on the tiles of land in a frame, and on those of every other [`Layer`].
+/// Hard cap on the tiles of land in a frame, and on those of every other [`Layer`] and [`Line`].
 pub const MAX_TILES: usize = 128;
 /// Push constants of the land, in words: first those that all tiles of a frame
 /// share, then those of the tile.
 pub const LAND_WORDS: usize = 26;
 pub const TILE_WORDS: usize = 5;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 12;
+pub const MAX_SPEC_WORDS: usize = 14;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -47,6 +47,10 @@ impl Features {
     /// Glaciers, ice sheets and ice shelves. No effect without the data, or without the
     /// land.
     pub const ICE: Self = Self(1 << 7);
+    /// Rivers. No effect without the data, or without the land.
+    pub const RIVERS: Self = Self(1 << 8);
+    /// Borders between countries. No effect without the data, or without the land.
+    pub const BORDERS: Self = Self(1 << 9);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -108,6 +112,10 @@ pub struct View {
     pub camera: Camera,
     pub width: u32,
     pub height: u32,
+    /// How many of these pixels there are, side by side, where an ordinary screen has one: 1, or
+    /// on the screens of phones 2 to 4. Lines are so many times as wide, and look the same.
+    /// Less than 1 is taken for 1.
+    pub density: f32,
     /// Unit vector from the Earth's centre to the Sun, ECEF.
     pub sun_dir: DVec3,
     /// Sun illuminance at the top of the atmosphere, in scene units.
@@ -194,6 +202,28 @@ impl Layer {
     }
 }
 
+/// What there is on the ground as lines in tiles (`atlas_land`). Whatever the order in which they
+/// are drawn, the picture is the same.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Line {
+    /// On land, not on ice.
+    Rivers,
+    /// On everything.
+    Borders,
+}
+
+impl Line {
+    pub const ALL: [Self; 2] = [Self::Rivers, Self::Borders];
+
+    /// The part of the engine that it is.
+    pub const fn feature(self) -> Features {
+        match self {
+            Self::Rivers => Features::RIVERS,
+            Self::Borders => Features::BORDERS,
+        }
+    }
+}
+
 /// What all tiles in a frame share, whatever their layer. `atlas_land` says what the
 /// push constants mean, here and in [`TileDraw`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -208,8 +238,8 @@ impl LandDraw {
     pub const EMPTY: Self = Self { id: 0, push: [0; LAND_WORDS] };
 }
 
-/// One tile of a [`Layer`]: which corners of the engine's buffer it consists of, and
-/// where they belong. All tiles are drawn by the same program.
+/// One tile of a [`Layer`] or a [`Line`]: which corners of the engine's buffer it consists of, and
+/// where they belong. All tiles of areas are drawn by the same program, and all lines by another.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TileDraw {
     pub first: u32,
@@ -241,6 +271,9 @@ pub struct Frame {
     /// How many tiles each layer has, and which.
     tiles_len: [usize; Layer::ALL.len()],
     tiles: [[TileDraw; MAX_TILES]; Layer::ALL.len()],
+    /// The same for the lines.
+    lines_len: [usize; Line::ALL.len()],
+    lines: [[TileDraw; MAX_TILES]; Line::ALL.len()],
     /// Of no meaning in a frame without tiles.
     pub land: LandDraw,
     pub clear_color: [f32; 4],
@@ -262,6 +295,8 @@ impl Frame {
             packets: [DrawPacket::EMPTY; MAX_PACKETS],
             tiles_len: [0; Layer::ALL.len()],
             tiles: [[TileDraw::EMPTY; MAX_TILES]; Layer::ALL.len()],
+            lines_len: [0; Line::ALL.len()],
+            lines: [[TileDraw::EMPTY; MAX_TILES]; Line::ALL.len()],
             land: LandDraw::EMPTY,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
@@ -269,7 +304,8 @@ impl Frame {
     }
     #[inline]
     pub fn reset(&mut self) {
-        (self.len, self.tiles_len, self.land) = (0, [0; Layer::ALL.len()], LandDraw::EMPTY);
+        (self.len, self.land) = (0, LandDraw::EMPTY);
+        (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -311,9 +347,31 @@ impl Frame {
     pub fn tile_count(&self) -> usize {
         self.tiles_len.iter().sum()
     }
+    /// Adds a tile with lines in it.
+    #[inline]
+    pub fn push_line(&mut self, line: Line, tile: TileDraw) -> Result<(), FrameFull> {
+        let count = &mut self.lines_len[line as usize];
+        *self.lines[line as usize].get_mut(*count).ok_or(FrameFull)? = tile;
+        *count += 1;
+        Ok(())
+    }
+    #[inline]
+    pub fn lines_of(&self, line: Line) -> &[TileDraw] {
+        &self.lines[line as usize][..self.lines_len[line as usize]]
+    }
+    /// How many tiles with lines in them there are, of all kinds of lines.
+    #[inline]
+    pub fn line_count(&self) -> usize {
+        self.lines_len.iter().sum()
+    }
+    /// Whether anything on the ground is to be drawn: areas or lines.
+    #[inline]
+    pub fn has_ground(&self) -> bool {
+        self.tile_count() + self.line_count() > 0
+    }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
-        let tiles = self.tile_count();
+        let tiles = self.tile_count() + self.line_count();
         let land = if tiles == 0 { 0 } else { 4 * (LAND_WORDS + tiles * TILE_WORDS) };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + land as u32
     }
@@ -389,6 +447,37 @@ mod tests {
         // Each has its own switch.
         let parts = Layer::ALL.map(Layer::feature);
         assert_eq!(parts, [Features::LAND, Features::LAKES, Features::ICE]);
+        assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
+    }
+
+    #[test]
+    fn every_kind_of_line_has_a_list_of_its_own() {
+        let mut f = Frame::new();
+        assert!(!f.has_ground());
+        let tile = |line: Line, i: usize| TileDraw { first: i as u32, count: 3 + line as u32, push: [i as u32; TILE_WORDS] };
+        for i in 0..MAX_TILES {
+            for line in Line::ALL {
+                assert_eq!(f.push_line(line, tile(line, i)), Ok(()));
+            }
+            // They cost what tiles of areas cost, without any of those too.
+            assert_eq!((f.line_count(), f.push_bytes() as usize), (2 * (i + 1), 4 * LAND_WORDS + 2 * 4 * TILE_WORDS * (i + 1)));
+        }
+        assert_eq!((f.tile_count(), f.has_ground()), (0, true));
+        for line in Line::ALL {
+            assert_eq!(f.push_line(line, TileDraw::EMPTY), Err(FrameFull));
+            let tiles = f.lines_of(line);
+            assert!(tiles.len() == MAX_TILES && tiles.iter().enumerate().all(|(i, t)| *t == tile(line, i)), "{line:?}");
+        }
+        let lines = f.push_bytes();
+        f.push_tile(TileDraw::EMPTY).unwrap();
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (4 * TILE_WORDS as u32, 2 * MAX_TILES, 1));
+        f.reset();
+        assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
+        f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();
+        assert!(f.has_ground());
+        // Each has its own switch, and it is no layer's.
+        let parts = [Layer::ALL.map(Layer::feature).as_slice(), &Line::ALL.map(Line::feature)].concat();
+        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS]);
         assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
     }
 

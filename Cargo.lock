@@ -149,6 +149,7 @@ dependencies = [
  "atlas_math",
  "atlas_measure",
  "atlas_png",
+ "atlas_spirv",
  "atlas_vk",
 ]
 

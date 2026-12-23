@@ -1,0 +1,11 @@
+# Rivers are drawn over the ice instead of under it.
+file: shaders/globe.frag
+killed-by: -p e2e --test lines e2e_rivers_are_under_the_ice_and_borders_over_everything
+--- find
+its_albedo = mix(its_albedo, ICE_ALBEDO, ice / max(samples, 1.0));
+--- replace
+its_albedo = mix(its_albedo, ICE_ALBEDO, ice / max(samples, 1.0));
+                if (F_RIVERS) {
+                    its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
+                }
+--- end

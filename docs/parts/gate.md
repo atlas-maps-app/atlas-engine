@@ -25,9 +25,12 @@ zlib(input, &mut room)      -> Result<usize, Refused>
 unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
 shapefile_areas_without_narrow(file) -> Result<(atlas_geo::Areas, usize), Refused>
+shapefile_lines(file)       -> Result<atlas_geo::Lines, Refused>
+table(file, texts, numbers) -> Result<Vec<Row { texts, numbers }>, Refused>
 osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
 mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
+strokes(file, limit)        -> Result<atlas_geo::strokes::Strokes, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -52,6 +55,15 @@ asked for is not in it).
   that is narrower than a step or a little more (16 mm at most) nothing may be left after
   rounding. Whoever makes maps can ask for the areas without such rings, and is told how many
   there were; everybody else is refused.
+- **Lines out of a shapefile**, the kind that Natural Earth's rivers and borders are. The same
+  rules hold, and the same corners are left out. Every part of a line has two corners or more
+  after that.
+- **Columns out of a dBASE table**, the file next to a shapefile that says what each of its
+  shapes is. Whoever reads it names the columns, those of text and those of numbers, and gets
+  nothing else. Texts have to be UTF-8 without control characters, numbers are decimal. A number
+  that is not there, or that was too long for its column when it was written (it is all stars
+  then: two in Natural Earth's borders are), is none. Of all other columns only the names and
+  widths are looked at.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
@@ -64,26 +76,29 @@ asked for is not in it).
   ([assembler.md](assembler.md)). Who made a file does not matter here: everything that a
   `Mosaic` promises is checked ([geo.md](geo.md)), and each of them can be written in one
   way only. The format is described in `crates/atlas_gate/src/mosaic.rs`.
+- **Lines in tiles**, the same for rivers and borders: `Strokes`, described in
+  `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic.
 
 ## Budget
 
-- **Memory.** Decompression allocates nothing (asserted); two sets of tables of
-  10.5 KB each are on the stack. `unzip` allocates once, for the result.
-  Reading a shapefile allocates three times, 0.6 times the size of the file at
-  most. Of an OpenStreetMap file one block is in memory at a time, unpacked and as
-  what was made of it, each within the caller's limit (asserted to the byte, for
-  blocks full of nothing but nodes, texts, tags, references, members ...). To know
-  what a block needs, its entries are counted before anything is reserved. Memory
-  is reserved anew only for a block that needs more than all before it: once for
-  a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
-  which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB,
-  and what is made of it needs at most 8 times as many (asserted).
-  What a mosaic will take is in its first bytes. It is compared with the limit and with
-  the length of the file, then reserved to the byte. Checking the borders of its tiles
-  takes up to 256 KB more (asserted).
+- **Memory.** Decompression allocates nothing (asserted); two sets of tables of 10.5 KB each are on
+  the stack. `unzip` allocates once, for the result. Reading a shapefile allocates three times, 0.6
+  times the size of the file at most for areas and 0.7 times for lines, a table once for its rows
+  (asserted). Of an OpenStreetMap file one block is in memory at a time, unpacked and as what was
+  made of it, each within the caller's limit (asserted to the byte, for blocks full of nothing but
+  nodes, texts, tags, references, members ...). To know what a block needs, its entries are counted
+  before anything is reserved. Memory is reserved anew only for a block that needs more than all
+  before it: once for a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
+  which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB, and what is made
+  of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
+  first bytes. It is compared with the limit and with the length of the file, then reserved to the
+  byte. Checking the borders of its tiles takes up to 256 KB more (asserted).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
+- **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to
+  read, its borders (77,291 corners in 7,980 parts) 0.4 ms, and their tables (2.0 MB and 1.1 MB)
+  0.09 and 0.04 ms.
 - **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
   packed, 19 MB unpacked) takes 70 ms on the same core: 170 MB/s. The system's
   zlib takes 39 ms for the decompression alone. Counting the entries first is 4 ms
@@ -138,23 +153,29 @@ asked for is not in it).
 - **Shapefiles** are written by the tests, after ESRI's description of the
   format: 500 files of random areas, 35 that break one rule, one with every bit
   wrong in turn, and 300 with more than a thousand rings too narrow for a step, without
-  which everything has to come out as if they had not been there.
+  which everything has to come out as if they had not been there. The same for lines: 500
+  files, 25 broken rules, every bit.
+- **Tables** are written by the tests as well: 300 of random rows, filled up with spaces or with
+  zeros as Natural Earth's are, 43 that break one rule, and one with every bit wrong in turn.
 - **Areas in tiles** are written by the tests, after the description of the format: 500
   random files, 35 that break one rule, one with every bit wrong in turn, with a sum that
   fits and with one that does not, and 20,000 with random damage and a sum that fits. What
   the assembler writes comes back as it was.
-- **Six real files** were let in at the first attempt: Natural Earth's land for maps at
-  1:10, 1:50 and 1:110 million, its lakes, its ice shelves, and OpenStreetMap's Monaco as
-  Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations, read in 8.2 ms). The smallest
-  is in the repository, and a test reads it. **A seventh was refused**, Natural Earth's
-  glaciers: one of its 2,558 rings is a metre long and a centimetre wide. That is what the
-  way without such rings was made for.
+- **Lines in tiles** as well: 500 random files, every rule broken once, 16 of its bytes changed,
+  the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
+  one that does not, and 20,000 with random damage and a sum that fits.
+- **Eight real files** were let in at the first attempt: Natural Earth's land for maps at 1:10,
+  1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
+  and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,
+  read in 8.2 ms). The smallest is in the repository, and a test reads it. **A ninth was
+  refused**, Natural Earth's glaciers: one of its 2,558 rings is a metre long and a centimetre
+  wide. That is what the way without such rings was made for.
 - The tests also say **where** each refusal has to point to, in archives and in
   shapefiles to the byte.
 
 ## Known flaws
 
-- It has seen seven real files of map data. Others may use something that is refused here.
+- It has seen nine real files of map data. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.
@@ -185,9 +206,16 @@ asked for is not in it).
   that.
 - A ring of which rounding leaves something is let in, however narrow it is: also one that
   runs back on its own way after that and encloses nothing.
-- Of the kinds of shape only areas are read. Natural Earth's coastlines and
-  rivers are lines, so its coast has to come from the land. Areas with heights
-  and shapes that are nothing are refused too.
+- Of the kinds of shape only areas and lines are read, not places. Those with heights and shapes
+  that are nothing are refused too. So is a line of which rounding leaves a single place:
+  nothing has asked for the others without it so far.
+- That a table has as many rows as its shapefile has shapes is not known here, where each is a
+  file of its own: whoever puts them together has to compare. That its texts are UTF-8 stands in
+  a third file (`.cpg`), which is not read. In any other encoding most texts beyond ASCII are
+  refused, but not all.
+- Of a table only the oldest kind is read (dBASE III, which is what shapefiles come with): no
+  notes, no numbers with exponents, no dates, no truth values, no rows that are marked as
+  deleted.
 - An OpenStreetMap file has no mark at its end: one that was cut off between two
   blocks looks complete.
 - Texts are UTF-8 and nothing more is known about them: they may hold control

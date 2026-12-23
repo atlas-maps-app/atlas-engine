@@ -1,0 +1,8 @@
+# Strokes may stand in any order. Then some that can be seen are not drawn.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::every_broken_promise_is_noticed
+--- find
+before.rank > rank)
+--- replace
+before.rank > rank + 99)
+--- end

@@ -1,0 +1,8 @@
+# What is wrong with a corner is said of the byte behind it.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_every_broken_rule_of_strokes_is_named
+--- find
+.map_err(malformed(at))?;
+--- replace
+.map_err(malformed(at + 1))?;
+--- end

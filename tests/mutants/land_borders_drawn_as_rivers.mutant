@@ -1,0 +1,8 @@
+# Tiles of borders do not say what they are.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib a_tile_of_lines_says_what_they_are
+--- find
+if line == Line::Borders { BORDER } else { 0 }
+--- replace
+if line == Line::Borders { 0 } else { 0 }
+--- end

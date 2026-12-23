@@ -16,6 +16,10 @@
 //!
 //! Areas that overlap have to become one before that, with [`union`]. [`filled`] and
 //! [`up_to_the_end`] repair what does not fit in a map.
+//!
+//! [`strokes`] does the same for lines, rivers and borders: courses that go on where others end are
+//! joined, then cut as outlines are, and those that are to be dashed become dashes before anything
+//! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
 #![forbid(unsafe_code)]
 
 mod faces;
@@ -23,6 +27,7 @@ mod file;
 mod inside;
 mod repair;
 mod rings;
+mod strokes;
 mod tiles;
 mod union;
 
@@ -30,9 +35,10 @@ use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
 use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
-pub use file::write;
+pub use file::{write, write_strokes};
 use inside::Inside;
 pub use repair::{filled, holes, square_km, up_to_the_end};
+pub use strokes::{Kind, strokes};
 pub use union::union;
 
 /// So many borders of tiles all outlines together may pass on one level. (Those of Natural Earth's

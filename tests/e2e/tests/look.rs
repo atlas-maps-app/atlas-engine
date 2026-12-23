@@ -54,7 +54,7 @@ fn somewhere(rng: &mut Rng) -> View {
     let camera =
         Camera::from_geodetic(place, between(0.0, core::f64::consts::TAU), between(-1.57, 0.6), between(-0.5, 0.5), between(0.5, 1.6));
     let sun = DVec3::new(between(-1.0, 1.0), between(-1.0, 1.0), between(-0.4, 0.4) * 1.2).normalize();
-    View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun, sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun, sun_illuminance: SUN, exposure: 1.0 }
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn e2e_the_exposure_goes_from_day_to_night_without_a_leap() {
     let at = |lat: f64, height: f64, heading: f64, pitch: f64, sun_dir: DVec3| {
         let place = Geodetic::from_degrees(lat, 10.0, height);
         let camera = Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, 1.0);
-        View { camera, width: 960, height: 600, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+        View { camera, width: 960, height: 600, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
     };
     let exposure = |v: &View| exposure_for(brightest(v)) as f64;
 
@@ -259,7 +259,7 @@ fn at_the_edge(height: f64, sun_under: f64, tilt: f64, pan: f64, roll: f64, fov:
     let camera = Camera::look_at(from, from + towards(east * cos + north * sin, tilt.to_radians() - edge) * 1.0e6, up, fov);
     let camera = turned(&camera, camera.forward(), roll);
     let sun_dir = towards(east, -edge - sun_under.to_radians());
-    View { camera, width: 128, height: 80, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: 128, height: 80, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// The camera, turned by this many degrees about an axis through it.
@@ -430,7 +430,7 @@ fn e2e_no_aurora_is_overlooked_from_anywhere() {
                 camera = Camera::look_at(camera.pos, aim * (WGS84_A + rng.range(0.0, 400.0e3)), level, fov);
             }
             let sun_dir = DVec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-0.4, 0.4)).normalize();
-            let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0e7 };
+            let v = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0e7 };
             let sky = Sky { kp: (views % 91) as f32 * 0.1, seconds: views as f64 };
             let (found, there) = (oval_in_view(&v, sky.kp), visible(&mut eng, &v, sky));
             assert!(found || !there, "from {name}, view {views}: an aurora of Kp {} nobody noticed ({camera:?})", sky.kp);
@@ -515,7 +515,7 @@ fn e2e_no_place_with_an_aurora_is_overlooked() {
         let across = gaze.cross(rng.direction()).normalize();
         let aim = gaze + across * (0.98 * (0.5 * fov).tan() * rng.unit());
         let camera = Camera::look_at(from, from + aim * 1.0e6, rng.direction(), fov);
-        let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0 };
+        let v = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 };
         assert!(
             oval_in_view(&v, kp as f32),
             "Kp {kp}: nobody noticed the aurora {height:.0} m up, {colat:.2} degrees from the pole: {camera:?}"
@@ -536,7 +536,7 @@ fn e2e_no_aurora_goes_out_on_the_way() {
         let place = Geodetic::from_degrees(lat, lon, height);
         let camera = Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, fov.to_radians());
         let sun_dir = -camera.pos.normalize();
-        let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0e7 };
+        let v = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0e7 };
         let there = visible(&mut eng, &v, Sky { kp, seconds: 0.0 });
         assert!(oval_in_view(&v, kp) || !there, "gone at {height} m, pitch {pitch}");
         there as u32
@@ -552,7 +552,8 @@ fn e2e_no_aurora_goes_out_on_the_way() {
 #[test]
 fn e2e_an_oval_out_of_the_picture_is_known_to_be() {
     let (pole, side, other) = magnetic();
-    let view = |camera: Camera| View { camera, width: 640, height: 400, sun_dir: DVec3::X, sun_illuminance: SUN, exposure: 1.0 };
+    let view =
+        |camera: Camera| View { camera, width: 640, height: 400, density: 1.0, sun_dir: DVec3::X, sun_illuminance: SUN, exposure: 1.0 };
     let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64, fov: f64| {
         let place = Geodetic::from_degrees(lat, lon, height);
         view(Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, fov.to_radians()))
@@ -634,7 +635,7 @@ fn e2e_no_point_of_an_aurora_is_brighter_than_the_threshold_expects() {
         let place = Geodetic::from_degrees(p[0], p[1], p[2]);
         let camera = Camera::from_geodetic(place, p[3].to_radians(), p[4].to_radians(), 0.0, p[5].to_radians());
         let sun_dir = -camera.pos.normalize();
-        let v = View { camera, width: SIZE.0, height: SIZE.1, sun_dir, sun_illuminance: SUN, exposure: 1.0e8 };
+        let v = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0e8 };
         let kp = (p[6] * 10.0).round() / 10.0;
         let sky = Sky { kp: kp as f32, seconds: p[7] };
         let most = linear(drawn(&mut eng, &v, sky, Features::AURORA, tier, samples)).flatten().fold(0.0, f64::max);
@@ -754,7 +755,15 @@ fn e2e_the_frame_builder_leaves_out_an_aurora_that_would_not_show() {
     let tromso = |heading: f64, pitch: f64, exposure: f32| {
         let place = Geodetic::from_degrees(69.6, 19.0, 400.0);
         let camera = Camera::from_geodetic(place, f64::to_radians(heading), f64::to_radians(pitch), 0.0, 1.0);
-        View { camera, width: 320, height: 200, sun_dir: DVec3::new(1.0, 0.0, -0.4).normalize(), sun_illuminance: SUN, exposure }
+        View {
+            camera,
+            width: 320,
+            height: 200,
+            density: 1.0,
+            sun_dir: DVec3::new(1.0, 0.0, -0.4).normalize(),
+            sun_illuminance: SUN,
+            exposure,
+        }
     };
     let built = |v: &View, kp: f32, features: Features, output: OutputMode| {
         let mut frame = Frame::new();

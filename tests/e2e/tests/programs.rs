@@ -12,6 +12,8 @@ use atlas_geo::Geodetic;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_land::paint;
+use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::DVec3;
 use e2e::land::World;
 use e2e::spirv::{Module, op};
@@ -21,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 /// The parts, and the specialization constant that switches each of them. (Lakes have none: they
 /// take away from the land before the globe looks at it.)
-const PARTS: [(Features, u32); 7] = [
+const PARTS: [(Features, u32); 9] = [
     (Features::ATMOSPHERE, 0),
     (Features::GRATICULE, 1),
     (Features::AURORA, 5),
@@ -29,39 +31,49 @@ const PARTS: [(Features, u32); 7] = [
     (Features::SUN, 8),
     (Features::LAND, 10),
     (Features::ICE, 11),
+    (Features::RIVERS, 12),
+    (Features::BORDERS, 13),
 ];
+/// Those that are on the land, and nothing without it.
+const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
 const OUTPUT_MODE: u32 = 4;
 /// Where a program keeps what it is connected with, but for buffers (a storage class).
 const UNIFORM_CONSTANT: u32 = 0;
 const OUTPUTS: [OutputMode; 4] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10];
 const SIZE: (u32, u32) = (192, 128);
 
-/// Every set of parts, but for ice without the land that it would be on: that is the set
-/// without ice (`e2e_lakes_or_ice_that_are_off_are_not_there`).
+/// Every set of parts, but for ice, rivers and borders without the land that they would be on: that
+/// is the set without them (`e2e_lakes_or_ice_that_are_off_are_not_there`, and the same for lines).
 fn sets() -> impl Iterator<Item = Features> {
     let all = (0..1 << PARTS.len()).map(|set| {
         let on = PARTS.iter().enumerate().filter(|(n, _)| set >> n & 1 == 1);
         on.fold(Features::NONE, |features, (_, (part, _))| features.with(*part))
     });
-    all.filter(|features| features.contains(Features::LAND) || !features.contains(Features::ICE))
+    all.filter(|features| features.contains(Features::LAND) || !ON_LAND.iter().any(|part| features.contains(*part)))
 }
 
 /// One that has everything a frame may ask for, whatever is on.
 fn engine(output: OutputMode) -> Engine {
     let mut engine = e2e::engine(SIZE.0, SIZE.1, output);
-    engine.set_land(Some(&World::everything().corners)).unwrap();
+    engine.set_land(Some(&World::with_lines().corners)).unwrap();
     engine
 }
 
-/// Northern Norway from 300 km up: at night, when an aurora shows, or by day,
-/// when all else does, the sun over the horizon included.
+/// Northern Norway from 300 km up, or Alaska if there are to be lines: at night, when an
+/// aurora shows, or by day, when all else does, the sun over the horizon included.
 fn frame(night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
-    frame_over(NORWAY, night, features, tier, output)
+    frame_over(if has_lines(features) { ALASKA } else { NORWAY }, night, features, tier, output)
 }
 
-/// Where a picture is taken from: there is little ice in that of Norway, and much in the other.
+fn has_lines(features: Features) -> bool {
+    features.contains(Features::RIVERS) || features.contains(Features::BORDERS)
+}
+
+/// Where a picture is taken from: there is little ice in that of Norway, and much in the others.
+/// Alaska has rivers too, and the border with Canada.
 const NORWAY: [f64; 2] = [69.6, 19.0];
 const SVALBARD: [f64; 2] = [75.0, 14.0];
+const ALASKA: [f64; 2] = [59.0, -142.5];
 
 fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
     let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, 300_000.0), 0.3, -0.35, 0.0, 1.2);
@@ -69,9 +81,9 @@ fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, o
     let east = DVec3::Z.cross(up).normalize();
     let ahead = camera.forward() + camera.up() * 0.5 + camera.right() * 0.6;
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
-    let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
+    let view = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::everything().land) };
+    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::with_lines().land) };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
     frame
 }
@@ -97,9 +109,11 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
     let _gpu = gpu_lock();
     let whole = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     assert!(whole.settings().len() >= PARTS.len(), "the shipped program has all the switches");
-    for output in OUTPUTS {
+    for (nth, output) in OUTPUTS.into_iter().enumerate() {
         let mut eng = engine(output);
-        for (n, features) in sets().enumerate() {
+        // (The sets with lines are twice as many as all others. Each of them has its turn with one
+        // output, and the others with all.)
+        for (n, features) in sets().enumerate().filter(|(n, features)| !has_lines(*features) || n % OUTPUTS.len() == nth) {
             let what = format!("{features:?}, {output:?}");
             let frame = frame(true, features, n as u8 % (MAX_TIER + 1), output);
             let programs = handed_over(|| {
@@ -150,13 +164,25 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 
 /// Rule 6 for what a program is connected with: without land no driver hears that
 /// there could be an image of it. (One that did would look for it where nothing is.)
+/// And with land, but without lines, it does not hear that there could be one of those.
 #[test]
 fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
     let _gpu = gpu_lock();
-    assert_eq!(of_images(&GLOBE_FRAG), (1, 1, 1), "the shipped program looks at one image");
+    // This was one image, looked at once, until there were lines. They are in another one, at
+    // which the program looks in two places: for rivers before ice covers them, for borders after.
+    assert_eq!(of_images(&GLOBE_FRAG), (1, 2, 3), "the shipped program looks at two images");
     for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr] {
         let mut eng = engine(output);
-        for features in [Features::NONE, Features::ALL.with(Features::SUN), Features::LAND, Features::ALL.with(Features::LAND)] {
+        let (land, all) = (Features::LAND, Features::ALL.with(Features::LAND));
+        for features in [
+            Features::NONE,
+            Features::ALL.with(Features::SUN),
+            land,
+            all,
+            all.with(Features::RIVERS),
+            land.with(Features::BORDERS),
+            all.with(Features::RIVERS).with(Features::BORDERS),
+        ] {
             let frame = frame(false, features, 1, output);
             assert_eq!(frame.tiles().is_empty(), !features.contains(Features::LAND), "{features:?}");
             let programs = handed_over(|| {
@@ -164,30 +190,59 @@ fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
             });
             let (_, variables, reads) = of_images(&programs[1]);
             let land = usize::from(features.contains(Features::LAND));
-            assert_eq!((variables, reads), (land, land), "{features:?}, {output:?}");
+            let lines = [Features::RIVERS, Features::BORDERS].into_iter().filter(|line| features.contains(*line)).count();
+            assert_eq!((variables, reads), (land + usize::from(lines > 0), land + lines), "{features:?}, {output:?}");
         }
     }
 }
 
-/// The program without the image it looks at. What it would find there is anything.
+/// The programs that make the mask and draw the lines have no parts, but for what covers, which
+/// is cut to what it paints. They are kept packed, and come out as they were.
+#[test]
+fn e2e_the_driver_gets_the_programs_of_the_land_as_they_are() {
+    let _gpu = gpu_lock();
+    let mut eng = e2e::engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let programs = handed_over(|| eng.set_land(Some(&World::with_lines().corners)).unwrap());
+    let cover = |paint: f32| {
+        let mut room = [0; COVER_FRAG.len()];
+        atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).expect("a program that covers").to_vec()
+    };
+    // For frames without lines, and once more for those with some: what counts, and what covers land
+    // alone, land with ice to come, and ice.
+    let mask = || {
+        let covers = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(cover);
+        covers.into_iter().fold(vec![LAND_VERT.to_vec()], |all, frag| [all, vec![COVER_VERT.to_vec(), frag]].concat())
+    };
+    let expected = [mask(), mask(), vec![LINE_VERT.to_vec(), LINE_FRAG.to_vec()]].concat();
+    assert_eq!(programs.len(), expected.len());
+    for (n, (given, shipped)) in programs.iter().zip(&expected).enumerate() {
+        assert!(given == shipped, "program {n} is another one than the shipped one");
+    }
+}
+
+/// The program without the images it looks at whose binding is `first` or a later one: 1 is the
+/// mask, 2 that of the lines. What it would find there is anything.
 ///
-/// The whole program names that image, and where there is no land no pipeline has a
-/// place for it: such a program must not be handed over then, whether the code that
-/// looks at the image can run or not (Vulkan's specification, "Descriptor Set Interface").
-/// SwiftShader ends the process. So the comparison below takes the image out where
-/// land is off. That changes no number of the picture, since the code cannot run, and
-/// hides nothing: that the engine leaves the image out itself is what the test above
-/// is for.
-fn without_its_image(program: &[u32]) -> Vec<u32> {
+/// The whole program names those images, and where there is no land no pipeline has a
+/// place for them, nor for the one of the lines where there are none: such a program must
+/// not be handed over then, whether the code that looks at the image can run or not (Vulkan's
+/// specification, "Descriptor Set Interface"). SwiftShader ends the process. So the comparison
+/// below takes the images out where they are off. That changes no number of the picture, since
+/// the code cannot run, and hides nothing: that the engine leaves the images out itself is what
+/// the test above is for.
+fn without_images(program: &[u32], first: u32) -> Vec<u32> {
+    const BINDING: u32 = 33;
     let mut out = Vec::from(&program[..5]);
     let all = instructions(program);
-    let image = all.iter().find(|i| i[0] as u16 == op::VARIABLE && i[3] == UNIFORM_CONSTANT).expect("the image")[2];
-    let looks: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::LOAD && i[3] == image).map(|i| i[2]).collect();
+    let bound = all.iter().filter(|i| i[0] as u16 == op::DECORATE && i[2] == BINDING && i[3] >= first).map(|i| i[1]);
+    let images: Vec<u32> = bound.collect();
+    assert_eq!(images.len(), 3 - first as usize, "one is the mask, one that of the lines");
+    let looks: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::LOAD && images.contains(&i[3])).map(|i| i[2]).collect();
     for i in all {
         match i[0] as u16 {
-            op::VARIABLE if i[2] == image => {}
-            op::NAME | op::DECORATE if i[1] == image => {}
-            op::LOAD if i[3] == image => {}
+            op::VARIABLE if images.contains(&i[2]) => {}
+            op::NAME | op::DECORATE if images.contains(&i[1]) => {}
+            op::LOAD if images.contains(&i[3]) => {}
             op::IMAGE_READ if looks.contains(&i[3]) => out.extend([3 << 16 | u32::from(op::UNDEF), i[1], i[2]]),
             _ => out.extend(i),
         }
@@ -244,24 +299,39 @@ fn numbers(eng: &Engine) -> Vec<u32> {
 fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let _gpu = gpu_lock();
     let mut engines = OUTPUTS.map(|output| (engine(output), engine(output)));
-    let no_image = without_its_image(&GLOBE_FRAG);
-    assert_eq!(of_images(&no_image), (1, 0, 0));
+    let (no_image, no_lines) = (without_images(&GLOBE_FRAG, 1), without_images(&GLOBE_FRAG, 2));
+    assert_eq!((of_images(&no_image), of_images(&no_lines)), ((1, 0, 0), (1, 1, 1)));
     // Each set with one of the first three outputs. The fourth differs from the
     // second in the steps of its dithering only.
-    let usual = sets().enumerate().map(|(n, features)| (n, features, n % 3));
-    let finer = sets().enumerate().filter(|(n, features)| n % 3 == 0 && features.contains(Features::DITHER));
-    for (n, features, output) in usual.chain(finer.map(|(n, features)| (n, features, 3))) {
+    let (without, with): (Vec<_>, Vec<_>) = sets().enumerate().partition(|(_, features)| !has_lines(*features));
+    let usual = without.iter().map(|(n, features)| (*n, *features, n % 3));
+    let finer = without.iter().filter(|(n, features)| n % 3 == 0 && features.contains(Features::DITHER));
+    // Of those with lines, which are twice as many, every third.
+    let with = with.iter().step_by(3).map(|(n, features)| (*n, *features, n / 3 % 3));
+    for (n, features, output) in usual.chain(finer.map(|(n, features)| (*n, *features, 3))).chain(with) {
         let (cut, whole) = &mut engines[output];
         let output = cut.output();
         let what = format!("{features:?}, {output:?}");
-        let place = if features.contains(Features::ICE) { SVALBARD } else { NORWAY };
+        let place = match features.contains(Features::ICE) {
+            _ if has_lines(features) => ALASKA,
+            true => SVALBARD,
+            false => NORWAY,
+        };
         let frame = frame_over(place, features.contains(Features::AURORA), features, n as u8 / 3 % (MAX_TIER + 1), output);
         cut.render(&frame).unwrap();
 
         let settings = frame.packets()[0].key.spec;
         let replaced = Arc::new(Mutex::new(0));
         let count = replaced.clone();
-        let program = if features.contains(Features::LAND) { &GLOBE_FRAG[..] } else { &no_image };
+        for (part, switch) in PARTS {
+            let is_told = part != Features::DITHER || output != OutputMode::LinearHdr;
+            assert!(!is_told || settings[switch as usize] == u32::from(features.contains(part)), "{what}: {part:?} is not in sight");
+        }
+        let program = match features.contains(Features::LAND) {
+            true if has_lines(features) => &GLOBE_FRAG[..],
+            true => &no_lines,
+            false => &no_image,
+        };
         let program = with_defaults(program, &settings);
         let _watching = change_programs(move |given| {
             (given[..] != GLOBE_VERT[..]).then(|| {
@@ -284,14 +354,22 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let (eng, _) = &mut engines[1];
     for (part, _) in PARTS {
         let mut picture = |features| {
-            let place = if part == Features::ICE { SVALBARD } else { NORWAY };
+            let place = match part {
+                Features::ICE => SVALBARD,
+                Features::RIVERS | Features::BORDERS => ALASKA,
+                _ => NORWAY,
+            };
             eng.render(&frame_over(place, part == Features::AURORA, features, 0, OutputMode::SdrSrgb)).unwrap();
             numbers(eng)
         };
         let (with, without) = (picture(all), picture(all.without(part)));
         let differ = with.iter().zip(&without).filter(|(a, b)| a != b).count();
-        // The sun is a few pixels, and all there is of it.
-        let least = if part == Features::SUN { 9 } else { with.len() / 100 };
+        // The sun is a few pixels, and all there is of it. A line is narrow.
+        let least = match part {
+            Features::SUN => 9,
+            Features::RIVERS | Features::BORDERS => 200,
+            _ => with.len() / 100,
+        };
         assert!(differ > least, "{part:?} shows in {differ} of {} numbers", with.len());
     }
 }

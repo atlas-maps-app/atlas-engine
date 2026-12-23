@@ -8,7 +8,7 @@ use std::path::Path;
 
 /// On the last level a step is 49 m. Natural Earth's finest maps are made for a size at which
 /// ten kilometres are a millimetre.
-const LEVELS: u8 = 7;
+pub const LEVELS: u8 = 7;
 
 /// Square kilometres. Between the ice of Antarctica and its shelves, which are in two files, are
 /// thousands of gaps, a few metres wide and all of them smaller than this. No rock that rises
@@ -23,19 +23,41 @@ const END: i32 = Place::DEGREE / 2000;
 /// No shapefile that is meant here is larger unpacked.
 const LARGEST: usize = 64 << 20;
 
+/// A file out of an archive, the one that has its name with another ending.
+pub fn unpacked(name: &str, archive: &Path, ending: &str) -> Result<(String, Vec<u8>), String> {
+    let bytes = fs::read(archive).map_err(|e| format!("{name}: {}: {e}", archive.display()))?;
+    let file = archive.with_extension(ending);
+    let file = file.file_name().and_then(|file| file.to_str()).ok_or_else(|| format!("{name}: a file without a name"))?;
+    let unpacked = atlas_gate::unzip(&bytes, file, LARGEST).map_err(|refused| format!("{name}: {file} is refused: {refused}"))?;
+    Ok((file.to_string(), unpacked))
+}
+
 /// The areas of an archive that has a shapefile of its own name in it.
 fn areas(name: &str, archive: &Path) -> Result<Areas, String> {
-    let bytes = fs::read(archive).map_err(|e| format!("{name}: {}: {e}", archive.display()))?;
-    let shapes = archive.with_extension("shp");
-    let shapes = shapes.file_name().and_then(|file| file.to_str()).ok_or_else(|| format!("{name}: a file without a name"))?;
-    let refused = |refused| format!("{name}: {shapes} is refused: {refused}");
-    let unpacked = atlas_gate::unzip(&bytes, shapes, LARGEST).map_err(refused)?;
-    let (areas, left_out) = atlas_gate::shapefile_areas_without_narrow(&unpacked).map_err(refused)?;
+    let (shapes, unpacked) = unpacked(name, archive, "shp")?;
+    let areas = atlas_gate::shapefile_areas_without_narrow(&unpacked);
+    let (areas, left_out) = areas.map_err(|refused| format!("{name}: {shapes} is refused: {refused}"))?;
     println!("{name}: {shapes}: {} areas, {} rings, {} corners", areas.len(), areas.rings().len(), areas.places().len());
     if left_out > 0 {
         println!("{name}: {shapes}: {left_out} rings are too narrow for 1e-7 degrees");
     }
     Ok(areas)
+}
+
+/// Writes what ships, or proves that what is there is the same.
+pub fn ship(root: &Path, name: &str, ships: &str, file: &[u8], check: bool, archives: &[&str]) -> Result<(), String> {
+    let path = root.join(ships);
+    if check {
+        if fs::read(&path).map_err(|e| format!("{name}: {ships}: {e}"))? != file {
+            return Err(format!("{name}: {ships} is not what is made of {}", archives.join(" and ")));
+        }
+        println!("{name}: {ships} is what is made of {}, to the byte", archives.join(" and "));
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| format!("{name}: {e}"))?;
+    fs::write(&path, file).map_err(|e| format!("{name}: {ships}: {e}"))?;
+    println!("{name}: wrote {ships}, {} bytes", file.len());
+    Ok(())
 }
 
 pub fn command(root: &Path, name: &str, options: &[&str]) -> Result<(), String> {
@@ -78,36 +100,24 @@ pub fn command(root: &Path, name: &str, options: &[&str]) -> Result<(), String> 
         println!("{name}: level {level}: {pieces} pieces, {parts} with outlines of {corners} corners");
     }
     let memory = mosaic.size().bytes().unwrap_or(usize::MAX);
+    println!("{name}: {memory} bytes in memory");
     // Nothing that the engine would not take.
     if atlas_gate::mosaic(&file, memory).map_err(|refused| format!("{name}: what was made is refused: {refused}"))? != mosaic {
         return Err(format!("{name}: what was written is not what is read"));
     }
-    // What comes out, and ships.
-    let ships = format!("assets/{name}.mosaic");
-    let path = root.join(&ships);
-    if check {
-        if fs::read(&path).map_err(|e| format!("{name}: {ships}: {e}"))? != file {
-            return Err(format!("{name}: {ships} is not what is made of {}", archives.join(" and ")));
-        }
-        println!("{name}: {ships} is what is made of {}, to the byte", archives.join(" and "));
-        return Ok(());
-    }
-    fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| format!("{name}: {e}"))?;
-    fs::write(&path, &file).map_err(|e| format!("{name}: {ships}: {e}"))?;
-    println!("{name}: wrote {ships}, {} bytes; {memory} bytes in memory", file.len());
-    Ok(())
+    ship(root, name, &format!("assets/{name}.mosaic"), &file, check, archives)
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::path::PathBuf;
 
     /// A folder of its own, in which there may be a map and what is made of it.
-    struct Folder(PathBuf);
+    pub struct Folder(pub PathBuf);
 
     impl Folder {
-        fn new() -> Self {
+        pub fn new() -> Self {
             let unique = format!("atlas-areas-{}-{:?}", std::process::id(), std::thread::current().id());
             Self(std::env::temp_dir().join(unique))
         }
@@ -116,7 +126,7 @@ mod tests {
         fn lakes(&self, options: &[&str], areas: &[&[[i32; 2]]]) -> Result<Vec<u8>, String> {
             let map = self.0.join("ne_10m_lakes.zip");
             fs::create_dir_all(&self.0).unwrap();
-            fs::write(&map, archive("ne_10m_lakes.shp", &shapefile(areas))).unwrap();
+            fs::write(&map, archive(&[("ne_10m_lakes.shp", &shapefile(areas))])).unwrap();
             command(&self.0, "lakes", &[options, &[map.to_str().unwrap()]].concat())?;
             Ok(fs::read(self.0.join("assets/lakes.mosaic")).unwrap())
         }
@@ -150,21 +160,24 @@ mod tests {
         out
     }
 
-    /// One file, not packed.
-    fn archive(name: &str, data: &[u8]) -> Vec<u8> {
+    /// Files, not packed.
+    pub fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
         let bit = |sum: u32, _| if sum & 1 == 1 { sum >> 1 ^ 0xedb8_8320 } else { sum >> 1 };
-        let sum = !data.iter().fold(!0, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), bit));
-        let size = data.len() as u32;
-        let mut facts = [20, 0, 0, 0x6000, 0x5c21].map(u16::to_le_bytes).concat();
-        facts.extend([sum, size, size].map(u32::to_le_bytes).concat());
-        facts.extend([name.len() as u16, 0].map(u16::to_le_bytes).concat());
-        let mut out = [b"PK\x03\x04", facts.as_slice(), name.as_bytes(), data].concat();
-        let directory = out.len() as u32;
-        out.extend([b"PK\x01\x02\x14\x03", facts.as_slice(), &[0; 14], name.as_bytes()].concat());
-        let end = out.len() as u32;
-        out.extend(
-            [b"PK\x05\x06\0\0\0\0\x01\0\x01\0", [end - directory, directory].map(u32::to_le_bytes).concat().as_slice(), &[0; 2]].concat(),
-        );
+        let (mut out, mut directory) = (Vec::new(), Vec::new());
+        for (name, data) in files {
+            let sum = !data.iter().fold(!0, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), bit));
+            let size = data.len() as u32;
+            let mut facts = [20, 0, 0, 0x6000, 0x5c21].map(u16::to_le_bytes).concat();
+            facts.extend([sum, size, size].map(u32::to_le_bytes).concat());
+            facts.extend([name.len() as u16, 0].map(u16::to_le_bytes).concat());
+            let at = (out.len() as u32).to_le_bytes();
+            directory.extend([b"PK\x01\x02\x14\x03", facts.as_slice(), &[0; 10], &at, name.as_bytes()].concat());
+            out.extend([b"PK\x03\x04", facts.as_slice(), name.as_bytes(), data].concat());
+        }
+        let (count, at) = ((files.len() as u16).to_le_bytes(), out.len() as u32);
+        let end = [directory.len() as u32, at].map(u32::to_le_bytes).concat();
+        out.extend(directory);
+        out.extend([b"PK\x05\x06\0\0\0\0", count.as_slice(), &count, &end, &[0; 2]].concat());
         out
     }
 

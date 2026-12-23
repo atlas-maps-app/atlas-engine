@@ -105,6 +105,52 @@ impl Areas {
     }
 }
 
+/// Lines on the surface: rivers, borders, roads. Each has one course or several: a river on both
+/// sides of a lake is one line all the same.
+///
+/// A course has at least two places, and no place is followed by the same place. It may end
+/// where it began. Between two places it is straight in latitude and longitude.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lines {
+    places: Vec<Place>,
+    course_ends: Vec<u32>,
+    line_ends: Vec<u32>,
+}
+
+impl Lines {
+    /// From the places of all courses, one after the other, where in them each course ends, and
+    /// where in the courses each line ends. `None` if that is not as promised above.
+    pub fn new(places: Vec<Place>, course_ends: Vec<u32>, line_ends: Vec<u32>) -> Option<Self> {
+        let course = |r: Range<usize>| r.len() >= 2 && places[r].windows(2).all(|two| two[0] != two[1]);
+        let sound = parts(&course_ends, places.len())?.all(course) && parts(&line_ends, course_ends.len())?.all(|line| !line.is_empty());
+        sound.then_some(Self { places, course_ends, line_ends })
+    }
+
+    /// How many lines there are.
+    pub fn len(&self) -> usize {
+        self.line_ends.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.line_ends.is_empty()
+    }
+
+    /// The places of all courses.
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// The courses of all lines.
+    pub fn courses(&self) -> impl ExactSizeIterator<Item = &[Place]> {
+        (0..self.course_ends.len()).map(|i| &self.places[part(&self.course_ends, i)])
+    }
+
+    /// The courses of line `i`. Panics if there is no such line.
+    pub fn courses_of(&self, i: usize) -> impl ExactSizeIterator<Item = &[Place]> {
+        part(&self.line_ends, i).map(|i| &self.places[part(&self.course_ends, i)])
+    }
+}
+
 /// The part that ends at `ends[i]` and begins where the one before it ends.
 fn part(ends: &[u32], i: usize) -> Range<usize> {
     (if i == 0 { 0 } else { ends[i - 1] as usize })..ends[i] as usize

@@ -3,7 +3,7 @@
 file: crates/atlas_gate/src/mosaic.rs
 killed-by: -p atlas_gate --test mosaic e2e_every_broken_rule_of_a_mosaic_is_named
 --- find
-                    let corner = place.map(|steps| u16::try_from(steps).unwrap_or(u16::MAX));
+Ok(place.map(|steps| u16::try_from(steps).unwrap_or(u16::MAX)))
 --- replace
-                    let corner = place.map(|steps| steps as u16);
+Ok(place.map(|steps| steps as u16))
 --- end

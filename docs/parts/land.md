@@ -19,16 +19,18 @@ program asks for every pixel how much of it is land and how much is ice, mixes t
 goes on as before. So light, air, the lines of the graticule and the output are the same on all
 of them, and are worked out once for a pixel.
 
+[Rivers and borders](lines.md) lie on the land, too. They are drawn in another way, in the same
+tiles, and have a document of their own. All that is said here is without them.
+
 ## How it is drawn
 
-1. **Which tiles** (`choice.rs`, on the CPU, anew for every frame). Beginning with the six
-   faces of the cube, the tile that would be drawn the largest is replaced by its quarters,
-   until none is larger than 724 pixels. Then no outline is off by more than 0.7 pixels in the
-   middle of the picture. (Towards its corners a lens enlarges. With one of 130 degrees that is
-   eight times, and up to 4 pixels.)
-   Left out are tiles behind the horizon, beside the picture and with nothing in them. The
-   choice depends on the picture alone, not on the frame before. It is one for all layers: one
-   tree says for every tile what each layer has in it.
+1. **Which tiles** (`choice.rs`, on the CPU, anew for every frame). Beginning with the six faces
+   of the cube, the tile that would be drawn the largest is replaced by its quarters, until none
+   is larger than 724 pixels. Then no outline is off by more than 0.7 pixels in the middle of
+   the picture. (Towards its corners a lens enlarges. With one of 130 degrees that is eight
+   times, and up to 4 pixels.) Left out are tiles behind the horizon, beside the picture and
+   with nothing in them. The choice depends on the picture alone, not on the frame before. It is
+   one for all layers, and for lines: one tree says for every tile what each of them has in it.
 2. **Which of their contents.** Most tiles reach beyond the picture. What a layer has in one is
    drawn if the box around its corners is in the picture, too, and land and lakes only where
    not all of the tile is ice.
@@ -49,8 +51,8 @@ of them, and are worked out once for a pixel.
    every sample that is land and 60 for every one that is ice: one number says both. Steps
    between them are left free because a GPU may round up or down, once when it paints and once
    when it takes the mean.
-5. **The globe** (second part of the same pass) reads the mask of the pixel it draws, as an
-   input attachment, and no other.
+5. **The globe** (second part of the same pass, or the third if there are lines in the picture)
+   reads the mask of the pixel it draws, as an input attachment, and no other.
 
 From one place for a whole tile most triangles would be long, and the picture covered many
 times over. So a tile is divided into 16 to 256 squares. When the program starts, the
@@ -129,7 +131,7 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 | corners of all seven levels | 12,068,100 bytes: land 7,709,580, lakes 2,109,504, ice 2,249,016 |
 | images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
-| the tree, for the CPU | 12,018 tiles of 56 bytes: 673 KB |
+| the tree, for the CPU | 289 KB: 12,018 tiles of 12 bytes, and 16 for each of the 9,059 times that a layer has an outline in one |
 
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
@@ -150,14 +152,14 @@ second line for each picture is with lakes and ice; tiles are those of all layer
 
 | picture | half of the views | 99% | longest | tiles, 99% | most |
 |---|---:|---:|---:|---:|---:|
-| 1280 x 720 | 1.8 µs | 7.9 µs | 10.7 µs | 32 | 47 |
-| | 1.8 µs | 9.1 µs | 12.0 µs | 50 | 82 |
-| 1080 x 2400 | 1.8 µs | 9.4 µs | 14.9 µs | 34 | 53 |
-| | 1.8 µs | 10.5 µs | 16.0 µs | 51 | 74 |
-| 2560 x 1440 | 1.8 µs | 11.1 µs | 20.1 µs | 44 | 80 |
-| | 1.8 µs | 12.4 µs | 24.0 µs | 71 | 120 |
-| 3840 x 2160 | 1.8 µs | 17.5 µs | 36.0 µs | 67 | 126 |
-| | 1.9 µs | 19.8 µs | 38.8 µs | 103 | 170 |
+| 1280 x 720 | 1.8 µs | 8.5 µs | 11.4 µs | 32 | 47 |
+| | 1.8 µs | 9.4 µs | 13.8 µs | 50 | 82 |
+| 1080 x 2400 | 1.8 µs | 9.7 µs | 18.5 µs | 34 | 53 |
+| | 1.8 µs | 11.4 µs | 17.6 µs | 51 | 74 |
+| 2560 x 1440 | 1.8 µs | 11.6 µs | 24.5 µs | 44 | 80 |
+| | 1.9 µs | 13.8 µs | 25.0 µs | 71 | 120 |
+| 3840 x 2160 | 1.9 µs | 18.2 µs | 38.5 µs | 67 | 126 |
+| | 1.9 µs | 21.3 µs | 40.8 µs | 103 | 170 |
 
 There is room for 128 on every layer, and it is the land that needs them. The most are needed
 towards the horizon, through a long lens, by a picture that is wide. 100,000 such views for
@@ -199,12 +201,15 @@ views the most was the same with them as without, for each of the ten.
 pictures below take 4% less time for it at 1280 x 720, and that of the Great Lakes 17%, because
 no ice is painted there.
 
-**At the start**, once: 17 ms for the gate to read the three files, 84 ms to make the corners, 7
-ms to hand them to the engine. (For the land alone 10, 53 and 6.) Switching one of the three on
-or off while the others stay takes as long, for the corners are made anew.
+**At the start**, once: 15 ms for the gate to read the three files, 80 ms to make the corners, 7
+ms to hand them to the engine. (For the land alone 9, 51 and 6. With rivers and borders [22, 89
+and 19](lines.md#measured).) Switching one of them on or off while the others stay takes as
+long, for the corners are made anew.
 
 **A frame** in ms on SwiftShader, which draws on the CPU, with all other parts off (the lowest
-of twelve medians of 15 frames each, and of nine of 10 frames for the large ones):
+of twelve medians of 15 frames each, and of nine of 10 frames for the large ones; measured
+before there were lines, and what these pictures take with them is in [their
+document](lines.md#measured)):
 
 | 1280 x 720 | | land | | | with lakes and ice | |
 |---|---:|---:|---:|---:|---:|---:|
@@ -568,8 +573,9 @@ layer that is off and still asks for finer tiles.
 - The first frame without land, the first with land and the first with ice each have a program
   compiled: a hitch, 140 ms on this driver, until that happens in the background
   ([roadmap](../ROADMAP.md), 3d).
-- Switching land, lakes or ice on or off takes up to 110 ms (more on a phone), in which the
-  window stands still. All files are read again each time, and all corners made again.
+- Switching land, lakes, ice, rivers or borders on or off takes up to 130 ms (more on a
+  phone), in which the window stands still. All files are read again each time, and all corners
+  made again.
 - If the GPU cannot make the mask in a window of a new size, `atlas` says so and goes on
   without land. The key C brings it back when there is. (The engine refuses frames with land
   until it is given another size, and draws those without.)

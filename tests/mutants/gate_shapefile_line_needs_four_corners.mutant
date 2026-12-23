@@ -1,0 +1,8 @@
+# A line has to have as many corners as a ring.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_lines_come_out_as_they_went_in
+--- find
+Self::Lines => 2,
+--- replace
+Self::Lines => 4,
+--- end

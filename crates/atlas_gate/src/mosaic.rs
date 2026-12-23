@@ -20,7 +20,7 @@
 
 use crate::reader::Reader;
 use crate::{Refused, Why, sums};
-use atlas_geo::mosaic::{Builder, Cover, Mosaic, Size};
+use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
 
 /// Reads areas in tiles. What a [`Mosaic`] promises has been checked, and there is one way
 /// only to write each of them.
@@ -67,13 +67,7 @@ pub fn mosaic(file: &[u8], limit: usize) -> Result<Mosaic, Refused> {
                 let (start, mut place) = (r.at, [0i64; 2]);
                 for _ in 0..r.number()? {
                     let at = r.at;
-                    for steps in &mut place {
-                        let n = r.number()?;
-                        *steps += i64::from(n >> 1) ^ -i64::from(n & 1);
-                    }
-                    // What does not fit is outside too.
-                    let corner = place.map(|steps| u16::try_from(steps).unwrap_or(u16::MAX));
-                    mosaic.corner(corner).map_err(malformed(at))?;
+                    mosaic.corner(corner(&mut r, &mut place)?).map_err(malformed(at))?;
                 }
                 mosaic.end_chain().map_err(malformed(start))?;
             }
@@ -89,4 +83,15 @@ pub fn mosaic(file: &[u8], limit: usize) -> Result<Mosaic, Refused> {
         return refuse(r.at, Why::Malformed("more after the end"));
     }
     Ok(mosaic)
+}
+
+/// A corner, given as how far it is from `place`, which is moved there.
+#[inline(always)]
+pub fn corner(r: &mut Reader<'_>, place: &mut [i64; 2]) -> Result<Corner, Refused> {
+    for steps in &mut *place {
+        let n = r.number()?;
+        *steps += i64::from(n >> 1) ^ -i64::from(n & 1);
+    }
+    // What does not fit is outside of every tile.
+    Ok(place.map(|steps| u16::try_from(steps).unwrap_or(u16::MAX)))
 }

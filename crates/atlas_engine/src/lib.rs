@@ -32,9 +32,10 @@
 //!   readback buffer and nobody reads it.
 
 mod land;
+mod packed;
 pub mod surface;
 
-use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
+use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
@@ -106,7 +107,8 @@ pub struct Scene<'a> {
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
-/// show in this picture is off for this frame, as an aurora is, and so is ice.
+/// show in this picture is off for this frame, as an aurora is, and so are ice, rivers
+/// and borders.
 pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
     let sky = &scene.sky;
     frame.reset();
@@ -120,6 +122,11 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
     }
     if frame.tiles_of(Layer::Ice).is_empty() {
         features = features.without(Features::ICE);
+    }
+    for line in Line::ALL {
+        if frame.lines_of(line).is_empty() {
+            features = features.without(line.feature());
+        }
     }
     atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
@@ -872,17 +879,20 @@ impl Engine {
             }
         };
         let (layout, render_pass, subpass) = match &self.land {
-            Some(land) if atlas_globe::reads_land(key) => (land.bindings.layout, land.pass, land::SEEN),
+            Some(land) if atlas_globe::reads_land(key) => {
+                let (pass, seen) = land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)));
+                (land.bindings.layout, pass, seen)
+            }
             _ => (self.layout, self.render_pass, 0),
         };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
-        // `main`, use only the push-constant block of that layout, and the mask if
-        // the key says so (then there is land, see above), and write one
-        // colour. Cut in any way they are valid (`xtask shaders` asks
+        // `main`, use only the push-constant block of that layout, and the mask and
+        // the lines if the key says so (then there are some, see above), and write
+        // one colour. Cut in any way they are valid (`xtask shaders` asks
         // `spirv-val`), and `check_packet` accepted the settings (see above).
-        let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert, frag, layout, render_pass, subpass })? };
+        let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert: &vert, frag, layout, render_pass, subpass })? };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
     }
@@ -895,12 +905,15 @@ impl Engine {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
                 _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
             }
-            let there_is = (frame.tile_count() > 0, !frame.tiles_of(Layer::Ice).is_empty());
+            let there_is = (frame.has_ground(), !frame.tiles_of(Layer::Ice).is_empty());
             if (atlas_globe::reads_land(&packet.key), atlas_globe::reads_ice(&packet.key)) != there_is {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
+            if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
+            }
         }
-        if frame.tile_count() > 0 {
+        if frame.has_ground() {
             let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
             land.check(frame, self.target.views().len())?;
         }
@@ -1499,10 +1512,12 @@ impl Engine {
     ) {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
-        // Without land in the picture it is the pass without the land's images.
-        let land = self.land.as_ref().filter(|_| frame.tile_count() > 0);
+        // Without land in the picture it is the pass without the land's images, and without
+        // lines the one that has none for them.
+        let land = self.land.as_ref().filter(|_| frame.has_ground());
+        let lines = frame.line_count() > 0;
         let (render_pass, framebuffer, layout) = match land {
-            Some(land) => (land.pass, land.framebuffer(image), land.bindings.layout),
+            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image), land.bindings.layout),
             None => (self.render_pass, self.target.framebuffer(image), self.layout),
         };
         // SAFETY: per the contract above; pointers reference live locals; a
@@ -1510,15 +1525,16 @@ impl Engine {
         // inside the packet's array and inside the layout's range, and cover
         // what its program reads.
         unsafe {
-            // The target, and with land its samples and their counts. (Of those the
-            // stencil, which is the second word of a clear value.)
+            // The target, and with land its samples, their counts (of those the
+            // stencil, which is the second word of a clear value), its mask, which is
+            // not cleared, and the lines.
             let counts = [0.0, f32::from_bits(atlas_gpu::NOTHING), 0.0, 0.0];
-            let clear = [frame.clear_color, [0.0; 4], counts].map(|color| VkClearValue { color });
+            let clear = [frame.clear_color, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
                 framebuffer,
                 renderArea: VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent },
-                clearValueCount: if land.is_some() { 3 } else { 1 },
+                clearValueCount: land.map_or(1, |_| if lines { 5 } else { 3 }),
                 pClearValues: clear.as_ptr(),
                 ..VkRenderPassBeginInfo::new()
             };
@@ -1759,12 +1775,12 @@ impl Drop for Engine {
 /// The vertex and the fragment program that `key` asks for, for the driver. It
 /// gets the parts that are on and never hears of the others: a program that
 /// cannot be cut down to them is an error.
-fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<(&'static [u32], &'r [u32]), GpuError> {
+fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<([u32; GLOBE_VERT.len()], &'r [u32]), GpuError> {
     let (vert, frag) = match key.shader {
-        atlas_globe::SHADER_ID => (&GLOBE_VERT, &GLOBE_FRAG),
+        atlas_globe::SHADER_ID => (packed::whole(&packed::GLOBE_VERT)?, packed::whole(&packed::GLOBE_FRAG)?),
         _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
     };
-    let frag = atlas_spirv::cut(frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 }
 

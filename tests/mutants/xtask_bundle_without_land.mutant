@@ -2,7 +2,7 @@
 file: xtask/src/bundle.rs
 killed-by: -p atlas_app --test bundle
 --- find
-    for file in ["land.mosaic", "lakes.mosaic", "ice.mosaic"] {
+    for file in ["land.mosaic", "lakes.mosaic",
 --- replace
-    for file in ["lakes.mosaic", "ice.mosaic"] {
+    for file in ["lakes.mosaic",
 --- end

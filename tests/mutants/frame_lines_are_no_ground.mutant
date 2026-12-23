@@ -1,0 +1,9 @@
+# A picture with lines and no land in it, as of a border far out in a lake, has nothing on the
+# ground.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_is_these_commands_in_this_order
+--- find
+self.tile_count() + self.line_count() > 0
+--- replace
+self.tile_count() > 0
+--- end

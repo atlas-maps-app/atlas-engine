@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/lib.rs
 killed-by: -p atlas_land --lib one_tree_has_what_all_mosaics_have
 --- find
-node.finer |= bit(layer);
+node.finer |= 1 << n;
 --- replace
-node.finer = bit(layer);
+node.finer = 1 << n;
 --- end

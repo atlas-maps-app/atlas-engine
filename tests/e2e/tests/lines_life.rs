@@ -1,0 +1,593 @@
+//! What rivers and borders cost an engine, that nothing of them is there without them, and that they
+//! come through whatever happens to an engine. (Where they show is what `lines.rs` is about, and
+//! `land_life.rs` has the same for what they are on.)
+#![forbid(unsafe_code)]
+
+use atlas_engine::vulkan_trace::journal;
+use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
+use atlas_frame::{Features, Frame, Layer, Line, Sky, TileDraw, View};
+use atlas_geo::mosaic::{Builder, Cover, Size};
+use atlas_measure::{AllocScope, heap_tracking_active};
+use atlas_vk::*;
+use e2e::failing::command;
+use e2e::land::{World, anywhere};
+use e2e::life::{SDR, Simple, above, calls, fails_anywhere, fails_in_a_window, frame_of, list_of, live, moves_to_another_format, norway};
+use e2e::lines::LINES;
+use e2e::{Rng, engine, gpu_lock};
+
+const WITHOUT_LINES: Features = Features::ALL.with(Features::LAND).with(Features::LAKES).with(Features::ICE);
+const WITH_ALL: Features = WITHOUT_LINES.with(LINES);
+
+/// Rivers and borders, and lakes; no ice in sight.
+fn ghana(size: (u32, u32)) -> View {
+    above(4.0, 0.0, 400_000.0, -0.8, size)
+}
+
+/// Rivers on land that has no borders.
+fn iceland(size: (u32, u32)) -> View {
+    above(63.0, -20.0, 100_000.0, -0.6, size)
+}
+
+/// Borders where no river is, in the west of the Sahara.
+fn sahara(size: (u32, u32)) -> View {
+    above(23.0, -8.0, 40_000.0, -0.9, size)
+}
+
+/// Land, and no line anywhere on it.
+fn hawaii(size: (u32, u32)) -> View {
+    above(18.5, -156.5, 50_000.0, -0.6, size)
+}
+
+/// Nothing but ice up to the horizon.
+fn south_pole(size: (u32, u32)) -> View {
+    above(-86.0, 60.0, 5_000.0, -0.5, size)
+}
+
+/// Such views, and whether there are rivers in them, and borders.
+fn views(size: (u32, u32)) -> [(&'static str, View, [bool; 2]); 6] {
+    [
+        ("Norway", norway(0, size), [true, true]),
+        ("Ghana", ghana(size), [true, true]),
+        ("Iceland", iceland(size), [true, false]),
+        ("the Sahara", sahara(size), [false, true]),
+        ("Hawaii", hawaii(size), [false, false]),
+        ("the South Pole", south_pole(size), [false, false]),
+    ]
+}
+
+/// Memory, objects, commands and bytes of rivers and borders: equalities, as `land_life.rs` has them
+/// for what they are on.
+#[test]
+fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
+    let _gpu = gpu_lock();
+    assert!(heap_tracking_active(), "the counting allocator must be installed for this test to mean anything");
+    let size = (640, 360);
+    let world = World::with_lines();
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_land(Some(&World::everything().corners)).unwrap();
+    let without = live(&eng);
+    eng.set_land(Some(&world.corners)).unwrap();
+    let with = live(&eng);
+    // A word for every corner; and for every pixel two bytes, one for each kind of lines. Drivers may
+    // round both up.
+    let corners = 4 * (world.corners.words().len() - World::everything().corners.words().len()) as u64;
+    // What the document says, and a user pays: another number is another decision.
+    assert_eq!(corners, 3_554_732);
+    let bytes = corners + 2 * u64::from(size.0 * size.1);
+    let more = with.live_bytes - without.live_bytes;
+    assert!((bytes..bytes + 2 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
+    assert_eq!(with.live_allocations - without.live_allocations, 1);
+    // An image with its view. Then all that belongs to a pass is there twice, for frames with lines
+    // and for those without: the pass, a framebuffer, the four programs for land and ice. And the
+    // program that draws lines.
+    assert_eq!(with.live_objects - without.live_objects, 2 + 1 + 1 + 4 + 1);
+
+    let settings = Settings { features: WITH_ALL, tier: 1, output: SDR };
+    let scene = Scene { sky: Sky::default(), land: Some(&world.land) };
+    let mut frame = Frame::new();
+    // Each kind of picture has a program for the globe, which is made when it is first seen.
+    for (what, view, _) in views(size) {
+        build_frame_with(&mut frame, &view, &scene, &settings).unwrap();
+        assert!(eng.render(&frame).unwrap().pipelines_created <= 1, "{what}");
+    }
+    let settled = live(&eng);
+    let mut most = [0; 2];
+    for step in 0..60 {
+        let (what, view, is_there) = match step % 6 {
+            0 => ("on the way along Norway", norway(step, size), [true, true]),
+            n => views(size)[n as usize],
+        };
+        let scope = AllocScope::begin();
+        build_frame_with(&mut frame, &view, &scene, &settings).unwrap();
+        let stats = eng.render(&frame).unwrap();
+        assert_eq!((stats.heap_allocs, scope.allocs()), (0, 0), "{what} allocated");
+        let lines = Line::ALL.map(|line| frame.lines_of(line).len() as u32);
+        assert_eq!(lines.map(|tiles| tiles > 0), is_there, "{what}: {lines:?}");
+        most = [0, 1].map(|k| most[k].max(lines[k]));
+        let lines = lines[0] + lines[1];
+        // As without lines (`e2e_lakes_and_ice_cost_what_their_tiles_say`): land and lakes are painted
+        // once, together, and ice once.
+        let areas = frame.tile_count() as u32;
+        let ice = frame.tiles_of(Layer::Ice).len() as u32;
+        let coats = u32::from(areas > ice) + u32::from(ice > 0);
+        // On top of it one program for all lines, and what each of their tiles is drawn with.
+        assert_eq!((stats.passes, stats.draw_calls), (1, areas + coats + 1 + lines), "{what}");
+        assert_eq!(stats.pipeline_binds, 2 * coats + 1 + u32::from(lines > 0), "{what}");
+        assert_eq!(stats.push_constant_bytes, 80 + 104 + 20 * (areas + lines), "{what}");
+        assert_eq!(frame.push_bytes(), stats.push_constant_bytes, "the frame says so itself");
+        assert_eq!((stats.upload_bytes, stats.pipelines_created), (0, 0), "{what}");
+        // A triangle for every edge, be it of an area or of a line.
+        let tiles = Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer));
+        let tiles = tiles.chain(Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)));
+        let edges: u32 = tiles.map(|tile| tile.count - 1).sum();
+        assert_eq!(stats.vertices, 3 * (edges + coats + 1), "{what}");
+        // (How many pixels lines are drawn to, only the GPU knows.)
+        assert_eq!(stats.shaded_pixels, u64::from(coats + 1) * u64::from(size.0 * size.1), "{what}");
+    }
+    assert_eq!(live(&eng), settled, "60 frames made something that stayed");
+    assert!((10..=30).contains(&most[0]) && (10..=40).contains(&most[1]), "{most:?}");
+}
+
+/// What a frame consists of on the ground, but for where the corners are in the engine's buffer.
+fn on_the_ground(frame: &Frame) -> Vec<(u32, [u32; 5])> {
+    let areas = Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer));
+    let lines = Line::ALL.into_iter().flat_map(|line| frame.lines_of(line));
+    areas.chain(lines).map(|tile| (tile.count, tile.push)).collect()
+}
+
+/// All that the driver is told about a frame, word for word, but for where the corners are, and how
+/// much time is left to wait.
+fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
+    let journal = journal::record();
+    assert_eq!(eng.render(frame).unwrap().upload_bytes, 0);
+    let without_them = |line: String| {
+        let keep = match command(&line) {
+            "vkCmdDraw" => 3,
+            "vkWaitForFences" => 4,
+            _ => return line,
+        };
+        line.split(", ").take(keep).collect::<Vec<_>>().join(", ")
+    };
+    journal.take().into_iter().map(without_them).collect()
+}
+
+/// Rule 6 for lines: a kind of them that is off is as if there had never been data of it, in what a
+/// frame consists of, in every word that the driver is told, and in the picture. The same goes for a
+/// kind that is on and not in sight.
+#[test]
+fn e2e_rivers_or_borders_that_are_off_are_not_there() {
+    let _gpu = gpu_lock();
+    let size = (320, 200);
+    let world = World::with_lines();
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_land(Some(&world.corners)).unwrap();
+    let mut pictures = Vec::new();
+    for (what, features, rivers, borders) in [
+        ("rivers are off", WITH_ALL.without(Features::RIVERS), &None, &world.borders),
+        ("borders are off", WITH_ALL.without(Features::BORDERS), &world.rivers, &None),
+        ("both are off", WITHOUT_LINES, &None, &None),
+        ("nothing is off", WITH_ALL, &world.rivers, &world.borders),
+    ] {
+        let never = World::with(world.mosaic.clone(), world.lakes.clone(), world.ice.clone(), rivers.clone(), borders.clone());
+        let mut innocent = engine(size.0, size.1, SDR);
+        innocent.set_land(Some(&never.corners)).unwrap();
+        for (place, view, _) in views(size) {
+            let (off, expected) = (frame_of(&view, Some(world), features), frame_of(&view, Some(&never), WITH_ALL));
+            assert_eq!(off.packets(), expected.packets(), "{what}, {place}");
+            assert_eq!(off.land.push, expected.land.push, "{what}, {place}");
+            assert_eq!(on_the_ground(&off), on_the_ground(&expected), "{what}, {place}");
+            // (The first time a program is made.)
+            innocent.render(&expected).unwrap();
+            eng.render(&off).unwrap();
+            assert_eq!(told(&mut innocent, &expected), told(&mut eng, &off), "{what}, {place}");
+            assert!(innocent.pixels() == eng.pixels(), "{what}, {place}: another picture");
+            if place == "Norway" {
+                pictures.push(eng.pixels().to_vec());
+            }
+        }
+    }
+    let differ = |a: &[u8], b: &[u8]| a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(a, b)| a != b).count();
+    let [no_rivers, no_borders, neither, all] = &pictures[..] else { unreachable!() };
+    let shows = [no_rivers, no_borders, neither].map(|without| differ(without, all));
+    assert!(shows[0] > 200 && shows[1] > 500 && shows[2] > shows[0].max(shows[1]), "they show in so many pixels: {shows:?}");
+
+    // On, but without land.
+    let plain = frame_of(&norway(0, size), None, Features::ALL);
+    let frame = frame_of(&norway(0, size), Some(world), WITH_ALL.without(Features::LAND));
+    assert_eq!((frame.packets(), frame.has_ground(), frame.push_bytes()), (plain.packets(), false, 80));
+}
+
+/// The same for the choice of tiles, which is one for all that is on the ground, in more views.
+#[test]
+fn e2e_lines_that_are_off_decide_nothing() {
+    let world = World::with_lines();
+    for (features, rivers, borders) in [
+        (WITH_ALL.without(Features::RIVERS), None, world.borders.clone()),
+        (WITH_ALL.without(Features::BORDERS), world.rivers.clone(), None),
+        (WITHOUT_LINES, None, None),
+    ] {
+        let never = World::with(world.mosaic.clone(), world.lakes.clone(), world.ice.clone(), rivers, borders);
+        let (mut rng, mut chosen, mut others) = (Rng(0x11ff), 0, 0);
+        for n in 0..2000 {
+            let view = anywhere(&mut rng, n, (1280, 720));
+            let [off, expected, all] = [(world, features), (&never, WITH_ALL), (world, WITH_ALL)]
+                .map(|(world, features)| on_the_ground(&frame_of(&view, Some(world), features)));
+            assert!(off == expected, "{features:?}, view {n}, {view:?}: other tiles than without any data");
+            chosen += off.len();
+            others += usize::from(off != all);
+        }
+        assert!(chosen > 8_000 && others > 300, "{features:?}: only {chosen} tiles, and {others} pictures with more in them");
+    }
+}
+
+/// Whatever safe code can write into a frame with lines: what does not fit is refused before the
+/// driver hears of it, and the engine goes on.
+#[test]
+fn e2e_a_frame_with_lines_that_does_not_fit_is_refused() {
+    let _gpu = gpu_lock();
+    let size = (160, 120);
+    let world = World::with_lines();
+    let good = &frame_of(&norway(0, size), Some(world), WITH_ALL);
+    let corners = world.corners.words().len() as u32;
+    /// The same frame with other lines, and another program for the globe: whether that shows land,
+    /// ice, rivers and borders.
+    fn rebuilt(good: &Frame, lines: impl Fn(Line) -> Vec<TileDraw>, shows: [u32; 4]) -> Frame {
+        let mut frame = Frame::new();
+        (frame.target, frame.land) = (good.target, good.land);
+        for layer in Layer::ALL {
+            good.tiles_of(layer).iter().for_each(|tile| frame.push_tile_of(layer, *tile).unwrap());
+        }
+        for line in Line::ALL {
+            lines(line).iter().for_each(|tile| frame.push_line(line, *tile).unwrap());
+        }
+        for packet in good.packets() {
+            let mut packet = *packet;
+            packet.key.spec[10..14].copy_from_slice(&shows);
+            frame.push(packet).unwrap();
+        }
+        frame
+    }
+    let as_they_are = |line| good.lines_of(line).to_vec();
+    let without = |left_out: Line| move |line| if line == left_out { Vec::new() } else { good.lines_of(line).to_vec() };
+    let with_tile = |of: Line, edit: &dyn Fn(&mut TileDraw)| {
+        let lines = |line| {
+            let mut tiles = good.lines_of(line).to_vec();
+            if line == of {
+                edit(tiles.last_mut().unwrap());
+            }
+            tiles
+        };
+        rebuilt(good, lines, [1; 4])
+    };
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_land(Some(&world.corners)).unwrap();
+    // This much is allowed: the same frame, and ones without a kind of lines that say so.
+    for frame in [
+        rebuilt(good, as_they_are, [1; 4]),
+        rebuilt(good, without(Line::Rivers), [1, 1, 0, 1]),
+        rebuilt(good, without(Line::Borders), [1, 1, 1, 0]),
+        rebuilt(good, |_| Vec::new(), [1, 1, 0, 0]),
+    ] {
+        eng.render(&frame).unwrap();
+    }
+    eng.render(good).unwrap();
+    let (right, settled) = (eng.pixels().to_vec(), eng.gpu_stats());
+    let refused = |frame: &Frame, eng: &mut Engine, what: &str| {
+        let mut error = None;
+        let sent = calls(|| error = eng.render(frame).err());
+        assert_eq!(sent, [], "{what} reached the driver: {error:?}");
+        assert!(matches!(error, Some(GpuError::InvalidArgument(_))), "{what}: {error:?}");
+    };
+    for (what, frame) in [
+        ("a river that ends behind the last corner", with_tile(Line::Rivers, &|t| t.count = corners - t.first + 1)),
+        ("a border that ends behind the last corner", with_tile(Line::Borders, &|t| t.count = corners - t.first + 1)),
+        ("a border that begins at the end of all numbers", with_tile(Line::Borders, &|t| t.first = u32::MAX)),
+        ("a river that goes beyond all numbers", with_tile(Line::Rivers, &|t| t.count = u32::MAX)),
+        ("a river without an edge", with_tile(Line::Rivers, &|t| t.count = 1)),
+        ("a border without a corner", with_tile(Line::Borders, &|t| t.count = 0)),
+        ("rivers, and a globe that shows none", rebuilt(good, as_they_are, [1, 1, 0, 1])),
+        ("borders, and a globe that shows none", rebuilt(good, as_they_are, [1, 1, 1, 0])),
+        ("lines, and a globe without land", rebuilt(good, as_they_are, [0, 0, 1, 1])),
+        ("a globe with rivers, and none", rebuilt(good, without(Line::Rivers), [1; 4])),
+        ("a globe with borders, and none", rebuilt(good, without(Line::Borders), [1; 4])),
+        ("rivers that are 2", rebuilt(good, as_they_are, [1, 1, 2, 1])),
+        ("borders that are 2", rebuilt(good, as_they_are, [1, 1, 1, 2])),
+    ] {
+        refused(&frame, &mut eng, what);
+    }
+    eng.render(good).unwrap();
+    assert!(eng.pixels() == &right[..], "another picture after frames that were refused");
+    assert_eq!(eng.gpu_stats(), settled);
+
+    // An engine whose land has no lines has no program for any, and no pass.
+    let bare = World::everything();
+    eng.set_land(Some(&bare.corners)).unwrap();
+    let frame = frame_of(&norway(0, size), Some(bare), WITH_ALL);
+    eng.render(&frame).unwrap();
+    let one = |_| vec![frame.tiles()[0]];
+    refused(&rebuilt(&frame, one, [1; 4]), &mut eng, "lines on a land without any");
+
+    // The largest tiles there can be, as many as fit: more vertices than a frame can count.
+    eng.set_land(Some(&world.corners)).unwrap();
+    let all = TileDraw { first: 0, count: corners, push: good.lines_of(Line::Rivers)[0].push };
+    let mut frame = rebuilt(good, |_| vec![all; 128], [1; 4]);
+    while frame.push_tile_of(Layer::Lakes, all).is_ok() {}
+    refused(&frame, &mut eng, "all corners in every tile");
+}
+
+/// Every call that a land with lines consists of fails once.
+#[test]
+fn e2e_land_with_lines_that_fails_anywhere_leaves_nothing_behind() {
+    fails_anywhere(Simple::with_lines());
+}
+
+#[test]
+fn e2e_land_with_lines_that_fails_in_a_window_leaves_nothing_behind() {
+    fails_in_a_window(Simple::with_lines());
+}
+
+#[test]
+fn e2e_land_with_lines_moves_to_a_surface_of_another_format() {
+    moves_to_another_format(Simple::with_lines());
+}
+
+/// Land without anything but lines: a globe of water with rivers and borders on it.
+fn nothing_but_lines() -> World {
+    let of = Simple::with_lines().world;
+    let mut builder = Builder::new(of.mosaic.levels(), Size { pieces: 6, chains: 0, corners: 0 }).unwrap();
+    (0..6).for_each(|_| builder.end_piece(Cover::None, false).unwrap());
+    World::with(builder.finish().unwrap(), None, None, of.rivers.clone(), of.borders.clone())
+}
+
+/// Frames with lines, word for word (`land_life.rs` has those without): a CPU driver draws the right
+/// picture whatever the order. The mask is made as ever; then lines are drawn, all by one program, in
+/// the next part of the pass; then the globe, which reads both.
+#[test]
+fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
+    let _gpu = gpu_lock();
+    let (w, h) = (320, 200);
+    let world = World::with_lines();
+    let mut eng = engine(w, h, SDR);
+    eng.set_land(Some(&world.corners)).unwrap();
+
+    let commands = |eng: &mut Engine, frame: &Frame| {
+        eng.render(frame).unwrap();
+        let journal = journal::record();
+        eng.render(frame).unwrap();
+        let lines = journal.take().into_iter().skip(1).take_while(|line| command(line) != "vkCmdEndRenderPass");
+        lines.collect::<Vec<_>>()
+    };
+    let cmd = "VkCommandBuffer#1";
+    const BOTH: VkFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    let area = format!("VkRect2D {{ offset: VkOffset2D {{ x: 0, y: 0 }}, extent: VkExtent2D {{ width: {w}, height: {h} }} }}");
+    let bind = |n: u32| format!("vkCmdBindPipeline({cmd}, {VK_PIPELINE_BIND_POINT_GRAPHICS}, VkPipeline#{n})");
+    let push = |from: u32, bytes: u32| format!("vkCmdPushConstants({cmd}, VkPipelineLayout#1, {BOTH}, {from}, {bytes}, data)");
+    let draw = |vertices: u32, first: u32| format!("vkCmdDraw({cmd}, {vertices}, 1, {first}, 0)");
+    let next = || format!("vkCmdNextSubpass({cmd}, {VK_SUBPASS_CONTENTS_INLINE})");
+    // The target black and opaque; no sample is land, and none has been counted (see
+    // `e2e_a_frame_with_land_is_these_commands_in_this_order`); the mask, which is not cleared; and no
+    // line anywhere.
+    let begin = |with_lines: bool| {
+        let none = f32::from_bits(127);
+        let clear = ["[0, 0, 0, 1]", "[0, 0, 0, 0]", &format!("[0, {none}, 0, 0]"), "[0, 0, 0, 0]", "[0, 0, 0, 0]"].map(String::from);
+        let clear = &clear[..if with_lines { 5 } else { 3 }];
+        vec![
+            format!(
+                "vkCmdBeginRenderPass({cmd}, VkRenderPassBeginInfo {{ renderPass: VkRenderPass#1, framebuffer: VkFramebuffer#1, \
+                 renderArea: {area}, clearValueCount: {}, pClearValues: {} }}, {VK_SUBPASS_CONTENTS_INLINE})",
+                clear.len(),
+                list_of(clear)
+            ),
+            format!("vkCmdSetViewport({cmd}, 0, 1, [VkViewport {{ x: 0, y: 0, width: {w}, height: {h}, minDepth: 0, maxDepth: 1 }}])"),
+            format!("vkCmdSetScissor({cmd}, 0, 1, [{area}])"),
+            format!(
+                "vkCmdBindDescriptorSets({cmd}, {VK_PIPELINE_BIND_POINT_GRAPHICS}, VkPipelineLayout#1, 0, 1, [VkDescriptorSet#1], 0, null)"
+            ),
+        ]
+    };
+    let drawn = |tiles: &[TileDraw]| {
+        assert!(!tiles.is_empty());
+        let commands = |tile: &TileDraw| [push(104, 20), draw(3 * (tile.count - 1), 3 * tile.first)];
+        tiles.iter().flat_map(commands).collect::<Vec<_>>()
+    };
+    let globe = |n: u32| vec![next(), bind(n), push(0, 80), draw(3, 0)];
+
+    // The journal numbers programs as it meets them.
+    let frame = frame_of(&norway(0, (w, h)), Some(world), WITH_ALL);
+    let expected = [
+        begin(true),
+        vec![bind(1), push(0, 104)],
+        drawn(frame.tiles_of(Layer::Land)),
+        drawn(frame.tiles_of(Layer::Lakes)),
+        vec![bind(2), draw(3, 0), bind(1)],
+        drawn(frame.tiles_of(Layer::Ice)),
+        vec![bind(3), draw(3, 0), next(), bind(4)],
+        drawn(frame.lines_of(Line::Rivers)),
+        drawn(frame.lines_of(Line::Borders)),
+        globe(5),
+    ];
+    assert_eq!(commands(&mut eng, &frame), expected.concat());
+
+    // One kind of lines, and no ice.
+    let frame = frame_of(&sahara((w, h)), Some(world), WITH_ALL);
+    assert!(frame.lines_of(Line::Rivers).is_empty() && frame.tiles_of(Layer::Ice).is_empty() && frame.tiles_of(Layer::Lakes).is_empty());
+    let expected = [
+        begin(true),
+        vec![bind(1), push(0, 104)],
+        drawn(frame.tiles_of(Layer::Land)),
+        vec![bind(2), draw(3, 0), next(), bind(3)],
+        drawn(frame.lines_of(Line::Borders)),
+        globe(4),
+    ];
+    assert_eq!(commands(&mut eng, &frame), expected.concat());
+
+    // None: the pass that has never heard of any.
+    let frame = frame_of(&hawaii((w, h)), Some(world), WITH_ALL);
+    let expected = [begin(false), vec![bind(1), push(0, 104)], drawn(frame.tiles_of(Layer::Land)), vec![bind(2), draw(3, 0)], globe(3)];
+    assert_eq!(commands(&mut eng, &frame), expected.concat());
+
+    // Nothing else: what all tiles share comes with the first program that needs it.
+    let water = nothing_but_lines();
+    eng.set_land(Some(&water.corners)).unwrap();
+    let frame = frame_of(&norway(0, (w, h)), Some(&water), WITH_ALL);
+    assert_eq!(frame.tile_count(), 0);
+    let expected = [
+        begin(true),
+        vec![next(), bind(1), push(0, 104)],
+        drawn(frame.lines_of(Line::Rivers)),
+        drawn(frame.lines_of(Line::Borders)),
+        globe(2),
+    ];
+    assert_eq!(commands(&mut eng, &frame), expected.concat());
+}
+
+/// What lines are drawn with, on top of what `e2e_the_mask_lives_inside_of_a_pass` has for the land.
+/// Two frames in flight share their image, too, and nothing of what is in it ever goes to memory. All
+/// that is for frames without lines is made as if there were none.
+#[test]
+fn e2e_the_image_of_the_lines_lives_inside_of_a_pass() {
+    let _gpu = gpu_lock();
+    let (w, h) = (96, 64);
+    let made = |world: &World| {
+        let mut eng = engine(w, h, SDR);
+        let journal = journal::record();
+        eng.set_land(Some(&world.corners)).unwrap();
+        journal.take()
+    };
+    let of = |lines: &[String], name: &str| lines.iter().filter(|line| command(line) == name).cloned().collect::<Vec<_>>();
+    let simple = Simple::with_lines().world;
+    let (land, lines) = (made(&World::new(simple.mosaic.clone())), made(simple));
+    let (land, lines) = (|name| of(&land, name), |name| of(&lines, name));
+
+    let (color, read) = (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT);
+    let image = format!(
+        "vkCreateImage(VkDevice#1, VkImageCreateInfo {{ flags: 0, imageType: {VK_IMAGE_TYPE_2D}, format: {VK_FORMAT_R8G8_UNORM}, \
+         extent: VkExtent3D {{ width: {w}, height: {h}, depth: 1 }}, mipLevels: 1, arrayLayers: 1, samples: {VK_SAMPLE_COUNT_1_BIT}, \
+         tiling: {VK_IMAGE_TILING_OPTIMAL}, usage: {}, sharingMode: {VK_SHARING_MODE_EXCLUSIVE}, queueFamilyIndexCount: 0, \
+         pQueueFamilyIndices: null, initialLayout: {VK_IMAGE_LAYOUT_UNDEFINED} }}, null, out)",
+        color | read | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT
+    );
+    assert_eq!(lines("vkCreateImage"), [land("vkCreateImage"), vec![image]].concat());
+
+    // The pass for frames without lines is the one of a land without any. The other one, compared with
+    // it, has the lines' image at the end, cleared at the beginning and forgotten at the end;
+    let [without, with] = &lines("vkCreateRenderPass")[..] else { panic!("two passes") };
+    assert_eq!([without.clone()].as_slice(), land("vkCreateRenderPass"));
+    let one = VK_SAMPLE_COUNT_1_BIT;
+    let (clear, no, forget) = (VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE);
+    let (painted, readable) = (VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    let attachment = format!(
+        "VkAttachmentDescription {{ flags: 0, format: {VK_FORMAT_R8G8_UNORM}, samples: {one}, loadOp: {clear}, storeOp: {forget}, \
+         stencilLoadOp: {no}, stencilStoreOp: {forget}, initialLayout: {VK_IMAGE_LAYOUT_UNDEFINED}, finalLayout: {readable} }}"
+    );
+    let used = |attachment: u32, layout: u32| format!("VkAttachmentReference {{ attachment: {attachment}, layout: {layout} }}");
+    // a part between the two others, which draws to it and keeps the mask; and the last part reads
+    // both.
+    let subpass = |reads: String, draws: u32, keeps: &str| {
+        format!(
+            "VkSubpassDescription {{ flags: 0, pipelineBindPoint: {VK_PIPELINE_BIND_POINT_GRAPHICS}, {reads}, \
+             colorAttachmentCount: 1, pColorAttachments: [{}], pResolveAttachments: null, pDepthStencilAttachment: null, {keeps} }}",
+            used(draws, painted)
+        )
+    };
+    let nothing = "preserveAttachmentCount: 0, pPreserveAttachments: null";
+    let last =
+        |reads: &[String]| subpass(format!("inputAttachmentCount: {}, pInputAttachments: {}", reads.len(), list_of(reads)), 0, nothing);
+    let (mask, line) = (used(3, readable), used(4, readable));
+    let between =
+        subpass("inputAttachmentCount: 0, pInputAttachments: null".to_string(), 4, "preserveAttachmentCount: 1, pPreserveAttachments: [3]");
+    // The frame before has drawn its lines before this one clears them, and draws others, for which
+    // it looks at what is there. They are drawn before the pixel is that reads them.
+    const OUTPUT: VkFlags = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    const PAINT: VkFlags = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    let dependency = |[from, to]: [u32; 2], [stage, next_stage]: [VkFlags; 2], [access, next]: [VkFlags; 2], flags: VkFlags| {
+        format!(
+            "VkSubpassDependency {{ srcSubpass: {from}, dstSubpass: {to}, srcStageMask: {stage}, dstStageMask: {next_stage}, \
+             srcAccessMask: {access}, dstAccessMask: {next}, dependencyFlags: {flags} }}"
+        )
+    };
+    let theirs = [
+        dependency([VK_SUBPASS_EXTERNAL, 1], [OUTPUT; 2], [PAINT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | PAINT], 0),
+        dependency(
+            [1, 2],
+            [OUTPUT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | OUTPUT],
+            [PAINT, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | PAINT],
+            VK_DEPENDENCY_BY_REGION_BIT,
+        ),
+    ];
+    // (What belongs to the last part in a pass without lines, 1, belongs to it here, 2.)
+    let mut expected = without.clone();
+    for (from, to) in [
+        ("attachmentCount: 4, pAttachments: [".to_string(), "attachmentCount: 5, pAttachments: [".to_string()),
+        ("], subpassCount: 2, ".to_string(), format!(", {attachment}], subpassCount: 3, ")),
+        (last(std::slice::from_ref(&mask)), format!("{between}, {}", last(&[mask, line]))),
+        ("srcSubpass: 0, dstSubpass: 1, ".to_string(), "srcSubpass: 0, dstSubpass: 2, ".to_string()),
+        (format!("srcSubpass: {VK_SUBPASS_EXTERNAL}, dstSubpass: 1, "), format!("srcSubpass: {VK_SUBPASS_EXTERNAL}, dstSubpass: 2, ")),
+        (format!("srcSubpass: 1, dstSubpass: {VK_SUBPASS_EXTERNAL}, "), format!("srcSubpass: 2, dstSubpass: {VK_SUBPASS_EXTERNAL}, ")),
+        ("dependencyCount: 4, ".to_string(), "dependencyCount: 6, ".to_string()),
+        ("] }, null, out)".to_string(), format!(", {}, {}] }}, null, out)", theirs[0], theirs[1])),
+    ] {
+        assert_eq!(expected.matches(&from).count(), 1, "{from}\nin\n{expected}");
+        expected = expected.replace(&from, &to);
+    }
+    assert_eq!(*with, expected);
+
+    // The programs find the image after the mask, and only the pass with lines has a framebuffer with
+    // it. (The views are numbered here: the target's, then the mask's, then the lines'.)
+    let [layout] = &lines("vkCreateDescriptorSetLayout")[..] else { panic!("one layout for all programs") };
+    let binding = |n: u32| {
+        format!(
+            "VkDescriptorSetLayoutBinding {{ binding: {n}, descriptorType: {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT}, descriptorCount: 1, \
+             stageFlags: {VK_SHADER_STAGE_FRAGMENT_BIT}, pImmutableSamplers: null }}"
+        )
+    };
+    let expected = land("vkCreateDescriptorSetLayout")[0].replace("bindingCount: 2", "bindingCount: 3");
+    assert_eq!(*layout, expected.replace(&binding(1), &format!("{}, {}", binding(1), binding(2))));
+    let [writes] = &lines("vkUpdateDescriptorSets")[..] else { panic!("written once") };
+    let theirs = format!(
+        "VkWriteDescriptorSet {{ dstSet: VkDescriptorSet#1, dstBinding: 2, dstArrayElement: 0, descriptorCount: 1, \
+         descriptorType: {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT}, pImageInfo: [VkDescriptorImageInfo {{ sampler: null, \
+         imageView: VkImageView#5, imageLayout: {readable} }}], pBufferInfo: null, pTexelBufferView: null }}]"
+    );
+    let expected = land("vkUpdateDescriptorSets")[0].replace("(VkDevice#1, 2, ", "(VkDevice#1, 3, ");
+    assert_eq!(*writes, expected.replace("], 0, null)", &format!(", {theirs}, 0, null)")));
+    let [without, with] = &lines("vkCreateFramebuffer")[..] else { panic!("one for each pass") };
+    assert_eq!([without.clone()].as_slice(), land("vkCreateFramebuffer"));
+    let five = without
+        .replace("VkRenderPass#1, attachmentCount: 4", "VkRenderPass#2, attachmentCount: 5")
+        .replace("VkImageView#4]", "VkImageView#4, VkImageView#5]");
+    assert_eq!(*with, five);
+
+    // The programs for the mask are the same in both passes. That for lines needs no samples, looks at
+    // no count, and leaves the most of all that is written to a pixel, of each of two numbers.
+    let programs = lines("vkCreateGraphicsPipelines");
+    let ours = land("vkCreateGraphicsPipelines");
+    assert_eq!((ours.len(), programs.len()), (2, 5));
+    let as_if = |pass: u32, line: &String| {
+        // (Shader modules are made anew for each.)
+        let mut numbers = 0..;
+        let line = line.replace(&format!("VkRenderPass#{pass}"), "the pass");
+        let mut parts = line.split("VkShaderModule#");
+        let first = parts.next().unwrap_or_default().to_string();
+        parts.fold(first, |all, part| format!("{all}shader {}{}", numbers.next().unwrap_or(0), part.trim_start_matches(char::is_numeric)))
+    };
+    for (n, plain) in ours.iter().enumerate() {
+        assert_eq!(as_if(1, &programs[n]), as_if(1, plain), "program {n}, without lines");
+        assert_eq!(as_if(2, &programs[2 + n]), as_if(1, plain), "program {n}, with lines");
+    }
+    let (blend, most) = (VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX);
+    for part in [
+        "stageCount: 2, pStages: [".to_string(),
+        format!("cullMode: {VK_CULL_MODE_NONE}, "),
+        format!("rasterizationSamples: {one}, sampleShadingEnable: {VK_FALSE}, "),
+        "pDepthStencilState: null, ".to_string(),
+        format!(
+            "blendEnable: {VK_TRUE}, srcColorBlendFactor: {blend}, dstColorBlendFactor: {blend}, colorBlendOp: {most}, \
+             srcAlphaBlendFactor: {blend}, dstAlphaBlendFactor: {blend}, alphaBlendOp: {most}, colorWriteMask: {} }}",
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
+        ),
+        "layout: VkPipelineLayout#1, renderPass: VkRenderPass#2, subpass: 1, ".to_string(),
+    ] {
+        assert!(programs[4].contains(&part), "{part}\nis missing in\n{}", programs[4]);
+    }
+}

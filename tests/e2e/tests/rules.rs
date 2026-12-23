@@ -851,6 +851,28 @@ const PARTS: &[Part] = &[
         certain: &[glsl::FLOOR],
         settings: &[],
     },
+    // They read what a third shader has drawn, and mix a colour with another. (That its image is
+    // not even named without them: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "rivers",
+        feature: Features::RIVERS,
+        switch: 12,
+        within: Some(10),
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
+    Part {
+        name: "borders",
+        feature: Features::BORDERS,
+        switch: 13,
+        within: Some(10),
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -975,7 +997,11 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 ///
 /// Ice adds 10 to those of land, in a program of its own: where there is none in the picture,
 /// land has as many as it had before.
-const PROGRAM_BUDGET: [(Features, usize, usize); 12] = [
+///
+/// Rivers add 5, and so do borders, each in programs of their own. How wide a line is, and how much
+/// of a pixel it covers, is worked out by what draws the lines, for the pixels that they are in
+/// (`docs/parts/lines.md`); here that is looked up and mixed in.
+const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
     (Features::NONE, 50, 0),
     (Features::GRATICULE, 89, 0),
     (Features::ATMOSPHERE, 251, 3),
@@ -988,6 +1014,19 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 12] = [
     (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 862, 5),
     (Features::LAND.with(Features::ICE), 73, 0),
     (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 872, 5),
+    (Features::LAND.with(Features::RIVERS), 68, 0),
+    (Features::LAND.with(Features::BORDERS), 68, 0),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS),
+        882,
+        5,
+    ),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -1003,6 +1042,8 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (8, on(Features::SUN)),
         (10, on(Features::LAND)),
         (11, on(Features::ICE)),
+        (12, on(Features::RIVERS)),
+        (13, on(Features::BORDERS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

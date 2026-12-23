@@ -1,0 +1,8 @@
+# Damaged lines are let in.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_damaged_strokes_are_refused
+--- find
+if r.u32()? != sums::crc32(&file[..end]) {
+--- replace
+if r.u32()? == !sums::crc32(&file[..end]) {
+--- end

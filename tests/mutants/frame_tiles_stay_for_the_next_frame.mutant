@@ -2,7 +2,7 @@
 file: crates/atlas_frame/src/lib.rs
 killed-by: -p atlas_frame --lib tiles_of_land
 --- find
-        (self.len, self.tiles_len, self.land) = (0, [0; Layer::ALL.len()], LandDraw::EMPTY);
+(self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
 --- replace
-        (self.len, self.land) = (0, LandDraw::EMPTY);
+self.lines_len = [0; Line::ALL.len()];
 --- end

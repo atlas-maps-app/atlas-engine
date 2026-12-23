@@ -11,16 +11,19 @@
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
 //!   cargo run -p xtask -- ice ...                and assets/ice.mosaic, out of two files
+//!   cargo run -p xtask -- rivers ...             and assets/rivers.strokes
+//!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!
-//! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-val,
-//! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_VAL /
-//! ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
+//! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
+//! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
+//! ATLAS_SPIRV_VAL / ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
 
 mod areas;
 mod bundle;
 mod claims;
 mod history;
+mod lines;
 
 use atlas_land::paint;
 use std::fmt::Write as _;
@@ -49,9 +52,10 @@ fn main() {
         ["ci"] => ci(&root),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
+        [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|land|lakes|ice [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|<land|lakes|ice|rivers|borders> [--check] FILE...>"
             );
             std::process::exit(2);
         }
@@ -196,7 +200,7 @@ const SHADERS: &[Shader] = &[
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1], &[0, 1]],
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1], &[0, 1], &[0, 1], &[0, 1]],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -207,6 +211,8 @@ const SHADERS: &[Shader] = &[
         "crates/atlas_land/src/shaders_gen.rs",
         &[&[paint::LAND_ALONE.to_bits(), paint::LAND.to_bits(), paint::ICE.to_bits()]],
     ),
+    ("line.vert", "LINE_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.
@@ -254,6 +260,25 @@ fn validate_cuts(
     })
 }
 
+/// The program with its ids in the order in which they first appear. Nothing else of it
+/// changes, and like that it packs best (`atlas_spirv::Packed`).
+fn numbered(file: &str, program: &[u8]) -> Result<Vec<u8>, String> {
+    let optimizer = tool("ATLAS_SPIRV_OPT", "spirv-opt");
+    let mut running = Command::new(&optimizer)
+        .args(["--compact-ids", "-", "-o", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| missing(&optimizer, "ATLAS_SPIRV_OPT", e))?;
+    // It reads all of it before it writes anything.
+    let fed = running.stdin.take().expect("piped stdin").write_all(program);
+    let done = running.wait_with_output().map_err(|e| format!("shaders: spirv-opt: {e}"))?;
+    if !done.status.success() || fed.is_err() {
+        return Err(format!("shaders: spirv-opt rejects {file}"));
+    }
+    Ok(done.stdout)
+}
+
 /// Compiles one shader: the FNV-1a of its source and its SPIR-V, validated as a whole and as
 /// the engine cuts it. Nothing is written to disk.
 fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
@@ -269,7 +294,7 @@ fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, 
     if !compiled.status.success() {
         return Err(format!("shaders: {file} does not compile:\n{}", String::from_utf8_lossy(&compiled.stderr)));
     }
-    let bytes = compiled.stdout;
+    let bytes = numbered(file, &compiled.stdout)?;
     if bytes.len() % 4 != 0 || bytes.len() < 20 {
         return Err(format!("shaders: {file}: glslc produced {} bytes, which is not SPIR-V", bytes.len()));
     }
@@ -1644,9 +1669,10 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The seven parts and the three outputs of the globe.
+        // The nine parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -1654,9 +1680,10 @@ mod tests {
     #[test]
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
-        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1];
+        // Of the globe there are four times as many as before there were rivers and borders.
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 384, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 1536, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

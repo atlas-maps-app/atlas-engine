@@ -101,6 +101,7 @@ fn e2e_horizon_is_exact_under_a_telephoto_lens() {
             camera: Camera::from_geodetic(g, heading, 0.0, 0.0, fov),
             width: n,
             height: n,
+            density: 1.0,
             sun_dir: atlas_geo::surface_normal(g.lat, g.lon),
             sun_illuminance: SUN,
             exposure: 1.0,
@@ -174,7 +175,7 @@ fn limb_direction(pos: DVec3, azimuth: f64) -> DVec3 {
 /// n·cam > n·p > 0 and n·sun > 0. The dimmest visible ground, at the limb
 /// from 30 000 km, has n·sun ≥ b / |cam| ≈ 0.17.
 fn sun_behind(camera: Camera, width: u32, height: u32) -> View {
-    View { camera, width, height, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width, height, density: 1.0, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
 #[derive(Default, Debug)]
@@ -655,7 +656,7 @@ fn e2e_graticule_lines_have_true_places_and_one_width() {
         let target = geodetic_to_ecef(g);
         let mut camera = Camera::look_at(target + from_ground * 300e3, target, north * se + up * ce, fov);
         camera.orient = camera.orient.mul(DQuat::from_axis_angle(DVec3::Z, roll)).normalize();
-        let view = View { camera, width: n, height: n, sun_dir: up, sun_illuminance: SUN, exposure: 1.0 };
+        let view = View { camera, width: n, height: n, density: 1.0, sun_dir: up, sun_illuminance: SUN, exposure: 1.0 };
         let lines = shoot(&mut eng, &view, Features::GRATICULE, 0);
         let plain = shoot(&mut eng, &view, Features::NONE, 0);
         // Stay 0.15° (15 px from above) away from the lines that cross this one.

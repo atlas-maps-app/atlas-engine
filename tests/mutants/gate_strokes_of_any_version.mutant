@@ -1,0 +1,8 @@
+# Lines of another version are read as if they were of this one.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_every_broken_rule_of_strokes_is_named
+--- find
+if r.bytes(1)? != [1] {
+--- replace
+if r.bytes(1)? == [0] {
+--- end

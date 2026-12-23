@@ -26,7 +26,7 @@ const LINEAR: OutputMode = OutputMode::LinearHdr;
 const SIZE: (u32, u32) = (240, 160);
 
 fn view(camera: Camera, size: (u32, u32), sun_dir: DVec3) -> View {
-    View { camera, width: size.0, height: size.1, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: size.0, height: size.1, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// From a place, `up` degrees above the horizon and `east` of north.

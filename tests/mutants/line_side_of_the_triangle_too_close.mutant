@@ -1,0 +1,8 @@
+# The triangle around a band is cut too close: its soft edges are missing.
+file: shaders/line.vert
+killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
+--- find
+const float SOFT = 0.7072;
+--- replace
+const float SOFT = 0.0;
+--- end

@@ -1,0 +1,8 @@
+# An id that is 64 behind the newest is written as one, and read as something else.
+file: crates/atlas_spirv/src/pack.rs
+killed-by: -p atlas_spirv --lib whatever_the_words_are_they_come_back
+--- find
+if age < MORE - NEW {
+--- replace
+if age <= MORE - NEW {
+--- end

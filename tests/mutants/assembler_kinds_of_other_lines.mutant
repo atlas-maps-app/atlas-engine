@@ -1,0 +1,8 @@
+# If there are fewer kinds than lines the rest of the lines is left out, and nobody hears of it.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes what_cannot_be_drawn_is_refused
+--- find
+if kinds.len() != lines.len() {
+--- replace
+if kinds.len() > lines.len() {
+--- end

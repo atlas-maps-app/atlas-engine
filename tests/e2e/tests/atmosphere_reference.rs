@@ -65,7 +65,7 @@ fn sun_over(declination: f64, lon: f64) -> DVec3 {
 }
 
 fn view(camera: Camera, sun_dir: DVec3) -> View {
-    View { camera, width: W, height: H, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: W, height: H, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// Above (lat, lon), `radii` from the Earth's centre, looking at the centre.

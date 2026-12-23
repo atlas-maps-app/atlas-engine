@@ -13,9 +13,15 @@
 //! and asks `spirv-val` about the result, so that one that cannot be cut is never
 //! checked in.
 //!
+//! And it keeps programs small while nobody needs them: [`Packed`].
+//!
 //! Nothing is allocated: a frame that needs another program allocates no more
 //! than any other.
 #![forbid(unsafe_code)]
+
+mod pack;
+
+pub use pack::{Packed, packed_len};
 
 /// Instructions by number (SPIR-V 1.3, section 3.32).
 mod op {

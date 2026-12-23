@@ -1,15 +1,19 @@
 # Assembler (`assembler/`)
 
 Makes the engine's world files out of map data. It is a developer's tool: what ships
-is what comes out of it. So far that is three files, the land, the lakes and the ice of the
-Earth:
+is what comes out of it. So far that is five files, the land, the lakes, the ice, the rivers and
+the borders of the Earth:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
 cargo run -p xtask -- land --check ne_10m_land.zip   # proves that it was made of that
 cargo run -p xtask -- lakes ne_10m_lakes.zip         # assets/lakes.mosaic
 cargo run -p xtask -- ice ne_10m_glaciated_areas.zip ne_10m_antarctic_ice_shelves_polys.zip
+cargo run -p xtask -- rivers ne_10m_rivers_lake_centerlines.zip       # assets/rivers.strokes
+cargo run -p xtask -- borders ne_10m_admin_0_boundary_lines_land.zip  # assets/borders.strokes
 ```
+
+The first three are areas, which most of this is about. [Lines](#lines) go a shorter way.
 
 ## Where they come from
 
@@ -22,11 +26,14 @@ None of its files is changed, and only the smallest is in this repository.
 | `ne_10m_lakes.zip`, version 5.0.0 | `assets/lakes.mosaic` | 2,349,685 | `0803a06f9c3cb4671d89b68c48b142aad9366ba40f665245e12a913fbc61722a` |
 | `ne_10m_glaciated_areas.zip`, version 4.1.0 | `assets/ice.mosaic` | 1,644,604 | `de6ff396ab7eee8cbe2146030cc29278ef67c468e5675c748b1372e241ecbbff` |
 | `ne_10m_antarctic_ice_shelves_polys.zip`, version 4.1.0 | the same | 163,651 | `1d421d2487e2721a6e0aee8187e008c9bd8f0adbf4a5297b8503f7bf3c30b04d` |
+| `ne_10m_rivers_lake_centerlines.zip`, version 5.0.0 | `assets/rivers.strokes` | 2,079,507 | `ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38` |
+| `ne_10m_admin_0_boundary_lines_land.zip`, version 5.1.0 | `assets/borders.strokes` | 1,036,202 | `16ead035f539c8b6c23650c5845d86ad3556553e7456bdf9b4730210f26aacbe` |
 | `ne_110m_land.zip`, version 4.1.0 | the tests, in `assembler/tests/data/` | 69,700 | `1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de` |
 
-They are at `https://naciscdn.org/naturalearth/10m/physical/` and
-`https://naciscdn.org/naturalearth/110m/physical/`. They enter through
-[the gate](gate.md), like everything that comes from outside.
+They are at `https://naciscdn.org/naturalearth/10m/physical/`, the borders at
+`https://naciscdn.org/naturalearth/10m/cultural/` and the last one at
+`https://naciscdn.org/naturalearth/110m/physical/`. They enter through [the gate](gate.md), like
+everything that comes from outside.
 
 ## Areas that overlap become one
 
@@ -51,10 +58,10 @@ Edges are compared with each other in strips of latitude, each pair once. The st
 as an edge is on average. So there is little in each of them, on a map of a harbour as well as
 on one of the Earth. What lies on both sides of an edge is found on a way over the map, from
 place to place and from south to north, on which the edges that pass are kept from west to east.
-That is done twice: for every area by itself, to know on which side of its edges it is, and then for
-all together, where it is enough to count them. All of that takes 83 to 115 bytes for each corner
-of Natural Earth's files. With long edges, areas in each other and whatever else was tried it was
-never more than 120, if the places at which edges are cut are counted as corners.
+That is done twice: for every area by itself, to know on which side of its edges it is, and then
+for all together, where it is enough to count them. All of that takes 83 to 115 bytes for each
+corner of Natural Earth's files. With long edges, areas in each other and whatever else was
+tried it was never more than 120, if the places at which edges are cut are counted as corners.
 
 Two things are repaired, because maps have them and the Earth has not (`repair.rs`):
 
@@ -131,11 +138,52 @@ Differences of differences: 2.39 MB. Close to the best that a code for their siz
 do: 1.97 MB, 18% less. The simplest was taken. Compression is a matter for the world's
 container, which will hold much more than this.
 
+## Lines
+
+A line has no inside, so nothing has to become one area, and [what draws it](lines.md) can do
+with less (`strokes.rs`):
+
+1. **What a line is** says the table that comes with the shapes: its kind, and from which level
+   of the maps that are usual on the web it should be seen. Four times that level, rounded, is
+   its rank. The kinds are a list in `xtask/src/lines.rs`, and one that is not in it is an
+   error. Rivers that are dry for a part of the year are dashed, and so are borders that are
+   disputed, indefinite, not recognised or a line of control. Zones beside a border and leased
+   land are left out.
+2. **Courses become one** where two of one kind end in a place, and no third one does. In the
+   file a border is cut wherever another one begins. Each part would be simplified by itself,
+   and its dashes would begin anew.
+3. **On the globe, on faces and in tiles** they are what outlines are: curves off by 5 mm at
+   most, cut at the edges of the cube and at the borders of tiles, and then without the corners
+   that can go while nothing moves by more than 4 steps.
+4. **Dashes** are 48 steps long and 56 apart, 4 to 8 pixels and 5 to 10. They are counted along
+   the line, through all tiles that it passes, anew for each level.
+5. **Not every level has all lines.** A tile that has finer ones is never drawn larger than 724
+   pixels. A line that nobody would see in it even then is not in it. The last level has all,
+   for nothing takes its place, however close somebody comes.
+
+| | lines in the file | drawn | dashed | pieces | strokes | corners | bytes | in memory |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `assets/rivers.strokes` | 1,473 | 1,473 | 11 | 8,218 | 18,564 | 568,297 | 1,389,983 | 2.6 MB |
+| `assets/borders.strokes` | 515 | 506 | 67 | 4,646 | 12,952 | 183,930 | 479,789 | 0.9 MB |
+
+They are made in 0.3 and 0.1 s on one core of an Apple M1 Pro, with 51 and 20 MB of memory at
+most.
+
+| level | rivers: tiles | with a line | corners | most in one tile | borders: tiles | with a line | corners | most in one tile |
+|------:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 6 | 5 | 1,868 | 608 | 6 | 6 | 4,200 | 1,326 |
+| 1 | 24 | 14 | 5,523 | 954 | 24 | 15 | 7,258 | 1,767 |
+| 2 | 76 | 52 | 19,865 | 1,233 | 60 | 42 | 12,423 | 1,671 |
+| 3 | 232 | 142 | 49,918 | 1,490 | 168 | 114 | 20,395 | 1,102 |
+| 4 | 636 | 456 | 112,125 | 906 | 456 | 282 | 31,698 | 628 |
+| 5 | 1,824 | 1,355 | 161,916 | 481 | 1,132 | 699 | 45,810 | 402 |
+| 6 | 5,420 | 3,791 | 217,082 | 406 | 2,800 | 1,551 | 62,146 | 263 |
+
 ## What it refuses
 
-Memory goes by the size of a file, and time too, as long as it is a map. A small file that is made
-for it could take any amount of both. So there are limits, far above what maps need, and what
-is beyond them is refused, within some seconds:
+Memory goes by the size of a file, and time too, as long as it is a map. A small file that is
+made for it could take any amount of both. So there are limits, far above what maps need, and
+what is beyond them is refused, within some seconds:
 
 | no more than | Natural Earth's finest land | what is refused |
 |---|---:|---|
@@ -143,7 +191,8 @@ is beyond them is refused, within some seconds:
 | 4,000,000 places on edges where others end | none | 2,100 copies of an outline beside one with 2,000 corners |
 | 200,000,000 times an edge is compared with another one that is near, and as often with a place | 153,011 and 917,979 | 10,500 long areas side by side; 1,200 lines through one place |
 | 10,000,000 points on curves, 480 MB | 1.6 million | 250 such lines, once they are to be tiles |
-| 2,000,000 borders of tiles that outlines pass on the last level, 250 MB | 8,000 | 8,000 strips from pole to pole |
+| 2,000,000 borders of tiles that outlines or lines pass on the last level, 250 MB | 8,000 | 8,000 strips from pole to pole |
+| 500,000 dashes | none, and 3,224 for its borders | a line that goes 200 times to and fro over 80 degrees, on 10 levels |
 
 ## How it is judged
 
@@ -205,6 +254,17 @@ is beyond them is refused, within some seconds:
 - During development the lakes and the ice were compared with Natural Earth's own outlines at
   84,000 places, on all levels, half of them close to an outline: all that differ are closer to
   one than two thirds of what it may have moved.
+- **Lines are where the map has them, and nothing else is** (`tests/strokes.rs`), asked both
+  ways in latitude and longitude: at every 2 km of a line there is a stroke no more than 4.73
+  steps away, and at every place of a stroke a line of its rank. All coasts of the Earth, as
+  lines of one rank and of any, on six levels. And 400 lines on up to ten levels that wander
+  over the faces of the cube, their edges and corners, a pole, both ends of the map and the
+  borders of tiles. If a line goes round, no stroke of it ends where none goes on, in the next
+  tile or on the next face.
+- **Dashes** of 30 lines on five levels: every one is there, the gaps are empty, and all
+  together are as long as they should be, to 2%.
+- **A line in pieces**, in any order and some of them the other way round, is drawn as the whole
+  one: 40 lines of 60 places. Three that end in one place stay three.
 - `tests/mutants/assembler_*.mutant`: what must be noticed.
 
 ## Known flaws
@@ -233,6 +293,11 @@ is beyond them is refused, within some seconds:
   of corners times how many edges pass one parallel. With five of Natural Earth's files on each
   other those are 315 at most. A comb with 100,000 teeth, each a kilometre long, takes 8 s and
   47 MB, and one with twice as many four times as long.
+- **Lines are simplified by themselves**, as outlines are: a border that is a river, and a river
+  that ends at a coast, may be up to 4 steps beside it.
+- A line's rank is a quarter of a level, so it is seen up to an eighth of a level sooner or
+  later than its table says. A border without a number (4 km around an island in the Uruguay) is
+  seen from as far away as its other half.
 - An edge from pole to pole that goes half way round the globe is a curve with 57,000 corners,
   2.2 MB in tiles. Nobody draws such an edge, but a file of 3 KB with 200 of them is let in and
   takes 450 MB.

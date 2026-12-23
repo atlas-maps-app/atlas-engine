@@ -1,0 +1,8 @@
+# The program that draws lines is never destroyed.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lines_life e2e_land_with_lines_that_fails_anywhere_leaves_nothing_behind
+--- find
+[it.counting, it.covering, it.covering_first, it.icing, it.lining]
+--- replace
+[it.counting, it.covering, it.covering_first, it.icing]
+--- end

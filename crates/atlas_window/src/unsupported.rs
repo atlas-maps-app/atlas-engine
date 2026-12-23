@@ -23,6 +23,9 @@ impl Window {
     pub fn size(&self) -> (u32, u32) {
         match *self {}
     }
+    pub fn density(&self) -> f64 {
+        match *self {}
+    }
     pub fn size_in_points(&self) -> (f64, f64) {
         match *self {}
     }

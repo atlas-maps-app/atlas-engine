@@ -1,0 +1,9 @@
+# A column may have no width: ten thousand of them hide nothing, and one that is asked for is
+# always empty.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+if long == 0 {
+--- replace
+if long == 256 {
+--- end

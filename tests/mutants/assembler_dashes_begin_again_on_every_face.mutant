@@ -1,0 +1,9 @@
+# Where a line comes to another face of the cube a new dash begins, whatever there was before.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes dashes_go_on_from_tile_to_tile
+--- find
+            let points = if kind.dashed {
+--- replace
+            phase *= f64::from(u8::from(points.len() == usize::MAX));
+            let points = if kind.dashed {
+--- end

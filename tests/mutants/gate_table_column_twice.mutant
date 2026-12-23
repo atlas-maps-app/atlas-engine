@@ -1,0 +1,8 @@
+# If a column is there twice, the last one counts.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+if there.is_some() {
+--- replace
+if there.is_some() && there == &place {
+--- end

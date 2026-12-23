@@ -33,7 +33,7 @@ fn camera() -> Camera {
 
 fn view(exposure: f32) -> View {
     let (width, height) = SIZE;
-    View { camera: camera(), width, height, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure }
+    View { camera: camera(), width, height, density: 1.0, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure }
 }
 
 fn file(name: &str) -> PathBuf {

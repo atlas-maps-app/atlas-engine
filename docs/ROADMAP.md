@@ -77,9 +77,11 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
      and counted in the same stencil, each with a switch of its own; measured against two
      other ways to draw several kinds of area (`docs/parts/land.md`).
-   - 6d ▶ **Lines on the ellipsoid**, rivers and borders first (other files of Natural Earth):
-     as wide as they should be on the screen, with smooth edges.
-   - 6e ◻ **Many layers.** More kinds of area, styling, label placement, a switch for each
+   - 6d ✅ **Lines on the ellipsoid.** Rivers and borders, as wide as they should be on the
+     screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle
+     for every edge, in a part of the pass of its own; measured against six other ways, and to
+     be measured again on the first GPU (`docs/parts/lines.md`).
+   - 6e ▶ **Many layers.** More kinds of area, styling, label placement, a switch for each
      layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
      through the gate.
 7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader

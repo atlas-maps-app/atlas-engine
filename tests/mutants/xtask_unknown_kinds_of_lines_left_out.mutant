@@ -1,0 +1,8 @@
+# Lines of a kind that nobody has thought of are left out, and nobody hears of it.
+file: xtask/src/lines.rs
+killed-by: -p xtask lines::
+--- find
+_ => return Err(format!("a line of a kind that is not known: {class:?}")),
+--- replace
+_ => return Ok(None),
+--- end

@@ -1,0 +1,8 @@
+# Where there is no number, there is a zero.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_columns_come_out_as_they_went_in
+--- find
+        return Some(None);
+--- replace
+        return Some((text.is_empty()).then_some(0.0));
+--- end

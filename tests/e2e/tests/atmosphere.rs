@@ -79,7 +79,7 @@ fn limb_view(sun_elevation_deg: f64) -> View {
     let along = DVec3::new(-dip.sin(), dip.cos(), 0.0);
     // Sun ahead of the camera, at the given elevation as seen from that point.
     let e = sun_elevation_deg.to_radians();
-    View { camera, width: W, height: H, sun_dir: along * e.cos() + normal * e.sin(), sun_illuminance: SUN, exposure: 1.0 }
+    View { camera, width: W, height: H, density: 1.0, sun_dir: along * e.cos() + normal * e.sin(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
 /// Colours on the centre column at the given heights (in pixels) above the limb.
@@ -198,6 +198,7 @@ fn e2e_atmosphere_is_finite_and_sane_from_every_angle() {
             },
             width: w,
             height: h,
+            density: 1.0,
             sun_dir: rng.direction(),
             sun_illuminance: SUN,
             exposure: 1.0,
@@ -230,7 +231,8 @@ fn e2e_sky_from_the_ground_is_blue_at_noon_and_dark_at_midnight() {
     // Look 45° above the horizon, away from the sun's azimuth.
     let cam = Camera::from_geodetic(g, 0.0, (45.0f64).to_radians(), 0.0, (40.0f64).to_radians());
     let mut eng = engine(w, h, OutputMode::LinearHdr);
-    let look = |sun: DVec3| View { camera: cam, width: w, height: h, sun_dir: sun.normalize(), sun_illuminance: SUN, exposure: 1.0 };
+    let look =
+        |sun: DVec3| View { camera: cam, width: w, height: h, density: 1.0, sun_dir: sun.normalize(), sun_illuminance: SUN, exposure: 1.0 };
     // Sun 30° from the zenith, towards the east.
     let noon = shoot(&mut eng, &look(up * 0.866 + DVec3::new(0.0, 0.5, 0.0)), Features::ATMOSPHERE, 3);
     let midnight = shoot(&mut eng, &look(-up), Features::ATMOSPHERE, 3);

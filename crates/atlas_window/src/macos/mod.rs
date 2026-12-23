@@ -90,6 +90,8 @@ pub struct Window {
     high_density: bool,
     /// Drawable size in pixels, as last reported.
     size: (u32, u32),
+    /// Its pixels along a point.
+    density: f64,
     had_focus: bool,
     close_reported: bool,
     /// Where the pointer was when a drag was last reported, while one lasts.
@@ -171,6 +173,7 @@ impl Window {
                 layer,
                 high_density: config.high_density,
                 size: (0, 0),
+                density: 1.0,
                 had_focus: false,
                 close_reported: false,
                 drag: None,
@@ -320,12 +323,12 @@ impl Window {
         let _pool = Pool::new();
         // SAFETY: as in `open`; `&mut self` is on the main thread.
         unsafe {
-            let scale = if self.high_density { msg![self.window.id(), "backingScaleFactor"; f64] } else { 1.0 };
+            self.density = if self.high_density { msg![self.window.id(), "backingScaleFactor"; f64] } else { 1.0 };
             let (w, h) = self.size_in_points();
-            let drawable = Size { width: (w * scale).round().max(0.0), height: (h * scale).round().max(0.0) };
+            let drawable = Size { width: (w * self.density).round().max(0.0), height: (h * self.density).round().max(0.0) };
             let size = (drawable.width as u32, drawable.height as u32);
             if size != self.size && size.0 > 0 && size.1 > 0 {
-                msg![self.layer.id(), "setContentsScale:", scale => f64; ()];
+                msg![self.layer.id(), "setContentsScale:", self.density => f64; ()];
                 msg![self.layer.id(), "setDrawableSize:", drawable => Size; ()];
             }
             size
@@ -335,6 +338,12 @@ impl Window {
     /// Size of the drawable in pixels.
     pub fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    /// How many of those pixels there are along a point: 1, or more on a display of high
+    /// density, if all of its pixels are drawn ([`WindowConfig::high_density`]).
+    pub fn density(&self) -> f64 {
+        self.density
     }
 
     /// Size of the content in points, the unit of [`Event::Drag`].

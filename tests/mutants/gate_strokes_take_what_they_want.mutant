@@ -1,0 +1,8 @@
+# The caller has said how much memory lines may take, and nobody looks.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_memory_for_strokes_is_bounded_by_the_caller
+--- find
+if size.bytes().is_none_or(|bytes| bytes > limit) {
+--- replace
+if size.bytes().is_none_or(|bytes| bytes < limit.min(1)) {
+--- end

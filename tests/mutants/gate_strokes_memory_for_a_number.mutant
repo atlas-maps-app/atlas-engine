@@ -1,0 +1,8 @@
+# Memory is taken for as many corners as a file says it has, however short it is.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_memory_for_strokes_is_bounded_by_the_caller
+--- find
+2 * (u64::from(strokes) + u64::from(corners)) + 4 > (file.len() - r.at) as u64
+--- replace
+2 * u64::from(strokes) + 4 > (file.len() - r.at) as u64
+--- end

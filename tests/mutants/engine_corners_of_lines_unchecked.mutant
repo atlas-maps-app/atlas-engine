@@ -1,0 +1,8 @@
+# Tiles of lines may name corners that there are not.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_that_does_not_fit_is_refused
+--- find
+.flat_map(|layer| frame.tiles_of(layer)).chain(lines) {
+--- replace
+.flat_map(|layer| frame.tiles_of(layer)).chain(lines.take(0)) {
+--- end

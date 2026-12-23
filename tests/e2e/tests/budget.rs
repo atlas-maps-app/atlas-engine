@@ -85,7 +85,7 @@ fn e2e_an_aurora_adds_no_draw_no_byte_and_no_allocation() {
     let from = |heading: f64| {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(69.6, 19.0, 400.0), heading, 0.4, 0.0, 1.0);
         let sun_dir = -camera.pos.normalize();
-        View { camera, width: W, height: H, sun_dir, sun_illuminance: SUN, exposure: NIGHT_EXPOSURE }
+        View { camera, width: W, height: H, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: NIGHT_EXPOSURE }
     };
     let usual = Features::ALL.with(Features::DITHER);
     let mut draw = |features: Features, n: usize| {

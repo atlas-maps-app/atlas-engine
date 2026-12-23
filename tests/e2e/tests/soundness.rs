@@ -607,13 +607,20 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
             }
             // What layers are drawn with.
             for not_a_format in [VK_FORMAT_UNDEFINED, 185, 999_999, u32::MAX] {
-                assert!(gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource).is_err(), "a pass of format {not_a_format}");
+                for lines in [false, true] {
+                    let pass = gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
+                    assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines}");
+                }
             }
             for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
-                assert!(gpu.create_mask_images(w, h).is_err(), "a mask of {w}x{h}");
+                for lines in [false, true] {
+                    assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines}");
+                }
             }
             for bytes in [0, 3, 81, max_push + 4] {
-                assert!(gpu.create_bindings(bytes).is_err(), "bindings with {bytes} bytes");
+                for lines in [false, true] {
+                    assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines}");
+                }
             }
             assert!(gpu.create_word_buffer(&[]).is_err(), "no words");
             // (Zeros that nobody looks at take no memory.)
@@ -631,7 +638,10 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
-            assert!(gpu.create_masked_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
+            for lines in [false, true] {
+                let pass = gpu.create_masked_render_pass(rgba, PassEnd::Present, lines);
+                assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines}");
+            }
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");
         assert_eq!(gpu.stats(), settled, "a refused request left something behind");
@@ -743,7 +753,7 @@ fn handle_types(vk: &str) -> Vec<String> {
 /// though no handle or pointer is involved (SPIR-V is not validated).
 /// It goes into the driver with the pipeline that is made of it, and by no
 /// other way.
-const TRUSTS_ITS_DATA: [&str; 3] = ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline"];
+const TRUSTS_ITS_DATA: [&str; 4] = ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline", "create_line_pipeline"];
 
 /// The one function that takes words which are no program: it copies them.
 const TAKES_WORDS: &str = "create_word_buffer";

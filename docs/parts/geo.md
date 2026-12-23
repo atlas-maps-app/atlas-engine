@@ -9,7 +9,8 @@ from. A `Place` is a latitude and a longitude in whole steps of 1e-7 degrees, 8
 bytes: 11 mm apart at most, the resolution of OpenStreetMap; rounding moves
 nothing by more than 8 mm. `Areas` are rings of places, all in one list, with
 where each ring and each area ends. That rings have three places or more and do
-not repeat any is checked when `Areas` are made, whoever makes them.
+not repeat any is checked when `Areas` are made, whoever makes them. `Lines` are courses of two
+places or more in the same way. A line may have several: a river goes on behind a lake.
 
 **The globe in tiles** (`cube`). A cube around the globe, each of its six faces
 quartered again and again. It is seen from the centre, in the space in which the
@@ -19,12 +20,17 @@ Tiles of latitude and longitude, or of Mercator's map, shrink to nothing at the 
 never get there. Here no place is special, and the smallest tile of a level covers a
 fifth of what the largest does. Level 6 has 24,576 tiles of 156 km.
 
-**Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once for each
-level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
-corners on 4096 steps, with the area on their left, from border to border or closed.
-Coming round the border of a tile, inside and outside take turns. A `Builder` checks all
-of this, whoever makes the mosaic, so whoever draws it need not. [The
-assembler](assembler.md) makes them, [the gate](gate.md) reads them.
+**Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once
+for each level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
+corners on 4096 steps, with the area on their left, from border to border or closed. Coming
+round the border of a tile, inside and outside take turns. A `Builder` checks all of this,
+whoever makes the mosaic, so whoever draws it need not. [The assembler](assembler.md) makes
+them, [the gate](gate.md) reads them.
+
+**Lines in tiles** (`strokes`) are the same for [rivers and borders](lines.md). `Strokes` have
+the same tiles. In each are strokes: two corners or more on the same 4096 steps, and a rank,
+which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
+They stand in the order of their ranks, what is seen from farthest away first.
 
 ## What the tests prove about the Sun
 
@@ -63,7 +69,8 @@ The slips these tests must notice are in `tests/mutants/geo_*.mutant`.
 - A tile at a corner of the cube shows five times as much detail per square kilometre as
   one in the middle of a face, for the same size in memory.
 - A `Mosaic` does not know whether neighbours agree about an outline that crosses their
-  border, nor whether outlines cross each other inside of a tile.
+  border, nor whether outlines cross each other inside of a tile. Nor do `Strokes` know
+  whether a line that ends at a border goes on behind it.
 - Heights are ellipsoidal. No geoid (EGM2008) yet, so "sea level" is not
   available.
 - No Moon, planets or stars yet (planned port of the stardroid catalogue).

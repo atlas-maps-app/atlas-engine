@@ -1,0 +1,8 @@
+# Where two edges of a line meet both are added, and every corner is a bright dot.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
+--- find
+                colorBlendOp: VK_BLEND_OP_MAX,
+--- replace
+                colorBlendOp: 0, // VK_BLEND_OP_ADD
+--- end

@@ -1,0 +1,8 @@
+# The lines of a frame are still there in the next one.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib every_kind_of_line_has_a_list_of_its_own
+--- find
+(self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
+--- replace
+self.tiles_len = [0; Layer::ALL.len()];
+--- end

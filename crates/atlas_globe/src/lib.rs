@@ -9,7 +9,7 @@
 pub mod look;
 pub mod shaders_gen;
 
-use atlas_frame::{DrawPacket, Features, Frame, FrameFull, MAX_SPEC_WORDS, OutputMode, PipelineKey, Sky, View};
+use atlas_frame::{DrawPacket, Features, Frame, FrameFull, Line, MAX_SPEC_WORDS, OutputMode, PipelineKey, Sky, View};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 
@@ -17,14 +17,15 @@ use atlas_math::DVec3;
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0 to 11 in globe.frag).
-pub const SPEC_WORDS: usize = 12;
+/// Number of specialization constants (`constant_id` 0 to 13 in globe.frag).
+pub const SPEC_WORDS: usize = 14;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
 pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
 pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];
+pub const BORDER_COLOR: [f64; 3] = [0.900, 0.350, 0.100];
 pub const GRATICULE_COLOR: [f64; 3] = [0.90, 0.90, 0.90];
 pub const GRATICULE_OPACITY: f64 = 0.6;
 pub const GRATICULE_STEP_DEG: f64 = 10.0;
@@ -79,7 +80,9 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[8] = features.contains(Features::SUN) as u32;
     spec[9] = if dither { output.steps() } else { 1 };
     spec[LAND_WORD] = features.contains(Features::LAND) as u32;
-    spec[ICE_WORD] = features.contains(Features::LAND.with(Features::ICE)) as u32;
+    for (word, part) in [(ICE_WORD, Features::ICE), (RIVERS_WORD, Features::RIVERS), (BORDERS_WORD, Features::BORDERS)] {
+        spec[word] = features.contains(Features::LAND.with(part)) as u32;
+    }
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -105,14 +108,11 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twelve specialization constants");
+        return Err("the globe program takes fourteen specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, land, ice] =
-        packet.key.spec[..SPEC_WORDS]
-    else {
-        unreachable!("SPEC_WORDS is twelve");
-    };
-    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 || sun > 1 || land > 1 || ice > 1 {
+    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, on_the_ground @ ..] =
+        packet.key.spec;
+    if [atmosphere, graticule, aurora, dither, sun].iter().chain(&on_the_ground).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -139,9 +139,12 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Where the switches for land and for ice are among the specialization constants.
+/// Where the switches for land and what is on it are among the specialization constants.
 const LAND_WORD: usize = 10;
 const ICE_WORD: usize = 11;
+const RIVERS_WORD: usize = 12;
+const BORDERS_WORD: usize = 13;
+const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
 /// frame with tiles of it says.
@@ -152,6 +155,15 @@ pub fn reads_land(key: &PipelineKey) -> bool {
 /// Whether it tells ice from the rest.
 pub fn reads_ice(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[ICE_WORD] == 1
+}
+
+/// Which kinds of lines it shows. Only a frame with tiles of them says where there are any.
+pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
+    let word = match line {
+        Line::Rivers => RIVERS_WORD,
+        Line::Borders => BORDERS_WORD,
+    };
+    key.shader == SHADER_ID && key.spec[word] == 1
 }
 
 /// Packs the view into the shader's push-constant block.
@@ -242,6 +254,7 @@ mod tests {
             camera: Camera::look_at(DVec3::new(3.0 * WGS84_A, 0.0, 0.0), DVec3::ZERO, DVec3::Z, 0.8),
             width: 640,
             height: 480,
+            density: 1.0,
             sun_dir: DVec3::new(0.0, 1.0, 0.0),
             sun_illuminance: 20.0,
             exposure: 1.0,
@@ -359,6 +372,39 @@ mod tests {
         for neither in [2, u32::MAX] {
             packet.key.spec[ICE_WORD] = neither;
             assert!(check_packet(&packet).is_err());
+        }
+    }
+
+    #[test]
+    fn rivers_and_borders_have_switches_too() {
+        let key = |features| pipeline_key(features, 2, OutputMode::SdrSrgb);
+        for features in [Features::NONE, Features::ALL.with(Features::SUN)] {
+            for (line, word) in [(Line::Rivers, 12), (Line::Borders, 13)] {
+                let with = |features: Features| key(features.with(line.feature()));
+                assert_eq!(with(features), key(features), "{line:?} on nothing");
+                for ground in [features.with(Features::LAND), features.with(Features::LAND).with(Features::ICE)] {
+                    let (without, with) = (key(ground), with(ground));
+                    assert_eq!((without.spec[word], with.spec[word]), (0, 1), "{line:?}");
+                    let mut other = with;
+                    other.spec[word] = 0;
+                    assert_eq!(other, without, "{line:?} changes something of the others");
+                    let read = |key: &PipelineKey| Line::ALL.map(|other| reads_lines(key, other));
+                    assert_eq!((read(&without), read(&with)), ([false; 2], Line::ALL.map(|other| other == line)));
+                    assert_eq!(read(&PipelineKey { shader: SHADER_ID + 1, ..with }), [false; 2], "constants of another program");
+                }
+            }
+        }
+        let mut frame = Frame::new();
+        let all = Features::ALL.with(Features::LAND).with(Features::RIVERS).with(Features::BORDERS);
+        emit(&mut frame, &view(), all, 2, OutputMode::SdrSrgb).unwrap();
+        let packet = frame.packets()[0];
+        assert_eq!((packet.key.spec[10..14].to_vec(), check_packet(&packet)), (vec![1, 0, 1, 1], Ok(())));
+        for word in [12, 13] {
+            for neither in [2, u32::MAX] {
+                let mut packet = packet;
+                packet.key.spec[word] = neither;
+                assert!(check_packet(&packet).is_err(), "constant {word} is {neither}");
+            }
         }
     }
 

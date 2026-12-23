@@ -12,6 +12,10 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
   application owns the loop: `poll` hands over what has happened, `wait`
   sleeps until something does. There are no callbacks into Rust.
 - **Elsewhere** `Window::open` returns `Unsupported`.
+- **Displays with several pixels where others have one** are given one pixel for each point, and
+  the system makes them larger. With `--high-density` all of them are drawn: four times as many
+  on most. `Window::density` says how many there are along a point, and
+  [lines](lines.md) are as many times as wide, so that they look the same.
 
 A message to an Objective-C object is a C call whose types nobody checks. The
 `msg!` macro states them, and debug builds compare them with the ones the
@@ -95,6 +99,7 @@ are always the same.
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
 | G, T, N, U | graticule, atmosphere, northern lights, sun on or off |
 | C, K, I | land (its coasts), lakes, ice on or off |
+| V, B | rivers, borders on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -118,16 +123,17 @@ At rest it uses under 1% of one core. The frame rate says nothing about a GPU.
 ## Tests
 
 `crates/atlas_app/tests/window.rs` starts the real program with `--script`. Keys and pointer
-movements are posted to the system's event queue and come back the way a person's would. The
-test works out the same flight from the camera's rules, draws it offscreen, and requires the
-same camera, to the last bit, and the same picture, byte for byte. Two more tests cover drawing
-only when something changes, and resizing, switching parts and closing. Five are about the land:
-switched off, it leaves nothing behind on the GPU (the step `memory` of a script says how many
-bytes and objects there are, and the test knows how many there have to be); lakes and ice come
-and go by themselves, and each takes its own memory along; a window that grows until there is no
-memory for it goes on without; and if a key asks for ice and its file has gone bad, or there is
-no memory, all else stays on show and the program says why. The order of all Vulkan calls is
-watched in the program itself (`docs/parts/vk.md`).
+movements are posted to the system's event queue and come back the way a person's would. The test
+works out the same flight from the camera's rules, draws it offscreen, and requires the same camera,
+to the last bit, and the same picture, byte for byte. Two more tests cover drawing only when
+something changes, and resizing, switching parts and closing. One draws all pixels of the display
+that there is, and lines as wide as it says. Six are about the land: switched off, it leaves nothing
+behind on the GPU (the step `memory` of a script says how many bytes and objects there are, and the
+test knows how many there have to be); lakes, ice, rivers and borders come and go by themselves, and
+each takes its own memory along; a window that grows until there is no memory for it goes on
+without; and if a key asks for ice and its file has gone bad, or there is no memory, all else stays
+on show and the program says why. The order of all Vulkan calls is watched in the program itself
+(`docs/parts/vk.md`).
 
 `crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway: the pictures
 while the eyes adapt, with the lights on and off, byte for byte; what the keys do to the

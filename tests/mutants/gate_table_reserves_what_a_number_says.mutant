@@ -1,0 +1,10 @@
+# Memory is reserved for as many rows as the table says it has, before it is known that they are
+# there.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_memory_for_a_table_is_bounded_by_the_file
+--- find
+    let end = begin as u64 + u64::from(rows) * length as u64;
+--- replace
+    drop(core::hint::black_box(Vec::<Row<T, N>>::with_capacity(rows.min(1 << 20) as usize)));
+    let end = begin as u64 + u64::from(rows) * length as u64;
+--- end

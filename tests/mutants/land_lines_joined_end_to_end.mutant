@@ -1,0 +1,8 @@
+# A line is drawn from the end of every stroke to the beginning of the next.
+file: crates/atlas_land/src/lines.rs
+killed-by: -p atlas_land --lib strokes_become_words_in_the_order_of_their_ranks
+--- find
+words.push(word(BEGINS, stroke.corners[0]));
+--- replace
+words.push(word(if words.len() == begins[first].at as usize { BEGINS } else { rank }, stroke.corners[0]));
+--- end

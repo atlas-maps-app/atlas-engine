@@ -1,0 +1,8 @@
+# A number that was too long for its column, which is written in stars, is taken for damage.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_columns_come_out_as_they_went_in
+--- find
+if text.bytes().all(|byte| byte == b'*') {
+--- replace
+if text.is_empty() {
+--- end

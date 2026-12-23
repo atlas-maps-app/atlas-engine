@@ -1,0 +1,8 @@
+# Ranks are cut off instead of rounded.
+file: xtask/src/lines.rs
+killed-by: -p xtask lines::
+--- find
+rank: (4.0 * zoom).round() as u8
+--- replace
+rank: (4.0 * zoom).floor() as u8
+--- end

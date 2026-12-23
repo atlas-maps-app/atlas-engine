@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/shapefile.rs
 killed-by: -p atlas_gate --test shapefile e2e_rings_of_which_rounding_leaves_nothing_can_be_left_out
 --- find
-        if ring_ends.len() as u32 > area_ends.last().copied().unwrap_or(0) {
+if part_ends.len() as u32 > shape_ends.last().copied().unwrap_or(0) {
 --- replace
-        if ring_ends.len() as u32 >= area_ends.last().copied().unwrap_or(0) {
+if part_ends.len() as u32 >= shape_ends.last().copied().unwrap_or(0) {
 --- end

@@ -4,9 +4,10 @@
 //! The first part of such a pass counts, for four samples of every pixel, how
 //! often areas go around them, and paints the ones that are inside; then other
 //! areas can be counted, and painted over them. The mean of a pixel's samples is
-//! its mask. The second part draws to the target and reads the mask of the pixel
-//! it is at. All of this happens inside one pass, so that a GPU that draws in
-//! tiles can keep it on the chip.
+//! its mask. If there are lines, too, the second part draws them, to an image of their
+//! own with one sample. The last part draws to the target and reads the mask of the
+//! pixel it is at, and its lines. All of this happens inside one pass, so that a GPU
+//! that draws in tiles can keep it on the chip.
 
 use super::*;
 
@@ -34,16 +35,18 @@ pub struct MaskImages {
     pub counts: Image,
     /// The mean of each pixel's samples.
     pub mask: Image,
+    /// Two numbers for each pixel, for lines. [`Image::NULL`] if there are none.
+    pub lines: Image,
 }
 
 impl MaskImages {
-    pub const NULL: Self = Self { samples: Image::NULL, counts: Image::NULL, mask: Image::NULL };
+    pub const NULL: Self = Self { samples: Image::NULL, counts: Image::NULL, mask: Image::NULL, lines: Image::NULL };
 }
 
 /// How the programs of a pass with a mask get at their data: descriptor set 0
-/// with a buffer of numbers for vertex shaders (binding 0) and the mask for
-/// fragment shaders (binding 1, input attachment 0), and push constants for
-/// both.
+/// with a buffer of numbers for vertex shaders (binding 0) and, for fragment
+/// shaders, the mask (binding 1, input attachment 0) and lines if there are any
+/// (binding 2, input attachment 1), and push constants for both.
 #[derive(Clone, Copy, Debug)]
 pub struct Bindings {
     pub layout: VkPipelineLayout,
@@ -84,7 +87,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color => return None,
+        Paints::Color | Paints::Most => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -152,8 +155,8 @@ impl Gpu {
             .ok_or(GpuError::UnsupportedFormat(VK_FORMAT_S8_UINT))
     }
 
-    /// The images of a mask for a target of this size.
-    pub fn create_mask_images(&mut self, width: u32, height: u32) -> Result<MaskImages, GpuError> {
+    /// The images of a mask for a target of this size, with one for `lines` or without.
+    pub fn create_mask_images(&mut self, width: u32, height: u32, lines: bool) -> Result<MaskImages, GpuError> {
         self.check_target_size(width, height)?;
         const COLOR: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
         let stencil = self.stencil_format()?;
@@ -166,14 +169,18 @@ impl Gpu {
             aspect: VK_IMAGE_ASPECT_STENCIL_BIT | depth,
         };
         let mask = ImageKind { format: VK_FORMAT_R8_UNORM, usage: COLOR | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, ..COLOR_IMAGE };
+        let two = ImageKind { format: VK_FORMAT_R8G8_UNORM, ..mask };
         let mut out = MaskImages::NULL;
         let made = (|| {
-            for kind in [&samples, &counts, &mask] {
+            for kind in [&samples, &counts, &mask].into_iter().chain(lines.then_some(&two)) {
                 self.check_combination(width, height, kind)?;
             }
             out.samples = self.make_image(width, height, &samples, &FORGOTTEN)?;
             out.counts = self.make_image(width, height, &counts, &FORGOTTEN)?;
             out.mask = self.make_image(width, height, &mask, &FORGOTTEN)?;
+            if lines {
+                out.lines = self.make_image(width, height, &two, &FORGOTTEN)?;
+            }
             Ok(())
         })();
         if let Err(e) = made {
@@ -185,22 +192,22 @@ impl Gpu {
     }
 
     /// # Safety
-    /// As for [`destroy_image`](Self::destroy_image), for each of the three.
+    /// As for [`destroy_image`](Self::destroy_image), for each of them.
     pub unsafe fn destroy_mask_images(&mut self, images: MaskImages) {
-        for image in [images.samples, images.counts, images.mask] {
+        for image in [images.samples, images.counts, images.mask, images.lines] {
             // SAFETY: per the contract above.
             unsafe { self.destroy_image(image) };
         }
     }
 
-    /// A pass in two parts. The first, subpass 0, counts and covers (see
-    /// [`create_count_pipeline`](Self::create_count_pipeline) and
-    /// [`create_cover_pipeline`](Self::create_cover_pipeline)); the second,
-    /// subpass 1, draws to a target as the pass of
-    /// [`create_color_render_pass`](Self::create_color_render_pass) does, and
-    /// reads the mask. Attachments: the target, then the images of a
-    /// [`MaskImages`] in the order of its fields.
-    pub fn create_masked_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
+    /// A pass in two parts, or with `lines` in three. The first, subpass 0, counts and
+    /// covers (see [`create_count_pipeline`](Self::create_count_pipeline) and
+    /// [`create_cover_pipeline`](Self::create_cover_pipeline)); then lines are drawn
+    /// ([`create_line_pipeline`](Self::create_line_pipeline)); the last one draws to a
+    /// target as the pass of [`create_color_render_pass`](Self::create_color_render_pass)
+    /// does, and reads the mask and the lines. Attachments: the target, then the images
+    /// of a [`MaskImages`] in the order of its fields. All but the mask are cleared.
+    pub fn create_masked_render_pass(&mut self, format: u32, end: PassEnd, lines: bool) -> Result<VkRenderPass, GpuError> {
         let target = self.target_attachment(format, end)?;
         // Cleared, and forgotten at the end of the pass.
         let passing = |format, samples, layout| VkAttachmentDescription {
@@ -222,11 +229,14 @@ impl Gpu {
             VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(VK_FORMAT_R8_UNORM, SAMPLES, PAINTED) },
             VkAttachmentDescription { stencilLoadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(self.stencil_format()?, SAMPLES, COUNTED) },
             passing(VK_FORMAT_R8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ),
+            VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(VK_FORMAT_R8G8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ) },
         ];
         let used = |attachment, layout| VkAttachmentReference { attachment, layout };
         let (drawn, samples, counts) = (used(0, PAINTED), used(1, PAINTED), used(2, COUNTED));
-        let (mask, read) = (used(3, PAINTED), used(3, READ));
-        let subpasses = [
+        let (mask, line, read) = (used(3, PAINTED), used(4, PAINTED), [used(3, READ), used(4, READ)]);
+        // The mask is kept while lines are drawn.
+        let kept = 3;
+        let all = [
             VkSubpassDescription {
                 pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
                 colorAttachmentCount: 1,
@@ -237,16 +247,36 @@ impl Gpu {
             },
             VkSubpassDescription {
                 pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
-                inputAttachmentCount: 1,
-                pInputAttachments: &read,
+                colorAttachmentCount: 1,
+                pColorAttachments: &line,
+                preserveAttachmentCount: 1,
+                pPreserveAttachments: &kept,
+                ..VkSubpassDescription::zeroed()
+            },
+            VkSubpassDescription {
+                pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
+                inputAttachmentCount: 1 + lines as u32,
+                pInputAttachments: read.as_ptr(),
                 colorAttachmentCount: 1,
                 pColorAttachments: &drawn,
                 ..VkSubpassDescription::zeroed()
             },
         ];
-        let [after_the_copy, before_the_copy] = target_dependencies(1);
+        let without = [all[0], all[2]];
+        let subpasses = if lines { &all[..] } else { &without };
+        let last = subpasses.len() as u32 - 1;
+        let [after_the_copy, before_the_copy] = target_dependencies(last);
         const COUNTING: u32 = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         const COUNTS: u32 = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        let given_to_the_last = |part| VkSubpassDependency {
+            srcSubpass: part,
+            dstSubpass: last,
+            srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dstAccessMask: VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dependencyFlags: VK_DEPENDENCY_BY_REGION_BIT,
+        };
         let dependencies = [
             // Every frame uses the same images: the frame before must be done
             // with them, that is with painting and (an earlier stage, so it
@@ -264,24 +294,29 @@ impl Gpu {
             },
             // The mask of a pixel is painted before that pixel is drawn, and before it
             // is given up at the end of the pass, which counts as a write.
-            VkSubpassDependency {
-                srcSubpass: 0,
-                dstSubpass: 1,
-                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                dstAccessMask: VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                dependencyFlags: VK_DEPENDENCY_BY_REGION_BIT,
-            },
+            given_to_the_last(0),
             after_the_copy,
             before_the_copy,
+            // The same for the lines: their image is the one of the frame before, too, and
+            // theirs are done before they are read.
+            VkSubpassDependency {
+                srcSubpass: VK_SUBPASS_EXTERNAL,
+                dstSubpass: 1,
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                dependencyFlags: 0,
+            },
+            given_to_the_last(1),
         ];
+        let without_lines = dependencies.len() - 2;
         let ci = VkRenderPassCreateInfo {
-            attachmentCount: attachments.len() as u32,
+            attachmentCount: 4 + lines as u32,
             pAttachments: attachments.as_ptr(),
             subpassCount: subpasses.len() as u32,
             pSubpasses: subpasses.as_ptr(),
-            dependencyCount: dependencies.len() as u32,
+            dependencyCount: if lines { dependencies.len() } else { without_lines } as u32,
             pDependencies: dependencies.as_ptr(),
             ..VkRenderPassCreateInfo::new()
         };
@@ -293,7 +328,7 @@ impl Gpu {
     /// # Safety
     /// As for [`create_framebuffer`](Self::create_framebuffer), with a pass of
     /// [`create_masked_render_pass`](Self::create_masked_render_pass) and live
-    /// images made for this size.
+    /// images made for this size, both with lines or both without.
     pub unsafe fn create_masked_framebuffer(
         &mut self,
         pass: VkRenderPass,
@@ -302,33 +337,33 @@ impl Gpu {
         width: u32,
         height: u32,
     ) -> Result<VkFramebuffer, GpuError> {
-        let views = [target, images.samples.view, images.counts.view, images.mask.view];
+        let views = [target, images.samples.view, images.counts.view, images.mask.view, images.lines.view];
+        let views = if images.lines.view.is_null() { &views[..4] } else { &views };
         // SAFETY: per the contract above.
-        unsafe { self.make_framebuffer(pass, &views, width, height) }
+        unsafe { self.make_framebuffer(pass, views, width, height) }
     }
 
-    /// Room for one buffer and one mask, and a pipeline layout with them and a
-    /// block of `push_bytes` bytes of push constants for both stages.
-    pub fn create_bindings(&mut self, push_bytes: u32) -> Result<Bindings, GpuError> {
-        const KINDS: [(u32, u32); 2] = [
-            (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_VERTEX_BIT),
-            (VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT),
-        ];
+    /// Room for one buffer and one mask, if wished with `lines`, and a pipeline layout with
+    /// them and a block of `push_bytes` bytes of push constants for both stages.
+    pub fn create_bindings(&mut self, push_bytes: u32, lines: bool) -> Result<Bindings, GpuError> {
+        const IMAGE: (u32, u32) = (VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT);
+        const KINDS: [(u32, u32); 3] = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_VERTEX_BIT), IMAGE, IMAGE];
+        let count = 2 + lines as u32;
         let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         self.check_push_range(stages, push_bytes)?;
         let l = self.layer_fns()?;
-        let bindings = [0, 1].map(|k| VkDescriptorSetLayoutBinding {
+        let bindings = [0, 1, 2].map(|k| VkDescriptorSetLayoutBinding {
             binding: k as u32,
             descriptorType: KINDS[k].0,
             descriptorCount: 1,
             stageFlags: KINDS[k].1,
             pImmutableSamplers: null(),
         });
-        let sizes = KINDS.map(|(kind, _)| VkDescriptorPoolSize { r#type: kind, descriptorCount: 1 });
+        let sizes = [(KINDS[0].0, 1), (IMAGE.0, count - 1)].map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
         let mut out = Bindings::NULL;
         let made: Result<(), GpuError> = (|| {
             let ci = VkDescriptorSetLayoutCreateInfo {
-                bindingCount: bindings.len() as u32,
+                bindingCount: count,
                 pBindings: bindings.as_ptr(),
                 ..VkDescriptorSetLayoutCreateInfo::new()
             };
@@ -364,27 +399,30 @@ impl Gpu {
         Ok(out)
     }
 
-    /// Lets the programs find `words` and the mask of `images`.
+    /// Lets the programs find `words` and the mask of `images`, and its lines.
     ///
     /// # Safety
     /// All of them are live objects of this `Gpu`, `words` one of
     /// [`create_word_buffer`](Self::create_word_buffer), and no pending command
-    /// buffer uses the set. They outlive its use.
+    /// buffer uses the set. They outlive its use. The bindings have room for lines
+    /// if the images have some.
     pub unsafe fn bind(&self, bindings: &Bindings, words: &HostBuffer, images: &MaskImages) {
         let Some(l) = &self.l else { return };
         let buffer = VkDescriptorBufferInfo { buffer: words.buffer, offset: 0, range: VK_WHOLE_SIZE };
-        let mask = VkDescriptorImageInfo {
+        let [mask, lines] = [images.mask, images.lines].map(|image| VkDescriptorImageInfo {
             sampler: VkSampler::NULL,
-            imageView: images.mask.view,
+            imageView: image.view,
             imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        };
+        });
         let write = VkWriteDescriptorSet { dstSet: bindings.set, descriptorCount: 1, ..VkWriteDescriptorSet::new() };
         let writes = [
             VkWriteDescriptorSet { descriptorType: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, pBufferInfo: &buffer, ..write },
             VkWriteDescriptorSet { dstBinding: 1, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &mask, ..write },
+            VkWriteDescriptorSet { dstBinding: 2, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &lines, ..write },
         ];
+        let count = if images.lines.view.is_null() { 2 } else { 3 };
         // SAFETY: per the contract above; pointers reference live locals.
-        unsafe { (l.vkUpdateDescriptorSets)(self.device, writes.len() as u32, writes.as_ptr(), 0, null()) };
+        unsafe { (l.vkUpdateDescriptorSets)(self.device, count, writes.as_ptr(), 0, null()) };
     }
 
     /// # Safety
@@ -446,5 +484,23 @@ impl Gpu {
         let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
         unsafe { self.make_pipeline(&desc, Paints::Counted { again }) }
+    }
+
+    /// Draws the triangles that `vert` makes to the image for lines, where of the two
+    /// numbers that `frag` writes for a pixel the most remains, of each.
+    ///
+    /// # Safety
+    /// As for [`create_count_pipeline`](Self::create_count_pipeline), with a pass with
+    /// lines and a fragment shader that writes two numbers.
+    pub unsafe fn create_line_pipeline(
+        &mut self,
+        vert: &[u32],
+        frag: &[u32],
+        layout: VkPipelineLayout,
+        pass: VkRenderPass,
+    ) -> Result<VkPipeline, GpuError> {
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 1 };
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(&desc, Paints::Most) }
     }
 }

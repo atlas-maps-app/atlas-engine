@@ -1,0 +1,8 @@
+# A rank is half a level of zoom instead of a quarter: lines come much too late.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::a_rank_is_a_quarter_of_a_level
+--- find
+(-0.25 * f64::from(rank)).exp2()
+--- replace
+(-0.5 * f64::from(rank)).exp2()
+--- end

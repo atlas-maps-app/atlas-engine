@@ -1,0 +1,8 @@
+# Where a tile has both, the borders in it are the rivers again.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib every_line_that_shows_is_drawn_and_few_others
+--- find
+let before = node.outline & ((1 << part) - 1);
+--- replace
+let before = node.outline & ((1 << part.min(LAYERS)) - 1);
+--- end

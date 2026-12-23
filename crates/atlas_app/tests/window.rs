@@ -17,6 +17,7 @@ use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, ecef_to_geodetic, sun::sun_direction_ecef};
 use atlas_math::{DQuat, DVec3};
 use e2e::land::{World, shipped_file, shipped_files};
+use e2e::lines::shipped_line_files;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
 use std::process::Command;
@@ -51,7 +52,11 @@ fn fly_over(ground: &[(&str, PathBuf)], name: &str, size: &str, script: &str, an
     atlas.args(["--window", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
     atlas.args(["--lat", "45", "--lon", "5", "--alt", "4000000", "--pitch", "-60", "--script"]).arg(&path);
     for (option, file) in ground {
-        atlas.arg(option).arg(file);
+        atlas.arg(option);
+        // (An option that takes nothing has none.)
+        if !file.as_os_str().is_empty() {
+            atlas.arg(file);
+        }
     }
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
@@ -93,8 +98,13 @@ fn start() -> Camera {
 }
 
 /// The picture file the program should have written for this camera.
-fn picture(camera: Camera, features: Features, (width, height): (u32, u32)) -> Vec<u8> {
-    let view = View { camera, width, height, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure: 1.0 };
+fn picture(camera: Camera, features: Features, size: (u32, u32)) -> Vec<u8> {
+    picture_on_a_display(camera, features, size, 1.0)
+}
+
+/// The same on a display that has so many pixels where others have one.
+fn picture_on_a_display(camera: Camera, features: Features, (width, height): (u32, u32), density: f32) -> Vec<u8> {
+    let view = View { camera, width, height, density, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure: 1.0 };
     let mut eng = engine(width, height, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
     let scene = Scene { land: World::given(&mut eng, features), ..Scene::default() };
@@ -262,6 +272,94 @@ fn e2e_window_switches_lakes_and_ice() {
     let (lakes, ice) = (with_all[0] - no_lakes[0], with_all[0] - no_ice[0]);
     assert!(lakes > 1_000_000 && ice > 1_000_000 && (lakes + ice).abs_diff(both) < 3 * 4096, "{lakes} + {ice}, {both}");
     assert!(no_lakes[0] - land[0] == ice && land[0] > none[0], "{there:?}");
+}
+
+/// The keys for rivers and borders do the same for them, and take the image that lines are drawn in
+/// with the last of them.
+#[test]
+fn e2e_window_switches_rivers_and_borders() {
+    let _gpu = gpu_lock();
+    let all = PARTS.with(Features::RIVERS).with(Features::BORDERS);
+    let bare = PARTS.without(Features::LAND);
+    let steps = [
+        ("", all),
+        ("v", all.without(Features::RIVERS)),
+        ("b", PARTS),
+        ("v", all.without(Features::BORDERS)),
+        ("b", all),
+        ("c", bare),
+        ("v", bare),
+        ("c", all.without(Features::RIVERS)),
+        ("v", all),
+    ];
+    let shots: Vec<PathBuf> = (0..steps.len()).map(|n| file(&format!("lines_{n}.png"))).collect();
+    let mut script = String::new();
+    for ((key, _), shot) in steps.iter().zip(&shots) {
+        if !key.is_empty() {
+            script += &format!("press {key}\nrelease {key}\n");
+        }
+        script += &format!("capture {}\nframes 3\nmemory\n", shot.display());
+    }
+    let [rivers, borders] = shipped_line_files();
+    let ground = [("--land", shipped_file()), ("--rivers", rivers), ("--borders", borders)];
+    let Some((out, complaint)) = fly_over(&ground, "lines", "400x260", &script, "") else { return };
+    assert!(complaint.is_empty(), "{complaint}");
+    let mut pictures = Vec::new();
+    for ((key, features), shot) in steps.iter().zip(&shots) {
+        let shown = std::fs::read(shot).unwrap_or_else(|e| panic!("{}: {e}", shot.display()));
+        assert!(shown == picture(start(), *features, (400, 260)), "after {key:?}: {}", shot.display());
+        pictures.push(shown);
+    }
+    for (a, b) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (2, 5)] {
+        assert!(pictures[a] != pictures[b], "{:?} and {:?} are the same", steps[a], steps[b]);
+    }
+    // Bytes, allocations and objects.
+    let memory = |line: &str| -> Vec<u64> { line.split_whitespace().filter_map(|word| word.parse().ok()).collect() };
+    let there: Vec<Vec<u64>> = out.lines().filter_map(|line| line.strip_prefix("memory: ")).map(memory).collect();
+    let [with_all, no_rivers, land, no_borders, again, none, still_none, no_rivers_again, at_last] = &there[..] else { panic!("{out}") };
+    let taken = |memory: &[u64]| [memory[0], memory[1]];
+    assert_eq!([with_all, no_rivers, none].map(|m| taken(m)), [again, no_rivers_again, still_none].map(|m| taken(m)), "{there:?}");
+    assert_eq!(taken(with_all), taken(at_last), "{there:?}");
+    // Each kind's own corners, to the size in which this driver counts.
+    let words = |world: &World| 4 * world.corners.words().len() as u64;
+    let both = words(World::with_lines()) - words(World::everything());
+    let (rivers, borders) = (with_all[0] - no_rivers[0], with_all[0] - no_borders[0]);
+    assert!(rivers > 2_000_000 && borders > 700_000 && (rivers + borders).abs_diff(both) < 3 * 4096, "{rivers} + {borders}, {both}");
+    // The first of them, whichever it is, brings the image: two bytes for each pixel of the window.
+    for (first, corners) in [(no_rivers, borders), (no_borders, rivers)] {
+        let image = first[0] - land[0] - corners;
+        assert!((2 * 400 * 260..3 * 400 * 260).contains(&image) && first[1] == land[1] + 1, "{image} bytes in {there:?}");
+    }
+}
+
+/// On a display that has several small pixels where others have one all of them are drawn if that
+/// is asked for, and lines are as many of them wide. Whoever says how many is believed.
+#[test]
+fn e2e_window_draws_lines_as_wide_as_its_display_is_dense() {
+    let _gpu = gpu_lock();
+    let features = PARTS.with(Features::BORDERS);
+    let [_, borders] = shipped_line_files();
+    let ground = [("--land", shipped_file()), ("--borders", borders)];
+    let script = |shot: &PathBuf| format!("capture {}\nframes 1\n", shot.display());
+    let [plain, dense, told] = ["plain", "dense", "told"].map(|name| file(&format!("density_{name}.png")));
+    // One pixel for each point, whatever the display has.
+    let Some((out, _)) = fly_over(&ground, "density_plain", "300x200", &script(&plain), "") else { return };
+    assert_eq!(line(&out, "frames:")[2], "300x200", "{out}");
+    assert!(std::fs::read(&plain).expect("a picture") == picture(start(), features, (300, 200)), "one pixel for each point");
+    // All that it has.
+    let [land, borders] = ground.clone();
+    let all_pixels = [land.clone(), borders.clone(), ("--high-density", PathBuf::new())];
+    let (out, _) = fly_over(&all_pixels, "density_dense", "300x200", &script(&dense), "").expect("windows");
+    let size: Vec<u32> = line(&out, "frames:")[2].split('x').map(|side| side.parse().expect("a number")).collect();
+    let density = size[0] as f32 / 300.0;
+    assert!(density >= 1.0 && size[1] as f32 == 200.0 * density, "{out}");
+    let expected = picture_on_a_display(start(), features, (size[0], size[1]), density);
+    assert!(std::fs::read(&dense).expect("a picture") == expected, "all pixels, {density} for each point");
+    // More than it has, in a window of as many pixels as points.
+    let more = [land, borders, ("--density", PathBuf::from("2.5"))];
+    fly_over(&more, "density_told", "300x200", &script(&told), "").expect("windows");
+    let expected = picture_on_a_display(start(), features, (300, 200), 2.5);
+    assert!(std::fs::read(&told).expect("a picture") == expected, "2.5 because somebody says so");
 }
 
 /// The window grows, and there is no memory for what the land is drawn with in that size:

@@ -22,7 +22,7 @@ const OUTPUTS: [OutputMode; 3] = [OutputMode::SdrSrgb, OutputMode::SdrSrgb10, Ou
 fn from(place: (f64, f64, f64), heading: f64, pitch: f64, time: f64, exposure: f32) -> View {
     let place = Geodetic::from_degrees(place.0, place.1, place.2);
     let camera = Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, FIELD_OF_VIEW.to_radians());
-    View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun_direction_ecef(time), sun_illuminance: SUN, exposure }
+    View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun_direction_ecef(time), sun_illuminance: SUN, exposure }
 }
 
 /// Soft gradients of the kinds the engine draws, and whether they are so slow

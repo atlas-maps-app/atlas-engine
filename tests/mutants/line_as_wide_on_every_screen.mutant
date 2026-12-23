@@ -1,0 +1,8 @@
+# A line has as many pixels on a fine screen as on an ordinary one, and is hardly seen there.
+file: shaders/line.vert
+killed-by: -p e2e --test lines e2e_a_finer_screen_shows_the_same_lines
+--- find
+return 0.5 * pc.density * max(width, 0.0);
+--- replace
+return 0.5 * max(width, 0.0);
+--- end

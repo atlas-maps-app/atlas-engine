@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test land_life e2e_the_mask_lives_inside_of_a_pass
 --- find
-                dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 --- replace
-                dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 --- end
