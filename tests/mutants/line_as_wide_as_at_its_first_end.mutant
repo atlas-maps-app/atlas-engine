@@ -1,0 +1,9 @@
+# A line that grows along an edge that goes away from the viewer has the width of the edge's
+# first end all along.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_the_finest_lines_grow_along_their_edges
+--- find
+    float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
+--- replace
+    float on = 0.0;
+--- end

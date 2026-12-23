@@ -1,0 +1,9 @@
+# For a line that goes along the rows of the picture nothing changes from a pixel to the next one on
+# its right: how much of the pixels beside it is covered is nothing divided by nothing.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_lines_along_the_rows_and_columns_of_a_picture_are_right
+--- find
+0.5 * y * y / max(right * down, 1e-12)
+--- replace
+0.5 * y * y / (right * down)
+--- end

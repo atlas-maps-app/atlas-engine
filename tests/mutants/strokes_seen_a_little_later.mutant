@@ -1,0 +1,8 @@
+# A tile lacks lines that can just be seen in it.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes every_rank_begins_where_it_can_be_seen
+--- find
+    0.99 * size * WGS84_A / PIXELS
+--- replace
+    1.05 * size * WGS84_A / PIXELS
+--- end

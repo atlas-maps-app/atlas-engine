@@ -68,11 +68,11 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
     let without = live(&eng);
     eng.set_land(Some(&world.corners)).unwrap();
     let with = live(&eng);
-    // A word for every corner; and for every pixel two bytes, one for each kind of lines. Drivers may
-    // round both up.
+    // A word for every corner, and one after all of them; and for every pixel two bytes, one for each
+    // kind of lines. Drivers may round both up.
     let corners = 4 * (world.corners.words().len() - World::everything().corners.words().len()) as u64;
     // What the document says, and a user pays: another number is another decision.
-    assert_eq!(corners, 3_554_732);
+    assert_eq!(corners, 3_554_736);
     let bytes = corners + 2 * u64::from(size.0 * size.1);
     let more = with.live_bytes - without.live_bytes;
     assert!((bytes..bytes + 2 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
@@ -213,6 +213,12 @@ fn e2e_lines_that_are_off_decide_nothing() {
             let [off, expected, all] = [(world, features), (&never, WITH_ALL), (world, WITH_ALL)]
                 .map(|(world, features)| on_the_ground(&frame_of(&view, Some(world), features)));
             assert!(off == expected, "{features:?}, view {n}, {view:?}: other tiles than without any data");
+            // And how dense a screen is says nothing about anything but lines.
+            if features == WITHOUT_LINES {
+                let density = [3.0, 0.0, f32::NAN, f32::INFINITY][n % 4];
+                let there = on_the_ground(&frame_of(&View { density, ..view }, Some(world), features));
+                assert!(there == off, "view {n}, {view:?}: other tiles at density {density}");
+            }
             chosen += off.len();
             others += usize::from(off != all);
         }
@@ -468,6 +474,13 @@ fn e2e_the_image_of_the_lines_lives_inside_of_a_pass() {
         color | read | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT
     );
     assert_eq!(lines("vkCreateImage"), [land("vkCreateImage"), vec![image]].concat());
+    // The device is asked first whether it can make such an image, of this format and for these uses.
+    let ask = "vkGetPhysicalDeviceImageFormatProperties";
+    let asked = format!(
+        "{ask}(VkPhysicalDevice#1, {VK_FORMAT_R8G8_UNORM}, {VK_IMAGE_TYPE_2D}, {VK_IMAGE_TILING_OPTIMAL}, {}, 0, out)",
+        color | read | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT
+    );
+    assert_eq!(lines(ask), [land(ask), vec![asked]].concat());
 
     // The pass for frames without lines is the one of a land without any. The other one, compared with
     // it, has the lines' image at the end, cleared at the beginning and forgotten at the end;

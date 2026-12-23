@@ -1,0 +1,9 @@
+# Behind rivers that take all the room there is the borders are what does not fit, and their file
+# gets the blame.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib lines_that_do_not_fit_are_refused
+--- find
+.max_by_key(|part| corners[*part])
+--- replace
+.last()
+--- end

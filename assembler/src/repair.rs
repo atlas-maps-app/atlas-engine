@@ -20,8 +20,9 @@ const fn corner(lat: i32, lon: i32) -> Place {
 }
 
 /// The same without its holes of less than so many square kilometres, and without what lies in
-/// them: where areas should touch and do not quite. The area is one, as [`union`] makes it.
-pub fn filled(one: &Areas, smallest: f64) -> Areas {
+/// them: where areas should touch and do not quite. The area is one, as [`union`] makes it. Refuses
+/// what [`union`] does.
+pub fn filled(one: &Areas, smallest: f64) -> Result<Areas, String> {
     let (mut places, mut ring_ends, mut area_ends) = (Vec::new(), Vec::new(), Vec::new());
     for (rings, _) in holes(one).filter(|(_, size)| *size < smallest) {
         for ring in rings {
@@ -32,11 +33,11 @@ pub fn filled(one: &Areas, smallest: f64) -> Areas {
         area_ends.push(ring_ends.len() as u32);
     }
     if area_ends.is_empty() {
-        return one.clone();
+        return Ok(one.clone());
     }
     // Nothing crosses, so nothing moves.
     let gaps = Areas::new(places, ring_ends, area_ends).expect("rings of an area");
-    union(&[one.clone(), gaps]).expect("outlines that do not cross")
+    union(&[one.clone(), gaps])
 }
 
 /// The holes in what [`union`] made, each as the rings of an area on the map, and how many square

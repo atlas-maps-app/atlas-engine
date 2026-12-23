@@ -1,0 +1,9 @@
+# The cosine of 90 degrees again: a pole is in as many places as there are meridians, each in
+# the quarter of its face that the meridian is in.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --lib rings
+--- find
+if on_it || is_pole {
+--- replace
+if on_it {
+--- end

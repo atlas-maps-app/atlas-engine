@@ -5,46 +5,60 @@
 
 layout(push_constant, std430) uniform Push {
     layout(offset = 96) float hair;
-    uint size;
     layout(offset = 116) uint kind; // bit 3: borders
+    float density;
 } pc;
 
 layout(location = 0) in vec4 v_line;
+layout(location = 1) flat in vec4 v_ends;
 layout(location = 0) out vec2 o_covered;
 
 // How much of a pixel is on the near side of a straight line that is so far from its middle. A
-// pixel is a square. Seen along the line it is a trapezoid, half as wide at the bottom as a, and
-// at the top as b.
-vec4 near(vec4 far, vec4 a, vec4 b) {
+// pixel is a square: seen along the line a trapezoid. How the distance changes from this pixel to
+// the next one, to the right and down, says how wide that is.
+vec4 near(vec4 far, vec4 right, vec4 down) {
+    right = abs(right);
+    down = abs(down);
+    vec4 a = 0.5 * (right + down);      // half as wide at the bottom
+    vec4 b = 0.5 * abs(right - down);   // and at the top
     vec4 x = min(abs(far), a);
     vec4 y = a - x;
-    vec4 rest = mix(0.5 * y * y / max(a * a - b * b, 1e-12), 0.5 - x / (a + b), lessThan(x, b));
+    // (It is a rectangle for a line that goes along the rows of the picture, or up and down.)
+    vec4 rest = mix(0.5 * y * y / max(right * down, 1e-12), 0.5 - x / max(right, down), lessThan(x, b));
     return mix(rest, 1.0 - rest, greaterThan(far, vec4(0.0)));
 }
 
 void main() {
-    // The way to the pixel from the nearest place of the edge, and how that changes from one
-    // pixel to the next.
-    bool at_last = v_line.y > v_line.x;
-    vec2 way = vec2(max(at_last ? v_line.y : v_line.x, 0.0), v_line.z);
-    vec3 right = dFdx(v_line.xyz);
-    vec3 down = dFdy(v_line.xyz);
-    vec2 along = at_last ? vec2(right.y, down.y) : vec2(right.x, down.x);
-    vec2 aside = vec2(right.z, down.z);
-    // Towards the sides of the picture a lens enlarges. To the side of an edge that is not linear:
-    // what is linear has to be divided by the length of the ray that goes one forward.
-    vec2 ray = (gl_FragCoord.xy - 0.5 * vec2(pc.size & 0xffffu, pc.size >> 16)) * 8.0 * pc.hair;
-    float lens = inversesqrt(1.0 + dot(ray, ray));
-    way.y *= lens;
-    aside *= lens;
-    float far = length(way);
-    vec2 slope = abs(far > 1e-6 ? (way.x * along + way.y * aside) / far : aside);
-    aside = abs(aside);
-    // Between two lines at right angles to that way, one on each side of the edge. But no more
-    // than between its two sides: seen from low over the ground its ends are long and flat.
-    vec4 a = 0.5 * vec4(slope.xx + slope.yy, aside.xx + aside.yy);
-    vec4 b = 0.5 * abs(vec4(slope.xx - slope.yy, aside.xx - aside.yy));
-    vec4 part = near(vec2(v_line.w, -v_line.w).xyxy - vec2(far, abs(way.y)).xxyy, a, b);
-    float covered = max(min(part.x - part.y, part.z - part.w), 0.0);
+    vec3 far = v_line.xyz;
+    vec3 right = dFdx(far);
+    vec3 down = dFdy(far);
+    // From how far away the line begins to be seen, as a part of how far ahead of the viewer the
+    // ground is that this pixel shows. (Over the horizon it shows none, and there is no logarithm of
+    // that.) And the place on the line that is nearest to it, beyond an end of the edge too if the line
+    // goes on there: how far that is from the first end, and from the viewer, as such parts, too. Half
+    // as wide as the band is there is so many pixels on the ground here, or less than none. (At the
+    // sides of a picture everything is farther away than it is ahead: a lens enlarges there.)
+    float begins = max(v_line.w, 1e-9);
+    float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
+    float there = length(vec2(on, 0.0) - v_ends.xy * begins);
+    float levels = log2(begins / there);
+    float width = (pc.kind & 8u) != 0u ? min(4.0 * levels, 1.8) : min(0.7 * levels, 3.0);
+    float wide = 0.5 * pc.density * width * there;
+
+    // The way to the pixel from the nearest place of the edge, and how far the band goes the other
+    // way from there. (To a pixel that is on the edge there is none. It is taken to be beside it.)
+    bool at_last = far.y > far.x;
+    vec2 way = vec2(max(at_last ? far.y : far.x, 0.0), far.z);
+    float away = length(way);
+    way = away > 1e-6 ? way / away : vec2(0.0, 1.0);
+    float back = wide + max(-far.x - far.y, 0.0) * way.x;
+    // So much of the pixel is between two lines at right angles to that way, one on each side of the
+    // edge. But no more than between its two sides (seen from low over the ground its ends are long
+    // and flat), and no more than between its two ends.
+    vec2 slope = way * mat2(at_last ? right.y : right.x, right.z, at_last ? down.y : down.x, down.z);
+    vec4 beside = near(vec4(wide - away, -back - away, vec2(wide, -wide) - abs(far.z)),
+                       vec4(slope.xx, right.zz), vec4(slope.yy, down.zz));
+    vec4 ends = near(wide + v_ends.zzww - far.xxyy, right.xxyy, down.xxyy);
+    float covered = max(min(min(beside.x - beside.y, beside.z - beside.w), ends.x + ends.z - 1.0), 0.0);
     o_covered = (pc.kind & 8u) != 0u ? vec2(0.0, covered) : vec2(covered, 0.0);
 }

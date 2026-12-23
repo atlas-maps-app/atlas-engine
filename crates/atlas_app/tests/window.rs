@@ -333,7 +333,9 @@ fn e2e_window_switches_rivers_and_borders() {
 }
 
 /// On a display that has several small pixels where others have one all of them are drawn if that
-/// is asked for, and lines are as many of them wide. Whoever says how many is believed.
+/// is asked for, and lines are as many of them wide. Whoever says how many is believed. (Of a display
+/// that has one for each point the second picture says nothing that the first one does not. The third
+/// one does.)
 #[test]
 fn e2e_window_draws_lines_as_wide_as_its_display_is_dense() {
     let _gpu = gpu_lock();

@@ -1,0 +1,9 @@
+# A variable that only a function of GLSL writes to (`modf`) is left out, though that is still
+# there.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_number_that_looks_like_a_variable_does_not_keep_it
+--- find
+        op::EXT_INST => words.get(4..),
+--- replace
+        op::EXT_INST => None,
+--- end

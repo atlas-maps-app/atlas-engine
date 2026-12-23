@@ -310,6 +310,34 @@ fn outlines_along_the_borders_of_tiles_do_no_harm() {
     }
 }
 
+/// The meridians of 0, 90 and 180 degrees go through the middles of faces, where on all levels but
+/// the first the tiles have a border. An area with a side on one of them is made into tiles wherever
+/// that side begins and ends. (The sine of 180 degrees is no nought for a computer. So a third of
+/// those that are up to 3000 km high were refused, if they were east of 180 degrees: a piece of
+/// their coast was in one tile on one level, and in the one beside it on the next.)
+#[test]
+fn a_coast_along_a_meridian_is_in_the_same_tiles_on_every_level() {
+    let mut random = Random(4);
+    let mut judged = 0;
+    for (meridian, away) in [(-180.0, 1.0), (180.0, -1.0), (-90.0, 1.0), (-90.0, -1.0), (90.0, 1.0), (90.0, -1.0), (0.0, 1.0), (0.0, -1.0)]
+    {
+        for round in 0..40 {
+            let south = random.between(-80.0, 75.0);
+            let north = (south + 10f64.powf(random.between(-0.5, 1.4))).min(85.0);
+            let beside = meridian + away * random.between(0.5, 20.0);
+            let ring = [[south, meridian], [south, beside], [north, beside], [north, meridian]];
+            let areas = areas_of(&[vec![ring.map(|[lat, lon]| Place::from_degrees(lat, lon).unwrap()).to_vec()]]);
+            let mosaic = mosaic(&areas, 7).unwrap_or_else(|why| panic!("{ring:?}: {why}"));
+            check_borders(&mosaic);
+            check_quarters(&mosaic);
+            if round < 4 {
+                judged += (0..7).map(|level| check_places(&areas, &mosaic, level, &mut random, 200)).sum::<usize>();
+            }
+        }
+    }
+    assert!(judged > 30_000, "{judged}");
+}
+
 #[test]
 fn an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size() {
     // An ellipse, three kilometres across and half as wide, in the middle of a face and at

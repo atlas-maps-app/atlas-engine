@@ -32,7 +32,8 @@ trusted:
   is on it.
   `build_frame` takes an ordinary night and no land.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so
-  many times as wide.
+  many times as wide. It is a number from 1 to 8 (`MAX_DENSITY`): whatever else it is, infinite
+  or none at all, is taken for the nearest of these.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a

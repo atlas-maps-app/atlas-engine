@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/land.rs
 killed-by: -p atlas_app --test options e2e_rivers_and_borders_have_their_switches_and_their_files
 --- find
-&args.borders, "borders.strokes")
+(Features::BORDERS, "borders", "borders.strokes"),
 --- replace
-&args.borders, "rivers.strokes")
+(Features::BORDERS, "borders", "rivers.strokes"),
 --- end

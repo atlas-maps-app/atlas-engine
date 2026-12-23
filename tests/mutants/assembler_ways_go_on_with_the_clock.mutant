@@ -1,0 +1,9 @@
+# The same, and each goes on with the first one with the clock: around what is inside, not
+# around what is outside. Two holes that touch are one.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union holes_that_touch_in_a_corner_are_two_wherever_the_map_ends
+--- find
+        Ok::<usize, String>(there.get(after).unwrap_or(&there[0]).1)
+--- replace
+        Ok::<usize, String>(there[(after + there.len() - 1) % there.len()].1)
+--- end

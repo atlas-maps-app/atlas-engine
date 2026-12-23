@@ -216,14 +216,8 @@ impl App<'_> {
                 self.land = Some(land);
                 break;
             };
-            let on_the_land = [
-                (Features::LAKES, "no lakes"),
-                (Features::ICE, "no ice"),
-                (Features::RIVERS, "no rivers"),
-                (Features::BORDERS, "no borders"),
-            ];
-            let new_on_it = on_the_land.iter().find(|(layer, _)| *layer == part && wanted.contains(part));
-            crate::complain(new_on_it.map_or("no land", |(_, what)| what), &why.to_string());
+            let new_on_it = land::name(part).filter(|_| wanted.contains(part));
+            crate::complain(&format!("no {}", new_on_it.unwrap_or("land")), &why.to_string());
             if new_on_it.is_none() {
                 break;
             }

@@ -1,0 +1,9 @@
+# A band that comes as near as the viewer has a triangle of millions of pixels: a GPU does not
+# draw it.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_through_any_lens
+--- find
+return min(ends[i].wide * length(n * ends[i].ground), 2.0 * float((pc.size & 0xffffu) + (pc.size >> 16)));
+--- replace
+return ends[i].wide * length(n * ends[i].ground);
+--- end

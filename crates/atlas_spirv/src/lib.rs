@@ -26,6 +26,7 @@ pub use pack::{Packed, packed_len};
 /// Instructions by number (SPIR-V 1.3, section 3.32).
 mod op {
     pub const NAME: u16 = 5;
+    pub const EXT_INST: u16 = 12;
     pub const TYPE_VOID: u16 = 19;
     pub const TYPE_FORWARD_POINTER: u16 = 39;
     pub const CONSTANT_TRUE: u16 = 41;
@@ -38,7 +39,12 @@ mod op {
     pub const FUNCTION: u16 = 54;
     pub const FUNCTION_END: u16 = 56;
     pub const VARIABLE: u16 = 59;
+    pub const LOAD: u16 = 61;
+    pub const STORE: u16 = 62;
     pub const DECORATE: u16 = 71;
+    pub const VECTOR_SHUFFLE: u16 = 79;
+    pub const COMPOSITE_EXTRACT: u16 = 81;
+    pub const COMPOSITE_INSERT: u16 = 82;
     pub const LOGICAL_AND: u32 = 167;
     pub const SELECT: u32 = 169;
     pub const I_EQUAL: u32 = 170;
@@ -148,6 +154,31 @@ impl<'a> Iterator for Instructions<'a> {
     }
 }
 
+/// Whether an instruction names a variable.
+///
+/// Not all of its words are ids. Which function of GLSL is meant, or which part of a vector, is a
+/// number, and just as small as the ids of a program are.
+fn names((op, words): Instruction, variable: u32) -> bool {
+    // With so many ids it begins, and then come numbers.
+    let ids = match op {
+        op::SELECTION_MERGE => 1,
+        op::STORE | op::VARIABLE | op::LOOP_MERGE | op::SWITCH => 2,
+        op::EXT_INST | op::LOAD | op::COMPOSITE_EXTRACT => 3,
+        op::VECTOR_SHUFFLE | op::COMPOSITE_INSERT => 4,
+        // Any word may be one, for all that is known here. A program with a variable too many is
+        // still right, and one with a variable too few is not.
+        _ => words.len(),
+    };
+    // Where there are ids again after them, no variable is among them, but for one that a function of
+    // GLSL writes to, and one whose place another one has in it at first.
+    let more = match op {
+        op::EXT_INST => words.get(4..),
+        op::VARIABLE => words.get(3..),
+        _ => None,
+    };
+    words.iter().take(ids).chain(more.unwrap_or_default()).any(|word| *word == variable)
+}
+
 fn truth(yes: bool) -> Instruction<'static> {
     (if yes { op::CONSTANT_TRUE } else { op::CONSTANT_FALSE }, &[])
 }
@@ -239,7 +270,7 @@ impl<'a> Source<'a> {
         }
         for declaration in Instructions(self.declarations) {
             if let (op::VARIABLE, [_, id, within, ..]) = declaration {
-                let mentioned = |b: &Block| Instructions(b.words).any(|(_, words)| words.contains(id));
+                let mentioned = |b: &Block| Instructions(b.words).any(|instruction| names(instruction, *id));
                 if !matches!(*within, INPUT | OUTPUT) && !blocks.iter().any(|b| b.runs && mentioned(b)) {
                     gone.insert(*id)?;
                 }
@@ -611,6 +642,59 @@ mod tests {
         // A variable is as long as it says.
         let short = words(&[&[(op::VARIABLE, &[FLOAT, 30][..])][..], &function[..2], &[DONE, END]].concat());
         assert_eq!(cut(&short, &[], &mut vec![0; short.len()]), Err("an instruction of an impossible length"));
+    }
+
+    /// Which part of a vector, or which function of GLSL: such numbers are as small as ids are. One
+    /// that happens to be the id of an image does not keep that. But wherever a variable can stand
+    /// it is found.
+    #[test]
+    fn a_number_that_looks_like_a_variable_does_not_keep_it() {
+        const IMAGE: u32 = 30;
+        const START: Instruction = (op::LABEL, &[50]);
+        const DECLARED: Instruction = (op::VARIABLE, &[FLOAT, IMAGE, 0]);
+        let is_kept = |function: &[Instruction]| {
+            let program = words(&[DECLARATIONS, &[DECLARED, FUNCTION, START], function, &[END]].concat());
+            let mut room = vec![0; program.len()];
+            let cut = cut(&program, &[1, 99, 99, 0], &mut room).unwrap();
+            let left: Vec<Instruction> = Instructions(&cut[5..]).collect();
+            assert!(function.iter().all(|instruction| left.contains(instruction)), "the function is as it was");
+            left.contains(&DECLARED)
+        };
+        let numbers: &[Instruction] = &[
+            (op::EXT_INST, &[FLOAT, 60, 1, IMAGE, X]),
+            (op::VARIABLE, &[FLOAT, 60, IMAGE]),
+            // From memory that is aligned like that, and to it.
+            (op::LOAD, &[FLOAT, 60, X, 2, IMAGE]),
+            (op::STORE, &[X, HALF, 2, IMAGE]),
+            (op::VECTOR_SHUFFLE, &[FLOAT, 60, X, X, 0, IMAGE]),
+            (op::COMPOSITE_EXTRACT, &[FLOAT, 60, X, IMAGE]),
+            (op::COMPOSITE_INSERT, &[FLOAT, 60, HALF, X, IMAGE]),
+        ];
+        for one in numbers {
+            assert!(!is_kept(&[*one, DONE]), "{one:?}");
+        }
+        // A wish how to compile an `if`, or a loop, and a case of a switch.
+        let after: &[Instruction] = &[(op::LABEL, &[51]), DONE];
+        let of_a_choice = [&[(op::SELECTION_MERGE, &[51, IMAGE][..]), (op::BRANCH_CONDITIONAL, &[X, 51, 51])], after].concat();
+        let of_a_loop = [&[(op::LOOP_MERGE, &[51, 50, IMAGE][..]), (op::BRANCH_CONDITIONAL, &[X, 50, 51])], after].concat();
+        let of_a_switch = [&[(op::SELECTION_MERGE, &[51, 0][..]), (op::SWITCH, &[X, 51, IMAGE, 51])], after].concat();
+        for function in [of_a_choice, of_a_loop, of_a_switch] {
+            assert!(!is_kept(&function), "{function:?}");
+        }
+
+        let ids: &[Instruction] = &[
+            (op::LOAD, &[FLOAT, 60, IMAGE]),
+            (op::STORE, &[IMAGE, HALF]),
+            // `modf`, which writes to its second argument. OpAccessChain, OpCopyMemory.
+            (op::EXT_INST, &[FLOAT, 60, 1, 35, X, IMAGE]),
+            // A pointer, which points there at first.
+            (op::VARIABLE, &[FLOAT, 60, 7, IMAGE]),
+            (65, &[FLOAT, 60, IMAGE, TWO]),
+            (63, &[X, IMAGE]),
+        ];
+        for one in ids {
+            assert!(is_kept(&[*one, DONE]), "{one:?}");
+        }
     }
 
     /// `do { if (x) break; ... } while (part)`: begins again and again until `x`, or

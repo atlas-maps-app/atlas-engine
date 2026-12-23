@@ -2,7 +2,7 @@
 file: shaders/line.frag
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-float covered = max(min(part.x - part.y, part.z - part.w), 0.0);
+float covered = max(min(min(beside.x - beside.y, beside.z - beside.w), ends.x + ends.z - 1.0), 0.0);
 --- replace
-float covered = step(0.5, max(min(part.x - part.y, part.z - part.w), 0.0));
+float covered = step(0.5, max(min(min(beside.x - beside.y, beside.z - beside.w), ends.x + ends.z - 1.0), 0.0));
 --- end

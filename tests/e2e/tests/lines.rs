@@ -6,93 +6,13 @@
 //! every level of tiles.
 #![forbid(unsafe_code)]
 
-use atlas_engine::Engine;
 use atlas_frame::{Features, Frame, Line, View};
 use atlas_geo::ray_ellipsoid;
 use atlas_globe::{ALBEDO, BORDER_COLOR, ICE_ALBEDO, LAND_ALBEDO};
 use e2e::land::{Pixels, World, engine_with, from, made_up, shares_in, shoot_land};
-use e2e::lines::{Apart, Courses, LINES, draw, drawn_by_nobody, of_the_shipped, shipped_on_all_land, toward, woven};
+use e2e::lines::{Apart, Courses, Found, LINES, Limits, draw, drawn_by_nobody, of_the_shipped, shipped_on_all_land, toward, woven};
 use e2e::reference::screen_ray;
 use e2e::{Rng, gpu_lock};
-
-/// Pictures of lines, and what they have to show.
-#[derive(Default, Debug)]
-struct Found {
-    /// Rivers and borders.
-    apart: [Apart; 2],
-    /// Pixels that have no line in them, nor any of those up to two away.
-    clear: u64,
-    /// Those of them that show some of a line all the same, and the most that one does.
-    stray: (u64, f64),
-    /// Pixels that show less of a line than any of those around them should, or more.
-    beside: [u32; 2],
-}
-
-/// How far pictures may be from what they have to show, rivers and borders alike.
-struct Limits {
-    /// The usual distance, for pixels with some of a line in them.
-    usual: f64,
-    /// How much more or less all lines together may cover, of what they have to.
-    share: f64,
-    /// The part of those pixels that may be beside what is around them.
-    beside: f64,
-}
-
-impl Found {
-    /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
-    fn add(
-        &mut self,
-        engine: &mut Engine,
-        view: &View,
-        (world, courses): &(World, [Courses; 2]),
-        unsure: Option<&[Courses; 2]>,
-        is_meant: impl FnOnce(&Frame) -> bool,
-    ) {
-        let (drawn, frame) = draw(engine, view, world, LINES);
-        if !is_meant(&frame) {
-            return;
-        }
-        let right = courses.each_ref().map(|courses| courses.covered(view));
-        let unsure = unsure.map(|unsure| unsure.each_ref().map(|courses| courses.covered(view)));
-        for (i, drawn) in drawn.iter().enumerate() {
-            let Some(drawn) = drawn else { continue };
-            let (x, y) = (i % view.width as usize, i / view.width as usize);
-            for line in Line::ALL {
-                // What is under a border nobody sees.
-                let k = line as usize;
-                let is_hidden = line == Line::Rivers && drawn[1] > 0.5;
-                if is_hidden || unsure.as_ref().is_some_and(|unsure| unsure[k].around(x, y, 2)[1] > 0.0) {
-                    continue;
-                }
-                let (drawn, right) = (drawn[k], &right[k]);
-                self.apart[k].add(drawn, right.at(x, y));
-                if right.around(x, y, 2)[1] == 0.0 {
-                    self.clear += 1;
-                    self.stray = (self.stray.0 + u64::from(drawn > 0.008), self.stray.1.max(drawn));
-                }
-                let [least, most] = right.around(x, y, 1);
-                self.beside[k] += u32::from(drawn < least - 0.1 || drawn > most + 0.1);
-            }
-        }
-    }
-
-    /// Where no line is near none is seen, but for one in 100,000 pixels, which shows up to a third
-    /// of one: seen from low over the ground, a line's sharp corner goes on for some pixels
-    /// (`docs/parts/lines.md`, "Known flaws").
-    fn within(&self, limits: Limits, pixels: u32) {
-        assert!(self.stray.0 * 100_000 < self.clear && self.stray.1 < 0.33, "{self:?}");
-        for (apart, beside) in self.apart.iter().zip(self.beside) {
-            let share = apart.covered[0] / apart.covered[1];
-            assert!(apart.pixels > pixels, "too few to say anything: {self:?}");
-            assert!(
-                apart.usual() < limits.usual && (share - 1.0).abs() < limits.share,
-                "{} apart, {share} covered: {self:?}",
-                apart.usual()
-            );
-            assert!(f64::from(beside) < limits.beside * f64::from(apart.pixels), "{beside} beside: {self:?}");
-        }
-    }
-}
 
 const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
 
@@ -113,11 +33,12 @@ fn e2e_lines_cover_as_much_as_they_have_to() {
             found.add(&mut eng, &view, woven, None, |_| true);
         }
     }
-    found.within(Limits { usual: 0.032, share: 0.002, beside: 0.001 }, 150_000);
+    found.within(Limits { stray: 100_000, usual: 0.032, share: 0.002, beside: 0.001, lost: (0.0005, 0.35) }, 150_000);
 }
 
 /// The rivers and borders that ship, dashes and all, from 300 m to 60 km: as the last level has them,
-/// which is all that is drawn from there.
+/// which is all that is drawn from there. (But for the long edges that are cut. How they are told of
+/// from farther away is `lines_anywhere.rs`'s. The first drawing that was reviewed was 0.023 apart.)
 #[test]
 fn e2e_rivers_and_borders_are_as_the_last_level_has_them() {
     let _gpu = gpu_lock();
@@ -138,7 +59,7 @@ fn e2e_rivers_and_borders_are_as_the_last_level_has_them() {
         }
     }
     assert!(pictures > 100, "{pictures} pictures with nothing but the last level");
-    found.within(Limits { usual: 0.025, share: 0.003, beside: 0.001 }, 30_000);
+    found.within(Limits { stray: 100_000, usual: 0.02, share: 0.003, beside: 0.001, lost: (0.0002, 0.1) }, 30_000);
 }
 
 /// From afar coarser levels are drawn, from which most corners are gone. All the same nothing is more
@@ -157,7 +78,7 @@ fn e2e_rivers_and_borders_from_afar_are_where_they_are_from_close_by() {
             found.add(&mut eng, &view, shipped, Some(&unsure), |_| true);
         }
     }
-    found.within(Limits { usual: 0.08, share: 0.02, beside: 0.005 }, 60_000);
+    found.within(Limits { stray: 100_000, usual: 0.08, share: 0.02, beside: 0.005, lost: (0.012, 0.75) }, 60_000);
 }
 
 /// Lines that nobody has ever drawn, from a map through the assembler to the picture. Here the map is
@@ -175,7 +96,7 @@ fn e2e_lines_are_where_the_map_has_them() {
             found.add(&mut eng, &view, made, None, |_| true);
         }
     }
-    found.within(Limits { usual: 0.07, share: 0.01, beside: 0.002 }, 200_000);
+    found.within(Limits { stray: 100_000, usual: 0.07, share: 0.01, beside: 0.002, lost: (0.006, 0.8) }, 200_000);
 }
 
 /// What everybody can look up on another map: a river or a border goes through these places. The files

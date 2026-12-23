@@ -7,7 +7,7 @@ mod land;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
-use atlas_frame::{Features, Frame, OutputMode, Sky, View};
+use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
 use std::path::PathBuf;
@@ -208,7 +208,7 @@ fn parse_args() -> Result<Args, String> {
                     return Err("--size out of range".into());
                 }
             }
-            "--density" => a.density = Some(real(1.0, 8.0)? as f32),
+            "--density" => a.density = Some(real(1.0, MAX_DENSITY.into())? as f32),
             "--output" => {
                 a.output = match value("--output")?.as_str() {
                     "sdr" => OutputMode::SdrSrgb,

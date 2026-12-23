@@ -1,0 +1,8 @@
+# A file of lines may take as much memory as it says.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_rivers_and_borders_have_their_switches_and_their_files
+--- find
+on_it.load(Features::RIVERS, atlas_gate::strokes)?;
+--- replace
+on_it.load(Features::RIVERS, |file, _| atlas_gate::strokes(file, usize::MAX))?;
+--- end

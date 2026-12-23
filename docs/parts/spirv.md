@@ -17,7 +17,8 @@ run:
   gone;
 - a variable that only code that is gone has mentioned goes: a program without land does
   not ask for the image that says where land is. (What connects one stage with the next
-  stays, used or not.)
+  stays, used or not.) Not every number in what is left is an id: which part of a vector is
+  meant, or which function of GLSL, is as small a number, and no mention;
 - what is said at the beginning about a value that is gone goes with it: its name,
   and that it need not be exact (`mediump`) or has to be (`precise`).
 
@@ -46,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The seven programs have 65,212 bytes. In the application they take 21,673 (`pack.rs`). A word
+The seven programs have 74,156 bytes. In the application they take 24,615 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -57,33 +58,34 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
 - the first word of an instruction, which has its length in the upper half, is turned so that it
   fits into two or three of them.
 
-It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is made.
-What comes out is what `xtask` made, word for word: a test looks at each of the seven on its way
-into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`, and the one below for
-the globe's). Bytes that are no packed program are an error, as everything is here that cannot
-happen.
+It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
+made. What comes out is what `xtask` made, word for word: a test looks at each of the seven on
+its way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`, and the one
+below for the globe's). Bytes that are no packed program are an error, as everything is here
+that cannot happen.
 
 | | bytes |
 |---|---:|
-| as they are | 65,212 |
-| groups of seven bits, nothing else | 31,840 |
-| and the first word of an instruction turned | 28,355 |
-| **and ids by how new they are** | **21,673** |
-| DEFLATE, as the gate undoes it | 22,472 |
-| DEFLATE, after ids were numbered anew | 21,559 |
+| as they are | 74,156 |
+| groups of seven bits, nothing else | 34,850 |
+| and the first word of an instruction turned | 30,884 |
+| **and ids by how new they are** | **24,615** |
+| DEFLATE, as the gate undoes it, each program by itself | 25,355 |
+| DEFLATE, after ids were numbered anew | 24,345 |
 
 A general compression would be no better, and the gate's decompressor is for what comes from
-outside. Without this the lines would have made the program larger than its budget: 618,720 bytes
-instead of 585,696.
+outside. Without this the lines would have made the program larger than its budget: 635,248
+bytes instead of 585,712.
 
 ## Budget
 
-- It runs when a pipeline is made, which a steady frame never does: 50 to 95 µs
-  for the globe's program, a thousandth of what the driver then takes to compile it.
-  With all of it in `mediump`, which makes 840 names and decorations of 14, 0.23 ms.
+- It runs when a pipeline is made, which a steady frame never does: 13 µs to unpack the
+  globe's program and 74 to 94 µs to cut it, a thousandth of what the driver then takes to
+  compile it. With all of it in `mediump`, which makes 840 names and decorations of 14, it took
+  0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 30 KB of stack for the result, 10 KB for up to 256 blocks, 2 KB for two
-  sets of up to 8192 ids.
+  asserts it): 32 KB of stack for the unpacked program and as much for the result, 10 KB for up
+  to 256 blocks, 2 KB for two sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
 
@@ -129,24 +131,27 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 7 773 | |
-| all, with land and ice | 7 304 | 872 |
-| all, with land | 7 236 | 862 |
-| all but the land | 7 112 | 849 |
-| all but the land and the sun | 6 788 | 803 |
-| aurora | 5 084 | 563 |
-| atmosphere and graticule | 3 378 | 290 |
-| atmosphere | 3 126 | 251 |
-| sun | 1 998 | 96 |
-| graticule | 1 926 | 89 |
-| land and ice | 1 866 | 73 |
-| land | 1 798 | 63 |
-| none | 1 674 | 50 |
+| the whole shader | 7,925 | |
+| all | 7,427 | 882 |
+| all but rivers and borders | 7,347 | 872 |
+| all that is not on the land, and the land | 7,279 | 862 |
+| all but the land | 7,133 | 849 |
+| all but the land and the sun | 6,809 | 803 |
+| aurora | 5,105 | 563 |
+| atmosphere and graticule | 3,399 | 290 |
+| atmosphere | 3,147 | 251 |
+| sun | 2,019 | 96 |
+| graticule | 1,947 | 89 |
+| land, rivers and borders | 1,921 | 73 |
+| land and ice | 1,909 | 73 |
+| land | 1,841 | 63 |
+| none | 1,695 | 50 |
 
-When the sun came into the shader, every program without it stayed as it was, but for
-40 words that declare constants. 24 pictures without it are the same as before, to the
-last bit. When the land came it was 58 words, and with the ice 29. (Lakes are not in this
-table: the globe's program does not know of them.)
+When a part comes into the shader, every program without it stays as it was, but for words that
+declare constants: 40 for the sun, 58 for the land, 29 for the ice and 21 for rivers and
+borders. 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
+are not in this table: the globe's program does not know of them.) A test holds this table and
+the two sizes above against the programs (`e2e_the_document_says_how_large_the_programs_are`).
 
 ## Tried and rejected
 
@@ -156,21 +161,22 @@ table: the globe's program does not know of them.)
 - **A list of the instructions that compute nothing** would have to be complete. Every
   other one names the type of its result first, so that is what is looked for.
 - **Writing the values in without cutting** takes the same time off a frame and
-  leaves the code of the parts that are off in the program (6 461 of 6 745 words with
+  leaves the code of the parts that are off in the program (6,461 of 6,745 words with
   nothing on, before the sun came), for the next driver to do with as it likes.
 - **Optimising again** (`spirv-opt -O` on the result, also before the sun): 461 words
-  instead of 591 with nothing on, counted without unused constants, 6 103 instead of
-  6 213 with everything, and no measurable time, for a tool that would have to ship.
+  instead of 591 with nothing on, counted without unused constants, 6,103 instead of
+  6,213 with everything, and no measurable time, for a tool that would have to ship.
 
 ## Tests
 
-`tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 288 sets of parts that there can be (the 96 without lines with all 4 outputs, the others with
-one of them, in turn): it is exactly the code of which the tests' own reader of SPIR-V says that it
-can run. The pictures are those of the whole
-program, whose settings the driver works out by itself, up to rounding (at most 0.14%
-of the numbers of a picture differ, almost all by the last bit). The unit tests hold
-every rule, and everything that must be refused, on small programs written out by hand.
+`tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 288
+sets of parts that there can be (the 96 without lines with all 4 outputs, the 192 with some with
+one of them, in turn): it is exactly the code of which the tests' own reader of SPIR-V says that
+it can run. For all of them, with every output and every tier, 4,608 programs, it is made sure
+that none asks for an image that it does not look at. The pictures are those of the whole
+program, whose settings the driver works out by itself, up to rounding (at most 0.14% of the
+numbers of a picture differ, almost all by the last bit). The unit tests hold every rule, and
+everything that must be refused, on small programs written out by hand.
 
 An independent review wrote 400 random shaders with `if`s, loops, `break`, `continue`
 and `return` on settings and on values. Of 4800 ways to cut them 255 are refused, and
@@ -179,10 +185,15 @@ draw. It also found four kinds of programs, none of them in use here, that came 
 invalid and without an error. They are now cut right (`mediump` and `precise`) or
 refused, and in the unit tests.
 
+Another one, when rivers and borders came, found that pictures without land asked for the image
+of the land: all with dithering, and all with an aurora. The id of that image is 10, and so is
+the number of GLSL's `fract`, which both of them use. No picture was wrong, but a program may
+not ask for what nobody gives it. So `names` knows now which words of an instruction are ids.
+
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 674 words instead of some 660. They cost no
+  are still declared: with nothing on 1,695 words instead of some 660. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

@@ -31,9 +31,13 @@ read back and judged. Four kinds of judgement, in order of preference:
      Where those are too coarse, close to the ground, the outlines of the finest
      tiles are asked, still with rays. `lakes_and_ice.rs` does the same for what is on
      the land.
-   - `lines.rs`: how far it is from each of 64 places in a pixel to the next river or border
-     on the map, and how wide that is as seen from there. It knows nothing of tiles, levels or
-     triangles either, nor of the way a shader finds out how much of a pixel is covered.
+   - `lines.rs` and `lines_anywhere.rs`: how far it is from each of 64 places in a pixel to the
+     next river or border, and how wide that is as seen from there. It knows nothing of tiles,
+     levels or triangles either, nor of the way a shader finds out how much of a pixel is covered.
+     Nor does it look for lines at places in a picture, but in directions from the viewer. The first
+     asks lines that ship, and lines made up on a map; the second goes where drawing them is
+     difficult: close to the ground, to the horizon, through wide lenses, on flat pictures and
+     dense screens.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -60,14 +64,13 @@ read back and judged. Four kinds of judgement, in order of preference:
 Golden images are avoided: they pin whatever the code did the day they were
 taken, on one driver.
 
-Readers of foreign formats (`atlas_gate`) are held against the programs that
-everybody else reads and writes the format with, as far as the development machine
-has them: the decompressor against zlib, by what that wrote and by what it says
-about the same with every single bit wrong in turn; ZIP by what four packers
-wrote. It is stored beside the tests, with the scripts that asked. Shapefiles, the tables
-beside them, OpenStreetMap's files and the engine's own are written by the tests themselves, after the
-descriptions of the formats: what their author misunderstood goes unnoticed there. One
-real shapefile is in the repository (Natural Earth's coarsest land).
+Readers of foreign formats (`atlas_gate`) are held against the programs that everybody else reads
+and writes the format with, as far as the development machine has them: the decompressor against
+zlib, by what that wrote and by what it says about the same with every single bit wrong in turn; ZIP
+by what four packers wrote. It is stored beside the tests, with the scripts that asked. Shapefiles,
+the tables beside them, OpenStreetMap's files and the engine's own are written by the tests
+themselves, after the descriptions of the formats: what their author misunderstood goes unnoticed
+there. One real shapefile is in the repository (Natural Earth's coarsest land).
 
 ## Vulkan driver for tests
 
@@ -153,8 +156,8 @@ run. `ci` does not run the mutants.
   the number of instructions and loops that can run, for every set of parts, to
   a contract: that catches work of any kind that slips out of a part's `if`.
   `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
-  program on its way into the driver: with any set of parts and any output it is
-  the code that can run, all of it, and no other.
+  program on its way into the driver: with any set of parts it is the code that can run, all of
+  it, and no other. (With each of the four outputs. The 192 sets with lines have one of them each.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
   compiler makes of the checked-in words. Two tests in `programs.rs` look at all seven on their
   way into the driver: they are those words again, or what is left of them where parts are off.
@@ -176,7 +179,8 @@ run. `ci` does not run the mutants.
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
   verified, how large the program is. A program over 600 KB fails. The numbers
-  in the other documents are measurements, with nothing to compare them with.
+  in the other documents are measurements, with nothing to compare them with, but for the sizes of
+  the GPU's programs: a test holds `docs/parts/spirv.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
@@ -211,14 +215,17 @@ mapped) so a failure can be looked at.
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
 | Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
-| GPU programs | what the driver gets, for every set of parts and every output: the code that can run and no other; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
+| GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
+| Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 2,724 pictures: made-up lines and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; nothing jumps when somebody comes closer, nor flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |
+| Lines and the engine | drawn tile by tile, and what is not seen left out; come, go and are replaced, also in a window; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; one kind without the other; what is off decides nothing |
 | Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was; all of it again with lakes and ice, which cost what their tiles say, nothing while they are off and, for ice, nothing out of sight |
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; no tile taken for sea or land because of a cut a few centimetres wide or of small islands; the files that ship: the Earth's land area on every level, known places, agreement with a coarser map drawn apart, lakes on land and ice where it is |
+| Lines in tiles | both ways in latitude and longitude: a stroke wherever a line is, and none elsewhere, for all coasts of the Earth and for lines that wander over the edges and corners of the cube, a pole, both ends of the map and the borders of tiles; every rank from the level on at which it can be seen; dashes as long as they should be, across tiles and along the meridians where tiles meet; a line in pieces is the whole one, and the same whatever others there are; what would be too much is refused |
 | Areas made one | against a count in whole numbers, where edges cross, touch and lie on each other all the time; nothing moved by more than half a step each way, however often outlines all but touch; gaps closed with what lies in them, and no others; what a file can cost, in memory and in time, and that what would cost more is refused; areas that overlap refused, and those that touch taken |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |

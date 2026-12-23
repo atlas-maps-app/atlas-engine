@@ -1,0 +1,8 @@
+# A variable is gone though another one points to it at first.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_number_that_looks_like_a_variable_does_not_keep_it
+--- find
+        op::VARIABLE => words.get(3..),
+--- replace
+        op::VARIABLE => None,
+--- end

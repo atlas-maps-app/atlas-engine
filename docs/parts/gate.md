@@ -62,8 +62,8 @@ asked for is not in it).
   shapes is. Whoever reads it names the columns, those of text and those of numbers, and gets
   nothing else. Texts have to be UTF-8 without control characters, numbers are decimal. A number
   that is not there, or that was too long for its column when it was written (it is all stars
-  then: two in Natural Earth's borders are), is none. Of all other columns only the names and
-  widths are looked at.
+  then: seven in Natural Earth's borders are, one of them in a column that is read), is none. Of
+  all other columns only the names and widths are looked at.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything

@@ -15,7 +15,7 @@ pub mod fans;
 pub mod lines;
 pub mod shaders_gen;
 
-use atlas_frame::{Layer, Line};
+use atlas_frame::{Features, Layer, Line};
 use atlas_geo::cube::FACES;
 use atlas_geo::mosaic::{Cover, Mosaic, STEPS};
 use atlas_geo::strokes::Strokes;
@@ -34,11 +34,14 @@ pub const MAX_CORNERS: usize = 8 << 20;
 const LAYERS: usize = Layer::ALL.len();
 /// All that a tile can have in it: areas first, then lines.
 const PARTS: usize = LAYERS + Line::ALL.len();
-/// How long an edge of a line may be, in steps. A line between two places is straight in space, so
-/// that its middle is under the ground. On the last level [`LONGEST_LINE`] steps, 4.4 km, go 38 cm
-/// deep. On the others it is so much that no more than a quarter of a pixel can be seen of it, at
-/// the largest that a tile is drawn: the depth grows with the square of the length, and on the next
-/// level a pixel is half as much of the ground.
+/// How long an edge of a line may be, in steps, but for the 17 more that one may get where it is cut.
+/// Between two places it is straight in space, and its middle under the ground: on the last level by up
+/// to 53 cm. So `shaders/line.vert` raises it: where it is nearest to the viewer it is on the ground,
+/// and elsewhere beside its place by a quarter of its length over the Earth's radius at most, which is
+/// less than a fifth of a pixel for 720 rows at 45 degrees. On the other levels edges may be so long
+/// that they would be beside it by a quarter of a pixel at most without that, at the largest that a
+/// tile is drawn: the depth grows with the square of the length, and on the next level a pixel is half
+/// as much of the ground.
 const LONGEST_LINE: f64 = 90.0;
 
 fn longest_line(level: u8, levels: u8) -> f64 {
@@ -152,6 +155,14 @@ pub struct Lines<'a> {
     pub borders: Option<&'a Strokes>,
 }
 
+/// What of a ground, or of the lines on it, cannot be drawn, or not with the others, and why.
+/// Without it they can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unfit {
+    pub part: Features,
+    pub why: &'static str,
+}
+
 /// Which corners belong to which tile: of the land, and of all that is on it.
 pub struct Land {
     levels: u8,
@@ -174,22 +185,26 @@ impl Land {
 
     /// Land with lakes and ice, but no lines.
     pub fn of(ground: Ground<'_>) -> Result<(Self, Corners), &'static str> {
-        Self::with(ground, Lines::default())
+        Self::with(ground, Lines::default()).map_err(|unfit| unfit.why)
     }
 
-    /// Says why if something cannot be drawn, or not with the others.
-    pub fn with(ground: Ground<'_>, lines: Lines<'_>) -> Result<(Self, Corners), &'static str> {
+    /// Everything that there can be.
+    pub fn with(ground: Ground<'_>, lines: Lines<'_>) -> Result<(Self, Corners), Unfit> {
         let (levels, mosaics) = (ground.land.levels(), [Some(ground.land), ground.lakes, ground.ice]);
         // A face that is turned away is never drawn as a whole.
         if levels < 2 {
-            return Err("land of one level only");
+            return Err(Unfit { part: Features::LAND, why: "land of one level only" });
         }
-        if mosaics.iter().flatten().any(|mosaic| mosaic.levels() != levels) {
-            return Err("land, lakes and ice that do not have the same levels");
+        for (layer, mosaic) in Layer::ALL.into_iter().zip(mosaics) {
+            if mosaic.is_some_and(|mosaic| mosaic.levels() != levels) {
+                return Err(Unfit { part: layer.feature(), why: "land, lakes and ice that do not have the same levels" });
+            }
         }
         let lines = [lines.rivers, lines.borders];
-        if lines.iter().flatten().any(|strokes| strokes.levels() != levels) {
-            return Err("lines that do not have the levels of the land");
+        for (line, strokes) in Line::ALL.into_iter().zip(lines) {
+            if strokes.is_some_and(|strokes| strokes.levels() != levels) {
+                return Err(Unfit { part: line.feature(), why: "land and lines that do not have the same levels" });
+            }
         }
         let mut words = Vec::new();
         let mut full: Vec<(u32, u32)> = Vec::new();
@@ -206,18 +221,22 @@ impl Land {
         }
         let mut fans = Fans::default();
         let mut parts: [Vec<Piece>; PARTS] = Default::default();
-        for (pieces, mosaic) in parts.iter_mut().zip(mosaics) {
+        // Where the words of each part begin.
+        let mut from = Vec::with_capacity(PARTS);
+        for ((pieces, mosaic), layer) in parts.iter_mut().zip(mosaics).zip(Layer::ALL) {
+            from.push(words.len());
             let Some(mosaic) = mosaic else { continue };
+            let unfit = |why| Unfit { part: layer.feature(), why };
             for (i, piece) in mosaic.pieces().iter().enumerate() {
                 let (level, quarters) = (piece.tile.level, piece.quarters().unwrap_or(0) as u32);
                 let (part, last) = (matches!(piece.cover, Cover::Part { .. }), level + 1 == levels);
                 if part && !last && quarters == 0 {
-                    return Err("an outline that nobody can see any closer");
+                    return Err(unfit("an outline that nobody can see any closer"));
                 }
                 let first = words.len() as u32;
                 let longest = if last { LONGEST } else { f64::INFINITY };
                 let shift = STEPS.ilog2() - squares(level);
-                fans.outline(mosaic, i, shift, longest, MAX_CORNERS, &mut words).ok_or("land with too many corners")?;
+                fans.outline(mosaic, i, shift, longest, MAX_CORNERS, &mut words).ok_or_else(|| too_many(&from))?;
                 let within = fans::within(&words[first as usize..]);
                 let content = Content { within, first, count: words.len() as u32 - first };
                 pieces.push(Piece { content, quarters, all: piece.cover == Cover::All });
@@ -225,23 +244,29 @@ impl Land {
             debug_assert!(pieces.len() >= usize::from(FACES));
         }
         let mut begins = Vec::new();
-        for (pieces, strokes) in parts[LAYERS..].iter_mut().zip(lines) {
+        for ((pieces, strokes), line) in parts[LAYERS..].iter_mut().zip(lines).zip(Line::ALL) {
+            from.push(words.len());
             let Some(strokes) = strokes else { continue };
+            let unfit = |why| Unfit { part: line.feature(), why };
             for (i, piece) in strokes.pieces().iter().enumerate() {
                 let (level, quarters) = (piece.tile.level, piece.quarters().unwrap_or(0) as u32);
                 let first = begins.len() as u32;
                 let mut content = Content { within: [[0; 2]; 2], first, count: 0 };
                 if strokes.of(i).len() > 0 {
                     if quarters == 0 && level + 1 < levels {
-                        return Err("lines that nobody can see any closer");
+                        return Err(unfit("lines that nobody can see any closer"));
                     }
                     let longest = longest_line(level, levels);
                     content.within =
-                        lines::tile(strokes.of(i), longest, MAX_CORNERS, &mut words, &mut begins).ok_or("lines with too many corners")?;
+                        lines::tile(strokes.of(i), longest, MAX_CORNERS, &mut words, &mut begins).ok_or_else(|| too_many(&from))?;
                     content.count = begins.len() as u32 - first;
                 }
                 pieces.push(Piece { content, quarters, all: false });
             }
+        }
+        // After every corner of a line there is one more, for the shader to look at.
+        if lines.iter().any(Option::is_some) {
+            words.push(lines::word(lines::BEGINS, [0, 0]));
         }
         let there = parts.iter().enumerate().filter(|(_, pieces)| !pieces.is_empty()).fold(0, |set, (part, _)| set | 1 << part);
         let ((nodes, contents), id) = (one_tree(&parts), number(&words));
@@ -265,6 +290,16 @@ impl Land {
         let before = node.outline & ((1 << part) - 1);
         Some(&self.contents[(node.contents + before.count_ones()) as usize])
     }
+}
+
+/// What does not fit if there are more than [`MAX_CORNERS`], by where the words of the parts so far
+/// begin: of all that is on the land it is what has the most of them, even if there would have been room
+/// for it before the last one came. That one has at least as many as there was room for.
+fn too_many(from: &[usize]) -> Unfit {
+    let corners: Vec<usize> = from.iter().zip(from[1..].iter().chain([&MAX_CORNERS])).map(|(from, to)| to - from).collect();
+    let part = (1..corners.len()).max_by_key(|part| corners[*part]).unwrap_or(0);
+    let part = part.checked_sub(LAYERS).map_or_else(|| Layer::ALL[part].feature(), |line| Line::ALL[line].feature());
+    Unfit { part, why: "too many corners" }
 }
 
 /// One tree out of those of all parts, level by level, and what is in its tiles.
@@ -392,12 +427,13 @@ mod tests {
             assert_eq!((corners.id(), ids.contains(&corners.id())), (it.id, false), "each has a number of its own");
             ids.push(corners.id());
             // They come after what there is without them, and are 30 edges each, the longer ones cut:
-            // on the first level into parts of 152 steps at most, on the last one of 90.
+            // on the first level into parts of 152 steps at most, on the last one of 90. And after all
+            // of them is one corner that begins a line: the shader asks how the last one goes on.
             assert_eq!(corners.words()[..bare.words().len()], *bare.words());
+            assert_eq!(corners.words().last(), Some(&lines::word(lines::BEGINS, [0, 0])));
             let edges = |side: f64| 6 * (1 + (side / 152.0).ceil() as usize) + 24 * (1 + (side / 90.0).ceil() as usize);
-            let expected =
-                [(with_rivers, 500.0), (with_borders, 80.0)].iter().filter(|(with, _)| *with).map(|(_, side)| edges(*side)).sum();
-            assert_eq!(corners.words().len() - bare.words().len(), expected);
+            let there = [(with_rivers, 500.0), (with_borders, 80.0)].into_iter().filter(|(with, _)| *with);
+            assert_eq!(corners.words().len() - bare.words().len(), there.map(|(_, side)| edges(side)).sum::<usize>() + 1);
         }
     }
 
@@ -407,10 +443,16 @@ mod tests {
         let (good, three, blunt) = (lines_of(500, 2, true), lines_of(500, 3, true), lines_of(500, 2, false));
         let why = |rivers, borders| Land::with(Ground { land: &land, lakes: None, ice: None }, Lines { rivers, borders }).err();
         assert_eq!(why(Some(&good), Some(&good)), None);
-        let (levels, closer) = (Some("lines that do not have the levels of the land"), Some("lines that nobody can see any closer"));
-        assert_eq!((why(Some(&three), None), why(Some(&good), Some(&three))), (levels, levels));
-        assert_eq!((why(Some(&blunt), None), why(Some(&good), Some(&blunt))), (closer, closer));
-        // As many corners as there can be, and one stroke more.
+        // It says which of them it is: the others can be drawn without it.
+        // (In other words where the levels are not the same. The program had a test of its own for that,
+        // which said it in these.)
+        let both = |why| [Features::RIVERS, Features::BORDERS].map(|part| Some(Unfit { part, why }));
+        for (bad, said) in [(&three, "land and lines that do not have the same levels"), (&blunt, "lines that nobody can see any closer")] {
+            assert_eq!([why(Some(bad), Some(&good)), why(Some(&good), Some(bad))], both(said));
+        }
+        // As many corners as there can be, and one stroke more. (It was asserted here that borders do not
+        // fit where rivers take all the room there is. That was wrong: whoever came with too large a file
+        // of rivers lost the borders that ship, and their file got the blame.)
         let many = |pieces: usize, each: usize| {
             let size = strokes::Size { pieces: 30, strokes: pieces, corners: pieces * each };
             let mut builder = strokes::Builder::new(2, size).unwrap();
@@ -425,7 +467,36 @@ mod tests {
         };
         let rest = MAX_CORNERS - Land::of(Ground { land: &land, lakes: None, ice: None }).unwrap().1.words().len();
         let (most, more) = (many(2, rest / 2), many(3, rest / 2));
-        assert_eq!((why(Some(&most), None), why(Some(&more), None)), (None, Some("lines with too many corners")));
+        let too_many = both("too many corners");
+        assert_eq!([why(Some(&most), None), why(Some(&more), None), why(Some(&most), Some(&good))], [None, too_many[0], too_many[0]]);
+        assert_eq!([why(None, Some(&most)), why(None, Some(&more)), why(Some(&good), Some(&most))], [None, too_many[1], too_many[1]]);
+    }
+
+    /// Lakes with too many corners are left out, and not the ice, though that comes after them.
+    #[test]
+    fn what_has_the_most_corners_does_not_fit() {
+        // One outline with so many of them, up and down beside a side of the tile.
+        let jagged = |corners: usize| {
+            let mut builder = Builder::new(2, Size { pieces: 10, chains: 1, corners: corners + 1 }).unwrap();
+            (0..corners).for_each(|i| builder.corner([(i % 4000) as u16, 8 + (i % 2) as u16]).unwrap());
+            builder.corner([0, 8]).unwrap();
+            builder.end_chain().unwrap();
+            builder.end_piece(Cover::Part { corner: false }, true).unwrap();
+            (1..10).for_each(|_| builder.end_piece(Cover::None, false).unwrap());
+            builder.finish().unwrap()
+        };
+        fn why(land: &Mosaic, lakes: Option<&Mosaic>, ice: Option<&Mosaic>) -> Option<Unfit> {
+            Land::with(Ground { land, lakes, ice }, Lines::default()).err()
+        }
+        let (good, some) = (squares_of(1000, 2, true), jagged(100_000));
+        assert_eq!(why(&good, Some(&some), Some(&some)), None);
+        // It is noticed while they are made, or before if there are more edges than there can be corners.
+        // Land that leaves too little room for what is on it is still land.
+        for (corners, third) in [(MAX_CORNERS / 100 * 99, Features::LAKES), (MAX_CORNERS + 1, Features::LAND)] {
+            let vast = jagged(corners);
+            let which = [why(&good, Some(&vast), Some(&some)), why(&good, Some(&some), Some(&vast)), why(&vast, Some(&some), None)];
+            assert_eq!(which, [Features::LAKES, Features::ICE, third].map(|part| Some(Unfit { part, why: "too many corners" })));
+        }
     }
 
     #[test]
@@ -443,5 +514,12 @@ mod tests {
         assert_eq!(why(&blunt, None, None), outline);
         assert_eq!(why(&good, Some(&blunt), None), outline);
         assert_eq!(why(&good, None, Some(&blunt)), outline);
+        // Which layer it is, for whoever goes on without that.
+        let part = |land, lakes, ice| Land::with(Ground { land, lakes, ice }, Lines::default()).err().map(|unfit| unfit.part);
+        for bad in [&blunt, &three] {
+            assert_eq!(part(&good, Some(bad), Some(bad)), Some(Features::LAKES));
+            assert_eq!(part(&good, Some(&good), Some(bad)), Some(Features::ICE));
+        }
+        assert_eq!([part(&blunt, Some(&blunt), None), part(&one, None, None)], [Some(Features::LAND); 2]);
     }
 }

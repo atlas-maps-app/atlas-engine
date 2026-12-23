@@ -1,0 +1,9 @@
+# A way that touches the end of the map with one corner goes on past it, although on the other
+# side another one touches it there too.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union a_corner_that_touches_the_end_of_the_map_closes_a_hole
+--- find
+            if !is_end(b) {
+--- replace
+            if !is_end(b) || !(is_end(a) || is_end(at(i + 2))) {
+--- end

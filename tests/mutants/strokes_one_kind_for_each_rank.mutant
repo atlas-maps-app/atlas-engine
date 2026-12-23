@@ -1,0 +1,9 @@
+# Lines of one rank are all dashed, or none of them is.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes a_line_is_the_same_whatever_others_there_are
+--- find
+        courses.entry(*kind).or_default().extend(lines.courses_of(i));
+--- replace
+        let same = courses.keys().find(|other| other.rank == kind.rank).copied().unwrap_or(*kind);
+        courses.entry(same).or_default().extend(lines.courses_of(i));
+--- end

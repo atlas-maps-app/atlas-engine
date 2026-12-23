@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/main.rs
 killed-by: -p atlas_app --test options e2e_numbers_that_make_no_sense_are_refused
 --- find
-"--density" => a.density = Some(real(1.0, 8.0)? as f32),
+real(1.0, MAX_DENSITY.into())? as f32),
 --- replace
-"--density" => a.density = Some(real(1.0, 1e9)? as f32),
+real(0.0, MAX_DENSITY.into())? as f32),
 --- end

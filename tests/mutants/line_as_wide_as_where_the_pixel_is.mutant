@@ -1,0 +1,9 @@
+# How far away a line is, a pixel takes from the ground that it shows, which is beside the line, and not
+# from the place of the line that is nearest to that: what is many degrees wide gets wider.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_wide_lines_are_right_through_wide_lenses
+--- find
+    float there = length(vec2(on, 0.0) - v_ends.xy * begins);
+--- replace
+    float there = length(vec3(vec2(on, 0.0) - v_ends.xy * begins, 8.0 * pc.hair * far.z));
+--- end

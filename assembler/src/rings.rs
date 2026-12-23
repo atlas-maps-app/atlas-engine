@@ -3,6 +3,7 @@
 
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, cube, geodetic_to_ecef};
 use atlas_math::DVec3;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 /// A way over the map, from place to place.
@@ -43,9 +44,17 @@ pub fn key(p: Place) -> (i32, i32) {
 }
 
 /// The direction of a place in unit space, from latitude and longitude in steps.
+///
+/// The meridians of 0, 90 and 180 degrees go through the middle of the cube's faces, where on all
+/// levels but the first the tiles have a border. What is on them is so to the last bit. (The sine of
+/// 180 degrees is 1.2e-16 for a computer. With that a coast along such a meridian would be in the
+/// tile on one side of the border here, and in the one on the other side there.)
 fn direction(lat: f64, lon: f64) -> DVec3 {
     let degree = f64::from(Place::DEGREE);
-    cube::to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat / degree, lon / degree, 0.0)))
+    let s = cube::to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat / degree, lon / degree, 0.0)));
+    let is_pole = lat.abs() == f64::from(POLE);
+    let unless = |on_it: bool, at: f64| if on_it || is_pole { 0.0 } else { at };
+    DVec3::new(unless(lon.abs() == 90.0 * degree, s.x), unless(lon.abs() == f64::from(EAST), s.y), s.z)
 }
 
 /// An edge of the map on the globe, without its last point. It is straight in latitude and
@@ -100,42 +109,47 @@ pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Ring>, String> {
 /// All outlines, without the cuts that a map makes along 180 degrees and at the poles. Each is
 /// closed on the globe, and on the map one way or several, end to beginning, from an end of the
 /// map to an end of the map. A way that is closed there ends with its first place. The area is
-/// one, as [`crate::union`] makes it: on the left of all its rings.
+/// one, as [`crate::union`] makes it: on the left of all its rings. And as there every hole has an
+/// outline of its own, also where it touches another one in a corner.
 pub fn outlines(one: &Areas) -> Result<Vec<Vec<Way>>, String> {
+    let is_end = |p: Place| p.lon().abs() == EAST || p.lat().abs() == POLE;
     let mut ways = Vec::new();
     let mut seam = Vec::new();
     for places in one.rings() {
         let n = places.len();
         let at = |i: usize| places[i % n];
-        let cut = |i: usize| {
-            let (a, b) = (at(i), at(i + 1));
-            (a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
-        };
-        let first = (0..n).find(|i| cut(*i)).map_or(0, |i| i + 1);
+        // Each way goes from an end of the map to the next time that it comes to one, if it does.
+        let first = (0..n).find(|i| is_end(at(*i))).unwrap_or(0);
         let mut way = vec![at(first)];
         for i in first..first + n {
             let (a, b) = (at(i), at(i + 1));
-            if !cut(i) {
-                way.push(b);
+            way.push(b);
+            if !is_end(b) {
                 continue;
             }
-            if a.lat() != b.lat() {
+            let way = std::mem::replace(&mut way, vec![b]);
+            if a.lon() == b.lon() && a.lon().abs() == EAST {
                 seam.push((a.lat(), b.lat()));
+            } else if a.lat() != b.lat() || a.lat().abs() != POLE {
+                ways.push(way);
             }
-            ways.push(std::mem::replace(&mut way, vec![b]));
         }
         ways.push(way);
     }
     ways.retain(|way| way.len() > 1);
-    ways.extend(left_over(&seam));
+    let left = left_over(&seam, &ways);
+    ways.extend(left);
     join(ways)
 }
 
 /// The edges along 180 degrees, from both ends of the map, laid on each other. Where one
 /// goes north and one goes south there is land on both sides, and no coast. What is left
-/// over are short stretches where the two ends do not fit.
-fn left_over(seam: &[(i32, i32)]) -> Vec<Way> {
-    let mut ends: Vec<(i32, i32)> = seam.iter().flat_map(|(from, to)| [(*from, 1), (*to, -1)]).collect();
+/// over are short stretches where the two ends do not fit, from where one of the ways ends to the
+/// next such place.
+fn left_over(seam: &[(i32, i32)], ways: &[Way]) -> Vec<Way> {
+    let there = ways.iter().flat_map(|way| [way[0], way[way.len() - 1]]).filter(|p| p.lon().abs() == EAST);
+    let edges = seam.iter().flat_map(|(from, to)| [(*from, 1), (*to, -1)]);
+    let mut ends: Vec<(i32, i32)> = edges.chain(there.map(|p| (p.lat(), 0))).collect();
     ends.sort_unstable();
     let mut left = Vec::new();
     let mut north = 0;
@@ -152,36 +166,54 @@ fn left_over(seam: &[(i32, i32)]) -> Vec<Way> {
     left
 }
 
-/// Joins ways, end to beginning, until all are closed.
-fn join(ways: Vec<Way>) -> Result<Vec<Vec<Way>>, String> {
-    let mut beginnings: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-    for (i, way) in ways.iter().enumerate().rev() {
-        beginnings.entry(key(way[0])).or_default().push(i);
-    }
-    let mut outlines = Vec::new();
-    // `None`: joined.
-    let mut ways: Vec<Option<Way>> = ways.into_iter().map(Some).collect();
-    for i in 0..ways.len() {
-        let Some(way) = ways[i].take() else { continue };
-        let begin = key(way[0]);
-        let mut end = key(way[way.len() - 1]);
-        let mut outline = vec![way];
-        while end != begin {
-            // The first that begins there. Those that are joined already are not asked again.
-            let way = beginnings
-                .get_mut(&end)
-                .and_then(|there| std::iter::from_fn(|| there.pop()).find_map(|i| ways[i].take()))
-                .ok_or_else(|| format!("an outline ends at {:.7}, {:.7} and none goes on there", degrees(end.0), degrees(end.1)))?;
-            end = key(way[way.len() - 1]);
-            outline.push(way);
-        }
-        outlines.push(outline);
-    }
-    Ok(outlines)
+/// The direction from a place to another one, in steps to the east and to the north. Before that: at
+/// a pole, where all meridians are one place, which of them it is on, against the clock.
+type Direction = (i64, [i64; 2]);
+
+fn direction_to(to: Place, from: Place) -> Direction {
+    let [[lon, lat], [to_lon, to_lat]] = [from, to].map(|p| [p.lon(), p.lat()].map(i64::from));
+    let meridian = if from.lat().abs() == POLE { lon * lat.signum() } else { 0 };
+    (meridian.rem_euclid(2 * i64::from(EAST)), [to_lon - lon, to_lat - lat])
 }
 
-fn degrees(steps: i32) -> f64 {
-    f64::from(steps) / f64::from(Place::DEGREE)
+/// The order of directions against the clock.
+fn against_the_clock((meridian, a): Direction, (other, b): Direction) -> Ordering {
+    let is_south = |[east, north]: [i64; 2]| north < 0 || (north == 0 && east < 0);
+    let left = i128::from(a[0]) * i128::from(b[1]) - i128::from(a[1]) * i128::from(b[0]);
+    meridian.cmp(&other).then(is_south(a).cmp(&is_south(b))).then(0.cmp(&left))
+}
+
+/// Joins ways, end to beginning, until all are closed. Where several go on, each does with the one
+/// that has the same part of what is outside on its right: the first one against the clock from
+/// where it comes from.
+fn join(mut ways: Vec<Way>) -> Result<Vec<Vec<Way>>, String> {
+    let mut beginnings: HashMap<(i32, i32), Vec<(Direction, usize)>> = HashMap::new();
+    for (i, way) in ways.iter().enumerate() {
+        beginnings.entry(key(way[0])).or_default().push((direction_to(way[1], way[0]), i));
+    }
+    beginnings.values_mut().for_each(|there| there.sort_unstable_by(|a, b| against_the_clock(a.0, b.0)));
+    let next = |way: &Way| {
+        let (end, before) = (way[way.len() - 1], way[way.len() - 2]);
+        let there = beginnings.get(&key(end)).ok_or_else(|| format!("an outline ends at {end:?} and none goes on there"))?;
+        let from = direction_to(before, end);
+        let after = there.partition_point(|(to, _)| against_the_clock(*to, from).is_le());
+        Ok::<usize, String>(there.get(after).unwrap_or(&there[0]).1)
+    };
+    let follows = ways.iter().map(next).collect::<Result<Vec<usize>, String>>()?;
+    let mut outlines = Vec::new();
+    for first in 0..ways.len() {
+        let mut outline = Vec::new();
+        let mut i = first;
+        // (What is joined already is empty.)
+        while !ways[i].is_empty() {
+            outline.push(std::mem::take(&mut ways[i]));
+            i = follows[i];
+        }
+        if !outline.is_empty() {
+            outlines.push(outline);
+        }
+    }
+    Ok(outlines)
 }
 
 /// See [`Ring::area`].
@@ -250,6 +282,28 @@ mod tests {
     fn band(south: f64, north: f64, width: f64) -> f64 {
         let z = |lat: f64| direction(lat * f64::from(Place::DEGREE), 0.0).z;
         (z(north) - z(south)) * width.to_radians()
+    }
+
+    /// Where tiles have a border on every level but the first.
+    #[test]
+    fn what_is_on_the_middle_of_a_face_is_there_to_the_last_bit() {
+        let degree = f64::from(Place::DEGREE);
+        for lat in (-90..=90).map(|lat| 0.999 * f64::from(lat) * degree) {
+            for lon in [0.0, 180.0, -180.0].map(|lon| lon * degree) {
+                let at = direction(lat, lon);
+                assert!(at.y == 0.0 && (at.x > 0.0) == (lon == 0.0), "{at:?}");
+            }
+            for lon in [90.0, -90.0].map(|lon| lon * degree) {
+                let at = direction(lat, lon);
+                assert!(at.x == 0.0 && (at.y > 0.0) == (lon > 0.0), "{at:?}");
+            }
+            // And nothing else is.
+            assert!([direction(lat, 1.0), direction(lat, 90.0 * degree - 1.0)].iter().all(|at| at.x > 0.0 && at.y > 0.0));
+        }
+        for lon in (-180..=180).map(|lon| f64::from(lon) * degree) {
+            assert_eq!([90.0, -90.0].map(|lat| direction(lat * degree, lon)), [DVec3::Z, -DVec3::Z]);
+            assert_eq!(direction(0.0, lon).z, 0.0);
+        }
     }
 
     #[test]

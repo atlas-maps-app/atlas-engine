@@ -1,0 +1,10 @@
+# A program is asked for an image as soon as one of its numbers looks like its id: which
+# function of GLSL is meant, say.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p e2e --test programs e2e_no_program_asks_for_an_image_that_it_does_not_look_at
+--- find
+        op::EXT_INST | op::LOAD | op::COMPOSITE_EXTRACT => 3,
+--- replace
+        op::EXT_INST => words.len(),
+        op::LOAD | op::COMPOSITE_EXTRACT => 3,
+--- end

@@ -1,0 +1,9 @@
+# How wide a line is in a picture is counted as if it were straight ahead. Seen from the side, where it
+# is farther away than that, it is too narrow.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_wide_lines_are_right_through_wide_lenses
+--- find
+ * width * there;
+--- replace
+ * width;
+--- end

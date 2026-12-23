@@ -5,9 +5,7 @@ use crate::Args;
 use atlas_engine::Engine;
 use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
-use atlas_geo::mosaic::Mosaic;
-use atlas_geo::strokes::Strokes;
-use atlas_land::{Corners, Ground, Land, Lines};
+use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +13,19 @@ use std::path::{Path, PathBuf};
 /// the areas in it may take. (To make corners of them for the GPU takes more for a moment: 250 MB
 /// for the worst file that was tried. `atlas_land` limits their number.)
 const LARGEST: usize = 64 << 20;
+
+/// What there can be on the land: what it is called, and the file that comes with the program.
+const ON_THE_LAND: [(Features, &str, &str); 4] = [
+    (Features::LAKES, "lakes", "lakes.mosaic"),
+    (Features::ICE, "ice", "ice.mosaic"),
+    (Features::RIVERS, "rivers", "rivers.strokes"),
+    (Features::BORDERS, "borders", "borders.strokes"),
+];
+
+/// What a part on the land is called. None: it is the land, or not on the ground.
+pub fn name(part: Features) -> Option<&'static str> {
+    ON_THE_LAND.iter().find(|(on_it, ..)| *on_it == part).map(|(_, name, _)| *name)
+}
 
 /// Gives the engine the land and what is on it, as far as that is switched on, and returns
 /// what frames need of it. Without the land's file the program goes on without land, and says
@@ -68,68 +79,89 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
     if !features.contains(Features::LAND) {
         return Ok(None);
     }
-    let land: Mosaic = match &args.land {
-        Some(named) => read(Path::new(named), atlas_gate::mosaic)?,
-        None => {
-            let own = own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?;
-            read(&own, atlas_gate::mosaic)?
-        }
+    let path = match &args.land {
+        Some(named) => PathBuf::from(named),
+        None => own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?,
     };
-    let on_it = OnTheLand { args, features, asked, levels: land.levels() };
-    let areas = |part, named, file| on_it.load(part, named, file, atlas_gate::mosaic, Mosaic::levels);
-    let lines = |part, named, file| on_it.load(part, named, file, atlas_gate::strokes, Strokes::levels);
-    let (lakes, ice) = (areas(Features::LAKES, &args.lakes, "lakes.mosaic")?, areas(Features::ICE, &args.ice, "ice.mosaic")?);
-    let rivers = lines(Features::RIVERS, &args.rivers, "rivers.strokes")?;
-    let borders = lines(Features::BORDERS, &args.borders, "borders.strokes")?;
-    let ground = Ground { land: &land, lakes: lakes.as_ref(), ice: ice.as_ref() };
-    Ok(Some(Land::with(ground, Lines { rivers: rivers.as_ref(), borders: borders.as_ref() })?))
+    let land = read(&path, atlas_gate::mosaic)?;
+    let on_it = OnTheLand { args, features, asked };
+    let mut lakes = on_it.load(Features::LAKES, atlas_gate::mosaic)?;
+    let mut ice = on_it.load(Features::ICE, atlas_gate::mosaic)?;
+    let mut rivers = on_it.load(Features::RIVERS, atlas_gate::strokes)?;
+    let mut borders = on_it.load(Features::BORDERS, atlas_gate::strokes)?;
+    loop {
+        let ground = Ground { land: &land, lakes: lakes.as_ref(), ice: ice.as_ref() };
+        let Unfit { part, why } = match Land::with(ground, Lines { rivers: rivers.as_ref(), borders: borders.as_ref() }) {
+            Ok(all) => return Ok(Some(all)),
+            Err(unfit) => unfit,
+        };
+        // The gate has nothing against its file, but it cannot be drawn. The others can.
+        match part {
+            Features::LAKES => lakes = None,
+            Features::ICE => ice = None,
+            Features::RIVERS => rivers = None,
+            Features::BORDERS => borders = None,
+            _ => return Err(format!("{}: {why}", path.display())),
+        }
+        let file = on_it.path(part).unwrap_or_default();
+        on_it.go_without(part, format!("{}: {why}", file.display()))?;
+    }
 }
 
-/// Looks for what is on a land that has so many levels.
+/// Looks for what is on the land.
 struct OnTheLand<'a> {
     args: &'a Args,
     features: Features,
     asked: Asked,
-    levels: u8,
 }
 
 impl OnTheLand<'_> {
-    /// One of its parts, if that is on and there is a file: the one somebody `named`, or else
-    /// the program's own, `file`.
-    fn load<T>(
-        &self,
-        part: Features,
-        named: &Option<String>,
-        file: &str,
-        reader: Reader<T>,
-        levels: fn(&T) -> u8,
-    ) -> Result<Option<T>, String> {
-        let name = file.split('.').next().unwrap_or(file);
-        // What comes with the program is made for the land that does. So one that somebody names
-        // has only on it what they name too.
-        let path = match named {
-            _ if !self.features.contains(part) => return Ok(None),
-            Some(named) => Some(PathBuf::from(named)),
-            None if self.args.land.is_some() => None,
-            None => own_file(self.args, file),
+    /// The file that somebody named for a part, and the one that comes with the program.
+    fn files(&self, part: Features) -> (&Option<String>, &'static str) {
+        let named = match part {
+            Features::LAKES => &self.args.lakes,
+            Features::ICE => &self.args.ice,
+            Features::RIVERS => &self.args.rivers,
+            _ => &self.args.borders,
         };
-        let it = match path {
-            Some(path) => read(&path, reader).and_then(|it| match levels(&it) == self.levels {
-                true => Ok(it),
-                false => Err(format!("{}: this and the land do not have the same levels", path.display())),
-            }),
+        (named, ON_THE_LAND.iter().find(|(on_it, ..)| *on_it == part).map_or("", |(.., own)| own))
+    }
+
+    /// Where a part is. What comes with the program is made for the land that does. So one that
+    /// somebody names has only on it what they name too.
+    fn path(&self, part: Features) -> Option<PathBuf> {
+        match self.files(part) {
+            (Some(named), _) => Some(PathBuf::from(named)),
+            (None, _) if self.args.land.is_some() => None,
+            (None, own) => own_file(self.args, own),
+        }
+    }
+
+    /// One of its parts, if that is on and there is a file with nothing wrong in it.
+    fn load<T>(&self, part: Features, reader: Reader<T>) -> Result<Option<T>, String> {
+        if !self.features.contains(part) {
+            return Ok(None);
+        }
+        let it = match self.path(part) {
+            Some(path) => read(&path, reader),
             // It is no mistake if there is none. But who presses its key wants to know.
             None if self.asked == Asked::ToStart => return Ok(None),
-            None => Err(format!("there is no {file} for this land")),
+            None => Err(format!("there is no {} for this land", self.files(part).1)),
         };
         match it {
             Ok(it) => Ok(Some(it)),
-            Err(why) if self.asked == Asked::ToStart && named.is_some() => Err(why),
-            Err(why) => {
-                crate::complain(&format!("no {name}"), &why);
-                Ok(None)
-            }
+            Err(why) => self.go_without(part, why).map(|()| None),
         }
+    }
+
+    /// Says why a part is not shown. It is an error if the program starts and somebody named its
+    /// file.
+    fn go_without(&self, part: Features, why: String) -> Result<(), String> {
+        if self.asked == Asked::ToStart && self.files(part).0.is_some() {
+            return Err(why);
+        }
+        crate::complain(&format!("no {}", name(part).unwrap_or("land")), &why);
+        Ok(())
     }
 }
 

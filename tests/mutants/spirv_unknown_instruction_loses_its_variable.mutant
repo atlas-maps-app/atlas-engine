@@ -1,0 +1,8 @@
+# What an instruction that is not known by name reads is left out.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_number_that_looks_like_a_variable_does_not_keep_it
+--- find
+        _ => words.len(),
+--- replace
+        _ => 0,
+--- end

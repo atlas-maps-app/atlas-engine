@@ -1,0 +1,9 @@
+# A pixel beyond the end of an edge does not know that the line goes on there, and is nearer: lines
+# in short pieces cover too much.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
+--- find
+    float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
+--- replace
+    float on = clamp(-far.x, 0.0, max(-far.x - far.y, 0.0)) * 8.0 * pc.hair;
+--- end

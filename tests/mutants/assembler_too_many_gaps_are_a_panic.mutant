@@ -1,0 +1,11 @@
+# What lies in the gaps may be too much for `union` although the areas were not. That was a
+# panic.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union gaps_that_come_near_each_other_too_often_are_refused
+--- find
+    union(&[one.clone(), gaps])
+}
+--- replace
+    Ok(union(&[one.clone(), gaps]).expect("outlines that do not cross"))
+}
+--- end

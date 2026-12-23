@@ -9,9 +9,9 @@ use atlas_engine::vulkan_trace::answers::change_programs;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
-use atlas_globe::MAX_TIER;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::DVec3;
@@ -137,8 +137,79 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             let expected = whole.reachable(&fixed).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(runs.blocks(), expected.blocks(), "{what}: not the code of the parts that are on");
             assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
+            let (_, images, looks) = of_images(frag);
+            assert_eq!((images, looks), images_of(features), "{what}: images that nobody has given it");
         }
     }
+}
+
+/// How many images a program with these parts asks for, and in how many places it looks at them:
+/// the mask of the land, and one image for both kinds of lines.
+fn images_of(features: Features) -> (usize, usize) {
+    let on = |part| usize::from(features.contains(part));
+    let (land, lines) = (on(Features::LAND), on(Features::RIVERS) + on(Features::BORDERS));
+    (land + lines.min(1), land + lines)
+}
+
+/// Whatever is on, and with every output and tier: no program asks for an image that it does not
+/// look at. Nobody has one for it then. (That goes wrong easily: `atlas_spirv` once took the number
+/// of a function of GLSL for the id of the mask, and every picture without land that had dithering
+/// or an aurora in it asked for that.)
+#[test]
+fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
+    let mut room = vec![0; GLOBE_FRAG.len()];
+    let mut programs = 0;
+    for features in sets() {
+        for (output, tier) in OUTPUTS.into_iter().flat_map(|output| (0..=MAX_TIER).map(move |tier| (output, tier))) {
+            let key = pipeline_key(features, tier, output);
+            let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+            let (_, images, looks) = of_images(program);
+            assert_eq!((images, looks), images_of(features), "{features:?}, {output:?}, tier {tier}");
+            programs += 1;
+        }
+    }
+    assert_eq!(programs, 288 * OUTPUTS.len() * (usize::from(MAX_TIER) + 1), "every set of parts with every output and tier");
+}
+
+/// The document says how large the programs are, and what is left of the globe's when parts are off.
+/// Whoever changes a shader does not see that this is no longer true.
+#[test]
+fn e2e_the_document_says_how_large_the_programs_are() {
+    let said = include_str!("../../../docs/parts/spirv.md").split_whitespace().collect::<Vec<_>>().join(" ");
+    let commas = |n: usize| if n < 1000 { n.to_string() } else { format!("{},{:03}", n / 1000, n % 1000) };
+    let programs: [&[u32]; 7] = [&GLOBE_VERT, &GLOBE_FRAG, &LAND_VERT, &COVER_VERT, &COVER_FRAG, &LINE_VERT, &LINE_FRAG];
+    let bytes = programs.iter().map(|program| 4 * program.len()).sum();
+    let packed = programs.iter().map(|program| atlas_spirv::packed_len(program)).sum();
+    let mut right = vec![
+        format!("The seven programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
+        format!("| the whole shader | {} | |", commas(GLOBE_FRAG.len())),
+    ];
+    let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
+    let on_land = all.with(land).with(Features::ICE);
+    let mut room = vec![0; GLOBE_FRAG.len()];
+    for (parts, features) in [
+        ("all", on_land.with(Features::RIVERS).with(Features::BORDERS)),
+        ("all but rivers and borders", on_land),
+        ("all that is not on the land, and the land", all.with(land)),
+        ("all but the land", all),
+        ("all but the land and the sun", all.without(Features::SUN)),
+        ("aurora", Features::AURORA),
+        ("atmosphere and graticule", Features::ALL),
+        ("atmosphere", Features::ATMOSPHERE),
+        ("sun", Features::SUN),
+        ("graticule", Features::GRATICULE),
+        ("land, rivers and borders", land.with(Features::RIVERS).with(Features::BORDERS)),
+        ("land and ice", land.with(Features::ICE)),
+        ("land", land),
+        ("none", Features::NONE),
+    ] {
+        let key = pipeline_key(features, MAX_TIER, OutputMode::LinearHdr);
+        let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+        let work = Module::parse(program).unwrap().reachable(&[]).unwrap().instructions();
+        right.push(format!("| {parts} | {} | {} |", commas(program.len()), commas(work)));
+    }
+    right.retain(|line| !said.contains(line));
+    assert!(right.is_empty(), "docs/parts/spirv.md does not say:\n{}", right.join("\n"));
 }
 
 /// What a program has to do with pictures that others have drawn: the types of such
@@ -189,9 +260,7 @@ fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
                 eng.render(&frame).unwrap();
             });
             let (_, variables, reads) = of_images(&programs[1]);
-            let land = usize::from(features.contains(Features::LAND));
-            let lines = [Features::RIVERS, Features::BORDERS].into_iter().filter(|line| features.contains(*line)).count();
-            assert_eq!((variables, reads), (land + usize::from(lines > 0), land + lines), "{features:?}, {output:?}");
+            assert_eq!((variables, reads), images_of(features), "{features:?}, {output:?}");
         }
     }
 }

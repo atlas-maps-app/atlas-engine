@@ -58,9 +58,11 @@ dashed](docs/images/lines_himalaya.png)
 - **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each
   begins as nothing and grows as you come closer, so nothing is there all at once. A border on
   which countries do not agree is dashed. A line is drawn as one small triangle for every edge,
-  and a pixel works out how much of its square the line covers. Against rays that ask the map
-  itself, in 160 views, all lines together cover 99.4% of what they should. Both cost 5% of a
-  frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
+  and a pixel works out how much of its square the line covers. Held against rays in 2,724
+  pictures, from 10 cm to 30,000 km up and through lenses of up to 170 degrees, lines cover 98%
+  to 100% of what they should, and a pixel is usually off by 0.075 or less. (Only an extreme lens
+  can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
+  5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
 - **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
   tiers. The model agrees with an independent `f64` reference within 0.14%;
   what each tier gives up is measured, regime by regime
@@ -102,8 +104,8 @@ dashed](docs/images/lines_himalaya.png)
   [Natural Earth](https://www.naturalearthdata.com/) (public domain). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **658 tests**, edge to edge where it matters, in an append-only ledger, and
-  **896 deliberate defects** that the tests are required to notice.
+- **687 tests**, edge to edge where it matters, in an append-only ledger, and
+  **962 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

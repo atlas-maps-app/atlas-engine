@@ -1,0 +1,8 @@
+# The number of a case keeps a variable that has the same number.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib a_number_that_looks_like_a_variable_does_not_keep_it
+--- find
+        op::STORE | op::VARIABLE | op::LOOP_MERGE | op::SWITCH => 2,
+--- replace
+        op::STORE | op::VARIABLE | op::LOOP_MERGE => 2,
+--- end

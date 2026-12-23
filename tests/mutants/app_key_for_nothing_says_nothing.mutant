@@ -4,5 +4,5 @@ killed-by: -p atlas_app --test window e2e_window_keeps_the_land_when_a_file_goes
 --- find
             None if self.asked == Asked::ToStart => return Ok(None),
 --- replace
-            None if self.asked == Asked::ToStart || name == "lakes" => return Ok(None),
+            None if self.asked == Asked::ToStart || part == Features::LAKES => return Ok(None),
 --- end

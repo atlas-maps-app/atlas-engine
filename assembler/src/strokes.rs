@@ -36,7 +36,8 @@ type Drawn = Vec<(u8, Vec<Corner>)>;
 /// line in it. `kinds` says for each line how it is drawn, or that it is not.
 ///
 /// In a tile that has finer ones are only those lines that can be seen in it, however large it is
-/// drawn before they take its place. On the last level are all.
+/// drawn before they take its place. On the last level are all, but for what is there no longer than
+/// a step.
 pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Strokes, String> {
     let ways = on_the_globe(lines, kinds)?;
     let last = levels.saturating_sub(1);
@@ -51,14 +52,7 @@ pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Stro
     }
     // Level by level: what is drawn in each tile, and all tiles that a line passes.
     let mut drawn: Vec<HashMap<Tile, Drawn>> = (0..levels).map(|level| on_level(&ways, level, level == last)).collect();
-    let mut passed: Vec<HashSet<Tile>> = (0..levels).map(|level| passed(&ways, level)).collect();
-    // A tile that a line passes is in one that it passes. (Rounding may see that otherwise where it
-    // passes along a border.)
-    for level in (1..usize::from(levels)).rev() {
-        let before = |tile: &Tile| Tile { level: tile.level - 1, x: tile.x / 2, y: tile.y / 2, ..*tile };
-        let above: Vec<Tile> = passed[level].iter().map(before).collect();
-        passed[level - 1].extend(above);
-    }
+    let passed: Vec<HashSet<Tile>> = (0..levels).map(|level| passed(&ways, level)).collect();
 
     let mut pieces: Vec<(bool, Drawn)> = Vec::new();
     let mut now: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
@@ -71,6 +65,9 @@ pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Stro
                 finer.extend([0, 1, 2, 3].map(|i| tile.quarter(i)));
             }
             pieces.push((more, strokes));
+        }
+        if let Some((tile, _)) = here.iter().find(|(_, strokes)| !strokes.is_empty()) {
+            return Err(format!("a line in {tile:?} that is not in the tile before it"));
         }
         now = finer;
     }

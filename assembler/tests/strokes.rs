@@ -247,6 +247,21 @@ fn tile_of(p: DVec3, level: u8) -> Tile {
     Tile { level, face, x, y }
 }
 
+/// All tiles of a level that a place is in, for it may be right where they meet: as many as four.
+/// (There a rounding error decides which one [`tile_of`] says.)
+fn tiles_at(p: DVec3, level: u8) -> Vec<Tile> {
+    let tile = tile_of(p, level);
+    let q = cube::to_face(tile.face, p);
+    let tiles = f64::from(1u32 << level);
+    let either = |at: f64, one: u32| {
+        let at = (at + 1.0) * 0.5 * tiles;
+        let is_between = (at - at.round()).abs() < 1e-9 && at.round() > 0.0 && at.round() < tiles;
+        if is_between { vec![at.round() as u32 - 1, at.round() as u32] } else { vec![one] }
+    };
+    let (across, up) = (either(q.x / q.z, tile.x), either(q.y / q.z, tile.y));
+    across.iter().flat_map(|x| up.iter().map(|y| Tile { x: *x, y: *y, ..tile })).collect()
+}
+
 /// Where strokes end, in half steps of their level on the cube, and how many of them. A place on the
 /// border between two faces has the same three whole numbers on both.
 fn ends(strokes: &Strokes, level: u8) -> HashMap<[i64; 3], u32> {
@@ -265,7 +280,11 @@ fn ends(strokes: &Strokes, level: u8) -> HashMap<[i64; 3], u32> {
     ends
 }
 
-/// Every tile that a line passes has finer ones, down to the last level, and no other has.
+/// Every tile that a line passes has finer ones, down to the last level, and no other has. (Where tiles
+/// meet it is one of them that a line passes, and which one is nobody's business. This used to ask for
+/// the one that a rounding error picked, and got it, for the assembler made the same error. Since that
+/// one takes the poles and the meridians between faces for what they are, the error picked a tile at the
+/// South Pole that Antarctica's outline only touches with a corner.)
 fn check_quarters(courses: &[(Kind, Vec<Place>)], strokes: &Strokes) {
     let mut there: HashMap<Tile, bool> = HashMap::new();
     for (i, piece) in strokes.pieces().iter().enumerate() {
@@ -280,11 +299,12 @@ fn check_quarters(courses: &[(Kind, Vec<Place>)], strokes: &Strokes) {
     }
     for level in 0..strokes.levels() - 1 {
         // Not those that only an end of an edge, or a side of theirs, lies on.
-        let passed: std::collections::HashSet<Tile> =
-            courses.iter().flat_map(|(_, course)| on_the_map(course, 0.02)).map(|p| tile_of(p, level)).collect();
-        for tile in &passed {
-            assert_eq!(there.get(tile), Some(&true), "a line passes {tile:?}");
+        let passed: std::collections::HashSet<Vec<Tile>> =
+            courses.iter().flat_map(|(_, course)| on_the_map(course, 0.02)).map(|p| tiles_at(p, level)).collect();
+        for tiles in &passed {
+            assert!(tiles.iter().any(|tile| there.get(tile) == Some(&true)), "a line passes one of {tiles:?}");
         }
+        let passed: std::collections::HashSet<Tile> = passed.into_iter().map(|tiles| tiles[0]).collect();
         let finer = there.iter().filter(|(tile, finer)| tile.level == level && **finer).count();
         assert!(finer <= passed.len() + passed.len() / 10 + 4, "level {level}: {finer} tiles have finer ones, lines pass {}", passed.len());
     }
@@ -329,6 +349,19 @@ fn a_line_is_in_the_tiles_in_which_it_can_be_seen() {
     assert!(on_level.windows(2).all(|two| two[0] < two[1]) && on_level[0] > 5 && on_level[5] > 40, "{on_level:?}");
 }
 
+/// The same for lines of all ranks on one way. In whatever tile it is, some rank can only just be seen
+/// there, and another only just not.
+#[test]
+fn every_rank_begins_where_it_can_be_seen() {
+    const LEVELS: u8 = 5;
+    let way = wandering(&mut Random(12), 60, 6.0);
+    let courses: Vec<(Kind, Vec<Place>)> = (0..=LAST_RANK).map(|rank| (solid(rank), way.clone())).collect();
+    let strokes = cut(&courses, LEVELS);
+    for level in 0..LEVELS {
+        check(&courses, &strokes, level);
+    }
+}
+
 /// Lines that wander over faces, their edges and corners, and to the ends of the map.
 #[test]
 fn any_line_anywhere_is_the_same_in_tiles() {
@@ -348,6 +381,65 @@ fn any_line_anywhere_is_the_same_in_tiles() {
         check_quarters(&courses, &strokes);
         for level in 0..levels {
             check(&courses, &strokes, level);
+        }
+    }
+}
+
+/// How long all strokes of a level are, in steps.
+fn all_together(strokes: &Strokes, level: u8) -> f64 {
+    let there = strokes.pieces().iter().enumerate().filter(|(_, piece)| piece.tile.level == level);
+    let long = |two: &[Corner]| (f64::from(two[0][0]) - f64::from(two[1][0])).hypot(f64::from(two[0][1]) - f64::from(two[1][1]));
+    there.flat_map(|(i, _)| strokes.of(i)).flat_map(|stroke| stroke.corners.windows(2)).map(long).sum()
+}
+
+/// Lines along the meridians that are borders of tiles on every level but the first are there from
+/// end to end, dashed or not. (The cosine of 90 degrees is no nought for a computer. So what runs
+/// along that meridian was in one tile on one level, and in the one beside it on the next: up to
+/// half of the dashes of one line were lost, and nobody said so.)
+#[test]
+fn lines_along_a_meridian_are_there_from_end_to_end() {
+    const LEVELS: u8 = 7;
+    let mut random = Random(10);
+    for meridian in [0.0, 90.0, -90.0, 180.0, -180.0] {
+        for _ in 0..50 {
+            let south = random.between(-85.0, 80.0);
+            let north = (south + random.between(1.0, 9.0)).min(88.0);
+            let mut course = vec![place(south, meridian), place(north, meridian)];
+            if random.below(2) == 0 {
+                course.reverse();
+            }
+            for kind in [solid(0), dashed(0)] {
+                let courses = [(kind, course.clone())];
+                let strokes = cut(&courses, LEVELS);
+                for level in 0..LEVELS {
+                    // Along the middle of a face, or from its middle to its edge.
+                    let on = |p: DVec3| {
+                        let face = cube::face_of(p);
+                        let q = cube::to_face(face, p);
+                        (face, [q.x / q.z * radius(level), q.y / q.z * radius(level)])
+                    };
+                    let two = |two: &[DVec3]| {
+                        let [(a, p), (b, q)] = [two[0], two[1]].map(on);
+                        if a == b { (p[0] - q[0]).hypot(p[1] - q[1]) } else { 0.0 }
+                    };
+                    let far: f64 = on_the_map(&course, 0.001).windows(2).map(two).sum();
+                    let whole = if kind.dashed { (far / 104.0).floor() * 48.0 + (far % 104.0).min(48.0) } else { far };
+                    let long = all_together(&strokes, level);
+                    // (Half a step at each end of a dash and of a tile, and what the edge between two
+                    // faces takes away here.)
+                    let ends = strokes
+                        .pieces()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, piece)| piece.tile.level == level)
+                        .map(|(i, _)| strokes.of(i).len());
+                    let most = 1.0 + ends.sum::<usize>() as f64 + 0.0002 * radius(level);
+                    assert!(
+                        (long - whole).abs() < most,
+                        "{kind:?} {course:?} on level {level}: {long} steps of {whole}, {most} may be missing"
+                    );
+                }
+            }
         }
     }
 }
@@ -405,15 +497,7 @@ fn dashes_go_on_from_tile_to_tile() {
                 }
             }
             // All of them together, but for the last, which may be cut short.
-            let long: f64 = strokes
-                .pieces()
-                .iter()
-                .enumerate()
-                .filter(|(_, piece)| piece.tile.level == level)
-                .flat_map(|(i, _)| strokes.of(i))
-                .flat_map(|stroke| stroke.corners.windows(2))
-                .map(|two| (f64::from(two[0][0]) - f64::from(two[1][0])).hypot(f64::from(two[0][1]) - f64::from(two[1][1])))
-                .sum();
+            let long = all_together(&strokes, level);
             let dashes = far / 104.0;
             assert!((long / 48.0 - dashes).abs() < 1.0 + 0.02 * dashes, "round {round}, level {level}: {long} steps of {far}");
         }
@@ -421,8 +505,16 @@ fn dashes_go_on_from_tile_to_tile() {
     assert!(judged.iter().all(|places| *places > 20_000), "{judged:?}");
 }
 
+/// A stroke: in which tile, of which rank, and its corners.
+type There = (Tile, u8, Vec<Corner>);
+
+fn in_order(mut all: Vec<There>) -> Vec<There> {
+    all.sort_by_key(|(tile, rank, corners)| (tile.level, tile.face, tile.x, tile.y, *rank, corners.clone()));
+    all
+}
+
 /// What is drawn, whichever way round.
-fn what_is_drawn(strokes: &Strokes) -> Vec<(Tile, u8, Vec<Corner>)> {
+fn what_is_drawn(strokes: &Strokes) -> Vec<There> {
     let mut all = Vec::new();
     for (i, piece) in strokes.pieces().iter().enumerate() {
         for stroke in strokes.of(i) {
@@ -433,8 +525,46 @@ fn what_is_drawn(strokes: &Strokes) -> Vec<(Tile, u8, Vec<Corner>)> {
             all.push((piece.tile, stroke.rank, corners));
         }
     }
-    all.sort_by_key(|(tile, rank, corners)| (tile.level, tile.face, tile.x, tile.y, *rank, corners.clone()));
-    all
+    in_order(all)
+}
+
+/// What is drawn of a line is the same whatever others there are. Its dashes begin where it begins, not
+/// where the ones of the line before it have left off: short ones would be gone, for all that there is
+/// of them is a gap. And one that is dashed and one that is not are two, even if they are of one rank
+/// and meet. (A reviewer planted both faults, and no test noticed.)
+#[test]
+fn a_line_is_the_same_whatever_others_there_are() {
+    const LEVELS: u8 = 6;
+    let (mut random, mut shorter) = (Random(11), 0);
+    for _ in 0..20 {
+        let mut courses: Vec<(Kind, Vec<Place>)> = Vec::new();
+        for n in 0..24 {
+            // Every other one is a few steps of the last level long. (A degree has 1144 or more of them.)
+            let course = if n % 2 == 0 {
+                let [lat, lon, far] = [(-70.0, 70.0), (-170.0, 170.0), (0.003, 0.03)].map(|(low, high)| random.between(low, high));
+                vec![place(lat, lon), place(lat + far * random.between(-0.5, 0.5), lon + far * random.between(0.5, 1.0))]
+            } else {
+                wandering(&mut random, 12, 2.0)
+            };
+            let kind = Kind { rank: random.below(3) as u8, dashed: random.below(2) == 0 };
+            // And one of the other kind that goes on where it ends.
+            let end = course[course.len() - 1];
+            let [lat, lon] = [end.lat(), end.lon()].map(|steps| f64::from(steps) / f64::from(Place::DEGREE));
+            let next = vec![end, place(lat + random.between(-0.5, 0.5), lon + random.between(0.1, 0.5))];
+            courses.extend([(kind, course), (Kind { dashed: !kind.dashed, ..kind }, next)]);
+        }
+        let alone: Vec<_> = courses.iter().map(|one| what_is_drawn(&cut(std::slice::from_ref(one), LEVELS))).collect();
+        for ((kind, course), drawn) in courses.iter().zip(&alone).step_by(4).filter(|((kind, _), _)| kind.dashed) {
+            let whole = cut(&[(solid(kind.rank), course.clone())], LEVELS);
+            // Shorter than a dash: there from end to end.
+            if all_together(&whole, LEVELS - 1) < 47.0 {
+                assert_eq!(*drawn, what_is_drawn(&whole), "{course:?}");
+                shorter += 1;
+            }
+        }
+        assert_eq!(what_is_drawn(&cut(&courses, LEVELS)), in_order(alone.concat()));
+    }
+    assert!(shorter > 30, "{shorter} dashed lines that are shorter than a dash");
 }
 
 /// Courses that go on where others end are one line, whichever way they go and in whatever order.

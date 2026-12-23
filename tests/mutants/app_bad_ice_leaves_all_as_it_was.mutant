@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/land.rs
 killed-by: -p atlas_app --test window e2e_window_keeps_the_land_when_a_file_goes_bad
 --- find
-Err(why) if self.asked == Asked::ToStart && named.is_some() => Err(why),
+if self.asked == Asked::ToStart && self.files(part).0.is_some() {
 --- replace
-Err(why) if named.is_some() => Err(why),
+if self.files(part).0.is_some() {
 --- end

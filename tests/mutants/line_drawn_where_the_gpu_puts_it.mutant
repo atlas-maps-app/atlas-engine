@@ -1,0 +1,9 @@
+# A GPU rounds the corners of a triangle, and the numbers that go with them stay as they were:
+# they belong to places beside.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
+--- find
+vec2 drawn = round((ends[0].at + p) * turn * GRID) / GRID;
+--- replace
+vec2 drawn = (ends[0].at + p) * turn;
+--- end

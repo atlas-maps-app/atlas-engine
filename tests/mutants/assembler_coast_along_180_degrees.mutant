@@ -2,7 +2,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-(a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
+                seam.push((a.lat(), b.lat()));
 --- replace
-a.lat() == b.lat() && a.lat().abs() == POLE
+                ways.push(way);
 --- end

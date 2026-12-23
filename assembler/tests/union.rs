@@ -2,7 +2,7 @@
 //! of its own: edges north of a place, in whole numbers.
 #![forbid(unsafe_code)]
 
-use atlas_assembler::{filled, holes, mosaic, square_km, up_to_the_end};
+use atlas_assembler::{holes, mosaic, square_km, up_to_the_end};
 use atlas_geo::{Areas, Geodetic, Place, cube, geodetic_to_ecef};
 use atlas_measure::{CountingAlloc, HeldScope};
 
@@ -12,6 +12,11 @@ static ALLOC: CountingAlloc = CountingAlloc;
 /// Refused is only what crosses too often.
 fn union(all: &[Areas]) -> Areas {
     atlas_assembler::union(all).unwrap()
+}
+
+/// The same.
+fn filled(one: &Areas, smallest: f64) -> Areas {
+    atlas_assembler::filled(one, smallest).unwrap()
 }
 
 /// Half a step up and half a step to the side: no outline may move by more.
@@ -516,6 +521,29 @@ fn outlines_that_come_near_each_other_too_often_are_refused() {
     }
 }
 
+/// Where gaps are filled, what is given back may be too much although what was given was not: that is
+/// an error like any other. (It was a panic.)
+#[test]
+fn gaps_that_come_near_each_other_too_often_are_refused() {
+    let place = |north: i32, east: i32| Place::new(north, east).unwrap();
+    // An area with so many narrow cracks side by side.
+    let cracked = |n: i32| {
+        let around = vec![
+            place(-10_000_000, -10_000_000),
+            place(-10_000_000, 30_000_000),
+            place(20_000_000, 30_000_000),
+            place(20_000_000, -10_000_000),
+        ];
+        let crack = |k: i32| vec![place(0, 20 * k), place(1_000_000, 20 * k + 1_000_000), place(1_000_000, 20 * k + 1_000_010)];
+        union(&[areas_of(&[std::iter::once(around).chain((0..n).map(crack)).collect()])])
+    };
+    let why = atlas_assembler::filled(&cracked(6000), 1.0).err();
+    assert_eq!(why.as_deref(), Some("outlines that come near each other more than 200000000 times"));
+    // Fewer of them are filled.
+    let few = cracked(600);
+    assert_eq!((few.rings().count(), filled(&few, 1e9).rings().count()), (601, 1));
+}
+
 /// Some lines make a large file. On the globe they are curves, each of up to 57,000 points, and in
 /// tiles there is a part of them in every one that they pass. (400 of the first ones took 900 MB. And
 /// 100,000 of the others would have taken 10 GB.) How many that will be is told before.
@@ -712,40 +740,49 @@ fn holes_of(ice: &Ice) -> Vec<Vec<Cell>> {
     holes
 }
 
+/// How high and wide a cell is.
+const CELL: i64 = 30 * Place::DEGREE as i64;
+
+/// A map of the ice. The first cells begin so far west.
+fn map_of(ice: &Ice, west: i64) -> Areas {
+    let mut all = Vec::new();
+    for (up, around) in (0..UP).flat_map(|up| (0..AROUND).map(move |around| (up, around))).filter(|(up, around)| ice[*up][*around]) {
+        let [south, from] = [(up as i64 - 3) * CELL, west + around as i64 * CELL];
+        let mut cell = |from: i64, to: i64| {
+            let corners = [[south, from], [south, to], [south + CELL, to], [south + CELL, from]];
+            all.push(vec![corners.map(|[lat, lon]| Place::new(lat as i32, lon as i32).unwrap()).to_vec()]);
+        };
+        let end = 6 * CELL;
+        cell(from, (from + CELL).min(end));
+        if from + CELL > end {
+            cell(-end, from + CELL - 2 * end);
+        }
+    }
+    areas_of(&all)
+}
+
+/// How many square kilometres each has, the smallest first.
+fn sizes(holes: &[Vec<Cell>]) -> Vec<f64> {
+    let sine = |up: usize| (up as f64 * 30.0 - 90.0).to_radians().sin();
+    let cell = |[up, _]: &Cell| std::f64::consts::TAU / AROUND as f64 * (sine(up + 1) - sine(*up)) * 6371.007 * 6371.007;
+    let mut sizes: Vec<f64> = holes.iter().map(|cells| cells.iter().map(cell).sum()).collect();
+    sizes.sort_by(f64::total_cmp);
+    sizes
+}
+
 /// A map ends at 180 degrees and at the poles, the globe does not: whatever the longitude at which
 /// a map of it is cut open, it has the same holes, of the same size, and the same are closed. (Holes
 /// across the 180th meridian were none, nor was the one around the south pole, where the ice of
 /// Natural Earth ends 7.5 m before it.)
 #[test]
 fn a_hole_is_a_hole_wherever_the_map_ends() {
-    const CELL: i64 = 30 * Place::DEGREE as i64;
     let mut random = Random(21);
     let (mut judged, mut across, mut poles, mut closed, mut in_tiles) = (0, 0, 0, 0, 0);
-    let sizes = |holes: &[Vec<Cell>]| {
-        let sine = |up: usize| (up as f64 * 30.0 - 90.0).to_radians().sin();
-        let cell = |[up, _]: &Cell| std::f64::consts::TAU / AROUND as f64 * (sine(up + 1) - sine(*up)) * 6371.007 * 6371.007;
-        let mut sizes: Vec<f64> = holes.iter().map(|cells| cells.iter().map(cell).sum()).collect();
-        sizes.sort_by(f64::total_cmp);
-        sizes
-    };
     for world in 0..3000 {
         let ice = any_ice(&mut random);
         // Every other map ends between two cells, all others in the middle of some.
         let west = -6 * CELL + if world % 2 == 0 { 0 } else { 1 + random.below(CELL - 1) };
-        let mut all = Vec::new();
-        for (up, around) in (0..UP).flat_map(|up| (0..AROUND).map(move |around| (up, around))).filter(|(up, around)| ice[*up][*around]) {
-            let [south, from] = [(up as i64 - 3) * CELL, west + around as i64 * CELL];
-            let mut cell = |from: i64, to: i64| {
-                let corners = [[south, from], [south, to], [south + CELL, to], [south + CELL, from]];
-                all.push(vec![corners.map(|[lat, lon]| Place::new(lat as i32, lon as i32).unwrap()).to_vec()]);
-            };
-            let end = 6 * CELL;
-            cell(from, (from + CELL).min(end));
-            if from + CELL > end {
-                cell(-end, from + CELL - 2 * end);
-            }
-        }
-        let one = union(&[areas_of(&all)]);
+        let one = union(&[map_of(&ice, west)]);
         let check = |one: &Areas, ice: &Ice| {
             let expected = holes_of(ice);
             let mut found: Vec<f64> = holes(one).map(|(_, size)| size).collect();
@@ -785,6 +822,155 @@ fn a_hole_is_a_hole_wherever_the_map_ends() {
     }
     let enough = judged > 8000 && across > 1200 && poles > 300 && closed > 5000 && in_tiles > 10_000;
     assert!(enough, "{judged} holes, {across} across the end, {poles} around the south pole, {closed} closed, {in_tiles} places in tiles");
+}
+
+/// All cells that hang together with one, from side to side, or if `corners` also from corner to
+/// corner, as all do at a pole.
+fn hang_together(is_one: impl Fn(Cell) -> bool, first: Cell, corners: bool) -> Vec<Cell> {
+    let mut cells = vec![first];
+    let mut i = 0;
+    while i < cells.len() {
+        let [up, around] = cells[i];
+        i += 1;
+        for next in (0..UP).flat_map(|up| (0..AROUND).map(move |around| [up, around])) {
+            let [higher, further] = [up.abs_diff(next[0]), around.abs_diff(next[1]).min(AROUND - around.abs_diff(next[1]))];
+            let at_a_pole = higher == 0 && up % (UP - 1) == 0;
+            let is_beside = higher + further == 1 || (corners && (at_a_pole || higher.max(further) == 1));
+            if is_beside && is_one(next) && !cells.contains(&next) {
+                cells.push(next);
+            }
+        }
+    }
+    cells
+}
+
+/// Two holes that touch in a corner are two, and the ice around them is one, though it does no more
+/// than touch there itself: also on the 180th meridian, where a map ends on two sides, and at the
+/// poles, where all corners are one place. (On the meridian such holes were one, or none. A gap that
+/// touched another one there was not closed if both together were too large for that.)
+#[test]
+fn holes_that_touch_in_a_corner_are_two_wherever_the_map_ends() {
+    let mut random = Random(23);
+    let (mut judged, mut touch, mut at_poles, mut closed) = (0, 0, 0, 0);
+    // By what hangs together: around each ice that does so everything else is a hole, as much of it as
+    // hangs together from side to side, if that is not more than half of the map.
+    let holes_around = |ice: &Ice| {
+        let all = || (0..UP).flat_map(|up| (0..AROUND).map(move |around| [up, around]));
+        let (mut seen, mut holes) = (Vec::<Cell>::new(), Vec::new());
+        for first in all().filter(|[up, around]| ice[*up][*around]) {
+            if seen.contains(&first) {
+                continue;
+            }
+            let one = hang_together(|[up, around]| ice[up][around], first, true);
+            let mut beyond = one.clone();
+            for cell in all() {
+                if !beyond.contains(&cell) {
+                    let hole = hang_together(|next| !one.contains(&next), cell, false);
+                    beyond.extend(&hole);
+                    if 2 * hole.len() <= UP * AROUND {
+                        holes.push(hole);
+                    }
+                }
+            }
+            seen.extend(one);
+        }
+        holes
+    };
+    for world in 0..3000 {
+        let ice: Ice = std::array::from_fn(|_| std::array::from_fn(|_| random.below(100) < 50 + world % 30));
+        // Two in three maps end between two cells.
+        let west = -6 * CELL + if world % 3 < 2 { 0 } else { 1 + random.below(CELL - 1) };
+        let one = union(&[map_of(&ice, west)]);
+        let check = |one: &Areas, ice: &Ice| {
+            let expected = holes_around(ice);
+            let mut found: Vec<f64> = holes(one).map(|(_, size)| size).collect();
+            found.sort_by(f64::total_cmp);
+            let same = found.len() == expected.len() && found.iter().zip(sizes(&expected)).all(|(a, b)| (a / b - 1.0).abs() < 1e-9);
+            assert!(same, "world {world}: {found:?} and not {:?} in {ice:?} from {west}", sizes(&expected));
+            expected
+        };
+        let expected = check(&one, &ice);
+        judged += expected.len();
+        let not = |up: usize, around: usize| !ice[up][around % AROUND];
+        // On the border of the map if that is between two cells.
+        touch += usize::from(
+            world % 3 < 2
+                && (1..UP).any(|up| {
+                    let [a, b, c, d] = [not(up - 1, AROUND - 1), not(up - 1, 0), not(up, AROUND - 1), not(up, 0)];
+                    a == d && b == c && a != b
+                }),
+        );
+        at_poles += [0, UP - 1].into_iter().filter(|up| (0..AROUND).filter(|i| not(*up, *i) && !not(*up, *i + 1)).count() > 1).count();
+        // Without some of them, each by itself.
+        let limit = sizes(&expected).get(world as usize % 3).map_or(f64::INFINITY, |size| size * 1.000_001);
+        let mut whole = ice;
+        for hole in expected.iter().filter(|hole| sizes(std::slice::from_ref(hole))[0] < limit) {
+            hole.iter().for_each(|[up, around]| whole[*up][*around] = true);
+            closed += 1;
+        }
+        check(&filled(&one, limit), &whole);
+    }
+    let enough = judged > 20_000 && touch > 600 && at_poles > 3000 && closed > 6000;
+    assert!(enough, "{judged} holes, {touch} worlds where cells touch on the border of the map, {at_poles} poles, {closed} closed");
+}
+
+/// The same globe has the same holes, whichever of 36 meridians its map ends at. It has triangles, four
+/// to a square of ten degrees, and a few blocks as high as several of those: so there are corners
+/// that touch the end of the map where an edge beyond it has none, and others that touch it from
+/// one side or from both.
+#[test]
+fn a_corner_that_touches_the_end_of_the_map_closes_a_hole() {
+    const SQUARE: i64 = 10 * Place::DEGREE as i64;
+    let mut random = Random(24);
+    let (mut judged, mut touch) = (0, 0);
+    for world in 0..150 {
+        let (part, blocks) = (15 + 5 * (world % 6), 4 + world % 9);
+        let mut ice: Vec<Vec<Steps>> = Vec::new();
+        for (up, around, side) in (-6..6).flat_map(|up| (0..36).flat_map(move |around| (0..4).map(move |side| (up, around, side)))) {
+            if random.below(100) < part {
+                let corners = [[0, 0], [0, 2], [2, 2], [2, 0], [0, 0]];
+                let at = |[north, east]: Steps| [up * SQUARE + north * SQUARE / 2, around * SQUARE + east * SQUARE / 2];
+                ice.push(vec![at(corners[side]), at(corners[side + 1]), at([1, 1])]);
+            }
+        }
+        for _ in 0..blocks {
+            let [south, west] = [random.below(8) - 6, random.below(36)];
+            let [north, east] = [south + 2 + random.below(3), west + 1 + random.below(3)];
+            // In columns, each with corners at its ends only.
+            for around in west..east {
+                ice.push(
+                    [[south, around], [south, around + 1], [north, around + 1], [north, around]]
+                        .map(|at| at.map(|at| at * SQUARE))
+                        .to_vec(),
+                );
+            }
+        }
+        let map = |end: i64| {
+            let place = |[lat, lon]: Steps| Place::new(lat as i32, lon as i32).unwrap();
+            let areas = ice.iter().map(|ring| {
+                let west = ring.iter().map(|[_, lon]| *lon).min().unwrap();
+                let turned = (west - end * SQUARE).rem_euclid(36 * SQUARE) - 18 * SQUARE - west;
+                vec![ring.iter().map(|[lat, lon]| place([*lat, lon + turned])).collect()]
+            });
+            union(&[areas_of(&areas.collect::<Vec<_>>())])
+        };
+        let sizes = |one: &Areas| {
+            let mut sizes: Vec<f64> = holes(one).map(|(_, size)| size).collect();
+            sizes.sort_by(f64::total_cmp);
+            sizes
+        };
+        let first = sizes(&map(0));
+        for end in [1 + random.below(17), 18 + random.below(18)] {
+            let one = map(end);
+            let there = sizes(&one);
+            let same = there.len() == first.len() && there.iter().zip(&first).all(|(a, b)| (a / b - 1.0).abs() < 1e-9);
+            assert!(same, "world {world}: {} holes if the map ends at {end}, and {} if it ends at 0", there.len(), first.len());
+            judged += there.len();
+            // Ways that go from one end of the map to one.
+            touch += holes(&one).filter(|(rings, _)| rings.len() > 1).count();
+        }
+    }
+    assert!(judged > 10_000 && touch > 300, "{judged} holes, {touch} across the end of a map");
 }
 
 /// Holes in the corners of the map, where two of its ends meet: as large as they are ten degrees

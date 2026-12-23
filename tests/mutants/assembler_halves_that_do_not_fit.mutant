@@ -2,9 +2,9 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-    ways.extend(left_over(&seam));
+    ways.extend(left);
 --- replace
     if seam.len() == 2 {
-        ways.extend(left_over(&seam));
+        ways.extend(left);
     }
 --- end

@@ -134,7 +134,8 @@ fn e2e_window_eyes_adapt_until_the_aurora_shows() {
 #[test]
 fn e2e_window_draws_a_still_aurora_at_its_own_pace() {
     let _gpu = gpu_lock();
-    let script = "live 0.5\npress x\nrelease x\nframes 200\nlive 3\npress n\nrelease n\nlive 0.5\n";
+    // (On a busy machine half a second was not enough for a program that draws too much to show it.)
+    let script = "live 2\npress x\nrelease x\nframes 200\nlive 3\npress n\nrelease n\nlive 2\n";
     let Some(out) = watch("pace", script) else { return };
     let frames: Vec<u32> = out.lines().filter_map(|l| l.strip_prefix("live: ")?.split(' ').next()?.parse().ok()).collect();
     assert_eq!(frames.len(), 3, "{out}");

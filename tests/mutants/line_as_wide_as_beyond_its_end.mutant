@@ -1,0 +1,9 @@
+# Beside the end of an edge a pixel takes its width from where the line would be if it went
+# straight on.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_wide_lines_turn_in_round_corners
+--- find
+    float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
+--- replace
+    float on = -far.x * 8.0 * pc.hair;
+--- end

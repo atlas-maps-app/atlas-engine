@@ -106,6 +106,9 @@ impl OutputMode {
     }
 }
 
+/// The most that [`View::density`] can be. No screen has as many, by far.
+pub const MAX_DENSITY: f32 = 8.0;
+
 /// Everything a part needs to know about the viewer for one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
@@ -114,7 +117,7 @@ pub struct View {
     pub height: u32,
     /// How many of these pixels there are, side by side, where an ordinary screen has one: 1, or
     /// on the screens of phones 2 to 4. Lines are so many times as wide, and look the same.
-    /// Less than 1 is taken for 1.
+    /// What is no number from 1 to [`MAX_DENSITY`] is taken for the nearest that is.
     pub density: f32,
     /// Unit vector from the Earth's centre to the Sun, ECEF.
     pub sun_dir: DVec3,

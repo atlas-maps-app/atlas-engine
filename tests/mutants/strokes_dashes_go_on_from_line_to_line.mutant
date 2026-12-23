@@ -1,0 +1,14 @@
+# The dashes of a line begin where those of the line before it have left off: a short line may
+# be nothing but a gap.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes a_line_is_the_same_whatever_others_there_are
+--- find
+    for (kind, parts) in ways {
+        // How far the line is into a dash and the gap behind it.
+        let mut phase = 0.0;
+
+--- replace
+    let mut phase = 0.0;
+    for (kind, parts) in ways {
+
+--- end

@@ -1,0 +1,9 @@
+# Only the way to the nearest place says how much of a pixel is covered, not the line's two
+# sides.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+--- find
+min(min(beside.x - beside.y, beside.z - beside.w), 
+--- replace
+min(beside.x - beside.y, 
+--- end

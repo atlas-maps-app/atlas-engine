@@ -1,0 +1,8 @@
+# The triangle around a band is as large as an ordinary screen needs it, whatever the band is.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_as_wide_as_a_screen_is_dense
+--- find
+return 0.5 * pc.density * width;
+--- replace
+return 0.5 * width;
+--- end

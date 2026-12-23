@@ -1,0 +1,9 @@
+# What is left over along 180 degrees is one stretch, although in its middle a hole on the other
+# side touches it with a corner.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union a_corner_that_touches_the_end_of_the_map_closes_a_hole
+--- find
+edges.chain(there.map(|p| (p.lat(), 0))).collect();
+--- replace
+edges.chain(there.take(0).map(|p| (p.lat(), 0))).collect();
+--- end

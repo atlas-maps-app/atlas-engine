@@ -1,0 +1,9 @@
+# Ids take as many bytes as other numbers: what comes out is right, and takes a quarter more
+# than the document says.
+file: crates/atlas_spirv/src/pack.rs
+killed-by: -p e2e --test programs e2e_the_document_says_how_large_the_programs_are
+--- find
+if age < MORE - NEW {
+--- replace
+if age < 1 {
+--- end

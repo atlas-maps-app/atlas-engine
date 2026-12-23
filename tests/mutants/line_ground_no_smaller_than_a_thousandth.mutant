@@ -1,0 +1,9 @@
+# No pixel on the ground is taken for smaller than a thousandth of one in the picture. It is, where a
+# line comes from the horizon that goes under somebody's feet: they see it too narrow, or too wide.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_is_as_right_where_it_comes_from
+--- find
+const float LEAST = 1e-6;
+--- replace
+const float LEAST = 1e-3;
+--- end

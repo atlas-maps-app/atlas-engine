@@ -1,0 +1,9 @@
+# The triangle around a band is cut half a pixel around it: the pixels that are only touched by
+# a corner are missing.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
+--- find
+const float SOFT = 0.7515;
+--- replace
+const float SOFT = 0.5;
+--- end

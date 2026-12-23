@@ -1,0 +1,9 @@
+# An edge is drawn where it is straight in space: from close by it is not where the ground is
+# over it.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
+--- find
+vec2 raised = deep * (part * (1.0 - part) + (part.y - middle) * abs(part - nearest));
+--- replace
+vec2 raised = vec2(0.0);
+--- end

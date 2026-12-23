@@ -1,0 +1,10 @@
+# An edge touches the ground in its middle and not where it is nearest to the viewer.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
+--- find
+float nearest = clamp(dot(pc.up.xyz * h - a, way) / (2.0 * deep), part.x, part.y);
+    float middle = 0.5 * (part.x + part.y);
+--- replace
+float middle = 0.5 * (part.x + part.y);
+    float nearest = middle;
+--- end

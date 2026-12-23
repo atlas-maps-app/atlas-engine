@@ -1,0 +1,9 @@
+# How far a line goes on beyond the end of an edge is told as far as its band is wide, not as far
+# as a pixel reaches. A round corner gets the width of a place far beyond it.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_wide_lines_turn_in_round_corners
+--- find
+v_ends[2 + i] = min(on, enough);
+--- replace
+v_ends[2 + i] = on;
+--- end

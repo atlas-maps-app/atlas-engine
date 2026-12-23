@@ -1,0 +1,9 @@
+# A long edge is cut at the whole step that is nearest to the even place, however far beside the
+# edge that is.
+file: crates/atlas_land/src/lines.rs
+killed-by: -p atlas_land --lib a_long_edge_is_cut_where_a_step_is_on_it
+--- find
+const AROUND: i32 = 8;
+--- replace
+const AROUND: i32 = 0;
+--- end

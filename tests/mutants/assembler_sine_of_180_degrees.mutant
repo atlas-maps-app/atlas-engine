@@ -1,0 +1,9 @@
+# The sine of 180 degrees is 1.2e-16 for a computer: what has a side on that meridian is in one
+# tile here, and in the one beside it on the next level.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test mosaic a_coast_along_a_meridian_is_in_the_same_tiles_on_every_level
+--- find
+unless(lon.abs() == f64::from(EAST), s.y)
+--- replace
+unless(false, s.y)
+--- end

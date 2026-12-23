@@ -1,0 +1,9 @@
+# Seen from low over the ground the round end of a band is long and flat, and a pixel far beside
+# it is taken for one that is partly in it: lines flash while somebody turns.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+--- find
+ends.x + ends.z - 1.0), 0.0);
+--- replace
+1.0), 0.0);
+--- end

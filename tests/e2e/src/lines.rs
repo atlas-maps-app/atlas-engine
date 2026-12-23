@@ -6,7 +6,7 @@
 //! places, how far it is from there to the next line.
 
 use crate::land::{Pixels, World, land_frame, lit};
-use crate::reference::{project, screen_ray};
+use crate::reference::screen_ray;
 use crate::{Rng, Shot, source};
 use atlas_assembler::Kind;
 use atlas_camera::Camera;
@@ -19,6 +19,7 @@ use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
 use atlas_math::{DVec3, f16_to_f32};
 use std::collections::BTreeMap;
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -108,9 +109,9 @@ impl Courses {
 
     /// Of these the ones that nobody can tell the place of from close by. An edge of more than 90 steps
     /// is cut, or it would lie too deep under the ground, and where it is cut it goes to a whole step
-    /// (`atlas_land::lines`): it may run up to three quarters of a step, 36 m, beside its line.
+    /// (`atlas_land::lines`): it may run up to half a step, 25 m, beside its line.
     pub fn that_are_cut(line: Line, strokes: &Strokes) -> Self {
-        Self { line, edges: Self::edges_of(strokes, |_, edge| edge > 90.0), more: 40.0 }
+        Self { line, edges: Self::edges_of(strokes, |_, edge| edge > 90.0), more: 26.0 }
     }
 
     /// The dashes, and the gaps between them. On every level they are elsewhere on their line, for they
@@ -141,8 +142,20 @@ impl Courses {
 
     /// A place on one of them.
     pub fn somewhere(&self, rng: &mut Rng) -> DVec3 {
+        self.somewhere_along(rng).0
+    }
+
+    /// Such a place, and which way the line goes there.
+    pub fn somewhere_along(&self, rng: &mut Rng) -> (DVec3, DVec3) {
         let (edge, _) = self.edges[(rng.unit() * self.edges.len() as f64) as usize];
-        edge.at(rng.unit())
+        let t = rng.unit();
+        (edge.at(t), (edge.at(1.0) - edge.at(0.0)).normalize())
+    }
+
+    /// Such a place, and what a pixel shows of the ground, in metres, where a line of its rank begins.
+    pub fn somewhere_ranked(&self, rng: &mut Rng) -> (DVec3, f64) {
+        let (edge, rank) = self.edges[(rng.unit() * self.edges.len() as f64) as usize];
+        (edge.at(rng.unit()), FARTHEST * f64::exp2(-f64::from(rank) / 4.0))
     }
 
     /// How much of every pixel they cover.
@@ -206,10 +219,13 @@ impl Courses {
 struct Viewer {
     eye: DVec3,
     ahead: DVec3,
+    /// From a pixel to the next one on its right, and to the one under it, one metre ahead.
+    right: DVec3,
+    down: DVec3,
     /// What a pixel in the middle of the picture shows of something that is one metre away.
     angle: f64,
     density: f64,
-    /// From the middle of the picture to a corner, in radians, and some pixels more.
+    /// From the middle of the picture to a corner, in radians, and as much more as a line is wide.
     corner: f64,
     /// How far away the horizon is, and some more.
     horizon: f64,
@@ -222,12 +238,16 @@ impl Viewer {
         let angle = 2.0 * up / f64::from(view.height);
         let aside = up * f64::from(view.width) / f64::from(view.height);
         let horizon = (eye.length_squared() - WGS84_B * WGS84_B).max(0.0).sqrt() + 1000.0;
+        let density = f64::from(view.density);
         Self {
             eye,
             ahead: view.camera.forward(),
+            right: view.camera.right() * angle,
+            down: view.camera.up() * -angle,
             angle,
-            density: f64::from(view.density),
-            corner: up.hypot(aside).atan() + 12.0 * angle,
+            density,
+            // (No line is wider than three pixels.)
+            corner: up.hypot(aside).atan() + beside(1.5 * density * angle),
             horizon,
         }
     }
@@ -247,6 +267,11 @@ impl Viewer {
     }
 }
 
+/// Under which angle from a place that is one metre away one sees what is so far from there, at most.
+fn beside(far: f64) -> f64 {
+    if far < 1.0 { far.asin() } else { PI }
+}
+
 /// A piece of a line that is straight, as a viewer sees it.
 struct Chord {
     from: DVec3,
@@ -259,48 +284,52 @@ struct Chord {
 }
 
 impl Chord {
+    /// The place on it that is nearest to another one.
+    fn next(&self, place: DVec3) -> DVec3 {
+        self.from + self.way * (place - self.from).dot(self.way).clamp(0.0, self.long)
+    }
+
     fn covers(&self, ground: DVec3) -> bool {
-        let next = self.from + self.way * (ground - self.from).dot(self.way).clamp(0.0, self.long);
+        let next = self.next(ground);
         (ground - next).length() <= self.viewer.half(self.line, self.rank, (next - self.viewer.eye).length()) + self.more
     }
 
-    /// Tells the pixels that it may be seen in, and some more.
+    /// Tells the pixels that it may be seen in, and a few more. It does not ask where in the picture
+    /// it is: towards the sides a lens enlarges without end, and what is beside the viewer is in no
+    /// picture, but may be wide enough to reach into one. It compares directions, first with that of
+    /// the whole picture, then with those of its quarters, and so on.
     fn pixels(&self, view: &View, mut tell: impl FnMut(u32)) {
-        // What of it is before the viewer.
-        let Viewer { eye, ahead, angle, .. } = self.viewer;
-        let ahead = |p: DVec3| (p - eye).dot(ahead);
-        let (mut a, mut b) = (self.from, self.from + self.way * self.long);
-        let (in_a, in_b) = (ahead(a), ahead(b));
-        let least = 1e-3 * (a - eye).length().min((b - eye).length());
-        if in_a.max(in_b) <= least {
-            return;
-        }
-        let cut = a + (b - a) * ((least - in_a) / (in_b - in_a));
-        if in_a < least {
-            a = cut;
-        } else if in_b < least {
-            b = cut;
-        }
-        let (Some(a), Some(b)) = (project(view, a), project(view, b)) else { return };
-        let nearest = ((self.from - eye).length() - self.long).max(1e-3);
-        let half = (self.viewer.half(self.line, self.rank, nearest) + self.more) / (nearest * angle);
-        // Towards the sides of the picture a lens enlarges.
-        let far = |x: f64, y: f64| {
-            let aside = [x - 0.5 * f64::from(view.width), y - 0.5 * f64::from(view.height)].map(|v| v * angle);
-            2.0 + half * (1.0 + aside[0] * aside[0] + aside[1] * aside[1])
-        };
-        let most = far(0.0, 0.0);
-        let range = |a: f64, b: f64, size: u32| [a.min(b) - most, a.max(b) + most + 1.0].map(|at| at.clamp(0.0, f64::from(size)) as u32);
-        let ([left, right], [top, bottom]) = (range(a.0, b.0, view.width), range(a.1, b.1, view.height));
-        let way = (b.0 - a.0, b.1 - a.1);
-        let square = way.0 * way.0 + way.1 * way.1;
-        for y in top..bottom {
-            for x in left..right {
-                let (mx, my) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-                let t = if square > 0.0 { (((mx - a.0) * way.0 + (my - a.1) * way.1) / square).clamp(0.0, 1.0) } else { 0.0 };
-                if (a.0 + way.0 * t - mx).hypot(a.1 + way.1 * t - my) <= far(mx, my) {
-                    tell(y * view.width + x);
-                }
+        let Viewer { eye, ahead, right, down, angle, .. } = self.viewer;
+        let nearest = (self.next(eye) - eye).length();
+        let half = beside((self.viewer.half(self.line, self.rank, nearest) + self.more) / nearest);
+        // Between the directions of its ends lie those that are on the right side of two planes. All of
+        // them are in a third one.
+        let [a, b] = [self.from, self.from + self.way * self.long].map(|end| (end - eye).normalize());
+        let plane = a.cross(b);
+        let plane = plane * (1.0 / plane.length().max(1e-30));
+        let (after_a, before_b) = (plane.cross(a), b.cross(plane));
+        let mut squares = vec![(0, 0, view.width.max(view.height).next_power_of_two())];
+        while let Some((x, y, size)) = squares.pop() {
+            if x >= view.width || y >= view.height {
+                continue;
+            }
+            let middle = |first: u32, all: u32| f64::from(first) + 0.5 * f64::from(size) - 0.5 * f64::from(all);
+            let ray = (ahead + right * middle(x, view.width) + down * middle(y, view.height)).normalize();
+            // What is one metre away or farther is seen largest when one looks straight at it.
+            let to_a_corner = FRAC_1_SQRT_2 * f64::from(size) * angle;
+            let most = half + 2.0 * (0.5 * to_a_corner).atan();
+            let is_near = if most >= FRAC_PI_2 {
+                true
+            } else if ray.dot(after_a) >= 0.0 && ray.dot(before_b) >= 0.0 {
+                ray.dot(plane).abs() <= most.sin()
+            } else {
+                ray.dot(a).max(ray.dot(b)) >= most.cos()
+            };
+            if is_near && size == 1 {
+                tell(y * view.width + x);
+            } else if is_near {
+                let half = size / 2;
+                squares.extend([(x, y, half), (x + half, y, half), (x, y + half, half), (x + half, y + half, half)]);
             }
         }
     }
@@ -413,6 +442,114 @@ impl Apart {
     }
 }
 
+/// Pictures of lines, and what they have to show.
+#[derive(Default, Debug)]
+pub struct Found {
+    /// Rivers and borders.
+    pub apart: [Apart; 2],
+    /// Pixels that have no line in them, nor any of those up to two away.
+    pub clear: u64,
+    /// Those of them that show some of a line all the same, and the most that one does.
+    pub stray: (u64, f64),
+    /// Pixels that show less of a line than any of those around them should, or more.
+    pub beside: [u32; 2],
+    /// Pixels that show nothing where some of a line should be seen, and the most of one that should.
+    pub lost: [(u32, f64); 2],
+}
+
+/// How far pictures may be from what they have to show, rivers and borders alike.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    /// Where no line is near one may be seen in one of so many pixels.
+    pub stray: u64,
+    /// The usual distance, for pixels with some of a line in them.
+    pub usual: f64,
+    /// How much more or less all lines together may cover, of what they have to.
+    pub share: f64,
+    /// The part of those pixels that may be beside what is around them.
+    pub beside: f64,
+    /// The part of them that may show nothing, and how much of a line one of these may lack.
+    pub lost: (f64, f64),
+}
+
+impl Found {
+    /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
+    pub fn add(
+        &mut self,
+        engine: &mut Engine,
+        view: &View,
+        (world, courses): &(World, [Courses; 2]),
+        unsure: Option<&[Courses; 2]>,
+        is_meant: impl FnOnce(&Frame) -> bool,
+    ) {
+        let (drawn, frame) = draw(engine, view, world, LINES);
+        if !is_meant(&frame) {
+            return;
+        }
+        let right = courses.each_ref().map(|courses| courses.covered(view));
+        let unsure = unsure.map(|unsure| unsure.each_ref().map(|courses| courses.covered(view)));
+        for (i, drawn) in drawn.iter().enumerate() {
+            let Some(drawn) = drawn else { continue };
+            let (x, y) = (i % view.width as usize, i / view.width as usize);
+            for line in Line::ALL {
+                // What is under a border nobody sees.
+                let k = line as usize;
+                let is_hidden = line == Line::Rivers && drawn[1] > 0.5;
+                if is_hidden || unsure.as_ref().is_some_and(|unsure| unsure[k].around(x, y, 2)[1] > 0.0) {
+                    continue;
+                }
+                let (drawn, right) = (drawn[k], &right[k]);
+                self.apart[k].add(drawn, right.at(x, y));
+                if right.around(x, y, 2)[1] == 0.0 {
+                    self.clear += 1;
+                    self.stray = (self.stray.0 + u64::from(drawn > 0.008), self.stray.1.max(drawn));
+                }
+                let [least, most] = right.around(x, y, 1);
+                self.beside[k] += u32::from(drawn < least - 0.1 || drawn > most + 0.1);
+                let should = right.at(x, y);
+                if drawn < 0.004 && should > 0.03 {
+                    self.lost[k] = (self.lost[k].0 + 1, self.lost[k].1.max(should));
+                }
+            }
+        }
+    }
+
+    /// Where no line is near none is seen, but for one in 100,000 pixels or so, which shows up to a
+    /// third of one: seen from low over the ground, a line's sharp corner goes on for some pixels
+    /// (`docs/parts/lines.md`, "Known flaws"). It says what was found, for that document
+    /// (`cargo test -- --nocapture`).
+    pub fn within(&self, limits: Limits, pixels: u32) {
+        for (k, line) in Line::ALL.iter().enumerate() {
+            let (apart, lost) = (&self.apart[k], self.lost[k]);
+            println!(
+                "{line:?}: {:.4} apart, {:.2} % covered, {} of {} pixels beside, at most {:.2} off; {} lost, at most {:.2}",
+                apart.usual(),
+                100.0 * apart.covered[0] / apart.covered[1],
+                self.beside[k],
+                apart.pixels,
+                apart.worst,
+                lost.0,
+                lost.1
+            );
+        }
+        println!("Neither: {} of {} pixels stray, at most {:.2}", self.stray.0, self.clear, self.stray.1);
+        assert!(self.stray.0 * limits.stray < self.clear && self.stray.1 < 0.33, "{self:?}");
+        for (k, apart) in self.apart.iter().enumerate() {
+            let share = apart.covered[0] / apart.covered[1];
+            assert!(apart.pixels > pixels, "too few to say anything: {self:?}");
+            assert!(
+                apart.usual() < limits.usual && (share - 1.0).abs() < limits.share,
+                "{} apart, {share} covered: {self:?}",
+                apart.usual()
+            );
+            let of = |part: f64| part * f64::from(apart.pixels);
+            assert!(f64::from(self.beside[k]) < of(limits.beside), "{} beside: {self:?}", self.beside[k]);
+            let lost = self.lost[k];
+            assert!(f64::from(lost.0) <= of(limits.lost.0) && lost.1 < limits.lost.1, "{lost:?} lost: {self:?}");
+        }
+    }
+}
+
 /// A globe that is all land, with these lines on it.
 pub fn all_land_with(rivers: Option<Strokes>, borders: Option<Strokes>) -> World {
     let levels = rivers.as_ref().or(borders.as_ref()).expect("lines").levels();
@@ -449,19 +586,59 @@ type Walk = (u8, Vec<[i32; 2]>, u8);
 /// should not be is the drawing's.
 pub fn woven() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
-    MADE.get_or_init(|| {
-        let mut rng = Rng(0x7ead_5e1f);
-        let made = Line::ALL.map(|line| {
-            let walks: Vec<Walk> = (0..260).map(|n| walk(&mut rng, n)).collect();
-            let place = |face: u8, at: [i32; 2]| Tile::whole(face).at(f64::from(at[0]) / 4096.0, f64::from(at[1]) / 4096.0);
-            let edges = walks.iter().flat_map(|(face, corners, rank)| {
-                corners.windows(2).map(|two| (Edge::OnTheSphere([place(*face, two[0]), place(*face, two[1])]), *rank))
-            });
-            (in_tiles(&walks), Courses { line, edges: edges.collect(), more: 0.0 })
+    MADE.get_or_init(|| of_walks(&mut Rng(0x7ead_5e1f), |rng| (0..260).map(|n| (walk(rng, n), LATTICE)).collect()))
+}
+
+/// The same with the finest lines there can be: a pixel shows 130 m where the first of them begin,
+/// and 3 m where the last ones do.
+pub fn finest() -> &'static (World, [Courses; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    let fine = |(face, corners, rank): Walk| (face, corners, 41 + rank % 22);
+    MADE.get_or_init(|| of_walks(&mut Rng(0xf1ae), |rng| (0..260).map(|n| (fine(walk(rng, n)), LATTICE)).collect()))
+}
+
+/// A river along the equator and one along a meridian, borders like that somewhere else, and the two
+/// places where they cross. These are in the middle of a face, where nothing has a fraction.
+pub fn crossings() -> (&'static (World, [Courses; 2]), [DVec3; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    // Those around the first and the second axis of space.
+    let faces = [0, 2];
+    let made = MADE.get_or_init(|| {
+        let mut next = faces.into_iter();
+        let half = LATTICE / 2;
+        of_walks(&mut Rng(0), move |_| {
+            let face = next.next().expect("rivers, and then borders");
+            [[[0, half], [LATTICE, half]], [[half, 0], [half, LATTICE]]].map(|way| ((face, way.to_vec(), 0), LATTICE)).to_vec()
+        })
+    });
+    (made, faces.map(|face| Edge::OnTheSphere([Tile::whole(face).at(0.5, 0.5); 2]).at(0.0)))
+}
+
+/// Lines that go straight for a thousand kilometres and more, but in pieces of 3 or of 12 steps.
+pub fn in_short_pieces() -> &'static (World, [Courses; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    let straight = |rng: &mut Rng, n: u32| {
+        let way = [[1, 0], [0, 1], [1, 1], [1, -1]][n as usize % 4];
+        let far = 400 + (rng.unit() * 400.0) as i32;
+        let at = way.map(|way: i32| if way < 0 { far } else { 0 } + (rng.unit() * f64::from(LATTICE - far)) as i32);
+        let walk = ((rng.unit() * f64::from(FACES)) as u8, vec![at, [0, 1].map(|axis| at[axis] + way[axis] * far)], n as u8 % 8);
+        (walk, if n % 2 == 0 { 3 } else { 12 })
+    };
+    MADE.get_or_init(|| of_walks(&mut Rng(0xbead), |rng| (0..12).map(|n| straight(rng, n)).collect()))
+}
+
+/// Rivers and borders of such walks. With each goes how many steps of a tile its edges have at most.
+fn of_walks(rng: &mut Rng, mut walks: impl FnMut(&mut Rng) -> Vec<(Walk, i32)>) -> (World, [Courses; 2]) {
+    let made = Line::ALL.map(|line| {
+        let walks = walks(rng);
+        let place = |face: u8, at: [i32; 2]| Tile::whole(face).at(f64::from(at[0]) / 4096.0, f64::from(at[1]) / 4096.0);
+        let edges = walks.iter().flat_map(|((face, corners, rank), _)| {
+            corners.windows(2).map(|two| (Edge::OnTheSphere([place(*face, two[0]), place(*face, two[1])]), *rank))
         });
-        let [(rivers, first), (borders, second)] = made;
-        (all_land_with(Some(rivers), Some(borders)), [first, second])
-    })
+        (in_tiles(&walks), Courses { line, edges: edges.collect(), more: 0.0 })
+    });
+    let [(rivers, first), (borders, second)] = made;
+    (all_land_with(Some(rivers), Some(borders)), [first, second])
 }
 
 /// Anywhere on the cube, in any of the eight directions. Every fourth one is a small one with many
@@ -488,7 +665,7 @@ fn walk(rng: &mut Rng, n: u32) -> Walk {
 }
 
 /// Such lines in tiles, by nothing but whole numbers.
-fn in_tiles(walks: &[Walk]) -> Strokes {
+fn in_tiles(walks: &[(Walk, i32)]) -> Strokes {
     /// Its level, its face, and where on that it is.
     type There = (u8, u8, u32, u32);
     /// For every tile, its strokes: ranks and corners.
@@ -496,12 +673,19 @@ fn in_tiles(walks: &[Walk]) -> Strokes {
     let mut drawn = Drawn::new();
     for level in 0..LEVELS {
         let size = LATTICE >> level;
-        for (face, corners, rank) in walks {
+        for ((face, corners, rank), most) in walks {
             let mut open: Option<(There, Vec<[i32; 2]>)> = None;
             let mut close = |done: Option<(There, Vec<[i32; 2]>)>| {
                 let Some((tile, places)) = done else { return };
-                let corner = |at: &[i32; 2]| [at[0] - tile.2 as i32 * size, at[1] - tile.3 as i32 * size].map(|v| (v << level) as u16);
-                drawn.entry(tile).or_default().push((*rank, places.iter().map(corner).collect()));
+                let corner = |at: &[i32; 2]| [at[0] - tile.2 as i32 * size, at[1] - tile.3 as i32 * size].map(|v| v << level);
+                let mut corners = vec![corner(&places[0]).map(|v| v as u16)];
+                for two in places.windows(2) {
+                    let [a, b] = [corner(&two[0]), corner(&two[1])];
+                    let far = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
+                    let ends = (1..=far.div_euclid(*most)).map(|n| n * most).chain((far % most != 0).then_some(far));
+                    corners.extend(ends.map(|n| [0, 1].map(|axis| (a[axis] + (b[axis] - a[axis]).signum() * n) as u16)));
+                }
+                drawn.entry(tile).or_default().push((*rank, corners));
             };
             for two in corners.windows(2) {
                 let way = [0, 1].map(|axis| (two[1][axis] - two[0][axis]).signum());
@@ -641,4 +825,27 @@ pub fn toward(rng: &mut Rng, place: DVec3, height: f64, size: Pixels) -> View {
     let away = (eye - place).length();
     let target = place + aside(rng, 0.15 * away);
     lit(Camera::look_at(eye, target, rng.direction(), rng.range(0.4, 1.5)), size)
+}
+
+/// From over a place on a line ([`Courses::somewhere_along`]) along it, and down by so much for each
+/// step ahead: the line is under one's feet.
+pub fn along(rng: &mut Rng, (place, way): (DVec3, DVec3), height: f64, down: f64, fov: f64, size: Pixels) -> View {
+    let up = place.normalize();
+    let eye = place + up * height;
+    let ahead = way + way.cross(up) * rng.range(-0.1, 0.1) - up * down;
+    lit(Camera::look_at(eye, eye + ahead, up, fov), size)
+}
+
+/// Looks at a place from so high, over anywhere between there and where the horizon would hide it, the
+/// farther the rarer. With the head at any angle.
+pub fn low_over(rng: &mut Rng, place: DVec3, height: f64, fov: f64, size: Pixels) -> View {
+    let there = ecef_to_geodetic(place);
+    let (east, north, _) = enu_basis(there.lat, there.lon);
+    let turn = rng.range(0.0, std::f64::consts::TAU);
+    let horizon = (2.0 * WGS84_B * height).sqrt().min(8.0e6);
+    let far = (0.95 * horizon * rng.unit()).min(height * f64::powf(100.0, rng.unit())) / WGS84_B;
+    let under = ecef_to_geodetic(place * far.cos() + (east * turn.cos() + north * turn.sin()) * (WGS84_B * far.sin()));
+    let eye = geodetic_to_ecef(Geodetic { height, ..under });
+    let target = place + rng.direction() * (0.1 * fov * (eye - place).length());
+    lit(Camera::look_at(eye, target, rng.direction(), fov), size)
 }

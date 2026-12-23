@@ -1,0 +1,8 @@
+# A line that turns away beyond an edge is taken to go straight on.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+--- find
+float inside = abs(to.y) > band ? (sign(to.y) * band - from.y) / (to.y - from.y) : 1.0;
+--- replace
+float inside = 1.0;
+--- end

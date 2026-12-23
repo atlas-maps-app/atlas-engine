@@ -1,0 +1,9 @@
+# Where two holes touch in a corner on the end of the map, two ways end and two begin. Each goes
+# on with the one that comes first, whichever hole that is of.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union holes_that_touch_in_a_corner_are_two_wherever_the_map_ends
+--- find
+let after = there.partition_point(|(to, _)| against_the_clock(*to, from).is_le());
+--- replace
+let after = usize::from(from.0 < 0);
+--- end

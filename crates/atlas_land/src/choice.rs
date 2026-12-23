@@ -2,7 +2,7 @@
 
 use crate::lines::END;
 use crate::{Content, Land, bit, line_bit, part_of, squares};
-use atlas_frame::{Features, Frame, LAND_WORDS, LandDraw, Layer, Line, MAX_TILES, TILE_WORDS, TileDraw, View};
+use atlas_frame::{Features, Frame, LAND_WORDS, LandDraw, Layer, Line, MAX_DENSITY, MAX_TILES, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile, axes, to_face, to_unit};
 use atlas_geo::mosaic::{PIXELS, STEPS};
 use atlas_geo::strokes::seen_from;
@@ -90,12 +90,13 @@ impl Eye {
             place: [under.x, under.y, under.z].map(|at| at / under.x.abs().max(under.y.abs()).max(under.z.abs())),
             half: f64::from(STEPS) * 0.5 * f64::from(levels - 1).exp2(),
             size: [view.width, view.height],
-            density: f64::from(view.density).max(1.0),
+            // (Not `clamp`, which leaves what is no number as it is.)
+            density: if view.density >= 1.0 { f64::from(view.density.min(MAX_DENSITY)) } else { 1.0 },
             parts: u8::MAX,
             room: 0.0,
         };
         let known = eye.rows.iter().chain(&eye.sides).all(|v| v.is_finite());
-        let known = known && [height, eye.near, eye.density].iter().all(|number| number.is_finite());
+        let known = known && height.is_finite() && eye.near.is_finite();
         (known && height > 0.0).then_some(eye)
     }
 
@@ -877,8 +878,11 @@ mod tests {
         let (land, _) = courses(&mut random, [Cover::All, Cover::None, Cover::None]);
         let camera = Camera::from_geodetic(Geodetic::from_degrees(20.0, 30.0, 1.0e6), 0.0, -1.0, 0.0, 1.0);
         let view = View { camera, ..random.view([1280, 720]) };
-        // (Less than 1 is taken for 1, and so is what is no number.)
-        for (density, taken) in [(1.0, 1.0f32), (2.6, 2.6), (0.5, 1.0), (-1.0, 1.0), (f32::NAN, 1.0)] {
+        // (Less than 1 is taken for 1, and so is what is no number. That a frame of infinite density has
+        // no land was asserted here. It was wrong, for nobody wants that: it is as dense as can be.)
+        let (least, most) = ([0.5, -1.0, f32::NEG_INFINITY, f32::NAN], [8.0, 8.1, f32::MAX, f32::INFINITY]);
+        let least = least.map(|density| (density, 1.0)).into_iter();
+        for (density, taken) in least.chain(most.map(|density| (density, 8.0))).chain([(1.0, 1.0f32), (2.6, 2.6)]) {
             let view = View { density, ..view };
             let mut frame = Frame::new();
             assert!(land.emit_parts(&mut frame, &view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS)));
@@ -895,7 +899,6 @@ mod tests {
                 }
             }
         }
-        assert!(!land.emit(&mut Frame::new(), &View { density: f32::INFINITY, ..view }), "nobody can say what is to be seen");
     }
 
     /// Of a tile that is all ice only that is drawn, and nothing of one that is all land and all

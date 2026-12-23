@@ -1,0 +1,9 @@
+# Beyond the end of an edge a pixel does not know that there is an edge behind that end: a line
+# of short pieces gets thin.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+--- find
+float back = wide + max(-far.x - far.y, 0.0) * way.x;
+--- replace
+float back = wide;
+--- end

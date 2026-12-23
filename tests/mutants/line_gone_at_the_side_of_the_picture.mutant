@@ -1,0 +1,9 @@
+# What is seen of an edge is found before it is raised to the ground: seen from two metres up
+# pieces of lines are missing at the sides of the picture.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
+--- find
+vec4 more = 0.25 * deep * max(vec4(most * higher.z - higher.xy, most * higher.z + higher.xy), 0.0);
+--- replace
+vec4 more = vec4(0.0);
+--- end

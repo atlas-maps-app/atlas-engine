@@ -8,7 +8,7 @@ use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
-use e2e::lines::shipped_line_files;
+use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -413,13 +413,38 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     let mut one = atlas_geo::strokes::Builder::new(2, atlas_geo::strokes::Size { pieces: 6, strokes: 0, corners: 0 }).expect("room");
     (0..6).for_each(|_| one.end_piece(false).expect("a piece"));
     std::fs::write(own("two levels"), atlas_assembler::write_strokes(&one.finish().expect("strokes"))).expect("write");
-    let two_levels = own("two levels");
-    let [damaged_file, two_levels_file] =
-        [own("damaged"), two_levels.clone()].map(|path| path.to_str().expect("a path of letters").to_string());
+    // The gate has nothing against a line that is only seen from afar. But nobody can draw that.
+    let levels = shipped_strokes()[0].levels();
+    let mut one = atlas_geo::strokes::Builder::new(levels, atlas_geo::strokes::Size { pieces: 6, strokes: 1, corners: 2 }).expect("room");
+    one.corner([100, 100]).and_then(|()| one.corner([3000, 2000])).and_then(|()| one.end_stroke(0)).expect("a line");
+    (0..6).for_each(|_| one.end_piece(false).expect("a piece"));
+    std::fs::write(own("far"), atlas_assembler::write_strokes(&one.finish().expect("strokes"))).expect("write");
+    // One that says it has 17 million corners, for which 64 MiB are not enough. (Whether that is true
+    // is not looked at any more, nor is memory taken for them.)
+    let mut large = std::fs::read(own("far")).expect("a file");
+    large[17..21].copy_from_slice(&17_000_000u32.to_le_bytes());
+    std::fs::write(own("large"), large).expect("write");
+    // And one with so many that there is room for them, but not for what ships as well.
+    let size = atlas_geo::strokes::Size { pieces: 10, strokes: 1, corners: 5_350_000 };
+    let mut one = atlas_geo::strokes::Builder::new(levels, size).expect("room");
+    (0..size.corners).for_each(|i| one.corner([(i % 2) as u16, 0]).expect("a corner"));
+    one.end_stroke(0).and_then(|()| one.end_piece(true)).expect("a line");
+    (1..10).for_each(|_| one.end_piece(false).expect("a piece"));
+    std::fs::write(own("vast"), atlas_assembler::write_strokes(&one.finish().expect("strokes"))).expect("write");
+    let (two_levels, far, vast) = (own("two levels"), own("far"), own("vast"));
+    let [damaged_file, two_levels_file, far_file, large_file, vast_file] =
+        [own("damaged"), two_levels.clone(), far.clone(), own("large"), vast.clone()]
+            .map(|path| path.to_str().expect("a path of letters").to_string());
     for (options, why) in [
         (["--rivers", "/no/such/file"], "/no/such/file"),
         (["--borders", &damaged_file], "damaged: "),
         (["--rivers", &two_levels_file], "do not have the same levels"),
+        (["--rivers", &far_file], "far: lines that nobody can see any closer"),
+        (["--borders", &far_file], "far: lines that nobody can see any closer"),
+        (["--rivers", &large_file], "large: larger than allowed"),
+        (["--borders", &large_file], "large: larger than allowed"),
+        (["--rivers", &vast_file], "vast: too many corners"),
+        (["--borders", &vast_file], "vast: too many corners"),
         (["--rivers", lakes], "something else than strokes"),
         (["--lakes", rivers], "something else than a mosaic"),
     ] {
@@ -432,6 +457,15 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     gives(&["--no-rivers"], with_borders, "");
     std::fs::copy(&two_levels, own("rivers.strokes")).expect("a copy of the file");
     gives(&[], with_borders, "no rivers: ");
+    std::fs::copy(&far, own("rivers.strokes")).expect("a copy of the file");
+    gives(&[], with_borders, "rivers.strokes: lines that nobody can see any closer");
+    std::fs::copy(&far, own("borders.strokes")).expect("a copy of the file");
+    gives(&[], ground, "no rivers: ");
+    gives(&["--no-rivers"], ground, "no borders: ");
+    std::fs::copy(borders, own("borders.strokes")).expect("a copy of the file");
+    // (These were left out as well, and their file got the blame, for they come after the rivers.)
+    std::fs::copy(&vast, own("rivers.strokes")).expect("a copy of the file");
+    gives(&[], with_borders, "rivers.strokes: too many corners");
     std::fs::remove_file(own("rivers.strokes")).expect("take the rivers away");
     gives(&[], with_borders, "");
     std::fs::remove_dir_all(&home).expect("clean up");

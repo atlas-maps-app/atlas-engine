@@ -1,0 +1,9 @@
+# Around the north pole the meridians go against the clock from west to east, and around the
+# south pole with it.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union holes_that_touch_in_a_corner_are_two_wherever_the_map_ends
+--- find
+{ lon * lat.signum() }
+--- replace
+{ lon }
+--- end

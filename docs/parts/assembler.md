@@ -86,8 +86,11 @@ Two things are repaired, because maps have them and the Earth has not (`repair.r
    globe a curve: it gets as many corners as that curve asks for, and is off by 5 mm at most,
    less than half a step. (A meridian is straight on the globe, too. A parallel half way to a
    pole has some 160 corners in each degree.) A map ends at 180 degrees and at the poles, the
-   land does not: what runs along the end of the map is taken out, and the ways are joined.
-   Where the two ends do not fit, what is left over is a coast.
+   land does not: what runs along the end of the map is taken out, and the ways are joined, each
+   with the one that has the same part of what is outside on its right. So two holes that touch
+   there are two as well. Where the two ends do not fit, what is left over is a coast. (The sine
+   of 180 degrees and the cosine of 90 are not quite zero for a computer. Here they are, for
+   tiles meet along those meridians.)
 2. **Faces.** The rings are cut at the edges of the cube ([geo.md](geo.md)), in space,
    so that both faces have the same numbers for a place on their edge.
 3. **Tiles.** For each of seven levels the lines are cut at the borders of the tiles.
@@ -159,12 +162,13 @@ with less (`strokes.rs`):
    the line, through all tiles that it passes, anew for each level.
 5. **Not every level has all lines.** A tile that has finer ones is never drawn larger than 724
    pixels. A line that nobody would see in it even then is not in it. The last level has all,
-   for nothing takes its place, however close somebody comes.
+   for nothing takes its place, however close somebody comes. (All but what is a point there: a
+   border in the file is a metre long, and a step 49.)
 
 | | lines in the file | drawn | dashed | pieces | strokes | corners | bytes | in memory |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `assets/rivers.strokes` | 1,473 | 1,473 | 11 | 8,218 | 18,564 | 568,297 | 1,389,983 | 2.6 MB |
-| `assets/borders.strokes` | 515 | 506 | 67 | 4,646 | 12,952 | 183,930 | 479,789 | 0.9 MB |
+| `assets/borders.strokes` | 515 | 505 | 67 | 4,646 | 12,952 | 183,930 | 479,789 | 0.9 MB |
 
 They are made in 0.3 and 0.1 s on one core of an Apple M1 Pro, with 51 and 20 MB of memory at
 most.
@@ -190,9 +194,14 @@ what is beyond them is refused, within some seconds:
 | 1,000,000 places where edges cross | none, and 61,326 together with the next coarser land | 1,600 lines from pole to pole that all cross |
 | 4,000,000 places on edges where others end | none | 2,100 copies of an outline beside one with 2,000 corners |
 | 200,000,000 times an edge is compared with another one that is near, and as often with a place | 153,011 and 917,979 | 10,500 long areas side by side; 1,200 lines through one place |
-| 10,000,000 points on curves, 480 MB | 1.6 million | 250 such lines, once they are to be tiles |
-| 2,000,000 borders of tiles that outlines or lines pass on the last level, 250 MB | 8,000 | 8,000 strips from pole to pole |
+| 10,000,000 points on curves | 1.6 million | 250 such lines, once they are to be tiles |
+| 2,000,000 borders of tiles that outlines or lines pass on the last level | 8,000 | 8,000 strips from pole to pole |
 | 500,000 dashes | none, and 3,224 for its borders | a line that goes 200 times to and fro over 80 degrees, on 10 levels |
+| 5 steps to the nearest outline from all of 64 places in a tile | in none | 5,000 strips from pole to pole; a million houses, one every 20 m, on 11 levels (after 13 s) |
+
+Within all of these, and with a file as large as `xtask` reads (64 MiB), the most memory that
+was found is 570 MB, for one line that goes to and fro 4.19 million times. 760,000 short lines
+take 526 MB, and 80 areas between curves from pole to pole 423.
 
 ## How it is judged
 
@@ -230,7 +239,11 @@ what is beyond them is refused, within some seconds:
 - **It does not matter where a map ends**: 3,000 globes, each of 72 parts with ice or without,
   are cut open at any longitude. Their holes are the same ones, as large as those parts are, and
   the same are closed, across the end of the map, around a pole and in the corners of the map.
-  In the tiles they are, too.
+  In the tiles they are, too. In 3,000 more, holes that touch in a corner are two everywhere,
+  and each can be closed without the other. And 150 globes of triangles have the same holes,
+  whichever of three meridians their map ends at.
+- **Where tiles meet along a meridian** (0, 90 or 180 degrees) 320 areas with a side on it are
+  in the same tiles on all levels, and 250 lines are there from end to end, dashed or not.
 - **Half of the Earth** is there on all levels, also with most of its corners in one place. How
   large a ring is, is compared with what lies between two parallels and two meridians.
 - **Two areas that overlap are refused, two that touch are not**: 3,000 worlds, against the
@@ -264,7 +277,8 @@ what is beyond them is refused, within some seconds:
 - **Dashes** of 30 lines on five levels: every one is there, the gaps are empty, and all
   together are as long as they should be, to 2%.
 - **A line in pieces**, in any order and some of them the other way round, is drawn as the whole
-  one: 40 lines of 60 places. Three that end in one place stay three.
+  one: 40 lines of 60 places. Three that end in one place stay three. And of 960 lines, dashed
+  and not, two of which meet each time, the same is drawn whether the others are there or not.
 - `tests/mutants/assembler_*.mutant`: what must be noticed.
 
 ## Known flaws
@@ -288,7 +302,11 @@ what is beyond them is refused, within some seconds:
   is off by up to 5 mm. That is seen nowhere, except if it happens on the border of a tile. Then
   the file is refused, and the tile is named. It happened once, with a wedge 2 cm wide that ends
   in the pole, where four tiles meet. (Not to any of 28,000 needles that are a centimetre to a
-  metre wide.) To round once more on each face of the cube would help.
+  metre wide.) A reviewer found it in two of 9,500 random worlds in which outlines nearly lie on
+  each other. To round once more on each face of the cube would help.
+- **A dense map is refused** where no place of 64 in a tile is away from every outline: houses
+  closer to each other than 10 steps are, on any level. That has to change before a town becomes
+  tiles.
 - **A file made to be slow can be slow.** How long it takes to make one area goes by the number
   of corners times how many edges pass one parallel. With five of Natural Earth's files on each
   other those are 315 at most. A comb with 100,000 teeth, each a kilometre long, takes 8 s and
@@ -306,7 +324,7 @@ what is beyond them is refused, within some seconds:
 - It is not split into regions yet that can be made apart from each other
   (`docs/ROADMAP.md`, increment 15).
 
-## What two reviews found
+## What the reviews found
 
 An independent reviewer read this part after the lakes and the ice had been published, and tried
 it on input made to break it. The three files that shipped were right, but for the cut along the
@@ -345,3 +363,16 @@ Read once more by who had written it, it still was no match for some files that 
 | 20,000 long areas side by side, and some from pole to pole beside them, took 20 s, and 200,000 would have taken half an hour. | refused after a second |
 | 6 KB with 400 lines from pole to pole took 900 MB in tiles, because they are curves on the globe, and 60,000 straight strips would have taken 2 GB. | refused at once |
 | A coast of 20,000 corners that goes to and fro, farther each time, took 9 s, and one of 40,000 more than 40: parted where it is farthest from what it becomes, it lost one corner each time. From the 200th time on it is halved now. (The coasts of the Earth are parted 27 times at most.) | 0.3 s, 1.8 s |
+
+A third reviewer read all of it again when the lines had come. They compared all seven levels of
+the five files with the archives, by programs of their own: 870,000 places of lines and more
+than 200,000 of areas. Nothing was wrong but that the border of a metre is missing. What was
+wrong was what other maps would have become:
+
+| what happened | now |
+|---|---|
+| Areas with a side along 90 or 180 degrees were refused, the higher ones more often: 356 of 1,000 up to 3,000 km high. For a computer the sine of 180 degrees is not zero, so such a coast was now on one side of a border of tiles and now on the other. | these meridians are exact. In the land that ships 52 corners moved, in 26 of 9,462 tiles, by 3 steps at most |
+| Dashes along 90 degrees could be missing for the same reason, and nobody was told. | they are there, and what is in no tile is an error |
+| Gaps were closed without asking whether that can be refused: `xtask` came to a halt at an area with 6,000 narrow holes. | it says why |
+| Two gaps that touch in a corner on the 180th meridian were one, and too large to be closed. | two, as everywhere |
+| This document gave 480 MB as the most that lines and outlines may take. | see [above](#what-it-refuses) |

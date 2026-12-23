@@ -1,0 +1,9 @@
+# The cosine of 90 degrees is 6.1e-17 for a computer: a line along that meridian is in one tile
+# here, and in the one beside it on the next level.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test strokes lines_along_a_meridian_are_there_from_end_to_end
+--- find
+unless(lon.abs() == 90.0 * degree, s.x)
+--- replace
+unless(false, s.x)
+--- end

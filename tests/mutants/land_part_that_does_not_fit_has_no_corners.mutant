@@ -1,0 +1,9 @@
+# Ice with so many edges in one tile that none of its corners are made has none, it seems, and
+# the lakes are left out for it.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib what_has_the_most_corners_does_not_fit
+--- find
+.chain([&MAX_CORNERS])
+--- replace
+.chain(from.last())
+--- end

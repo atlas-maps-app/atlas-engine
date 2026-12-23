@@ -1,0 +1,8 @@
+# If the borders cannot be drawn it is said of the rivers.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib lines_that_do_not_fit_are_refused
+--- find
+            let unfit = |why| Unfit { part: line.feature(), why };
+--- replace
+            let unfit = |why| Unfit { part: if line == Line::Borders { Features::RIVERS } else { line.feature() }, why };
+--- end

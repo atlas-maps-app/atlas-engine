@@ -1,0 +1,9 @@
+# At a pole every way comes from one side of the map. Which meridian it is on is what says which
+# one is beside which.
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test union holes_that_touch_in_a_corner_are_two_wherever_the_map_ends
+--- find
+let meridian = if from.lat().abs() == POLE { lon * lat.signum() } else { 0 };
+--- replace
+let meridian = 0 * lon;
+--- end

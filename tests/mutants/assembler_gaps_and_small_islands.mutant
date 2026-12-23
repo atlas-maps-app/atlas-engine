@@ -2,13 +2,15 @@
 file: assembler/src/repair.rs
 killed-by: -p atlas_assembler --test union gaps_are_closed_and_holes_are_not
 --- find
-    union(&[one.clone(), gaps]).expect("outlines that do not cross")
+    union(&[one.clone(), gaps])
+}
 --- replace
-    let all = union(&[one.clone(), gaps]).expect("outlines that do not cross");
+    let all = union(&[one.clone(), gaps])?;
     let large: Vec<&[Place]> = all.rings().filter(|ring| square_km(ring).abs() >= smallest).collect();
     let ends = large.iter().scan(0, |end, ring| {
         *end += ring.len() as u32;
         Some(*end)
     });
-    Areas::new(large.concat(), ends.collect(), vec![large.len() as u32]).expect("rings of an area")
+    Ok(Areas::new(large.concat(), ends.collect(), vec![large.len() as u32]).expect("rings of an area"))
+}
 --- end

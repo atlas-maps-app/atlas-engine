@@ -1,0 +1,8 @@
+# A pixel takes a border for as wide as a river is so many levels after it begins.
+file: shaders/line.frag
+killed-by: -p e2e --test lines_anywhere e2e_the_finest_lines_grow_along_their_edges
+--- find
+min(4.0 * levels, 1.8)
+--- replace
+min(0.7 * levels, 1.8)
+--- end

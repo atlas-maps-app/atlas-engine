@@ -1,0 +1,10 @@
+# How far a band is seen is taken from how it begins to be seen: on the side towards the viewer,
+# where a lens enlarges it more and more, a part of it is missing, and lines jump while somebody
+# moves.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+--- find
+band / larger);
+--- replace
+band);
+--- end

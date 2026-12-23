@@ -78,7 +78,7 @@ pub fn command(root: &Path, name: &str, options: &[&str]) -> Result<(), String> 
     let moved = all.iter().flat_map(Areas::places).filter(near).count();
     // Areas that overlap or touch are one.
     let one = union(&ended).map_err(|why| format!("{name}: {why}"))?;
-    let filled = filled(&one, GAP);
+    let filled = filled(&one, GAP)?;
     println!("{name}: together {} rings, {} corners; {moved} are put on the end of the map", filled.rings().len(), filled.places().len());
     let gaps = || holes(&one).map(|(_, size)| size).filter(|size| *size < GAP);
     println!(

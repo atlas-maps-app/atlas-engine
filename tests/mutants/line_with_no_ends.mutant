@@ -2,7 +2,7 @@
 file: shaders/line.frag
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-vec2(max(at_last ? v_line.y : v_line.x, 0.0), v_line.z)
+vec2(max(at_last ? far.y : far.x, 0.0), far.z);
 --- replace
-vec2(max(at_last ? v_line.y : v_line.x, 0.0) * 0.01, v_line.z)
+vec2(max(at_last ? far.y : far.x, 0.0) * 0.01, far.z);
 --- end

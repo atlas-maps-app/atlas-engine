@@ -201,9 +201,9 @@ views the most was the same with them as without, for each of the ten.
 pictures below take 4% less time for it at 1280 x 720, and that of the Great Lakes 17%, because
 no ice is painted there.
 
-**At the start**, once: 15 ms for the gate to read the three files, 80 ms to make the corners, 7
-ms to hand them to the engine. (For the land alone 9, 51 and 6. With rivers and borders [22, 89
-and 19](lines.md#measured).) Switching one of them on or off while the others stay takes as
+**At the start**, once: 16 ms for the gate to read the three files, 85 ms to make the corners, 7
+ms to hand them to the engine. (For the land alone 10, 54 and 6. With rivers and borders [23, 102
+and 25](lines.md#measured).) Switching one of them on or off while the others stay takes as
 long, for the corners are made anew.
 
 **A frame** in ms on SwiftShader, which draws on the CPU, with all other parts off (the lowest
@@ -567,13 +567,14 @@ layer that is off and still asks for finer tiles.
   head in any position, it was ten single samples. The tests allow for two to four, and say so
   where they do. What GPUs do there is not known.
 - **A file can be made to be slow.** The gate lets in what is well formed, and `atlas_land` at
-  most 8 million corners, nearly three times what ships. They may all be in one tile: 25 million
-  vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made the
-  program takes up to 250 MB.
+  most 8 million corners for all parts together, twice what ships. They may all be in one tile:
+  25 million vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made
+  the program takes up to 250 MB. If there are more, that part on the land which has the most of
+  them is left out, and its file named.
 - The first frame without land, the first with land and the first with ice each have a program
   compiled: a hitch, 140 ms on this driver, until that happens in the background
   ([roadmap](../ROADMAP.md), 3d).
-- Switching land, lakes, ice, rivers or borders on or off takes up to 130 ms (more on a
+- Switching land, lakes, ice, rivers or borders on or off takes up to 150 ms (more on a
   phone), in which the window stands still. All files are read again each time, and all corners
   made again.
 - If the GPU cannot make the mask in a window of a new size, `atlas` says so and goes on
