@@ -1,0 +1,9 @@
+# A way around a pole goes on along three ends of the map. That the whole map is to be taken
+# away from what it encloses then is forgotten, and all but the hole is filled.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union a_hole_is_a_hole_wherever_the_map_ends
+--- find
+        if maps % 2 != 0 {
+--- replace
+        if maps % 2 != 0 && rings.len() > 9 {
+--- end

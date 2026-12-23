@@ -1,0 +1,8 @@
+# Asked what is west of a place on an edge, that edge is met.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --lib inside
+--- find
+            (side < 0) == (by > ay) && side != 0
+--- replace
+            (side < 0) == (by > ay) || side == 0
+--- end

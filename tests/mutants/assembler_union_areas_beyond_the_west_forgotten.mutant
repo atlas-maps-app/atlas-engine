@@ -1,0 +1,8 @@
+# What begins inside of an area is taken for an outline, as if nothing was around it.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
+--- find
+let mut areas = if west > 0 { passed[west - 1].beyond.clone() }
+--- replace
+let mut areas = if west > 1 { passed[west - 1].beyond.clone() }
+--- end

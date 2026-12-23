@@ -1,0 +1,9 @@
+# An edge that touches the square of a place in its lower left corner is not bent to that place.
+# A crossing exactly there is rounded to it.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union rounding_leaves_no_two_outlines_that_cross
+--- find
+    far.abs() < corner || (far.abs() == corner && (bx > ax) != (by > ay) && (far > 0) == (bx > ax))
+--- replace
+    far.abs() < corner
+--- end

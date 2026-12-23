@@ -1,0 +1,8 @@
+# Two edges that begin at one longitude, one of them further south, are never compared.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --lib union
+--- find
+here.partition_point(|b| west(b) < west(a))
+--- replace
+here.partition_point(|b| west(b) <= west(a))
+--- end

@@ -1,0 +1,8 @@
+# That a file which ships is what is made of a map is said without a look at it.
+file: xtask/src/areas.rs
+killed-by: -p xtask what_is_made_of_a_map_is_proved_to_be_made_of_it
+--- find
+if fs::read(&path).map_err(|e| format!("{name}: {ships}: {e}"))? != file {
+--- replace
+if fs::read(&path).map_err(|e| format!("{name}: {ships}: {e}"))?.is_empty() {
+--- end

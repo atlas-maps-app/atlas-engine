@@ -3,7 +3,7 @@
 //! Nothing of that knows about cubes, tiles or rounding.
 #![forbid(unsafe_code)]
 
-use atlas_assembler::{mosaic, write};
+use atlas_assembler::{mosaic, union, write};
 use atlas_gate::{Refused, Why};
 use atlas_geo::cube::{self, FACES};
 use atlas_geo::mosaic::{Cover, Mosaic, STEPS};
@@ -378,9 +378,122 @@ fn a_tile_is_not_what_is_too_small_to_be_drawn_in_it() {
     }
 }
 
+/// Islands that are too small to be drawn on every place that a tile is asked at first: it was
+/// land then if there were more of them than places without one.
+#[test]
+fn many_small_islands_make_no_land() {
+    let p = |[lat, lon]: Degrees| Place::from_degrees(lat, lon).unwrap();
+    let around = |[lat, lon]: Degrees, d: f64| [[-d, -d], [-d, d], [d, d], [d, -d]].map(|[y, x]| p([lat + y, lon + x])).to_vec();
+    // The nine places of before, and the first nine of now.
+    let mut places =
+        vec![[0.37, 0.61], [0.83, 0.19], [0.11, 0.29], [0.59, 0.89], [0.73, 0.47], [0.23, 0.79], [0.47, 0.13], [0.91, 0.67], [0.07, 0.93]];
+    places.extend((1..9).map(|i| [0.37 + f64::from(i) * 0.754_877_666_2, 0.61 + f64::from(i) * 0.569_840_291].map(f64::fract)));
+    let tile = cube::Tile { level: 2, face: 0, x: 1, y: 2 };
+    let middles: Vec<Degrees> = places.iter().map(|[x, y]| on_the_map(tile.at(*x, *y))).collect();
+    let islands: Vec<Vec<Place>> = middles.iter().map(|middle| around(*middle, 0.005)).collect();
+    let sea = areas_of(&islands.iter().map(|ring| vec![ring.clone()]).collect::<Vec<_>>());
+    let land = areas_of(&[[vec![around(on_the_map(tile.at(0.5, 0.5)), 40.0)], islands].concat()]);
+    for (areas, cover) in [(sea, Cover::None), (land, Cover::All)] {
+        let mosaic = mosaic(&areas, 7).unwrap();
+        assert_eq!(mosaic.pieces().iter().find(|piece| piece.tile == tile).unwrap().cover, cover);
+        assert!(middles.iter().all(|middle| in_tiles(&mosaic, 6, *middle) == (cover == Cover::None)));
+    }
+}
+
+/// A cut in a continent, or a wall in the sea, a few centimetres wide and hundreds of kilometres
+/// long. Its two sides are on the same step of a tile's border, or on two beside each other. On the
+/// globe they once were off by more than they are apart, crossed, and tiles that had one of
+/// them end first were sea as a whole.
+#[test]
+fn what_is_a_few_centimetres_wide_makes_no_tile_sea_or_land() {
+    let p = |[lat, lon]: Degrees| Place::from_degrees(lat, lon).unwrap();
+    let ring = |corners: &[Degrees]| corners.iter().copied().map(p).collect::<Vec<Place>>();
+    let square = ring(&[[-70.0, -70.0], [-70.0, 70.0], [70.0, 70.0], [70.0, -70.0]]);
+    let mut random = Random(11);
+    let known = [[33.851_068_1, 42.067_384_5], [29.927_414_3, 46.218_216_2], [33.052_212_4, 42.912_494]];
+    let mut tiles_beside = 0;
+    for i in 0..400 {
+        let narrow = if i == 0 {
+            known
+        } else {
+            let a = [0, 1].map(|_| random.between(-50.0, 50.0));
+            let b = a.map(|at| at + random.between(-8.0, 8.0));
+            // One corner beside the way from one end to the other, 1 to 40 steps away.
+            let (north, east) = (b[0] - a[0], b[1] - a[1]);
+            let (part, far) = (random.between(0.2, 0.8), 10f64.powf(random.between(0.0, 1.6)) * 1e-7 / north.hypot(east));
+            [a, b, [a[0] + part * north + far * east, a[1] + part * east - far * north]]
+        };
+        let outline = ring(&narrow);
+        if i % 2 == 0 && union(&[areas_of(&[vec![outline.clone()]])]).unwrap().is_empty() {
+            continue;
+        }
+        let areas = areas_of(&[if i % 2 == 0 { vec![square.clone(), outline] } else { vec![outline] }]);
+        let mosaic = mosaic(&areas, 7).unwrap_or_else(|why| panic!("{why}: {narrow:?}"));
+        let mut met = std::collections::BTreeSet::new();
+        for k in 0..300 {
+            let part = f64::from(k) / 300.0;
+            let [lat, lon] = [0, 1].map(|axis| narrow[0][axis] + part * (narrow[1][axis] - narrow[0][axis]));
+            for [north, east] in [[0.03, 0.03], [-0.03, 0.03], [0.03, -0.03], [-0.03, -0.03]] {
+                let place = [lat + north, lon + east];
+                // Beside it, a hundred steps and more, but where it goes the same way.
+                let away = (north * (narrow[1][1] - narrow[0][1]) - east * (narrow[1][0] - narrow[0][0])).abs();
+                if away > 0.01 * (narrow[1][0] - narrow[0][0]).hypot(narrow[1][1] - narrow[0][1]) {
+                    assert_eq!(in_tiles(&mosaic, 6, place), i % 2 == 0, "{place:?} beside {narrow:?}");
+                    met.insert(mosaic.find(cube::to_unit(position(place)), 6).0);
+                }
+            }
+        }
+        tiles_beside += met.len();
+    }
+    assert!(tiles_beside > 2000, "{tiles_beside}");
+}
+
 /// An outline that is in one tile as a whole says nothing about the corner of that tile. That is
 /// asked at places, and all of them are inside of this one: a continent that fills a face of the
 /// cube but for a rim, and a sea like that in a world of land.
+/// Half of the Earth, with most of its corners in one place. (It was left out as too small to be
+/// drawn, and there was no word of it: two in three places on the first level were wrong.)
+#[test]
+fn half_of_the_earth_is_not_too_small_to_be_drawn() {
+    let step = 1.0 / f64::from(Place::DEGREE);
+    let place = |[lat, lon]: Degrees| Place::from_degrees(lat, lon).unwrap();
+    // To and fro beside the north pole. And as it is, with a coast full of detail on one meridian.
+    let near_the_pole = [[-90.0, -170.0], [-90.0, 10.0], [90.0 - step, 10.0], [90.0 - 2.0 * step, -169.0]];
+    let and_back = [[90.0 - 3.0 * step, -169.0], [90.0 - 4.0 * step, 9.0], [90.0 - 5.0 * step, 9.0], [90.0 - 6.0 * step, -170.0]];
+    let detailed = (0..120_000).map(|k| [-5.0 + 10.0 * f64::from(k) / 120_000.0, 10.0]);
+    let half = [[90.0, 10.0], [90.0, -170.0], [-90.0, -170.0], [-90.0, 10.0]].into_iter().chain(detailed);
+    let mut random = Random(17);
+    for ring in [near_the_pole.into_iter().chain(and_back).map(place).collect::<Vec<_>>(), half.map(place).collect()] {
+        let areas = areas_of(&[vec![ring]]);
+        let mosaic = mosaic(&areas, 7).unwrap();
+        check_borders(&mosaic);
+        for level in 0..7 {
+            assert!(check_places(&areas, &mosaic, level, &mut random, 300) > 100);
+        }
+    }
+}
+
+/// Areas with a side along a pole. On the map that is as long as any other, on the globe it is one
+/// place, where their outline goes on.
+#[test]
+fn a_wedge_that_ends_in_a_pole_has_one_outline() {
+    let mut random = Random(19);
+    for pole in [-90.0, 90.0] {
+        let wedge = |from: f64, to: f64| vec![[pole * 0.8, from], [pole * 0.8, to], [pole, to], [pole, from]];
+        let all = [wedge(0.0, 40.0), wedge(130.0, 180.0), wedge(-180.0, -110.0)];
+        let ring = |ring: &Vec<Degrees>| vec![ring.iter().map(|[lat, lon]| Place::from_degrees(*lat, *lon).unwrap()).collect()];
+        let areas = areas_of(&all.iter().map(ring).collect::<Vec<_>>());
+        let mosaic = mosaic(&areas, 5).unwrap();
+        check_borders(&mosaic);
+        for level in 0..5 {
+            assert!(check_places(&areas, &mosaic, level, &mut random, 400) > 150);
+        }
+        for (lon, inside) in [(20.0, true), (150.0, true), (180.0, true), (-120.0, true), (60.0, false), (-60.0, false)] {
+            assert_eq!(in_tiles(&mosaic, 4, [pole * 0.99, lon]), inside, "{lon} at {pole}");
+        }
+    }
+}
+
 #[test]
 fn around_a_continent_that_fills_a_tile_there_is_sea() {
     let p = |lat: f64, lon: f64| Place::from_degrees(lat, lon).unwrap();
@@ -440,6 +553,43 @@ fn areas_that_overlap_are_refused() {
     let why = mosaic(&areas_of(&[square(0.0, 30.0), square(5.0, 35.0)]), 1).unwrap_err();
     assert!(why.contains("do not fit together"), "{why}");
     assert!(mosaic(&areas_of(&[square(0.0, 30.0), square(25.0, 35.0)]), 1).is_ok());
+}
+
+/// Whether two of the areas have a place in common decides, and not only where they meet the border
+/// of a tile: a third of such worlds had been cut into tiles in silence.
+#[test]
+fn areas_are_refused_if_and_only_if_they_overlap() {
+    let mut random = Random(12);
+    let (mut refused, mut taken) = (0, 0);
+    for world in 0..3000 {
+        // Rings with corners on a grid of 6 by 6, 2 degrees wide.
+        let mut all = Vec::new();
+        for _ in 0..2 + world % 3 {
+            let mut ring: Vec<Place> = (0..3 + random.below(2))
+                .map(|_| [0, 1].map(|_| 3.0 + 2.0 * random.below(6) as f64))
+                .map(|[lat, lon]| Place::from_degrees(lat, lon).unwrap())
+                .collect();
+            ring.dedup();
+            if ring.len() > 2 && ring[0] != ring[ring.len() - 1] {
+                all.push(vec![ring]);
+            }
+        }
+        // As much together as one by one, on the map: a crossing moves by a step, and two triangles
+        // of that grid have a thousandth of a square of it in common, or nothing.
+        let size = |areas: &[Vec<Vec<Place>>]| {
+            let one = union(&[areas_of(areas)]).unwrap();
+            one.rings().flat_map(edges).map(|[a, b]| (a[1] - b[1]) * (a[0] + b[0]) * 0.5).sum::<f64>()
+        };
+        let apart: f64 = all.iter().map(|area| size(std::slice::from_ref(area))).sum();
+        let overlap = apart - size(&all);
+        assert!(overlap > 1e-4 || overlap.abs() < 1e-5, "{overlap}");
+        match mosaic(&areas_of(&all), 1 + (world % 2) as u8) {
+            Ok(_) => assert!(overlap < 1e-5, "{overlap} square degrees twice in {all:?}"),
+            Err(why) => assert!(overlap > 1e-4 && why == "areas that overlap do not fit together", "{why}: {all:?}"),
+        }
+        *(if overlap > 1e-4 { &mut refused } else { &mut taken }) += 1;
+    }
+    assert!(refused > 1000 && taken > 500, "{refused} {taken}");
 }
 
 /// A file that ships, made by `xtask` out of Natural Earth's finest maps.
@@ -568,6 +718,17 @@ fn e2e_the_ice_that_ships_is_the_ice_of_the_earth() {
             ("Berlin", 52.5, 13.4, false),
         ],
     );
+    // Where maps end the Ross Ice Shelf does not. Its eastern half ended a few metres before.
+    for level in 0..7 {
+        for k in 0..100 {
+            let (piece, _) = mosaic.find(cube::to_unit(position([-84.5 + 0.06 * f64::from(k), 180.0])), level);
+            let tile = mosaic.pieces()[piece].tile;
+            let on_it =
+                |corner: &[u16; 2]| on_the_map(tile.at(f64::from(corner[0]) / 4096.0, f64::from(corner[1]) / 4096.0))[1].abs() > 179.99;
+            let along = mosaic.chains(piece).flat_map(|chain| chain.windows(2)).filter(|two| two.iter().all(on_it));
+            assert_eq!(along.count(), 0, "a coast along the 180th meridian in {tile:?}");
+        }
+    }
     // Rocks that rise out of the ice are more than a square kilometre each. What is smaller is
     // a gap between the ice and its shelves, which come from two files.
     let last = mosaic.pieces().iter().enumerate().filter(|(_, piece)| piece.tile.level == 6);

@@ -1,0 +1,8 @@
+# A tile is given up after nine places that are too close to outlines.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic many_small_islands_make_no_land
+--- find
+const PLACES: u32 = 64;
+--- replace
+const PLACES: u32 = 9;
+--- end

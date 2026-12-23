@@ -1,0 +1,8 @@
+# What ends in a strip of latitude is not compared with what begins there.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union areas_of_any_size_anywhere_become_one
+--- find
+here.retain(|edge| strips.at(edge.lats()[1]) >= now);
+--- replace
+here.retain(|edge| strips.at(edge.lats()[1]) > now);
+--- end

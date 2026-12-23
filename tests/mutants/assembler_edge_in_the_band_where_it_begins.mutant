@@ -1,0 +1,8 @@
+# An edge that goes from one band to the next is kept in the first one only.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --lib inside
+--- find
+            bands[south..=north].iter_mut()
+--- replace
+            bands[south..=south].iter_mut()
+--- end

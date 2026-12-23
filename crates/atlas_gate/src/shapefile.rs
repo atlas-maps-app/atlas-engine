@@ -29,8 +29,8 @@ pub fn shapefile_areas(file: &[u8]) -> Result<Areas, Refused> {
 }
 
 /// As [`shapefile_areas`], but rings of which rounding leaves nothing are left out, and areas
-/// that have no others. Says how many rings that were. (They are 11 mm wide at most. Natural
-/// Earth's glaciers have one.)
+/// that have no others. Says how many rings that were. (They are narrower than the diagonal of a
+/// step, 16 mm. Natural Earth's glaciers have one.)
 pub fn shapefile_areas_without_narrow(file: &[u8]) -> Result<(Areas, usize), Refused> {
     read(file, true)
 }

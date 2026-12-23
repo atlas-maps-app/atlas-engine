@@ -1,8 +1,9 @@
-# Edges that touch each other only at the eastern end of one are never compared.
+# What touches an edge at the longitude of its eastern end does not cut it. All of an edge that
+# goes north is there.
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-take_while(|other| other.0 == strip && other.1 <= east)
+|| !(west..=east).contains(&p.lon());
 --- replace
-take_while(|other| other.0 == strip && other.1 < east)
+|| !((west..east).contains(&p.lon()) || *p == edge.from || *p == edge.to);
 --- end

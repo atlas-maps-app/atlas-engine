@@ -3,7 +3,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-    area.dot(middle).abs() / (out * out * out)
+    all.abs() / (out * out * out)
 --- replace
-    area.dot(middle).abs()
+    all.abs() * out.min(1.0) / out
 --- end

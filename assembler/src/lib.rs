@@ -3,8 +3,8 @@
 //!
 //! [`mosaic`] turns areas on a map into tiles of the globe, in these steps:
 //!
-//! 1. The rings are turned so that the area is on their left, and joined where the map ends
-//!    but the land does not: at 180 degrees and at the poles.
+//! 1. The rings are turned so that the area is on their left ([`union`]), and joined where the
+//!    map ends but the land does not: at 180 degrees and at the poles.
 //! 2. They are cut where they go from one face of the cube to the next.
 //! 3. For every level they are cut at the borders of its tiles. In each tile corners are
 //!    left out that nobody would miss at the size at which it is drawn.
@@ -14,12 +14,14 @@
 //!
 //! [`write`] makes a file of them. `atlas_gate::mosaic` reads it.
 //!
-//! Areas that overlap have to become one before that, with [`union`].
+//! Areas that overlap have to become one before that, with [`union`]. [`filled`] and
+//! [`up_to_the_end`] repair what does not fit in a map.
 #![forbid(unsafe_code)]
 
 mod faces;
 mod file;
 mod inside;
+mod repair;
 mod rings;
 mod tiles;
 mod union;
@@ -30,13 +32,18 @@ use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
 pub use file::write;
 use inside::Inside;
-pub use union::{filled, square_km, union};
+pub use repair::{filled, holes, square_km, up_to_the_end};
+pub use union::union;
 
 /// Cuts areas into the tiles of so many levels. A tile has finer ones if there is anything
-/// of a real outline in it.
+/// of a real outline in it. The areas may touch each other, but must not overlap.
 pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
-    let inside = Inside::new(areas);
-    let lines = faces::lines(&rings::rings(areas, &inside)?);
+    let (one, overlap) = union::united(std::slice::from_ref(areas))?;
+    if overlap {
+        return Err("areas that overlap do not fit together".into());
+    }
+    let inside = Inside::of(inside::edges(&one));
+    let lines = faces::lines(rings::rings(&one)?);
     let mut pieces: Vec<(Tile, Cover, bool, Vec<Vec<Corner>>)> = Vec::new();
     let mut tiles: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
     for level in 0..levels {
@@ -44,19 +51,19 @@ pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
         let mut finer = Vec::new();
         for tile in tiles {
             let here = outlines.remove(&tile).unwrap_or_default();
-            let corner = here.corner_inside(|[x, y]| holds(&inside, tile.at(x, y)));
+            let corner = here.corner_inside(tile, |[x, y]| holds(&inside, tile.at(x, y))).map_err(|why| format!("{why} in {tile:?}"))?;
             let cover = match corner {
-                corner if !here.chains.is_empty() => Cover::Part { corner },
+                corner if !here.drawn.is_empty() => Cover::Part { corner },
                 true => Cover::All,
                 false => Cover::None,
             };
-            let more = here.real && level + 1 < levels;
+            let more = !here.real.is_empty() && level + 1 < levels;
             if more {
                 finer.extend([0, 1, 2, 3].map(|i| tile.quarter(i)));
             }
-            pieces.push((tile, cover, more, here.chains));
+            pieces.push((tile, cover, more, here.drawn));
         }
-        if let Some((tile, _)) = outlines.iter().find(|(_, here)| !here.chains.is_empty()) {
+        if let Some((tile, _)) = outlines.iter().find(|(_, here)| !here.drawn.is_empty()) {
             return Err(format!("an outline in {tile:?} that is not in the tile before it"));
         }
         tiles = finer;

@@ -1,0 +1,10 @@
+# Whether a ring is a hole is told by its size. A narrow one has about none, and a sign by
+# rounding.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union what_lies_in_a_gap_goes_with_it
+--- find
+        if hole == 0 || hole > MAP / 2 {
+--- replace
+        let size = -rings.iter().map(|ring| square_km(ring)).sum::<f64>();
+        if hole == 0 || size.rem_euclid(EARTH_SQUARE_KM) > EARTH_SQUARE_KM / 2.0 {
+--- end

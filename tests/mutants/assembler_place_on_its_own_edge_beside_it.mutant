@@ -1,8 +1,9 @@
-# Asked what is beside an edge, that edge is in the way itself.
-file: assembler/src/inside.rs
+# Asked what is beside a place, the edges that end there are in the way themselves. They stay
+# for all that comes further north.
+file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-            (side < 0) == (by > ay) && side != 0
+let west = passed.partition_point(|edge| side(edge.from, edge.to, at) < 0);
 --- replace
-            (side < 0) == (by > ay)
+let west = passed.partition_point(|edge| side(edge.from, edge.to, at) <= 0);
 --- end

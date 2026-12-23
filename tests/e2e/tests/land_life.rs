@@ -148,8 +148,9 @@ fn e2e_land_costs_what_its_tiles_say() {
     // The corners, once; and for every pixel four samples of a byte, a count for each of
     // them, and their mean. Drivers may round each of the four up.
     let bytes = 4 * world.corners.words().len() as u64 + 9 * u64::from(size.0 * size.1);
-    // What the document says, and a user pays: another number is another decision.
-    assert_eq!(4 * world.corners.words().len(), 7_737_884);
+    // What the document says, and a user pays: another number is another decision. (It was 7,737,884
+    // until the file was made anew: rounded otherwise, its outlines have some corners less.)
+    assert_eq!(4 * world.corners.words().len(), 7_709_580);
     let more = with.live_bytes - plain.live_bytes;
     assert!((bytes..bytes + 4 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
     assert_eq!(with.live_allocations - plain.live_allocations, 4);
@@ -1082,8 +1083,9 @@ fn e2e_lakes_and_ice_cost_what_their_tiles_say() {
     eng.set_land(Some(&world.corners)).unwrap();
     let with = live(&eng);
     let bytes = 4 * world.corners.words().len() as u64 + 9 * u64::from(size.0 * size.1);
-    // What the document says, and a user pays: another number is another decision.
-    assert_eq!(4 * world.corners.words().len(), 12_109_536);
+    // What the document says, and a user pays: another number is another decision. (It was 12,109,536
+    // until the three files were made anew, as in the test for land alone.)
+    assert_eq!(4 * world.corners.words().len(), 12_068_100);
     let more = with.live_bytes - plain.live_bytes;
     assert!((bytes..bytes + 4 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
     assert_eq!(with.live_allocations - plain.live_allocations, 4);

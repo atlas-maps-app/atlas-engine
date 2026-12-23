@@ -1,9 +1,10 @@
-# Edges are cut where they cross once, and not again where the parts cross others, after the
-# place was moved to a whole step.
+# Edges are bent to where they cross others themselves, and not to where others cross near to
+# them. The parts cross then where their edges did not.
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union rounding_leaves_no_two_outlines_that_cross
 --- find
-    while cut(&mut edges) {}
+                !beside && if bent { passes(edge, *p) } else { side(edge.from, edge.to, *p) == 0 }
 --- replace
-    cut(&mut edges);
+                let cut = || side(edge.from, edge.to, *p) == 0 || edges.iter().any(|other| crossing(edge, other) == Some(*p));
+                !beside && if bent { passes(edge, *p) && cut() } else { side(edge.from, edge.to, *p) == 0 }
 --- end

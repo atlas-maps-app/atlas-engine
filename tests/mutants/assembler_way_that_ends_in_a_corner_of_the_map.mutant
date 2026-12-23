@@ -1,0 +1,9 @@
+# A corner of the map belongs to the end that comes before it. A way that ends there goes to it
+# once more, and that is no ring.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union a_hole_in_a_corner_of_the_map_is_a_hole
+--- find
+.find(|i| on[*i] && !on[(i + 1) % 4])
+--- replace
+.find(|i| on[*i])
+--- end

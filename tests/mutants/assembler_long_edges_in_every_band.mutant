@@ -1,0 +1,8 @@
+# An edge from pole to pole is kept in each of two thousand bands: fifty of them take gigabytes.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --lib inside
+--- find
+.find(|[south, north]| north - south < 2);
+--- replace
+.find(|[south, north]| north - south < 1 << HALVINGS);
+--- end

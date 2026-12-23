@@ -1,0 +1,9 @@
+# Outlines are bent to corners that are near even if none cross: what is one already is not left
+# as it is.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union rounding_leaves_no_two_outlines_that_cross
+--- find
+    let bent = !places.is_empty();
+--- replace
+    let bent = true;
+--- end

@@ -1,0 +1,9 @@
+# Where two edges lie on each other only one of them is crossed: there is an outline between
+# areas that touch, and none where they end.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
+--- find
+for Edge { area, .. } in same {
+--- replace
+for Edge { area, .. } in &same[..1] {
+--- end

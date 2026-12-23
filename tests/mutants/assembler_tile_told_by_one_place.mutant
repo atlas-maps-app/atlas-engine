@@ -1,9 +1,9 @@
-# What a tile is that has outlines but none to draw is asked at one place. That one may be on an island
-# that is too small.
+# What a tile is that has outlines but none to draw is asked at one place. That one may be on an
+# island that is too small.
 file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic a_tile_is_not_what_is_too_small_to_be_drawn_in_it
 --- find
-        let places = if self.real { &PLACES[..] } else { &PLACES[..1] };
+(0..PLACES).map(place).find(|place| self.clear(tile, *place))
 --- replace
-        let places = &PLACES[..1];
+(0..PLACES).map(place).find(|place| place[0] < 1.0 || self.clear(tile, *place))
 --- end

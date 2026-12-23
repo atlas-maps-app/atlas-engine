@@ -1,0 +1,8 @@
+# A hole around a pole is as large as the Earth without it.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union a_hole_is_a_hole_wherever_the_map_ends
+--- find
+ - maps as f64 * EARTH_SQUARE_KM;
+--- replace
+ - maps as f64 * 0.0;
+--- end

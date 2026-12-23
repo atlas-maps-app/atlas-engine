@@ -1,9 +1,9 @@
 # Rings keep the direction in which the map has them. Shapefiles go round with the clock, and
 # land is on the right.
-file: assembler/src/rings.rs
-killed-by: -p atlas_assembler --lib rings
+file: assembler/src/lib.rs
+killed-by: -p atlas_assembler --test mosaic any_shape_anywhere_is_the_same_in_tiles
 --- find
-            let turned = (twice_area(places) > 0) == hole;
+    let (one, overlap) = union::united(std::slice::from_ref(areas))?;
 --- replace
-            let turned = hole;
+    let (one, overlap) = (areas.clone(), union::united(std::slice::from_ref(areas))?.1);
 --- end

@@ -1,9 +1,9 @@
-# Whether the corner of a tile is land is taken from the wrong side of the first outline that
-# ends behind it.
+# What outlines say about the way from a place to the corner of its tile is taken the wrong way
+# round.
 file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
 --- find
-            return turn < 0;
+        match i32::from(holds(place)) - more {
 --- replace
-            return turn > 0;
+        match i32::from(holds(place)) + more {
 --- end

@@ -126,10 +126,10 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 
 | only while the engine has land | |
 |---|---|
-| corners of all seven levels | 12,109,536 bytes: land 7,737,884, lakes 2,109,448, ice 2,262,204 |
+| corners of all seven levels | 12,068,100 bytes: land 7,709,580, lakes 2,109,504, ice 2,249,016 |
 | images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
-| the tree, for the CPU | 12,042 tiles of 56 bytes: 674 KB |
+| the tree, for the CPU | 12,018 tiles of 56 bytes: 673 KB |
 
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
@@ -369,7 +369,7 @@ pass for Mali.
   | 2 m to 1 km | 0.003, 0.002 | 0, 0 |
   | 1 to 100 km | 0.020, 0.015 | 94, 14 pixels |
   | 100 to 1000 km | 0.035, 0.025 | 184, 51 |
-  | 1000 to 50,000 km | 0.059, 0.039 | 457, 75 |
+  | 1000 to 50,000 km | 0.059, 0.039 | 457, 74 |
 
   It took a few instructions more.
 - **Other squares.** As powers of two along a side of a tile, for the seven levels, 16 views
@@ -402,21 +402,21 @@ The land, in whole pictures, up to their border and to the edge of the globe
   open in once. Of 168 million pixels none is open.
 - **From far away**: 2600 views of an Earth without sea, 1 to 30 pixels wide, and 400 from 60 to
   4500 radii away through long lenses, where it is up to 6000 pixels wide. Nothing is open.
-  In 240 of the real one, against the map (next line), 32,285 pixels are off by 0.034 on
+  In 240 of the real one, against the map (next line), 32,283 pixels are off by 0.034 on
   average, and 8,436 at its edge, where a pixel is thousands of kilometres deep, by 0.085.
 - **Against the map.** Rays through every pixel ask Natural Earth's own polygons, in latitude
   and longitude, without the cube, tiles or steps: 80 views, 3.5 million pixels right, and
   61,173 on a coast, whose share of land is off by 0.028 on average and by 0.001 all together.
-- **At the edge of the globe**: 240 views, 35,824 pixels. Close to the ground their share of
-  land is off by 0.002 on average, from far away by 0.039. In 140 it is by more than half.
+- **At the edge of the globe**: 240 views, 35,823 pixels. Close to the ground their share of
+  land is off by 0.002 on average, from far away by 0.039. In 139 it is by more than half.
 - **Land and sea exchanged**: in 12.4 million pixels every sample is land in one of the two
   pictures.
 - **Beaches** from 30 m to 100 km away, 60 views, against the outlines in the tiles: 3.7 million
-  pixels right, and 91,185 on a coast off by 0.008 on average. (134,764 more show places so
+  pixels right, and 91,063 on a coast off by 0.008 on average. (140,649 more show places so
   close to a cut edge that the outlines do not say on which side they are. They are not judged.)
 - **From afar**, 100 km to 30,000 km, where coarser tiles are drawn, through anything from a
   wide lens to a telescope: 100 views against the outlines of the last level. 6.0 million pixels
-  are right, and 127,941 on a coast are off by 0.038 on average.
+  are right, and 127,936 on a coast are off by 0.038 on average.
 - **Two straight coasts** of 1100 km from 30 m to 3 km away: 4.1 million pixels right, and
   65,982 on the coast off by 0.026 on average.
 - 26 places that everybody can look up, from five heights each.
@@ -430,14 +430,17 @@ What is on the land (`lakes_and_ice.rs`):
   154,855 on an outline are off by 0.028, 0.022 and 0.016 on average, and by less than 0.001 all
   together.
 - **Shores and glaciers of the Earth** from 30 m to 100 km away, 60 views, against the outlines
-  in the tiles: 1.00, 1.82 and 0.63 million pixels right, 124,331 on an outline off by 0.006,
+  in the tiles: 1.00, 1.82 and 0.63 million pixels right, 124,285 on an outline off by 0.006,
   0.012 and 0.009. And 60 from 100 km to 30,000 km, against the outlines of the last level:
-  0.94, 2.10 and 0.34 million right, 335,639 off by 0.027, 0.035 and 0.012. (237,349 pixels
-  close by and 33,553 from afar show places too close to a cut edge, as with the beaches.)
+  0.94, 2.10 and 0.34 million right, 335,266 off by 0.027, 0.034 and 0.012. (237,364 pixels
+  close by and 33,627 from afar show places too close to a cut edge, as with the beaches.)
+- **Tongues of ice and slivers of land that are thinner than a pixel**: where rays pass beside
+  them, and samples do not, each of the four samples has to show what is less than 0.7 pixels
+  from it. In all of these pictures that was asked in five pixels.
 - **A lake takes away the land under it and no more.** Of an Earth whose lakes have the land's
   own outlines no land is left, in 8.3 million pixels.
 - **Ice covers what is under it and no more**: ice on all of the land, on all of the sea, and
-  everywhere, 8.5 million pixels. (In 66 of them one sample of land is under ice of the sea,
+  everywhere, 8.5 million pixels. (In 67 of them one sample of land is under ice of the sea,
   where tiles of two levels meet.)
 - **At the edge of the globe**: 240 views of made-up ice. The shares of water, land and ice are
   off by 0.004, 0.000 and 0.004 from less than a kilometre up, and by 0.078, 0.043 and 0.058
@@ -449,7 +452,7 @@ What is on the land (`lakes_and_ice.rs`):
 - **However a GPU rounds**: with both paints up to five steps beside what they are, 921,600
   pixels with every mixture of samples are the same to the last bit.
 - 39 places that everybody can look up: lakes, islands in lakes, glaciers and ice shelves.
-- The colour of ice under light and air (585,909 pixels).
+- The colour of ice under light and air (585,912 pixels).
 
 In the crate itself: the one tree has on every level what each of the mosaics has there; nothing
 that is in a picture is left out of it, of any layer. (4000 views of islands anywhere in their
@@ -514,8 +517,9 @@ layer that is off and still asks for finer tiles.
   km at 1280 x 720, in 2 of 100 at 1080 x 2400 and in 3 or less from any other height, for 0.4
   to 0.8 µs in 99% of the views. It would be under a hundredth of the time on average, and was
   left for later.
-- At the edge of the globe there is 1.6% too little ice in Antarctica, seen from 100 to 1000 km
-  up. (Land in its place: 1.5%.) Its outline has long straight edges near the pole.
+- At the edge of the globe there is 0.6 to 1.8% too little ice in Antarctica, in four sets of 60
+  views from 100 to 1000 km up. (Land in its place: 0.4 to 1.5%.) Its outline has long straight
+  edges near the pole.
 - **An edge is straight in space**, so its middle is under the ground. On coarse levels that is
   up to a pixel when seen from the side. Near the ground no edge is longer than 45 steps, 2.2
   km, whose middle is 10 cm deep: seen from a height of 2 m, a coast is up to 5% nearer than it

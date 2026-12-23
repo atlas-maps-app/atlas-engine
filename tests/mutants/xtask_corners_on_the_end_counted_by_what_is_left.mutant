@@ -1,0 +1,11 @@
+# How many corners were put on the end of the map is told by how many are there before and
+# after. If the narrow island that they belonged to vanishes, that is less than none, and no
+# file is made.
+file: xtask/src/areas.rs
+killed-by: -p xtask what_vanishes_at_the_end_of_the_map_does_no_harm
+--- find
+    let moved = all.iter().flat_map(Areas::places).filter(near).count();
+--- replace
+    let whole = |areas: &Areas| areas.places().iter().filter(|p| p.lon().abs() == 180 * Place::DEGREE).count();
+    let moved = ended.iter().map(whole).sum::<usize>() - all.iter().map(whole).sum::<usize>() + 0 * all.iter().flat_map(Areas::places).filter(near).count();
+--- end

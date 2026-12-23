@@ -1,0 +1,9 @@
+# Strips of latitude are as high on a map of a harbour as on one of the Earth. A coast full of
+# detail that is all in one of them takes fifty times as long.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union detail_in_a_small_place_takes_no_longer
+--- find
+        Self((all / parts.max(1) as i64).max(1) as i32)
+--- replace
+        Self((all / parts.max(1) as i64).max(1_000_000) as i32)
+--- end

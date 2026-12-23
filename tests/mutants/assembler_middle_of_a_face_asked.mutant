@@ -3,7 +3,7 @@
 file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic a_world_without_a_coast_has_one_piece_for_each_face
 --- find
-[[0.37, 0.61], 
+    [(0.37, 0.754_877_666_246_692_8), (0.61, 0.569_840_290_998_053_3)]
 --- replace
-[[0.5, 0.5], 
+    [(0.5, 0.754_877_666_246_692_8), (0.5, 0.569_840_290_998_053_3)]
 --- end

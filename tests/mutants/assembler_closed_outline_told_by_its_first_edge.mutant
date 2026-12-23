@@ -1,9 +1,9 @@
-# In a tile with closed outlines only, those that go round a place are not taken into account when
-# it is asked what is around them: a tile with an island in its middle is land.
+# In a tile with closed outlines only, those that go round a place are not taken into account
+# when it is asked what is around them: a tile with an island in its middle is land.
 file: assembler/src/tiles.rs
 killed-by: -p atlas_assembler --test mosaic around_a_continent_that_fills_a_tile_there_is_sea
 --- find
-        let unexplained = |place: &[f64; 2]| i32::from(holds(*place)) - winding(chains(), false, place.map(|part| part * f64::from(STEPS)));
+        let more = winding(self.drawn.iter().map(Vec::as_slice), false, place.map(|part| part * f64::from(STEPS)));
 --- replace
-        let unexplained = |place: &[f64; 2]| i32::from(holds(*place)) - winding(chains().take(0), false, place.map(|part| part * f64::from(STEPS)));
+        let more = winding(self.drawn.iter().take(0).map(Vec::as_slice), false, place.map(|part| part * f64::from(STEPS)));
 --- end

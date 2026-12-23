@@ -28,6 +28,7 @@ dependencies = [
  "atlas_gate",
  "atlas_geo",
  "atlas_math",
+ "atlas_measure",
 ]
 
 [[package]]

@@ -3,19 +3,32 @@
 
 use atlas_geo::{Areas, Place};
 
-/// Bands of latitude, a tenth of a degree each. A place is compared with the edges of
-/// its own band only.
-const BANDS: usize = 1800;
+/// So often the way from pole to pole is halved. The last halves are 0.09 degrees wide.
+const HALVINGS: u32 = 11;
 
 #[derive(Clone, Copy)]
 pub struct Edge {
     pub from: Place,
     pub to: Place,
-    /// Counted through all areas.
-    pub ring: u32,
     pub area: u32,
 }
 
+impl Edge {
+    /// Its latitudes, from south to north.
+    pub fn lats(&self) -> [i32; 2] {
+        [self.from.lat().min(self.to.lat()), self.from.lat().max(self.to.lat())]
+    }
+
+    /// Its longitudes, from west to east.
+    pub fn lons(&self) -> [i32; 2] {
+        [self.from.lon().min(self.to.lon()), self.from.lon().max(self.to.lon())]
+    }
+}
+
+/// Edges in bands of latitude, among which those are found soon that pass a parallel. The first
+/// band is the whole map, then come its two halves, their halves, and so on. An edge is in the
+/// narrowest ones of which it touches no more than two. (In all bands of one width there would
+/// be up to a thousand times as much of it.)
 pub struct Inside {
     bands: Vec<Vec<Edge>>,
 }
@@ -23,26 +36,24 @@ pub struct Inside {
 /// The edges of all rings.
 pub fn edges(areas: &Areas) -> impl Iterator<Item = Edge> {
     let rings = (0..areas.len()).flat_map(|area| areas.rings_of(area).map(move |ring| (area as u32, ring)));
-    rings.enumerate().flat_map(|(ring, (area, places))| {
-        (0..places.len()).map(move |i| Edge { from: places[i], to: places[(i + 1) % places.len()], ring: ring as u32, area })
-    })
+    rings.flat_map(|(area, places)| (0..places.len()).map(move |i| Edge { from: places[i], to: places[(i + 1) % places.len()], area }))
 }
 
-fn band(lat: i64) -> usize {
-    let south = i64::from(90 * Place::DEGREE);
-    ((lat + south) * BANDS as i64 / (2 * south)).clamp(0, BANDS as i64 - 1) as usize
+/// The band around a latitude after so many halvings, counted through all of them.
+fn band(halvings: u32, lat: i64) -> usize {
+    let (bands, south) = (1 << halvings, i64::from(90 * Place::DEGREE));
+    let here = (lat + south) * bands / (2 * south);
+    (bands - 1 + here.min(bands - 1)) as usize
 }
 
 impl Inside {
-    pub fn new(areas: &Areas) -> Self {
-        Self::of(edges(areas))
-    }
-
     pub fn of(edges: impl Iterator<Item = Edge>) -> Self {
-        let mut bands: Vec<Vec<Edge>> = (0..BANDS).map(|_| Vec::new()).collect();
+        let mut bands: Vec<Vec<Edge>> = (0..(2 << HALVINGS) - 1).map(|_| Vec::new()).collect();
         for edge in edges {
-            let (a, b) = (band(edge.from.lat().into()), band(edge.to.lat().into()));
-            bands[a.min(b)..=a.max(b)].iter_mut().for_each(|band| band.push(edge));
+            let around = |halvings| edge.lats().map(|lat| band(halvings, lat.into()));
+            let narrow = (0..=HALVINGS).rev().map(around).find(|[south, north]| north - south < 2);
+            let [south, north] = narrow.expect("the whole map is one band");
+            bands[south..=north].iter_mut().for_each(|band| band.push(edge));
         }
         Self { bands }
     }
@@ -51,7 +62,8 @@ impl Inside {
     /// it. An odd number of edges of a ring: the place is inside of it. The place is given in
     /// half steps.
     pub fn west_of(&self, lat: i64, lon: i64) -> impl Iterator<Item = &Edge> {
-        self.bands[band(lat.div_euclid(2))].iter().filter(move |edge| {
+        let near = (0..=HALVINGS).flat_map(move |halvings| &self.bands[band(halvings, lat.div_euclid(2))]);
+        near.filter(move |edge| {
             let [(ay, ax), (by, bx)] = [edge.from, edge.to].map(|p| (2 * i64::from(p.lat()), 2 * i64::from(p.lon())));
             if (ay <= lat) == (by <= lat) {
                 return false;
@@ -68,14 +80,6 @@ impl Inside {
         met.sort_unstable();
         met.chunk_by(|a, b| a == b).any(|edges| edges.len() % 2 == 1)
     }
-
-    /// Whether the middle of an edge lies in an odd number of the area's rings, not counting its
-    /// own.
-    pub fn others(&self, edge: Edge) -> bool {
-        let middle = |axis: fn(Place) -> i32| i64::from(axis(edge.from)) + i64::from(axis(edge.to));
-        let west = self.west_of(middle(Place::lat), middle(Place::lon));
-        west.filter(|other| other.area == edge.area && other.ring != edge.ring).count() % 2 == 1
-    }
 }
 
 #[cfg(test)]
@@ -91,7 +95,7 @@ mod tests {
         // One area with a lake and an island in it, and another one over its corner.
         let places = [square(-40, -100, 80), square(-20, -80, 40), square(-10, -70, 20), square(30, -30, 20)].concat();
         let areas = Areas::new(places, vec![4, 8, 12, 16], vec![3, 4]).unwrap();
-        let inside = Inside::new(&areas);
+        let inside = Inside::of(edges(&areas));
         let degree = i64::from(Place::DEGREE);
         let at = |lat: i64, lon: i64| inside.any(lat * degree, lon * degree);
         assert!(at(-30, -90) && at(39, -99) && at(-39, -21), "land");
@@ -100,9 +104,58 @@ mod tests {
         assert!(at(35, -25), "in both areas");
         assert!(at(45, -15), "in the other one");
         assert!(!at(-41, -90) && !at(0, -101) && !at(0, -19) && !at(45, -99) && !at(90, 180) && !at(-90, -180));
-        // By ring: the island is in the lake and in the land, the lake in the land.
-        let all: Vec<Edge> = edges(&areas).collect();
-        let hole = [false, true, false, false].map(|hole| [hole; 4]).concat();
-        assert_eq!(all.iter().map(|edge| inside.others(*edge)).collect::<Vec<_>>(), hole);
+        // By ring: the island is in the lake and in the land, the lake in the land. (Four corners
+        // each. From the middle of an edge that edge is not met.)
+        let all: Vec<Edge> = edges(&areas).enumerate().map(|(i, edge)| Edge { area: i as u32 / 4, ..edge }).collect();
+        let of_rings = Inside::of(all.iter().copied());
+        let hole = all.iter().map(|edge| {
+            let middle = |axis: fn(Place) -> i32| i64::from(axis(edge.from)) + i64::from(axis(edge.to));
+            let west = of_rings.west_of(middle(Place::lat), middle(Place::lon));
+            west.filter(|other| other.area != edge.area && (other.area < 3) == (edge.area < 3)).count() % 2 == 1
+        });
+        assert_eq!(hole.collect::<Vec<_>>(), [false, true, false, false].map(|hole| [hole; 4]).concat());
+        for edge in &all {
+            let middle = |axis: fn(Place) -> i32| i64::from(axis(edge.from)) + i64::from(axis(edge.to));
+            assert!(of_rings.west_of(middle(Place::lat), middle(Place::lon)).all(|other| other.from != edge.from));
+        }
+    }
+
+    /// Edges of every height at every latitude, from one pole to the other: each is found
+    /// wherever it passes, once, and is in no more than two bands.
+    #[test]
+    fn an_edge_is_met_once_wherever_it_passes() {
+        let pole = 90 * Place::DEGREE;
+        let mut seed = 5u64;
+        let mut random = |n: i64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 1) as i64 % n
+        };
+        let mut all = Vec::new();
+        for i in 0..3000 {
+            let south = random(2 * i64::from(pole)) - i64::from(pole);
+            let north = (south + 1 + random(10i64.pow(1 + i % 10))).min(pole.into());
+            let ends = [south, north].map(|lat| Place::new(lat as i32, 0).unwrap());
+            if south < north {
+                all.push(Edge { from: ends[(i % 2) as usize], to: ends[1 - (i % 2) as usize], area: all.len() as u32 });
+            }
+        }
+        let map = [-pole, pole].map(|lat| Place::new(lat, 0).unwrap());
+        all.push(Edge { from: map[0], to: map[1], area: all.len() as u32 });
+        let inside = Inside::of(all.iter().copied());
+        assert!(inside.bands.iter().map(Vec::len).sum::<usize>() <= 2 * all.len());
+        for k in 0..2000 {
+            // Anywhere, and at the ends of edges, where they begin or just do not.
+            let edge = all[k % all.len()];
+            let lat =
+                [random(4 * i64::from(pole)) - 2 * i64::from(pole), 2 * i64::from(edge.lats()[k / 2 % 2]) - (k / 4 % 2) as i64][k % 2];
+            let passes = |edge: &&Edge| 2 * i64::from(edge.lats()[0]) <= lat && lat < 2 * i64::from(edge.lats()[1]);
+            let expected: Vec<u32> = all.iter().filter(passes).map(|edge| edge.area).collect();
+            let mut met: Vec<u32> = inside.west_of(lat, 1).map(|edge| edge.area).collect();
+            met.sort_unstable();
+            assert_eq!(met, expected, "at {lat} half steps");
+            assert_eq!(inside.west_of(lat, -1).count(), 0);
+        }
     }
 }

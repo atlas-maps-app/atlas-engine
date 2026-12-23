@@ -13,6 +13,7 @@ atlas_math.workspace = true
 
 [dev-dependencies]
 atlas_gate.workspace = true
+atlas_measure.workspace = true
 
 [lints]
 workspace = true

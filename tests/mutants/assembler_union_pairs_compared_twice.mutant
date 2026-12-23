@@ -1,0 +1,9 @@
+# Two edges that begin at one longitude are compared twice, and half as many crossings are too
+# many.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --lib union
+--- find
+new.partition_point(|b| west(b) <= west(a))
+--- replace
+new.partition_point(|b| west(b) < west(a))
+--- end

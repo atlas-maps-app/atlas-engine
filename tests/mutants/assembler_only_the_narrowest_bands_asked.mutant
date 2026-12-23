@@ -1,0 +1,8 @@
+# Long edges, which are in wider bands, are never met.
+file: assembler/src/inside.rs
+killed-by: -p atlas_assembler --lib inside
+--- find
+        let near = (0..=HALVINGS).flat_map(
+--- replace
+        let near = (HALVINGS..=HALVINGS).flat_map(
+--- end

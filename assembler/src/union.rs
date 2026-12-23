@@ -2,30 +2,41 @@
 //! touch and without what lies inside of others.
 //!
 //! All of it happens on the map, in whole steps of latitude and longitude, and every decision
-//! is exact. Only a place where two outlines cross has to be rounded to a step. That moves
-//! them by 8 mm at most, and once more where they then cross something else.
+//! is exact. Only a place where two outlines cross has to be rounded to a step. Cut there, both
+//! are bent a little and may cross others that they did not cross before. One after the other
+//! that adds up: two that lie almost on each other were carried away by hundreds of steps. So
+//! all are rounded at once (snap rounding: J. D. Hobby, "Practical segment intersection with
+//! finite precision output", 1999): every outline is bent to every corner and every place where
+//! others cross that it comes near to, that is whose square of one step it passes. Then no two
+//! cross, and none is farther than half a step to each side from where it was: 8 mm at most.
 
-use crate::inside::{self, Edge, Inside};
+use crate::inside::{self, Edge};
 use atlas_geo::{Areas, Place};
 
-/// Strips of latitude in which edges are compared with each other, a tenth of a degree each.
-const STRIPS: i64 = 1800;
-/// Of the sphere with the surface of the ellipsoid.
-const EARTH_RADIUS_KM: f64 = 6371.007;
+/// Outlines that cross each other more often than this are those of no map. (A thousand edges
+/// from pole to pole can do it half as often.)
+const CROSSINGS: usize = 1_000_000;
+/// Nor are edges cut more often than this. Where two cross, both are. What is above that comes of
+/// outlines that lie on each other: a thousand copies of an edge on which another area has a
+/// thousand corners are a million parts.
+const CUTS: usize = 4 * CROSSINGS;
 
 /// What lies in any of the areas, as one area. All of its rings have it on their left, those
 /// around it as well as those around holes, and every hole has a ring of its own.
-pub fn union(all: &[Areas]) -> Areas {
+pub fn union(all: &[Areas]) -> Result<Areas, String> {
+    united(all).map(|(one, _)| one)
+}
+
+/// The same, and whether any place lies in more than one of them.
+pub fn united(all: &[Areas]) -> Result<(Areas, bool), String> {
     let mut edges = Vec::with_capacity(all.iter().map(|areas| areas.places().len()).sum());
     let mut before = 0;
     for areas in all {
         edges.extend(inside::edges(areas).map(|edge| Edge { area: before + edge.area, ..edge }));
         before += areas.len() as u32;
     }
-    // It ends: every part is shorter than what was cut, and in whole steps. (A rounded place is
-    // still in the box around its edge, whose longest way is the edge.)
-    while cut(&mut edges) {}
-    rings(outline(edges))
+    let (outline, overlap) = outline(apart(&edges)?);
+    Ok((rings(outline), overlap))
 }
 
 /// Longitude and latitude, as numbers to count with.
@@ -34,16 +45,10 @@ fn xy(p: Place) -> [i64; 2] {
 }
 
 /// Twice the area of the triangle `a`, `b`, `p`: above 0 if `p` is on the left of the way from
-/// `a` to `b`. (Up to 2.6e19, too much for an `i64`.)
+/// `a` to `b`. (Up to 6.5e18: just what an `i64` holds, but more is made of it.)
 fn side(a: Place, b: Place, p: Place) -> i128 {
     let ([ax, ay], [bx, by], [px, py]) = (xy(a), xy(b), xy(p));
     i128::from(bx - ax) * i128::from(py - ay) - i128::from(px - ax) * i128::from(by - ay)
-}
-
-/// Whether `p`, which is on the line through `a` and `b`, is between them.
-fn between(a: Place, b: Place, p: Place) -> bool {
-    let ([ax, ay], [bx, by], [px, py]) = (xy(a), xy(b), xy(p));
-    p != a && p != b && (ax.min(bx)..=ax.max(bx)).contains(&px) && (ay.min(by)..=ay.max(by)).contains(&py)
 }
 
 /// Where two edges cross that do not only touch, in whole steps.
@@ -60,78 +65,188 @@ fn crossing(a: &Edge, b: &Edge) -> Option<Place> {
     Place::new(at(ay, by) as i32, at(ax, bx) as i32)
 }
 
-/// Cuts all edges where they meet others elsewhere than at their ends. Whether there were any
-/// such places: because they are rounded, edges may meet again afterwards.
-fn cut(edges: &mut Vec<Edge>) -> bool {
-    let strip = |lat: i32| (i64::from(lat) + i64::from(90 * Place::DEGREE)) * STRIPS / i64::from(180 * Place::DEGREE + 1);
-    // Every edge in every strip that it passes, from west to east.
-    let mut strips: Vec<(i64, i32, u32)> = Vec::with_capacity(edges.len());
-    for (i, edge) in edges.iter().enumerate() {
-        let (south, north) = (edge.from.lat().min(edge.to.lat()), edge.from.lat().max(edge.to.lat()));
-        strips.extend((strip(south)..=strip(north)).map(|strip| (strip, edge.from.lon().min(edge.to.lon()), i as u32)));
-    }
-    strips.sort_unstable();
-    let mut cuts: Vec<(u32, Place)> = Vec::new();
-    for (k, &(strip, _, i)) in strips.iter().enumerate() {
-        let a = &edges[i as usize];
-        let east = a.from.lon().max(a.to.lon());
-        for &(_, _, j) in strips[k + 1..].iter().take_while(|other| other.0 == strip && other.1 <= east) {
-            let b = &edges[j as usize];
-            if let Some(p) = crossing(a, b) {
-                cuts.extend([(i, p), (j, p)].into_iter().filter(|(k, p)| ![edges[*k as usize].from, edges[*k as usize].to].contains(p)));
-                continue;
-            }
-            for (edge, k, other) in [(a, i, b), (b, j, a)] {
-                let touches = |p: &Place| side(edge.from, edge.to, *p) == 0 && between(edge.from, edge.to, *p);
-                cuts.extend([other.from, other.to].into_iter().filter(touches).map(|p| (k, p)));
-            }
-        }
-    }
-    // In the order in which they are on their edge.
-    let along = |&(k, p): &(u32, Place)| {
-        let ([ax, ay], [bx, by], [px, py]) = (xy(edges[k as usize].from), xy(edges[k as usize].to), xy(p));
-        (k, i128::from(bx - ax) * i128::from(px - ax) + i128::from(by - ay) * i128::from(py - ay), p)
-    };
-    cuts.sort_unstable_by_key(along);
-    cuts.dedup();
-    for here in cuts.chunk_by(|a, b| a.0 == b.0) {
-        let i = here[0].0 as usize;
-        let (to, mut from) = (edges[i].to, here[0].1);
-        edges[i].to = from;
-        for next in here[1..].iter().map(|cut| cut.1).chain([to]) {
-            edges.push(Edge { from, to: next, ..edges[i] });
-            from = next;
-        }
-    }
-    !cuts.is_empty()
+/// Whether an edge passes the square of one step around a place. The square's lower and left
+/// sides belong to it: it is all that is rounded to that place.
+fn passes(edge: &Edge, p: Place) -> bool {
+    let ([ax, ay], [bx, by]) = (xy(edge.from), xy(edge.to));
+    // How far the edge is from the middle of the square, and how far away it may be to touch a
+    // corner. Both times twice its length.
+    let (far, corner) = (2 * side(edge.from, edge.to, p), i128::from((bx - ax).abs() + (by - ay).abs()));
+    // If it does no more than touch one, that has to be the lower left one.
+    far.abs() < corner || (far.abs() == corner && (bx > ax) != (by > ay) && (far > 0) == (bx > ax))
 }
 
-/// The edges that have the areas on one side only, turned so that this is their left one. They
-/// meet nowhere but at their ends.
-fn outline(mut edges: Vec<Edge>) -> Vec<[Place; 2]> {
-    let ends = |edge: &Edge| [edge.from.min(edge.to), edge.from.max(edge.to)];
-    edges.sort_unstable_by_key(|edge| (ends(edge), edge.area));
-    let inside = Inside::of(edges.iter().copied());
-    let mut outline = Vec::new();
-    let odd = |areas: &[u32]| areas.chunk_by(|a, b| a == b).filter(|same| same.len() % 2 == 1).count();
-    for same in edges.chunk_by(|a, b| ends(a) == ends(b)) {
-        // A place comes before another one if it is further south, or as far and further west.
-        let [first, last] = ends(&same[0]);
-        // From the middle of the edge to the west. That is on its left on the way north. If it
-        // goes west itself: from just north of it, which is on its left on the way east.
-        let middle = [xy(first), xy(last)];
-        let mut areas: Vec<u32> = inside.west_of(middle[0][1] + middle[1][1], middle[0][0] + middle[1][0]).map(|edge| edge.area).collect();
-        areas.sort_unstable();
-        let left = odd(&areas) > 0;
-        // Whoever crosses the edge leaves or enters the areas that it belongs to.
-        areas.extend(same.iter().map(|edge| edge.area));
-        areas.sort_unstable();
-        let right = odd(&areas) > 0;
-        if left != right {
-            outline.push(if left { [first, last] } else { [last, first] });
+/// Strips of latitude in which edges and places are compared with each other. They are as high as
+/// an edge is on average, or a part of one if they will be cut into so many. So they are few, on
+/// average up to three to a part, and there is little in each: on a map of the Earth as well as
+/// on one of a harbour.
+struct Strips(i32);
+
+impl Strips {
+    fn of(edges: &[Edge], parts: usize) -> Self {
+        let height = |edge: &Edge| i64::from(edge.lats()[1]) - i64::from(edge.lats()[0]);
+        let all: i64 = edges.iter().map(height).sum();
+        Self((all / parts.max(1) as i64).max(1) as i32)
+    }
+
+    /// The strip in which a latitude is, counted from the south pole.
+    fn at(&self, lat: i32) -> i32 {
+        (lat + 90 * Place::DEGREE) / self.0
+    }
+
+    /// From where to where an edge is in a strip, from west to east, and a step more.
+    fn reach(&self, edge: &Edge, strip: i32) -> [i64; 2] {
+        let ([ax, ay], [west, east]) = (xy(edge.from).map(|at| at as f64), edge.lons().map(f64::from));
+        let steps = |[from, to]: [i32; 2]| f64::from(to) - f64::from(from);
+        // Endless if it goes along a parallel: then it is there from end to end.
+        let slope = steps([edge.from.lon(), edge.to.lon()]) / steps([edge.from.lat(), edge.to.lat()]);
+        let south = f64::from(strip) * f64::from(self.0) - f64::from(90 * Place::DEGREE) - 0.5;
+        let [a, b] = [south, south + f64::from(self.0)].map(|lat| (ax + slope * (lat - ay)).clamp(west, east));
+        [a.min(b).floor() as i64 - 1, a.max(b).ceil() as i64 + 1]
+    }
+}
+
+/// The places at which edges cross each other, once for every two that do.
+fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
+    let strips = Strips::of(edges, edges.len());
+    let west = |edge: &Edge| edge.lons()[0];
+    let mut coming: Vec<&Edge> = edges.iter().collect();
+    coming.sort_unstable_by_key(|edge| edge.lats()[0]);
+    let mut coming = coming.into_iter().peekable();
+    let mut places = Vec::new();
+    // With those of the others that begin before `a` ends. All of them begin as far west as it
+    // does, or further east.
+    let mut compare = |a: &Edge, others: &[&Edge]| {
+        let near = others.iter().take_while(|b| west(b) < a.lons()[1]);
+        places.extend(near.filter_map(|b| crossing(a, b)));
+        if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
+    };
+    // Strip by strip from south to north, with those that pass it from west to east. Two are
+    // compared when the second of them comes.
+    let (mut here, mut new): (Vec<&Edge>, Vec<&Edge>) = Default::default();
+    let mut now = 0;
+    loop {
+        here.retain(|edge| strips.at(edge.lats()[1]) >= now);
+        if here.is_empty() {
+            // On to where the next one begins.
+            let Some(edge) = coming.peek() else { return Ok(places) };
+            now = strips.at(edge.lats()[0]);
+        }
+        while let Some(edge) = coming.next_if(|edge| strips.at(edge.lats()[0]) == now) {
+            new.push(edge);
+        }
+        new.sort_unstable_by_key(|edge| west(edge));
+        for (i, a) in new.iter().enumerate() {
+            compare(a, &new[i + 1..])?;
+            compare(a, &here[here.partition_point(|b| west(b) < west(a))..])?;
+        }
+        for a in &here {
+            compare(a, &new[new.partition_point(|b| west(b) <= west(a))..])?;
+        }
+        here.append(&mut new);
+        here.sort_unstable_by_key(|edge| west(edge));
+        now += 1;
+    }
+}
+
+/// The same edges in parts, which meet nowhere but at their ends.
+fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
+    let mut places = crossings(edges)?;
+    let strips = Strips::of(edges, edges.len() + places.len());
+    // If none cross, all stay where they are, and are cut only where others end on them.
+    let bent = !places.is_empty();
+    // Every end is where the next edge of its ring begins.
+    places.extend(edges.iter().map(|edge| edge.from));
+    let order = |p: &Place| (strips.at(p.lat()), i64::from(p.lon()), p.lat());
+    places.sort_unstable_by_key(order);
+    places.dedup();
+    let mut parts = Vec::with_capacity(edges.len().max(places.len()));
+    let mut on: Vec<Place> = Vec::new();
+    for edge in edges {
+        let [south, north] = edge.lats();
+        let [west, east] = edge.lons();
+        for strip in strips.at(south)..=strips.at(north) {
+            let [from, to] = strips.reach(edge, strip);
+            let first = places.partition_point(|p| order(p) < (strip, from, i32::MIN));
+            let near = places[first..].iter().copied().take_while(|p| order(p) <= (strip, to, i32::MAX));
+            on.extend(near.filter(|p| {
+                let beside = !(south..=north).contains(&p.lat()) || !(west..=east).contains(&p.lon());
+                !beside && if bent { passes(edge, *p) } else { side(edge.from, edge.to, *p) == 0 }
+            }));
+        }
+        // On its way it goes only north or only south, and only east or only west.
+        let [x, y] = xy(edge.from);
+        on.sort_unstable_by_key(|p| (xy(*p)[0] - x).abs() + (xy(*p)[1] - y).abs());
+        parts.extend(on.windows(2).map(|two| Edge { from: two[0], to: two[1], area: edge.area }));
+        on.clear();
+        if parts.len() > edges.len() + CUTS {
+            return Err(format!("outlines that meet each other more than {CUTS} times"));
         }
     }
-    outline
+    Ok(parts)
+}
+
+/// An edge between two places, the first of which comes before the other one, and what lies in
+/// which areas on its other side, as far as the next edge to the east.
+struct Passed {
+    from: Place,
+    to: Place,
+    beyond: Vec<u32>,
+}
+
+/// The edges that have the areas on one side only, turned so that this is their left one. And
+/// whether any has more than one area on a side.
+///
+/// From place to place where edges end or begin, from south to north and on a parallel from west
+/// to east. The edges that pass there are kept from west to east, each with the areas beyond it:
+/// those are the same from one end of it to the other, since nothing crosses it.
+fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
+    // A place comes before another one if it is further south, or as far and further west.
+    for edge in edges.iter_mut().filter(|edge| edge.to < edge.from) {
+        std::mem::swap(&mut edge.from, &mut edge.to);
+    }
+    edges.sort_unstable_by_key(|edge| (edge.from, edge.to, edge.area));
+    let mut places: Vec<Place> = edges.iter().flat_map(|edge| [edge.from, edge.to]).collect();
+    places.sort_unstable();
+    places.dedup();
+    let (mut outline, mut overlap) = (Vec::new(), false);
+    // The edges that have begun and not ended, from west to east.
+    let mut passed: Vec<Passed> = Vec::new();
+    let mut edges = edges.as_slice();
+    for at in places {
+        // Those to the west of the place, then those that end there, then all others.
+        let west = passed.partition_point(|edge| side(edge.from, edge.to, at) < 0);
+        let ended = passed[west..].iter().take_while(|edge| edge.to == at).count();
+        let begun;
+        (begun, edges) = edges.split_at(edges.iter().take_while(|edge| edge.from == at).count());
+        let mut begun: Vec<&[Edge]> = begun.chunk_by(|a, b| a.to == b.to).collect();
+        // From west to east. (One that goes east along the parallel is the last.)
+        begun.sort_unstable_by(|a, b| side(at, a[0].to, b[0].to).cmp(&0));
+        let mut areas = if west > 0 { passed[west - 1].beyond.clone() } else { Vec::new() };
+        let cross = |same: &[Edge]| {
+            let to = same[0].to;
+            let left = areas.len();
+            // Whoever crosses the edge leaves or enters the areas that it belongs to.
+            for Edge { area, .. } in same {
+                match areas.binary_search(area) {
+                    Ok(i) => {
+                        areas.remove(i);
+                    }
+                    Err(i) => areas.insert(i, *area),
+                }
+            }
+            let right = areas.len();
+            // (What is on its left is on the right of the one before.)
+            overlap |= right > 1;
+            if (left > 0) != (right > 0) {
+                outline.push(if left > 0 { [at, to] } else { [to, at] });
+            }
+            Passed { from: at, to, beyond: areas.clone() }
+        };
+        let begun: Vec<Passed> = begun.into_iter().map(cross).collect();
+        passed.splice(west..west + ended, begun);
+    }
+    (outline, overlap)
 }
 
 /// All the edges in rows, end to beginning, as the rings of one area. Where more than two edges
@@ -173,24 +288,23 @@ fn rings(mut outline: Vec<[Place; 2]>) -> Areas {
     Areas::new(places, ring_ends, area_ends).expect("rings of three corners or more")
 }
 
-/// The same without its holes of less than so many square kilometres: where areas should touch
-/// and do not quite, because each was drawn apart from the other.
-pub fn filled(one: &Areas, smallest: f64) -> Areas {
-    let (mut places, mut ring_ends) = (Vec::with_capacity(one.places().len()), Vec::new());
-    for ring in one.rings().filter(|ring| !(-smallest..0.0).contains(&square_km(ring))) {
-        places.extend_from_slice(ring);
-        ring_ends.push(places.len() as u32);
-    }
-    let area_ends = one.rings().take(1).map(|_| ring_ends.len() as u32).collect();
-    Areas::new(places, ring_ends, area_ends).expect("rings of an area")
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// What a ring encloses, on a globe that is a sphere. Less than 0 if that is on its right.
-pub fn square_km(ring: &[Place]) -> f64 {
-    let radians = |steps: i64| (steps as f64 / f64::from(Place::DEGREE)).to_radians();
-    let height = |p: Place| radians(p.lat().into()).sin();
-    let edges = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
-    // Below every edge there is a strip down to the first corner's parallel.
-    let strips = edges.map(|(a, b)| radians(xy(a)[0] - xy(b)[0]) * ((height(a) + height(b)) * 0.5 - height(ring[0])));
-    strips.sum::<f64>() * EARTH_RADIUS_KM * EARTH_RADIUS_KM
+    /// (Two that begin at one longitude had been compared twice, and 602,253 crossings were
+    /// refused as more than a million.)
+    #[test]
+    fn two_edges_cross_once() {
+        let place = |lat: i32, lon: i32| Place::new(lat, lon).unwrap();
+        // Forty lines that all cross each other, from one longitude to another or not quite, in as
+        // many strips as there are places or in few.
+        for (apart, high) in [(0, 1000), (0, 10_000_000), (1, 1000), (1, 10_000_000)] {
+            let line = |i: i32| Edge { from: place(i * high, i * apart), to: place(-i * high - i, 1_000_000_000 - i * i * apart), area: 0 };
+            let mut lines: Vec<Edge> = (1..=40).map(line).collect();
+            // Some go the other way.
+            lines.iter_mut().step_by(3).for_each(|edge| std::mem::swap(&mut edge.from, &mut edge.to));
+            assert_eq!(crossings(&lines).unwrap().len(), 40 * 39 / 2, "{apart} {high}");
+        }
+    }
 }

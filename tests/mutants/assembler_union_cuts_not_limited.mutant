@@ -1,0 +1,8 @@
+# A few thousand copies of an outline beside one with as many corners are cut into gigabytes.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union outlines_that_lie_on_each_other_too_often_are_refused
+--- find
+if parts.len() > edges.len() + CUTS {
+--- replace
+if parts.len() / 1000 > edges.len() + CUTS {
+--- end

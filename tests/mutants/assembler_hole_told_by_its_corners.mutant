@@ -1,8 +1,9 @@
-# Whether a ring is a hole is asked at its corners, in which rings may touch.
-file: assembler/src/inside.rs
-killed-by: -p atlas_assembler --test union what_is_one_can_always_be_cut_into_tiles
+# Which of two edges that begin in one place is further west is told by where they end, not by
+# where they go: what is between them is taken for something else.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-        let middle = |axis: fn(Place) -> i32| i64::from(axis(edge.from)) + i64::from(axis(edge.to));
+        begun.sort_unstable_by(|a, b| side(at, a[0].to, b[0].to).cmp(&0));
 --- replace
-        let middle = |axis: fn(Place) -> i32| 2 * i64::from(axis(edge.from));
+        begun.sort_unstable_by_key(|a| a[0].to.lon());
 --- end

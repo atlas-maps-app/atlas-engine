@@ -45,13 +45,13 @@ asked for is not in it).
   there which the directory does not name. The name must be there once, and the
   checksum must fit. A size is checked against the limit, and against what is
   possible at all, before memory is reserved.
-- **Areas out of a shapefile**, the format of Natural Earth's land, lakes and
-  countries. They become `Areas`: rings of `Place`s, which are whole steps of
-  1e-7 degrees as in OpenStreetMap ([geo.md](geo.md)). Every number in the file
-  is checked against the others before it is used, every corner is on the globe,
-  every ring is closed and has three corners or more. Of a ring that is narrower than a
-  step nothing may be left after rounding. Whoever makes maps can ask for the areas
-  without such rings, and is told how many there were; everybody else is refused.
+- **Areas out of a shapefile**, the format of Natural Earth's land, lakes and countries. They
+  become `Areas`: rings of `Place`s, which are whole steps of 1e-7 degrees as in OpenStreetMap
+  ([geo.md](geo.md)). Every number in the file is checked against the others before it is used,
+  every corner is on the globe, every ring is closed and has three corners or more. Of a ring
+  that is narrower than a step or a little more (16 mm at most) nothing may be left after
+  rounding. Whoever makes maps can ask for the areas without such rings, and is told how many
+  there were; everybody else is refused.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
@@ -83,7 +83,7 @@ asked for is not in it).
   takes up to 256 KB more (asserted).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
-  seven levels of detail (1,130,336 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
+  seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
 - **An extract like a small city's** (imitated: 800,000 nodes, 104,000 ways, 12 MB
   packed, 19 MB unpacked) takes 70 ms on the same core: 170 MB/s. The system's
   zlib takes 39 ms for the decompression alone. Counting the entries first is 4 ms

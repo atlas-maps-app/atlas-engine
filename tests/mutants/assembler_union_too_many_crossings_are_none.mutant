@@ -1,0 +1,11 @@
+# Outlines that cross each other everywhere are taken as if they crossed nowhere.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union outlines_that_cross_everywhere_are_refused
+--- find
+if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
+--- replace
+if places.len() > CROSSINGS {
+            places.clear();
+        }
+        Ok::<(), String>(())
+--- end

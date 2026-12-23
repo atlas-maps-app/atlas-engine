@@ -1,0 +1,8 @@
+# All of the Earth outside of an outline is a hole in what is on the other side of it.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union a_hole_is_a_hole_wherever_the_map_ends
+--- find
+        if hole == 0 || hole > MAP / 2 {
+--- replace
+        if hole == 0 || hole > MAP {
+--- end

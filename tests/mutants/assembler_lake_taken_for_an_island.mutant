@@ -2,7 +2,12 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-            let hole = votes.iter().filter(|hole| **hole).count() >= 2;
+        let at = |i: usize| places[i % n];
 --- replace
-            let hole = votes.iter().filter(|hole| **hole).count() > 3;
+        let cross = |(i, a): (usize, &Place)| {
+            let b = places[(i + 1) % n];
+            i128::from(a.lon()) * i128::from(b.lat()) - i128::from(b.lon()) * i128::from(a.lat())
+        };
+        let back = places.iter().enumerate().map(cross).sum::<i128>() < 0;
+        let at = |i: usize| places[if back { n - 1 - i % n } else { i % n }];
 --- end

@@ -2,7 +2,7 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union what_areas_have_in_common_is_no_outline
 --- find
-                let touches = |p: &Place| side(edge.from, edge.to, *p) == 0 && between(edge.from, edge.to, *p);
+else { side(edge.from, edge.to, *p) == 0 }
 --- replace
-                let touches = |p: &Place| side(edge.from, edge.to, *p) == 0 && between(edge.from, edge.to, *p) && edge.ring == other.ring;
+else { *p == edge.from || *p == edge.to }
 --- end

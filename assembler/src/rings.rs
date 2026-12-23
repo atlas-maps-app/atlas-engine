@@ -1,23 +1,28 @@
-//! From areas on a map, which ends at 180 degrees and at the poles, to rings on a globe,
+//! From areas on a map, which ends at 180 degrees and at the poles, to outlines on a globe,
 //! which does not.
 
-use crate::inside::{Edge, Inside};
-use atlas_geo::{Areas, Geodetic, Place, cube, geodetic_to_ecef};
+use atlas_geo::{Areas, Geodetic, Place, WGS84_A, cube, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::collections::HashMap;
+
+/// A way over the map, from place to place.
+pub type Way = Vec<Place>;
 
 /// An outline on the globe, closed, with the area on its left. Directions from the centre,
 /// in unit space. Between two of them it runs in a plane with the centre.
 pub struct Ring {
     pub points: Vec<DVec3>,
-    /// What it encloses, seen from the centre through its middle, on a plane at the distance
-    /// 1: the scale of a face of the cube in its middle.
+    /// What it encloses, on its left or on its right: as on the faces of the cube, planes at the
+    /// distance 1, where those show it largest. Endless if it reaches the other half of the globe.
     pub area: f64,
 }
 
-/// An edge is straight in latitude and longitude, which on the globe is a curve. In parts
-/// of a tenth of a degree it is off by a metre at most.
-const PART: i32 = Place::DEGREE / 10;
+/// So far may an outline be from where the map has it, in parts of the Earth's radius: 5 mm, less
+/// than half a step of the map.
+const OFF: f64 = 0.005 / WGS84_A;
+/// No way between two points is longer, in steps. (From half of the globe on, the straight one goes
+/// the other way round.)
+const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
 const EAST: i32 = 180 * Place::DEGREE;
 const POLE: i32 = 90 * Place::DEGREE;
 
@@ -33,83 +38,79 @@ fn key(p: Place) -> (i32, i32) {
     (p.lat(), lon)
 }
 
-/// A way over the globe, from the place `from` to the place `to`.
-struct Way {
-    from: (i32, i32),
-    to: (i32, i32),
-    points: Vec<DVec3>,
-}
-
-impl Way {
-    fn begin(p: Place) -> Self {
-        Self { from: key(p), to: key(p), points: vec![direction(f64::from(p.lat()), f64::from(p.lon()))] }
-    }
-
-    /// On from `a`, where it has come to, to `b`.
-    fn go(&mut self, a: Place, b: Place) {
-        let (lat, lon) = (f64::from(b.lat()) - f64::from(a.lat()), f64::from(b.lon()) - f64::from(a.lon()));
-        let parts = (lat.abs().max(lon.abs()) / f64::from(PART)).ceil().max(1.0);
-        for part in 1..=parts as u32 {
-            let t = f64::from(part) / parts;
-            self.points.push(direction(f64::from(a.lat()) + t * lat, f64::from(a.lon()) + t * lon));
-        }
-        self.to = key(b);
-    }
-}
-
 /// The direction of a place in unit space, from latitude and longitude in steps.
 fn direction(lat: f64, lon: f64) -> DVec3 {
     let degree = f64::from(Place::DEGREE);
     cube::to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat / degree, lon / degree, 0.0)))
 }
 
-/// All outlines, without the cuts that a map makes along 180 degrees and at the poles.
-pub fn rings(areas: &Areas, inside: &Inside) -> Result<Vec<Ring>, String> {
-    let mut ways = Vec::new();
-    let mut seam = Vec::new();
-    let mut ring = 0;
-    for area in 0..areas.len() {
-        for places in areas.rings_of(area) {
-            let n = places.len();
-            // Which side of the ring the area is on: the inner one, unless the ring is around
-            // a hole. By three edges, because rings may touch in one.
-            let edge = |i: usize| Edge { from: places[i], to: places[(i + 1) % n], ring, area: area as u32 };
-            let votes = [0, n / 3, 2 * n / 3].map(|i| inside.others(edge(i)));
-            let hole = votes.iter().filter(|hole| **hole).count() >= 2;
-            let turned = (twice_area(places) > 0) == hole;
-            let at = |i: usize| places[if turned { n - 1 - i % n } else { i % n }];
-            let cut = |i: usize| {
-                let (a, b) = (at(i), at(i + 1));
-                (a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
-            };
-            let first = (0..n).find(|i| cut(*i)).map_or(0, |i| i + 1);
-            let mut way = Way::begin(at(first));
-            for i in first..first + n {
-                let (a, b) = (at(i), at(i + 1));
-                if !cut(i) {
-                    way.go(a, b);
-                    continue;
-                }
-                if a.lat() != b.lat() {
-                    seam.push((a.lat(), b.lat()));
-                }
-                ways.push(std::mem::replace(&mut way, Way::begin(b)));
-            }
-            ways.push(way);
-            ring += 1;
-        }
-    }
-    ways.retain(|way| way.points.len() > 1);
-    ways.extend(left_over(&seam));
-    join(ways)
+/// An edge of the map on the globe, without its last point. It is straight in latitude and
+/// longitude, which on the globe is a curve, and goes in as many parts as that asks for.
+fn along(a: Place, b: Place) -> impl Iterator<Item = DVec3> {
+    let [from, to] = [a, b].map(|p| [p.lat(), p.lon()].map(f64::from));
+    let steps = [to[0] - from[0], to[1] - from[1]];
+    let radians = |steps: f64| (steps / f64::from(Place::DEGREE)).to_radians();
+    // Its latitudes farthest from the equator and nearest to it, which may be on the way.
+    let [far, near] = {
+        let [a, b] = [from[0].abs(), to[0].abs()];
+        [a.max(b), if (from[0] < 0.0) == (to[0] < 0.0) { a.min(b) } else { 0.0 }].map(radians)
+    };
+    let [north, east] = steps.map(radians);
+    let long = north.hypot(east * near.cos());
+    // What goes evenly by `north` and `east` leaves the straight way over the globe like something
+    // that is pulled aside, by `east` times the sine of the latitude times what is in brackets. (So
+    // along a meridian it is straight, and along the equator.) In the middle it is off by an
+    // eighth of that. If it is pulled everywhere as much as where that is most:
+    let off = east.abs() * far.sin() * (long + north * north / long) / 8.0;
+    // Each of so many parts is off by the square of that less.
+    let parts = (off / OFF).sqrt().max(steps[0].abs().max(steps[1].abs()) / LONGEST).ceil().max(1.0);
+    (0..parts as u32).map(move |part| {
+        let t = f64::from(part) / parts;
+        direction(from[0] + t * steps[0], from[1] + t * steps[1])
+    })
 }
 
-fn twice_area(ring: &[Place]) -> i128 {
-    let cross = |(i, a): (usize, &Place)| {
-        let b = ring[(i + 1) % ring.len()];
-        i128::from(a.lon()) * i128::from(b.lat()) - i128::from(b.lon()) * i128::from(a.lat())
+/// All outlines, as rings on the globe. One after the other: a long edge has many points.
+pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Ring>, String> {
+    let ring = |ways: Vec<Way>| {
+        let points: Vec<DVec3> = ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).collect();
+        Ring { area: enclosed(&points), points }
     };
-    ring.iter().enumerate().map(cross).sum()
+    Ok(outlines(one)?.into_iter().map(ring))
+}
+
+/// All outlines, without the cuts that a map makes along 180 degrees and at the poles. Each is
+/// closed on the globe, and on the map one way or several, end to beginning, from an end of the
+/// map to an end of the map. A way that is closed there ends with its first place. The area is
+/// one, as [`crate::union`] makes it: on the left of all its rings.
+pub fn outlines(one: &Areas) -> Result<Vec<Vec<Way>>, String> {
+    let mut ways = Vec::new();
+    let mut seam = Vec::new();
+    for places in one.rings() {
+        let n = places.len();
+        let at = |i: usize| places[i % n];
+        let cut = |i: usize| {
+            let (a, b) = (at(i), at(i + 1));
+            (a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
+        };
+        let first = (0..n).find(|i| cut(*i)).map_or(0, |i| i + 1);
+        let mut way = vec![at(first)];
+        for i in first..first + n {
+            let (a, b) = (at(i), at(i + 1));
+            if !cut(i) {
+                way.push(b);
+                continue;
+            }
+            if a.lat() != b.lat() {
+                seam.push((a.lat(), b.lat()));
+            }
+            ways.push(std::mem::replace(&mut way, vec![b]));
+        }
+        ways.push(way);
+    }
+    ways.retain(|way| way.len() > 1);
+    ways.extend(left_over(&seam));
+    join(ways)
 }
 
 /// The edges along 180 degrees, from both ends of the map, laid on each other. Where one
@@ -126,10 +127,7 @@ fn left_over(seam: &[(i32, i32)]) -> Vec<Way> {
         let [low, high] = [two[0].0, two[1].0].map(|lat| Place::new(lat, EAST).expect("the latitude of a place"));
         if low != high {
             for _ in 0..north.abs() {
-                let (from, to) = if north > 0 { (low, high) } else { (high, low) };
-                let mut way = Way::begin(from);
-                way.go(from, to);
-                left.push(way);
+                left.push(if north > 0 { vec![low, high] } else { vec![high, low] });
             }
         }
     }
@@ -137,58 +135,57 @@ fn left_over(seam: &[(i32, i32)]) -> Vec<Way> {
 }
 
 /// Joins ways, end to beginning, until all are closed.
-fn join(mut ways: Vec<Way>) -> Result<Vec<Ring>, String> {
+fn join(ways: Vec<Way>) -> Result<Vec<Vec<Way>>, String> {
     let mut beginnings: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
     for (i, way) in ways.iter().enumerate().rev() {
-        beginnings.entry(way.from).or_default().push(i);
+        beginnings.entry(key(way[0])).or_default().push(i);
     }
-    let mut rings = Vec::new();
-    let mut joined = vec![false; ways.len()];
+    let mut outlines = Vec::new();
+    // `None`: joined.
+    let mut ways: Vec<Option<Way>> = ways.into_iter().map(Some).collect();
     for i in 0..ways.len() {
-        if joined[i] {
-            continue;
-        }
-        let begin = ways[i].from;
-        let (mut points, mut next) = (Vec::new(), i);
-        loop {
-            joined[next] = true;
-            points.pop();
-            points.append(&mut ways[next].points);
-            let end = ways[next].to;
-            if end == begin {
-                break;
-            }
-            next = beginnings
+        let Some(way) = ways[i].take() else { continue };
+        let begin = key(way[0]);
+        let mut end = key(way[way.len() - 1]);
+        let mut outline = vec![way];
+        while end != begin {
+            // The first that begins there. Those that are joined already are not asked again.
+            let way = beginnings
                 .get_mut(&end)
-                .and_then(|there| {
-                    there.retain(|way| !joined[*way]);
-                    there.pop()
-                })
+                .and_then(|there| std::iter::from_fn(|| there.pop()).find_map(|i| ways[i].take()))
                 .ok_or_else(|| format!("an outline ends at {:.7}, {:.7} and none goes on there", degrees(end.0), degrees(end.1)))?;
+            end = key(way[way.len() - 1]);
+            outline.push(way);
         }
-        // The last point is the first one again.
-        points.pop();
-        rings.push(Ring { area: enclosed(&points), points });
+        outlines.push(outline);
     }
-    Ok(rings)
+    Ok(outlines)
 }
 
 fn degrees(steps: i32) -> f64 {
     f64::from(steps) / f64::from(Place::DEGREE)
 }
 
-/// See [`Ring::area`]. Rings with a hemisphere inside or outside have no such middle, and
-/// are large.
+/// See [`Ring::area`].
 fn enclosed(ring: &[DVec3]) -> f64 {
-    let area = ring.iter().enumerate().fold(DVec3::ZERO, |sum, (i, a)| sum + a.cross(ring[(i + 1) % ring.len()])) * 0.5;
-    let sum = ring.iter().fold(DVec3::ZERO, |sum, a| sum + *a);
-    if sum.length() < 0.5 * ring.len() as f64 {
+    let first = ring[0];
+    // What is opposite to its first point has no direction from there, and close to that the sum
+    // below goes wrong. But a ring that reaches the other half of the globe is not small.
+    if ring.iter().any(|p| first.dot(*p) < 0.0) {
         return f64::INFINITY;
     }
-    let middle = sum.normalize();
+    // The solid angles of the triangles between that point and all edges (A. van Oosterom and J.
+    // Strackee, "The solid angle of a plane triangle", 1983). Those that go round the other way
+    // count less than nothing. It does not matter where its points are, nor how many are there.
+    let triangle = |(i, a): (usize, &DVec3)| {
+        let b = ring[(i + 1) % ring.len()];
+        let volume = (*a - first).cross(b - first).dot(first);
+        2.0 * volume.atan2(1.0 + first.dot(*a) + a.dot(b) + b.dot(first))
+    };
+    let all: f64 = ring.iter().enumerate().map(triangle).sum();
     // Away from the middle of a face everything is larger on it.
-    let out = middle.x.abs().max(middle.y.abs()).max(middle.z.abs());
-    area.dot(middle).abs() / (out * out * out)
+    let out = ring.iter().map(|p| p.x.abs().max(p.y.abs()).max(p.z.abs())).fold(1.0, f64::min);
+    all.abs() / (out * out * out)
 }
 
 #[cfg(test)]
@@ -209,7 +206,7 @@ mod tests {
             })
             .collect();
         let areas = Areas::new(places, ends, vec![rings.len() as u32]).unwrap();
-        super::rings(&areas, &Inside::new(&areas))
+        super::rings(&crate::union(&[areas]).unwrap()).map(Iterator::collect)
     }
 
     /// The solid angle on the left of a ring in unit space, by the angles at its corners,
@@ -262,11 +259,36 @@ mod tests {
         // kilometres.
         let north = direction(60.0 * f64::from(Place::DEGREE), 0.0).z;
         let along = rings[0].points.iter().filter(|p| (p.z - north).abs() < 1e-12).count();
-        assert_eq!(along, 901, "in tenths of a degree");
+        // (There were 901, in tenths of a degree, off by up to 1.3 m. Outlines closer to each other
+        // than that could cross on the globe. Now there are as many as it takes to be off by 5 mm at
+        // most, less than half a step of the map. At 60 degrees half of that is along the axis.)
+        assert_eq!(along, 13_053 + 1);
         for two in rings[0].points.windows(2).filter(|two| two.iter().all(|p| (p.z - north).abs() < 1e-12)) {
             let middle = ((two[0] + two[1]) * 0.5).normalize();
-            assert!((middle.z - north) * atlas_geo::WGS84_A < 1.3, "off by {} m", (middle.z - north) * atlas_geo::WGS84_A);
+            assert!((middle.z - north) * atlas_geo::WGS84_A < 0.0026, "off by {} m", (middle.z - north) * atlas_geo::WGS84_A);
         }
+    }
+
+    #[test]
+    fn an_edge_in_any_direction_is_where_the_map_has_it() {
+        // Half a step of the map is 5.6 mm. Where the map has the middle of a part, against where
+        // the way over the globe has it.
+        let step = f64::to_radians(1.0 / f64::from(Place::DEGREE)) * atlas_geo::WGS84_A;
+        let mut most = 0.0f64;
+        for i in 0..400 {
+            let part = |k: f64| (f64::from(i) * k).fract() * 2.0 - 1.0;
+            let (a, b) = (place(89.0 * part(0.618_034), 179.0 * part(0.754_878)), place(89.0 * part(0.569_840), 179.0 * part(0.324_718)));
+            let points: Vec<DVec3> = along(a, b).chain([direction(f64::from(b.lat()), f64::from(b.lon()))]).collect();
+            let n = points.len() - 1;
+            for k in [0, n / 3, n / 2, n - 1] {
+                let t = (k as f64 + 0.5) / n as f64;
+                let [lat, lon] = [[a.lat(), b.lat()], [a.lon(), b.lon()]].map(|[a, b]| f64::from(a) + t * (f64::from(b) - f64::from(a)));
+                let (map, from, to) = (direction(lat, lon), points[k], points[k + 1]);
+                let along = (to - from).normalize();
+                most = most.max(((map - from) - along * (map - from).dot(along)).cross(map).length() * atlas_geo::WGS84_A);
+            }
+        }
+        assert!((0.7 * 0.5..0.5).contains(&(most / step)), "off by {most} m, a step is {step}");
     }
 
     #[test]
@@ -295,13 +317,82 @@ mod tests {
             let map: &[(f64, f64)] = &[(coast, -180.0), (coast, 0.0), (coast, 180.0), (pole, 180.0), (pole, 0.0), (pole, -180.0)];
             let rings = rings_of(&[map]).unwrap();
             assert_eq!(rings.len(), 1);
-            assert_eq!(rings[0].points.len(), 3600);
+            // (There were 3600, in tenths of a degree. Now as many as it takes to be off by 5 mm.)
+            assert_eq!(rings[0].points.len(), 2 * 23_589);
             let cap = band(67.5, 90.0, 360.0);
             assert!((covered(&rings) - cap).abs() < 1e-6, "{} is not {cap}", covered(&rings));
             // All the world but that continent.
             let rest: &[(f64, f64)] = &[(coast, -180.0), (coast, 180.0), (-pole, 180.0), (-pole, -180.0)];
             assert!((covered(&rings_of(&[rest]).unwrap()) + cap - 4.0 * std::f64::consts::PI).abs() < 1e-6);
         }
+    }
+
+    /// However many of its corners are in one place. (The middle of a ring was the mean of them, and
+    /// its size what it encloses as seen from there: with most of them on one side it could be next to
+    /// nothing, and half of the Earth was left out as too small.)
+    #[test]
+    fn a_ring_has_its_size_wherever_its_corners_are() {
+        for (i, wide) in [0.01, 0.1, 1.0, 10.0, 60.0, 180.0, 300.0].into_iter().enumerate() {
+            for (south, high) in [(-90.0, 180.0), (-90.0, 90.0), (-60.0, 60.0), (10.0, 30.0), (-20.0, 1.0), (89.0, 0.9), (44.0, 0.01)] {
+                let west = [-180.0, -170.0, -37.0][i % 3];
+                let [north, east] = [south + high, west + wide];
+                // All of them on a hundredth of the eastern side, or in its middle, or none.
+                for (from, corners) in [(0.0, 0), (0.0, 5000), (0.99, 5000), (0.5, 20_000)] {
+                    let side = (0..corners).map(|k| (south + high * (from + 0.01 * f64::from(k + 1) / f64::from(corners + 1)), east));
+                    let mut ring: Vec<_> =
+                        [(north, west), (south, west), (south, east)].into_iter().chain(side).chain([(north, east)]).collect();
+                    ring.dedup_by_key(|(lat, lon)| place(*lat, *lon));
+                    let rings = rings_of(&[&ring]).unwrap();
+                    assert_eq!(rings.len(), 1);
+                    // On a face things are 1 to 5.2 times as large as on the globe.
+                    let least = band(south, north, wide).min(4.0 * std::f64::consts::PI - band(south, north, wide));
+                    let area = rings[0].area;
+                    assert!(
+                        area > 0.999 * least,
+                        "{area} and not {least}: {wide} by {high} degrees from {south}, {corners} corners from {from}"
+                    );
+                    assert!(area < 5.21 * least || area.is_infinite() && wide.max(high) > 60.0, "{area} and not {least}: {wide} by {high}");
+                }
+            }
+        }
+    }
+
+    /// Two continents on opposite sides of the globe with a bridge between them. All that goes round
+    /// one side goes round the other the other way.
+    #[test]
+    fn what_is_on_both_sides_of_the_globe_is_not_small() {
+        let coast = [
+            (-40.0, -130.0),
+            (-40.0, -50.0),
+            (-0.1, -50.0),
+            (-0.1, 50.0),
+            (-40.0, 50.0),
+            (-40.0, 130.0),
+            (40.0, 130.0),
+            (40.0, 50.0),
+            (0.1, 50.0),
+            (0.1, -50.0),
+            (40.0, -50.0),
+            (40.0, -130.0),
+        ];
+        let rings = rings_of(&[&coast]).unwrap();
+        let points = &rings[0].points;
+        let around = (0..points.len()).fold(DVec3::ZERO, |sum, i| sum + points[i].cross(points[(i + 1) % points.len()]));
+        assert!(around.length() < 0.02 && rings[0].area > 1.0, "{around:?} {}", rings[0].area);
+    }
+
+    /// As many points as the curve of an edge asks for: a meridian is straight on the globe, and so is
+    /// the equator. (There was one every 320th of a degree: 80 triangles from pole to pole took 470 MB.)
+    #[test]
+    fn a_straight_edge_has_few_points() {
+        let points = |a: (f64, f64), b: (f64, f64)| along(place(a.0, a.1), place(b.0, b.1)).count();
+        assert_eq!(points((-90.0, 12.0), (90.0, 12.0)), 18);
+        assert_eq!(points((0.0, -180.0), (0.0, 180.0)), 36);
+        assert_eq!(points((3.0, 4.0), (3.0, 4.000_000_1)), 1);
+        // Half a degree to the east from pole to pole. Across the globe there are 57,000.
+        assert!((1000..5000).contains(&points((-89.0, 0.0), (89.0, 0.5))), "{}", points((-89.0, 0.0), (89.0, 0.5)));
+        // As short a part as before is only where it goes as far north as east near a pole.
+        assert!((300..=330).contains(&points((88.0, 0.0), (89.0, 1.0))), "{}", points((88.0, 0.0), (89.0, 1.0)));
     }
 
     #[test]

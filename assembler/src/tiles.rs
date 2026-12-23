@@ -3,7 +3,7 @@
 
 use crate::faces::Line;
 use atlas_geo::cube::Tile;
-use atlas_geo::mosaic::{Corner, STEPS, along, winding};
+use atlas_geo::mosaic::{Corner, STEPS, winding};
 use std::collections::HashMap;
 
 /// How far a simplified outline may be from the real one, in steps of its tile. A tile is
@@ -11,21 +11,24 @@ use std::collections::HashMap;
 const TOLERANCE: f64 = 4.0;
 /// Rings around less than this are left out, in square steps. That is 0.6 pixels.
 const SMALLEST: f64 = 19.2;
-
-/// Places in a tile, as parts of its sides, that have nothing to do with each other.
-const PLACES: [[f64; 2]; 9] =
-    [[0.37, 0.61], [0.83, 0.19], [0.11, 0.29], [0.59, 0.89], [0.73, 0.47], [0.23, 0.79], [0.47, 0.13], [0.91, 0.67], [0.07, 0.93]];
+/// How far a place has to be from every real outline, in steps, to be inside of what is drawn if
+/// it is inside of what is real. An outline moves by [`TOLERANCE`] and half a step each way, and
+/// nothing in a ring around less than [`SMALLEST`] is farther than 2.5 from that ring.
+const CLEAR: f64 = 5.0;
+/// So many places of a tile are tried. (If half of it is close to outlines, one in 10^19 has none
+/// that is clear.)
+const PLACES: u32 = 64;
 
 /// A place on a face, in steps of the level from its middle.
-type Point = [f64; 2];
+pub type Point = [f64; 2];
 
 /// The outlines in one tile. A chain that is closed ends where it began.
 #[derive(Default)]
 pub struct Outlines {
-    /// Whether there are any, drawn or not.
-    pub real: bool,
-    /// As they are drawn.
-    pub chains: Vec<Vec<Corner>>,
+    /// All of them as they are, in steps from the middle of the face.
+    pub real: Vec<Vec<Point>>,
+    /// As they are drawn, without those that are too small.
+    pub drawn: Vec<Vec<Corner>>,
 }
 
 /// Steps from the middle of a face to its edge.
@@ -42,9 +45,9 @@ pub fn cut(lines: &[Line], level: u8) -> HashMap<Tile, Outlines> {
         for (tile, chain) in chains(line.face, level, &points) {
             let outlines = tiles.entry(tile).or_default();
             if line.area * half * half >= SMALLEST {
-                outlines.chains.extend(simplified(tile, &chain));
+                outlines.drawn.extend(simplified(tile, &chain));
             }
-            outlines.real = true;
+            outlines.real.push(chain);
         }
     }
     tiles
@@ -192,33 +195,35 @@ fn distance_squared(p: Point, a: Point, b: Point) -> f64 {
     x * x + y * y
 }
 
+/// Places in a tile, as parts of its sides, that have nothing to do with each other: the first
+/// ones are spread over it as evenly as all of them (by powers of 1 / 1.3247, whose third is as
+/// much as one less the second).
+fn place(i: u32) -> Point {
+    [(0.37, 0.754_877_666_246_692_8), (0.61, 0.569_840_290_998_053_3)].map(|(first, next)| (first + f64::from(i) * next).fract())
+}
+
 impl Outlines {
     /// Whether the areas reach the border of the tile where its lower side begins, just right of
     /// the lower left corner, as far as they are drawn. `holds` says whether they hold a place on
     /// the map, given in parts of the tile's sides.
-    pub fn corner_inside(&self, holds: impl Fn([f64; 2]) -> bool) -> bool {
-        // As the outlines tell, which have the areas on their left, by the first one that ends on
-        // the way round the border. What happens at that corner itself comes last.
-        let mut ends: Vec<(u32, i32)> = Vec::new();
-        for chain in self.chains.iter().filter(|chain| chain.first() != chain.last()) {
-            for (corner, turn) in [(chain[0], -1), (chain[chain.len() - 1], 1)] {
-                let at = along(corner).expect("a chain ends on the border of its tile");
-                ends.push((if at == 0 { 4 * u32::from(STEPS) } else { at }, turn));
-            }
+    pub fn corner_inside(&self, tile: Tile, holds: impl Fn([f64; 2]) -> bool) -> Result<bool, &'static str> {
+        // The map tells what is at a place, the outlines how that differs from the corner. (Poles,
+        // and the meridian where maps end, are in the middle of tiles or on their borders.)
+        let Some(place) = (0..PLACES).map(place).find(|place| self.clear(tile, *place)) else {
+            return Err("outlines everywhere");
+        };
+        let more = winding(self.drawn.iter().map(Vec::as_slice), false, place.map(|part| part * f64::from(STEPS)));
+        match i32::from(holds(place)) - more {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err("outlines that do not fit together"),
         }
-        ends.sort_unstable();
-        let turn = ends.chunk_by(|a, b| a.0 == b.0).map(|here| here.iter().map(|end| end.1).sum::<i32>()).find(|turn| *turn != 0);
-        if let Some(turn) = turn {
-            return turn < 0;
-        }
-        // They end in pairs or not at all, and it is the same all around: what the map has at any
-        // place and the outlines do not explain. Without any real outline one place tells. With
-        // some, a place may be in something that is too small to be drawn, or between an outline
-        // and what has become of it, but not most of them. (Poles, and the meridian where maps
-        // end, are in the middle of tiles or on their borders.)
-        let places = if self.real { &PLACES[..] } else { &PLACES[..1] };
-        let chains = || self.chains.iter().map(Vec::as_slice);
-        let unexplained = |place: &[f64; 2]| i32::from(holds(*place)) - winding(chains(), false, place.map(|part| part * f64::from(STEPS)));
-        2 * places.iter().map(unexplained).sum::<i32>() > places.len() as i32
+    }
+
+    /// Whether what is drawn is at a place what the map has there.
+    fn clear(&self, tile: Tile, place: Point) -> bool {
+        let half = half(tile.level);
+        let [x, y] = [(tile.x, place[0]), (tile.y, place[1])].map(|(tile, part)| (f64::from(tile) + part) * f64::from(STEPS) - half);
+        self.real.iter().flat_map(|chain| chain.windows(2)).all(|two| distance_squared([x, y], two[0], two[1]) > CLEAR * CLEAR)
     }
 }

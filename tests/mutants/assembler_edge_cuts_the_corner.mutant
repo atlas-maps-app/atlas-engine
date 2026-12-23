@@ -3,7 +3,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-        let parts = (lat.abs().max(lon.abs()) / f64::from(PART)).ceil().max(1.0);
+let parts = (off / OFF).sqrt().max(
 --- replace
-        let parts = (lat.abs().max(lon.abs()) / f64::from(PART) / 100.0).ceil().max(1.0);
+let parts = (off / OFF).sqrt().min(1.0).max(
 --- end

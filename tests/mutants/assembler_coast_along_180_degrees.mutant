@@ -2,7 +2,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-                (a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
+(a.lon() == b.lon() && a.lon().abs() == EAST) || (a.lat() == b.lat() && a.lat().abs() == POLE)
 --- replace
-                a.lat() == b.lat() && a.lat().abs() == POLE
+a.lat() == b.lat() && a.lat().abs() == POLE
 --- end

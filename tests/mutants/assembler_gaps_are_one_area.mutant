@@ -1,0 +1,13 @@
+# The gaps that are closed are one area. A lake on an island in a gap is in two of its rings and
+# stays a hole.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union what_lies_in_a_gap_goes_with_it
+--- find
+        area_ends.push(ring_ends.len() as u32);
+    }
+    if area_ends.is_empty() {
+--- replace
+        area_ends = vec![ring_ends.len() as u32];
+    }
+    if area_ends.is_empty() {
+--- end

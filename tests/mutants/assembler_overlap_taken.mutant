@@ -1,0 +1,8 @@
+# Areas that overlap are cut into tiles in silence, as one.
+file: assembler/src/lib.rs
+killed-by: -p atlas_assembler --test mosaic areas_are_refused_if_and_only_if_they_overlap
+--- find
+    if overlap {
+--- replace
+    if overlap && areas.is_empty() {
+--- end

@@ -3,6 +3,7 @@
 use crate::rings::Ring;
 use atlas_geo::cube;
 use atlas_math::DVec3;
+use std::borrow::Borrow;
 
 /// A part of an outline on one face. It goes from one edge of the face to another, or it
 /// is closed, and then ends with its first point.
@@ -51,9 +52,10 @@ fn on_face(face: u8, p: DVec3) -> bool {
 }
 
 /// All parts of all rings.
-pub fn lines(rings: &[Ring]) -> Vec<Line> {
+pub fn lines(rings: impl IntoIterator<Item = impl Borrow<Ring>>) -> Vec<Line> {
     let mut lines = Vec::new();
     for ring in rings {
+        let ring = ring.borrow();
         let first = lines.len();
         let mut line = Line { face: cube::face_of(ring.points[0]), points: Vec::new(), area: ring.area };
         let put = |line: &mut Line, p: DVec3| {

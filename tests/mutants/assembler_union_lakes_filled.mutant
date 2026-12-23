@@ -1,8 +1,9 @@
-# Whoever is in two rings of an area is in it, so there are no lakes.
-file: assembler/src/union.rs
+# Every ring is an area of its own: whoever is in two rings of an area is in it, so there are no
+# lakes.
+file: assembler/src/inside.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-areas.chunk_by(|a, b| a == b).filter(|same| same.len() % 2 == 1).count();
+(0..areas.len()).flat_map(|area| areas.rings_of(area).map(move |ring| (area as u32, ring)));
 --- replace
-areas.chunk_by(|a, b| a == b).filter(|same| !same.is_empty()).count();
+areas.rings().enumerate().map(|(i, ring)| (i as u32, ring));
 --- end

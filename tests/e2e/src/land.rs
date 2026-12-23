@@ -212,7 +212,8 @@ pub fn made_up() -> &'static (World, [Map; 3]) {
         let lakes: Vec<_> = (0..700).map(|_| blob(&mut rng, [-0.6, 0.7], true)).collect();
         let ice = (0..150).map(|_| blob(&mut rng, [0.0, 0.9], false)).chain(polar).collect();
         let [lakes, ice] = [lakes, ice].map(areas_of);
-        let tiles = |areas: &Areas| atlas_assembler::mosaic(&atlas_assembler::union(std::slice::from_ref(areas)), 7).expect("tiles");
+        let one = |areas: &Areas| atlas_assembler::union(std::slice::from_ref(areas)).expect("one area");
+        let tiles = |areas: &Areas| atlas_assembler::mosaic(&one(areas), 7).expect("tiles");
         let world = World::of(tiles(&land), Some(tiles(&lakes)), Some(tiles(&ice)));
         (world, [land, lakes, ice].map(|areas| Map::new(&areas)))
     })
@@ -335,25 +336,58 @@ pub fn seen_in(view: &View, pixel: Pixel, fine: u32, shows: impl Fn(DVec3) -> f6
 }
 
 /// The same with all that is on the land.
-pub fn all_seen_in(view: &View, [x, y]: Pixel, fine: u32, shows: impl Fn(DVec3) -> Layers) -> Seen {
-    let (eye, n) = (view.camera.pos, f64::from(fine));
+pub fn all_seen_in(view: &View, pixel: Pixel, fine: u32, shows: impl Fn(DVec3) -> Layers) -> Seen {
     let (mut ground, mut land, mut ice, mut unsure, mut layers) = (0u32, 0.0, 0.0, false, [0.0; 3]);
-    for i in 0..fine * fine {
-        let [dx, dy] = [i % fine, i / fine].map(|at| (f64::from(at) + 0.5) / n);
-        let ray = screen_ray(view, f64::from(x) + dx, f64::from(y) + dy).normalize();
-        if let Some((near, _)) = ray_ellipsoid(eye, ray).filter(|(near, _)| *near > 0.0) {
-            ground += 1;
-            let there = shows(eye + ray * near);
-            let here = visible(there);
-            land += here[Kind::Land as usize];
-            ice += here[Kind::Ice as usize];
-            unsure |= here.contains(&0.5);
-            layers.iter_mut().zip(there).for_each(|(sum, is)| *sum += is);
-        }
+    for place in ground_in(view, pixel.map(f64::from), 1.0, fine) {
+        ground += 1;
+        let there = shows(place);
+        let here = visible(there);
+        land += here[Kind::Land as usize];
+        ice += here[Kind::Ice as usize];
+        unsure |= here.contains(&0.5);
+        layers.iter_mut().zip(there).for_each(|(sum, is)| *sum += is);
     }
     let of_the_ground = |some: f64| if ground == 0 { 0.0 } else { some / f64::from(ground) };
     let outline = layers.iter().any(|sum| *sum != 0.0 && *sum != f64::from(ground));
-    Seen { ground: f64::from(ground) / (n * n), land: of_the_ground(land), ice: of_the_ground(ice), unsure, outline }
+    Seen { ground: f64::from(ground) / f64::from(fine * fine), land: of_the_ground(land), ice: of_the_ground(ice), unsure, outline }
+}
+
+/// Where the ground is that `fine` x `fine` rays meet, in ECEF. They go through a square of the
+/// picture that has its first corner at a place in it and a `side` of so many pixels.
+fn ground_in(view: &View, [x, y]: [f64; 2], side: f64, fine: u32) -> impl Iterator<Item = DVec3> {
+    let eye = view.camera.pos;
+    (0..fine * fine).filter_map(move |i| {
+        let [dx, dy] = [i % fine, i / fine].map(|at| (f64::from(at) + 0.5) / f64::from(fine) * side);
+        let ray = screen_ray(view, x + dx, y + dy).normalize();
+        ray_ellipsoid(eye, ray).filter(|(near, _)| *near > 0.0).map(|(near, _)| eye + ray * near)
+    })
+}
+
+/// Where the four samples of a pixel are: Vulkan's "standard sample locations".
+const SAMPLES: [[f64; 2]; 4] = [[0.375, 0.125], [0.875, 0.375], [0.125, 0.625], [0.625, 0.875]];
+
+/// Whether the four samples of a pixel can have seen so much of each kind if no outline of any
+/// layer is farther than `off` pixels beside its place, across or down. (Every layer is simplified
+/// by itself. Between a lake that ends at the coast and that coast there may be land then, though on
+/// the map nobody sees any.)
+fn samples_see(view: &View, pixel: Pixel, shares: Shares, exact: f64, off: f64, shows: impl Fn(DVec3) -> Layers) -> bool {
+    // What all samples up to this one can have seen together.
+    let mut together = vec![[0.0; 3]];
+    for sample in SAMPLES {
+        // Of every layer: whether it is missing somewhere that near, and whether it is there.
+        let mut layers = [[false; 2]; 3];
+        let corner = [0, 1].map(|axis| f64::from(pixel[axis]) + sample[axis] - off);
+        for place in ground_in(view, corner, 2.0 * off, 65) {
+            layers.iter_mut().zip(shows(place)).for_each(|(layer, is)| *layer = [layer[0] || is < 1.0, layer[1] || is > 0.0]);
+        }
+        let all = (0..8).map(|set| [0, 1, 2].map(|layer| set >> layer & 1));
+        let possible = all.filter(|set| (0..3).all(|layer| layers[layer][set[layer]])).map(|set| visible(set.map(|is| is as f64)));
+        let with = |seen: Shares| together.iter().map(move |sum: &Shares| [0, 1, 2].map(|kind| sum[kind] + 0.25 * seen[kind]));
+        together = possible.flat_map(with).collect();
+        together.sort_unstable_by(|a, b| a.partial_cmp(b).expect("numbers"));
+        together.dedup();
+    }
+    together.iter().any(|sum| sum.iter().zip(shares).all(|(a, b)| (a - b).abs() < exact))
 }
 
 /// Something about every pixel of a picture and those beside it, up to a number of them.
@@ -550,11 +584,13 @@ pub struct Comparison {
     pub unsure: u32,
     /// Pixels that seemed clear until one looked closer.
     pub thin: u32,
+    /// And those of them that are right only sample by sample ([`Comparison::within`]).
+    pub by_samples: u32,
     /// Pixels in which the driver has left one sample out ([`Comparison::add`]).
     pub left_out: u32,
     coarser: bool,
-    /// How many may still be wrong as [`Comparison::but_for`] says.
-    excused: u32,
+    /// As [`Comparison::within`] says.
+    within: Option<f64>,
 }
 
 impl Comparison {
@@ -563,12 +599,12 @@ impl Comparison {
         Self { coarser: true, ..Self::default() }
     }
 
-    /// As strict as ever, but for so many pixels that seemed clear and have an outline in them all
-    /// the same. Those may be wrong by two samples: outlines of two layers that all but touch leave
-    /// slivers, and one that is thinner than the distance of two rays can still run from one sample
-    /// to another.
-    pub fn but_for(pixels: u32) -> Self {
-        Self { excused: pixels, ..Self::default() }
+    /// As strict as ever, but for pixels that seemed clear and have an outline in them all the same:
+    /// around something that is thinner than the distance of two rays, as a tongue of ice near the
+    /// horizon. No outline is farther beside its place than so many pixels, and each of the four samples
+    /// there has to show what it can show then ([`samples_see`]).
+    pub fn within(pixels: f64) -> Self {
+        Self { within: Some(pixels), ..Self::default() }
     }
 
     /// Panics where a pixel is wrong with nothing else near it, unless only one of its four
@@ -624,8 +660,8 @@ impl Comparison {
             // and one of the GPU's four samples does not.
             let closer = all_seen_in(view, pixel, 64, &shows);
             let mut thin = closer.only().is_none() && apart(closer.shares()) < 0.3;
-            if !thin && self.excused > 0 && closer.outline && apart(closer.shares()) < 0.55 {
-                self.excused -= 1;
+            if !thin && closer.outline && self.within.is_some_and(|off| samples_see(view, pixel, shown, exact, off, &shows)) {
+                self.by_samples += 1;
                 thin = true;
             }
             thin |= self.coarser && something_near_but(expected, view, pixel, &shows);

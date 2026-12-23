@@ -1,0 +1,8 @@
+# What nearly reaches the western end of the map is put on the eastern one.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union what_nearly_reaches_the_end_of_the_map_reaches_it
+--- find
+if near { end * p.lon().signum() } else { p.lon() }
+--- replace
+if near { end } else { p.lon() }
+--- end

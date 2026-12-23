@@ -1,0 +1,9 @@
+# What a tile is, is asked wherever that is not on an outline itself. Beside one the drawn
+# outline may be on the other side of the place.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic many_small_islands_make_no_land
+--- find
+const CLEAR: f64 = 5.0;
+--- replace
+const CLEAR: f64 = 0.1;
+--- end

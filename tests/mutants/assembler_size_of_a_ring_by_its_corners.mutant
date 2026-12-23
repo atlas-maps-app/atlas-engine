@@ -1,0 +1,9 @@
+# Below an edge the Earth goes straight from one end to the other: a hole of 11,000 square
+# kilometres is taken for a gap.
+file: assembler/src/repair.rs
+killed-by: -p atlas_assembler --test union a_ring_with_long_edges_has_its_size
+--- find
+        middle.sin() * if half == 0.0 { 1.0 } else { half.sin() / half }
+--- replace
+        middle.sin() * half.cos()
+--- end

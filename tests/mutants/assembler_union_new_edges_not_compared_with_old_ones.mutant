@@ -1,0 +1,10 @@
+# Where an edge that began further south meets one further east that begins here, nobody looks.
+file: assembler/src/union.rs
+killed-by: -p atlas_assembler --test union areas_of_any_size_anywhere_become_one
+--- find
+        for a in &here {
+            compare(
+--- replace
+        for a in here.iter().take(0) {
+            compare(
+--- end
