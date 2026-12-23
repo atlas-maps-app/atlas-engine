@@ -2,15 +2,21 @@
 //! shaders read, and a pass with a mask.
 //!
 //! The first part of such a pass counts, for four samples of every pixel, how
-//! often areas go around them, and writes down which ones are inside; the mean
-//! of a pixel's samples is its mask. The second part draws to the target and
-//! reads the mask of the pixel it is at. All of this happens inside one pass,
-//! so that a GPU that draws in tiles can keep it on the chip.
+//! often areas go around them, and paints the ones that are inside; then other
+//! areas can be counted, and painted over them. The mean of a pixel's samples is
+//! its mask. The second part draws to the target and reads the mask of the pixel
+//! it is at. All of this happens inside one pass, so that a GPU that draws in
+//! tiles can keep it on the chip.
 
 use super::*;
 
 /// Vulkan promises four for every image of a mask.
 pub(super) const SAMPLES: u32 = VK_SAMPLE_COUNT_4_BIT;
+
+/// A sample that nothing goes around has this count, to which a pass with a mask has to
+/// clear it. In eight bits the first one that is more has the highest bit, and none that
+/// is less.
+pub const NOTHING: u32 = 0x7f;
 
 /// The memory to wish for, for what is worth nothing outside a pass. A GPU that
 /// draws in tiles never needs to fill it, and offers some that costs nothing
@@ -22,7 +28,7 @@ pub(super) const FORGOTTEN: [u32; 2] =
 /// nothing outside a pass.
 #[derive(Clone, Copy, Debug)]
 pub struct MaskImages {
-    /// Which samples are inside.
+    /// What is painted on each sample.
     pub samples: Image,
     /// How often areas go around them.
     pub counts: Image,
@@ -57,24 +63,31 @@ impl Bindings {
 
 /// What a pipeline does with the count of a sample.
 pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStateCreateInfo> {
-    let face = |pass, compare| VkStencilOpState {
+    let counts = |op| VkStencilOpState {
         failOp: VK_STENCIL_OP_KEEP,
-        passOp: pass,
+        passOp: op,
         depthFailOp: VK_STENCIL_OP_KEEP,
-        compareOp: compare,
+        compareOp: VK_COMPARE_OP_ALWAYS,
         compareMask: 0xff,
-        writeMask: if pass == VK_STENCIL_OP_KEEP { 0 } else { 0xff },
+        writeMask: 0xff,
         reference: 0,
+    };
+    // Those pass that have the highest bit, which the reference has not. Whether they pass
+    // or not, the reference can take the place of what has been counted.
+    let more = |op, write| VkStencilOpState {
+        failOp: op,
+        passOp: op,
+        depthFailOp: VK_STENCIL_OP_KEEP,
+        compareOp: VK_COMPARE_OP_NOT_EQUAL,
+        compareMask: 0x80,
+        writeMask: write,
+        reference: NOTHING,
     };
     let (front, back) = match paints {
         Paints::Color => return None,
-        Paints::Counts => {
-            (face(VK_STENCIL_OP_INCREMENT_AND_WRAP, VK_COMPARE_OP_ALWAYS), face(VK_STENCIL_OP_DECREMENT_AND_WRAP, VK_COMPARE_OP_ALWAYS))
-        }
-        Paints::Counted => {
-            let inside = face(VK_STENCIL_OP_KEEP, VK_COMPARE_OP_NOT_EQUAL);
-            (inside, inside)
-        }
+        Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
+        Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
+        Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
     };
     Some(VkPipelineDepthStencilStateCreateInfo {
         depthCompareOp: VK_COMPARE_OP_ALWAYS,
@@ -237,11 +250,13 @@ impl Gpu {
         let dependencies = [
             // Every frame uses the same images: the frame before must be done
             // with them, that is with painting and (an earlier stage, so it
-            // needs no naming) with reading the mask.
+            // needs no naming) with reading the mask. The stages that write
+            // have to be named, all of them: what an earlier one has written
+            // is not made visible by naming a later one.
             VkSubpassDependency {
                 srcSubpass: VK_SUBPASS_EXTERNAL,
                 dstSubpass: 0,
-                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | COUNTING,
                 dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | COUNTING,
                 srcAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | COUNTS,
@@ -413,7 +428,9 @@ impl Gpu {
     }
 
     /// Paints what `frag` says on the samples of a mask that something goes
-    /// around.
+    /// around. (What goes around one the other way takes away from its count: where
+    /// there is nothing or less, nothing is painted.) `again`: other areas are
+    /// counted after it, so it sets all counts back to [`NOTHING`].
     ///
     /// # Safety
     /// As for [`create_count_pipeline`](Self::create_count_pipeline), with a
@@ -424,9 +441,10 @@ impl Gpu {
         frag: &[u32],
         layout: VkPipelineLayout,
         pass: VkRenderPass,
+        again: bool,
     ) -> Result<VkPipeline, GpuError> {
         let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
-        unsafe { self.make_pipeline(&desc, Paints::Counted) }
+        unsafe { self.make_pipeline(&desc, Paints::Counted { again }) }
     }
 }

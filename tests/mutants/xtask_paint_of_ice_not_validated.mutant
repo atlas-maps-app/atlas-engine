@@ -1,0 +1,8 @@
+# The validator never sees the program that paints ice.
+file: xtask/src/main.rs
+killed-by: -p xtask what_is_validated_is_what_the_engine_hands_over
+--- find
+, paint::ICE.to_bits()
+--- replace
+
+--- end

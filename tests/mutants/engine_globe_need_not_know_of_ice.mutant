@@ -1,0 +1,8 @@
+# A frame with ice is accepted though the globe's program does not tell ice from land.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_a_frame_with_ice_that_does_not_fit_is_refused
+--- find
+if (atlas_globe::reads_land(&packet.key), atlas_globe::reads_ice(&packet.key)) != there_is {
+--- replace
+if atlas_globe::reads_land(&packet.key) != there_is.0 {
+--- end

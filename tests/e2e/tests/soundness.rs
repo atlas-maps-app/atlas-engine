@@ -513,7 +513,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
 
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 21] = [
+    let broken: [(&str, DrawPacket); 22] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -523,6 +523,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("sun samples beyond the bound", with(|p| p.key.spec[3] = atlas_globe::MAX_SUN_STEPS + 1)),
         ("an output mode that does not exist", with(|p| p.key.spec[4] = 3)),
         ("land that is 2", with(|p| p.key.spec[10] = 2)),
+        ("ice that is 2", with(|p| p.key.spec[11] = 2)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),

@@ -1,0 +1,8 @@
+# Ice has the colour of land.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_ice_has_its_own_colour_in_the_same_light
+--- find
+mix(LAND_ALBEDO, ICE_ALBEDO, ice / max(samples, 1.0))
+--- replace
+LAND_ALBEDO
+--- end

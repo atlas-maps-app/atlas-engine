@@ -1,0 +1,9 @@
+# The counts do not begin again when land has been painted. Wherever there was land there is
+# ice.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lakes_and_ice e2e_ice_covers_what_is_under_it_and_no_more
+--- find
+Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
+--- replace
+Paints::Counted { again: true } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
+--- end

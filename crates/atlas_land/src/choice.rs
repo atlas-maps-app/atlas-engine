@@ -1,7 +1,7 @@
 //! Which tiles a picture needs, and what the GPU has to know about each of them.
 
-use crate::{Land, squares};
-use atlas_frame::{Frame, LAND_WORDS, LandDraw, MAX_TILES, TILE_WORDS, TileDraw, View};
+use crate::{Land, Node, bit, squares};
+use atlas_frame::{Features, Frame, LAND_WORDS, LandDraw, Layer, MAX_TILES, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile, axes, to_face, to_unit};
 use atlas_geo::mosaic::STEPS;
 use atlas_geo::{WGS84_A, WGS84_B};
@@ -9,7 +9,8 @@ use atlas_math::DVec3;
 use core::f64::consts::PI;
 
 /// The largest that a tile is drawn, in pixels in the middle of the picture. An outline is
-/// off by 0.7 of them at most (`docs/parts/assembler.md`).
+/// off by 0.7 of them at most (`docs/parts/assembler.md`). Towards the corners of the picture a
+/// lens enlarges, and that with it.
 const LARGEST: f64 = 724.0;
 
 /// The side of a square in the middle of a face, on the unit sphere. Elsewhere it is shorter.
@@ -46,6 +47,8 @@ struct Eye {
     half: f64,
     /// The picture's width and height, in pixels.
     size: [u32; 2],
+    /// The layers that they look for. All, unless something else is said.
+    layers: u8,
 }
 
 impl Eye {
@@ -78,6 +81,7 @@ impl Eye {
             place: [under.x, under.y, under.z].map(|at| at / under.x.abs().max(under.y.abs()).max(under.z.abs())),
             half: f64::from(STEPS) * 0.5 * f64::from(levels - 1).exp2(),
             size: [view.width, view.height],
+            layers: u8::MAX,
         };
         let known = eye.rows.iter().chain(&eye.sides).all(|v| v.is_finite()) && height.is_finite() && eye.near.is_finite();
         (known && height > 0.0).then_some(eye)
@@ -94,49 +98,110 @@ impl Eye {
     fn behind(&self, square: f64) -> f64 {
         self.pixel + (self.pixel * (self.pixel + 2.0 * self.sight) + 4.0 * square * square).sqrt()
     }
+
+    /// Part of a tile, unless it is not in the picture.
+    #[inline(always)]
+    fn look(&self, tile: Tile, [across, up]: Within) -> Option<Seen> {
+        // Its neighbours end where it begins, if it is left out.
+        let nearest = nearest(tile, [across, up], self.under);
+        if nearest < (self.horizon + self.behind(square(tile.level))).min(PI).cos() {
+            return None;
+        }
+        // Beside the picture, if all of its corners are. Between them the ground is higher by
+        // so much at most.
+        let [left, right, below, over] = [across[0], across[1], up[0], up[1]];
+        let corners = [tile.at(left, below), tile.at(right, below), tile.at(left, over), tile.at(right, over)];
+        let middle = tile.at(0.5 * (across[0] + across[1]), 0.5 * (up[0] + up[1]));
+        let reach = corners.iter().map(|corner| (*corner - middle).length()).fold(0.0, f64::max);
+        let above = 0.5 * reach * reach + 0.01 * reach;
+        let beside = self.sides.iter().any(|side| corners.iter().all(|corner| side.dot(*corner - self.at) < -above));
+        (!beside).then_some(Seen { corners, middle, nearest })
+    }
+}
+
+/// Part of a tile: from where to where, across and up, in tiles from its lower left corner.
+type Within = [[f64; 2]; 2];
+const WHOLE: Within = [[0.0, 1.0]; 2];
+
+/// Part of a tile that is in the picture, on the unit sphere.
+struct Seen {
+    corners: [DVec3; 4],
+    middle: DVec3,
+    /// How far it is from the place under the viewer to the nearest of it: the cosine of the
+    /// angle at the centre.
+    nearest: f64,
 }
 
 /// A tile that is in the picture.
 #[derive(Clone, Copy, Debug)]
 struct Candidate {
     tile: Tile,
-    /// Its piece of the land. `None`: it is inside of one that is nothing but land.
-    node: Option<u32>,
+    /// Which node it is. [`NO_NODE`]: it is in one that has nothing finer, and as that one is.
+    node: u32,
+    /// The layers that have an outline in it, and those that cover all of it.
+    outline: u8,
+    all: u8,
     /// How many times larger it would be drawn than it may be. 0 if there is nothing finer.
     size: f64,
 }
 
+const NO_NODE: u32 = u32::MAX;
+
 impl Candidate {
-    const NONE: Self = Self { tile: Tile::whole(0), node: None, size: 0.0 };
+    const NONE: Self = Self { tile: Tile::whole(0), node: NO_NODE, outline: 0, all: 0, size: 0.0 };
+
+    fn covers(&self, layer: Layer) -> bool {
+        self.all & bit(layer) != 0
+    }
+
+    /// Whether nothing can be seen of the land in it, nor of the lakes: all of it is under ice,
+    /// or all of it is a lake.
+    fn is_hidden(&self) -> bool {
+        self.covers(Layer::Ice) || (self.covers(Layer::Land) && self.covers(Layer::Lakes))
+    }
 }
 
 impl Land {
-    /// Adds the land that is in the picture to a frame. Whether there is any. Never
-    /// allocates.
+    /// Adds the land that is in the picture to a frame, and all that is on it. Whether there
+    /// is any. Never allocates.
     pub fn emit(&self, frame: &mut Frame, view: &View) -> bool {
-        let Some(eye) = Eye::new(view, self.levels) else { return false };
+        self.emit_parts(frame, view, Features::LAND.with(Features::LAKES).with(Features::ICE))
+    }
+
+    /// The same of those layers only that are on. The others are as if there were no data.
+    pub fn emit_parts(&self, frame: &mut Frame, view: &View, features: Features) -> bool {
+        let Some(mut eye) = Eye::new(view, self.levels) else { return false };
+        eye.layers = Layer::ALL.into_iter().filter(|layer| features.contains(layer.feature())).fold(0, |set, layer| set | bit(layer));
         let mut tiles = [Candidate::NONE; MAX_TILES];
         let tiles = self.choose(&eye, &mut tiles);
-        for (candidate, sides) in tiles.iter().zip(sides(tiles)) {
-            let (first, count, squares) = self.corners(candidate);
-            if count > 0 {
-                let draw = TileDraw { first, count, push: tile_words(&eye, self.levels, candidate.tile, squares, sides) };
-                frame.push_tile(draw).expect("a frame has room for as many tiles as are chosen");
+        let sides = sides(tiles);
+        for layer in Layer::ALL {
+            for (candidate, sides) in tiles.iter().zip(sides) {
+                let (first, count, squares) = self.corners(candidate, layer);
+                if count == 0 || (layer != Layer::Ice && candidate.is_hidden()) || self.is_beside(&eye, candidate, layer) {
+                    continue;
+                }
+                let mut push = tile_words(&eye, self.levels, candidate.tile, squares, sides);
+                if layer == Layer::Lakes {
+                    push[3] |= LESS;
+                }
+                frame.push_tile_of(layer, TileDraw { first, count, push }).expect("a frame has room for as many tiles as are chosen");
             }
         }
-        if frame.tiles().is_empty() {
+        if frame.tile_count() == 0 {
             return false;
         }
         frame.land = LandDraw { id: self.id, push: land_words(&eye) };
         true
     }
 
-    /// The tiles that together show all land in the picture, none of them too large. If there
-    /// would be too many the largest stay as large as they are.
+    /// The tiles that together show all there is in the picture, none of them too large. If
+    /// there would be too many the largest stay as large as they are. They are the same for all
+    /// layers, so there is one choice, and one for each side which corners are on it.
     fn choose<'a>(&self, eye: &Eye, tiles: &'a mut [Candidate; MAX_TILES]) -> &'a [Candidate] {
         let mut count = 0;
         for face in 0..FACES {
-            if let Some(candidate) = self.look(eye, Tile::whole(face), Some(u32::from(face))) {
+            if let Some(candidate) = self.look(eye, Tile::whole(face), u32::from(face), 0) {
                 tiles[count] = candidate;
                 count += 1;
             }
@@ -146,12 +211,13 @@ impl Land {
             if tiles[largest].size <= 1.0 || count + 3 > MAX_TILES {
                 break;
             }
-            let Candidate { tile, node, .. } = tiles[largest];
+            let Candidate { tile, node, all, .. } = tiles[largest];
             count -= 1;
             tiles[largest] = tiles[count];
-            let quarters = node.map_or(0, |node| self.nodes[node as usize].quarters);
+            let quarters = self.nodes.get(node as usize).map_or(0, |node| node.quarters);
             for i in 0..4 {
-                if let Some(candidate) = self.look(eye, tile.quarter(i), (quarters != 0).then_some(quarters + i)) {
+                let quarter = if quarters == 0 { NO_NODE } else { quarters + i };
+                if let Some(candidate) = self.look(eye, tile.quarter(i), quarter, all) {
                     tiles[count] = candidate;
                     count += 1;
                 }
@@ -160,48 +226,44 @@ impl Land {
         &tiles[..count]
     }
 
-    /// The first of its corners, their number, and squares along a side (as a power of
-    /// two). A tile that is nothing but land is one square.
-    fn corners(&self, candidate: &Candidate) -> (u32, u32, u32) {
+    /// Whether what a layer has in a tile that is in the picture is not in the picture. Most
+    /// tiles reach beyond it.
+    fn is_beside(&self, eye: &Eye, candidate: &Candidate, layer: Layer) -> bool {
+        let is_part = candidate.outline & bit(layer) != 0;
+        let within = |node: &Node| node.within[layer as usize].map(|ends| ends.map(|at| f64::from(at) / f64::from(STEPS)));
+        is_part && eye.look(candidate.tile, within(&self.nodes[candidate.node as usize])).is_none()
+    }
+
+    /// The first of a layer's corners there, their number, and squares along a side (as a power
+    /// of two). A tile that is covered as a whole is one square.
+    fn corners(&self, candidate: &Candidate, layer: Layer) -> (u32, u32, u32) {
         let level = candidate.tile.level;
-        match candidate.node.map(|node| self.nodes[node as usize]).filter(|node| !node.all) {
-            Some(node) => (node.first, node.count, squares(level)),
-            None => {
-                let (first, count) = self.full[usize::from(level)];
-                (first, count, 0)
-            }
+        if candidate.covers(layer) {
+            let (first, count) = self.full[usize::from(level)];
+            (first, count, 0)
+        } else if candidate.outline & bit(layer) != 0 {
+            let (first, count) = self.nodes[candidate.node as usize].corners[layer as usize];
+            (first, count, squares(level))
+        } else {
+            (0, 0, 0)
         }
     }
 
-    /// The tile, unless there is nothing of the land in it or it is not in the picture.
-    fn look(&self, eye: &Eye, tile: Tile, node: Option<u32>) -> Option<Candidate> {
-        let (finer, all) = node.map_or((false, true), |node| {
-            let node = self.nodes[node as usize];
-            (node.quarters != 0, node.all)
-        });
-        if !finer && !all && node.is_some_and(|node| self.nodes[node as usize].count == 0) {
+    /// The tile, unless there is nothing in it or it is not in the picture. `node`: which it
+    /// is. If it is none, `all` are the layers that cover it.
+    fn look(&self, eye: &Eye, tile: Tile, node: u32, all: u8) -> Option<Candidate> {
+        let [finer, outline, all] =
+            self.nodes.get(node as usize).map_or([0, 0, all], |node| [node.finer, node.outline, node.all]).map(|set| set & eye.layers);
+        if finer | outline | all == 0 {
             return None;
         }
-        // Its neighbours end where it begins, if it is left out.
-        let nearest = nearest(tile, eye.under);
-        if nearest < (eye.horizon + eye.behind(square(tile.level))).min(PI).cos() {
-            return None;
-        }
-        // Beside the picture, if all of its corners are. Between them the ground is higher by
-        // so much at most.
-        let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].map(|(x, y)| tile.at(x, y));
-        let middle = tile.at(0.5, 0.5);
-        let reach = corners.iter().map(|corner| (*corner - middle).length()).fold(0.0, f64::max);
-        let above = 0.5 * reach * reach + 0.01 * reach;
-        if eye.sides.iter().any(|side| corners.iter().all(|corner| side.dot(*corner - eye.at) < -above)) {
-            return None;
-        }
+        let Seen { corners, middle, nearest } = eye.look(tile, WHOLE)?;
         // The place opposite the viewer is mirrored to everywhere at once. An outline that goes
         // round it goes round the whole picture, and one that passes closer to it than its edges
         // are long goes through the middle. Such a tile is not drawn: only its quarters are, as
         // far as they are not like it. (No face is that has its middle on the viewer's side.)
-        let opposite = middle.dot(eye.under) < 0.0 && self::nearest(tile, eye.under * -1.0) > square(tile.level).cos();
-        let quarters = finer || (all && tile.level + 1 < self.levels);
+        let opposite = middle.dot(eye.under) < 0.0 && self::nearest(tile, WHOLE, eye.under * -1.0) > square(tile.level).cos();
+        let quarters = finer != 0 || (all != 0 && tile.level + 1 < self.levels);
         if opposite && !quarters {
             return None;
         }
@@ -216,15 +278,16 @@ impl Land {
         } else {
             0.0
         };
-        Some(Candidate { tile, node, size })
+        Some(Candidate { tile, node, outline, all, size })
     }
 }
 
-/// The place of a tile that is nearest to the direction `to`, as the cosine of the angle
-/// between them. Both are seen from the centre.
-fn nearest(tile: Tile, to: DVec3) -> f64 {
+/// The place in a part of a tile that is nearest to the direction `to`, as the cosine of the
+/// angle between them. Both are seen from the centre.
+#[inline(always)]
+fn nearest(tile: Tile, [across, up]: Within, to: DVec3) -> f64 {
     let to = to_face(tile.face, to);
-    let ([left, below], [right, above]) = (tile.on_face(0.0, 0.0), tile.on_face(1.0, 1.0));
+    let ([left, below], [right, above]) = (tile.on_face(across[0], up[0]), tile.on_face(across[1], up[1]));
     let holds = |x: f64, y: f64| (left..=right).contains(&x) && (below..=above).contains(&y);
     if to.z > 0.0 && holds(to.x / to.z, to.y / to.z) {
         return 1.0;
@@ -287,8 +350,8 @@ fn sides(tiles: &[Candidate]) -> [u32; MAX_TILES] {
                         // Tiles that meet are not so different that the corners of this one
                         // are none of the coarser one's: what is much larger is farther away.
                         // Were they, the sides would not meet. (That takes a picture that no
-                        // screen has: 65,536 pixels wide and 2 high, from less than a
-                        // millionth of a metre up, of a land with 16 levels.)
+                        // screen has, of fewer than ten rows, or a lens of more than 165
+                        // degrees.)
                         let here = wide + u32::from(coarser);
                         sides[i] |= here.min(STEPS.ilog2()) << (4 * side);
                         sides[other] |= wide << (4 * back);
@@ -326,6 +389,9 @@ fn land_words(eye: &Eye) -> [u32; LAND_WORDS] {
     push
 }
 
+/// In the fourth of a tile's words: its triangles go the other way round.
+const LESS: u32 = 1 << 3;
+
 /// The push constants of a tile. `squares`: along its side, as a power of two.
 fn tile_words(eye: &Eye, levels: u8, tile: Tile, squares: u32, sides: u32) -> [u32; TILE_WORDS] {
     let finer = u32::from(levels - 1 - tile.level);
@@ -346,10 +412,12 @@ fn tile_words(eye: &Eye, levels: u8, tile: Tile, squares: u32, sides: u32) -> [u
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Ground, LAYERS};
     use atlas_camera::Camera;
     use atlas_geo::cube::{face_of, from_face};
     use atlas_geo::mosaic::{Builder, Cover, Mosaic, Size};
     use atlas_geo::{Geodetic, ray_ellipsoid};
+    use core::array::from_fn;
 
     struct Random(u64);
 
@@ -426,7 +494,11 @@ mod tests {
     /// Land, sea and coasts by chance. Where there is nothing on one level there may be an
     /// island on the next.
     fn patchwork() -> (Mosaic, Land) {
-        let mut random = Random(0x9a7c);
+        patchwork_of(0x9a7c)
+    }
+
+    fn patchwork_of(seed: u64) -> (Mosaic, Land) {
+        let mut random = Random(seed);
         world(|| match random.range(0.0, 10.0) as u32 {
             0 => (Cover::None, true),
             1 => (Cover::All, true),
@@ -515,6 +587,154 @@ mod tests {
         }
     }
 
+    /// Whichever tile a place is in, on every level the one tree says what the mosaics say: which
+    /// layers have an outline in it, which cover all of it, and which go on.
+    #[test]
+    fn one_tree_has_what_all_mosaics_have() {
+        let mosaics = [0x9a7c, 0x1a4e5, 0x1ce].map(|seed| patchwork_of(seed).0);
+        let [land, lakes, ice] = &mosaics;
+        let (tree, _) = Land::of(Ground { land, lakes: Some(lakes), ice: Some(ice) }).unwrap();
+        let mut random = Random(0x7ee);
+        // Tiles in which some layers go on and others do not, and where all have ended.
+        let (mut some, mut none) = (0, 0);
+        for _ in 0..20_000 {
+            let place = random.direction();
+            let mut tile = Tile::whole(face_of(place));
+            let mut node = &tree.nodes[usize::from(tile.face)];
+            loop {
+                for (layer, mosaic) in Layer::ALL.into_iter().zip(&mosaics) {
+                    // Its piece, or the last there is before it.
+                    let piece = &mosaic.pieces()[mosaic.find(place, tile.level).0];
+                    let says = [piece.cover == COAST, piece.cover == Cover::All, piece.tile == tile && piece.quarters().is_some()];
+                    let has = [node.outline, node.all, node.finer].map(|set| set & bit(layer) != 0);
+                    assert_eq!(has, says, "{layer:?} in {tile:?}");
+                    let (_, corners) = node.corners[layer as usize];
+                    assert_eq!(corners > 0, piece.cover == COAST, "{layer:?} in {tile:?}");
+                }
+                if node.finer == 0 {
+                    assert_eq!(node.quarters, 0);
+                    none += 1;
+                    break;
+                }
+                some += usize::from(node.finer.count_ones() < 3);
+                let quarter = (0..4).find(|i| within(tile.quarter(*i), place).is_some()).expect("in one of them");
+                (tile, node) = (tile.quarter(quarter), &tree.nodes[(node.quarters + quarter) as usize]);
+            }
+        }
+        assert!(some > 20_000 && none == 20_000, "{some} {none}");
+    }
+
+    /// Three layers that have one small island in each of their pieces, somewhere, and where
+    /// those are: from which step to which, across and up.
+    fn islands(random: &mut Random) -> (Land, Vec<[Within; LAYERS]>) {
+        const LEVELS: u8 = 5;
+        let on_level = |level: u8| usize::from(FACES) << (2 * level);
+        let pieces: usize = (0..LEVELS).map(on_level).sum();
+        let mut places = vec![[WHOLE; LAYERS]; pieces];
+        let mosaics: [Mosaic; LAYERS] = from_fn(|layer| {
+            let mut builder = Builder::new(LEVELS, Size { pieces, chains: pieces, corners: 5 * pieces }).unwrap();
+            for (n, places) in places.iter_mut().enumerate() {
+                let [[left, right], [below, above]] = [(); 2].map(|()| {
+                    let from = random.range(1.0, 3500.0);
+                    [from, from + random.range(20.0, 500.0)].map(|at| at as u16)
+                });
+                for corner in [[left, below], [right, below], [right, above], [left, above], [left, below]] {
+                    builder.corner(corner).unwrap();
+                }
+                builder.end_chain().unwrap();
+                builder.end_piece(COAST, n < pieces - on_level(LEVELS - 1)).unwrap();
+                places[layer] = [[left, right], [below, above]].map(|ends| ends.map(|at| f64::from(at) / f64::from(STEPS)));
+            }
+            builder.finish().unwrap()
+        });
+        let [land, lakes, ice] = &mosaics;
+        (Land::of(Ground { land, lakes: Some(lakes), ice: Some(ice) }).unwrap().0, places)
+    }
+
+    /// Most tiles reach beyond the picture. What a layer has in them is drawn if any of it is in
+    /// the picture, and hardly ever else.
+    #[test]
+    fn what_is_beside_the_picture_is_left_out_and_nothing_else() {
+        let mut random = Random(0x15_1a4d);
+        let (land, places) = islands(&mut random);
+        // The same tiles in the same order: that is how the mosaics have them, too.
+        assert_eq!(land.nodes.len(), places.len());
+        let (mut seen, mut left_out, mut needless) = (0, 0, 0);
+        for n in 0..4000 {
+            let view = random.view(SIZES[n % SIZES.len()]);
+            let eye = Eye::new(&view, land.levels).expect("above the ground");
+            let mut tiles = [Candidate::NONE; MAX_TILES];
+            let mut frame = Frame::new();
+            land.emit(&mut frame, &view);
+            let camera = &view.camera;
+            let tan = (camera.fov_y * 0.5).tan();
+            let wide = tan * f64::from(view.width) / f64::from(view.height);
+            let is_seen = |place: DVec3| {
+                let ray = place.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)) - camera.pos;
+                let [ahead, right, up] = [camera.forward(), camera.right(), camera.up()].map(|axis| ray.dot(axis));
+                // On this side of the horizon.
+                place.dot(to_unit(camera.pos)) > 1.0 && right.abs() < ahead * wide && up.abs() < ahead * tan
+            };
+            for candidate in land.choose(&eye, &mut tiles) {
+                let node = candidate.node as usize;
+                for layer in Layer::ALL {
+                    let (first, _) = land.nodes[node].corners[layer as usize];
+                    let is_drawn = frame.tiles_of(layer).iter().any(|tile| tile.first == first);
+                    let [across, up] = places[node][layer as usize];
+                    let at = |[from, to]: [f64; 2], n: u32| from + (to - from) * f64::from(n) / 8.0;
+                    let shows = (0..81).any(|n| is_seen(candidate.tile.at(at(across, n % 9), at(up, n / 9))));
+                    assert!(is_drawn || !shows, "{layer:?} of {:?} is missing for {view:?}", candidate.tile);
+                    seen += usize::from(shows);
+                    left_out += usize::from(!is_drawn);
+                    needless += usize::from(is_drawn && !shows);
+                }
+            }
+        }
+        assert!(seen > 30_000 && left_out > 40_000 && needless < left_out / 6, "{seen} {left_out} {needless}");
+    }
+
+    /// Of a tile that is all ice only that is drawn, and nothing of one that is all land and all
+    /// lake. Of any other everything is, layer by layer, in the order of the tiles.
+    #[test]
+    fn what_nobody_can_see_is_not_drawn() {
+        let mosaics = [0x9a7c, 0x1a4e5, 0x1ce].map(|seed| patchwork_of(seed).0);
+        let [land, lakes, ice] = &mosaics;
+        let (tree, _) = Land::of(Ground { land, lakes: Some(lakes), ice: Some(ice) }).unwrap();
+        let mut random = Random(0x4_1dde);
+        let (mut under_ice, mut under_a_lake, mut drawn) = (0, 0, 0);
+        for n in 0..2000 {
+            let view = random.view(SIZES[n % SIZES.len()]);
+            let eye = Eye::new(&view, tree.levels).expect("above the ground");
+            let (mut tiles, mut frame) = ([Candidate::NONE; MAX_TILES], Frame::new());
+            tree.emit(&mut frame, &view);
+            let mut expected: [Vec<(u32, u32)>; LAYERS] = Default::default();
+            for candidate in tree.choose(&eye, &mut tiles) {
+                let middle = candidate.tile.at(0.5, 0.5);
+                let covers = mosaics.each_ref().map(|mosaic| mosaic.pieces()[mosaic.find(middle, candidate.tile.level).0].cover);
+                let hidden = if covers[2] == Cover::All {
+                    under_ice += usize::from(covers[0] != Cover::None);
+                    [true, true, false]
+                } else {
+                    let drowned = covers[0] == Cover::All && covers[1] == Cover::All;
+                    under_a_lake += usize::from(drowned);
+                    [drowned, drowned, false]
+                };
+                for layer in Layer::ALL {
+                    let (n, (first, count, _)) = (layer as usize, tree.corners(candidate, layer));
+                    if covers[n] != Cover::None && !hidden[n] {
+                        expected[n].push((first, count));
+                    }
+                }
+            }
+            for (layer, expected) in Layer::ALL.into_iter().zip(expected) {
+                let tiles: Vec<_> = frame.tiles_of(layer).iter().map(|tile| (tile.first, tile.count)).collect();
+                assert_eq!(tiles, expected, "{layer:?} for {view:?}");
+                drawn += tiles.len();
+            }
+        }
+        assert!(under_ice > 4000 && under_a_lake > 1500 && drawn > 25_000, "{under_ice} {under_a_lake} {drawn}");
+    }
+
     #[test]
     fn the_nearest_place_of_a_tile_is_none_nearer() {
         let mut random = Random(0xbee);
@@ -527,7 +747,7 @@ mod tests {
             if random.range(0.0, 1.0) < 0.7 {
                 to = (tile.at(0.5, 0.5) + to * (4.0 / f64::from(1u32 << level))).normalize();
             }
-            let nearest = nearest(tile, to);
+            let nearest = nearest(tile, WHOLE, to);
             let grid = (0..=40).flat_map(|x| (0..=40).map(move |y| tile.at(f64::from(x) / 40.0, f64::from(y) / 40.0)));
             let seen = grid.map(|place| place.dot(to)).fold(-1.0, f64::max);
             // Between two places of the grid it can be nearer by half of their distance.

@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 820 entries today. This catches a field at the
+entry, in both directions: 821 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 

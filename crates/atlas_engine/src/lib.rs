@@ -34,7 +34,7 @@
 mod land;
 pub mod surface;
 
-use atlas_frame::{Features, Frame, FrameFull, FrameTarget, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
+use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
@@ -100,13 +100,13 @@ pub fn build_frame_under(frame: &mut Frame, view: &View, sky: &Sky, settings: &S
 #[derive(Clone, Copy, Default)]
 pub struct Scene<'a> {
     pub sky: Sky,
-    /// The land, if there are data. The engine has to have its corners
-    /// ([`Engine::set_land`]).
+    /// The land, if there are data, and what is on it. The engine has to have its
+    /// corners ([`Engine::set_land`]).
     pub land: Option<&'a Land>,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
-/// show in this picture is off for this frame, as an aurora is.
+/// show in this picture is off for this frame, as an aurora is, and so is ice.
 pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
     let sky = &scene.sky;
     frame.reset();
@@ -115,8 +115,11 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
     }
-    if features.contains(Features::LAND) && !scene.land.is_some_and(|land| land.emit(frame, view)) {
+    if features.contains(Features::LAND) && !scene.land.is_some_and(|land| land.emit_parts(frame, view, features)) {
         features = features.without(Features::LAND);
+    }
+    if frame.tiles_of(Layer::Ice).is_empty() {
+        features = features.without(Features::ICE);
     }
     atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
@@ -892,13 +895,14 @@ impl Engine {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
                 _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
             }
-            if atlas_globe::reads_land(&packet.key) == frame.tiles().is_empty() {
-                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land"));
+            let there_is = (frame.tile_count() > 0, !frame.tiles_of(Layer::Ice).is_empty());
+            if (atlas_globe::reads_land(&packet.key), atlas_globe::reads_ice(&packet.key)) != there_is {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
         }
-        if !frame.tiles().is_empty() {
+        if frame.tile_count() > 0 {
             let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
-            land.check(&frame.land, frame.tiles(), self.target.views().len())?;
+            land.check(frame, self.target.views().len())?;
         }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
             let (pipeline, created) = self.pipeline_for(&packet.key)?;
@@ -1496,7 +1500,7 @@ impl Engine {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
         // Without land in the picture it is the pass without the land's images.
-        let land = self.land.as_ref().filter(|_| !frame.tiles().is_empty());
+        let land = self.land.as_ref().filter(|_| frame.tile_count() > 0);
         let (render_pass, framebuffer, layout) = match land {
             Some(land) => (land.pass, land.framebuffer(image), land.bindings.layout),
             None => (self.render_pass, self.target.framebuffer(image), self.layout),
@@ -1506,8 +1510,10 @@ impl Engine {
         // inside the packet's array and inside the layout's range, and cover
         // what its program reads.
         unsafe {
-            // The target, and with land its samples and their counts, from 0.
-            let clear = [VkClearValue { color: frame.clear_color }, VkClearValue { color: [0.0; 4] }, VkClearValue { color: [0.0; 4] }];
+            // The target, and with land its samples and their counts. (Of those the
+            // stencil, which is the second word of a clear value.)
+            let counts = [0.0, f32::from_bits(atlas_gpu::NOTHING), 0.0, 0.0];
+            let clear = [frame.clear_color, [0.0; 4], counts].map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
                 framebuffer,
@@ -1523,8 +1529,7 @@ impl Engine {
             let scissor = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent };
             (d.vkCmdSetScissor)(cmd, 0, 1, &scissor);
             if let Some(land) = land {
-                land.record(d, cmd, &frame.land, frame.tiles(), stats);
-                stats.shaded_pixels += self.width as u64 * self.height as u64;
+                land.record(d, cmd, frame, stats);
             }
 
             let mut bound = VkPipeline::NULL;

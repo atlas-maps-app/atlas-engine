@@ -1,0 +1,8 @@
+# Of the checks that run side by side the first share is left out.
+file: xtask/src/main.rs
+killed-by: -p xtask checks_side_by_side_leave_nothing_out
+--- find
+(0..at_a_time)
+--- replace
+(1..at_a_time)
+--- end

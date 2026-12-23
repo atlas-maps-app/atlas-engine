@@ -74,10 +74,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      that the globe's program reads in the same pass, so each pixel is lit once. Measured
      against looking up in the globe's program itself on which side of the coast a pixel
      is, and to be measured again on the first GPU (`docs/parts/land.md`).
-   - 6c ▶ **Many layers.** Lakes and ice first (other files of Natural Earth), then more
-     kinds of area, lines on the ellipsoid as instanced quads with analytic antialiasing,
-     styling, label placement, a switch for each layer. Base data: OpenStreetMap via
-     Overture / Overpass extracts, ingested offline through the gate.
+   - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
+     and counted in the same stencil, each with a switch of its own; measured against two
+     other ways to draw several kinds of area (`docs/parts/land.md`).
+   - 6d ▶ **Lines on the ellipsoid**, rivers and borders first (other files of Natural Earth):
+     as wide as they should be on the screen, with smooth edges.
+   - 6e ◻ **Many layers.** More kinds of area, styling, label placement, a switch for each
+     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
+     through the gate.
 7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
    behind the gate), SDF or direct coverage, measured.
 

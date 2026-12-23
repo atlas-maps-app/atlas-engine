@@ -1,0 +1,8 @@
+# Nobody hears that there is something wrong with the program's own lakes.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_lakes_and_ice_have_their_switches_and_their_files
+--- find
+                crate::complain(&format!("no {name}"), &why);
+--- replace
+                let _ = why;
+--- end

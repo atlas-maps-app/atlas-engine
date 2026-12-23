@@ -3,15 +3,19 @@
 A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
-**Status: the foundation, and the first layer of a map.** It renders the WGS84
-ellipsoid with the land of the Earth and its coasts, a graticule, a physically based
-atmosphere, northern lights and the disc of the sun, in SDR, HDR10 or scene-linear
-float, and reports what each frame costs. On a Mac you can fly around it in a window.
-There are no lakes, roads or names yet and no 3D world, and it has not run on a real
-GPU: every picture and number here comes from a CPU implementation of Vulkan. What
+**Status: the foundation, and the first layers of a map.** It renders the WGS84
+ellipsoid with the land of the Earth, its coasts, lakes and ice, a graticule, a
+physically based atmosphere, northern lights and the disc of the sun, in SDR, HDR10 or
+scene-linear float, and reports what each frame costs. On a Mac you can fly around it in
+a window. There are no rivers, roads or names yet and no 3D world, and it has not run on
+a real GPU: every picture and number here comes from a CPU implementation of Vulkan. What
 comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
+
+![Greenland and its ice from 1500 km](docs/images/ice_greenland.png)
+
+![The Great Lakes from 900 km](docs/images/lakes_america.png)
 
 ![The Mediterranean from 900 km](docs/images/land_mediterranean.png)
 
@@ -27,7 +31,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 820 layouts and constants, 474 field types, 90
+  real `vulkan_core.h`: 821 layouts and constants, 474 field types, 90
   function signatures. The release binary has about 590 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -43,6 +47,10 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   driver there is, it is faster when much of the Earth is in view. Why it was not taken
   all the same, and what is an estimate in that, is in
   [docs/parts/land.md](docs/parts/land.md).
+- **Lakes on it, and ice over it**: 1,355 lakes with their islands, glaciers, ice sheets and
+  ice shelves, each kind with a switch of its own. Lakes are counted together with the land,
+  the other way round, so what one takes away is what the other has put there, sample by
+  sample. All three are chosen in the time that land alone took before.
 - **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
   tiers. The model agrees with an independent `f64` reference within 0.14%;
   what each tier gives up is measured, regime by regime
@@ -63,7 +71,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   over 8 x 8 pixels, slow gradients are about ten times as exact as without it
   ([docs/parts/output.md](docs/parts/output.md)).
 - **A frame builder with contracts.** One draw, three vertices and 80 bytes per
-  frame for the globe; 20 bytes and a draw for each tile of land. A steady frame
+  frame for the globe; 20 bytes and a draw for each tile of land, lakes or ice. A steady frame
   allocates nothing and creates nothing, and that is counted at the driver, not only
   by the engine. The code of a part that is off
   is cut out of the GPU program before the driver sees it, and what is left is
@@ -79,13 +87,13 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
   (PBF) and areas out of zipped shapefiles, the way Natural Earth's land comes.
   Its decompressor says the same as the original zlib about 23,000 damaged
   streams ([docs/parts/gate.md](docs/parts/gate.md)).
-- **An assembler** that makes the world's files. So far that is one: the land, 2.6 MB
-  for seven levels of detail, made from
-  [Natural Earth](https://www.naturalearthdata.com/) (public domain). Its area agrees
-  with published ones to 0.3%
+- **An assembler** that makes the world's files. So far those are three: land, lakes and
+  ice, 4.4 MB for seven levels of detail, made from
+  [Natural Earth](https://www.naturalearthdata.com/) (public domain). The land's area agrees
+  with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **532 tests**, edge to edge where it matters, in an append-only ledger, and
-  **693 deliberate defects** that the tests are required to notice.
+- **567 tests**, edge to edge where it matters, in an append-only ledger, and
+  **756 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -137,5 +145,5 @@ Free Software Foundation. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
 
-The land in `assets/` and in `assembler/tests/data/` comes from Natural Earth, which is
-in the public domain.
+Land, lakes and ice in `assets/`, and the land in `assembler/tests/data/`, come from Natural
+Earth, which is in the public domain.

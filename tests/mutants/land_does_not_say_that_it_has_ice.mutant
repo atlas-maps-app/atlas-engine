@@ -1,0 +1,8 @@
+# The corners do not say that some of them are of ice.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib a_land_knows_what_is_on_it
+--- find
+has_ice: ground.ice.is_some()
+--- replace
+has_ice: false
+--- end

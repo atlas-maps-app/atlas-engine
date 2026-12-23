@@ -1,19 +1,22 @@
-//! Land for the tests: the one that ships, worlds that nobody lives on, and an
-//! independent answer to the question where land is.
+//! Land for the tests, and what is on it: that which ships, worlds that nobody lives
+//! on, and an independent answer to the question what is where.
 //!
-//! [`Map`] knows Natural Earth's own polygons, in latitude and longitude, and
-//! nothing else: no cube, no tiles, no levels, no steps, no GPU. Together with
-//! the rays of [`crate::reference`] it says what every pixel has to show.
+//! [`Map`] knows Natural Earth's own polygons, or those that a test makes up, in
+//! latitude and longitude, and nothing else: no cube, no tiles, no levels, no steps,
+//! no GPU. Together with the rays of [`crate::reference`] it says what every pixel
+//! has to show.
 
 use crate::reference::screen_ray;
-use crate::{Shot, source};
+use crate::{Rng, SUN, Shot, engine, source};
+use atlas_camera::Camera;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::mosaic::{Builder, Cover, Mosaic, STEPS, Size};
-use atlas_geo::{Areas, Place, ecef_to_geodetic, ray_ellipsoid};
-use atlas_globe::{ALBEDO, LAND_ALBEDO};
-use atlas_land::{Corners, Land};
+use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
+use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO};
+use atlas_land::{Corners, Ground, Land};
 use atlas_math::{DVec3, f16_to_f32};
+use std::f64::consts::TAU;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -21,35 +24,61 @@ use std::sync::OnceLock;
 /// itself looks for it where the repository has it, seen from the build folder, and that
 /// may be anywhere (`CARGO_TARGET_DIR`).
 pub fn shipped_file() -> PathBuf {
-    source::root().join("assets/land.mosaic")
+    file_of("land")
 }
 
-/// Land in all the forms it takes on its way to the GPU.
+/// The files of land, lakes and ice.
+pub fn shipped_files() -> [PathBuf; 3] {
+    ["land", "lakes", "ice"].map(file_of)
+}
+
+fn file_of(what: &str) -> PathBuf {
+    source::root().join("assets").join(format!("{what}.mosaic"))
+}
+
+/// Land in all the forms it takes on its way to the GPU, and what is on it.
 pub struct World {
     pub mosaic: Mosaic,
+    pub lakes: Option<Mosaic>,
+    pub ice: Option<Mosaic>,
     pub land: Land,
     pub corners: Corners,
 }
 
 impl World {
+    /// Land with nothing on it.
     pub fn new(mosaic: Mosaic) -> Self {
         let (land, corners) = Land::new(&mosaic).expect("land that can be drawn");
-        Self { mosaic, land, corners }
+        Self { mosaic, lakes: None, ice: None, land, corners }
+    }
+
+    pub fn of(mosaic: Mosaic, lakes: Option<Mosaic>, ice: Option<Mosaic>) -> Self {
+        let ground = Ground { land: &mosaic, lakes: lakes.as_ref(), ice: ice.as_ref() };
+        let (land, corners) = Land::of(ground).expect("a ground that can be drawn");
+        Self { mosaic, lakes, ice, land, corners }
     }
 
     /// The land that ships, read as an application reads it.
     pub fn shipped() -> &'static Self {
         static WORLD: OnceLock<World> = OnceLock::new();
-        WORLD.get_or_init(|| {
-            let file = std::fs::read(shipped_file()).expect("the land that ships");
-            Self::new(atlas_gate::mosaic(&file, 64 << 20).expect("the land that ships"))
-        })
+        WORLD.get_or_init(|| Self::new(shipped_mosaic(0)))
     }
 
-    /// Gives an engine the land that ships if `features` have land, as the program does,
-    /// and returns what a frame needs of it.
+    /// The same with the lakes and the ice that ship.
+    pub fn everything() -> &'static Self {
+        static WORLD: OnceLock<World> = OnceLock::new();
+        WORLD.get_or_init(|| Self::of(shipped_mosaic(0), Some(shipped_mosaic(1)), Some(shipped_mosaic(2))))
+    }
+
+    /// Gives an engine the land that ships if `features` have land, as the program does, and
+    /// what is on it if they have any of that. Returns what a frame needs of it.
     pub fn given(engine: &mut Engine, features: Features) -> Option<&'static Land> {
-        let world = features.contains(Features::LAND).then(Self::shipped)?;
+        let on_it = features.contains(Features::LAKES) || features.contains(Features::ICE);
+        if on_it { Self::everything() } else { Self::shipped() }.given_to(engine, features)
+    }
+
+    pub fn given_to(&'static self, engine: &mut Engine, features: Features) -> Option<&'static Land> {
+        let world = features.contains(Features::LAND).then_some(self)?;
         engine.set_land(Some(&world.corners)).expect("land for the engine");
         Some(&world.land)
     }
@@ -71,6 +100,10 @@ impl World {
     /// Land where this one has sea, and sea where it has land, with the very same
     /// coast.
     pub fn turned_inside_out(&self) -> Self {
+        Self::new(self.all_but_the_land())
+    }
+
+    fn all_but_the_land(&self) -> Mosaic {
         let mut builder = Builder::new(self.mosaic.levels(), self.mosaic.size()).unwrap();
         for (i, piece) in self.mosaic.pieces().iter().enumerate() {
             for chain in self.mosaic.chains(i) {
@@ -84,7 +117,7 @@ impl World {
             };
             builder.end_piece(cover, piece.quarters().is_some()).unwrap();
         }
-        Self::new(builder.finish().unwrap())
+        builder.finish().unwrap()
     }
 
     /// Whether there is land at a place given in ECEF, 1 or 0, by the outlines on the last
@@ -96,30 +129,125 @@ impl World {
     /// step (`atlas_land::fans`). So it may run up to three quarters of a step, 36 m,
     /// beside its line.
     pub fn shows(&self, p: DVec3) -> f64 {
-        const SQUARE: u16 = STEPS / 4;
-        let (piece, place) = self.mosaic.find(atlas_geo::cube::to_unit(p), self.mosaic.levels() - 1);
-        for edge in self.mosaic.chains(piece).flat_map(|chain| chain.windows(2)) {
-            let low = [0, 1].map(|axis| edge[0][axis].min(edge[1][axis]));
-            let high = [0, 1].map(|axis| edge[0][axis].max(edge[1][axis]));
-            if [0, 1].iter().any(|axis| place[*axis] < f64::from(low[*axis]) - 0.75 || place[*axis] > f64::from(high[*axis]) + 0.75) {
-                continue;
-            }
-            let [from, to] = [edge[0], edge[1]].map(|end| end.map(f64::from));
-            let along = [to[0] - from[0], to[1] - from[1]];
-            let length = along[0].hypot(along[1]);
-            let leaves = (0..2).any(|axis| low[axis] < high[axis] && low[axis] / SQUARE != (high[axis] - 1) / SQUARE);
-            let beside = ((place[0] - from[0]) * along[1] - (place[1] - from[1]) * along[0]).abs() / length;
-            if (length > 45.0 || leaves) && beside < 0.75 {
-                return 0.5;
-            }
-        }
-        f64::from(u8::from(self.mosaic.winding(piece, place) != 0))
+        shown_by(&self.mosaic, p)
+    }
+
+    /// The same of the lakes and the ice as well.
+    pub fn layers_at(&self, p: DVec3) -> Layers {
+        let of = |mosaic: &Option<Mosaic>| mosaic.as_ref().map_or(0.0, |mosaic| shown_by(mosaic, p));
+        [self.shows(p), of(&self.lakes), of(&self.ice)]
     }
 }
 
-fn coarse_areas() -> Areas {
+/// As [`World::shows`] says.
+fn shown_by(mosaic: &Mosaic, p: DVec3) -> f64 {
+    const SQUARE: u16 = STEPS / 4;
+    let (piece, place) = mosaic.find(atlas_geo::cube::to_unit(p), mosaic.levels() - 1);
+    for edge in mosaic.chains(piece).flat_map(|chain| chain.windows(2)) {
+        let low = [0, 1].map(|axis| edge[0][axis].min(edge[1][axis]));
+        let high = [0, 1].map(|axis| edge[0][axis].max(edge[1][axis]));
+        if [0, 1].iter().any(|axis| place[*axis] < f64::from(low[*axis]) - 0.75 || place[*axis] > f64::from(high[*axis]) + 0.75) {
+            continue;
+        }
+        let [from, to] = [edge[0], edge[1]].map(|end| end.map(f64::from));
+        let along = [to[0] - from[0], to[1] - from[1]];
+        let length = along[0].hypot(along[1]);
+        let leaves = (0..2).any(|axis| low[axis] < high[axis] && low[axis] / SQUARE != (high[axis] - 1) / SQUARE);
+        let beside = ((place[0] - from[0]) * along[1] - (place[1] - from[1]) * along[0]).abs() / length;
+        if (length > 45.0 || leaves) && beside < 0.75 {
+            return 0.5;
+        }
+    }
+    f64::from(u8::from(mosaic.winding(piece, place) != 0))
+}
+
+fn shipped_mosaic(n: usize) -> Mosaic {
+    let file = std::fs::read(&shipped_files()[n]).expect("a file that ships");
+    atlas_gate::mosaic(&file, 64 << 20).expect("a file that ships")
+}
+
+/// What a place on the ground can be: nothing else, in a picture.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// The sea and lakes, which look the same.
+    Water,
+    Land,
+    Ice,
+}
+
+impl Kind {
+    pub const ALL: [Self; 3] = [Self::Water, Self::Land, Self::Ice];
+}
+
+/// How much of something each [`Kind`] has, 0 to 1.
+pub type Shares = [f64; 3];
+
+/// Whether there is land at a place, a lake, and ice: 1 for yes, 0 for no, a half for what
+/// cannot be told.
+pub type Layers = [f64; 3];
+
+/// What one sees of them. Ice is over everything, and lakes are only on land.
+pub fn visible([land, lake, ice]: Layers) -> Shares {
+    let dry = land.min(1.0 - lake);
+    [(1.0 - dry).min(1.0 - ice), dry.min(1.0 - ice), ice]
+}
+
+/// Natural Earth's land for maps at 1:110 million.
+pub fn coarse_areas() -> Areas {
     let file = std::fs::read(source::root().join("assembler/tests/data/ne_110m_land.zip")).expect("Natural Earth's land");
     atlas_gate::shapefile_areas(&atlas_gate::unzip(&file, "ne_110m_land.shp", 1 << 20).unwrap()).unwrap()
+}
+
+/// Natural Earth's land for maps at 1:110 million with lakes and ice on it that nobody has ever
+/// seen, and a map of each [`Layer`](atlas_frame::Layer). Lakes have islands, some of them reach
+/// across a coast; ice is on land, on lakes and at sea. All that reaches beyond 80 degrees is
+/// under ice to its very coast. Many of them overlap, on the maps: the world is made of what is
+/// in any of them.
+pub fn made_up() -> &'static (World, [Map; 3]) {
+    static MADE: OnceLock<(World, [Map; 3])> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let (land, mut rng) = (coarse_areas(), Rng(0x1a4e_51ce));
+        let polar = |area: &usize| land.rings_of(*area).flatten().any(|place| place.lat().abs() > 80 * Place::DEGREE);
+        let polar = (0..land.len()).filter(polar).map(|area| land.rings_of(area).map(<[Place]>::to_vec).collect());
+        let lakes: Vec<_> = (0..700).map(|_| blob(&mut rng, [-0.6, 0.7], true)).collect();
+        let ice = (0..150).map(|_| blob(&mut rng, [0.0, 0.9], false)).chain(polar).collect();
+        let [lakes, ice] = [lakes, ice].map(areas_of);
+        let tiles = |areas: &Areas| atlas_assembler::mosaic(&atlas_assembler::union(std::slice::from_ref(areas)), 7).expect("tiles");
+        let world = World::of(tiles(&land), Some(tiles(&lakes)), Some(tiles(&ice)));
+        (world, [land, lakes, ice].map(|areas| Map::new(&areas)))
+    })
+}
+
+/// The rings of an area anywhere between 75 degrees north and south, with a wavy outline whose
+/// radius is ten to the power of something in `radius`, in degrees, and an island in the middle
+/// if there is to be one.
+fn blob(rng: &mut Rng, radius: [f64; 2], island: bool) -> Vec<Vec<Place>> {
+    let (lat, radius) = (rng.range(-1.0, 1.0).asin().to_degrees().clamp(-75.0, 75.0), 10f64.powf(rng.range(radius[0], radius[1])));
+    let across = 1.0 / lat.to_radians().cos();
+    let lon = rng.range(-1.0, 1.0) * (179.0 - 1.6 * radius * across);
+    // Between 0.45 and 1.55 of its radius, so that the island stays inside.
+    let mut ring = |radius: f64| {
+        let (corners, waves) = (rng.range(12.0, 80.0) as u32, [(); 2].map(|()| rng.range(0.0, TAU)));
+        let place = |i: u32| {
+            let turn = TAU * f64::from(i) / f64::from(corners);
+            let radius = radius * (1.0 + 0.35 * (3.0 * turn + waves[0]).sin() + 0.2 * (7.0 * turn + waves[1]).sin());
+            Place::from_degrees(lat + radius * turn.cos(), lon + radius * turn.sin() * across).expect("a place")
+        };
+        (0..corners).map(place).collect::<Vec<_>>()
+    };
+    if island { vec![ring(radius), ring(0.25 * radius)] } else { vec![ring(radius)] }
+}
+
+fn areas_of(all: Vec<Vec<Vec<Place>>>) -> Areas {
+    let (mut places, mut ring_ends, mut area_ends) = (Vec::new(), Vec::new(), Vec::new());
+    for area in all {
+        for ring in area {
+            places.extend(ring);
+            ring_ends.push(places.len() as u32);
+        }
+        area_ends.push(ring_ends.len() as u32);
+    }
+    Areas::new(places, ring_ends, area_ends).expect("areas")
 }
 
 /// Latitude and longitude, in degrees.
@@ -177,8 +305,24 @@ pub struct Seen {
     pub ground: f64,
     /// How much of that ground is land.
     pub land: f64,
+    /// And how much is ice. The rest is water.
+    pub ice: f64,
     /// Whether that could not be told somewhere in it ([`World::shows`]: a half).
     pub unsure: bool,
+    /// Whether the outline of some layer goes through it, be it one that nobody can see: a coast
+    /// under ice.
+    pub outline: bool,
+}
+
+impl Seen {
+    /// The one kind that all of its ground is, if there is only one.
+    pub fn only(self) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| self.shares()[*kind as usize] == 1.0)
+    }
+
+    pub fn shares(self) -> Shares {
+        [1.0 - self.land - self.ice, self.land, self.ice]
+    }
 }
 
 /// A pixel of a picture, across and down, or one beside it.
@@ -186,20 +330,30 @@ pub type Pixel = [i32; 2];
 
 /// Asks `shows` for `fine` x `fine` places in a pixel, given in ECEF: 1 for land, 0 for
 /// sea, a half for neither.
-pub fn seen_in(view: &View, [x, y]: Pixel, fine: u32, shows: impl Fn(DVec3) -> f64) -> Seen {
+pub fn seen_in(view: &View, pixel: Pixel, fine: u32, shows: impl Fn(DVec3) -> f64) -> Seen {
+    all_seen_in(view, pixel, fine, |p| [shows(p), 0.0, 0.0])
+}
+
+/// The same with all that is on the land.
+pub fn all_seen_in(view: &View, [x, y]: Pixel, fine: u32, shows: impl Fn(DVec3) -> Layers) -> Seen {
     let (eye, n) = (view.camera.pos, f64::from(fine));
-    let (mut ground, mut land, mut unsure) = (0u32, 0.0, false);
+    let (mut ground, mut land, mut ice, mut unsure, mut layers) = (0u32, 0.0, 0.0, false, [0.0; 3]);
     for i in 0..fine * fine {
         let [dx, dy] = [i % fine, i / fine].map(|at| (f64::from(at) + 0.5) / n);
         let ray = screen_ray(view, f64::from(x) + dx, f64::from(y) + dy).normalize();
         if let Some((near, _)) = ray_ellipsoid(eye, ray).filter(|(near, _)| *near > 0.0) {
             ground += 1;
-            let here = shows(eye + ray * near);
-            land += here;
-            unsure |= here == 0.5;
+            let there = shows(eye + ray * near);
+            let here = visible(there);
+            land += here[Kind::Land as usize];
+            ice += here[Kind::Ice as usize];
+            unsure |= here.contains(&0.5);
+            layers.iter_mut().zip(there).for_each(|(sum, is)| *sum += is);
         }
     }
-    Seen { ground: f64::from(ground) / (n * n), land: if ground == 0 { 0.0 } else { land / f64::from(ground) }, unsure }
+    let of_the_ground = |some: f64| if ground == 0 { 0.0 } else { some / f64::from(ground) };
+    let outline = layers.iter().any(|sum| *sum != 0.0 && *sum != f64::from(ground));
+    Seen { ground: f64::from(ground) / (n * n), land: of_the_ground(land), ice: of_the_ground(ice), unsure, outline }
 }
 
 /// Something about every pixel of a picture and those beside it, up to a number of them.
@@ -245,10 +399,15 @@ impl Expected {
     /// By 16 rays for a pixel, but by the one in its middle where those in the pixels up to
     /// two away all meet the same.
     pub fn new(view: &View, shows: impl Fn(DVec3) -> f64 + Sync) -> Self {
-        let once = Picture::new(view, 4, |pixel| seen_in(view, pixel, 1, &shows));
+        Self::of_all(view, |p| [shows(p), 0.0, 0.0])
+    }
+
+    /// The same with all that is on the land.
+    pub fn of_all(view: &View, shows: impl Fn(DVec3) -> Layers + Sync) -> Self {
+        let once = Picture::new(view, 4, |pixel| all_seen_in(view, pixel, 1, &shows));
         Self(Picture::new(view, 2, |pixel| {
             let here = once.at(pixel);
-            if around(pixel, 2).all(|pixel| once.at(pixel) == here) { here } else { seen_in(view, pixel, 4, &shows) }
+            if around(pixel, 2).all(|pixel| once.at(pixel) == here) { here } else { all_seen_in(view, pixel, 4, &shows) }
         }))
     }
 
@@ -259,10 +418,13 @@ impl Expected {
     /// Whether all pixels up to `r` away, 2 at most, show the same as far as there is ground
     /// in them: nothing but land (`Some(true)`) or nothing but sea.
     pub fn all_around(&self, pixel: Pixel, r: i32) -> Option<bool> {
-        let first = self.at(pixel);
-        let whole = |s: Seen| s.land == 0.0 || s.land == 1.0;
-        let same = |s: Seen| s.ground == 0.0 || (whole(s) && s.land == first.land);
-        (whole(first) && around(pixel, r).all(|pixel| same(self.at(pixel)))).then_some(first.land == 1.0)
+        self.only(pixel, r).map(|kind| kind == Kind::Land)
+    }
+
+    /// The same for a picture with ice in it: which one of the three all of them show.
+    pub fn only(&self, pixel: Pixel, r: i32) -> Option<Kind> {
+        let first = self.at(pixel).only()?;
+        around(pixel, r).map(|pixel| self.at(pixel)).all(|s| s.ground == 0.0 || s.only() == Some(first)).then_some(first)
     }
 }
 
@@ -270,10 +432,65 @@ impl Expected {
 /// so small that the rays of [`Expected`] pass beside it. An outline of a coarser level may be
 /// up to 0.7 pixels beside its place, and what a pixel shows in the one next to it.
 pub fn something_else_near(view: &View, pixel: Pixel, land: bool, shows: impl Fn(DVec3) -> f64) -> bool {
+    something_near_but(if land { Kind::Land } else { Kind::Water }, view, pixel, |p| [shows(p), 0.0, 0.0])
+}
+
+/// The same with all that is on the land. An outline that cannot be seen is something, too: if a
+/// lake ends a little beyond the coast, or a coast is under the edge of the ice, and both are
+/// moved a little, each in its own way, some of the land between them may show.
+pub fn something_near_but(kind: Kind, view: &View, pixel: Pixel, shows: impl Fn(DVec3) -> Layers) -> bool {
     around(pixel, 1).any(|pixel| {
-        let seen = seen_in(view, pixel, 64, &shows);
-        seen.ground > 0.0 && seen.land != f64::from(u8::from(land))
+        let seen = all_seen_in(view, pixel, 64, &shows);
+        seen.ground > 0.0 && (seen.outline || seen.only() != Some(kind))
     })
+}
+
+/// Of a picture, in pixels.
+pub type Pixels = (u32, u32);
+
+/// From above a place, looking down by `pitch` (in degrees, all of them), with the sun
+/// behind the viewer.
+pub fn from(lat: f64, lon: f64, height: f64, [heading, pitch, fov]: [f64; 3], size: Pixels) -> View {
+    turned(lat, lon, height, [heading, pitch, 0.0, fov], size)
+}
+
+/// The same with the head on one side.
+pub fn turned(lat: f64, lon: f64, height: f64, look: [f64; 4], size: Pixels) -> View {
+    let [heading, pitch, roll, fov] = look.map(f64::to_radians);
+    lit(Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), heading, pitch, roll, fov), size)
+}
+
+pub fn lit(camera: Camera, (width, height): Pixels) -> View {
+    View { camera, width, height, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
+}
+
+/// From 2 m to 50,000 km over any place, in any direction from up to down. Every fourth
+/// one is close to an edge of the cube that the tiles are on, every eighth to a corner.
+pub fn anywhere(rng: &mut Rng, n: usize, size: Pixels) -> View {
+    let mut under = rng.direction();
+    if n % 4 == 3 {
+        under = by_an_edge(rng, n / 4, 10f64.powf(-1.0 - 5.0 * (n % 64) as f64 / 64.0));
+    }
+    let place = ecef_to_geodetic(under * (WGS84_A / under.length()));
+    let look = [rng.range(0.0, 360.0), rng.range(-90.0, 10.0), rng.range(20.0, 100.0)];
+    from(place.lat.to_degrees(), place.lon.to_degrees(), 10f64.powf(rng.range(0.3, 7.7)), look, size)
+}
+
+/// A direction close to an edge of the cube that the tiles are on, for every second `n` to a
+/// corner. `far`: by how much of half a face it may be beside it.
+pub fn by_an_edge(rng: &mut Rng, n: usize, far: f64) -> DVec3 {
+    let mut near = |far: f64| 1.0 + rng.range(-1.0, 1.0) * far;
+    let mut p = [1.0, near(far), if n % 2 == 1 { near(far) } else { near(1.0) - 1.0 }];
+    p.iter_mut().for_each(|v| *v = if rng.unit() < 0.5 { -*v } else { *v });
+    p.rotate_left(n / 2 % 3);
+    DVec3::new(p[0] * WGS84_A, p[1] * WGS84_A, p[2] * WGS84_B)
+}
+
+/// An engine that draws `world`.
+pub fn engine_with(world: &World, size: Pixels) -> Engine {
+    let mut engine = engine(size.0, size.1, OutputMode::LinearHdr);
+    engine.set_land(Some(&world.corners)).unwrap();
+    engine
 }
 
 /// A frame as an application builds it, with the land of `world` or without any.
@@ -294,6 +511,21 @@ pub fn shoot_land(engine: &mut Engine, view: &View, world: &World, features: Fea
     (Shot { width, height, rgba, stats }, frame.tiles().len())
 }
 
+/// How much of a pixel each [`Kind`] has, from its colour alone. `None` where it is black.
+/// The picture must have nothing but the globe in it, and what is on that.
+///
+/// The three colours are not so far from lying in one plane, with black: half floats, which
+/// are right to a 2000th, tell the shares to a 50th.
+pub fn shares_in(rgba: [f32; 4]) -> Option<Shares> {
+    let vector = |rgb: [f64; 3]| DVec3::new(rgb[0], rgb[1], rgb[2]);
+    let [water, land, ice] = [ALBEDO, LAND_ALBEDO, ICE_ALBEDO].map(vector);
+    let seen = vector([rgba[0], rgba[1], rgba[2]].map(f64::from));
+    // seen = brightness * (w water + l land + i ice), w + l + i = 1: Cramer's rule.
+    let shares = [land.cross(ice), ice.cross(water), water.cross(land)].map(|others| seen.dot(others) / water.dot(land.cross(ice)));
+    let brightness = shares.iter().sum::<f64>();
+    (seen.z > 0.0).then(|| shares.map(|share| share / brightness))
+}
+
 /// How much of a pixel is land, from its colour alone: in the light of the sun, however
 /// bright, red and blue have another ratio on land than at sea. `None` where it is black.
 /// The picture must have nothing but the globe and its land in it.
@@ -307,12 +539,13 @@ pub fn land_in(rgba: [f32; 4]) -> Option<f64> {
 /// Compares pictures of nothing but the globe and its land with what they have to show.
 #[derive(Default, Debug)]
 pub struct Comparison {
-    /// Pixels with nothing but land or nothing but sea around them. All of them were right.
-    pub clear: u32,
-    /// The others, and how much of each was wrong, and which way.
+    /// Pixels with nothing but water around them, or nothing but land, or nothing but ice. All
+    /// of them were right.
+    pub clear: [u32; 3],
+    /// The others, and how much of each [`Kind`] was wrong in them, and which way.
     pub coast: u32,
-    off: f64,
-    bias: f64,
+    off: Shares,
+    bias: Shares,
     /// And those of which nobody can tell so exactly ([`Seen::unsure`]). They are not judged.
     pub unsure: u32,
     /// Pixels that seemed clear until one looked closer.
@@ -320,12 +553,22 @@ pub struct Comparison {
     /// Pixels in which the driver has left one sample out ([`Comparison::add`]).
     pub left_out: u32,
     coarser: bool,
+    /// How many may still be wrong as [`Comparison::but_for`] says.
+    excused: u32,
 }
 
 impl Comparison {
     /// Of outlines on a coarser level than those that are asked ([`something_else_near`]).
     pub fn of_a_coarser_level() -> Self {
         Self { coarser: true, ..Self::default() }
+    }
+
+    /// As strict as ever, but for so many pixels that seemed clear and have an outline in them all
+    /// the same. Those may be wrong by two samples: outlines of two layers that all but touch leave
+    /// slivers, and one that is thinner than the distance of two rays can still run from one sample
+    /// to another.
+    pub fn but_for(pixels: u32) -> Self {
+        Self { excused: pixels, ..Self::default() }
     }
 
     /// Panics where a pixel is wrong with nothing else near it, unless only one of its four
@@ -336,44 +579,86 @@ impl Comparison {
     /// the picture. If a triangle is all but a line it is now and then taken to go the other
     /// way, and is not drawn. The next sample to such a line may be in it.
     pub fn add(&mut self, view: &View, shot: &Shot, shows: impl Fn(DVec3) -> f64 + Sync) {
-        let seen = Expected::new(view, &shows);
+        let shares = |rgba| land_in(rgba).map(|land| [1.0 - land, land, 0.0]);
+        self.compare(view, shot, |p| [shows(p), 0.0, 0.0], shares, 0.02);
+    }
+
+    /// The same for a picture of all that is on the land.
+    pub fn add_all(&mut self, view: &View, shot: &Shot, shows: impl Fn(DVec3) -> Layers + Sync) {
+        self.compare(view, shot, shows, shares_in, 0.05);
+    }
+
+    /// `shares`: what a colour says, to `exact`.
+    fn compare(
+        &mut self,
+        view: &View,
+        shot: &Shot,
+        shows: impl Fn(DVec3) -> Layers + Sync,
+        shares: impl Fn([f32; 4]) -> Option<Shares>,
+        exact: f64,
+    ) {
+        let seen = Expected::of_all(view, &shows);
         for (i, rgba) in shot.rgba.iter().enumerate() {
             let pixel = [i as i32 % shot.width as i32, i as i32 / shot.width as i32];
             let here = seen.at(pixel);
-            let Some(land) = land_in(*rgba).filter(|_| here.ground == 1.0) else { continue };
-            let Some(expected) = seen.all_around(pixel, 1) else {
+            let Some(shown) = shares(*rgba).filter(|_| here.ground == 1.0) else { continue };
+            // How much of the pixel is not what it should be.
+            let apart = |should: Shares| shown.iter().zip(should).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            let Some(expected) = seen.only(pixel, 1) else {
                 if here.unsure {
                     self.unsure += 1;
                     continue;
                 }
                 self.coast += 1;
-                self.off += (land - here.land).abs();
-                self.bias += land - here.land;
+                for (kind, should) in here.shares().into_iter().enumerate() {
+                    self.off[kind] += (shown[kind] - should).abs();
+                    self.bias[kind] += shown[kind] - should;
+                }
                 continue;
             };
-            if (land - f64::from(u8::from(expected))).abs() < 0.02 {
-                self.clear += 1;
+            if apart(here.shares()) < exact {
+                self.clear[expected as usize] += 1;
                 continue;
             }
             // Far off near the horizon a strait can be so thin that every ray passes beside it
             // and one of the GPU's four samples does not.
-            let closer = seen_in(view, pixel, 64, &shows).land;
-            let mut thin = closer > 0.0 && closer < 1.0 && (land - closer).abs() < 0.3;
-            thin |= self.coarser && something_else_near(view, pixel, expected, &shows);
+            let closer = all_seen_in(view, pixel, 64, &shows);
+            let mut thin = closer.only().is_none() && apart(closer.shares()) < 0.3;
+            if !thin && self.excused > 0 && closer.outline && apart(closer.shares()) < 0.55 {
+                self.excused -= 1;
+                thin = true;
+            }
+            thin |= self.coarser && something_near_but(expected, view, pixel, &shows);
             self.thin += u32::from(thin);
             self.left_out += u32::from(!thin);
-            let one_sample = (land - closer).abs() < 0.26 && self.left_out <= 3;
-            assert!(thin || one_sample, "pixel {pixel:?}: {land} of it is land instead of {closer}, in {view:?}");
+            let one_sample = apart(closer.shares()) < 0.26 && self.left_out <= 3;
+            assert!(thin || one_sample, "pixel {pixel:?}: {shown:?} (water, land, ice) instead of {closer:?}, in {view:?}");
         }
     }
 
     /// How much of a pixel at a coast is wrong, on average.
     pub fn off(&self) -> f64 {
-        self.off / f64::from(self.coast)
+        self.off_of(Kind::Land)
     }
 
     /// How much more land there is in such a pixel than there should be, on average.
     pub fn bias(&self) -> f64 {
-        self.bias / f64::from(self.coast)
+        self.bias_of(Kind::Land)
+    }
+
+    /// How much more or less of a kind there is than there should be, on average, in a pixel
+    /// where any two of them meet.
+    pub fn off_of(&self, kind: Kind) -> f64 {
+        self.off[kind as usize] / f64::from(self.coast)
+    }
+
+    /// How much more of it there is.
+    pub fn bias_of(&self, kind: Kind) -> f64 {
+        self.bias[kind as usize] / f64::from(self.coast)
+    }
+
+    /// All pixels with nothing else around them.
+    pub fn all_clear(&self) -> u32 {
+        self.clear.iter().sum()
     }
 }

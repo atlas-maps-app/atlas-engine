@@ -40,7 +40,12 @@ atlas - globe renderer
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
-  --no-land              turn the land part off
+  --lakes FILE           the lakes on it                      [lakes.mosaic, for the
+                         program's own land only]
+  --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
+  --no-land              turn the land part off, and with it what is on it
+  --no-lakes             turn the lakes part off
+  --no-ice               turn the ice part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
@@ -85,8 +90,11 @@ struct Args {
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
-    /// The file with the land, if not the one that comes with the program.
+    /// The files with the land, the lakes and the ice, if not those that come with the
+    /// program.
     land: Option<String>,
+    lakes: Option<String>,
+    ice: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<PathBuf>,
     bundled: bool,
@@ -142,7 +150,7 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND),
+        features: Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND).with(Features::LAKES).with(Features::ICE),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -154,6 +162,8 @@ fn parse_args() -> Result<Args, String> {
         // one: nothing in the environment can put another in its place.
         vulkan: if bundled { None } else { std::env::var("ATLAS_VK_LIB").ok() },
         land: None,
+        lakes: None,
+        ice: None,
         program,
         bundled,
     };
@@ -208,7 +218,11 @@ fn parse_args() -> Result<Args, String> {
             "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
+            "--lakes" => a.lakes = Some(value("--lakes")?),
+            "--ice" => a.ice = Some(value("--ice")?),
             "--no-land" => a.features = a.features.without(Features::LAND),
+            "--no-lakes" => a.features = a.features.without(Features::LAKES),
+            "--no-ice" => a.features = a.features.without(Features::ICE),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
@@ -295,7 +309,7 @@ fn run(a: &Args) -> Result<(), String> {
     let view = view_from(a.camera(), (width, height), a.time.unwrap_or_else(now), a.exposure);
     let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let land = land::give(a, a.features, &mut engine)?;
-    let features = if land.is_some() { a.features } else { a.features.without(Features::LAND) };
+    let features = land::present(a.features, land.as_ref());
     let scene = Scene { sky, land: land.as_ref() };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
@@ -354,7 +368,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}",
             width,
             height,
             settings.tier,
@@ -364,6 +378,9 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::SUN),
             on(Features::DITHER),
             on(Features::LAND),
+            // On nothing there is nothing.
+            on(Features::LAND.with(Features::LAKES)),
+            on(Features::LAND.with(Features::ICE)),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

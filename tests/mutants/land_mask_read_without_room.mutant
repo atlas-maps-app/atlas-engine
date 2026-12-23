@@ -1,0 +1,9 @@
+# What a GPU has rounded down is taken for the next number below: a sample of ice may be four of
+# land then.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_ice_is_the_same_however_a_gpu_rounds_the_mask
+--- find
+floor(21.25 * land + 0.5)
+--- replace
+floor(21.25 * land + 0.1)
+--- end

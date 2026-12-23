@@ -1,0 +1,8 @@
+# When the land is switched off and on again there is nothing on it any more.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test window e2e_window_switches_lakes_and_ice
+--- find
+return features.without(Features::LAND) };
+--- replace
+return features.without(Features::LAND).without(Features::LAKES).without(Features::ICE) };
+--- end

@@ -1,0 +1,8 @@
+# The switch of the lakes switches the ice.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test land_life e2e_lakes_or_ice_that_are_off_are_not_there
+--- find
+Self::Ice => Features::ICE,
+--- replace
+Self::Ice => Features::LAKES,
+--- end

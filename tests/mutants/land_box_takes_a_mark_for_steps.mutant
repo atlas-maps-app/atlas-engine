@@ -1,0 +1,8 @@
+# The mark of a strip's first corner is taken for 32,768 steps up.
+file: crates/atlas_land/src/fans.rs
+killed-by: -p atlas_land --test fans corners_are_within_their_box
+--- find
+let up = word & (BEGINS - 1);
+--- replace
+let up = word & 0xffff;
+--- end

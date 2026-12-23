@@ -1,0 +1,8 @@
+# Ice is painted a little fainter: four samples of it look like three, and some land.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p e2e --test lakes_and_ice e2e_known_lakes_islands_and_glaciers_are_there
+--- find
+const ICE: f32 = 240.0 / 255.0;
+--- replace
+const ICE: f32 = 228.0 / 255.0;
+--- end

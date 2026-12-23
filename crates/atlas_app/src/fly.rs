@@ -12,7 +12,8 @@
 //! passes in steps of 1/60 s and the tier is fixed: the same script always
 //! gives the same pictures. The input still goes through the window system.
 
-use crate::{Args, land, now, save_png, view_from};
+use crate::land::{self, Asked};
+use crate::{Args, now, save_png, view_from};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
 use atlas_frame::adaptive::{Adaptive, Target};
@@ -36,6 +37,7 @@ pub const KEYS: &str = "\
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
+  K I               lakes, ice on or off
   home              back to the start
   escape            quit
 ";
@@ -112,6 +114,10 @@ struct App<'a> {
     drawn: u64,
 }
 
+fn toggle(features: Features, part: Features) -> Features {
+    if features.contains(part) { features.without(part) } else { features.with(part) }
+}
+
 fn motion_for(key: Key) -> Option<Motion> {
     Some(match key {
         Key::W => Motion::Forward,
@@ -159,7 +165,6 @@ impl App<'_> {
     }
 
     fn command(&mut self, key: Key) {
-        let toggle = |f: Features, part: Features| if f.contains(part) { f.without(part) } else { f.with(part) };
         match key {
             Key::Digit0 => self.fixed_tier = None,
             Key::Digit1 | Key::Digit2 | Key::Digit3 | Key::Digit4 => {
@@ -170,7 +175,9 @@ impl App<'_> {
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
-            Key::C => self.toggle_land(),
+            Key::C => self.toggle_ground(Features::LAND),
+            Key::K => self.toggle_ground(Features::LAKES),
+            Key::I => self.toggle_ground(Features::ICE),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -187,20 +194,34 @@ impl App<'_> {
         }
     }
 
-    /// Off, nothing of it is left in anybody's memory; on, its file is read again.
-    fn toggle_land(&mut self) {
-        if self.land.is_some() {
-            // (If the GPU does not come to an end the land stays, and so does its key.)
-            let _ = self.drop_land();
-            return;
+    /// The land, or what is on it. Off, nothing of it is left in anybody's memory; on, its
+    /// file is read again. (All of the ground is in one buffer of the GPU, so it goes and comes
+    /// as a whole. What is on the land comes back with it as it was.)
+    fn toggle_ground(&mut self, part: Features) {
+        let mut wanted = toggle(self.features, part);
+        loop {
+            // The files come first. If they are of no use, nothing has been given up for them.
+            let new = match land::load(self.args, wanted, Asked::ByKey) {
+                Ok(new) => new,
+                Err(why) => return crate::complain("the ground stays as it is", &why),
+            };
+            if self.drop_land().is_err() {
+                return; // the GPU does not come to an end: all stays as it is, and so do the keys
+            }
+            let Some((land, corners)) = new else { break };
+            let Err(why) = self.engine.set_land(Some(&corners)) else {
+                self.land = Some(land);
+                break;
+            };
+            let on_the_land = [(Features::LAKES, "no lakes"), (Features::ICE, "no ice")];
+            let new_on_it = on_the_land.iter().find(|(layer, _)| *layer == part && wanted.contains(part));
+            crate::complain(new_on_it.map_or("no land", |(_, what)| what), &why.to_string());
+            if new_on_it.is_none() {
+                break;
+            }
+            wanted = wanted.without(part); // as it was, for which there was room
         }
-        match land::give(self.args, Features::LAND, &mut self.engine) {
-            Ok(land) => self.land = land,
-            Err(why) => crate::complain("no land", &why),
-        }
-        if self.land.is_some() {
-            self.features = self.features.with(Features::LAND);
-        }
+        self.features = land::present(wanted, self.land.as_ref());
     }
 
     fn drop_land(&mut self) -> Result<(), String> {
@@ -270,7 +291,7 @@ impl App<'_> {
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {
             Err(GpuError::NoTarget) if self.land.is_some() => {
-                crate::complain("no land", "the GPU has no memory for it in a window of this size");
+                crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
@@ -327,7 +348,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         engine,
         controls: FlyControls::default(),
         camera: args.camera(),
-        features: if land.is_some() { args.features } else { args.features.without(Features::LAND) },
+        features: land::present(args.features, land.as_ref()),
         land,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
         time,
@@ -520,7 +541,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 30] = [
+const SCRIPT_KEYS: [(&str, Key); 32] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -535,6 +556,8 @@ const SCRIPT_KEYS: [(&str, Key); 30] = [
     ("n", Key::N),
     ("u", Key::U),
     ("c", Key::C),
+    ("k", Key::K),
+    ("i", Key::I),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),

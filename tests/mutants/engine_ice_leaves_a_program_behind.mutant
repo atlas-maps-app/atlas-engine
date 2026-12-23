@@ -1,0 +1,8 @@
+# One of the programs that only a land with ice has is never destroyed.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_ice_that_fails_anywhere_leaves_nothing_behind
+--- find
+[&mut self.counting, &mut self.covering, &mut self.covering_first, &mut self.icing]
+--- replace
+[&mut self.counting, &mut self.covering, &mut self.covering_first]
+--- end

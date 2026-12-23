@@ -1,0 +1,8 @@
+# Samples of ice are taken away from those of the ground and not added to them.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_known_lakes_islands_and_glaciers_are_there
+--- find
+samples -= 4.0 * ice;
+--- replace
+samples -= 5.0 * ice;
+--- end

@@ -1,0 +1,11 @@
+# The globe is to be drawn by the program for ice though there is none in the picture.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test land_life e2e_ice_that_is_out_of_sight_costs_nothing
+--- find
+    if frame.tiles_of(Layer::Ice).is_empty() {
+        features = features.without(Features::ICE);
+    }
+
+--- replace
+
+--- end

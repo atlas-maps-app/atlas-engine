@@ -1,0 +1,9 @@
+# Counts begin at 0. One less than that is 255, which is taken for more than nothing: a lake in
+# the sea is land.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lakes_and_ice e2e_lakes_and_ice_are_where_the_map_has_them
+--- find
+pub const NOTHING: u32 = 0x7f;
+--- replace
+pub const NOTHING: u32 = 0;
+--- end

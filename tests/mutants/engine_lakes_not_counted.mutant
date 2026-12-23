@@ -1,0 +1,8 @@
+# The lakes in a frame are not drawn.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lakes_and_ice e2e_a_lake_takes_away_the_land_under_it_and_no_more
+--- find
+([land, lakes], covering)
+--- replace
+([land, &[]], covering)
+--- end

@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/main.rs
 killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
 --- find
-        features: Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND),
+Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND)
 --- replace
-        features: Features::ALL.with(Features::DITHER).with(Features::LAND),
+Features::ALL.with(Features::DITHER).with(Features::LAND)
 --- end

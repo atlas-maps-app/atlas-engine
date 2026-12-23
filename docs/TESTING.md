@@ -29,7 +29,8 @@ read back and judged. Four kinds of judgement, in order of preference:
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
-     tiles are asked, still with rays.
+     tiles are asked, still with rays. `lakes_and_ice.rs` does the same for what is on
+     the land.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -209,7 +210,8 @@ mapped) so a failure can be looked at.
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
-| Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was |
+| Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
+| Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was; all of it again with lakes and ice, which cost what their tiles say, nothing while they are off and, for ice, nothing out of sight |
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; the file that ships: the Earth's land area on every level, known places, agreement with a coarser map drawn apart |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |

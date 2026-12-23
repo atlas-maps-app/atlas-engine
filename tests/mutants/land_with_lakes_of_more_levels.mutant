@@ -1,0 +1,8 @@
+# Lakes and ice may have more levels than the land.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib layers_that_do_not_fit_are_refused
+--- find
+mosaic.levels() != levels
+--- replace
+mosaic.levels() < levels
+--- end

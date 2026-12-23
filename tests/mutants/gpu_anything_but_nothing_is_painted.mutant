@@ -1,0 +1,8 @@
+# Samples are painted that have less than nothing.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lakes_and_ice e2e_lakes_and_ice_are_where_the_map_has_them
+--- find
+        compareMask: 0x80,
+--- replace
+        compareMask: 0xff,
+--- end

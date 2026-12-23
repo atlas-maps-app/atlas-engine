@@ -1,0 +1,8 @@
+# A single sample of land in a pixel is taken for one of ice.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_lakes_and_ice_are_where_the_map_has_them
+--- find
+floor(0.2 * samples)
+--- replace
+floor(0.2 * samples + 0.8)
+--- end

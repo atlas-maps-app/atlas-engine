@@ -1,32 +1,55 @@
-# Land (`atlas_land`, `shaders/land.vert`, `shaders/cover.*`)
+# Land, lakes and ice (`atlas_land`, `shaders/land.vert`, `shaders/cover.*`)
 
-The land of the Earth on the globe, with its coasts, from all of the Earth down to two
-metres above a beach. The part is `Features::LAND` (not one of `Features::ALL`). The
-program has it on; `--no-land` and the key C switch it off, `--land FILE` takes another
-file. What is drawn is `assets/land.mosaic`: made by [the assembler](assembler.md), let in
-by [the gate](gate.md).
+The land of the Earth on the globe with its coasts, the lakes on it, and glaciers, ice sheets
+and ice shelves, from all of the Earth down to two metres above a beach. These are three parts:
 
-So far land is one colour of the ground and the sea another. The globe's program asks for
-every pixel how much of it is land, mixes the two, and goes on as before. So light, air,
-the lines of the graticule and the output are the same on land as at sea, and are worked
-out once for a pixel.
+| part | off with | key | drawn is | or another file |
+|---|---|---|---|---|
+| `Features::LAND` | `--no-land` | C | `assets/land.mosaic` | `--land FILE` |
+| `Features::LAKES` | `--no-lakes` | K | `assets/lakes.mosaic` | `--lakes FILE` |
+| `Features::ICE` | `--no-ice` | I | `assets/ice.mosaic` | `--ice FILE` |
+
+None is one of `Features::ALL`. The program has all three on. Lakes and ice lie on the land:
+without it they do nothing. The files are made by [the assembler](assembler.md) and let in by
+[the gate](gate.md). The lakes and the ice that come with the program are made for the land that
+does, so with `--land` they are drawn only if they are named as well.
+
+So far land is one colour of the ground, ice another, and lakes look like the sea. The globe's
+program asks for every pixel how much of it is land and how much is ice, mixes the colours, and
+goes on as before. So light, air, the lines of the graticule and the output are the same on all
+of them, and are worked out once for a pixel.
 
 ## How it is drawn
 
 1. **Which tiles** (`choice.rs`, on the CPU, anew for every frame). Beginning with the six
    faces of the cube, the tile that would be drawn the largest is replaced by its quarters,
-   until none is larger than 724 pixels. Then no outline is off by more than 0.7 pixels.
-   Left out are tiles behind the horizon, beside the picture and with nothing but sea. The
-   choice depends on the picture alone, not on the frame before.
-2. **Counting** (first part of the pass). An outline is not cut into triangles that fit
+   until none is larger than 724 pixels. Then no outline is off by more than 0.7 pixels in the
+   middle of the picture. (Towards its corners a lens enlarges. With one of 130 degrees that is
+   eight times, and up to 4 pixels.)
+   Left out are tiles behind the horizon, beside the picture and with nothing in them. The
+   choice depends on the picture alone, not on the frame before. It is one for all layers: one
+   tree says for every tile what each layer has in it.
+2. **Which of their contents.** Most tiles reach beyond the picture. What a layer has in one is
+   drawn if the box around its corners is in the picture, too, and land and lakes only where
+   not all of the tile is ice.
+3. **Counting** (first part of the pass). An outline is not cut into triangles that fit
    together. From one place a triangle goes to every edge of it. Those that turn left
    count one up wherever they cover the picture, those that turn right one down. What
-   remains is how often the outline goes round a place: land is where that is not 0. This
-   is right for any outline, with lakes in it and islands in the lakes. It is counted in a
-   stencil, for four samples of every pixel.
-3. **The mask.** One triangle over the whole picture paints the samples that are land, and
-   the mean of a pixel's four goes into an image with one byte per pixel.
-4. **The globe** (second part of the same pass) reads the mask of the pixel it draws, as an
+   remains is how often the outline goes round a place. Lakes are counted together with the
+   land, the other way round: they take away what the land has put there. Land is where the
+   count is more than none. This is right for any outline, with islands in the lakes and lakes
+   on the islands. It is counted in a stencil, for four samples of every pixel. (Eight bits
+   know no number less than none. So a count begins with 127, and more than that is what has the
+   highest bit.)
+4. **The mask.** One triangle over the whole picture paints the samples that are land. If there
+   is ice in the picture, the same triangle sets all counts back to where they began, the ice is
+   counted, and one more triangle paints it over the rest. The mean of a pixel's four samples
+   goes into an image with one byte per pixel. Without ice that is the share of land. With ice,
+   land is painted with 48/255 and ice with 240/255, so the mean is 12 steps of that byte for
+   every sample that is land and 60 for every one that is ice: one number says both. Steps
+   between them are left free because a GPU may round up or down, once when it paints and once
+   when it takes the mean.
+5. **The globe** (second part of the same pass) reads the mask of the pixel it draws, as an
    input attachment, and no other.
 
 From one place for a whole tile most triangles would be long, and the picture covered many
@@ -93,43 +116,52 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 
 ## Budget (asserted by tests)
 
-| per frame | with land in the picture | without |
-|-----------|------|------|
-| passes | 1, in two parts | 1 |
-| draws | 2, and one for each tile (at most 128) | 1 |
-| pipeline binds | 3 | 1 |
-| push constants | 184 bytes, and 20 for each tile | 80 bytes |
-| uploads, heap allocations, new Vulkan objects | 0 | 0 |
+| per frame | with ice in the picture | with land, but no ice | without |
+|-----------|------|------|------|
+| passes | 1, in two parts | the same | 1 |
+| draws | 3, and one for each tile of each layer (at most 128 for each) | 2, and the same | 1 |
+| pipeline binds | 5 | 3 | 1 |
+| push constants | 184 bytes, and 20 for each of those tiles | the same | 80 bytes |
+| uploads, heap allocations, new Vulkan objects | 0 | 0 | 0 |
 
 | only while the engine has land | |
 |---|---|
-| corners of all seven levels | 7,737,884 bytes |
-| images for the mask | 9 bytes for each pixel: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
-| Vulkan objects | 14, in 4 allocations (one framebuffer more for each further image of a window) |
+| corners of all seven levels | 12,109,536 bytes: land 7,737,884, lakes 2,109,448, ice 2,262,204 |
+| images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
+| Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
+| the tree, for the CPU | 12,042 tiles of 56 bytes: 674 KB |
 
-- A picture without land in it goes through the pass it always did, with a program that does
-  not know of land. `Engine::set_land(None)` destroys everything in the second table.
-- The globe's program has 13 instructions more: 63 instead of 50 for the bare globe, 862
-  instead of 849 with everything.
-- `atlas` grew from 536 to 586 KB, by 46 KB of code and constants. (Its file grows in steps of
-  16 KB on a Mac.) It would have been 65 more. Building the program's own crate for size took 33
-  KB off, and one way of sorting numbers in place of four ways of sorting other things as many
-  again. A frame takes the same time to build as before.
+- A picture without any of it goes through the pass it always did, with a program that does
+  not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
+  that is off is not in it.
+- The globe's program has 13 instructions more for land: 63 instead of 50 for the bare globe,
+  862 instead of 849 with everything. Where there is ice in the picture it has 10 more: 73 and
+  872. A picture without ice is drawn as if there were none anywhere.
+- `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
+  would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
+  of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
+  are 12 KB of code, and the file is as large as before: the window's crate, built for size as
+  well, is 6 KB smaller. A frame takes the same time to build as before.
 
 ## Measured
 
-**Choosing the tiles**, 4000 random views of the real land, one core of an Apple M1 Pro:
+**Choosing the tiles**, 4000 random views of the real Earth, one core of an Apple M1 Pro. The
+second line for each picture is with lakes and ice; tiles are those of all layers:
 
 | picture | half of the views | 99% | longest | tiles, 99% | most |
 |---|---:|---:|---:|---:|---:|
-| 1280 x 720 | 2.5 µs | 10.4 µs | 14.0 µs | 29 | 41 |
-| 1080 x 2400 | 2.5 µs | 14.0 µs | 21.2 µs | 35 | 59 |
-| 2560 x 1440 | 2.5 µs | 16.5 µs | 25.8 µs | 46 | 76 |
-| 3840 x 2160 | 2.6 µs | 24.1 µs | 43.9 µs | 70 | 127 |
+| 1280 x 720 | 1.8 µs | 7.9 µs | 10.7 µs | 32 | 47 |
+| | 1.8 µs | 9.1 µs | 12.0 µs | 50 | 82 |
+| 1080 x 2400 | 1.8 µs | 9.4 µs | 14.9 µs | 34 | 53 |
+| | 1.8 µs | 10.5 µs | 16.0 µs | 51 | 74 |
+| 2560 x 1440 | 1.8 µs | 11.1 µs | 20.1 µs | 44 | 80 |
+| | 1.8 µs | 12.4 µs | 24.0 µs | 71 | 120 |
+| 3840 x 2160 | 1.8 µs | 17.5 µs | 36.0 µs | 67 | 126 |
+| | 1.9 µs | 19.8 µs | 38.8 µs | 103 | 170 |
 
-There is room for 128. The most are needed towards the horizon, through a long lens, by a
-picture that is wide. 100,000 such views for every number, of the land there is and of a world
-that is nothing else:
+There is room for 128 on every layer, and it is the land that needs them. The most are needed
+towards the horizon, through a long lens, by a picture that is wide. 100,000 such views for
+every number, of the land there is and of a world that is nothing else:
 
 | picture | lens | most, this Earth | most, only land | no room for all | too large by up to |
 |---|---|---:|---:|---:|---:|
@@ -146,36 +178,77 @@ that is nothing else:
 
 (The last two columns are for the world of land, with the 128 there are.) Where there is no room
 the largest tiles stay too large, so on a phone an outline may be off by 1 pixel and not by 0.7,
-in one of 750 such views at worst.
+in one of 750 such views at worst. Lakes and ice change nothing here: in another million such
+views the most was the same with them as without, for each of the ten.
 
-**At the start**, once: 9.5 ms for the gate to read the file, 52 ms to make the corners, 3.6 ms
-to hand them to the engine.
+**What the boxes leave out.** 2000 views for every line, over land, but for Antarctica, through
+50 degrees, half of them straight down. Without the boxes, and with them:
 
-**A frame** in ms on SwiftShader, which draws on the CPU, with all other parts off (the best of
-75):
+| picture | from | tiles of land | of lakes | of ice | triangles | ice painted in | and seen in |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1280 x 720 | 1 to 100 km | 5.0, 5.0 | 1.0, 0.6 | 0.3, 0.2 | 803, 699 | 10%, 6% | 4% |
+| | 100 to 1000 km | 14.4, 13.8 | 5.3, 3.5 | 1.5, 1.0 | 6,432, 5,683 | 35%, 22% | 14% |
+| | 1000 to 10,000 km | 13.1, 11.7 | 10.5, 7.6 | 5.0, 2.9 | 37,904, 34,130 | 85%, 73% | 47% |
+| | 10,000 to 32,000 km | 3.7, 3.6 | 3.7, 3.4 | 3.6, 2.6 | 26,589, 26,019 | 74%, 73% | 60% |
+| 1080 x 2400 | 1 to 100 km | 3.6, 3.6 | 0.6, 0.3 | 0.2, 0.1 | 472, 403 | 8%, 5% | 3% |
+| | 100 to 1000 km | 15.5, 15.1 | 3.2, 2.2 | 1.0, 0.7 | 2,573, 2,341 | 17%, 13% | 9% |
+| | 1000 to 10,000 km | 21.5, 20.1 | 10.8, 8.0 | 3.4, 2.4 | 18,480, 16,904 | 53%, 41% | 30% |
+| | 10,000 to 32,000 km | 13.5, 12.3 | 11.3, 9.1 | 6.2, 4.5 | 47,791, 45,045 | 73%, 71% | 61% |
 
-| | triangles | tiles | 1280 x 720 | triangles | tiles | 1080 x 2400 |
+(Whether ice is seen was asked with 64 x 64 rays, which may miss a small glacier.) The nine
+pictures below take 4% less time for it at 1280 x 720, and that of the Great Lakes 17%, because
+no ice is painted there.
+
+**At the start**, once: 17 ms for the gate to read the three files, 84 ms to make the corners, 7
+ms to hand them to the engine. (For the land alone 10, 53 and 6.) Switching one of the three on
+or off while the others stay takes as long, for the corners are made anew.
+
+**A frame** in ms on SwiftShader, which draws on the CPU, with all other parts off (the lowest
+of twelve medians of 15 frames each, and of nine of 10 frames for the large ones):
+
+| 1280 x 720 | | land | | | with lakes and ice | |
 |---|---:|---:|---:|---:|---:|---:|
-| without land | | | 2.8 | | | 7.7 |
-| Africa from 16,000 km | 24,521 | 5 | 18.0 | 49,327 | 19 | 37.4 |
-| the Philippines from 3000 km | 30,367 | 16 | 16.3 | 15,116 | 22 | 24.6 |
-| the north of Canada from 3000 km | 51,737 | 23 | 24.9 | 20,555 | 16 | 27.6 |
-| Norway from 400 km, towards the horizon | 19,504 | 19 | 14.6 | 16,800 | 26 | 25.4 |
-| a fjord from 400 km, straight down | 5,191 | 7 | 8.6 | 5,906 | 7 | 23.5 |
-| the south of Finland from 20 km | 11,717 | 17 | 11.6 | 7,554 | 10 | 22.8 |
-| Tromsø from 400 m | 4,284 | 4 | 8.2 | 3,841 | 3 | 19.2 |
-| a beach from 2 m | 899 | 5 | 6.7 | 669 | 3 | 17.8 |
+| | triangles | tiles | ms | triangles | tiles | ms |
+| Africa from 16,000 km | 24,519 | 5 | 19.2 | 39,914 | 15 | 28.4 |
+| the north of Canada from 3000 km | 46,226 | 20 | 25.6 | 84,898 | 45 | 43.1 |
+| the Great Lakes from 1500 km | 12,458 | 10 | 11.6 | 22,129 | 19 | 15.6 |
+| Antarctica from 8000 km | 15,629 | 5 | 14.1 | 20,361 | 12 | 18.2 |
+| the south of Finland from 20 km | 11,715 | 17 | 12.8 | 22,078 | 31 | 18.4 |
+| Finland's lakes from 100 km | 8,710 | 18 | 10.0 | 21,969 | 33 | 16.8 |
+| Norway from 400 km, towards the horizon | 19,502 | 19 | 16.5 | 40,074 | 39 | 26.0 |
+| Antarctica's ice from 300 km | 2,417 | 21 | 8.9 | 4,420 | 26 | 10.9 |
+| a beach from 2 m | 897 | 5 | 7.7 | 897 | 5 | 7.8 |
 
-(With 50 degrees from top to bottom. The first three and the fjord straight down, from above 5 N
-20 E, 12 N 122 E, 70 N 95 W and 61 N 5.5 E. Norway from 60 N 5 E, heading 20, 25 degrees down;
-Finland from 60.2 N 22 E, heading north, 20 down; Tromsø from 69.65 N 18.95 E, heading 30, 10
-down; the beach from 22.99 S 43.2 W, heading east, 2 down.)
+| 1080 x 2400 | | land | | | with lakes and ice | |
+|---|---:|---:|---:|---:|---:|---:|
+| | triangles | tiles | ms | triangles | tiles | ms |
+| Africa from 16,000 km | 48,133 | 18 | 40.0 | 71,836 | 40 | 54.0 |
+| the north of Canada from 3000 km | 20,553 | 16 | 30.6 | 42,593 | 31 | 43.4 |
+| the Great Lakes from 1500 km | 944 | 24 | 22.3 | 5,663 | 38 | 25.3 |
+| Antarctica from 8000 km | 15,405 | 25 | 26.6 | 22,208 | 40 | 33.0 |
+| the south of Finland from 20 km | 7,552 | 10 | 25.4 | 7,757 | 11 | 25.7 |
+| Finland's lakes from 100 km | 866 | 8 | 21.6 | 11,323 | 15 | 26.6 |
+| Norway from 400 km, towards the horizon | 16,635 | 24 | 28.2 | 23,931 | 42 | 35.4 |
+| Antarctica's ice from 300 km | 1,720 | 27 | 21.9 | 2,198 | 31 | 26.9 |
+| a beach from 2 m | 667 | 3 | 20.5 | 667 | 3 | 20.8 |
+
+(Without land they take 3.2 and 9.6 ms. With 50 degrees from top to bottom. The first four
+straight down, from above 5 N 20 E, 70 N 95 W, 45 N 84 W and 85 S 0 E. Finland from 60.2 N 22 E,
+heading north, 20 degrees down; its lakes from 61.5 N 28 E, heading north, 40 down; Norway from
+60 N 5 E, heading 20, 25 down; Antarctica's ice from 82 S 40 E, heading north, 40 down; the
+beach from 22.99 S 43.2 W, heading east, 2 down.) Of what lakes and ice cost the second coat of
+paint, which covers the whole picture, is 1.1 to 1.4 ms at 1280 x 720 and 4.3 at 1080 x 2400.
+The rest is triangles.
+
+The land alone is drawn as fast as before there was anything on it: three pictures of 1280 x 720
+take 43.7 ms with the program of before, 43.8 with this one and 43.4 with the one of before
+again; at 1080 x 2400 it is 89.4, 89.6 and 89.2.
 
 These numbers rank ways to do it on this driver. They say nothing about a GPU, which has
 hardware for filling triangles, for counting in a stencil and for four samples of a pixel. No
 GPU has drawn this yet.
 
-## Two ways to do it, measured against each other
+## Two ways to draw the land, measured against each other
 
 The other way was to let the globe's program look up on which side of the coast a pixel is: down
 a tree of squares in memory, and at its end past the edges that are in the last square. No pass
@@ -205,13 +278,69 @@ reasons:
   many on the beach. The steps were counted. What they cost is **an estimate and not a
   measurement**, and the filling of triangles, which is the GPU's own hardware, is not in it.
 - **Memory**: a ninth.
-- **What comes next.** One more kind of area is some more triangles in the same pass. Looked up,
-  it is one more search for every pixel.
+- **Other layers.** One more kind of area is some more triangles in the same pass, and a coat of
+  paint at worst. Looked up, it is one more search for every pixel.
 
 It has to be measured again on the first phone. If the mask loses there, it goes.
 
+## Several kinds of area: three ways, measured against each other
+
+- **A coat for each**: land is counted and painted, then lakes, then ice, each over what is
+  there.
+- **Lakes less than land**: what is drawn now. Two coats, or one without ice.
+- **The counts read by the globe's program**, with the kinds in different bits of the stencil.
+  No coat and no image of paint: the program looks at the four counts of a pixel itself.
+
+ms on SwiftShader at 1280 x 720 (prototypes, before there were boxes; the lowest of three
+medians of 15 frames each):
+
+| | land alone | a coat for each | lakes less than land | the counts themselves |
+|---|---:|---:|---:|---:|
+| Africa from 16,000 km | 19.9 | 30.4 | 29.0 | 24.9 |
+| the north of Canada from 3000 km | 28.0 | 47.9 | 46.5 | 42.3 |
+| the Great Lakes from 1500 km | 13.3 | 20.6 | 19.1 | 15.6 |
+| Antarctica from 8000 km | 15.0 | 21.0 | 19.3 | 15.7 |
+| the south of Finland from 20 km | 13.4 | 20.1 | 19.3 | 15.4 |
+| Finland's lakes from 100 km | 10.7 | 19.3 | 18.1 | 14.3 |
+| Norway from 400 km | 17.2 | 28.3 | 26.9 | 23.2 |
+| a beach from 2 m | 8.3 | 8.4 | 8.3 | 5.7 |
+| together | 125.8 | 195.9 | 186.4 | 157.0 |
+| the same at 1080 x 2400 | 224.3 | 302.2 | 272.7 | 214.7 |
+| bytes for a pixel, on the chip | 9 | 9 | 9 | 4 |
+| in and out, if a GPU does not merge the pass's parts | 1 + 1 | 1 + 1 | 1 + 1 | 4 + 4 |
+
+The pictures are the same but for 1 of 576,000 pixels, or 20 for a coat for each.
+
+**On this driver reading the counts is the fastest**, and it needs less than half of the memory.
+Lakes less than land was chosen for what is said to happen on GPUs, and none of that is
+measured:
+
+- Where the two parts of the pass are not merged (see known flaws: probably on Mali), everything
+  between them goes out to memory and comes back. That is one byte for each pixel here, and four
+  there.
+- In Metal, which a driver on a Mac or an iPhone has to go through, a program can read the
+  colours that are on the chip, but [not the
+  stencil](https://shader-slanggithubio-aidanfnv-wip.readthedocs.io/en/latest/external/slang/docs/user-guide/a2-02-metal-target-specific.html).
+  There the counts would always go through memory.
+
+Both have to be measured on the first phone, and a third form with them: everything with four
+samples, the picture too. It is the only one that fulfils all that Khronos' sample asks of a
+pass for Mali.
+
 ## Tried and rejected
 
+- **A tree for each layer**, all gone through side by side: the same tiles in 15.0 µs instead of
+  8.8 in 99% of the views (1280 x 720, all three layers).
+- **Setting the counts back after a coat that is the last**: 2 to 3% more time for a picture of
+  land alone. So that coat has a program of its own.
+- **Telling samples of ice apart in every picture** with land: 10 instructions more, for nothing
+  where there is no ice.
+- **Drawing every island that could show in a last row with the horizon in it.** What is just
+  behind the horizon is drawn above it, but its box is looked for where it is. If a border of
+  the picture runs between the two, it is left out. In 8000 views of 64 x 64 pixels, with the
+  horizon less than two pixels from a border, that changes 20 of 222,464 pixels, and rays say
+  that 19 of them were right as they were. Boxes larger by as much took two thirds more tiles
+  there.
 - **One pass with four samples of the colour, the globe drawn twice** behind a stencil test,
   once for land and once for the sea: 11.1 to 20.5 ms where the mask takes 7.9 to 16.9, at 1280
   x 720. It needs twice the memory (18.0 MB for a picture instead of 8.1), and mixes land and
@@ -259,7 +388,8 @@ It has to be measured again on the first phone. If the mask loses there, it goes
 
 ## How it is judged
 
-In whole pictures, up to their border and to the edge of the globe (`tests/e2e/tests/land.rs`):
+The land, in whole pictures, up to their border and to the edge of the globe
+(`tests/e2e/tests/land.rs`):
 
 - **A world without sea**: 848 views from 2 m to 50,000 km, 78.9 million pixels, tiles of 2 to
   16 levels. Nothing is open in the middle of a picture, and elsewhere two single samples
@@ -292,22 +422,66 @@ In whole pictures, up to their border and to the edge of the globe (`tests/e2e/t
 - 26 places that everybody can look up, from five heights each.
 - Colours: land and sea in their own, under lines and air (1.3 million pixels).
 
+What is on the land (`lakes_and_ice.rs`):
+
+- **Against the map**: made-up lakes and ice on the real land, many of which overlap, against
+  the outlines in latitude and longitude that they were made from. 60 views from 160 km to
+  50,000 km: 1.70 million pixels of water, 250,316 of land and 537,305 of ice are right, and
+  154,855 on an outline are off by 0.028, 0.022 and 0.016 on average, and by less than 0.001 all
+  together.
+- **Shores and glaciers of the Earth** from 30 m to 100 km away, 60 views, against the outlines
+  in the tiles: 1.00, 1.82 and 0.63 million pixels right, 124,331 on an outline off by 0.006,
+  0.012 and 0.009. And 60 from 100 km to 30,000 km, against the outlines of the last level:
+  0.94, 2.10 and 0.34 million right, 335,639 off by 0.027, 0.035 and 0.012. (237,349 pixels
+  close by and 33,553 from afar show places too close to a cut edge, as with the beaches.)
+- **A lake takes away the land under it and no more.** Of an Earth whose lakes have the land's
+  own outlines no land is left, in 8.3 million pixels.
+- **Ice covers what is under it and no more**: ice on all of the land, on all of the sea, and
+  everywhere, 8.5 million pixels. (In 66 of them one sample of land is under ice of the sea,
+  where tiles of two levels meet.)
+- **At the edge of the globe**: 240 views of made-up ice. The shares of water, land and ice are
+  off by 0.004, 0.000 and 0.004 from less than a kilometre up, and by 0.078, 0.043 and 0.058
+  from more than 1000. In 33 of 38,548 pixels one of them is by more than half. All together
+  there is up to 1.6% too much or too little of something from one height; in eight other sets
+  of views it was up to 1%, more or less, for one coast may be in a hundred of these pixels.
+- **Low over the ground**, 0.5 to 10 m, no sea shows on an Earth that is all ice: 400 views, 9.7
+  million pixels.
+- **However a GPU rounds**: with both paints up to five steps beside what they are, 921,600
+  pixels with every mixture of samples are the same to the last bit.
+- 39 places that everybody can look up: lakes, islands in lakes, glaciers and ice shelves.
+- The colour of ice under light and air (585,909 pixels).
+
+In the crate itself: the one tree has on every level what each of the mosaics has there; nothing
+that is in a picture is left out of it, of any layer. (4000 views of islands anywhere in their
+tiles. 34,187 of them were seen, 46,408 left out, and 5,841 drawn for nothing.)
+
 And in `land_life.rs`:
 
 - Every Vulkan call that makes, moves or removes the land fails once, offscreen and in a window,
-  and nothing is left behind. The commands of a frame are compared one by one, with every
-  argument.
+  with ice and without, and nothing is left behind. The commands of a frame are compared one by
+  one, with every argument, for land alone and for all three.
+- What is off is not there, whatever else is on, and does not change which tiles are drawn (3000
+  views for each layer); ice that is out of sight costs nothing.
 
 `tests/mutants/land_*.mutant`, and those of the engine, the GPU crate and the program that have
-`land` or `mask` in their names: what must be noticed.
+`land`, `mask`, `lakes` or `ice` in their names: what must be noticed.
 
-Three reviewers who had not written it looked at the geometry, at the use of Vulkan and at the
-tests. They found what is described above of low heights, of fine and coarse pixels and of the
-place opposite the viewer, and several tests that would not have noticed what they claimed to.
+Three reviewers who had not written it looked at the geometry of the land, at the use of Vulkan
+and at the tests. They found what is described above of low heights, of fine and coarse pixels
+and of the place opposite the viewer, and several tests that would not have noticed what they
+claimed to.
+
+Four others looked at lakes and ice: at the drawing, at Vulkan and the program, at the tests,
+and at [how the data are made](assembler.md). The numbers in the mask had no room for rounding
+then. A frame did not wait for all stages of the one before that may count. A file that had gone
+bad took the land away with it when its key was pressed. And no test would have noticed sea at
+the horizon low over ice, programs for ice that were left from a surface of another format, or a
+layer that is off and still asks for finer tiles.
 
 ## Known flaws
 
-- **No GPU has drawn it.** That it is the better way there is an estimate (above).
+- **No GPU has drawn it.** That it is the better way there, for land as for lakes and ice, is an
+  estimate (above).
 - **On Mali the mask probably does not stay on the chip.** Khronos' sample [for Arm's
   GPUs](https://docs.vulkan.org/samples/latest/samples/performance/subpasses/README.html) lists
   when two parts of a pass are merged: among other things all attachments have the same number
@@ -315,16 +489,33 @@ place opposite the viewer, and several tests that would not have noticed what th
   here. Then the mask goes out to memory and comes back, a byte per pixel each way: 2.6 MB and
   2.6 MB for a picture of 1080 x 2400. Whether they are merged can be asked on the device
   ([`VK_EXT_subpass_merge_feedback`](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/vulkan-subpasses-the-good-the-bad-and-the-ugly)).
-  The same is to be expected on Apple's GPUs, and Adreno may read the mask through memory, too.
-  (Neither was looked up.)
+  On a Mac the driver that the program is meant to bring, KosmicKrisp, belongs to Mesa, whose
+  [common code](https://docs.mesa3d.org/vulkan/renderpass.html) makes a pass of its own of each
+  part and reads the mask as a texture. Whether KosmicKrisp does better was not found out, nor
+  what Adreno does.
 - **Memory for the mask.** Where a GPU has no memory that takes place only when it is used, or a
   driver does not give it for images like these, they take their 9 bytes per pixel: 69 MB
   for 3456 x 2234 pixels. Where a GPU has no stencil without depth it is 21 bytes, or 25 and
   more.
 - **Natural Earth is coarse**: a coast may be some hundred metres off, and near the ground it is
-  seen to be made of straight pieces. Lakes and glaciers are files of their own that are not
-  here yet, so Lake Victoria is land and so is the ice.
-- **One colour** for deserts, forests and ice. It is a placeholder until there is land cover.
+  seen to be made of straight pieces. It has only the larger lakes, no glacier in Africa, and
+  nothing but ice in Antarctica ([more](assembler.md#known-flaws)).
+- **One colour** for deserts and forests, and one for all ice. They are placeholders until there
+  is land cover. Lines of the graticule can hardly be seen on ice.
+- **Slivers of land between ice and sea.** Every layer is simplified by itself. Where the edge
+  of the ice is the coast, on the map one line, the two are drawn up to 0.7 pixels apart, and
+  single samples of land may show between them. So many of the pixels in which ice and sea meet
+  have a fifth or more of land that is not there: in Antarctica none from 10 to 100 km, 0.3%
+  from up to 1000, 2.4% from up to 10,000 and 3.4% from farther away. In pictures of three such
+  coasts nothing of it could be seen, even five times enlarged.
+- **Ice is painted in pictures that show none** (table above). The box around ice at two ends of
+  a tile may reach into the picture though neither end does. To ask the boxes in the tile's
+  quarters, too, and in theirs would save the second coat in 11 of 100 views from 1000 to 10,000
+  km at 1280 x 720, in 2 of 100 at 1080 x 2400 and in 3 or less from any other height, for 0.4
+  to 0.8 µs in 99% of the views. It would be under a hundredth of the time on average, and was
+  left for later.
+- At the edge of the globe there is 1.6% too little ice in Antarctica, seen from 100 to 1000 km
+  up. (Land in its place: 1.5%.) Its outline has long straight edges near the pole.
 - **An edge is straight in space**, so its middle is under the ground. On coarse levels that is
   up to a pixel when seen from the side. Near the ground no edge is longer than 45 steps, 2.2
   km, whose middle is 10 cm deep: seen from a height of 2 m, a coast is up to 5% nearer than it
@@ -335,6 +526,15 @@ place opposite the viewer, and several tests that would not have noticed what th
 - Where two levels meet, a coast ends on the straight line of the coarser tile: up to 0.55
   pixels beside its place.
 - The edge of the globe itself is not smoothed.
+- **Pictures of a few pixels, and lenses that no camera has.** Where a pixel is larger than a
+  quarter of a radian land is lost: in a picture of a single pixel from 50 degrees on, in one of
+  16 x 16 from 150. An Earth of less than a third of a pixel is all sea. In a picture of fewer
+  than ten rows, or through a lens of more than 165 degrees, tiles of very different levels can
+  meet, and their sides then do not. So close to the ground may be pixels finer than 3.3
+  millionths of a radian (a lens of 0.02 degrees from 1.1 km up), for which
+  [the globe](globe.md#known-flaws) is not made either.
+- Where the horizon runs in the last row of a picture a sample is open more often than
+  elsewhere: in 2 of 146,911 pixels.
 - **More than 128 tiles** would be needed for some pictures (table above), most often for large
   ones: at 7680 x 4320 for up to 16 of 100 views towards the horizon, with tiles that stay up to
   4.6 times too large. That is with the seven levels there are. **With more of them it is common
@@ -345,8 +545,9 @@ place opposite the viewer, and several tests that would not have noticed what th
   like those with a coast, only so that their sides fit. They could stay large and have more
   corners along their sides. That is not tried yet.
 - On coarse levels outlines may cross where a strait is narrower than a step. What is counted 2
-  or -1 there is land. A stencil counts to 255: at a place that outlines go round 256 times
-  there would be a hole.
+  there is land, and what is counted -1 is sea. (A lake would not show on land that is counted
+  twice.) A stencil counts to 255, and it begins with 127: at a place that outlines go round
+  more than 128 times there would be a hole.
 - **This driver leaves out a sample now and then**: one of the four of a pixel, in one pixel of
   some 40 million. That is the rest of what is said above of thin triangles: it takes which way
   round they go from their three corners
@@ -357,16 +558,17 @@ place opposite the viewer, and several tests that would not have noticed what th
   head in any position, it was ten single samples. The tests allow for two to four, and say so
   where they do. What GPUs do there is not known.
 - **A file can be made to be slow.** The gate lets in what is well formed, and `atlas_land` at
-  most 8 million corners, four times what ships. They may all be in one tile: 25 million
+  most 8 million corners, nearly three times what ships. They may all be in one tile: 25 million
   vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made the
   program takes up to 250 MB.
-- The first frame with land and the first without each have a program compiled: a hitch, until
-  that happens in the background ([roadmap](../ROADMAP.md), 3d).
-- Switching land on takes 65 ms (more on a phone), in which the window stands still. The file is
-  read again each time.
-- If there is no memory for the mask in a window of a new size, `atlas` says so and goes on
+- The first frame without land, the first with land and the first with ice each have a program
+  compiled: a hitch, 140 ms on this driver, until that happens in the background
+  ([roadmap](../ROADMAP.md), 3d).
+- Switching land, lakes or ice on or off takes up to 110 ms (more on a phone), in which the
+  window stands still. All files are read again each time, and all corners made again.
+- If the GPU cannot make the mask in a window of a new size, `atlas` says so and goes on
   without land. The key C brings it back when there is. (The engine refuses frames with land
   until it is given another size, and draws those without.)
-- All of the land is in memory. What is finer than this has to come from
+- All of the land is in memory, with all that is on it. What is finer than this has to come from
   [a container](../ROADMAP.md) (5) that loads what is in view.
 - From below the ground no land is seen, as with [the globe](globe.md#known-flaws).

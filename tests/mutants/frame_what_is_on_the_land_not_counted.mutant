@@ -1,0 +1,8 @@
+# A frame counts its tiles of land only. One that has nothing but ice says that it has no tiles.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test land_life e2e_lakes_and_ice_cost_what_their_tiles_say
+--- find
+self.tiles_len.iter().sum()
+--- replace
+self.tiles_len[0]
+--- end

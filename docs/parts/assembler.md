@@ -82,7 +82,7 @@ fit.
 | `assets/ice.mosaic` | 2,044 | 2,778 | 2,360 | 1,926 | 419,619 | 929,188 | 1.8 MB |
 
 The land is made in 0.24 s on one core of an Apple M1 Pro, the lakes and the ice in 0.4 and 0.7,
-most of which is `union`. [Land](land.md) draws the first. The other two are not drawn yet.
+most of which is `union`. [Land, lakes and ice](land.md) draws them.
 
 The land, level by level:
 
@@ -151,7 +151,7 @@ container, which will hold much more than this.
   the meridian there.
 - Outlines are simplified one by one. On coarse levels two of them may cross where a
   strait or an isthmus is narrower than a step, and an area between them counts twice, or
-  less than nothing. Whoever draws it must take everything but zero for land.
+  less than nothing. [What draws it](land.md) takes what is more than nothing for land.
 - What remains of a coast is chosen for its shape (Douglas and Peucker), not for what
   matters on a map: a harbour goes before a gentle bay.
 - Areas that overlap are refused if they have not become one before, and where edges cross they

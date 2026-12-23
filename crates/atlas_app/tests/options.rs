@@ -7,7 +7,7 @@ use atlas_camera::Camera;
 use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
-use e2e::land::{World, shipped_file};
+use e2e::land::{World, shipped_file, shipped_files};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -30,6 +30,9 @@ const DAY: Place = Place { time: 1_700_045_000.0, lat: 20.0, lon: 10.0, alt: 12_
 const SUNNY: Place = Place { lat: -60.0, lon: 15.0, alt: 1000.0, pitch: 45.0, ..DAY };
 /// Northern Norway at midnight, looking up.
 const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 400.0, pitch: 25.0, exposure: 1.0e6 };
+
+/// Baffin Island and Greenland on an afternoon in June: land, lakes and ice.
+const NORTH: Place = Place { time: 1_719_000_000.0, lat: 66.0, lon: -72.0, alt: 3_000_000.0, pitch: -90.0, exposure: 1.0 };
 
 /// The picture file the program writes with these options, and what it prints.
 fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
@@ -254,6 +257,85 @@ fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let (ended_well, seen, (said, complaint)) = look(&program, &[]);
     assert!(ended_well && said.contains("land off") && complaint.contains("no land: "), "{said}{complaint}");
     assert!(seen == Some(picture(&DAY, usual.without(Features::LAND), 3.0)), "not the picture without land");
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
+/// What is on the land has its switches and its files, as the land has. Lakes and ice that come
+/// with the program are for the land that does; on a land that somebody names is what they name.
+#[test]
+fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("options_ground").join("a program alone");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("a folder");
+    let (program, out) = (home.join("atlas"), home.join("picture.png"));
+    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    let files = shipped_files().map(|file| file.to_str().expect("a path of letters").to_string());
+    let [land, lakes, ice] = files.each_ref().map(String::as_str);
+    let own = |name: &str| home.join(format!("{name}.mosaic"));
+    for (name, file) in [("land", land), ("lakes", lakes), ("ice", ice)] {
+        std::fs::copy(file, own(name)).expect("a copy of the file");
+    }
+    let look = |options: &[&str]| {
+        let _ = std::fs::remove_file(&out);
+        let run = start(&program, &NORTH, options, &out);
+        (run.status.success(), std::fs::read(&out).ok(), said(&run))
+    };
+    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let only_land = bare.with(Features::LAND);
+    let (with_lakes, with_ice) = (only_land.with(Features::LAKES), only_land.with(Features::ICE));
+    let all = with_lakes.with(Features::ICE);
+    let sets = [bare, only_land, with_lakes, with_ice, all].map(|features| (features, picture(&NORTH, features, 3.0)));
+    for (n, (features, one)) in sets.iter().enumerate() {
+        assert!(sets[..n].iter().all(|(_, other)| other != one), "{features:?}: a set that proves nothing");
+    }
+    // That the options give the picture of these features, and what the program says to it.
+    let gives = |options: &[&str], features: Features, complains: &str| {
+        let (ended_well, seen, (said, complaint)) = look(options);
+        let state = |name: &str, part| format!("{name} {}", if features.contains(part) { "on" } else { "off" });
+        let parts = [("land", Features::LAND), ("lakes", Features::LAKES), ("ice", Features::ICE)].map(|(name, part)| state(name, part));
+        assert!(ended_well && said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}{complaint}");
+        let expected = sets.iter().find(|(set, _)| *set == features).expect("one of the sets");
+        assert!(seen.as_ref() == Some(&expected.1), "{options:?}: not the picture of {features:?}");
+        assert!(complaint.contains(complains) && complaint.is_empty() == complains.is_empty(), "{options:?}: {complaint}");
+    };
+    gives(&[], all, "");
+    gives(&["--no-lakes"], with_ice, "");
+    gives(&["--no-ice"], with_lakes, "");
+    gives(&["--no-lakes", "--no-ice"], only_land, "");
+    gives(&["--no-land"], bare, "");
+    gives(&["--land", land], only_land, "");
+    gives(&["--land", land, "--lakes", lakes], with_lakes, "");
+    gives(&["--ice", ice, "--land", land], with_ice, "");
+    gives(&["--ice", ice], all, "");
+    // What is off is not even looked at.
+    gives(&["--no-ice", "--ice", "/no/such/file"], with_lakes, "");
+    gives(&["--no-land", "--lakes", "/no/such/file"], bare, "");
+
+    // Something wrong with a file that somebody names is an error.
+    let other_levels = home.join("five levels");
+    std::fs::write(&other_levels, atlas_assembler::write(&World::without_sea(5).mosaic)).expect("write");
+    let mut damaged = std::fs::read(lakes).expect("the lakes");
+    let middle = damaged.len() / 2;
+    damaged[middle] ^= 4;
+    std::fs::write(own("damaged"), &damaged).expect("write");
+    for (options, why) in [
+        (["--lakes", "/no/such/file"], "/no/such/file"),
+        (["--ice", own("damaged").to_str().expect("a path of letters")], "damaged.mosaic: "),
+        (["--ice", other_levels.to_str().expect("a path of letters")], "do not have the same levels"),
+    ] {
+        let (ended_well, seen, (_, complaint)) = look(&options);
+        assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
+    }
+    // The same in the program's own place takes away what is in the file, and nothing else.
+    std::fs::write(own("lakes"), &damaged).expect("write");
+    gives(&[], with_ice, "no lakes: ");
+    gives(&["--no-lakes"], with_ice, "");
+    // So does one that does not go with the land.
+    std::fs::copy(&other_levels, own("lakes")).expect("a copy of the file");
+    gives(&[], with_ice, "no lakes: ");
+    std::fs::remove_file(own("lakes")).expect("take the lakes away");
+    gives(&[], with_ice, "");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

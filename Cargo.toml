@@ -51,3 +51,7 @@ strip = "symbols"
 [profile.release.package.atlas_app]
 opt-level = "s"
 strip = "symbols"
+
+# The window, which is asked once a frame what has happened: 5.6 KB less.
+[profile.release.package.atlas_window]
+opt-level = "s"

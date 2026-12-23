@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use e2e::land::shipped_file;
+use e2e::land::shipped_files;
 use e2e::shim::{Shim, build};
 use e2e::source::{artefacts, root};
 use e2e::{gpu_lock, vulkan_library};
@@ -41,11 +41,15 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
     assert!(run.status.success(), "{}", text(&run));
     assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
-    assert!(text(&run).contains("land on"), "{}", text(&run));
+    assert!(text(&run).contains("land on, lakes on, ice on"), "{}", text(&run));
+    // (Until there were lakes and ice the land was all that shipped, and all that was named here.)
     let mut same = Command::new(env!("CARGO_BIN_EXE_atlas"));
-    same.args(PICTURE).arg(&plain).arg("--land").arg(shipped_file()).env("ATLAS_VK_LIB", &real);
+    same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
+    for (option, file) in ["--land", "--lakes", "--ice"].iter().zip(shipped_files()) {
+        same.arg(option).arg(file);
+    }
     let run = same.output().expect("start");
-    assert!(run.status.success() && text(&run).contains("land on"), "{}", text(&run));
+    assert!(run.status.success() && text(&run).contains("land on, lakes on, ice on"), "{}", text(&run));
     assert!(std::fs::read(&bundled).unwrap() == std::fs::read(&plain).unwrap(), "the bundle draws another picture");
 
     let run = Command::new(&program).args(["--vulkan", &real]).output().expect("start");

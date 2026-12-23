@@ -1,0 +1,8 @@
+# The key for the lakes does nothing.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_switches_lakes_and_ice
+--- find
+            Key::K => self.toggle_ground(Features::LAKES),
+--- replace
+            Key::K => {}
+--- end

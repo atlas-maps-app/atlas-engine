@@ -1,0 +1,8 @@
+# The shader does not turn the triangles of a lake round. They count up like those of land.
+file: shaders/land.vert
+killed-by: -p e2e --test lakes_and_ice e2e_a_lake_takes_away_the_land_under_it_and_no_more
+--- find
+which == 2 - int(pc.kind >> 3 & 1u)
+--- replace
+which == 2
+--- end

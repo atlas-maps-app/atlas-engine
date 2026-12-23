@@ -1,0 +1,9 @@
+# Ice that is on changes the program also where there is no land, and it could not be on
+# anything.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib ice_has_a_switch_too_that_does_nothing_without_land
+--- find
+features.contains(Features::LAND.with(Features::ICE)) as u32
+--- replace
+features.contains(Features::ICE) as u32
+--- end

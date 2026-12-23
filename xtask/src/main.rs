@@ -22,6 +22,7 @@ mod bundle;
 mod claims;
 mod history;
 
+use atlas_land::paint;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -195,11 +196,17 @@ const SHADERS: &[Shader] = &[
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1]],
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1], &[0, 1]],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
-    ("cover.frag", "COVER_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    // For land alone, for land with ice, and for ice.
+    (
+        "cover.frag",
+        "COVER_FRAG",
+        "crates/atlas_land/src/shaders_gen.rs",
+        &[&[paint::LAND_ALONE.to_bits(), paint::LAND.to_bits(), paint::ICE.to_bits()]],
+    ),
 ];
 
 /// Every way to take one value from each list.
@@ -230,9 +237,25 @@ fn missing(tool: &Path, var: &str, e: std::io::Error) -> String {
     format!("shaders: cannot start {}: {e} (install the Android NDK or set {var})", tool.display())
 }
 
-/// Compiles one shader: the FNV-1a of its source and its validated SPIR-V. The
-/// engine hands it to the driver cut down to what is on, so that is validated
-/// too, in every combination of settings. Nothing is written to disk.
+/// The engine hands a program to the driver cut down to what is on. So that has to be `valid`,
+/// in every combination of settings.
+fn validate_cuts(
+    file: &str,
+    words: &[u32],
+    settings: &[&[u32]],
+    valid: impl Fn(&str, &[u32]) -> Result<(), String> + Copy + Send + Sync,
+) -> Result<(), String> {
+    // There are hundreds, and each is a program to start.
+    side_by_side(&combinations(settings), |settings: &Vec<u32>| {
+        let what = format!("{file} with the settings {settings:?}");
+        let mut room = vec![0; words.len()];
+        let cut = atlas_spirv::cut(words, settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?;
+        valid(&what, cut)
+    })
+}
+
+/// Compiles one shader: the FNV-1a of its source and its SPIR-V, validated as a whole and as
+/// the engine cuts it. Nothing is written to disk.
 fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
     let glslc = tool("ATLAS_GLSLC", "glslc");
     let path = root.join("shaders").join(file);
@@ -262,13 +285,21 @@ fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, 
     if validate(silent, file, &words[..words.len() / 2]).is_ok() {
         return Err(format!("shaders: spirv-val finds nothing wrong with half of {file}"));
     }
-    for settings in combinations(settings) {
-        let what = format!("{file} with the settings {settings:?}");
-        let mut room = vec![0; words.len()];
-        let cut = atlas_spirv::cut(&words, &settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?;
-        validate(spirv_val(), &what, cut)?;
-    }
+    validate_cuts(file, &words, settings, |what, cut| validate(spirv_val(), what, cut))?;
     Ok((fnv1a64(&source), words))
+}
+
+/// Checks all `items`, as many at a time as there are processors. An error if there is
+/// something wrong with one of them.
+fn side_by_side<T: Sync>(items: &[T], check: impl Fn(&T) -> Result<(), String> + Copy + Send) -> Result<(), String> {
+    let at_a_time = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        let shares: Vec<_> = (0..at_a_time)
+            .map(|k| items.iter().skip(k).step_by(at_a_time))
+            .map(|mut share| scope.spawn(move || share.try_for_each(check)))
+            .collect();
+        shares.into_iter().try_for_each(|share| share.join().expect("a check that ends"))
+    })
 }
 
 /// Compiles every shader into its owning crate; returns what was written.
@@ -1613,9 +1644,60 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The six parts and the three outputs of the globe.
+        // The seven parts and the three outputs of the globe.
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+    }
+
+    /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
+    /// that paints the mask with each of its paints.
+    #[test]
+    fn what_is_validated_is_what_the_engine_hands_over() {
+        let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1];
+        for (name, program, count, some) in [
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 384, &[everything][..]),
+            ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
+        ] {
+            let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();
+            let seen = std::sync::Mutex::new(Vec::new());
+            let look = |_: &str, words: &[u32]| {
+                seen.lock().unwrap().push(words.to_vec());
+                Ok(())
+            };
+            assert_eq!(validate_cuts(name, program, settings, look), Ok(()));
+            let mut seen = seen.into_inner().unwrap();
+            seen.sort();
+            seen.dedup();
+            assert_eq!(seen.len(), count, "{name}: different programs");
+            for settings in some {
+                let mut room = vec![0; program.len()];
+                let cut = atlas_spirv::cut(program, settings, &mut room).unwrap();
+                assert!(cut.len() < program.len() && seen.iter().any(|words| words == cut), "{name} with {settings:?}");
+            }
+            let refuse = |what: &str, _: &[u32]| if what.contains(&format!("{:?}", some[0])) { Err(what.to_string()) } else { Ok(()) };
+            assert!(validate_cuts(name, program, settings, refuse).unwrap_err().starts_with(name));
+        }
+    }
+
+    /// Side by side everything is looked at, once, and whichever it is that is wrong, it is
+    /// said.
+    #[test]
+    fn checks_side_by_side_leave_nothing_out() {
+        for count in [0, 1, 7, 100] {
+            let items: Vec<usize> = (0..count).collect();
+            let seen: Vec<_> = items.iter().map(|_| std::sync::atomic::AtomicU32::new(0)).collect();
+            let look = |item: &usize| {
+                seen[*item].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(())
+            };
+            assert_eq!(side_by_side(&items, look), Ok(()));
+            assert!(seen.iter().all(|times| times.load(std::sync::atomic::Ordering::Relaxed) == 1), "of {count}");
+            for wrong in 0..count {
+                let check = |item: &usize| if *item == wrong { Err(format!("{item}")) } else { Ok(()) };
+                assert_eq!(side_by_side(&items, check), Err(wrong.to_string()), "of {count}");
+            }
+        }
     }
 
     /// `spirv-val` is all that keeps a program that was cut wrong from the drivers.

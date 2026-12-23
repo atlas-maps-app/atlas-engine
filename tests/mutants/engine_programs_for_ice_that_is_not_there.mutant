@@ -1,0 +1,8 @@
+# The programs for ice are made for any land.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_land_costs_what_its_tiles_say
+--- find
+            if self.has_ice {
+--- replace
+            if self.count > 0 {
+--- end

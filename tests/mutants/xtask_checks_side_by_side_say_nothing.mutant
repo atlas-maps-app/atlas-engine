@@ -1,0 +1,8 @@
+# What the checks that run side by side find is lost, but for the first share.
+file: xtask/src/main.rs
+killed-by: -p xtask checks_side_by_side_leave_nothing_out
+--- find
+shares.into_iter().try_for_each(|share| share.join().expect("a check that ends"))
+--- replace
+shares.into_iter().take(1).try_for_each(|share| share.join().expect("a check that ends"))
+--- end

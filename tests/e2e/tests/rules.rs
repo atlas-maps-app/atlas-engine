@@ -750,6 +750,9 @@ struct Part {
     feature: Features,
     /// `constant_id`, which is also the index in `PipelineKey::spec`.
     switch: u32,
+    /// The switch of the part that it is a part of, if it is one: without that there is
+    /// none of it either.
+    within: Option<u32>,
     /// The output in which its calls are looked at: the scene-linear one (the
     /// SDR and HDR10 encodings use `pow`), if the part does anything there.
     output: OutputMode,
@@ -769,6 +772,7 @@ const PARTS: &[Part] = &[
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
         switch: 0,
+        within: None,
         output: OutputMode::LinearHdr,
         calls: &[glsl::EXP, glsl::EXP2, glsl::POW],
         certain: &[glsl::EXP],
@@ -780,6 +784,7 @@ const PARTS: &[Part] = &[
         name: "graticule",
         feature: Features::GRATICULE,
         switch: 1,
+        within: None,
         output: OutputMode::LinearHdr,
         calls: &[glsl::ATAN, glsl::ATAN2, glsl::ROUND, glsl::ROUND_EVEN, glsl::COS],
         certain: &[glsl::ATAN2, glsl::COS],
@@ -792,6 +797,7 @@ const PARTS: &[Part] = &[
         name: "aurora",
         feature: Features::AURORA,
         switch: 5,
+        within: None,
         output: OutputMode::LinearHdr,
         calls: &[glsl::ACOS, glsl::ASIN, glsl::SIN],
         certain: &[glsl::ACOS, glsl::ASIN],
@@ -803,6 +809,7 @@ const PARTS: &[Part] = &[
         name: "dithering",
         feature: Features::DITHER,
         switch: 7,
+        within: None,
         output: OutputMode::SdrSrgb,
         calls: &[glsl::FRACT],
         certain: &[glsl::FRACT],
@@ -810,10 +817,40 @@ const PARTS: &[Part] = &[
     },
     // Nothing else measures how far two directions are apart, or mixes colours
     // after the output's curve.
-    Part { name: "sun", feature: Features::SUN, switch: 8, output: OutputMode::LinearHdr, calls: &[], certain: &[], settings: &[] },
+    Part {
+        name: "sun",
+        feature: Features::SUN,
+        switch: 8,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
     // Nothing else reads what another shader has drawn. (That its image is not even
     // named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
-    Part { name: "land", feature: Features::LAND, switch: 10, output: OutputMode::LinearHdr, calls: &[], certain: &[], settings: &[] },
+    Part {
+        name: "land",
+        feature: Features::LAND,
+        switch: 10,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
+    // It tells samples of ice from samples of land by rounding down. (Lakes have no switch
+    // here: they look like the sea, so this program never hears of them.)
+    Part {
+        name: "ice",
+        feature: Features::ICE,
+        switch: 11,
+        within: Some(10),
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::FLOOR],
+        certain: &[glsl::FLOOR],
+        settings: &[],
+    },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -832,9 +869,21 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
     let reachable =
         |fixed: &[(u32, u32)]| -> Reachable { module.reachable(fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}")) };
 
+    // What disappears with a part, while no other is on but the one it is a part of.
+    let own = |part: &Part| -> BTreeSet<_> {
+        let with = |on: u32| -> Vec<(u32, u32)> {
+            let state = |switch: u32| if switch == part.switch { on } else { u32::from(part.within == Some(switch)) };
+            switches.iter().map(|switch| (*switch, state(*switch))).collect()
+        };
+        reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
+    };
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
-        let mut vanishing = Vec::new();
+        // What is within it goes with it.
+        let inner: Vec<_> =
+            PARTS.iter().filter(|inner| inner.within == Some(part.switch)).map(|inner| (inner.switch, own(inner))).collect();
+        let own = own(part);
+        assert!(!own.is_empty(), "{}: switching the part off removes no code", part.name);
         for combination in 0..1u32 << others.len() {
             // Step counts and the output mode are left open: this holds for
             // every value they can have.
@@ -847,18 +896,20 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
                 assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
                 assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
             }
-            vanishing.push(on.blocks().difference(off.blocks()).copied().collect::<Vec<_>>());
+            let vanishing: BTreeSet<_> = on.blocks().difference(off.blocks()).copied().collect();
+            let is_on = |switch: u32| with(0).contains(&(switch, 1));
+            let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
+                let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
+                own.iter().chain(inner).copied().collect()
+            } else {
+                BTreeSet::new()
+            };
+            assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {:?}", part.name, with(1));
         }
-        assert!(!vanishing[0].is_empty(), "{}: switching the part off removes no code", part.name);
-        assert!(
-            vanishing.iter().all(|v| *v == vanishing[0]),
-            "{}: what disappears with it depends on another part: {vanishing:?}",
-            part.name
-        );
 
-        // Its calls, with every other part off.
+        // Its calls, with every other part off but the one it is a part of.
         let alone = |on: u32| {
-            let others = others.iter().map(|s| (*s, 0));
+            let others = others.iter().map(|s| (*s, u32::from(part.within == Some(*s))));
             reachable(&others.chain([(part.switch, on), (OUTPUT_MODE, part.output.encoding())]).collect::<Vec<_>>())
         };
         let (off, on) = (alone(0), alone(1));
@@ -875,14 +926,16 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         }
 
         // And "off" is what the engine really asks for, in every configuration.
-        for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, Features::ALL.with(part.feature)] {
+        let outer = PARTS.iter().find(|outer| part.within == Some(outer.switch)).map_or(Features::NONE, |outer| outer.feature);
+        let and_it = Features::ALL.with(part.feature);
+        for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, outer, and_it, and_it.with(outer)] {
             for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 for tier in 0..=MAX_TIER {
                     let key = pipeline_key(features, tier, output);
                     assert!(u32::from(key.spec_len) > part.switch);
                     // A float target is never dithered.
                     let does_something = part.feature != Features::DITHER || output != OutputMode::LinearHdr;
-                    let on = features.contains(part.feature) && does_something;
+                    let on = features.contains(part.feature) && features.contains(outer) && does_something;
                     assert_eq!(key.spec[part.switch as usize], u32::from(on), "{}: {features:?}", part.name);
                 }
             }
@@ -919,7 +972,10 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// through a long lens, and the air there wrong by up to a third; from 157 radii by up to
 /// 90%. The bare globe takes 0.3 ms longer (3.3 instead of 3.0, best of 14 runs, 1280 x 720,
 /// SwiftShader), and with all parts on nothing can be measured (44 ms).
-const PROGRAM_BUDGET: [(Features, usize, usize); 10] = [
+///
+/// Ice adds 10 to those of land, in a program of its own: where there is none in the picture,
+/// land has as many as it had before.
+const PROGRAM_BUDGET: [(Features, usize, usize); 12] = [
     (Features::NONE, 50, 0),
     (Features::GRATICULE, 89, 0),
     (Features::ATMOSPHERE, 251, 3),
@@ -930,6 +986,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 10] = [
     (Features::ALL.with(Features::AURORA).with(Features::SUN), 849, 5),
     (Features::LAND, 63, 0),
     (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 862, 5),
+    (Features::LAND.with(Features::ICE), 73, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 872, 5),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -944,6 +1002,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),
         (10, on(Features::LAND)),
+        (11, on(Features::ICE)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

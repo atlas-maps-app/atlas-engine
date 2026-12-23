@@ -1,0 +1,12 @@
+# The land is gone when its file turns out to be damaged.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_keeps_the_land_when_a_file_goes_bad
+--- find
+            // The files come first. If they are of no use, nothing has been given up for them.
+
+--- replace
+            if self.drop_land().is_err() {
+                return;
+            }
+
+--- end

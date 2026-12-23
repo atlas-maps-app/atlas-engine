@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test window e2e_window_switches_the_land
 --- find
-            Key::C => self.toggle_land(),
+            Key::C => self.toggle_ground(Features::LAND),
 --- replace
             Key::C => {}
 --- end

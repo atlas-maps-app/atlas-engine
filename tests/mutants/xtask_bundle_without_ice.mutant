@@ -1,0 +1,8 @@
+# The application bundle is made without the ice.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+["land.mosaic", "lakes.mosaic", "ice.mosaic"]
+--- replace
+["land.mosaic", "lakes.mosaic"]
+--- end

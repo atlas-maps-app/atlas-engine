@@ -19,14 +19,16 @@ use e2e::{SUN, gpu_lock};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-/// The parts, and the specialization constant that switches each of them.
-const PARTS: [(Features, u32); 6] = [
+/// The parts, and the specialization constant that switches each of them. (Lakes have none: they
+/// take away from the land before the globe looks at it.)
+const PARTS: [(Features, u32); 7] = [
     (Features::ATMOSPHERE, 0),
     (Features::GRATICULE, 1),
     (Features::AURORA, 5),
     (Features::DITHER, 7),
     (Features::SUN, 8),
     (Features::LAND, 10),
+    (Features::ICE, 11),
 ];
 const OUTPUT_MODE: u32 = 4;
 /// Where a program keeps what it is connected with, but for buffers (a storage class).
@@ -34,32 +36,42 @@ const UNIFORM_CONSTANT: u32 = 0;
 const OUTPUTS: [OutputMode; 4] = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10];
 const SIZE: (u32, u32) = (192, 128);
 
-/// Every set of parts.
+/// Every set of parts, but for ice without the land that it would be on: that is the set
+/// without ice (`e2e_lakes_or_ice_that_are_off_are_not_there`).
 fn sets() -> impl Iterator<Item = Features> {
-    (0..1 << PARTS.len()).map(|set| {
+    let all = (0..1 << PARTS.len()).map(|set| {
         let on = PARTS.iter().enumerate().filter(|(n, _)| set >> n & 1 == 1);
         on.fold(Features::NONE, |features, (_, (part, _))| features.with(*part))
-    })
+    });
+    all.filter(|features| features.contains(Features::LAND) || !features.contains(Features::ICE))
 }
 
 /// One that has everything a frame may ask for, whatever is on.
 fn engine(output: OutputMode) -> Engine {
     let mut engine = e2e::engine(SIZE.0, SIZE.1, output);
-    engine.set_land(Some(&World::shipped().corners)).unwrap();
+    engine.set_land(Some(&World::everything().corners)).unwrap();
     engine
 }
 
 /// Northern Norway from 300 km up: at night, when an aurora shows, or by day,
 /// when all else does, the sun over the horizon included.
 fn frame(night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
-    let camera = Camera::from_geodetic(Geodetic::from_degrees(69.6, 19.0, 300_000.0), 0.3, -0.35, 0.0, 1.2);
+    frame_over(NORWAY, night, features, tier, output)
+}
+
+/// Where a picture is taken from: there is little ice in that of Norway, and much in the other.
+const NORWAY: [f64; 2] = [69.6, 19.0];
+const SVALBARD: [f64; 2] = [75.0, 14.0];
+
+fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
+    let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, 300_000.0), 0.3, -0.35, 0.0, 1.2);
     let up = camera.pos.normalize();
     let east = DVec3::Z.cross(up).normalize();
     let ahead = camera.forward() + camera.up() * 0.5 + camera.right() * 0.6;
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::shipped().land) };
+    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::everything().land) };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
     frame
 }
@@ -242,7 +254,8 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
         let (cut, whole) = &mut engines[output];
         let output = cut.output();
         let what = format!("{features:?}, {output:?}");
-        let frame = frame(features.contains(Features::AURORA), features, n as u8 / 3 % (MAX_TIER + 1), output);
+        let place = if features.contains(Features::ICE) { SVALBARD } else { NORWAY };
+        let frame = frame_over(place, features.contains(Features::AURORA), features, n as u8 / 3 % (MAX_TIER + 1), output);
         cut.render(&frame).unwrap();
 
         let settings = frame.packets()[0].key.spec;
@@ -271,7 +284,8 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let (eng, _) = &mut engines[1];
     for (part, _) in PARTS {
         let mut picture = |features| {
-            eng.render(&frame(part == Features::AURORA, features, 0, OutputMode::SdrSrgb)).unwrap();
+            let place = if part == Features::ICE { SVALBARD } else { NORWAY };
+            eng.render(&frame_over(place, part == Features::AURORA, features, 0, OutputMode::SdrSrgb)).unwrap();
             numbers(eng)
         };
         let (with, without) = (picture(all), picture(all.without(part)));

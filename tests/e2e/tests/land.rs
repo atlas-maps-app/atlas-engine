@@ -9,61 +9,15 @@
 
 use atlas_camera::Camera;
 use atlas_engine::Engine;
-use atlas_frame::{Features, OutputMode, View};
+use atlas_frame::{Features, View};
 use atlas_geo::cube::Tile;
 use atlas_geo::mosaic::{Cover, STEPS};
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_globe::{ALBEDO, LAND_ALBEDO};
 use atlas_math::{DQuat, DVec3};
-use e2e::land::{Comparison, Expected, Map, World, land_in, seen_in, shoot_land, something_else_near};
-use e2e::{Rng, SUN, engine, gpu_lock, reference};
-
-type Size = (u32, u32);
-
-/// From above a place, looking down by `pitch` (in degrees, all of them), with the sun
-/// behind the viewer.
-fn from(lat: f64, lon: f64, height: f64, [heading, pitch, fov]: [f64; 3], size: Size) -> View {
-    turned(lat, lon, height, [heading, pitch, 0.0, fov], size)
-}
-
-/// The same with the head on one side.
-fn turned(lat: f64, lon: f64, height: f64, look: [f64; 4], size: Size) -> View {
-    let [heading, pitch, roll, fov] = look.map(f64::to_radians);
-    lit(Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), heading, pitch, roll, fov), size)
-}
-
-fn lit(camera: Camera, (width, height): Size) -> View {
-    View { camera, width, height, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
-}
-
-/// From 2 m to 50,000 km over any place, in any direction from up to down. Every fourth
-/// one is close to an edge of the cube that the tiles are on, every eighth to a corner.
-fn anywhere(rng: &mut Rng, n: usize, size: Size) -> View {
-    let mut under = rng.direction();
-    if n % 4 == 3 {
-        under = by_an_edge(rng, n / 4, 10f64.powf(-1.0 - 5.0 * (n % 64) as f64 / 64.0));
-    }
-    let place = ecef_to_geodetic(under * (WGS84_A / under.length()));
-    let look = [rng.range(0.0, 360.0), rng.range(-90.0, 10.0), rng.range(20.0, 100.0)];
-    from(place.lat.to_degrees(), place.lon.to_degrees(), 10f64.powf(rng.range(0.3, 7.7)), look, size)
-}
-
-/// A direction close to an edge of the cube that the tiles are on, for every second `n` to a
-/// corner. `far`: by how much of half a face it may be beside it.
-fn by_an_edge(rng: &mut Rng, n: usize, far: f64) -> DVec3 {
-    let mut near = |far: f64| 1.0 + rng.range(-1.0, 1.0) * far;
-    let mut p = [1.0, near(far), if n % 2 == 1 { near(far) } else { near(1.0) - 1.0 }];
-    p.iter_mut().for_each(|v| *v = if rng.unit() < 0.5 { -*v } else { *v });
-    p.rotate_left(n / 2 % 3);
-    DVec3::new(p[0] * WGS84_A, p[1] * WGS84_A, p[2] * WGS84_B)
-}
-
-/// An engine that draws `world`.
-fn engine_with(world: &World, size: Size) -> Engine {
-    let mut engine = engine(size.0, size.1, OutputMode::LinearHdr);
-    engine.set_land(Some(&world.corners)).unwrap();
-    engine
-}
+use e2e::land::{Comparison, Expected, Map, Pixels as Size, World, land_in, seen_in, shoot_land, something_else_near};
+use e2e::land::{anywhere, by_an_edge, engine_with, from, lit, turned};
+use e2e::{Rng, gpu_lock, reference};
 
 /// Nothing but land on the whole Earth, and no picture shows anything else: between
 /// two tiles, on one face of the cube or on two, of one level or of two, nothing is
@@ -341,7 +295,7 @@ fn e2e_land_is_where_the_map_has_it() {
             found.add(&view, &shot, |p| map.shows(p));
         }
     }
-    assert!(found.clear > 3_500_000 && found.coast > 55_000 && found.thin < 50, "{found:?}");
+    assert!(found.all_clear() > 3_500_000 && found.coast > 55_000 && found.thin < 50, "{found:?}");
     // With four samples a pixel, which stand for a quarter of it each, no picture could be
     // right to less than some hundredths. But there is not more land than there should be,
     // nor less.
@@ -467,7 +421,7 @@ fn e2e_a_beach_is_where_the_outlines_have_it() {
         let (shot, _) = shoot_land(&mut eng, &view, world, Features::LAND, 0);
         found.add(&view, &shot, |p| world.shows(p));
     }
-    assert!(found.clear > 3_500_000 && found.coast > 90_000 && found.thin < 300, "{found:?}");
+    assert!(found.all_clear() > 3_500_000 && found.coast > 90_000 && found.thin < 300, "{found:?}");
     // (More than half of the pixels at a coast show places so close to a cut edge that the
     // outlines do not say on which side of it they are. The others do.)
     assert!(
@@ -504,7 +458,7 @@ fn e2e_a_coast_from_afar_is_where_it_is_from_close_by() {
         let (shot, _) = shoot_land(&mut eng, &view, world, Features::LAND, 0);
         found.add(&view, &shot, |p| world.shows(p));
     }
-    assert!(found.clear > 5_500_000 && found.coast > 120_000 && found.thin < 400, "{found:?}");
+    assert!(found.all_clear() > 5_500_000 && found.coast > 120_000 && found.thin < 400, "{found:?}");
     assert!(
         found.off() < 0.042 && found.bias().abs() < 0.005,
         "a pixel at a coast is off by {}, all together by {}",
@@ -550,7 +504,7 @@ fn e2e_a_long_straight_coast_stays_on_the_ground() {
         let (shot, _) = shoot_land(&mut eng, &view, &world, Features::LAND, 0);
         found.add(&view, &shot, |p| map.shows(p));
     }
-    assert!(found.clear > 4_000_000 && found.coast > 60_000 && found.thin == 0, "{found:?}");
+    assert!(found.all_clear() > 4_000_000 && found.coast > 60_000 && found.thin == 0, "{found:?}");
     assert!(
         found.off() < 0.03 && found.bias().abs() < 0.002,
         "a pixel at a coast is off by {}, all together by {}",

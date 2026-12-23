@@ -1,0 +1,9 @@
+# If there is something wrong with the ice that was named, the program draws a globe without
+# land and says that all is well.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test options e2e_lakes_and_ice_have_their_switches_and_their_files
+--- find
+[(Features::LAND, &args.land), (Features::LAKES, &args.lakes), (Features::ICE, &args.ice)]
+--- replace
+[(Features::LAND, &args.land)]
+--- end

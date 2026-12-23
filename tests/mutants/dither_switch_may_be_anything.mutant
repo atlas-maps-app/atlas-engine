@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test dither e2e_dithering_has_no_business_in_a_float_target
 --- find
-aurora > 1 || dither > 1 || sun > 1 || land > 1 {
+aurora > 1 || dither > 1 || sun > 1 || land > 1 || ice > 1 {
 --- replace
-aurora > 1 || sun > 1 || land > 1 {
+aurora > 1 || sun > 1 || land > 1 || ice > 1 {
 --- end

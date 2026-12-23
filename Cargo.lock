@@ -158,6 +158,8 @@ dependencies = [
  "atlas_assembler",
  "atlas_gate",
  "atlas_geo",
+ "atlas_globe",
+ "atlas_land",
  "atlas_spirv",
  "atlas_vk",
 ]

@@ -1,0 +1,8 @@
+# What a layer has in a tile is drawn though all of it is beside the picture.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land_life e2e_ice_that_is_out_of_sight_costs_nothing
+--- find
+ || self.is_beside(&eye, candidate, layer)
+--- replace
+
+--- end

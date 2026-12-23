@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test land_life e2e_a_frame_with_land_that_does_not_fit_is_refused
 --- find
-        if land.id != self.id {
+        if frame.land.id != self.id {
 --- replace
-        if land.id == 0 {
+        if frame.land.id == 0 {
 --- end

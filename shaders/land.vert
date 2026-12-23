@@ -1,6 +1,7 @@
 #version 450
 // Land pass: where the corners of outlines are in the picture, as fans of triangles that are
-// counted and not seen (docs/parts/land.md).
+// counted and not seen (docs/parts/land.md). Of land and ice alike, and of lakes, which count
+// down where land counts up.
 //
 // An edge goes from every corner to the next one, except to one that begins another strip.
 // Edge e is triangle e: to its two ends from one place in the square it is in, which is the
@@ -26,7 +27,8 @@ layout(push_constant, std430) uniform Push {
     uint size;   // The picture's width, and from bit 16 on its height, in pixels.
     // The tile.
     int x, y, z; // Whole steps from that place to the tile's lower left corner.
-    uint kind;   // Bits 0-1: the axis that points out of its face. 2: it points inward.
+    uint kind;   // Bits 0-1: the axis that points out of its face. 2: it points inward. 3: its
+                 // triangles go the other way round, and count less instead of more.
                  // 4-7: one of its steps is 2^n of the last level. 8-11: a square has 2^n.
     uint sides;  // Four bits for each: right, left, above, below. The tile beyond has another
                  // level, and the coarser one of the two a corner every 2^n steps of this one.
@@ -115,7 +117,7 @@ void main() {
         ivec2 q = clamp((2 * (a + b) + left) >> (square + 2u), ivec2(0), ivec2((STEPS >> square) - 1)) << square;
         x = drawn(middle(q, 1 << square), n);
     } else {
-        ivec2 q = is_edge && which == 2 ? b : a;
+        ivec2 q = is_edge && which == 2 - int(pc.kind >> 3 & 1u) ? b : a;
         // Beside a tile of another level the border is what the coarser one of the two can draw:
         // a place between two of its corners is on the straight line from one to the other.
         ivec2 side = ivec2(equal(q, ivec2(STEPS))) - ivec2(equal(q, ivec2(0)));

@@ -3,7 +3,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test land e2e_a_world_without_sea_shows_none
 --- find
-(eye.horizon + eye.behind(square(tile.level))).min(PI).cos()
+(self.horizon + self.behind(square(tile.level))).min(PI).cos()
 --- replace
-eye.horizon.min(PI).cos()
+self.horizon.min(PI).cos()
 --- end

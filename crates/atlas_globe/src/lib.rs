@@ -17,13 +17,14 @@ use atlas_math::DVec3;
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0 to 10 in globe.frag).
-pub const SPEC_WORDS: usize = 11;
+/// Number of specialization constants (`constant_id` 0 to 11 in globe.frag).
+pub const SPEC_WORDS: usize = 12;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
 pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
+pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];
 pub const GRATICULE_COLOR: [f64; 3] = [0.90, 0.90, 0.90];
 pub const GRATICULE_OPACITY: f64 = 0.6;
 pub const GRATICULE_STEP_DEG: f64 = 10.0;
@@ -78,6 +79,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[8] = features.contains(Features::SUN) as u32;
     spec[9] = if dither { output.steps() } else { 1 };
     spec[LAND_WORD] = features.contains(Features::LAND) as u32;
+    spec[ICE_WORD] = features.contains(Features::LAND.with(Features::ICE)) as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -103,14 +105,14 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes eleven specialization constants");
+        return Err("the globe program takes twelve specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, land] =
+    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, land, ice] =
         packet.key.spec[..SPEC_WORDS]
     else {
-        unreachable!("SPEC_WORDS is eleven");
+        unreachable!("SPEC_WORDS is twelve");
     };
-    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 || sun > 1 || land > 1 {
+    if atmosphere > 1 || graticule > 1 || aurora > 1 || dither > 1 || sun > 1 || land > 1 || ice > 1 {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -137,13 +139,19 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Where the switch for land is among the specialization constants.
+/// Where the switches for land and for ice are among the specialization constants.
 const LAND_WORD: usize = 10;
+const ICE_WORD: usize = 11;
 
-/// Whether this program reads how much of a pixel is land, which only a frame with
-/// tiles of land says.
+/// Whether this program reads what there is on the ground in a pixel, which only a
+/// frame with tiles of it says.
 pub fn reads_land(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[LAND_WORD] == 1
+}
+
+/// Whether it tells ice from the rest.
+pub fn reads_ice(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[ICE_WORD] == 1
 }
 
 /// Packs the view into the shader's push-constant block.
@@ -326,6 +334,30 @@ mod tests {
         assert_eq!(packet.key, pipeline_key(Features::ALL, 2, OutputMode::SdrSrgb), "it changes nothing of the others");
         for neither in [2, u32::MAX] {
             packet.key.spec[8] = neither;
+            assert!(check_packet(&packet).is_err());
+        }
+    }
+
+    #[test]
+    fn ice_has_a_switch_too_that_does_nothing_without_land() {
+        let key = |features| pipeline_key(features, 2, OutputMode::SdrSrgb);
+        for features in [Features::NONE, Features::ALL.with(Features::SUN)] {
+            assert_eq!(key(features.with(Features::ICE)), key(features), "on nothing");
+            let land = features.with(Features::LAND);
+            let (without, with) = (key(land), key(land.with(Features::ICE)));
+            assert_eq!((without.spec[ICE_WORD], with.spec[ICE_WORD]), (0, 1));
+            assert_eq!(without.spec[..ICE_WORD], with.spec[..ICE_WORD], "it changes nothing of the others");
+            assert!(reads_ice(&with) && reads_land(&with) && !reads_ice(&without));
+            assert!(!reads_ice(&PipelineKey { shader: SHADER_ID + 1, ..with }), "another program has constants of its own");
+        }
+        // Lakes are not the globe's business.
+        assert_eq!(key(Features::LAND.with(Features::LAKES)), key(Features::LAND));
+        let mut frame = Frame::new();
+        emit(&mut frame, &view(), Features::ALL.with(Features::LAND).with(Features::ICE), 2, OutputMode::SdrSrgb).unwrap();
+        let mut packet = frame.packets()[0];
+        assert_eq!((packet.key.spec[ICE_WORD], check_packet(&packet)), (1, Ok(())));
+        for neither in [2, u32::MAX] {
+            packet.key.spec[ICE_WORD] = neither;
             assert!(check_packet(&packet).is_err());
         }
     }

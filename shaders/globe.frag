@@ -27,7 +27,8 @@ layout(constant_id = 6) const int AURORA_STEPS = 24;
 layout(constant_id = 7) const bool F_DITHER = true;
 layout(constant_id = 8) const bool F_SUN = true;
 layout(constant_id = 9) const int OUTPUT_STEPS = 255; // 255 or 1023, for the dithering
-layout(constant_id = 10) const bool F_LAND = true;
+layout(constant_id = 10) const bool F_LAND = true; // and what is on it
+layout(constant_id = 11) const bool F_ICE = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -37,8 +38,10 @@ layout(push_constant, std430) uniform Push {
     vec4 sun;   // xyz: direction to the sun (ECEF) w: sun illuminance
 } pc;
 
-// How much of the pixel is land (shaders/land.vert), 0 to 1.
-layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_land;
+// How much of the pixel is land, 0 to 1 (shaders/land.vert). If there is ice in the picture, what
+// is land and what is ice, in 255ths: one for each of the pixel's four samples that is land, five
+// for each that is ice (shaders/cover.frag). The rest is water.
+layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 
 layout(location = 0) in vec3 v_dir;
 layout(location = 0) out vec4 o_color;
@@ -50,8 +53,9 @@ const float B_OVER_A = 0.9966471893352525;
 const float HALF_E2 = 0.0033471899950706583; // half the first eccentricity squared
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
-const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea, and all if there is no land
+const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
 const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
+const vec3 ICE_ALBEDO = vec3(0.700, 0.750, 0.800);
 const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
@@ -371,7 +375,19 @@ void main() {
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
         if (F_LAND) {
-            float land = subpassLoad(u_land).x;
+            float land = subpassLoad(u_ground).x;
+            vec3 its_albedo = LAND_ALBEDO;
+            if (F_ICE) {
+                // How many samples are land, and five times as many as are ice. The mask has 12 steps
+                // for each of these numbers (cover.frag), so it does not matter which way a GPU
+                // rounds what it keeps there.
+                float samples = floor(21.25 * land + 0.5);
+                float ice = floor(0.2 * samples);
+                // From here on ice is land of another colour.
+                samples -= 4.0 * ice;
+                land = 0.25 * samples;
+                its_albedo = mix(LAND_ALBEDO, ICE_ALBEDO, ice / max(samples, 1.0));
+            }
             // A pixel shows the ground if its middle does. Samples of it may be in the sky all
             // the same. They have what is just behind the horizon, for the ground goes on
             // there, but never higher than half as far below the viewer's level (land.vert).
@@ -383,7 +399,7 @@ void main() {
             if (below < 1.42) {
                 land = step(below < 0.1 ? 0.125 : 0.375, land);
             }
-            albedo = mix(albedo, LAND_ALBEDO, land);
+            albedo = mix(albedo, its_albedo, land);
         }
         if (F_GRATICULE) {
             float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic

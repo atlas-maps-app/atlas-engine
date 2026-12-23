@@ -3,7 +3,7 @@
 Renders the WGS84 ellipsoid exactly, per pixel, by ray casting in the
 fragment shader of one screen-covering triangle. No vertex buffers, no
 textures, no descriptor sets. (With [land](land.md) in the picture there is one, for the
-image that says how much of each pixel is land.)
+image that says how much of each pixel is land, and how much ice.)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -35,11 +35,11 @@ image that says how much of each pixel is land.)
   horizon; seen at a lower angle, lines across the view get thinner in
   proportion, to 1 px at 1.4°. That does not make it bit-identical on
   every GPU: see the known flaws.
-- **Surface.** One colour for the sea and one for land, mixed by how much of the pixel
-  is land. Without the land part all of it is sea.
+- **Surface.** One colour for the sea and lakes, one for land and one for ice, mixed by how
+  much of the pixel each has. Without the land part all of it is sea.
 - **Optional parts** in the same program, each with its own document:
-  [land](land.md), [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
-  [dithering](output.md#dithering). Eleven specialization constants switch them,
+  [land and ice](land.md), [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
+  [dithering](output.md#dithering). Twelve specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright

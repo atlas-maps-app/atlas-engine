@@ -1,0 +1,8 @@
+# A constant of any other program is taken for the globe's switch for ice.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib ice_has_a_switch_too_that_does_nothing_without_land
+--- find
+key.shader == SHADER_ID && key.spec[ICE_WORD] == 1
+--- replace
+key.spec[ICE_WORD] == 1
+--- end

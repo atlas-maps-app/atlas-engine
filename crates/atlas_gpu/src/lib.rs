@@ -283,7 +283,7 @@ macro_rules! traced {
 
 // (Below the macro, so that it can use it.)
 mod layer;
-pub use layer::{Bindings, MaskImages};
+pub use layer::{Bindings, MaskImages, NOTHING};
 
 /// The first memory type among those `type_bits` allows that has every
 /// `required` and `preferred` property, else the first with the required ones.
@@ -386,8 +386,9 @@ enum Paints {
     /// Nothing is shaded. For each sample it is counted how often a triangle
     /// covers it: up for one side, down for the other.
     Counts,
-    /// Its fragment shader writes the samples whose count is not zero.
-    Counted,
+    /// Its fragment shader writes the samples whose count is more than nothing. If
+    /// other areas are to be counted after that, all counts begin `again`.
+    Counted { again: bool },
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -1456,7 +1457,7 @@ impl Gpu {
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
             Paints::Counts => (layer::SAMPLES, 0),
-            Paints::Counted => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
+            Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
         };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };

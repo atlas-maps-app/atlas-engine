@@ -1,0 +1,9 @@
+# Low over the ground, where samples at the horizon find nothing, two of four are not enough if
+# there is ice in the picture: sea shows there.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_ice_has_no_holes_low_over_the_ground
+--- find
+land = step(below < 0.1 ? 0.125 : 0.375, land);
+--- replace
+land = step(below < 0.1 ? 0.125 : (F_ICE ? 0.625 : 0.375), land);
+--- end

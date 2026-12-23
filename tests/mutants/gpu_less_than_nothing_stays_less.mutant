@@ -1,0 +1,8 @@
+# Only the counts of what was painted begin again. Ice on a lake in the sea is not seen.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lakes_and_ice e2e_lakes_and_ice_are_where_the_map_has_them
+--- find
+        failOp: op,
+--- replace
+        failOp: VK_STENCIL_OP_KEEP,
+--- end

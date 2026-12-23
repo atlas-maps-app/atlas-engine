@@ -1,0 +1,8 @@
+# Tiles of ice are accepted for a land that has none, and so no program for them.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_a_frame_with_ice_that_does_not_fit_is_refused
+--- find
+if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
+--- replace
+if false {
+--- end

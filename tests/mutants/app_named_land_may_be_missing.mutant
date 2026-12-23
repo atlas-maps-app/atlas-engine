@@ -3,6 +3,9 @@
 file: crates/atlas_app/src/land.rs
 killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
 --- find
-        Err(why) if args.land.is_some() => Err(why),
+        if is_named {
+
 --- replace
+        if is_named && args.program.is_none() {
+
 --- end

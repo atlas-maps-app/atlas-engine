@@ -1,0 +1,9 @@
+# What a frame has counted in the early tests need not be seen by the next one. A CPU driver
+# shows nothing of this.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test land_life e2e_the_mask_lives_inside_of_a_pass
+--- find
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | COUNTING,
+--- replace
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+--- end

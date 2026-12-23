@@ -1,0 +1,8 @@
+# Where ice ends at the sea a pixel shows land.
+file: shaders/globe.frag
+killed-by: -p e2e --test lakes_and_ice e2e_lakes_and_ice_are_where_the_map_has_them
+--- find
+ice / max(samples, 1.0)
+--- replace
+0.25 * ice
+--- end

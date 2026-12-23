@@ -3,12 +3,16 @@
 
 use atlas_geo::cube::{Tile, from_face};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, STEPS, Size};
-use atlas_land::fans::{BEGINS, Fans, full, square_of};
+use atlas_land::fans::{BEGINS, Fans, full, square_of, within, word};
 use atlas_math::DVec3;
 use std::collections::HashMap;
 
 fn shipped() -> Mosaic {
-    let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/land.mosaic")).unwrap();
+    shipped_as("land")
+}
+
+fn shipped_as(name: &str) -> Mosaic {
+    let file = std::fs::read(format!("{}/../../assets/{name}.mosaic", env!("CARGO_MANIFEST_DIR"))).unwrap();
     atlas_gate::mosaic(&file, 1 << 24).unwrap()
 }
 
@@ -130,6 +134,41 @@ fn e2e_fans_cover_the_land_of_every_tile() {
         all += 40;
     }
     assert!(parts.len() > 5000 && judged * 1000 > all * 995, "{judged} of {all} places in {} tiles", parts.len());
+}
+
+/// As `e2e_fans_cover_the_land_of_every_tile`, for what is on it.
+#[test]
+fn e2e_fans_cover_the_lakes_and_the_ice_of_every_tile() {
+    let mut random = Random(6);
+    for (name, least) in [("lakes", 2000), ("ice", 1000)] {
+        let mosaic = shipped_as(name);
+        let parts: Vec<usize> = (0..mosaic.pieces().len()).filter(|i| matches!(mosaic.pieces()[*i].cover, Cover::Part { .. })).collect();
+        let mut judged = 0;
+        for (n, &i) in parts.iter().enumerate() {
+            judged += check(&mosaic, i, 8 + (n % 5) as u32, if n % 3 == 0 { 45.0 } else { f64::INFINITY }, &mut random, 40);
+        }
+        assert!(parts.len() > least && judged * 1000 > parts.len() * 40 * 995, "{name}: {judged} places in {} tiles", parts.len());
+    }
+}
+
+/// Where the corners of a piece are: all of them, and no farther.
+#[test]
+fn corners_are_within_their_box() {
+    assert_eq!(within(&[BEGINS | word([7, 9]), word([3, 4000]), word([4096, 12])]), [[3, 4096], [9, 4000]]);
+    let ice = shipped_as("ice");
+    let (mut fans, mut words, mut small) = (Fans::default(), Vec::new(), 0);
+    let parts: Vec<usize> = (0..ice.pieces().len()).filter(|i| matches!(ice.pieces()[*i].cover, Cover::Part { .. })).collect();
+    for &i in &parts {
+        words.clear();
+        fans.outline(&ice, i, 9, f64::INFINITY, usize::MAX, &mut words).unwrap();
+        let sides = within(&words);
+        for (axis, [from, to]) in sides.into_iter().enumerate() {
+            let at = |word: &u32| corner(*word)[axis];
+            assert_eq!((words.iter().map(at).min(), words.iter().map(at).max()), (Some(from), Some(to)));
+        }
+        small += usize::from(sides.iter().any(|[from, to]| to - from < STEPS / 2));
+    }
+    assert!(small * 3 > parts.len(), "a small part of the tile is all there is in {small} of {}", parts.len());
 }
 
 fn mosaic_of(corner: bool, chains: &[&[Corner]]) -> Mosaic {

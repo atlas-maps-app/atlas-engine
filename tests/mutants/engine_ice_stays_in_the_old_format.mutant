@@ -1,0 +1,45 @@
+# On a surface of another format ice is drawn with programs that were made for the pass before.
+# A CPU driver draws the same with them.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_another_format
+--- find
+        self.release_pass(gpu);
+        self.pass = gpu.create_masked_render_pass(format, end)?;
+        let mut room = [0; COVER_FRAG.len()];
+        let (layout, pass) = (self.bindings.layout, self.pass);
+        // SAFETY: the pass was just made, the layout is this layer's own. The
+        // programs are what `glslc` produced from this repository's shaders for
+        // Vulkan 1.1, and the device is no older; with any paint they are valid
+        // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
+        // use of the layout the push constants and the buffer at binding 0, the
+        // last one writes one number.
+        unsafe {
+            self.counting = gpu.create_count_pipeline(&LAND_VERT, layout, pass)?;
+            let mut cover = |paint: f32, again| {
+                let frag = atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
+                gpu.create_cover_pipeline(&COVER_VERT, frag, layout, pass, again)
+            };
+            self.covering = cover(paint::LAND_ALONE, false)?;
+            if self.has_ice {
+--- replace
+        let kept = [&mut self.covering_first, &mut self.icing].map(|program| core::mem::replace(program, VkPipeline::NULL));
+        self.release_pass(gpu);
+        [self.covering_first, self.icing] = kept;
+        self.pass = gpu.create_masked_render_pass(format, end)?;
+        let mut room = [0; COVER_FRAG.len()];
+        let (layout, pass) = (self.bindings.layout, self.pass);
+        // SAFETY: the pass was just made, the layout is this layer's own. The
+        // programs are what `glslc` produced from this repository's shaders for
+        // Vulkan 1.1, and the device is no older; with any paint they are valid
+        // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
+        // use of the layout the push constants and the buffer at binding 0, the
+        // last one writes one number.
+        unsafe {
+            self.counting = gpu.create_count_pipeline(&LAND_VERT, layout, pass)?;
+            let mut cover = |paint: f32, again| {
+                let frag = atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
+                gpu.create_cover_pipeline(&COVER_VERT, frag, layout, pass, again)
+            };
+            self.covering = cover(paint::LAND_ALONE, false)?;
+            if self.has_ice && self.icing.is_null() {
+--- end

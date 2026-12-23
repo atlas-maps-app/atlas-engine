@@ -2,6 +2,7 @@
 file: xtask/src/bundle.rs
 killed-by: -p atlas_app --test bundle
 --- find
-    copy(&root.join("assets/land.mosaic"), "Resources/land.mosaic")?;
+    for file in ["land.mosaic", "lakes.mosaic", "ice.mosaic"] {
 --- replace
+    for file in ["lakes.mosaic", "ice.mosaic"] {
 --- end

@@ -33,7 +33,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (192 for the globe) and has `spirv-val` check each
+combination of its settings (384 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -97,21 +97,24 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 7 602 | |
-| all, with land | 7 146 | 856 |
-| all but the land | 7 040 | 844 |
-| all but the land and the sun | 6 716 | 798 |
-| aurora | 5 009 | 558 |
-| atmosphere and graticule | 3 292 | 283 |
-| atmosphere | 3 045 | 245 |
-| sun | 1 909 | 89 |
-| graticule | 1 832 | 81 |
-| land | 1 691 | 55 |
-| none | 1 585 | 43 |
+| the whole shader | 7 773 | |
+| all, with land and ice | 7 304 | 872 |
+| all, with land | 7 236 | 862 |
+| all but the land | 7 112 | 849 |
+| all but the land and the sun | 6 788 | 803 |
+| aurora | 5 084 | 563 |
+| atmosphere and graticule | 3 378 | 290 |
+| atmosphere | 3 126 | 251 |
+| sun | 1 998 | 96 |
+| graticule | 1 926 | 89 |
+| land and ice | 1 866 | 73 |
+| land | 1 798 | 63 |
+| none | 1 674 | 50 |
 
 When the sun came into the shader, every program without it stayed as it was, but for
 40 words that declare constants. 24 pictures without it are the same as before, to the
-last bit. When the land came it was 58 words.
+last bit. When the land came it was 58 words, and with the ice 29. (Lakes are not in this
+table: the globe's program does not know of them.)
 
 ## Tried and rejected
 
@@ -130,7 +133,7 @@ last bit. When the land came it was 58 words.
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for
-all 64 sets of parts and all 4 outputs: it is exactly the code of which the tests'
+all 96 sets of parts that there can be and all 4 outputs: it is exactly the code of which the tests'
 own reader of SPIR-V says that it can run. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14%
 of the numbers of a picture differ, almost all by the last bit). The unit tests hold
@@ -146,7 +149,7 @@ refused, and in the unit tests.
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1 585 words instead of some 590. They cost no
+  are still declared: with nothing on 1 674 words instead of some 660. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

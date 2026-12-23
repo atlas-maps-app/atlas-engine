@@ -1,0 +1,11 @@
+# The validator is asked about the program as the compiler made it, once for each combination,
+# and never about one that was cut.
+file: xtask/src/main.rs
+killed-by: -p xtask what_is_validated_is_what_the_engine_hands_over
+--- find
+        valid(&what, cut)
+
+--- replace
+        valid(&what, words).map(|()| drop(cut.len()))
+
+--- end

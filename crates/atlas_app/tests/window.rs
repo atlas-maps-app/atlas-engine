@@ -16,7 +16,7 @@ use atlas_engine::{Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, ecef_to_geodetic, sun::sun_direction_ecef};
 use atlas_math::{DQuat, DVec3};
-use e2e::land::{World, shipped_file};
+use e2e::land::{World, shipped_file, shipped_files};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
 use std::process::Command;
@@ -40,12 +40,19 @@ fn fly(name: &str, size: &str, script: &str) -> Option<String> {
 /// The same, with an answer that the driver does not give by itself (`ATLAS_ANSWERS`).
 /// Returns what the program complained about as well.
 fn fly_with_a_driver_that_says(name: &str, size: &str, script: &str, answer: &str) -> Option<(String, String)> {
+    fly_over(&[("--land", shipped_file())], name, size, script, answer)
+}
+
+/// The same over any ground: which files are on it, by option.
+fn fly_over(ground: &[(&str, PathBuf)], name: &str, size: &str, script: &str, answer: &str) -> Option<(String, String)> {
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
     atlas.args(["--window", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
     atlas.args(["--lat", "45", "--lon", "5", "--alt", "4000000", "--pitch", "-60", "--script"]).arg(&path);
-    atlas.arg("--land").arg(shipped_file());
+    for (option, file) in ground {
+        atlas.arg(option).arg(file);
+    }
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
     }
@@ -204,6 +211,59 @@ fn e2e_window_switches_the_land() {
     assert!(again[2] - without[2] >= 15, "{there:?}");
 }
 
+/// The keys for what is on the land, each by itself, and while the land is off. What a key takes
+/// away is gone from the GPU too, and comes back as it was.
+#[test]
+fn e2e_window_switches_lakes_and_ice() {
+    let _gpu = gpu_lock();
+    let all = PARTS.with(Features::LAKES).with(Features::ICE);
+    // The key that is pressed, and what is on show then.
+    let steps = [
+        ("", all),
+        ("k", all.without(Features::LAKES)),
+        ("i", PARTS),
+        ("k", all.without(Features::ICE)),
+        ("i", all),
+        ("c", PARTS.without(Features::LAND)),
+        // Off is off, but this one is not forgotten.
+        ("k", PARTS.without(Features::LAND)),
+        ("c", all.without(Features::LAKES)),
+        ("k", all),
+    ];
+    let shots: Vec<PathBuf> = (0..steps.len()).map(|n| file(&format!("ground_{n}.png"))).collect();
+    let mut script = String::new();
+    for ((key, _), shot) in steps.iter().zip(&shots) {
+        if !key.is_empty() {
+            script += &format!("press {key}\nrelease {key}\n");
+        }
+        script += &format!("capture {}\nframes 3\nmemory\n", shot.display());
+    }
+    let ground: Vec<_> = ["--land", "--lakes", "--ice"].into_iter().zip(shipped_files()).collect();
+    let Some((out, complaint)) = fly_over(&ground, "ground", "400x260", &script, "") else { return };
+    assert!(complaint.is_empty(), "{complaint}");
+    let mut pictures = Vec::new();
+    for ((key, features), shot) in steps.iter().zip(&shots) {
+        let shown = std::fs::read(shot).unwrap_or_else(|e| panic!("{}: {e}", shot.display()));
+        assert!(shown == picture(start(), *features, (400, 260)), "after {key:?}: {}", shot.display());
+        pictures.push(shown);
+    }
+    for (a, b) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (2, 5)] {
+        assert!(pictures[a] != pictures[b], "{:?} and {:?} are the same", steps[a], steps[b]);
+    }
+    // Bytes and allocations.
+    let memory = |line: &str| -> Vec<u64> { line.split_whitespace().filter_map(|word| word.parse().ok()).take(2).collect() };
+    let there: Vec<Vec<u64>> = out.lines().filter_map(|line| line.strip_prefix("memory: ")).map(memory).collect();
+    let [with_all, no_lakes, land, no_ice, again, none, still_none, no_lakes_again, at_last] = &there[..] else { panic!("{out}") };
+    assert_eq!((with_all, no_lakes, none), (again, no_lakes_again, still_none), "{there:?}");
+    assert_eq!(with_all, at_last, "{there:?}");
+    // Each layer's own corners, to the size in which this driver counts.
+    let words = |world: &World| 4 * world.corners.words().len() as u64;
+    let both = words(World::everything()) - words(World::shipped());
+    let (lakes, ice) = (with_all[0] - no_lakes[0], with_all[0] - no_ice[0]);
+    assert!(lakes > 1_000_000 && ice > 1_000_000 && (lakes + ice).abs_diff(both) < 3 * 4096, "{lakes} + {ice}, {both}");
+    assert!(no_lakes[0] - land[0] == ice && land[0] > none[0], "{there:?}");
+}
+
 /// The window grows, and there is no memory for what the land is drawn with in that size:
 /// the globe goes on without it, and the program says so. The key brings the land back.
 #[test]
@@ -220,10 +280,94 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
     // images, for three others when the first capture needs a swapchain that can be copied
     // from, and for that copy.
     let Some((_, complaint)) = fly_with_a_driver_that_says("memory", "320x200", &script, "vkAllocateMemory 8 1 -2") else { return };
-    assert_eq!(complaint, "no land: the GPU has no memory for it in a window of this size\n");
+    assert_eq!(complaint, "no land: the GPU could not make what it needs in a window of this size\n");
     let bare = PARTS.without(Features::LAND);
     for (path, features, size) in [(&shots[0], PARTS, (320, 200)), (&shots[1], bare, (400, 260)), (&shots[2], PARTS, (400, 260))] {
         let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(shown == picture(start(), features, size), "not the picture that should be on show: {}", path.display());
+    }
+}
+
+/// Whatever is wrong with what a key should bring: it does not come, the program says why, and
+/// all else stays on show. Here the file of the ice goes bad while the program runs, and later that
+/// of the land. There is none of lakes.
+#[test]
+fn e2e_window_keeps_the_land_when_a_file_goes_bad() {
+    if !HAS_WINDOWS {
+        return; // (`fly_over` says what the program does then)
+    }
+    let _gpu = gpu_lock();
+    let [shipped_land, _, shipped_ice] = shipped_files();
+    let [land, ice, pipe] = ["bad_land.mosaic", "bad_ice.mosaic", "bad.pipe"].map(file);
+    std::fs::copy(shipped_land, &land).expect("a copy of the land");
+    std::fs::copy(shipped_ice, &ice).expect("a copy of the ice");
+    let _ = std::fs::remove_file(&pipe);
+    assert!(Command::new("mkfifo").arg(&pipe).status().expect("mkfifo").success());
+
+    // The keys that are pressed, and then what is on show.
+    let (with_ice, bare) = (PARTS.with(Features::ICE), PARTS.without(Features::LAND));
+    let steps = [("", with_ice), ("i", PARTS), ("i", PARTS), ("k", PARTS), ("cc", PARTS), ("", PARTS), ("i", PARTS), ("cc", bare)];
+    let shots: Vec<PathBuf> = (0..steps.len()).map(|n| file(&format!("bad_{n}.png"))).collect();
+    let mut script = String::new();
+    for ((keys, _), shot) in steps.iter().zip(&shots) {
+        script.extend(keys.chars().map(|key| format!("press {key}\nrelease {key}\n")));
+        script += &format!("capture {}\n", shot.display());
+        if keys.is_empty() {
+            // Whoever writes to a pipe waits until somebody reads. After the first of two pictures
+            // the program is known to be here, and until the second is read it stays here.
+            script += &format!("capture {0}\ncapture {0}\n", pipe.display());
+        }
+    }
+    let flown = std::thread::scope(|scope| {
+        let flight = scope.spawn(|| {
+            let flown = fly_over(&[("--land", land.clone()), ("--ice", ice.clone())], "bad", "400x260", &script, "");
+            // If the program has ended too early, nobody else opens the pipe. (Opened both ways it
+            // waits for no one.)
+            for _ in 0..4 {
+                drop(std::fs::OpenOptions::new().read(true).write(true).open(&pipe));
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            flown
+        });
+        for goes_bad in [&ice, &land] {
+            let _here = std::fs::read(&pipe).expect("a picture");
+            let mut bytes = std::fs::read(goes_bad).expect("a file");
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+            std::fs::write(goes_bad, bytes).expect("write");
+            let _go_on = std::fs::read(&pipe).expect("a picture");
+        }
+        flight.join().expect("a flight that ends")
+    });
+    let (_, complaints) = flown.expect("windows");
+    let says = |complaint: &str, what: &str, file: &str| complaint.starts_with(what) && complaint.contains(file);
+    let complaints: Vec<&str> = complaints.lines().collect();
+    let [no_ice, no_lakes, as_it_was, bare_still] = complaints[..] else { panic!("{complaints:?}") };
+    assert!(says(no_ice, "no ice: ", "bad_ice.mosaic: "), "{no_ice}");
+    assert_eq!(no_lakes, "no lakes: there is no lakes.mosaic for this land");
+    for complaint in [as_it_was, bare_still] {
+        assert!(says(complaint, "the ground stays as it is: ", "bad_land.mosaic: "), "{complaint}");
+    }
+    for ((keys, features), shot) in steps.iter().zip(&shots) {
+        let shown = std::fs::read(shot).unwrap_or_else(|e| panic!("{}: {e}", shot.display()));
+        assert!(shown == picture(start(), *features, (400, 260)), "after {keys:?}: {}", shot.display());
+    }
+}
+
+/// There is no memory for the ice when its key asks for it: the land comes back as it was before,
+/// and the ice when there is some.
+#[test]
+fn e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice() {
+    let _gpu = gpu_lock();
+    let shots = ["without", "refused", "again"].map(|name| file(&format!("ice_memory_{name}.png")));
+    let script: String = shots.iter().map(|shot| format!("press i\nrelease i\ncapture {}\n", shot.display())).collect();
+    let [land, _, ice] = shipped_files();
+    // Memory is asked for four times for the ground, and again when the ice goes, and four times
+    // more for the first capture (`e2e_window_goes_on_when_there_is_no_memory_for_the_land`).
+    let driver = "vkAllocateMemory 12 1 -2";
+    let Some((_, complaint)) = fly_over(&[("--land", land), ("--ice", ice)], "ice_memory", "400x260", &script, driver) else { return };
+    assert!(complaint.starts_with("no ice: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
+    for (shot, features) in shots.iter().zip([PARTS, PARTS, PARTS.with(Features::ICE)]) {
+        assert!(std::fs::read(shot).expect("a picture") == picture(start(), features, (400, 260)), "{}: not {features:?}", shot.display());
     }
 }
