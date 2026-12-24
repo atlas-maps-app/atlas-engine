@@ -264,10 +264,9 @@ gesture of the system's own, like the one that leaves the program, is `Cancelled
 not the same as `Up`: it does not throw the Earth.
 
 A finger moves up to several hundred times a second. While the program draws only the last place
-of each is kept. Nothing is lost by that but at the very beginning of what two fingers do: where the program
-finds out what they want, there they take hold ([camera](camera.md#fingers-touchhand)), and with few pictures in
-a second that is a little further on. If it does not look for so long that 256 events are waiting, they are all
-forgotten, and nothing counts as held.
+of each is kept, and nothing is lost by that: what two fingers do begins where it was clear what they want, also
+if nobody has looked just then ([camera](camera.md#fingers-touchhand)). If the program does not look for so long
+that 256 events are waiting, they are all forgotten, and nothing counts as held.
 
 Keys come from a keyboard, if there is one, and are the same as on a Mac. All others, like
 the volume or the key for back, are left to the system, which does what they are for.
@@ -327,11 +326,6 @@ A file that is not in the package is not shown, one that cannot be read is said 
 (`no lakes: ...`), and the rest is drawn. With an option a file from elsewhere can be named, by its
 path; a name without a folder is that of a file in the package.
 
-The land and all that is on it may be one file as well (`--world FILE`), of which only what is in view is in memory
-([store](store.md#in-the-program)). Out of the package that is all of it, since the system hands out a file from its
-beginning to its end, and so it may not have more than 64 MB there. A thread of its own unpacks it. That one has
-nothing to do with Android, and is not waited for when the program ends.
-
 The files are in the package as they are. Compressed they would take 10 % less (the heights nothing at
 all), and Android would have to unpack them with every start instead of mapping them.
 
@@ -348,12 +342,9 @@ tests ask for no more than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,312 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 474,192 |
-| gaps, the directory, the signature | 10,930 |
-| all of it (budget: 10,100,000, of which the library 480,000) | 10,064,820 |
-
-The library's budget was 430,000 bytes before it could show [the Earth out of one file](store.md). That takes 53,104
-here, and 51,072 [on a Mac](app.md#how-large-it-is).
+| `lib/arm64-v8a/libatlas_android.so` | 421,088 |
+| gaps, the directory, the signature | 10,786 |
+| all of it (budget: 10,100,000, of which the library 430,000) | 10,011,572 |
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
@@ -509,7 +500,6 @@ display at all:
   goes on from there;
 - with what keys have changed, and with the sun where it should be after half a day of sleep;
 - with the land, all that is on it and the stars out of the package, and with one of its files damaged;
-- with the land and what is on it as one file, also if the GPU is late for it, and with one that is too large;
 - with names, held in all four ways, and with the file of their letters damaged;
 - while it measures itself, from one picture to the next: a line of the table is about the place,
   the quality and the parts that it names. The GPU's clock is played then, so what the line has to say

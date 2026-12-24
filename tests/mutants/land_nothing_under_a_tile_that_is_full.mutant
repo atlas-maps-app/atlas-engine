@@ -1,8 +1,9 @@
 # What covers a tile as a whole is not there any more where another layer goes on to finer ones.
-file: crates/atlas_land/src/choice.rs
+file: crates/atlas_land/src/lib.rs
 killed-by: -p atlas_land --lib one_tree_has_what_all_mosaics_have
 --- find
-all |= piece.all;
+                0 if piece.all => Own::All,
+
 --- replace
-all |= if is_own { piece.all } else { 0 };
+
 --- end

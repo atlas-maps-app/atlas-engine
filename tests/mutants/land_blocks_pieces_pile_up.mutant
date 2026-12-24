@@ -1,9 +1,0 @@
-# The list of what is in a block begins with what was in the one before.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
---- find
-        list.pieces.clear();
-
---- replace
-
---- end

@@ -3,7 +3,7 @@ file: crates/atlas_vk/src/trace/order.rs
 killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
 --- find
         self.bound.retain(|(c, _)| *c != command);
-        self.sets.retain(|(c, ..)| *c != command);
+        self.set_recording(command, Recording::Open);
 --- replace
-        self.sets.retain(|(c, ..)| *c != command);
+        self.set_recording(command, Recording::Open);
 --- end

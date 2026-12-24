@@ -1,0 +1,9 @@
+# Where a finger was first of all that the program has not seen yet is kept, and where it is now is not.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_fingers_have_done_meanwhile_counts
+--- find
+                        old.0 = new;
+                        return;
+--- replace
+                        return;
+--- end

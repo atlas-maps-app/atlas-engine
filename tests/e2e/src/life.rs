@@ -17,6 +17,7 @@ use atlas_engine::{Engine, GpuError, GpuMemStats, Scene, Settings, SurfaceSource
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, View};
 use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
+use atlas_geo::strokes::{ROADS_FROM, road_rank, road_seen_from};
 use atlas_geo::{Geodetic, names};
 use atlas_math::DQuat;
 use atlas_vk::*;
@@ -130,6 +131,21 @@ impl Simple {
         });
         // (Two for each of its passes, and the one that draws lines.)
         Self { world, features: LINES, programs: 5, named: None, stars: None, relief: None }
+    }
+
+    /// The same with a road and a motorway.
+    pub fn with_roads() -> Self {
+        static ROADED: OnceLock<World> = OnceLock::new();
+        let lines = Self::with_lines();
+        let world = ROADED.get_or_init(|| {
+            let of = lines.world;
+            let courses = vec![vec![vec![[58.5, 8.0], [61.0, 9.5], [64.0, 12.0]]], vec![vec![[59.5, 6.5], [60.5, 14.0]]]];
+            let kinds = [false, true].map(|is_motorway| Some(Kind { rank: road_rank(ROADS_FROM, is_motorway), dashed: false }));
+            let roads = atlas_assembler::strokes_seen(&lines_of(courses), &kinds, of.mosaic.levels(), road_seen_from).expect("strokes");
+            World::with_roads(of.mosaic.clone(), [of.rivers.clone(), of.borders.clone(), Some(roads)])
+        });
+        // (No more programs: those for lines draw all kinds of them.)
+        Self { world, features: lines.features.with(Features::ROADS), ..lines }
     }
 
     /// The same, with names over all of it.

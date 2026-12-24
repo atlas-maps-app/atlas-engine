@@ -15,9 +15,9 @@ use atlas_engine::{Engine, Settings};
 use atlas_frame::{Features, Frame, Line, OutputMode, View};
 use atlas_geo::cube::{FACES, Tile, axes, to_unit};
 use atlas_geo::mosaic::STEPS;
-use atlas_geo::strokes::{Builder, FARTHEST, Size, Strokes};
+use atlas_geo::strokes::{Builder, FARTHEST, ROADS_FROM, Size, Strokes, road_rank, road_seen_from};
 use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
-use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
+use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO, MOTORWAY_COLOR, ROAD_COLOR};
 use atlas_math::DVec3;
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
@@ -26,6 +26,10 @@ use std::sync::OnceLock;
 
 /// The land and what lies on it as lines.
 pub const LINES: Features = Features::LAND.with(Features::RIVERS).with(Features::BORDERS);
+/// The two kinds of these. (Roads have tests of their own: `tests/e2e/tests/roads.rs`.)
+pub const RIVERS_AND_BORDERS: [Line; 2] = [Line::Rivers, Line::Borders];
+/// The land and its roads.
+pub const ROADS: Features = Features::LAND.with(Features::ROADS);
 
 /// The files of rivers and borders that ship.
 pub fn shipped_line_files() -> [PathBuf; 2] {
@@ -42,14 +46,21 @@ pub fn shipped_strokes() -> [Strokes; 2] {
 
 /// Half as many pixels as a line is wide, on an ordinary screen, where one of them shows `metres` of
 /// the ground: what `docs/parts/lines.md` promises. A line of a rank begins as nothing where a pixel
-/// shows as much as one on a map whose zoom level is a quarter of that rank.
+/// shows as much as one on a map whose zoom level is a quarter of that rank. The rank of a road says two
+/// things: an odd one is that of a motorway, and half of it are the quarters after the third level.
 pub fn half_width(line: Line, rank: u8, metres: f64) -> f64 {
-    let levels = (FARTHEST / metres).log2() - f64::from(rank) / 4.0;
-    let (growth, most) = match line {
-        Line::Rivers => (0.7, 3.0),
-        Line::Borders => (4.0, 1.8),
+    let (quarters, growth, most) = match line {
+        Line::Rivers => (rank, 0.7, 3.0),
+        Line::Borders => (rank, 4.0, 1.8),
+        Line::Roads if is_motorway(rank) => (12 + rank / 2, 1.0, 3.0),
+        Line::Roads => (12 + rank / 2, 0.6, 1.8),
     };
+    let levels = (FARTHEST / metres).log2() - f64::from(quarters) / 4.0;
     0.5 * (growth * levels).clamp(0.0, most)
+}
+
+fn is_motorway(rank: u8) -> bool {
+    rank % 2 == 1
 }
 
 /// From one place to the next, and which way.
@@ -102,10 +113,30 @@ impl Courses {
         Self { line, edges, more: 0.0 }
     }
 
+    /// Lines that are the same on every level.
+    fn of_walks(line: Line, walks: &[(Walk, i32)]) -> Self {
+        let place = |face: u8, at: [i32; 2]| Tile::whole(face).at(f64::from(at[0]) / 4096.0, f64::from(at[1]) / 4096.0);
+        let edges = walks.iter().flat_map(|((face, corners, rank), _)| {
+            corners.windows(2).map(|two| (Edge::OnTheSphere([place(*face, two[0]), place(*face, two[1])]), *rank))
+        });
+        Self { line, edges: edges.collect(), more: 0.0 }
+    }
+
     /// What tiles have on their last level. (Not independent of the tiles, but of their drawing;
     /// `assembler/tests/strokes.rs` holds the tiles against a map.)
     pub fn on_the_last_level(line: Line, strokes: &Strokes) -> Self {
         Self { line, edges: Self::edges_of(strokes, |_, _| true), more: 0.0 }
+    }
+
+    /// Roads that are no motorways, and those that are.
+    pub fn of_roads(strokes: &Strokes) -> [Self; 2] {
+        Self::on_the_last_level(Line::Roads, strokes).apart()
+    }
+
+    fn apart(self) -> [Self; 2] {
+        let Self { line, edges, more } = self;
+        let (motorways, others): (Vec<_>, Vec<_>) = edges.into_iter().partition(|(_, rank)| is_motorway(*rank));
+        [others, motorways].map(|edges| Self { line, edges, more })
     }
 
     /// Of these the ones that are drawn as a whole.
@@ -160,7 +191,8 @@ impl Courses {
     /// Such a place, and what a pixel shows of the ground, in metres, where a line of its rank begins.
     pub fn somewhere_ranked(&self, rng: &mut Rng) -> (DVec3, f64) {
         let (edge, rank) = self.edges[(rng.unit() * self.edges.len() as f64) as usize];
-        (edge.at(rng.unit()), FARTHEST * f64::exp2(-f64::from(rank) / 4.0))
+        let quarters = if self.line == Line::Roads { 12 + rank / 2 } else { rank };
+        (edge.at(rng.unit()), FARTHEST * f64::exp2(-f64::from(quarters) / 4.0))
     }
 
     /// How much of every pixel they cover.
@@ -403,14 +435,24 @@ impl Covered {
 ///
 /// Borders are over rivers: under one that covers all of a pixel nobody knows.
 pub fn covered_in(rgba: [f32; 4]) -> Option<[f64; 2]> {
+    covered_by([ALBEDO, BORDER_COLOR], rgba)
+}
+
+/// The same for roads that are no motorways, and for those that are. These are over the others.
+pub fn covered_by_roads(rgba: [f32; 4]) -> Option<[f64; 2]> {
+    covered_by([ROAD_COLOR, MOTORWAY_COLOR], rgba)
+}
+
+/// And for any two things of these colours, of which the second is over the first.
+fn covered_by([under, over]: [[f64; 3]; 2], rgba: [f32; 4]) -> Option<[f64; 2]> {
     let vector = |rgb: [f64; 3]| DVec3::new(rgb[0], rgb[1], rgb[2]);
-    let [water, land, border] = [ALBEDO, LAND_ALBEDO, BORDER_COLOR].map(vector);
+    let [under, land, over] = [under, LAND_ALBEDO, over].map(vector);
     let seen = vector([rgba[0], rgba[1], rgba[2]].map(f64::from));
-    // seen = brightness * (w water + l land + b border), w + l + b = 1: Cramer's rule.
-    let shares = [land.cross(border), border.cross(water), water.cross(land)].map(|two| seen.dot(two) / water.dot(land.cross(border)));
+    // seen = brightness * (u under + l land + o over), u + l + o = 1: Cramer's rule.
+    let shares = [land.cross(over), over.cross(under), under.cross(land)].map(|two| seen.dot(two) / under.dot(land.cross(over)));
     let brightness = shares.iter().sum::<f64>();
-    let [water, land, border] = shares.map(|share| share / brightness);
-    (seen.z > 0.0).then(|| [if border < 0.99 { water / (water + land) } else { 0.0 }, border])
+    let [under, land, over] = shares.map(|share| share / brightness);
+    (seen.z > 0.0).then(|| [if over < 0.99 { under / (under + land) } else { 0.0 }, over])
 }
 
 /// The tile that lines are drawn in, by what the shader is told about it: one of its corners, in steps of
@@ -430,7 +472,8 @@ pub fn tile_of(push: &[u32], view: &View, levels: u8) -> Tile {
 }
 
 /// Draws a picture with `world`'s land and lines, and says how much of every pixel is covered by
-/// rivers, and by borders. `None` where the pixel, or one next to it, is not all ground.
+/// rivers, and by borders. `None` where the pixel, or one next to it, is not all ground. If `features` have
+/// roads, it says so of roads, and of motorways: then there are no other lines in the picture.
 pub fn draw(engine: &mut Engine, view: &View, world: &World, features: Features) -> (Vec<Option<[f64; 2]>>, Frame) {
     let frame = land_frame(view, Some(world), Settings { features, tier: 0, output: OutputMode::LinearHdr });
     let stats = engine.render(&frame).expect("render");
@@ -441,12 +484,13 @@ pub fn draw(engine: &mut Engine, view: &View, world: &World, features: Features)
         let there = ray_ellipsoid(view.camera.pos, screen_ray(view, x, y).normalize());
         there.is_some_and(|(near, _)| near > 0.0)
     };
+    let covered = if features.contains(Features::ROADS) { covered_by_roads } else { covered_in };
     // The horizon is a curve that goes round what it encloses: where these four show the ground,
     // all between them does.
     let corners = [[-1.0, -1.0], [2.0, -1.0], [-1.0, 2.0], [2.0, 2.0]];
     let seen = shot.rgba.iter().enumerate().map(|(i, rgba)| {
         let at = [i as u32 % width, i as u32 / width].map(f64::from);
-        corners.iter().all(|[dx, dy]| is_ground(at[0] + dx, at[1] + dy)).then(|| covered_in(*rgba)).flatten()
+        corners.iter().all(|[dx, dy]| is_ground(at[0] + dx, at[1] + dy)).then(|| covered(*rgba)).flatten()
     });
     (seen.collect(), frame)
 }
@@ -489,7 +533,9 @@ impl Apart {
 pub struct Found {
     /// How many there are.
     pictures: u32,
-    /// Rivers and borders.
+    /// They are of roads.
+    of_roads: bool,
+    /// Rivers and borders, or roads and motorways.
     pub apart: [Apart; 2],
     /// Pixels that have no line in them, nor any of those up to two away.
     pub clear: u64,
@@ -517,6 +563,11 @@ pub struct Limits {
 }
 
 impl Found {
+    /// For pictures of roads: [`Courses::of_roads`].
+    pub fn of_roads() -> Self {
+        Self { of_roads: true, ..Self::default() }
+    }
+
     /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
     ///
     /// Each has [an exposure of its own](exposure_of_its_own), whatever `view` says. With one for all a
@@ -533,7 +584,7 @@ impl Found {
     ) {
         let view = &View { exposure: exposure_of_its_own(self.pictures as usize), ..*view };
         self.pictures += 1;
-        let (drawn, frame) = draw(engine, view, world, LINES);
+        let (drawn, frame) = draw(engine, view, world, if self.of_roads { ROADS } else { LINES });
         if !is_meant(&frame) {
             return;
         }
@@ -542,10 +593,9 @@ impl Found {
         for (i, drawn) in drawn.iter().enumerate() {
             let Some(drawn) = drawn else { continue };
             let (x, y) = (i % view.width as usize, i / view.width as usize);
-            for line in Line::ALL {
+            for k in 0..2 {
                 // What is under a border nobody sees.
-                let k = line as usize;
-                let is_hidden = line == Line::Rivers && drawn[1] > 0.5;
+                let is_hidden = k == 0 && drawn[1] > 0.5;
                 if is_hidden || unsure.as_ref().is_some_and(|unsure| unsure[k].around(x, y, 2)[1] > 0.0) {
                     continue;
                 }
@@ -570,10 +620,10 @@ impl Found {
     /// (`docs/parts/lines.md`, "Known flaws"). It says what was found, for that document
     /// (`cargo test -- --nocapture`).
     pub fn within(&self, limits: Limits, pixels: u32) {
-        for (k, line) in Line::ALL.iter().enumerate() {
+        for (k, what) in if self.of_roads { ["Roads", "Motorways"] } else { ["Rivers", "Borders"] }.iter().enumerate() {
             let (apart, lost) = (&self.apart[k], self.lost[k]);
             println!(
-                "{line:?}: {:.4} apart, {:.2} % covered, {} of {} pixels beside, at most {:.2} off; {} lost, at most {:.2}",
+                "{what}: {:.4} apart, {:.2} % covered, {} of {} pixels beside, at most {:.2} off; {} lost, at most {:.2}",
                 apart.usual(),
                 100.0 * apart.covered[0] / apart.covered[1],
                 self.beside[k],
@@ -605,6 +655,11 @@ impl Found {
 pub fn all_land_with(rivers: Option<Strokes>, borders: Option<Strokes>) -> World {
     let levels = rivers.as_ref().or(borders.as_ref()).expect("lines").levels();
     World::with(World::without_sea(levels).mosaic, None, None, rivers, borders)
+}
+
+/// The same with roads.
+pub fn all_land_with_roads(roads: Strokes) -> World {
+    World::with_roads(World::without_sea(roads.levels()).mosaic, [None, None, Some(roads)])
 }
 
 /// The rivers and borders that ship, on a globe that is all land.
@@ -668,6 +723,57 @@ pub fn finest() -> &'static (World, [Courses; 2]) {
     MADE.get_or_init(|| of_walks(&mut Rng(0xf1ae), |rng| (0..260).map(|n| (fine(walk(rng, n)), LATTICE)).collect()))
 }
 
+/// Roads and motorways like [`woven`] ones: every second one begins to be seen as far away as roads do, and the
+/// others are as fine as roads can be.
+pub fn woven_roads() -> &'static (World, [Courses; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let mut rng = Rng(0x70ad);
+        let walks: Vec<_> = (0..520).map(|n| (walk(&mut rng, n), LATTICE)).collect();
+        let far = |(n, ((face, corners, rank), most)): (usize, (Walk, i32))| {
+            ((face, corners, if n % 2 == 0 { rank % 24 } else { 22 + rank }), most)
+        };
+        let walks: Vec<_> = walks.into_iter().enumerate().map(far).collect();
+        (all_land_with_roads(in_tiles(&walks)), Courses::of_walks(Line::Roads, &walks).apart())
+    })
+}
+
+/// A road and a motorway in each of three places, where tests look: across the Alps, in Norway, and at the Gulf of
+/// Alaska. They go with the land that ships. (No data of roads do: docs/parts/roads.md.)
+pub fn some_roads() -> Strokes {
+    let alps = [[[46.0, 8.0], [50.0, 16.0]], [[49.5, 8.0], [46.5, 15.5]]];
+    let norway = [[[59.0, 6.5], [67.0, 15.0]], [[64.0, 10.0], [60.0, 16.0]]];
+    let alaska = [[[60.5, -146.0], [64.0, -138.0]], [[63.5, -146.0], [60.3, -139.0]]];
+    let courses: Vec<_> = [alps, norway, alaska].concat().into_iter().map(|course| vec![course.to_vec()]).collect();
+    let kind = |n: usize| Some(Kind { rank: road_rank(ROADS_FROM, n % 2 == 1), dashed: false });
+    let kinds: Vec<_> = (0..courses.len()).map(kind).collect();
+    atlas_assembler::strokes_seen(&lines_of(courses), &kinds, LEVELS, road_seen_from).expect("strokes")
+}
+
+/// Where the lines of [`grid`] are, in steps of the first level.
+fn of_the_grid(nth: i32) -> i32 {
+    LATTICE / 3 + nth * LATTICE / 12
+}
+
+/// On the first face, side by side and across: a river, a road, a motorway and a border, each a twelfth of the
+/// face from the one before.
+pub fn grid() -> World {
+    let lines = |ranks: &[(i32, u8)]| {
+        let ways = |(nth, rank): &(i32, u8)| {
+            let at = of_the_grid(*nth);
+            [[[0, at], [LATTICE, at]], [[at, 0], [at, LATTICE]]].map(|way| ((0, way.to_vec(), *rank), LATTICE))
+        };
+        Some(in_tiles(&ranks.iter().flat_map(ways).collect::<Vec<_>>()))
+    };
+    World::with_roads(World::without_sea(LEVELS).mosaic, [lines(&[(0, 0)]), lines(&[(3, 0)]), lines(&[(1, 0), (2, 1)])])
+}
+
+/// Where the `x`th of these crosses the `y`th.
+pub fn crossing_of_the_grid(x: u32, y: u32) -> DVec3 {
+    let at = |nth: u32| f64::from(of_the_grid(nth as i32)) / f64::from(LATTICE);
+    Edge::OnTheSphere([Tile::whole(0).at(at(x), at(y)); 2]).at(0.0)
+}
+
 /// A river along the equator and one along a meridian, borders like that somewhere else, and the two
 /// places where they cross. These are in the middle of a face, where nothing has a fraction.
 pub fn crossings() -> (&'static (World, [Courses; 2]), [DVec3; 2]) {
@@ -715,13 +821,9 @@ pub fn in_short_pieces() -> &'static (World, [Courses; 2]) {
 
 /// Rivers and borders of such walks. With each goes how many steps of a tile its edges have at most.
 fn of_walks(rng: &mut Rng, mut walks: impl FnMut(&mut Rng) -> Vec<(Walk, i32)>) -> (World, [Courses; 2]) {
-    let made = Line::ALL.map(|line| {
+    let made = RIVERS_AND_BORDERS.map(|line| {
         let walks = walks(rng);
-        let place = |face: u8, at: [i32; 2]| Tile::whole(face).at(f64::from(at[0]) / 4096.0, f64::from(at[1]) / 4096.0);
-        let edges = walks.iter().flat_map(|((face, corners, rank), _)| {
-            corners.windows(2).map(|two| (Edge::OnTheSphere([place(*face, two[0]), place(*face, two[1])]), *rank))
-        });
-        (in_tiles(&walks), Courses { line, edges: edges.collect(), more: 0.0 })
+        (in_tiles(&walks), Courses::of_walks(line, &walks))
     });
     let [(rivers, first), (borders, second)] = made;
     (all_land_with(Some(rivers), Some(borders)), [first, second])
@@ -838,7 +940,7 @@ pub fn drawn_by_nobody() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
     MADE.get_or_init(|| {
         let mut rng = Rng(0x0b0d_1e55);
-        let made = Line::ALL.map(|line| {
+        let made = RIVERS_AND_BORDERS.map(|line| {
             let mut courses: Vec<(Vec<[f64; 2]>, u8)> = (0..220).map(|n| wander(&mut rng, n)).collect();
             let round = |lat: f64| (0..=36).map(|i| [lat, -180.0 + 10.0 * f64::from(i)]).collect();
             courses.extend([

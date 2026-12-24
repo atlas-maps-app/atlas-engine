@@ -1,8 +1,0 @@
-# A tile does not know that there are dashes in its quarters. Who looks for them only stops there.
-file: crates/atlas_land/src/pieces.rs
-killed-by: -p atlas_land --lib dashes_are_looked_for_where_they_are
---- find
-own.finer = line_bit(line);
---- replace
-own.finer = 1 << part_of(line);
---- end

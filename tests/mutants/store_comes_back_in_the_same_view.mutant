@@ -1,8 +1,0 @@
-# What had to go for something else comes back while the view is the same.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_whoever_stands_still_comes_to_rest_whatever_they_say_matters
---- find
-!was_there && self.has_room
---- replace
-(!was_there || link.slot == NONE) && self.has_room
---- end

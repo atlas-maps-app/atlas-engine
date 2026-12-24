@@ -16,7 +16,9 @@ assembler](assembler.md#lines) and let in by [the gate](gate.md).
 A river has the colour of the sea, and is under the ice, if there is any. A border is orange and
 goes over everything on the ground. Where countries do not agree about it, or have not said
 where it is, it is dashed, and so is a river that is dry for a part of the year. Light and air
-are the same on them as on all that is on the ground.
+are the same on them as on all that is on the ground. [Roads](roads.md) are drawn in the same
+way, and have a document of their own: here is only what holds for all lines, and what rivers
+and borders cost.
 
 ## How wide, and from when on
 
@@ -44,8 +46,9 @@ then and look the same, and so have dashes and what is between them.
 ## How it is drawn
 
 1. **Which tiles, and what in them** (`choice.rs`, on the CPU, anew for every frame). They are
-   the tiles that [the land](land.md#how-it-is-drawn) has chosen. A tile with lines is drawn if the
-   box around them is in the picture, or half of a line's width beside it. Its lines stand in the
+   the tiles that [the land](land.md#how-it-is-drawn) has chosen: one tree says for each of them
+   what every layer and every kind of line has in it. A tile with lines is drawn if the box
+   around them is in the picture, or half of a line's width beside it. Its lines stand in the
    order of their ranks, and its dashes before them in the opposite order. So what can be seen
    of both from there is in one piece, and one draw. Rivers are left out of tiles that are all
    ice, or all lake.
@@ -87,10 +90,10 @@ then and look the same, and so have dashes and what is between them.
    most that one of them covers, which is less than the line does. (That is farther than one would
    think: seen from low, and not straight ahead, a row of the picture goes a long way along a line
    before it has crossed it.)
-4. **Of all edges the most.** The shares go into an image of their own with two bytes for a
-   pixel, one for rivers and one for borders, and what remains is the largest that any edge has
-   written (`VK_BLEND_OP_MAX`). So the edges of a line may overlap where it bends, in any order,
-   and no bend is seen.
+4. **Of all edges the most.** The shares go into an image of their own with two bytes for a pixel,
+   one for rivers and one for borders (and two more if the land has roads), and what remains is
+   the largest that any edge has written (`VK_BLEND_OP_MAX`). So the edges of a line may overlap
+   where it bends, in any order, and no bend is seen.
 5. **The globe** reads the two numbers of the pixel it draws, as an input attachment, and mixes
    the colours: rivers into the land, then ice over them, and borders last.
 
@@ -176,7 +179,7 @@ all, and any draw counts as work there.
 | corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
-| the lists, for the CPU | 801 KB for all parts, 336 KB without lines (they have room for 1,131 and for 490) |
+| the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
 
 The globe's program has 5 instructions more for rivers or for borders, and 10 for both. In a
 picture without any it is the one it was.
@@ -231,21 +234,20 @@ another: so it is not much, and more than that cannot be said.
 **Choosing tiles**, 4000 random views from 2 m to 50,000 km through lenses of 20 to 100 degrees, on
 one core of an Apple M1 Pro, all that there is of land, lakes, ice, rivers and borders. "Looked at"
 is how many tiles are, before those are found that are drawn, and "for dashes" how many of them once
-more, for tiles of their own. (These three were counted earlier, with other views of the same kind. For
-the times it is the least of five for each view.)
+more, for tiles of their own:
 
 | picture | pixels for one | half of the views | 99% | longest | 99%, without lines | looked at, on average | for dashes | most | tiles of lines, on average | most |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1280 x 720 | 1 | 4.4 µs | 18.8 µs | 27.9 µs | 12.3 µs | 66 | 17 | 198 | 3.3 | 63 |
-| 1080 x 2400 | 1 | 3.2 µs | 18.4 µs | 32.2 µs | 15.4 µs | 52 | 0 | 194 | 2.7 | 66 |
-| 2560 x 1440 | 1 | 3.7 µs | 23.3 µs | 36.4 µs | 17.9 µs | 57 | 4 | 218 | 3.9 | 92 |
-| 3840 x 2160 | 1 | 3.5 µs | 36.6 µs | 59.3 µs | 29.3 µs | 60 | 0 | 310 | 5.2 | 125 |
-| 1080 x 2400 | 2.6 | 5.0 µs | 21.2 µs | 37.0 µs | 14.9 µs | 81 | 30 | 262 | 2.7 | 66 |
-| 1080 x 2400 | 3 | 5.4 µs | 23.2 µs | 43.7 µs | 14.9 µs | 81 | 29 | 258 | 2.6 | 62 |
-| 1440 x 3200 | 4 | 5.0 µs | 27.3 µs | 48.8 µs | 19.8 µs | 85 | 29 | 290 | 3.0 | 80 |
-| 2560 x 1440 | 2 | 5.2 µs | 26.4 µs | 39.6 µs | 18.1 µs | 83 | 29 | 298 | 3.9 | 87 |
-| 3840 x 2160 | 2 | 5.2 µs | 39.5 µs | 65.4 µs | 29.0 µs | 91 | 31 | 402 | 5.2 | 124 |
-| 2160 x 4800 | 8 | 5.2 µs | 40.9 µs | 74.8 µs | 29.6 µs | 90 | 28 | 366 | 3.5 | 98 |
+| 1280 x 720 | 1 | 2.6 µs | 14.6 µs | 19.5 µs | 9.9 µs | 66 | 17 | 198 | 3.3 | 64 |
+| 1080 x 2400 | 1 | 2.0 µs | 15.3 µs | 21.4 µs | 11.3 µs | 52 | 0 | 194 | 2.8 | 61 |
+| 2560 x 1440 | 1 | 2.3 µs | 18.9 µs | 32.2 µs | 14.4 µs | 57 | 4 | 218 | 4.0 | 82 |
+| 3840 x 2160 | 1 | 2.2 µs | 29.7 µs | 50.3 µs | 22.3 µs | 60 | 0 | 310 | 5.2 | 139 |
+| 1080 x 2400 | 2.6 | 2.8 µs | 17.3 µs | 23.9 µs | 11.7 µs | 81 | 30 | 262 | 2.8 | 60 |
+| 1080 x 2400 | 3 | 2.8 µs | 16.7 µs | 24.7 µs | 11.6 µs | 81 | 29 | 258 | 2.7 | 59 |
+| 1440 x 3200 | 4 | 2.8 µs | 22.1 µs | 32.3 µs | 15.7 µs | 85 | 29 | 290 | 3.2 | 83 |
+| 2560 x 1440 | 2 | 3.0 µs | 20.4 µs | 34.1 µs | 14.5 µs | 83 | 29 | 298 | 4.0 | 81 |
+| 3840 x 2160 | 2 | 3.0 µs | 31.4 µs | 52.8 µs | 22.3 µs | 91 | 31 | 402 | 5.3 | 137 |
+| 2160 x 4800 | 8 | 2.8 µs | 34.3 µs | 58.8 µs | 25.1 µs | 90 | 28 | 366 | 3.8 | 114 |
 
 So tiles of their own for dashes take 30 more to look at, and 1 or 2 µs. There was room for both in
 every one of these views.
@@ -277,7 +279,8 @@ time. None goes to memory any more: by the same compilers a corner takes 30 cycl
 the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
 seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
 shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
-(To raise an edge for somebody far away came later: 41 instructions more, and no more room.)
+(To raise an edge for somebody far away came later: 41 instructions more, and still 50 numbers. That
+makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the G610, and 13 or 16 registers on Adreno's.)
 What made the difference:
 
 - **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
@@ -665,7 +668,10 @@ of these). What failed was
   each; from two centimetres on it is 0.006, and nothing is missing). The program stays two metres over
   the ground, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
-  the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
+  the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m. For somebody who stands
+  over it that is far: in some pictures of rivers and borders that ship, from 1.7 to 3.2 m up, they are
+  0.7 to 1.0 apart from the map. (In the two of them that were looked at a single line is some metres
+  beside its place, and turned a little.)
 - **An edge is straight**, and the ground is not. So it is beside its place but for one spot or two:
   on the last level, for 720 rows at 45 degrees, by up to 0.15 of a pixel in the middle of the
   picture, and on the others by up to 0.12 where it is as long as there are any. In the corners of a
@@ -689,6 +695,10 @@ of these). What failed was
   before the viewer are right there, too: none is missing in pictures of 8192 x 16 through 20 to
   60 degrees. And where no line is, hardly a pixel shows one: one in a million, up to a fifth of
   it. A test asks both.
+  One such place comes a little earlier: a line that bends or ends beside the viewer, 150 to 400 m
+  away and less than a metre before the plane of their eyes, covers 69 to 84% of what it should there
+  (16 pictures of 640 x 480 through lenses of 160 to 169 degrees, by a program that works as a driver
+  does; the limit is 168).
 - **From space through a wide lens** a band can be more than a hundred kilometres wide, and the
   Earth curves away under it. A band is flat: 1700 km up, through a lens of 159 degrees and with
   three pixels for one, its far side is one or two pixels beside its place.

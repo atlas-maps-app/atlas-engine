@@ -1,0 +1,8 @@
+# Two fingers that have turned far enough at one look turn the picture only from the next one on.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_two_fingers_do_the_same_however_often_somebody_looks
+--- find
+false => beyond.max(0.0).copysign(self.turned),
+--- replace
+false => 0.0,
+--- end

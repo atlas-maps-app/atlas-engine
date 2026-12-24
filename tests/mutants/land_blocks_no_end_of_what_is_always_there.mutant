@@ -1,9 +1,0 @@
-# In motion, where no line is in sight, the engine draws from the last corner that is always there to the end of all lines. There
-# is no such end, and a line goes over the ground below the viewer.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p e2e --test blocks e2e_in_motion_one_program_draws
---- find
-            words.push(lines::word(lines::BEGINS, [0, 0]));
---- replace
-            let _ = &mut words;
---- end

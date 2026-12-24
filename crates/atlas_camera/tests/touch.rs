@@ -282,13 +282,14 @@ fn e2e_touch_two_fingers_divide_the_height() {
         let pair = |half: f64| [(x - half, y), (x + half, y)];
         let spread = |to: f64| [0, 1].map(|k| [pair(50.0)[k], pair(to)[k]]);
         gesture(&mut hand, &mut camera, UPRIGHT, &spread(ends), 30);
-        // What it takes to be sure of the gesture does not count.
-        let frame = |k: i32| 50.0 + (ends - 50.0) * f64::from(k) / 30.0;
-        let Some(sure) = (1..=30).find(|k| (frame(*k) - 50.0).abs() >= 8.0) else {
+        // What it takes to be sure of the gesture does not count: eight points of each finger. (Until 2026-12-24 it
+        // was all that they had gone by the end of the frame in which they went so far. A slow device lost more of
+        // every gesture by that than a quick one, and all of a short one.)
+        if (ends - 50.0).abs() < 8.0 {
             assert_eq!(camera, start, "a tremble is no gesture");
             continue;
-        };
-        let want = height * frame(sure) / ends;
+        }
+        let want = height * (50.0 + 8.0f64.copysign(ends - 50.0)) / ends;
         let (now, nose, bank, _) = stand(&camera);
         assert!((now / want - 1.0).abs() < 1.0e-6, "{height} m, parted from 100 to {}: {now} m, not {want} m", 2.0 * ends);
         assert!(bank.abs() < 1.0e-6);
@@ -448,6 +449,55 @@ fn e2e_touch_a_third_finger_and_a_forgotten_one_change_nothing() {
     hand.moved(finger(6, (120.0, 640.0), 1.1));
     hand.step(&mut camera, UPRIGHT, TICK);
     assert!(off(seen(&camera, UPRIGHT, held), (120.0, 640.0)) < 1.0e-3, "and nothing of it is left behind");
+}
+
+/// A quick device looks at the fingers after each point of their way, and a slow one now and then. What they do is the
+/// same on both, also if it is all over when the slow one looks for the first time.
+#[test]
+fn e2e_touch_two_fingers_do_the_same_however_often_somebody_looks() {
+    let start = camera(35.0, -20.0, 5000.0, 25.0, -60.0, 45.0);
+    let looked = |ways: &[[(f64, f64); 2]], frames: u32| {
+        let mut camera = start;
+        gesture(&mut Hand::default(), &mut camera, UPRIGHT, ways, frames);
+        camera
+    };
+    // How far one is from the other: heights over the ground, and radians.
+    let apart = |a: &Camera, b: &Camera| {
+        let turned = a.forward().cross(b.forward()).length() + a.up().cross(b.up()).length();
+        ((a.pos - b.pos).length() / stand(b).0, turned)
+    };
+    let sideways = |from: f64, to: f64| [[(200.0 - from, 500.0), (200.0 - to, 500.0)], [(200.0 + from, 500.0), (200.0 + to, 500.0)]];
+    let up = |by: f64| [[(120.0, 500.0), (120.0, 500.0 - by)], [(280.0, 520.0), (280.0, 520.0 - by)]];
+    // (At a steady pace, for in between nobody has seen them.)
+    for (what, ways) in [("part", sideways(50.0, 140.0)), ("close", sideways(140.0, 50.0)), ("raise the view", up(100.0))] {
+        let often = looked(&ways, 240);
+        assert!(apart(&often, &start).0 > 0.2, "to {what} is to move");
+        for frames in [1, 2, 3, 7, 30] {
+            let (far, turned) = apart(&looked(&ways, frames), &often);
+            assert!(
+                far < 1.0e-3 && turned < 1.0e-3,
+                "{what}, in {frames} looks: {far} heights and {turned} radians from where it should be"
+            );
+        }
+    }
+    // What they turn, less what it takes to be sure of that: twelve points along a circle of 90, and eight before.
+    let around = |angle: f64| [0.0, PI].map(|side| (200.0 + 90.0 * (angle + side).cos(), 440.0 + 90.0 * (angle + side).sin()));
+    for looks in [1, 2, 3, 7, 30, 240] {
+        let (mut camera, mut hand) = (start, Hand::default());
+        for (id, place) in around(0.0).into_iter().enumerate() {
+            hand.down(&mut camera, UPRIGHT, finger(id as u32, place, 0.0));
+        }
+        for k in 1..=looks {
+            for (id, place) in around(1.2 * f64::from(k) / f64::from(looks)).into_iter().enumerate() {
+                hand.moved(finger(id as u32, place, f64::from(k) * TICK));
+            }
+            hand.step(&mut camera, UPRIGHT, TICK);
+        }
+        let turned = wrapped(stand(&start).3 - stand(&camera).3);
+        assert!((turned - (1.2 - 20.0 / 90.0)).abs() < 0.06, "in {looks} looks: turned by {turned}");
+        let height = stand(&camera).0 / stand(&start).0;
+        assert!((height - 1.0).abs() < 1.0e-6, "in {looks} looks: they were always as far apart, and it is {height} times as high");
+    }
 }
 
 /// Two fingers side by side go up: the horizon comes into view, and the middle of the picture stays

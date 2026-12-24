@@ -1,0 +1,8 @@
+# Somebody has given the globe's program one more instruction, and the table still says what it had before.
+file: docs/parts/gpu.md
+killed-by: -p e2e --test programs e2e_the_document_says_what_a_flight_has_more_to_do
+--- find
+| land and ice | 640 | 650 |
+--- replace
+| land and ice | 639 | 649 |
+--- end
