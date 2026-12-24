@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
 --- find
-vec3 inscatter = sun_e * (
+light *= sun_e * ds * k;
 --- replace
-vec3 inscatter = 1.3 * sun_e * (
+light *= 1.3 * sun_e * ds * k;
 --- end

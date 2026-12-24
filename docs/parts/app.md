@@ -12,6 +12,8 @@ from the inside. `atlas --help` lists what can be said to it.
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place.
+- **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
+  through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
 - **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
@@ -37,7 +39,7 @@ be. So they are in the name that a driver gives its device.
 
 **The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
 (`xtask ci` checks it). It has 384,608. The file grows in steps of 16 KB, and there is room
-for 5.4 KB more of code and constants before the next one. A part that needs more than the limit raises
+for 5.3 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
 [stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
 These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.

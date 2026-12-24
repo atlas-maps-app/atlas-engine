@@ -1,0 +1,9 @@
+# The Moon stands beside the viewer, hardly ahead of him: there its light is taken for more than it is, for a place in the picture
+# that is no further away. Through a very wide lens the whole picture flashes while the Moon passes.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test glare e2e_the_moon_passes_beside_the_viewer_without_a_flash
+--- find
+let depth = ahead.max(HARDLY_AHEAD);
+--- replace
+let depth = ahead;
+--- end

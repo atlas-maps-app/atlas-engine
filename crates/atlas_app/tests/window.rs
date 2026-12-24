@@ -27,7 +27,7 @@ const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64")
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, but for the aurora, which does
 /// not show by day.
-const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+const PARTS: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
 
 /// How the program flies, as documented: 0.8 altitudes per second, following
 /// the ground.

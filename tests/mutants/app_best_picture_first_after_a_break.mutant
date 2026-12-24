@@ -1,0 +1,9 @@
+# Whoever comes back to the program waits for the best picture first. Only when it begins they see another
+# one sooner.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
+--- find
+if moving || shown.is_none_or(
+--- replace
+if moving || shown.is_some_and(
+--- end

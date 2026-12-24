@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p atlas_globe a_packet_with_an_impossible_sun
 --- find
-[atmosphere, graticule, aurora, dither, sun, stars, relief].iter()
+[atmosphere, graticule, aurora, dither, sun, stars, relief, table].iter()
 --- replace
-[atmosphere, graticule, aurora, dither, stars, relief].iter()
+[atmosphere, graticule, aurora, dither, stars, relief, table].iter()
 --- end

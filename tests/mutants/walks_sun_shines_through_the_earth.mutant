@@ -1,0 +1,10 @@
+# The sun lights the air at night, too: the Earth is in nobody's way.
+file: tests/e2e/src/walks.rs
+killed-by: -p e2e --test walks e2e_walks_see_the_first_turn_as_the_other_reference_does
+--- find
+if way.to_the_ground {
+            return 0.0;
+        }
+--- replace
+// (Nothing is asked about the ground.)
+--- end

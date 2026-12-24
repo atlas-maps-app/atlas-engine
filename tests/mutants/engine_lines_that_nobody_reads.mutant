@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_that_does_not_fit_is_refused
 --- find
-if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
+if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
 --- replace
-if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) && frame.lines_of(line).is_empty()) {
+if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) && !frame.draws_lines_of(line)) {
 --- end

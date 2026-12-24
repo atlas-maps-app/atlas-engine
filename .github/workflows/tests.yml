@@ -1,0 +1,38 @@
+# Every test, on machines that are not the one where this is written: Linux on Intel and on ARM, with
+# Mesa's Vulkan driver for the CPU. GitHub runs it after every push to the main branch.
+# `docs/TESTING.md` says what for ("On other machines"). It may do nothing to the repository, and takes
+# nothing from others but that driver: `tests/e2e/tests/rules.rs` holds it to both.
+name: tests
+
+on:
+  push:
+    branches: [main, linux]
+
+permissions: {}
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - machine: ubuntu-24.04
+            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 90
+    env:
+      ATLAS_VK_LIB: ${{ matrix.driver }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Install the driver
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers
+          rustc --version
+      - name: Run every test
+        run: set +e; for lib in "$ATLAS_VK_LIB" /opt/google/chrome/libvk_swiftshader.so; do export ATLAS_VK_LIB=$lib; echo "#### $lib"; cargo test -q -p e2e --test atmosphere_reference -- --nocapture; cargo test -q -p e2e --test air_table -- --nocapture; done

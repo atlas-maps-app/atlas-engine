@@ -3,9 +3,7 @@
 file: assembler/src/inside.rs
 killed-by: -p atlas_assembler --test union what_lies_in_any_area_lies_in_the_one_that_is_made_of_them
 --- find
-(0..areas.len()).flat_map(|area| edges_of(areas, area))
+(0..areas.len()).flat_map(|area| areas.rings_of(area).map(move |ring| (area as u32, ring)));
 --- replace
-areas.rings().enumerate().flat_map(|(area, ring)| {
-        (0..ring.len()).map(move |i| Edge { from: ring[i], to: ring[(i + 1) % ring.len()], area: area as u32 })
-    })
+areas.rings().enumerate().map(|(i, ring)| (i as u32, ring));
 --- end

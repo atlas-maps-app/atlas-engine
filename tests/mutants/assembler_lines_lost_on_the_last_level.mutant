@@ -3,7 +3,7 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes a_line_is_in_the_tiles_in_which_it_can_be_seen
 --- find
-level == last || seen_from(kind.rank) > least(tile)
+if is_last || seen_from(kind.rank) > least(tile) {
 --- replace
-(level == last && kind.rank == 0) || seen_from(kind.rank) > least(tile)
+if seen_from(kind.rank) > least(tile) || (is_last && kind.rank == 0) {
 --- end

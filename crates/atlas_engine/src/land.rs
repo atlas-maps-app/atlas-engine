@@ -222,11 +222,11 @@ impl LandLayer {
         if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
-        if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
-            return Err(GpuError::InvalidArgument("tiles of ice, of a land without any"));
+        if !self.has_ice && frame.draws_ice() {
+            return Err(GpuError::InvalidArgument("ice, of a land without any"));
         }
-        if !self.has_lines && frame.line_count() > 0 {
-            return Err(GpuError::InvalidArgument("tiles with lines, of a land without any"));
+        if !self.has_lines && frame.draws_lines() {
+            return Err(GpuError::InvalidArgument("lines, of a land without any"));
         }
         if self.passes[0].framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {
             return Err(GpuError::NoTarget);
@@ -263,8 +263,8 @@ impl LandLayer {
         stats: &mut FrameStats,
     ) {
         let layout = self.bindings.layout;
-        let has_lines = frame.line_count() > 0;
-        let it = &self.passes[has_lines as usize];
+        let draws_lines = frame.draws_lines();
+        let it = &self.passes[draws_lines as usize];
         let mut push = |from: usize, words: &[u32]| {
             let (from, bytes) = (4 * from as u32, size_of_val(words) as u32);
             stats.push_constant_bytes += bytes;
@@ -282,10 +282,10 @@ impl LandLayer {
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             // Lakes are counted together with the land, the other way round.
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-            let covering = if ice.is_empty() { it.covering } else { it.covering_first };
+            let covering = if frame.draws_ice() { it.covering_first } else { it.covering };
             // Once, after the first program: all of them have the same layout.
             let mut once = Some(shared);
-            // With lines in sight and no area, what paints the land runs all the same, and paints nothing.
+            // With no area in sight, what paints the land runs all the same, and paints nothing.
             // If nothing were drawn, this part of the pass might not hand on its samples, and the globe would
             // take anything for land: Adreno's drivers are known for that with a pass in which nothing is drawn
             // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list).
@@ -319,7 +319,7 @@ impl LandLayer {
             }
             to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
-            if has_lines {
+            if frame.line_count() > 0 {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
                 // (What `line.vert` draws of an edge depends on how large the picture is. Its triangles end
                 // close behind the picture's sides: where they are cut off there they are off by nothing.)
@@ -332,6 +332,8 @@ impl LandLayer {
                     stats.vertices += vertices;
                     stats.draw_calls += 1;
                 }
+            }
+            if draws_lines {
                 (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
             }
         }

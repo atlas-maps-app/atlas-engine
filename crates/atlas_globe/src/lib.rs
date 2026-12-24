@@ -8,6 +8,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod air;
 pub mod look;
 pub mod moon;
 pub mod points;
@@ -18,7 +19,7 @@ use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
-use moon::{Moon, pack_moonlight};
+use moon::{Moon, moonlight, pack_moonlight};
 
 /// Shader identity used in [`PipelineKey::shader`].
 pub const SHADER_ID: u16 = 1;
@@ -28,8 +29,8 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15, 18 and 19 in globe.frag, 0, 8 and 14 to 18 in globe.vert).
-pub const SPEC_WORDS: usize = 20;
+/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 20 in globe.frag, 0, 8, 14 to 18 and 20 in globe.vert).
+pub const SPEC_WORDS: usize = 21;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
@@ -51,19 +52,18 @@ pub const ATMOSPHERE_HEIGHT: f64 = 100_000.0;
 pub struct AtmosphereTier {
     /// Samples along the view ray.
     pub view_steps: u8,
-    /// Samples towards the sun, per view sample.
+    /// Samples towards the sun, per view sample. 1: a formula, for the whole way at once.
     pub sun_steps: u8,
 }
 
-/// Tier 0 is the cheapest. Density evaluations per sky pixel are
-/// `view_steps * (1 + sun_steps)`: 18, 40, 80, 288. A ground pixel costs
-/// `sun_steps` more, for the sunlight that reaches the ground: 20, 43, 84,
-/// 296. How far each tier is from the truth: `docs/parts/atmosphere.md`.
+/// Tier 0 is the cheapest. In all of them a formula says how deep the air is towards the sun, once for
+/// each of the samples along the view ray and once more for the sunlight that reaches the ground. How far
+/// each tier is from the truth: `docs/parts/atmosphere.md`.
 pub const ATMOSPHERE_TIERS: [AtmosphereTier; 4] = [
-    AtmosphereTier { view_steps: 6, sun_steps: 2 },
-    AtmosphereTier { view_steps: 10, sun_steps: 3 },
-    AtmosphereTier { view_steps: 16, sun_steps: 4 },
-    AtmosphereTier { view_steps: 32, sun_steps: 8 },
+    AtmosphereTier { view_steps: 6, sun_steps: 1 },
+    AtmosphereTier { view_steps: 10, sun_steps: 1 },
+    AtmosphereTier { view_steps: 16, sun_steps: 1 },
+    AtmosphereTier { view_steps: 40, sun_steps: 1 },
 ];
 pub const MAX_TIER: u8 = (ATMOSPHERE_TIERS.len() - 1) as u8;
 
@@ -77,8 +77,9 @@ pub const AURORA_LAYER: [f64; 2] = [80_000.0, 330_000.0];
 /// program are normalised away so they never cause a second pipeline.
 pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> PipelineKey {
     let atmosphere = features.contains(Features::ATMOSPHERE);
+    let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
     let t = ATMOSPHERE_TIERS[tier.min(MAX_TIER) as usize];
-    let (view_steps, sun_steps) = if atmosphere { (t.view_steps as u32, t.sun_steps as u32) } else { (1, 1) };
+    let (view_steps, sun_steps) = if atmosphere && !table { (t.view_steps as u32, t.sun_steps as u32) } else { (1, 1) };
     let mut spec = [0u32; MAX_SPEC_WORDS];
     spec[0] = atmosphere as u32;
     spec[1] = features.contains(Features::GRATICULE) as u32;
@@ -104,6 +105,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
         spec[STARS_WORD] = stars as u32;
     }
     spec[RELIEF_WORD] = features.contains(Features::RELIEF) as u32;
+    spec[AIR_TABLE_WORD] = table as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -129,12 +131,15 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twenty specialization constants");
+        return Err("the globe program takes twenty-one specialization constants");
     }
     let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
-    let [others @ .., faintest, stars, relief, _] = others;
-    if [atmosphere, graticule, aurora, dither, sun, stars, relief].iter().chain(&others).any(|switch| *switch > 1) {
+    let [others @ .., faintest, stars, relief, _, table] = others;
+    if [atmosphere, graticule, aurora, dither, sun, stars, relief, table].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
+    }
+    if table > atmosphere {
+        return Err("a table of the air without the air");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
         return Err("globe atmosphere sample counts out of range");
@@ -182,7 +187,9 @@ const STARS_WORD: usize = 17;
 /// The switch for light and shadow on the ground, and half the number of texels along a face of the image
 /// that they come from, as an `f32`.
 const RELIEF_WORD: usize = 18;
-const RELIEF_HALF_WORD: usize = 19;
+pub const RELIEF_HALF_WORD: usize = 19;
+/// The switch for the table of the air.
+const AIR_TABLE_WORD: usize = 20;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
@@ -206,6 +213,11 @@ pub fn draws_points(key: &PipelineKey) -> bool {
 /// as a third of its vertices: the first ones of the engine's.
 pub fn reads_stars(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[STARS_WORD] == 1
+}
+
+/// Whether it reads the table of the air, which only a frame with [`Frame::air`] has filled.
+pub fn reads_air_table(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[AIR_TABLE_WORD] == 1
 }
 
 /// Which kinds of lines it shows. Only a frame with tiles of them says where there are any.
@@ -242,7 +254,7 @@ const AHEAD: f64 = 2.0;
 ///
 /// This is the single place where the globe narrows `f64` to `f32` (but for the
 /// Moon, `moon::Moon::pack` and `moon::pack_moonlight`, and for points of light,
-/// `points::emit`). The camera is expressed
+/// `points::pack`). The camera is expressed
 /// in "unit space" (ECEF scaled so the ellipsoid is the unit sphere) and the
 /// cancellation-prone term `|o|² − 1` is computed here in `f64`, so the shader's
 /// ray/ellipsoid intersection stays within a metre from the surface up to 1000 km
@@ -336,17 +348,24 @@ pub fn emit_with(
     let relief = relief_words(if features.contains(Features::RELIEF) { frame.relief } else { 0 });
     [packet.key.spec[RELIEF_WORD], packet.key.spec[RELIEF_HALF_WORD]] = relief;
     packet.vertex_count = 3;
+    let table = reads_air_table(&packet.key);
+    frame.air = table.then(|| air::pack(view.camera.pos, view.sun_dir));
     let mut push = pack_push(view);
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
     }
     packet.set_push_f32(&push);
     if let Some((moon, place)) = moon {
+        let light = pack_moonlight(view, place, output);
         packet.add_push_f32(&moon.pack());
-        packet.add_push_f32(&pack_moonlight(view, place, output));
+        packet.add_push_f32(&light);
+        frame.moon_air = (table && light[3] > 0.0).then(|| air::pack(view.camera.pos, moonlight(view, place).0));
     }
     if draws_points(&packet.key) {
-        packet.push_len = POINTS_BYTES as u8; // zeros: this one is the whole picture
+        // This one is the whole picture: it has no light, or that of the Moon, for its glare.
+        let glare = moon.and_then(|(moon, _)| points::pack(view, &packet, &moon.light, true));
+        packet.push_len = POINTS_BYTES as u8 - 16;
+        packet.add_push_f32(&glare.unwrap_or_default());
     }
     frame.push(packet)
 }
@@ -392,7 +411,8 @@ mod tests {
         let c = pipeline_key(Features::ALL, 0, OutputMode::SdrSrgb);
         let d = pipeline_key(Features::ALL, 3, OutputMode::SdrSrgb);
         assert_ne!(c, d);
-        assert_eq!(&d.spec[..5], &[1, 1, 32, 8, 1]);
+        // (40 samples along the ray in the best tier. Why it has no longer 32: tests/tiers.rs.)
+        assert_eq!(&d.spec[..5], &[1, 1, 40, 1, 1]);
         // Out-of-range tiers clamp.
         assert_eq!(pipeline_key(Features::ALL, 200, OutputMode::SdrSrgb), d);
     }
@@ -528,13 +548,13 @@ mod tests {
                 frame.packets()[0]
             };
             let without = packet(0, features);
-            assert_eq!(without.key.spec[RELIEF_WORD..], [0, 0]);
+            assert_eq!(without.key.spec[RELIEF_WORD..=RELIEF_HALF_WORD], [0, 0]);
             // Off, or without an image, it leaves nothing behind.
             assert_eq!([packet(1024, features), packet(0, features.with(Features::RELIEF))], [without; 2]);
             assert!(!reads_relief(&without.key) && has_relief_of(&without.key, 0) && !has_relief_of(&without.key, 128));
             for (cells, half) in [(128, 64.0f32), (1024, 512.0), (4096, 2048.0)] {
                 let with = packet(cells, features.with(Features::RELIEF));
-                assert_eq!(with.key.spec[RELIEF_WORD..], [1, half.to_bits()]);
+                assert_eq!(with.key.spec[RELIEF_WORD..=RELIEF_HALF_WORD], [1, half.to_bits()]);
                 let others = |packet: &DrawPacket| (packet.key.spec[..RELIEF_WORD].to_vec(), packet.push);
                 assert_eq!(others(&with), others(&without), "it changes nothing of the others");
                 assert!(reads_relief(&with.key) && has_relief_of(&with.key, cells) && check_packet(&with) == Ok(()));

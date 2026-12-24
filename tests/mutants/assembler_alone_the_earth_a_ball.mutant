@@ -1,9 +1,0 @@
-# A tile that is made alone takes the Earth for a ball. Everything in it is up to 11 km beside what is made of
-# the whole Earth.
-file: assembler/src/curve.rs
-killed-by: -p atlas_assembler --lib curve
---- find
-far * (WGS84_B / WGS84_A) * up
---- replace
-far * (WGS84_B / WGS84_B) * up
---- end

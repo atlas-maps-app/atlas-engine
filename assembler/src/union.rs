@@ -25,15 +25,6 @@ const CUTS: usize = 4 * CROSSINGS;
 /// edges side by side, or thousands that meet in one place.
 const LOOKS: usize = 200 * CROSSINGS;
 
-/// How much of this was done so far. All parts in which a map is worked on have one limit together.
-#[derive(Default, Debug)]
-pub struct Spent {
-    crossings: usize,
-    cuts: usize,
-    /// How often an edge was compared with others near it, and with places.
-    looks: [usize; 2],
-}
-
 /// What lies in any of the areas, as one area. All of its rings have it on their left, those
 /// around it as well as those around holes, and every hole has a ring of its own.
 pub fn union(all: &[Areas]) -> Result<Areas, String> {
@@ -48,30 +39,8 @@ pub fn united(all: &[Areas]) -> Result<(Areas, bool), String> {
         edges.extend(inside::edges(areas).map(|edge| Edge { area: before + edge.area, ..edge }));
         before += areas.len() as u32;
     }
-    let (outline, overlap) = outline(apart(&edges, &mut Spent::default())?);
+    let (outline, overlap) = outline(apart(&edges)?);
     Ok((rings(outline), overlap))
-}
-
-/// Every area by itself, first the one that `order` says, with what lies in it on the left of all its
-/// rings. Nothing of the others matters. One in which nothing lies is left out.
-pub fn each(areas: &Areas, order: &[usize]) -> Result<Areas, String> {
-    let (mut places, mut ring_ends, mut area_ends) = (Vec::with_capacity(areas.places().len()), Vec::new(), Vec::new());
-    let mut spent = Spent::default();
-    for area in order {
-        let edges: Vec<Edge> = inside::edges_of(areas, *area).collect();
-        let mut edges = apart(&edges, &mut spent)?;
-        turn(&mut edges);
-        let one = rings(edges.into_iter().map(|edge| [edge.from, edge.to]).collect());
-        if one.is_empty() {
-            continue;
-        }
-        for ring in one.rings() {
-            places.extend_from_slice(ring);
-            ring_ends.push(places.len() as u32);
-        }
-        area_ends.push(ring_ends.len() as u32);
-    }
-    Ok(Areas::new(places, ring_ends, area_ends).expect("the rings of areas"))
 }
 
 /// Longitude and latitude, as numbers to count with.
@@ -81,7 +50,7 @@ fn xy(p: Place) -> [i64; 2] {
 
 /// Twice the area of the triangle `a`, `b`, `p`: above 0 if `p` is on the left of the way from
 /// `a` to `b`. (Up to 6.5e18: just what an `i64` holds, but more is made of it.)
-pub fn side(a: Place, b: Place, p: Place) -> i128 {
+fn side(a: Place, b: Place, p: Place) -> i128 {
     let ([ax, ay], [bx, by], [px, py]) = (xy(a), xy(b), xy(p));
     i128::from(bx - ax) * i128::from(py - ay) - i128::from(px - ax) * i128::from(by - ay)
 }
@@ -147,21 +116,20 @@ fn enough(looks: usize) -> Result<(), String> {
 }
 
 /// The places at which edges cross each other, once for every two that do.
-fn crossings(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Place>, String> {
+fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
     let strips = Strips::of(edges, edges.len());
     let west = |edge: &Edge| edge.lons()[0];
     let mut coming: Vec<&Edge> = edges.iter().collect();
     coming.sort_unstable_by_key(|edge| edge.lats()[0]);
     let mut coming = coming.into_iter().peekable();
-    let (mut places, mut looks) = (Vec::new(), spent.looks[0]);
-    let most = CROSSINGS - spent.crossings;
+    let (mut places, mut looks) = (Vec::new(), 0);
     // With those of the others that begin before `a` ends. All of them begin as far west as it
     // does, or further east.
     let mut compare = |a: &Edge, others: &[&Edge]| {
         let near = others.iter().take_while(|b| west(b) < a.lons()[1]).inspect(|_| looks += 1);
         places.extend(near.filter_map(|b| crossing(a, b)));
         enough(looks)?;
-        if places.len() > most { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
+        if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
     };
     // Strip by strip from south to north, with those that pass it from west to east. Two are
     // compared when the second of them comes.
@@ -171,11 +139,7 @@ fn crossings(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Place>, String> {
         here.retain(|edge| strips.at(edge.lats()[1]) >= now);
         if here.is_empty() {
             // On to where the next one begins.
-            let Some(edge) = coming.peek() else {
-                spent.crossings += places.len();
-                spent.looks[0] = looks;
-                return Ok(places);
-            };
+            let Some(edge) = coming.peek() else { return Ok(places) };
             now = strips.at(edge.lats()[0]);
         }
         while let Some(edge) = coming.next_if(|edge| strips.at(edge.lats()[0]) == now) {
@@ -196,8 +160,8 @@ fn crossings(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Place>, String> {
 }
 
 /// The same edges in parts, which meet nowhere but at their ends.
-pub fn apart(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Edge>, String> {
-    let mut places = crossings(edges, spent)?;
+fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
+    let mut places = crossings(edges)?;
     let strips = Strips::of(edges, edges.len() + places.len());
     // If none cross, all stay where they are, and are cut only where others end on them.
     let bent = !places.is_empty();
@@ -207,8 +171,7 @@ pub fn apart(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Edge>, String> {
     places.sort_unstable_by_key(order);
     places.dedup();
     let mut parts = Vec::with_capacity(edges.len().max(places.len()));
-    let (mut on, mut looks) = (Vec::new(), spent.looks[1]);
-    let most = edges.len() + CUTS - spent.cuts;
+    let (mut on, mut looks) = (Vec::new(), 0);
     for edge in edges {
         let [south, north] = edge.lats();
         let [west, east] = edge.lons();
@@ -227,12 +190,10 @@ pub fn apart(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Edge>, String> {
         on.sort_unstable_by_key(|p| (xy(*p)[0] - x).abs() + (xy(*p)[1] - y).abs());
         parts.extend(on.windows(2).map(|two| Edge { from: two[0], to: two[1], area: edge.area }));
         on.clear();
-        if parts.len() > most {
+        if parts.len() > edges.len() + CUTS {
             return Err(format!("outlines that meet each other more than {CUTS} times"));
         }
     }
-    spent.cuts += parts.len().saturating_sub(edges.len());
-    spent.looks[1] = looks;
     Ok(parts)
 }
 
@@ -242,7 +203,7 @@ pub fn apart(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Edge>, String> {
 struct Passed {
     from: Place,
     to: Place,
-    beyond: i32,
+    beyond: u32,
 }
 
 /// Says of all edges in how many areas lies what is on their left and what is on their right, seen
@@ -252,7 +213,7 @@ struct Passed {
 /// From place to place where edges end or begin, from south to north and on a parallel from west
 /// to east. The edges that pass there are kept from west to east, each with the number beyond it:
 /// that is the same from one end of it to the other, since nothing crosses it.
-pub fn sides(edges: &mut [Edge], cross: impl Fn(i32, &Edge) -> i32, mut say: impl FnMut([Place; 2], [i32; 2], &[Edge])) {
+fn sides(edges: &mut [Edge], cross: impl Fn(u32, &Edge) -> u32, mut say: impl FnMut([Place; 2], [u32; 2])) {
     let ends = |edge: &Edge| if edge.from < edge.to { [edge.from, edge.to] } else { [edge.to, edge.from] };
     edges.sort_unstable_by_key(ends);
     let mut places: Vec<Place> = edges.iter().flat_map(ends).collect();
@@ -274,28 +235,25 @@ pub fn sides(edges: &mut [Edge], cross: impl Fn(i32, &Edge) -> i32, mut say: imp
         let begun = begun.into_iter().map(|same| {
             let ([from, to], left) = (ends(&same[0]), areas);
             areas = same.iter().fold(left, &cross);
-            say([from, to], [left, areas], same);
+            say([from, to], [left, areas]);
             Passed { from, to, beyond: areas }
         });
         passed.splice(west..west + ended, begun);
     }
 }
 
-/// Two ends of an edge, turned so that the areas on its left stay there, or come there if it has none.
-fn turned([from, to]: [Place; 2], left: i32) -> [Place; 2] {
-    if left > 0 { [from, to] } else { [to, from] }
-}
-
-/// Every area by itself: turns its edges so that it is on their left, and leaves out those that have it
-/// on both sides, or on none.
-fn turn(edges: &mut Vec<Edge>) {
-    // Whoever crosses one of its edges leaves or enters it. Those that stay take the place of those before.
+/// The edges that have the areas on one side only, turned so that this is their left one. And
+/// whether any has more than one area on a side.
+fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
+    let turned = |[from, to]: [Place; 2], left: u32| if left > 0 { [from, to] } else { [to, from] };
+    // First every area by itself: whoever crosses one of its edges leaves or enters it. Those that
+    // stay take the place of those before.
     let (mut begin, mut stay, mut own) = (0, 0, Vec::new());
     while begin < edges.len() {
         let area = edges[begin].area;
         let end = begin + edges[begin..].iter().take_while(|edge| edge.area == area).count();
-        let cross = |inside: i32, _: &Edge| 1 - inside;
-        sides(&mut edges[begin..end], cross, |ends, [left, right], _| {
+        let cross = |inside: u32, _: &Edge| 1 - inside;
+        sides(&mut edges[begin..end], cross, |ends, [left, right]| {
             if left != right {
                 let [from, to] = turned(ends, left);
                 own.push(Edge { from, to, area });
@@ -306,17 +264,12 @@ fn turn(edges: &mut Vec<Edge>) {
         own.clear();
     }
     edges.truncate(stay);
-}
-
-/// The edges that have the areas on one side only, turned so that this is their left one. And
-/// whether any has more than one area on a side.
-fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
-    turn(&mut edges);
+    drop(own);
     // Then all together. Each has its area on its left now, so it can be told who leaves one. (To
     // know which ones they are is not needed, and with many in each other they were many.)
     let (mut outline, mut overlap) = (Vec::new(), false);
-    let cross = |areas: i32, edge: &Edge| if edge.from < edge.to { areas - 1 } else { areas + 1 };
-    sides(&mut edges, cross, |ends, [left, right], _| {
+    let cross = |areas: u32, edge: &Edge| if edge.from < edge.to { areas - 1 } else { areas + 1 };
+    sides(&mut edges, cross, |ends, [left, right]| {
         // (What is on the left of one is on the right of the one before.)
         overlap |= right > 1;
         if (left > 0) != (right > 0) {
@@ -381,7 +334,7 @@ mod tests {
             let mut lines: Vec<Edge> = (1..=40).map(line).collect();
             // Some go the other way.
             lines.iter_mut().step_by(3).for_each(|edge| std::mem::swap(&mut edge.from, &mut edge.to));
-            assert_eq!(crossings(&lines, &mut Spent::default()).unwrap().len(), 40 * 39 / 2, "{apart} {high}");
+            assert_eq!(crossings(&lines).unwrap().len(), 40 * 39 / 2, "{apart} {high}");
         }
     }
 }

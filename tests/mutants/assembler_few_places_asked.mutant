@@ -1,6 +1,6 @@
-# Nobody looks further than nine places for one that is away from outlines, where the map can be asked.
-file: assembler/src/cells.rs
-killed-by: -p atlas_assembler --test alone the_map_is_asked_where_no_coast_is_near
+# A tile is given up after nine places that are too close to outlines.
+file: assembler/src/tiles.rs
+killed-by: -p atlas_assembler --test mosaic many_small_islands_make_no_land
 --- find
 const PLACES: u32 = 64;
 --- replace

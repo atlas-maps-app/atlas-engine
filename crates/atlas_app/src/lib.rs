@@ -75,6 +75,7 @@ atlas - globe renderer
   --no-rivers            turn the rivers part off
   --no-borders           turn the borders part off
   --no-atmosphere        turn the atmosphere part off
+  --no-air-table         work the air out anew for every pixel
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
   --no-moon              turn the Moon off
@@ -224,6 +225,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         tier: 2,
         tier_given: false,
         features: [
+            Features::AIR_TABLE,
             Features::SUN,
             Features::DITHER,
             Features::LAND,
@@ -337,6 +339,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-rivers" => a.features = a.features.without(Features::RIVERS),
             "--no-borders" => a.features = a.features.without(Features::BORDERS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
+            "--no-air-table" => a.features = a.features.without(Features::AIR_TABLE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
             "--no-moon" => a.features = a.features.without(Features::MOON),
@@ -470,7 +473,7 @@ fn run(a: &Args) -> Result<(), String> {
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars, relief };
+    let scene = Scene { sky, land, names, moon, planets, stars, relief, in_motion: false };
     let settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
@@ -535,7 +538,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, air table {}",
             width,
             height,
             settings.tier,
@@ -555,6 +558,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::PLANETS),
             on(Features::STARS),
             on(Features::RELIEF),
+            on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
             println!("kp               {from}");

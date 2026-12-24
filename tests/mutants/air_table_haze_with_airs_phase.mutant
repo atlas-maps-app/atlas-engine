@@ -1,0 +1,8 @@
+# Out of a table the haze sends its light to all sides much as the air does: no glare around the sun.
+file: shaders/globe.frag
+killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
+--- find
+textureLod(u_haze, in_table.xy, 0.0).xyz * of_sun.y
+--- replace
+textureLod(u_haze, in_table.xy, 0.0).xyz * of_sun.x
+--- end

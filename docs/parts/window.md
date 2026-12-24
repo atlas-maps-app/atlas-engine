@@ -59,8 +59,12 @@ engine may outlive the window.
   minimised application.
 - **In motion** the quality tier follows the time the GPU works on a frame
   (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
-  A time counts only if its frame was drawn with the present tier.
-- **When the motion ends** one more frame is drawn at the best tier.
+  A time counts only if its frame was drawn with the present tier. The GPU's program draws all that
+  is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
+- **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier. Until then it is the tier
+  that motion has, and so it is for the very first picture. A picture at the best tier takes a GPU many
+  times as long: who begins to move, or strokes again, does not have to wait for one that nobody would have
+  looked at. A finger that lies on the screen holds it back as well, until 0.3 s after it has left.
 - **After a pause** (asleep, or the window being dragged) the flight and the eyes
   go on from where they were: a round never counts for more than 0.1 s.
 

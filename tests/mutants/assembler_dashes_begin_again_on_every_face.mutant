@@ -2,12 +2,8 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes dashes_go_on_from_tile_to_tile
 --- find
-    let (mut phase, mut dash) = (0.0, 0);
-    for step in way.steps() {
+            let points = if kind.dashed {
 --- replace
-    let (mut phase, mut dash, mut face) = (0.0, 0, u8::MAX);
-    for step in way.steps() {
-        if std::mem::replace(&mut face, step.face) != step.face {
-            phase = 0.0;
-        }
+            phase *= f64::from(u8::from(points.len() == usize::MAX));
+            let points = if kind.dashed {
 --- end

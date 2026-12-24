@@ -1,0 +1,8 @@
+# Who fills a table does not wait until the frame before has read it.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test air_life e2e_a_table_is_made_of_these_objects
+--- find
+srcStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+--- replace
+srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+--- end

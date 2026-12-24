@@ -1,0 +1,8 @@
+# Haze reaches as high as air does: over a place it is 2.6 times as deep.
+file: shaders/air.glsl
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps
+--- find
+rest * inversesqrt(INV_H)
+--- replace
+rest * inversesqrt(INV_H_R)
+--- end

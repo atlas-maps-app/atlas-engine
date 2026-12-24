@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -1652,10 +1652,26 @@ const PARTS: &[Part] = &[
         certain: &[glsl::LOG2],
         settings: &[19],
     },
+    // It looks up what the atmosphere works out otherwise ([`INSTEAD`]). (That the images are not even named
+    // without it: `e2e_no_program_asks_for_an_image_that_it_does_not_look_at`.)
+    Part {
+        name: "table of the air",
+        feature: Features::AIR_TABLE,
+        switch: 20,
+        within: Some(0),
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
 const TOGETHER: &[(u32, u32)] = &[(0, 14)];
+/// A part that does in its own way what the part does that it is within, by their switches: with it on, that
+/// one's way is gone, and nobody reads the setting that comes third. (That is how many steps there are along a ray. How
+/// many there are to the sun is still asked, for the light on the ground.)
+const INSTEAD: &[(u32, u32, u32)] = &[(20, 0, 2)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1695,6 +1711,13 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             ((one, other), shared)
         })
         .collect();
+    // What a part takes the place of, whatever else is on.
+    let replaced = |switch: u32| -> BTreeSet<_> {
+        let with = |on: u32| switches.iter().map(|other| (*other, if *other == switch { on } else { 1 })).collect::<Vec<_>>();
+        reachable(&with(0)).blocks().difference(reachable(&with(1)).blocks()).copied().collect()
+    };
+    let instead: Vec<((u32, u32), BTreeSet<_>)> = INSTEAD.iter().map(|&(one, other, _)| ((one, other), replaced(one))).collect();
+    assert!(instead.iter().all(|(_, blocks)| !blocks.is_empty()), "a part that is to take the place of something");
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1710,13 +1733,14 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
                 others.chain([(part.switch, on)]).collect()
             };
             let (off, on) = (reachable(&with(0)), reachable(&with(1)));
+            let is_on = |switch: u32| with(0).contains(&(switch, 1));
             for &setting in part.settings {
+                let own_way = !INSTEAD.iter().any(|(one, other, its)| (*other, *its) == (part.switch, setting) && is_on(*one));
                 assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
-                assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
+                assert_eq!(on.reads_constant(setting), own_way, "{}: setting {setting} is read with the part on", part.name);
             }
             let vanishing: BTreeSet<_> = on.blocks().difference(off.blocks()).copied().collect();
-            let is_on = |switch: u32| with(0).contains(&(switch, 1));
-            let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
+            let mut expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
                 let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
                 let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
@@ -1724,7 +1748,17 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             } else {
                 BTreeSet::new()
             };
+            for ((one, within), blocks) in &instead {
+                if is_on(*one) && (is_on(*within) || part.switch == *within) {
+                    expected.retain(|block| !blocks.contains(block));
+                }
+            }
             assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {:?}", part.name, with(1));
+            // And what is there only without it.
+            let back: BTreeSet<_> = off.blocks().difference(on.blocks()).copied().collect();
+            let replaced = instead.iter().find(|((one, within), _)| *one == part.switch && is_on(*within));
+            let replaced = replaced.map(|(_, blocks)| off.blocks().intersection(blocks).copied().collect()).unwrap_or_default();
+            assert_eq!(back, replaced, "{}: what is there in its place: {:?}", part.name, with(0));
         }
 
         // Its calls, with every other part off but the one it is a part of.
@@ -1772,12 +1806,15 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
 ///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
+/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`). Nor does one leave it to the
+/// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 11] = [
+    let programs: [(&str, &[u32], usize); 13] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
+        ("air_table.vert", &AIR_TABLE_VERT, 0),
+        ("air_table.frag", &AIR_TABLE_FRAG, 0),
         ("land.vert", &LAND_VERT, 0),
         ("cover.vert", &COVER_VERT, 0),
         ("cover.frag", &COVER_FRAG, 0),
@@ -1788,7 +1825,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
     ];
-    let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
+    // (A .glsl is a part of some of them.)
+    let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
+    let sources = files.filter(|file| file.extension().is_none_or(|kind| kind != "glsl")).count();
     assert_eq!(programs.len(), sources, "a program is missing here");
     for (name, words, arc_cosines) in programs {
         let module = Module::parse(words).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1798,6 +1837,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
         assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
+        for packs in [glsl::PACK_SNORM_4X8, glsl::PACK_UNORM_4X8, glsl::UNPACK_SNORM_4X8, glsl::UNPACK_UNORM_4X8] {
+            assert_eq!(all.count_glsl(packs), 0, "{name} leaves four numbers in a word to the driver: GLSL.std.450 function {packs}");
+        }
     }
 }
 
@@ -1857,12 +1899,14 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 ///
 /// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
 /// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
+/// light. With an atmosphere there are 30 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
+/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
+/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -1882,23 +1926,36 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
 ///
+/// 51 more, or 44 with the Moon, and two loops fewer, in sets with an atmosphere are a formula for how deep the
+/// air is on the way to the sun (`docs/parts/atmosphere.md`). Every step through the air went that way in 2, 3, 4 or
+/// 8 steps of its own. So a pixel goes through less: in the four tiers 1,403, 2,099, 3,143 and 7,319 numbers are
+/// worked out for one that shows nothing but ground and air, and were 1,577, 2,849, 5,043 and 15,411. (The best
+/// tier takes 40 steps through the air since then, and took 32.) In processor time for a picture
+/// (the mean of six views, 1280 x 720, SwiftShader) that is 101, 132, 179 and 364 ms, and was 119, 182, 292 and 752.
+///
 /// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
 /// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
-const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
+///
+/// Out of a table (`docs/parts/atmosphere.md`, "The table") the same air takes 76 less and no loop, in every tier. With the
+/// Moon it is 45 less: its light in the air is in a table of its own, and they are for the nights on which one sees that.
+const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 284, 3),
-    (Features::ALL, 378, 3),
+    (Features::ATMOSPHERE, 335, 1),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 259, 0),
+    (Features::ALL, 429, 1),
+    (Features::ALL.with(Features::AIR_TABLE), 353, 0),
     (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 938, 5),
+    (Features::ALL.with(Features::AURORA), 989, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::AIR_TABLE), 913, 2),
     (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
     (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1046, 3),
     (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1056, 3),
     (Features::LAND.with(Features::RIVERS), 96, 0),
     (Features::LAND.with(Features::BORDERS), 96, 0),
     (
@@ -1909,11 +1966,12 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1015,
-        5,
+        1066,
+        3,
     ),
     (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
+    (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
+    (Features::ATMOSPHERE.with(Features::MOON).with(Features::AIR_TABLE), 460, 2),
     (Features::RELIEF, 186, 0),
     (
         Features::ALL
@@ -1924,10 +1982,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1192,
-        7,
+        1236,
+        5,
     ),
-    (Features::PLANETS, 109, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1938,8 +1996,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1224,
-        7,
+        1273,
+        5,
     ),
     (
         Features::ALL
@@ -1952,8 +2010,38 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1333,
-        7,
+        1382,
+        5,
+    ),
+    (
+        Features::ALL
+            .with(Features::AIR_TABLE)
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1324,
+        4,
+    ),
+    // By day.
+    (
+        Features::ALL
+            .with(Features::AIR_TABLE)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        764,
+        2,
     ),
 ];
 
@@ -1961,10 +2049,13 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
+    assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
     let on = |part: Features| u32::from(features.contains(part));
     let fixed = [
         (0, on(Features::ATMOSPHERE)),
         (1, on(Features::GRATICULE)),
+        (3, 1),
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),
@@ -1975,6 +2066,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
         (18, on(Features::RELIEF)),
+        (20, on(Features::AIR_TABLE)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

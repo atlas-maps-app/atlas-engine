@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_behind_the_limb
 --- find
-radiance = inscatter + ground * air;
+radiance = light + ground * air;
 --- replace
-radiance = inscatter + ground * (!hit && c > 0.02 ? vec3(1.0) : air);
+radiance = light + ground * (!hit && c > 0.02 ? vec3(1.0) : air);
 --- end

@@ -1,0 +1,9 @@
+# An image that was destroyed counts as drawn to for the next one with the same handle.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_what_programs_sample_has_been_written_before
+--- find
+            self.drawn.retain(|image| *image != object.1);
+
+--- replace
+
+--- end

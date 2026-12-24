@@ -4,7 +4,7 @@ file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union outlines_that_come_near_each_other_too_often_are_refused
 --- find
         enough(looks)?;
-        if places.len() > most
+        if places.len() > CROSSINGS
 --- replace
-        if places.len() > most
+        if places.len() > CROSSINGS
 --- end

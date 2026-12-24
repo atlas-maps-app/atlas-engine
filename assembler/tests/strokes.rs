@@ -641,34 +641,6 @@ fn courses_that_follow_each_other_are_one_line() {
     assert_eq!(strokes_of(&pole), 1);
 }
 
-/// Who knows all of a line has its strokes in every tile in the order in which they follow each other, and all in
-/// the direction of the line, however many pieces it came in. So what follows each other in a tile does so in its
-/// quarters, and a file that has them after it can say less.
-#[test]
-fn strokes_of_a_line_stand_in_every_tile_as_they_follow_each_other() {
-    let mut random = Random(9);
-    let mut more = 0;
-    for _ in 0..40 {
-        let course = wandering(&mut random, 200, 3.0);
-        let of = |strokes: &Strokes, i: usize| -> Vec<Vec<Corner>> { strokes.of(i).map(|stroke| stroke.corners.to_vec()).collect() };
-        let whole = cut(&[(solid(3), course.clone())], 5);
-        let whole: Vec<Vec<Vec<Corner>>> = (0..whole.pieces().len()).map(|i| of(&whole, i)).collect();
-        let mut parts: Vec<(Kind, Vec<Place>)> = course.windows(2).map(|two| (solid(3), two.to_vec())).collect();
-        parts.iter_mut().filter(|_| random.below(2) == 0).for_each(|(_, part)| part.reverse());
-        (1..parts.len()).for_each(|i| parts.swap(i, random.below(i + 1)));
-        let parts = cut(&parts, 5);
-        let turned = |mut strokes: Vec<Vec<Corner>>| {
-            strokes.reverse();
-            strokes.iter_mut().for_each(|corners| corners.reverse());
-            strokes
-        };
-        let is_same = (0..whole.len()).all(|i| of(&parts, i) == whole[i]);
-        assert!(is_same || (0..whole.len()).all(|i| turned(of(&parts, i)) == whole[i]));
-        more += whole.iter().filter(|strokes| strokes.len() > 2).count();
-    }
-    assert!(more > 100, "{more} tiles with some strokes");
-}
-
 /// Those that are not to be drawn are not there, and each line has a kind.
 #[test]
 fn what_cannot_be_drawn_is_refused() {

@@ -1,8 +1,9 @@
-# The empty layout that a cube has for programs without anything else stays when it goes.
+# The layout of a cube's sets stays when the cube goes. (Its name is from when there was a second one, with nothing in it.
+# No name is ever taken away.)
 file: crates/atlas_gpu/src/cube.rs
 killed-by: -p atlas_gpu --test cube e2e_a_cube_that_cannot_be_made_leaves_nothing_behind
 --- find
-for layout in [cube.set_layout, cube.nothing].into_iter()
+                if !cube.set_layout.is_null() {
 --- replace
-for layout in [cube.set_layout].into_iter()
+                if false {
 --- end
