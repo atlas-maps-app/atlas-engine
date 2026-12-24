@@ -1,0 +1,8 @@
+# A script takes pictures of what happens to be there.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test world e2e_window_flies_over_one_file_as_over_five
+--- find
+app.draw(&scene, true)?.presents
+--- replace
+app.draw(&scene, false)?.presents
+--- end

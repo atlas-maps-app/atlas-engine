@@ -1,0 +1,8 @@
+# A face is drawn in place of its quarters though its outlines go round the whole picture.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_a_face_that_would_go_round_the_picture_waits_for_its_quarters
+--- find
+ || eye.is_opposite(tile, tile.at(0.5, 0.5)) {
+--- replace
+ {
+--- end

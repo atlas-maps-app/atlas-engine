@@ -1,0 +1,8 @@
+# Where a layer covers all of a tile there is nothing of it.
+file: crates/atlas_land/src/pieces.rs
+killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
+--- find
+Cover::All => own.all = bit(layer),
+--- replace
+Cover::All => {}
+--- end

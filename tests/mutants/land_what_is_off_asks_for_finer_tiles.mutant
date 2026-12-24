@@ -2,7 +2,8 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test land_life e2e_a_layer_that_is_off_decides_nothing
 --- find
-.map_or([0, 0, all], |node| [node.finer, node.outline, node.all]).map(|set| set & eye.parts);
+let [finer, outline, all] = self.sets(tile, here).map(|set| set & eye.parts);
 --- replace
-.map_or([0, 0, all & eye.parts], |node| [node.finer, node.outline & eye.parts, node.all & eye.parts]);
+let [finer, outline, all] = self.sets(tile, here);
+        let [outline, all] = [outline, all].map(|set| set & eye.parts);
 --- end

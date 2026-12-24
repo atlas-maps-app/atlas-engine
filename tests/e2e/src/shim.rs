@@ -194,8 +194,6 @@ mod telling {
     }
 
     unsafe extern "C" fn properties(physical: *mut c_void, out: *mut u8) {
-        // Drivers do that, and so does the validation layer.
-        println!("the made-up driver: a word that nobody has asked for");
         unsafe {
             std::mem::transmute::<_, unsafe extern "C" fn(*mut c_void, *mut u8)>(driver(c"vkGetPhysicalDeviceProperties"))(physical, out);
             out.add(4).cast::<u32>().write(25 << 22 | 2 << 12 | 8);

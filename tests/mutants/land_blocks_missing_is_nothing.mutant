@@ -1,0 +1,8 @@
+# Where something finer is missing it is as if there were nothing finer.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
+--- find
+if found.finer != Finer::Nothing {
+--- replace
+if found.finer == Finer::Here {
+--- end

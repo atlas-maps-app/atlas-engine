@@ -1,8 +1,0 @@
-# Half of a GPU's registers are taken for room for as many numbers.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --test registers e2e_no_program_keeps_more_than_a_phone_has_room_for
---- find
-pub const ROOM_FOR_TWO: usize = 20;
---- replace
-pub const ROOM_FOR_TWO: usize = 32;
---- end

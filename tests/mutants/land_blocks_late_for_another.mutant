@@ -1,0 +1,8 @@
+# What comes when its slot has another block is copied over that.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_a_flight_takes_no_memory_and_shows_nothing_wrong
+--- find
+if self.store.expects(&job.order) {
+--- replace
+if job.order.slot() != u32::MAX {
+--- end

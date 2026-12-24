@@ -1,0 +1,9 @@
+# The last line of a block goes on with a corner of the one that was in its slot before.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test blocks e2e_land_out_of_one_file_is_the_same_picture
+--- find
+            gpu.write_words(&self.corners, first + words.len(), &[lines::word(lines::BEGINS, [0, 0])])?;
+
+--- replace
+
+--- end

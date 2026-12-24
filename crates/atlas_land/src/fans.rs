@@ -15,7 +15,7 @@
 //! the same corners. On a sphere, where triangles are flat, the two still cancel each other
 //! exactly: the picture is that of the outline, however it was divided.
 
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use atlas_geo::mosaic::{Corner, Cover, Mosaic, STEPS, along, border, place_and_turn, turn_at};
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
@@ -60,6 +60,9 @@ pub struct Fans {
     /// Edges by square, in the order in which the outline goes.
     edges: Vec<(u32, Edge)>,
     sorted: Vec<Edge>,
+    /// Where those of each square begin there, and at the end their number. And where the next one goes.
+    begins: Vec<u32>,
+    next: Vec<u32>,
     cuts: Vec<(f64, Corner)>,
     turns: Vec<u64>,
     fan: Vec<Edge>,
@@ -98,19 +101,21 @@ impl Fans {
         self.fan = sides;
 
         // By square, row by row.
-        let mut ends = vec![0u32; (squares * squares) as usize + 1];
-        for (square, _) in &self.edges {
-            ends[*square as usize + 1] += 1;
+        let Self { edges, sorted, begins, next, .. } = self;
+        begins.clear();
+        begins.resize((squares * squares) as usize + 1, 0);
+        for (square, _) in edges.iter() {
+            begins[*square as usize + 1] += 1;
         }
-        for square in 1..ends.len() {
-            ends[square] += ends[square - 1];
+        for square in 1..begins.len() {
+            begins[square] += begins[square - 1];
         }
-        self.sorted.clear();
-        self.sorted.resize(self.edges.len(), ([0; 2], [0; 2]));
-        let mut next = ends.clone();
-        for (square, edge) in &self.edges {
+        sorted.clear();
+        sorted.resize(edges.len(), ([0; 2], [0; 2]));
+        next.clone_from(begins);
+        for (square, edge) in edges.iter() {
             let at = &mut next[*square as usize];
-            self.sorted[*at as usize] = *edge;
+            sorted[*at as usize] = *edge;
             *at += 1;
         }
         for y in 0..squares {
@@ -119,7 +124,7 @@ impl Fans {
             let mut before = 0;
             for x in 0..squares {
                 let square = (y * squares + x) as usize;
-                let edges = ends[square] as usize..ends[square + 1] as usize;
+                let edges = self.begins[square] as usize..self.begins[square + 1] as usize;
                 before = self.square([x << shift, y << shift].map(|at| at as u16), 1 << shift, edges, before, most, words)?;
             }
         }

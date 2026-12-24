@@ -1,0 +1,8 @@
+# The same with the land out of one file.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
+--- find
+view, engine.turn(), scene
+--- replace
+view, Default::default(), scene
+--- end

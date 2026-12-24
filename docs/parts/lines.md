@@ -44,9 +44,8 @@ then and look the same, and so have dashes and what is between them.
 ## How it is drawn
 
 1. **Which tiles, and what in them** (`choice.rs`, on the CPU, anew for every frame). They are
-   the tiles that [the land](land.md#how-it-is-drawn) has chosen: one tree says for each of them
-   what every layer and every kind of line has in it. A tile with lines is drawn if the box
-   around them is in the picture, or half of a line's width beside it. Its lines stand in the
+   the tiles that [the land](land.md#how-it-is-drawn) has chosen. A tile with lines is drawn if the
+   box around them is in the picture, or half of a line's width beside it. Its lines stand in the
    order of their ranks, and its dashes before them in the opposite order. So what can be seen
    of both from there is in one piece, and one draw. Rivers are left out of tiles that are all
    ice, or all lake.
@@ -155,7 +154,7 @@ Whether that is so for one part of a pass, too, is not known.
 | corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
-| the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
+| the lists, for the CPU | 801 KB for all parts, 336 KB without lines (they have room for 1,131 and for 490) |
 
 The globe's program has 5 instructions more for rivers or for borders, and 10 for both. In a
 picture without any it is the one it was.
@@ -210,7 +209,8 @@ another: so it is not much, and more than that cannot be said.
 **Choosing tiles**, 4000 random views from 2 m to 50,000 km through lenses of 20 to 100 degrees, on
 one core of an Apple M1 Pro, all that there is of land, lakes, ice, rivers and borders. "Looked at"
 is how many tiles are, before those are found that are drawn, and "for dashes" how many of them once
-more, for tiles of their own:
+more, for tiles of their own. (The times are those of [one tree for all
+layers](land.md#tried-and-rejected). The tiles are the same with a list for each.)
 
 | picture | pixels for one | half of the views | 99% | longest | 99%, without lines | looked at, on average | for dashes | most | tiles of lines, on average | most |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

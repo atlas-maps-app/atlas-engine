@@ -41,8 +41,8 @@ dashed](docs/images/lines_himalaya.png)
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
   real `vulkan_core.h`: 875 layouts and constants, 500 field types, 92
-  function signatures. The release binary has about 351 KB on a Mac (`ci`
-  refuses one over 370 KB).
+  function signatures. The release binary has about 402 KB on a Mac (`ci`
+  refuses one over 403 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
   geocentric) coordinates and the horizon from 2 m above the ground, also
@@ -137,7 +137,10 @@ dashed](docs/images/lines_himalaya.png)
   [Open Sans](https://github.com/googlefonts/opensans), and stars, 48 KB, from the list of
   [Sky Map](https://github.com/sky-map-team/stardroid). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
-  ([docs/parts/assembler.md](docs/parts/assembler.md)).
+  ([docs/parts/assembler.md](docs/parts/assembler.md)). It also makes one file out of the first five,
+  of 2.3 MB instead of 6.2, that is read, checked and unpacked in blocks of 16 KB: `atlas --world`
+  has only those in memory that are in view. Tests prove that the same comes out of it corner for
+  corner, and the same picture byte for byte ([docs/parts/store.md](docs/parts/store.md)).
 - **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
@@ -147,8 +150,8 @@ dashed](docs/images/lines_himalaya.png)
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1411 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2944 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1438 tests**, edge to edge where it matters, in an append-only ledger, and
+  **3023 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
