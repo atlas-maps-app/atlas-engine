@@ -128,7 +128,7 @@ another application's bundle is loaded into the test process. Set
 
 The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs` and `stars.rs`, all in
 `crates/atlas_app/tests`)
-open a small window for about ten seconds each, without taking the keyboard. They need somebody
+open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
 
@@ -148,11 +148,28 @@ not keep eight processors busy with that.
   four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
   they started took together at the most, looked at once a second.
 - **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
-  those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
-  take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
-- **What asks a clock runs alone,** one file after the other when all others are done: windows, and what
-  measures how long something takes. `ALONE` lists these, a file or a single test of one.
-  `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not in it.
+  those. A file that draws is taken for the longer the more loops it has.
+- **Two long tests have a process of their own** (`LONG`), beside the rest of their file, and they begin.
+  That file took 627 s in one run, the next longest 360 s, and all of them together 3,331 s. By these times 5 at
+  a time are done in 812 s with that file in one piece, and in 700 s like this. The best there is would be 666 s,
+  and the order in which cargo names the files 1,014 s.
+- **What asks a clock runs alone,** one after the other when all others are done: what measures how long
+  something takes, and a window that has some seconds to itself (`live 2` in its script). `ALONE` lists these,
+  a file or a single test of one. `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not
+  in it.
+- **All other windows run beside the rest.** Their scripts go by numbers of pictures, and the program draws them
+  whether or not somebody sees the window. Four that covered each other were done in 9.9 s, and one alone in
+  4.1 s, with the same pictures to the last byte.
+- **The driver has as many threads as it likes.** On the CPU that is one for each processor, so 5 files at a time
+  bring 40 to eight processors. Fewer were tried. On the machine where this is written 2 for each took 3% less
+  time, which is less than two runs of the same differ. On GitHub's, with four processors, 3 to 6 files at a time
+  and 1, 2 or all threads took 854 to 1,537 s with SwiftShader and 600 to 875 s with Mesa. But the same choice,
+  tried twice, was 44% and 21% apart, and the best on either machine was the fourth of eight on the other. Whoever
+  tries it again needs a better way to measure first.
+- **None of them has cargo run a program.** Cargo puts it in its place anew every time. A Mac checks the file of a
+  program that begins, and ends the program without a word if the file is gone at that moment. The test of the
+  application bundle needs the developer tool, and it runs twice, with what ships and without it. The runner is
+  that tool, and says where it is (`ATLAS_XTASK`). Only without a runner the test asks cargo.
 - **What fails beside others runs once more, alone, and that counts.** A driver on the CPU that has to share it
   may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
   last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same

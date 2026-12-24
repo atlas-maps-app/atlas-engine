@@ -1,0 +1,8 @@
+# What is to run alone has a name that no test has, as after a test got another one.
+file: xtask/src/beside.rs
+killed-by: -p e2e --test rules e2e_what_measures_time_runs_alone
+--- find
+    "crates/atlas_app/tests/night.rs::e2e_window_rests_at_dusk_while_the_sun_goes_down",
+--- replace
+    "crates/atlas_app/tests/night.rs::e2e_window_rests_at_dusk",
+--- end

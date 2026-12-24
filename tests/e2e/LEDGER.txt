@@ -2186,3 +2186,10 @@ tests/pace/src/today.rs::<helpers> @ e04083b4031434ce
 crates/atlas_app/src/fly.rs::scripts_say_what_they_do_not_understand @ 0a499b34b77f20ec
 crates/atlas_app/tests/night.rs::e2e_window_has_the_sun_where_the_clock_says @ ddceb892a2425002
 crates/atlas_app/tests/night.rs::<helpers> @ cd9195928f8f5b1b
+crates/atlas_app/tests/bundle.rs::e2e_a_bundle_runs_on_its_own_driver_and_no_other @ 3e40e79702bcfe48
+tests/e2e/tests/rules.rs::e2e_no_two_tests_have_cargo_run_the_same_program @ 31df6f25b198b90f
+tests/e2e/tests/rules.rs::e2e_what_measures_time_runs_alone @ 5fde520c1178b31b
+xtask/src/beside.rs::what_measures_time_is_taken_out_of_its_file @ 92372bbf2f587d21
+xtask/src/beside.rs::what_takes_long_has_a_program_of_its_own_and_begins @ de67747161efb918
+xtask/src/beside.rs::whoever_needs_the_developer_tool_is_told_where_it_is @ ab016c8baba39db1
+crates/atlas_app/tests/bundle.rs::<helpers> @ 2f26dfdc03ce9a5b

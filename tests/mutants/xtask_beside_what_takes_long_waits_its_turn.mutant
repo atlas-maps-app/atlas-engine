@@ -1,0 +1,8 @@
+# A test that takes long begins when its file would.
+file: xtask/src/beside.rs
+killed-by: -p xtask what_takes_long_has_a_program_of_its_own_and_begins
+--- find
+    runs.extend(long.iter().map(|name| start(&["--exact", name], false, usize::MAX)));
+--- replace
+    runs.extend(long.iter().map(|name| start(&["--exact", name], false, how_long(source))));
+--- end

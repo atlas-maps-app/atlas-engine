@@ -794,17 +794,21 @@ fn e2e_what_ships_can_be_tested() {
 }
 
 /// Test files run beside each other (`xtask/src/beside.rs`). What measures how long something takes would say there how
-/// busy the machine is, and so it runs alone. Whoever asks for a time has to be in the list of these, his file or he
-/// himself, and only tests may be in it.
+/// busy the machine is, and so it runs alone. Whoever asks for a time, or has a window go by the clock, has to be in
+/// the list of these, his file or he himself, and only tests may be in it.
 #[test]
 fn e2e_what_measures_time_runs_alone() {
     let (root, asks) = (root(), ["elapsed", "gpu_ns", "gpu_wait_ns"]);
     let runner = read(&root, "xtask/src/beside.rs");
     let tokens = lex(&runner).unwrap();
-    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("ALONE")).expect("xtask has a list `ALONE`");
-    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
-    let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
-    let alone: BTreeSet<&str> = list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect();
+    // (Those that take long are in a list, too. The names in it have to be right as well.)
+    let [alone, long] = ["ALONE", "LONG"].map(|name| -> BTreeSet<&str> {
+        let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is(name)).expect("xtask has these lists");
+        let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+        let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
+        list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect()
+    });
+    assert!(alone.is_disjoint(&long), "what runs alone is not beside others");
 
     let ledger = read(&root, "tests/e2e/LEDGER.txt");
     let tests: BTreeSet<&str> = ledger.lines().filter_map(|line| Some(line.split_once(" @ ")?.0)).collect();
@@ -812,19 +816,45 @@ fn e2e_what_measures_time_runs_alone() {
         let a_test = tests.contains(name) || tests.iter().any(|test| test.split_once("::").is_some_and(|(file, _)| file == *name));
         assert!(a_test, "{name} is to run alone, and there are no such tests");
     }
+    for name in &long {
+        assert!(tests.contains(name), "{name} takes long, and there is no such test");
+    }
 
-    let mut times = 0;
+    // `live 2` in the script of a window: two seconds of them. All other steps go by numbers of pictures.
+    let seconds = |step: &str| step.strip_prefix("live ").is_some_and(|time| time.starts_with(|c: char| c == '{' || c.is_ascii_digit()));
+    let lives = |token: &Token| token.text.trim_start_matches('"').split("\\n").any(seconds);
+    let mut times = [0, 0];
     for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
         let text = read(&root, &file);
         let tokens = lex(&text).unwrap();
-        for ask in (0..tokens.len()).filter(|&i| asks.iter().any(|word| tokens[i].is(word))) {
+        for (ask, token) in tokens.iter().enumerate() {
+            let window = lives(token);
+            if !window && !asks.iter().any(|word| token.is(word)) {
+                continue;
+            }
             let function = (1..ask).rev().find(|&i| tokens[i - 1].is("fn") && !tokens[i].is("(")).map_or("", |i| tokens[i].text);
             let test = format!("{file}::{function}");
             assert!(alone.contains(&*file) || alone.contains(&*test), "{test} measures time, and is not in `ALONE` in xtask/src/beside.rs");
-            times += 1;
+            times[window as usize] += 1;
         }
     }
-    assert!(times >= 14, "nobody measures time any more: {times} times");
+    assert!(times[0] >= 14 && times[1] >= 6, "nobody measures time any more, or no window goes by the clock: {times:?}");
+}
+
+/// Cargo puts a program in its place anew every time it is told to run it. A Mac checks the file of a program that
+/// begins, and ends the program without a word if the file is gone at that moment. Test files run beside each other,
+/// and so none of them has cargo run the developer tool if whoever runs the tests is that program and says where it is.
+#[test]
+fn e2e_no_two_tests_have_cargo_run_the_same_program() {
+    let (root, mut found) = (root(), 0);
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
+        let text = read(&root, &file);
+        let count = |name: &str| lex(&text).unwrap().iter().filter(|t| t.text == name).count();
+        let (starts, asks) = (count("\"cargo\""), count("\"ATLAS_XTASK\""));
+        assert_eq!(starts, asks, "{file} starts cargo without asking for `ATLAS_XTASK` first");
+        found += starts;
+    }
+    assert!(found > 0, "nobody starts cargo any more");
 }
 
 /// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
