@@ -104,22 +104,17 @@ impl Night {
         frame
     }
 
-    /// Whether the Moon's disc may be in a pixel, or in one right beside it.
-    fn moon_is_near(&self, x: u32, y: u32) -> bool {
-        let v = &self.view;
-        let towards = (self.moon - v.camera.pos).normalize();
-        let pixel = 2.0 * (v.camera.fov_y * 0.5).tan() / v.height as f64;
-        (pixel_dir(v, x as f64 + 0.5, y as f64 + 0.5) - towards).length() <= RADIUS / FAR + 2.0 * pixel
-    }
-
     /// Pixels to judge: every third, but for those at the edge of the ground, where less than a
     /// pixel decides what is there, and those around the Moon.
     fn judged(&self) -> Vec<(u32, u32)> {
         let v = &self.view;
         let dir = |x: u32, y: u32| pixel_dir(v, x as f64 + 0.5, y as f64 + 0.5);
         let ground = |x: u32, y: u32| ray_ellipsoid(v.camera.pos, dir(x, y)).is_some_and(|(near, _)| near > 0.0);
+        let towards = (self.moon - v.camera.pos).normalize();
+        let pixel = 2.0 * (v.camera.fov_y * 0.5).tan() / v.height as f64;
         let good = |&(x, y): &(u32, u32)| {
-            [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].iter().all(|&(a, b)| ground(a, b) == ground(x, y)) && !self.moon_is_near(x, y)
+            [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].iter().all(|&(a, b)| ground(a, b) == ground(x, y))
+                && (dir(x, y) - towards).length() > RADIUS / FAR + 2.0 * pixel
         };
         (1..SIZE.1).step_by(3).flat_map(|y| (1..SIZE.0).step_by(3).map(move |x| (x, y))).filter(good).collect()
     }
@@ -323,47 +318,6 @@ fn e2e_moonlight_begins_before_it_can_be_seen() {
         let without = steps(&mut eng, &globe_frame(&day.view, Features::ALL, 1, output));
         assert_eq!(day.view.exposure, DAY_EXPOSURE);
         assert!(steps(&mut eng, &day.frame(parts, 1, output)) == without, "{output:?}: the Moon changes the day");
-    }
-}
-
-/// The same to all sides, from up to 2 500 km, and with a sun that is low: beside the Moon's disc every pixel by day is, bit
-/// for bit, what it is without a Moon. (Drivers put constant numbers together where they can. As long as such numbers were in
-/// what is chosen between the light of the sun and that of the Moon, Mesa's could do it in the program without a Moon only, and
-/// a few of these pixels were others by their last bit.)
-#[test]
-fn e2e_by_day_the_moon_changes_no_pixel_beside_it() {
-    let _gpu = gpu_lock();
-    // How high the sun is, and where one looks. In one of them the Moon can be seen.
-    let looks = [
-        (35.0, [0.0, 0.0, 60.0]),
-        (35.0, [0.0, -40.0, 60.0]),
-        (38.0, [90.0, -90.0, 60.0]),
-        (12.0, [180.0, 5.0, 60.0]),
-        (3.0, [40.0, -5.0, 60.0]),
-    ];
-    for output in [LINEAR, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
-        let mut eng = engine(SIZE.0, SIZE.1, output);
-        let mut seen = 0;
-        for (sun, look) in looks {
-            for height in [3.0e3, 4.0e5, 2.5e6] {
-                let mut day = Night::new("", [40.0, 0.0, height], look, [20.0, 180.0], 60.0, sun);
-                day.view.exposure = DAY_EXPOSURE;
-                let mut bytes = |frame: &Frame| {
-                    eng.render(frame).expect("render");
-                    eng.pixels().to_vec()
-                };
-                let with = bytes(&day.frame(Features::ALL.with(Features::MOON), 1, output));
-                let without = bytes(&globe_frame(&day.view, Features::ALL, 1, output));
-                let of_one = with.len() / (SIZE.0 * SIZE.1) as usize;
-                for (n, (a, b)) in (0..).zip(with.chunks_exact(of_one).zip(without.chunks_exact(of_one))) {
-                    let (x, y) = (n % SIZE.0, n / SIZE.0);
-                    let near = day.moon_is_near(x, y);
-                    assert!(a == b || near, "{output:?}, sun {sun} degrees high, {look:?} from {height} m: ({x}, {y}) is another");
-                    seen += u32::from(a != b);
-                }
-            }
-        }
-        assert!((6..=24).contains(&seen), "{output:?}: the Moon itself is in {seen} pixels of three pictures");
     }
 }
 

@@ -27,7 +27,6 @@ pub mod sky;
 pub mod slopes;
 pub mod source;
 pub mod spirv;
-pub mod walks;
 
 use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::{CapabilitiesChanged, change_surface_capabilities};

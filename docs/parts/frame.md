@@ -24,9 +24,6 @@ trusted:
   one the program reads, the vertex count is the part's. Vulkan itself checks
   none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
-- If the air comes out of [a table](atmosphere.md#the-table), the frame has the 8 numbers from which that is filled, and 8 more for
-  the light of the Moon where anybody sees it. The engine refuses a frame whose packets read a table that it has no numbers
-  for, or do not read the one that it has.
 - Tiles name the land they were made for. The engine refuses them if it has another one
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
@@ -65,8 +62,7 @@ created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each
 [lines](lines.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
 [names](names.md#budget-asserted-by-tests). With the [Moon](moon.md#budget) 32 more. With
 [planets](planets.md#budget) 128, and as many for each that can be seen. With [stars](stars.md#budget)
-the same, and as many for all of them together. With the air out of [a table](atmosphere.md#budget) 32 for each picture from another
-place or under another sun, by moonlight 64.)
+the same, and as many for all of them together.)
 
 ## Adaptive quality controller
 
@@ -157,10 +153,8 @@ unless noted. 10 000 frames:
 | only tier 3 does, the others take 0.7 T | 0 / 3.00 | 0 / 3.00 | 5 / 2.04 |
 
 The cases that need longer runs, 100 000 frames. "Engine costs" are the
-14.4 / 20.0 / 29.4 / 68.1 ms that were measured for the four tiers, scaled so that tier 2
-takes the time given; tier 2 is the best that fits. (That was when the air was gone through in steps [towards the
-sun](atmosphere.md#the-way-to-the-sun), too. Now tier 3 takes 1.75 times what tier 2 does, and not 2.3 times. That is
-easier: the tests of the controller have both.)
+measured 14.4 / 20.0 / 29.4 / 68.1 ms of the four tiers, scaled so that tier 2
+takes the time given; tier 2 is the best that fits.
 
 | load | milestone 1 | milestone 2 | now |
 |------|---:|---:|---:|
@@ -209,7 +203,7 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 
 ## Known flaws
 
-- One render pass and one colour target for the picture, after at most two small ones that fill tables of the air. The land comes before the globe, names after it, and
+- One render pass and one colour target. The land comes before the globe, names after it, and
   nothing in another order. Vertex and index buffers, depth and further passes come with the first
   mesh part.
 - The engine knows all parts by name (`resolve_pipelines` and `pipeline_for` the globe's program,
@@ -218,7 +212,7 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
-  samples. `build_frame` never asks for more than one packet of 32.
+  samples. `build_frame` never asks for more than one packet of 32 x 8.
 - The adaptive controller steers the quality tier of `atlas --window` by GPU
   time (`docs/parts/window.md`), so far on the CPU driver only. Resolution
   scaling is not an axis yet.
@@ -226,12 +220,9 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   vsync that is never below 1 T, so there is never headroom and quality never
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
-- **With the air out of a table a tier says how many samples northern lights get, and nothing else.** Where none are in sight the
-  controller goes on choosing, and nothing changes: not the picture, nor what it costs. What it needs is
-  another thing to choose ([pace](pace.md#what-a-tier-still-says)).
-- **Without the table every tier change is a visible step in brightness.** In SDR over the day
-  side, 0 to 1 changes 52 to 78 % of the lit channels by 2 or more codes (mean +1.5 to +2.0,
-  at most 38), 1 to 2 changes 1 to 5 % (at most 14), 2 to 3 hardly any. A try that
+- **Every tier change is a visible step in brightness.** In SDR over the day
+  side, 1 to 2 changes 66 % of the lit channels by 2 or more codes (mean +2.3,
+  at most 18), 0 to 1 changes 58 % (at most 39), 2 to 3 only 2 %. A try that
   fails is a blink of at least 3 frames, each of which also misses the target.
   Cross-fading the tiers or matching their mean brightness would hide it;
   neither exists.

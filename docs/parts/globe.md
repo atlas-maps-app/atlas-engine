@@ -79,6 +79,10 @@ only image that is read through a sampler, with [light and shadow on it](relief.
   much of the pixel each has. Without the land part all of it is sea. Rivers have the colour of
   the sea and go over the land, but not over the ice. Relief makes all of this lighter or darker. Then
   the graticule goes over it, and borders come last.
+  The colours are numbers at the top of `shaders/globe.frag`, where they are drawn from, and the same are in
+  `crates/atlas_globe/src/lib.rs`, for the tests and for whoever is not a shader; the sea is in the tests'
+  model of the air once more (`tests/e2e/src/atmosphere_reference.rs`). Who changes one of them changes all
+  and compiles the shader anew. `e2e_colours_are_the_same_in_the_shader_and_in_the_engine` says which differ.
 - **Optional parts** in the same program, each with its own document:
   [land and ice](land.md), [rivers and borders](lines.md), [relief](relief.md),
   [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md), [Moon](moon.md),

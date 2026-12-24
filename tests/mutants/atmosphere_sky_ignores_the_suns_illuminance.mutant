@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test light e2e_sky_is_as_bright_as_the_suns_illuminance_makes_it
 --- find
-light *= sun_e * ds * k;
+vec3 inscatter = sun_e * (
 --- replace
-light *= PI * ds * k;
+vec3 inscatter = PI * (
 --- end

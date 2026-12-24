@@ -13,8 +13,7 @@
 //! The corners of the land's outlines are in the GPU's memory once and for all
 //! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]) and the stars
 //! ([`Engine::set_stars`]). The image that light and shadow on the ground come from is filled by the
-//! first frames ([`Engine::set_relief`]). A frame may have a table of its air, which is drawn in a
-//! pass before that of the picture whenever it would be another one than the last.
+//! first frames ([`Engine::set_relief`]).
 //!
 //! # Safety boundary
 //!
@@ -37,7 +36,6 @@
 
 extern crate alloc;
 
-mod air;
 mod land;
 mod names;
 mod packed;
@@ -45,7 +43,6 @@ mod relief;
 mod stars;
 pub mod surface;
 
-use air::AirLayer;
 use alloc::{string::String, vec::Vec};
 use atlas_frame::{
     DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
@@ -527,8 +524,6 @@ pub struct Engine {
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
     relief: Option<ReliefLayer>,
-    /// `None` until a frame has a table of the air, likewise.
-    air: Option<AirLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -566,7 +561,6 @@ impl Engine {
             names: None,
             stars: None,
             relief: None,
-            air: None,
             failed: false,
             gpu,
         };
@@ -1028,9 +1022,6 @@ impl Engine {
         if let Some(relief) = &mut self.relief {
             relief.part(&mut self.gpu, 0);
         }
-        if let Some(air) = &mut self.air {
-            air.part(&mut self.gpu, 0);
-        }
         land.destroy(&mut self.gpu);
     }
 
@@ -1117,9 +1108,6 @@ impl Engine {
     fn drop_relief(&mut self) {
         let Some(mut relief) = self.relief.take() else { return };
         self.forget_programs(atlas_globe::reads_relief);
-        if let Some(air) = &mut self.air {
-            air.part(&mut self.gpu, 2);
-        }
         relief.destroy(&mut self.gpu);
     }
 
@@ -1130,17 +1118,7 @@ impl Engine {
         if let Some(relief) = &mut self.relief {
             relief.part(&mut self.gpu, 1);
         }
-        if let Some(air) = &mut self.air {
-            air.part(&mut self.gpu, 1);
-        }
         stars.destroy(&mut self.gpu);
-    }
-
-    /// Destroys the table of the air and the programs that read it. No frame in flight uses any of that.
-    fn drop_air(&mut self) {
-        let Some(mut air) = self.air.take() else { return };
-        self.forget_programs(atlas_globe::reads_air_table);
-        air.destroy(&mut self.gpu);
     }
 
     /// Destroys the programs of the globe that read this. No frame in flight uses them.
@@ -1159,12 +1137,8 @@ impl Engine {
     fn layout_for(&self, key: &PipelineKey) -> VkPipelineLayout {
         let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
         let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
-        let relief = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(key));
-        if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(key)) {
-            return air.layout([land.is_some(), stars.is_some(), relief.is_some()]);
-        }
-        match (relief, stars) {
-            (Some(relief), _) => relief.layout([land.is_some(), stars.is_some()]),
+        match (&self.relief, stars) {
+            (Some(relief), _) if atlas_globe::reads_relief(key) => relief.layout([land.is_some(), stars.is_some()]),
             (_, Some(stars)) => stars.layout(land.is_some()),
             _ => land.map_or(self.layout, |land| land.bindings.layout),
         }
@@ -1213,7 +1187,7 @@ impl Engine {
     ///
     /// The caller has checked the packet the key belongs to with its part's
     /// `check_packet`, so its settings are valid, and that there is land if it
-    /// draws with that, that there are stars, light and shadow on the ground, and a table of the air.
+    /// draws with that, that there are stars, and light and shadow on the ground.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
@@ -1240,13 +1214,6 @@ impl Engine {
                 victim
             }
         };
-        if let Some(air) = self.air.as_mut().filter(|_| atlas_globe::reads_air_table(key)) {
-            let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
-            let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
-            let relief = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(key));
-            let others = [land.map(|land| &land.bindings), stars.map(StarLayer::bindings)];
-            air.join(&mut self.gpu, others, relief.map(ReliefLayer::cube))?;
-        }
         let layout = self.layout_for(key);
         let (render_pass, subpass) = match &self.land {
             Some(land) if atlas_globe::reads_land(key) => land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line))),
@@ -1256,8 +1223,8 @@ impl Engine {
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
         // `main`, use only the push-constant block of that layout, and the mask,
-        // the lines, the stars, the image of slopes and the table of the air if the key says so
-        // (then there are some, see above), and write one colour. Cut in any way they are valid
+        // the lines, the stars and the image of slopes if the key says so (then there
+        // are some, see above), and write one colour. Cut in any way they are valid
         // (`xtask shaders` asks `spirv-val`), and `check_packet` accepted the settings
         // (see above).
         let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass };
@@ -1288,9 +1255,6 @@ impl Engine {
             if !atlas_globe::has_relief_of(&packet.key, frame.relief) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about light and shadow on the ground"));
             }
-            if atlas_globe::reads_air_table(&packet.key) != frame.air.is_some() {
-                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is a table of the air"));
-            }
         }
         if frame.relief > 0 && frame.relief != self.relief() {
             return Err(GpuError::FrameMismatch);
@@ -1305,15 +1269,6 @@ impl Engine {
             names.check(frame)?;
             // SAFETY: the engine's own live pass, or one of the land's.
             stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
-        }
-        if frame.air.is_some() {
-            if self.air.is_none() {
-                self.air = Some(AirLayer::new(&mut self.gpu, self.layout)?);
-                stats.pipelines_created += 1;
-            }
-            if let Some(air) = self.air.as_mut().filter(|_| frame.moon_air.is_some()) {
-                air.add_moon(&mut self.gpu)?;
-            }
         }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
             let (pipeline, created) = self.pipeline_for(&packet.key)?;
@@ -1494,14 +1449,11 @@ impl Engine {
         }
     }
 
-    /// `frame` was submitted in slot `index`: its fence is pending.
-    fn mark_submitted(&mut self, index: usize, frame: &Frame) {
+    /// The frame in slot `index` was submitted: its fence is pending.
+    fn mark_submitted(&mut self, index: usize) {
         self.slots[index].pending = true;
         if let Some(relief) = &mut self.relief {
             relief.sent(index);
-        }
-        if let Some(air) = self.air.as_mut().filter(|_| frame.air.is_some()) {
-            air.is_filled(&air::numbers(frame));
         }
         if let Some(t) = &mut self.timing {
             t.submitted[index] = true;
@@ -1702,7 +1654,6 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, 0);
-            self.record_air(cmd, frame, stats);
             self.record_copies(cmd, stats);
             self.record_pass(cmd, 0, frame, &resolved, stats);
             self.record_readback(cmd, image);
@@ -1712,7 +1663,7 @@ impl Engine {
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, self.slots[0].fence));
         }
         submitted?;
-        self.mark_submitted(0, frame);
+        self.mark_submitted(0);
         self.readback_state = Readback::Pending(0);
         self.wait_slot(0, blocked_ns)?;
         stats.readback_bytes = self.frame_bytes();
@@ -1813,7 +1764,6 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, slot_index);
-            self.record_air(cmd, frame, stats);
             self.record_copies(cmd, stats);
             self.record_pass(cmd, image_index as usize, frame, &resolved, stats);
             if capture {
@@ -1884,7 +1834,7 @@ impl Engine {
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, slot.fence));
         }
         submitted?;
-        self.mark_submitted(slot_index, frame);
+        self.mark_submitted(slot_index);
         if capture {
             self.readback_state = Readback::Pending(slot_index);
         }
@@ -1938,18 +1888,6 @@ impl Engine {
         if let Some(relief) = &self.relief {
             // SAFETY: per the contract above; the layer was made by this `Gpu`.
             unsafe { relief.record(&self.gpu, cmd, stats) };
-        }
-    }
-
-    /// Records the passes that fill the tables of the air, if `frame` has any, as far as they are others than the last.
-    ///
-    /// # Safety
-    /// `cmd` is recording outside of a pass, and `resolve_pipelines` accepted `frame`.
-    unsafe fn record_air(&self, cmd: VkCommandBuffer, frame: &Frame, stats: &mut FrameStats) {
-        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some()) {
-            // SAFETY: per the contract above; the layer was made with this layout, and `resolve_pipelines` has added
-            // what the frame has numbers for.
-            unsafe { air.record(self.gpu.fns(), cmd, self.layout, &air::numbers(frame), stats) };
         }
     }
 
@@ -2029,9 +1967,6 @@ impl Engine {
                     }
                     if let Some(relief) = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(&packet.key)) {
                         relief.bind(cmd, layout);
-                    }
-                    if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(&packet.key)) {
-                        air.bind(cmd, layout, &air::numbers(frame));
                     }
                 }
                 if packet.push_len > 0 {
@@ -2243,7 +2178,6 @@ impl Drop for Engine {
         self.drop_land();
         self.drop_names();
         self.drop_stars();
-        self.drop_air();
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
         // destroyed before what they use (pipelines before layout and pass;

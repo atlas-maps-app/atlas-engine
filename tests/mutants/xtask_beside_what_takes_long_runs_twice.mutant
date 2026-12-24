@@ -1,0 +1,8 @@
+# A test that takes long has a program of its own, and runs with the rest of its file as well.
+file: xtask/src/beside.rs
+killed-by: -p xtask what_takes_long_has_a_program_of_its_own_and_begins
+--- find
+    let others: Vec<&str> = long.iter().chain(&alone).flat_map(|name| ["--skip", name]).collect();
+--- replace
+    let others: Vec<&str> = alone.iter().flat_map(|name| ["--skip", name]).collect();
+--- end

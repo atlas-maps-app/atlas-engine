@@ -31,9 +31,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 21;
-/// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
-pub const AIR_WORDS: usize = 8;
+pub const MAX_SPEC_WORDS: usize = 20;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -72,9 +70,6 @@ impl Features {
     pub const STARS: Self = Self(1 << 13);
     /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
     pub const RELIEF: Self = Self(1 << 14);
-    /// The air of a picture comes out of a small table, which is filled when the viewer or the sun has moved,
-    /// and not from a way of its own for every pixel. No effect without the atmosphere.
-    pub const AIR_TABLE: Self = Self(1 << 15);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -363,10 +358,6 @@ pub struct Frame {
     /// How many cells the image has along a face that says how steep the ground is (`atlas_relief`). 0: the
     /// frame has no light and shadow. The engine draws them only out of an image with so many.
     pub relief: u32,
-    /// What the table is filled from that the packets read, if they read one.
-    pub air: Option<[f32; AIR_WORDS]>,
-    /// The same for the light of the Moon in that air, if there is any.
-    pub moon_air: Option<[f32; AIR_WORDS]>,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -397,8 +388,6 @@ impl Frame {
             drawn: [NameDraw::EMPTY; MAX_NAMES],
             names: NamesDraw::EMPTY,
             relief: 0,
-            air: None,
-            moon_air: None,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             turned: 0,
@@ -410,7 +399,6 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
         self.relief = 0;
-        (self.air, self.moon_air) = (None, None);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {

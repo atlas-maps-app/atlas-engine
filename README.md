@@ -1,213 +1,169 @@
 # Atlas engine
 
-A map engine built from scratch around an exact globe: pure Rust, native
-Vulkan, zero dependencies, designed for ARM mobile GPUs first.
+A map engine built from scratch around an exact globe: pure Rust, native Vulkan, zero dependencies,
+designed for the GPUs of phones first.
 
-**Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
-land of the Earth, its coasts, lakes, ice, rivers and borders, light and shadow on the ground, the names of
-countries, seas and towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the
-Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac
-you can fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
-every picture and number here comes from a CPU implementation of Vulkan. What comes next is in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+![The Earth from space with its land and borders, half in the night](docs/images/globe_terminator.png)
+
+It draws the land of the Earth with its lakes, ice, rivers and borders, light and shadow on its mountains,
+the names of countries, seas and towns, a graticule, the air and the light in it, northern lights, the sun,
+the Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and says what each frame costs. On
+a Mac you can fly around in it, in a window.
+
+**It is the foundation, and the first layers of a map.** There are no roads yet and no 3D world, and it has
+not run on a real GPU: every picture and number here comes from a driver that draws on the processor. What
+comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
-![Globe at the terminator](docs/images/globe_terminator.png)
-
-![Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500
-km](docs/images/relief_himalaya.png)
-
-![The floor of the North Atlantic from 7000 km](docs/images/relief_atlantic.png)
-
-![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
-
-![Rivers and borders of the same place](docs/images/lines_europe.png)
-
-![The Himalaya from 1500 km: borders on which countries do not agree are
-dashed](docs/images/lines_himalaya.png)
-
-![Greenland and its ice from 1500 km](docs/images/ice_greenland.png)
-
-![The Great Lakes from 900 km](docs/images/lakes_america.png)
-
-![The Mediterranean from 900 km](docs/images/land_mediterranean.png)
-
-![The fjords of Norway from 400 km](docs/images/land_norway.png)
-
-![Sunset seen from a 400 km orbit](docs/images/orbit_sunset.png)
-
-![Northern lights over Tromsø](docs/images/aurora_tromso.png)
-
-![The same oval from a 415 km orbit over Canada](docs/images/aurora_orbit.png)
+| | |
+|---|---|
+| ![Mountains](docs/images/relief_himalaya.png)<br>Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500 km | ![The floor of the sea](docs/images/relief_atlantic.png)<br>The floor of the North Atlantic from 3500 km, without the graticule |
+| ![Names](docs/images/names_europe.png)<br>Countries, seas and towns, Europe from 700 km | ![Lines](docs/images/lines_europe.png)<br>Rivers and borders of the same place |
+| ![Dashed borders](docs/images/lines_himalaya.png)<br>The Himalaya from 1500 km: borders on which countries do not agree are dashed | ![Ice](docs/images/ice_greenland.png)<br>Greenland and its ice from 1500 km |
+| ![Lakes](docs/images/lakes_america.png)<br>The Great Lakes from 900 km | ![A coast](docs/images/land_mediterranean.png)<br>The Mediterranean from 900 km |
+| ![Another coast](docs/images/land_norway.png)<br>The fjords of Norway from 400 km | ![Sunset](docs/images/orbit_sunset.png)<br>Sunset seen from a 400 km orbit |
+| ![Northern lights](docs/images/aurora_tromso.png)<br>Northern lights over Tromsø | ![Northern lights from above](docs/images/aurora_orbit.png)<br>The same oval from a 415 km orbit over Canada |
+| ![The Moon and planets](docs/images/moon_orbit.png)<br>The Moon between Jupiter and Mars over the edge of the Earth, from a 420 km orbit | ![Stars](docs/images/stars_bear.png)<br>The Great Bear over northern lights, from 3 km above Scotland |
 
 ## What exists
 
-- **No dependencies at all.** `Cargo.lock` contains only this workspace. The
-  Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 907 layouts and constants, 518 field types, 95
-  function signatures. The release binary has about 385 KB on a Mac (`ci`
-  refuses one over 386 KB).
-- **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
-  tenth of a pixel), the closed-form size of its limb, geodetic (not
-  geocentric) coordinates and the horizon from 2 m above the ground, also
-  through a 0.25° lens, are tested in `f64` without the shader's own method.
-- **The land of the Earth**, from the whole globe down to two metres above a beach.
-  Its outlines are never cut into triangles that fit together: they are counted, four
-  samples to a pixel, inside of the one pass there is, so coasts are smooth and the
-  light is worked out once per pixel. Held against Natural Earth's own polygons in 80
-  views, all 3.5 million pixels that are not on a coast are right. Another way, to look up
-  in the globe's program on which side of a coast a pixel is, was built as well. On the
-  driver there is, it is faster when much of the Earth is in view. Why it was not taken
-  all the same, and what is an estimate in that, is in
-  [docs/parts/land.md](docs/parts/land.md).
-- **Lakes on it, and ice over it**: 1,355 lakes with their islands, glaciers, ice sheets and
-  ice shelves, each kind with a switch of its own. Lakes are counted together with the land,
-  the other way round, so what one takes away is what the other has put there, sample by
-  sample. All three are chosen in the time that land alone took before.
-- **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each
-  begins as nothing and grows as you come closer, so nothing is there all at once. A border on
-  which countries do not agree is dashed. A line is drawn as one small triangle for every edge,
-  and a pixel works out how much of its square the line covers. Held against rays in 3,306
-  pictures, from 10 cm to 30,000 km up and through lenses of up to 170 degrees, lines cover 98%
-  to 100% of what they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens
-  can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
-  5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
-- **Light and shadow on the ground**, on land and on the floor of the sea, as maps have it: from the
-  upper left, whatever the hour. The slopes of the whole Earth are one image on the faces of a cube, 16.8
-  MB with its smaller copies, in bytes that have the root of a slope. A pixel reads it once and does 71
-  instructions more, or from close by, where a curve through nine texels takes away their lattice, four times
-  and 105. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
-  first, and costs nothing after that but this. Slopes are shown steeper than they are, or nothing would be
-  seen of them from space, and the document says by how much
-  ([docs/parts/relief.md](docs/parts/relief.md)).
-- **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
-  every frame those are chosen that there is room for, from the view alone, mostly in less than 10
-  µs: none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views
-  a 1024th of a pixel apart no name got clearer or fainter by a thousandth. Letters come out of a
-  typeface through the gate, and are stored as how far it is to the edge of their ink. So one set of
-  them does for every size, and a name glides with its place while the globe turns. Images of
-  letters, and the exact area, were built as well and measured against that. Names take 1% of a
-  frame, and nothing where none is in sight. Latin letters only so far
-  ([docs/parts/names.md](docs/parts/names.md)).
-- **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
-  tiers. The model agrees with an independent `f64` reference within 0.14%;
-  what each tier gives up is measured, regime by regime
-  ([docs/parts/atmosphere.md](docs/parts/atmosphere.md)).
-- **Northern and southern lights.** Curtains on the auroral oval around the
-  magnetic poles, standing along the lines of the magnetic field, at the
-  published heights, in the colours of their spectral lines, as bright as their
-  kilorayleighs, wider and brighter with the geomagnetic activity you set. The
-  pictures agree with an independent `f64` reference of the model within 0.5% to
-  2.2%. Curtains and movement are invented, not a forecast. By day, or out of
-  view, they cost nothing ([docs/parts/aurora.md](docs/parts/aurora.md)).
-- **The disc of the sun.** Where it stands, as large and as bright as it is, 46 239
-  times as bright as a white surface in its light, dimmed and reddened by the air.
-  Its edge is smooth on every output, and whoever looks into it is blinded
-  ([docs/parts/sun.md](docs/parts/sun.md)).
-- **The Moon**, from 1950 to 2050 within 23 seconds of arc of where it is (8 in the root mean
-  square), as large and as bright as published, with its phases, reddened by the air, and before the
-  sun in an eclipse. The light of the Earth is on its dark side, and its own is on the ground and in
-  the air of the night, within 0.9% of an `f64` reference ([docs/parts/moon.md](docs/parts/moon.md)).
-- **The planets**, Mercury to Saturn, as points of light. From 1950 to 2050 the first three are within
-  200 seconds of arc of where they are (34 in the root mean square) and the other two within 640
-  (340). They are as bright as published and in their colours. A point is a few pixels of the globe's
-  own program once more, and behind the air like all else. What is brighter than white has the glare that
-  eyes see around it ([docs/parts/planets.md](docs/parts/planets.md)).
-- **The stars**, all 5,945 that eyes can see from a dark place, as bright as they are, in their colours, and
-  drawn at once. They come out at dusk and go behind the Moon when they do in reality. By day they cost nothing
-  ([docs/parts/stars.md](docs/parts/stars.md)).
-- **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or
-  10 bit) outputs verified numerically. A fine pattern hides the steps of each:
-  over 8 x 8 pixels, slow gradients are about ten times as exact as without it
-  ([docs/parts/output.md](docs/parts/output.md)).
-- **A frame builder with contracts.** One draw, three vertices and 80 bytes per frame for the globe;
-  20 bytes and a draw for each tile of land, lakes, ice or lines, 32 for each name. A steady frame
-  allocates nothing and creates nothing, and that is counted at the driver, not only by the engine.
-  The code of a part that is off is cut out of the GPU program before the driver sees it, and what
-  is left is held to an instruction budget ([docs/parts/spirv.md](docs/parts/spirv.md)).
-- **A window to fly in** (macOS on Apple silicon so far), with six degrees of
-  freedom, from orbit down to two metres above the ground. A frame is drawn
-  only when it would differ from the one on show, so at rest the program
-  sleeps; in motion the quality follows the time the GPU needs, by a
-  controller with a proven bound on how often it changes its mind. The exposure
-  follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
-- **A package for Android phones**, without Gradle and without a line of Java, that **has never run on
-  a phone**. One finger takes the globe along, two come closer, turn the view and tilt it. All that is
-  different there (a window that comes and goes, a program that Android ends and begins anew where it
-  was, pictures drawn turned for the display, files that stay in the package) is tested here against a
-  stand-in for Android, in thousands of orders. On a phone it can measure itself, and writes what a
-  picture costs into the log ([docs/parts/android.md](docs/parts/android.md)).
-- **A gate for data from outside**, the only way in: strict readers in safe
-  Rust, with limits set by the caller. So far it reads OpenStreetMap's files
-  (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
-  Natural Earth's land, rivers, towns and seas come, heights of the ground out of GeoTIFF, the
-  outlines of letters out of typefaces, and a list of stars. Its decompressor says the same as the
-  original zlib about 23,000 damaged streams ([docs/parts/gate.md](docs/parts/gate.md)).
-- **An assembler** that makes the world's files. So far those are nine. Seven are land, lakes, ice,
-  rivers and borders, 6.2 MB for seven levels of detail, names, and letters for them, 0.4 MB, made
-  from [Natural Earth](https://www.naturalearthdata.com/) (public domain) and the typeface
-  [Open Sans](https://github.com/googlefonts/opensans), and stars, 48 KB, from the list of
-  [Sky Map](https://github.com/sky-map-team/stardroid). The land's area agrees
-  with published ones to 0.3%. Areas that touch or overlap in the files become one
-  ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
-  together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
-  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). So far only
-  light and shadow come of them ([docs/parts/heights.md](docs/parts/heights.md)).
-- **Buildings out of OpenStreetMap**, with their parts and 16 shapes of roofs, also hipped and gabled
-  ones on any outline. What ships are no meshes but outlines, heights and the faces of roofs: 23 bytes
-  for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
-  tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
-  ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1495 tests**, edge to edge where it matters, in an append-only ledger, and
-  **3160 deliberate defects** that the tests are required to notice. After every push GitHub runs
-  every test on Linux, too, on Intel and on ARM, with another driver
-  ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
+Every part has a document with its budget, its measurements and a list of known flaws. They are worth reading
+before relying on anything.
 
-Every part has a document with its budget, its measurements and a list of
-known flaws. They are worth reading before relying on anything.
+**On the ground**
+
+- **[An exact globe](docs/parts/globe.md)**: the WGS84 ellipsoid, a ray for every pixel. Tests in `f64` without
+  the shader's own method hold its edge to a tenth of a pixel, and the horizon from 2 m above the ground.
+- **[Land, lakes and ice](docs/parts/land.md)**, down to two metres above a beach. Outlines are not cut into
+  triangles that fit together but counted, four samples to a pixel. Held against Natural Earth's own polygons
+  in 80 views, all 3.5 million pixels that are not on a coast are right.
+- **[Light and shadow](docs/parts/relief.md)** on land and on the floor of the sea, as maps have it: from the
+  upper left, whatever the hour. Slopes are shown steeper than they are, or nothing would be seen of them from
+  space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
+  by four times.
+- **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
+  rays in 3,506 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
+- **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
+  and other parts of the Earth. None is in the way of another, and none appears or vanishes at once: that is
+  tried in 48,000 pairs of views. Latin letters only so far.
+
+**In the air and in the sky**
+
+- **[Atmosphere](docs/parts/atmosphere.md)**: Rayleigh, Mie and ozone single scattering, within 0.14% of an
+  independent `f64` reference, in four quality tiers. What each gives up is measured.
+- **[Northern and southern lights](docs/parts/aurora.md)** around the magnetic poles, at the published heights,
+  in the colours of their spectral lines and as bright as their kilorayleighs, for the geomagnetic activity
+  that you set. Curtains and movement are invented, not a forecast.
+- **[The sun](docs/parts/sun.md)**, 46 239 times as bright as a white surface in its light: whoever looks into it
+  is blinded. **[The Moon](docs/parts/moon.md)** with its phases, eclipses of the sun, and its light on the
+  ground, from 1950 to 2050 within 23 seconds of arc of its place. **[The planets](docs/parts/planets.md)**,
+  Mercury to Saturn, as bright as published. What is brighter than white has a glare around it, as in an eye.
+- **[The stars](docs/parts/stars.md)**, all 5,945 that eyes can see from a dark place, as bright as they are and
+  in their colours. They come out at dusk.
+
+**The program**
+
+- **[A window to fly in](docs/parts/window.md)** (macOS on Apple silicon so far), from orbit down to two metres
+  above the ground. A frame is drawn only when it would differ from the one on show, so at rest the program
+  sleeps. In motion the quality follows the time that the GPU needs, and the exposure follows the light as eyes do.
+- **[A package for Android phones](docs/parts/android.md)**, without Gradle and without a line of Java, that **has
+  never run on a phone**. It is tested against a stand-in for Android.
+- **[Frames with a budget](docs/parts/frame.md)**: one draw and 80 bytes for the globe. A steady frame allocates
+  nothing and creates nothing, which is counted at the driver. The code of a part that is off is cut out of the
+  GPU program before the driver sees it, and what is left has [a limit](docs/parts/spirv.md).
+- **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
+  that hides the steps of each.
+- **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
+  518 field types, 95 function signatures. The release binary has about 385 KB on a Mac (`ci` refuses one over
+  386 KB).
+
+**The data**
+
+- **[A gate](docs/parts/gate.md)** is the only way in for files that others have made: strict readers in safe
+  Rust, with limits, for OpenStreetMap's files (PBF), zipped shapefiles, GeoTIFF, typefaces and a list of
+  stars. Its decompressor says the same as the original zlib about 23,000 damaged streams.
+- **[An assembler](docs/parts/assembler.md)** makes the files in `assets` from
+  [Natural Earth](https://www.naturalearthdata.com/), the typeface
+  [Open Sans](https://github.com/googlefonts/opensans), the stars of
+  [Sky Map](https://github.com/sky-map-team/stardroid) and NOAA's
+  [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
+- **Not drawn yet**: [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map
+  of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
+  ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
+
+**1487 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3161 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
 
+It takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
+
+**On a Mac** every application that is made of Chromium has such a driver inside: Chrome and Edge, and many
+that are no browsers. This takes the first that it finds:
+
+```
+export ATLAS_VK_LIB="$(ls /Applications/*.app/Contents/Frameworks/*.framework/Versions/Current/Libraries/libvk_swiftshader.dylib | head -1)"
+```
+
+**On Linux** Mesa has one, in the package `mesa-vulkan-drivers` of Debian and Ubuntu:
+
+```
+export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
+```
+
+Then, in the same terminal:
+
 ```
 cargo build --release -p atlas_app
-ATLAS_VK_LIB=/path/to/libvulkan-or-driver \
-  target/release/atlas --out globe.png --measure
-target/release/atlas --window
-target/release/atlas --window --lat 69.6 --lon 19 --alt 400 --pitch 30 \
-  --time 1700000000 --aurora 6    # midnight in northern Norway
+target/release/atlas --out globe.png --measure --time 1700045000
 target/release/atlas --help
 ```
 
-`ATLAS_VK_LIB` may name a Vulkan loader or a bare driver; without it the
-engine looks for a bundled, then a system `libvulkan`. On macOS the intended
-driver is KosmicKrisp bundled with the application
-([docs/DRIVERS.md](docs/DRIVERS.md)); the test suite runs on SwiftShader
-([docs/TESTING.md](docs/TESTING.md)).
+The picture is Africa by day, and what is printed is what it cost. And a window to fly in, on a Mac. The keys
+are printed when it opens. The second one is midnight in northern Norway, under northern lights:
 
 ```
-cargo test --workspace
-cargo run -p xtask -- ci
-cargo run -p xtask -- mutants
+target/release/atlas --window
+target/release/atlas --window --lat 69.6 --lon 19 --alt 400 --pitch 30 \
+  --time 1700000000 --aurora 6
 ```
+
+Without `--time` it is now, and a single picture of a place where it is night is black but for names and
+stars. (A window gets used to the dark.) A copy of the program without the files in `assets` draws an Earth
+without land, and says so. Without `ATLAS_VK_LIB` it looks for a driver in its bundle, if it is in one, or else
+in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing yet
+([docs/DRIVERS.md](docs/DRIVERS.md)).
+
+| to | you need | it takes, on an Apple M1 Pro |
+|---|---|---|
+| try a crate that draws nothing: `cargo test -p atlas_geo` | Rust | seconds |
+| run every test: `cargo test --workspace` | a driver, and on a Mac somebody logged in: small windows open | half an hour |
+| run them several files at a time: `cargo run -p xtask -- tests` | the same | less |
+| see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt, clippy and [tools for Android](docs/TESTING.md#what-ci-needs) | half an hour |
+| see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
+| see it on [a phone](docs/parts/android.md#the-first-run-on-a-phone) | the tools for Android, and a cable | nobody has done it yet |
+
+(The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
+command, until it is told `setopt interactive_comments`.)
+
+All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which nobody has tried.
 
 ## Documents
 
-- [CLAUDE.md](CLAUDE.md): the standing rules (no dependencies, tests are never
-  deleted, measure then adopt, ...).
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [docs/ROADMAP.md](docs/ROADMAP.md)
-- [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which
-  licences, and what of it fits into 100 GB.
-- [docs/TESTING.md](docs/TESTING.md)
-- [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
-  choice of language.
-- [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as
-  that can be said without one.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is made, and what a new part touches.
+- [docs/ROADMAP.md](docs/ROADMAP.md): what is done, what comes next, and what is not planned.
+- [docs/TESTING.md](docs/TESTING.md): every step of the tests, and what they find.
+- [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which licences, and
+  what of it fits into 100 GB.
+- [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the choice of language.
+- [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as that can be said
+  without one.
 - [docs/parts/](docs/parts): one document per part.
-- [docs/port/streets-gl.md](docs/port/streets-gl.md): what will be ported from
-  streets.gl, and what will not.
+- [docs/port/streets-gl.md](docs/port/streets-gl.md): what will be ported from streets.gl, and what will not.
+- [CLAUDE.md](CLAUDE.md): the standing rules (no dependencies, tests are never deleted, measure then adopt, ...).
 
 ## Licence
 

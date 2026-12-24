@@ -1,8 +1,0 @@
-# A packet that wants a table and no air gets to the driver.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
---- find
-if table > atmosphere {
---- replace
-if false {
---- end

@@ -5,47 +5,37 @@
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
-use e2e::registers::{judge, most_alive};
+use e2e::registers::{Half, judge, most_alive, most_alive_in};
 use e2e::spirv::Module;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 const WITH_AIR: &str = "globe.frag with air";
-const WITH_TABLE: &str = "globe.frag with air out of a table";
 const WITH_LIGHTS: &str = "globe.frag with northern lights";
-const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
 
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 10] = [
-    // Where a point of light is, how large and how bright. (There is room for two on both. Without points it keeps 8.)
-    ("globe.vert", 30),
+const EXCEPTIONS: [(&str, usize); 7] = [
+    // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
+    // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
+    ("globe.vert", 27),
     // With light and shadow on the ground, land and the graticule. Without light and shadow it keeps 27, where it goes
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.
     ("globe.frag", 28),
-    // At every step on the way through the air it works out how deep that is towards the sun or the Moon. The ray is
-    // kept for it, what came together so far, and how the light of both turns into the ray. (Without a Moon 38. When
-    // it went to the sun in steps, too, and kept the light on the ground, it was 53.)
-    (WITH_AIR, 42),
-    // With a table the air costs no loop, and is read when all of the ground is done. So all that is kept for it on the
-    // ground is where in the table that is, and where in that of the Moon's light. (Read before the ground, with all that
-    // came out of it kept, it was 34.)
-    (WITH_TABLE, 31),
-    // Where in both tables which ray is, which is worked out for the corners: once for a picture, and for each star.
-    (CORNERS_WITH_TABLE, 39),
-    // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
-    // the ground and the air had to be kept for them, it was 74.)
+    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
+    // ground's light.
+    (WITH_AIR, 53),
+    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
+    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
+    // for them, it was 74.)
     (WITH_LIGHTS, 56),
-    // At every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning,
-    // and what came together so far. It runs for no more than the 6,144 texels of a table, and not for every picture.
-    ("air_table.frag", 39),
     // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
     // and keeps the first while it is at the second. (There is room for two on both.)
     ("land.vert", 32),
@@ -54,6 +44,21 @@ const EXCEPTIONS: [(&str, usize); 10] = [
     ("line.vert", 50),
     // It works out four distances at a time, and how each changes from pixel to pixel. (There is room for two on both.)
     ("line.frag", 38),
+];
+
+/// What each half of a program for corners keeps where that is most: the one that says where a corner is, and the one
+/// that says the rest. Compilers for Arm's GPUs make two programs of every one, and each has to find room by itself. As
+/// above, one that gets better is to be written down as that.
+const HALVES: [(&str, [usize; 2]); 6] = [
+    ("cover.vert", [2, 0]),
+    // (When the glare of the Moon and light and shadow on the ground had met in it the second one kept 32, and a G52 had
+    // one thread for it. Since then what is handed on is said last.)
+    ("globe.vert", [25, 23]),
+    // It hands nothing on.
+    ("land.vert", [32, 0]),
+    ("line.vert", [50, 50]),
+    ("name.turned.vert", [16, 17]),
+    ("name.vert", [16, 17]),
 ];
 
 /// Every program that the engine gives to a driver, and how many numbers it keeps: of all the ways in which it
@@ -74,9 +79,7 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 8] = [
-        ("air_table.vert", &AIR_TABLE_VERT),
-        ("air_table.frag", &AIR_TABLE_FRAG),
+    let whole: [(&'static str, &[u32]); 6] = [
         ("land.vert", &LAND_VERT),
         ("cover.vert", &COVER_VERT),
         ("line.vert", &LINE_VERT),
@@ -127,14 +130,12 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
         let settings = &key.spec[..key.spec_len as usize];
         // To the one for corners most sets are the same, and to a pixel a star is what a planet is.
         let vert = atlas_spirv::cut(&GLOBE_VERT, settings, &mut room).unwrap();
-        let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
         if corners.insert(vert.to_vec()) {
-            count(&mut most, if table { CORNERS_WITH_TABLE } else { "globe.vert" }, vert);
+            count(&mut most, "globe.vert", vert);
         }
         if !features.contains(Features::STARS) {
             let name = match features {
                 _ if features.contains(Features::AURORA) => WITH_LIGHTS,
-                _ if table => WITH_TABLE,
                 _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
                 _ => "globe.frag",
             };
@@ -142,6 +143,50 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
         }
     }
     most
+}
+
+/// Both halves of every program for corners, of all the ways in which it is cut the most.
+fn halves() -> BTreeMap<&'static str, [usize; 2]> {
+    let mut most = BTreeMap::new();
+    let mut count = |name: &'static str, program: &[u32]| {
+        let keeps = [Half::Place, Half::Rest].map(|half| most_alive_in(half, program).unwrap_or_else(|e| panic!("{name}: {e}")));
+        let most = most.entry(name).or_insert(keeps);
+        *most = [0, 1].map(|half| keeps[half].max(most[half]));
+    };
+    let whole: [(&'static str, &[u32]); 4] =
+        [("land.vert", &LAND_VERT), ("cover.vert", &COVER_VERT), ("line.vert", &LINE_VERT), ("name.vert", &NAME_VERT)];
+    whole.into_iter().for_each(|(name, program)| count(name, program));
+    let mut room = vec![0; GLOBE_VERT.len().max(NAME_TURNED_VERT.len())];
+    for quarters in 1..=3 {
+        count("name.turned.vert", atlas_spirv::cut(&NAME_TURNED_VERT, &[quarters], &mut room).unwrap());
+    }
+    // (Of the settings only those count that the program knows. One is the light that nobody sees any more, a number.)
+    let known: Vec<usize> = Module::parse(&GLOBE_VERT).unwrap().switches().into_iter().map(|switch| switch as usize).collect();
+    let mut kinds = BTreeSet::new();
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
+        for features in (0..1 << 16).map(Features) {
+            let key = pipeline_key(features, 0, output);
+            if kinds.insert((output as u32, known.iter().map(|switch| key.spec[*switch]).collect::<Vec<_>>())) {
+                count("globe.vert", atlas_spirv::cut(&GLOBE_VERT, &key.spec[..key.spec_len as usize], &mut room).unwrap());
+            }
+        }
+    }
+    most
+}
+
+/// These are all programs for corners that the engine has, and the document has the same numbers.
+#[test]
+fn e2e_each_half_of_a_program_for_corners_keeps_what_is_written_down() {
+    assert_eq!(halves().into_iter().collect::<Vec<_>>(), HALVES, "(docs/PHONES.md, \"How many numbers a program keeps\")");
+    let carried = include_str!("../../../crates/atlas_engine/src/packed.rs").lines();
+    let carried = carried.filter_map(|line| line.trim().split_once(" = atlas_")).map(|(name, _)| name.to_lowercase().replace('_', "."));
+    let named = HALVES.map(|(name, _)| name.to_string());
+    assert_eq!(carried.filter(|name| name.ends_with(".vert")).collect::<BTreeSet<_>>(), named.into(), "a program that is not counted");
+    let said = include_str!("../../../docs/PHONES.md");
+    for (name, [place, rest]) in HALVES {
+        let line = format!("| `{name}` | {place} | {rest} | ");
+        assert!(said.contains(&line), "docs/PHONES.md does not say: {line}");
+    }
 }
 
 #[test]

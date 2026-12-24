@@ -1,0 +1,8 @@
+# The glare of a half Moon and of a crescent is around the middle of the disc, and not around what is lit.
+file: crates/atlas_globe/src/moon.rs
+killed-by: -p e2e --test glare e2e_the_moon_has_the_glare_of_all_its_light
+--- find
+let direction = towards + (view.sun_dir + towards * full) * (0.4 * radius / cos);
+--- replace
+let direction = towards;
+--- end

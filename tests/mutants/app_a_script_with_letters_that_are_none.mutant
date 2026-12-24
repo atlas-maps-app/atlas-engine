@@ -1,0 +1,8 @@
+# What is no text in a script is replaced, and may be a path then that nobody has written.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test options e2e_a_script_is_understood_as_a_whole_or_not_begun
+--- find
+    String::from_utf8(text).map_err(|_| format!("{path}: no text (UTF-8)"))
+--- replace
+    Ok(String::from_utf8_lossy(&text).into_owned())
+--- end

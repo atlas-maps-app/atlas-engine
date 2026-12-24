@@ -1,0 +1,8 @@
+# Somebody makes the land a little greener, and forgets that its colour is in two files.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test rules e2e_colours_are_the_same_in_the_shader_and_in_the_engine
+--- find
+pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
+--- replace
+pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.171, 0.070];
+--- end

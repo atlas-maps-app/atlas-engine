@@ -21,17 +21,17 @@ aeroplane, twenty strokes of a finger with rests between them, and around the Ea
 
 | phone | pictures a second | late | longest | tier | changes a minute | delay | answer | GPU busy | on a table | the tenth minute |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| weak, small | 36.8 | 57 % | 200 ms | 0.00 | 0.0 | 79 ms | 217 ms | 88 % | 6 % | 24.0 |
-| weak | 18.4 | 94 % | 300 ms | 0.00 | 0.0 | 134 ms | 400 ms | 95 % | 11 % | 11.2 |
-| example | 28.3 | 81 % | 217 ms | 0.00 | 0.0 | 96 ms | 267 ms | 92 % | 8 % | 18.8 |
-| middle | 71.8 | 22 % | 178 ms | 0.00 | 0.0 | 43 ms | 200 ms | 81 % | 4 % | 54.0 |
-| strong | 114.3 | 4 % | 150 ms | 0.09 | 0.2 | 28 ms | 175 ms | 68 % | 1 % | 118.6 |
-| example, says 0 | 28.3 | 81 % | 217 ms | 0.00 | 0.0 | 96 ms | 267 ms | 92 % | 8 % | 18.8 |
+| weak, small | 35.0 | 62 % | 217 ms | 0.00 | 0.0 | 81 ms | 383 ms | 91 % | 12 % | 21.4 |
+| weak | 17.2 | 94 % | 317 ms | 0.00 | 0.0 | 141 ms | 783 ms | 97 % | 24 % | 10.4 |
+| example | 26.8 | 84 % | 217 ms | 0.00 | 0.0 | 100 ms | 500 ms | 94 % | 15 % | 17.4 |
+| middle | 62.7 | 40 % | 178 ms | 0.00 | 0.0 | 48 ms | 211 ms | 81 % | 7 % | 47.9 |
+| strong | 114.1 | 4 % | 175 ms | 0.00 | 0.0 | 28 ms | 175 ms | 71 % | 3 % | 118.5 |
+| example, says 0 | 26.8 | 84 % | 217 ms | 0.00 | 0.0 | 100 ms | 500 ms | 94 % | 15 % | 17.4 |
 
 - *Late*: at least one refresh of the display after it was due. One is due at every refresh.
 - *Longest*: that a picture stood while the camera moved. Then a program was made on the way.
-- *Tier*: 0 to 3, on average. *Changes*: on a phone the program begins with tier 0, and only the strong one
-  gets beyond it, to tier 1 while all of the globe is in sight.
+- *Tier*: 0 to 3, on average. *Changes*: there are none. On a phone the program begins with tier 0, and
+  none of these gets beyond it.
 - *Delay*: from reading the input to where it is seen. *Answer*: the longest time from the beginning
   of a movement to its first picture. The one at rest before it has tier 3 and is still being drawn.
 - *On a table*: how much of the time the GPU is busy while nothing moves. By day the picture is drawn
@@ -42,14 +42,14 @@ aeroplane, twenty strokes of a finger with rests between them, and around the Ea
 
 **What it says.** Tier 0 is the cheapest there is, and that is not cheap enough for the first three.
 Nothing else gives way: the pictures simply come late. The strong phone is twenty times as fast as the
-weak one and has the lowest tier nearly all the time, for a governor hides how much room there is (see
+weak one and has the lowest tier all the same, for a governor hides how much room there is (see
 "Governors").
 
 **Where to begin.** On a desk the program begins with tier 2. From there 39 of the 40 flights on these
-phones come down to tier 0 within three seconds, and until then they show few pictures: from tier 0 there
-are 1.2 to 1.5 times as many in the first two seconds. So a phone begins at the bottom
+phones come down to tier 0 within four seconds, and until then they show few pictures: from tier 0 there
+are 1.3 to 1.8 times as many in the first two seconds. So a phone begins at the bottom
 ([android](android.md)). The fortieth is what that costs: with all of the globe in sight the strong phone
-keeps tier 2. From tier 0 it comes to tier 1 within a second, and no further in half a minute.
+comes down from tier 2 to 1 and stays there. From tier 0 it does not get that far in half a minute.
 
 ## The phone
 
@@ -58,7 +58,7 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 
 | what | number | from |
 |---|---|---|
-| pixels with ground or air | 371 instructions, and for the air 1,224 / 1,920 / 2,964 / 5,748 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
+| pixels with ground or air | 371 instructions, and for the air 1,356 / 2,570 / 4,664 / 14,560 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
 | pixels with an aurora | 5,500 / 7,470 / 10,430 / 19,300 more | reckoned, likewise: the most that it can be |
 | pixels with neither | 150 | guess |
 | triangles of land, lakes and ice | 1,280 instructions each | reckoned: 1.5 ms for 71,836 of them on the weak phone, where a reviewer expects 1 to 2 |
@@ -106,10 +106,7 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 - **The controller's promises** ([frame](frame.md#adaptive-quality-controller)) on this phone: three
   slow pictures cost a tier. Their times come two pictures late, so that is one every five pictures. A
   tier that may fit is tried within the promised time. On sixteen phones, from one for which nothing
-  fits to one for which all does, no boundary between two tiers is crossed more than 15 + N/480 times. That is
-  asked with today's prices, and with those there were as long as the [air](atmosphere.md#the-way-to-the-sun) was gone
-  through in steps towards the sun, too. Then tier 3 took 2.9 times what tier 2 did, which is harder: 38 times in ten minutes,
-  where it is 5 now.
+  fits to one for which all does, no boundary between two tiers is crossed more than 15 + N/480 times.
 - **The same numbers on every machine.** The sines of a flight end in whole numbers: rays that hit, and
   triangles. After that there is nothing but `+ - * /`, rounding and comparing. A test begins every
   flight 0.01 mm further north, and makes it a hundred thousandth brighter at every second look of the
@@ -127,8 +124,9 @@ looks cheap, whatever it is. With tiers that take 0.10, 0.18, 0.30 and 0.55 of t
 clock, and nothing that comes in between, the best one fits easily. From tier 2 it is tried after 18,398
 pictures, five minutes. It is then slow at the clock of the tier before, three times, and the governor has
 not looked yet: after five pictures it is gone. In fifty minutes 80 of 180,000 pictures have it. It would
-stay if the governor looked twice in every refresh. On the real flights the strong phone has tier 0.09 on average, and is busy for
-68 % of the time. With the highest clock all the time it has tier 1.75, and is busy for 61 %.
+stay if the governor looked twice in every refresh. On the real flights the strong phone stays at tier 0
+and is busy for 71 % of the time. With the highest clock all the time it has tier 1.11 on average, and is
+busy for 61 %.
 ([Frame](frame.md#known-flaws) says of ideal governors what they hide.)
 
 ## Budget
@@ -139,27 +137,10 @@ the crate together take 3 s of processor time. In the program: nothing.
 ## What the next step has to mend
 
 - **Room that nobody sees.** The strong phone could draw better pictures, and does not learn it: its
-  governor slows it down until tier 0 keeps it busy. (With all of the globe in sight it is tier 1.)
+  governor slows it down until tier 0 keeps it busy.
 - **The input is read before the waits**, so a picture is older by them than it has to be.
-- **Rest at tier 3.** On the weak phone such a picture takes 0.3 s. It is in the way of the next
-  movement, and on a table the GPU works for a ninth of the time.
-
-## What a tier still says
-
-With the air out of [a table](atmosphere.md#the-table) all four tiers are the same program and the same picture, but for
-northern lights: a tier says how many samples these get. So
-
-- by day, and in every night without an oval in sight, the controller has nothing left to choose. It goes on, and it does
-  no harm: a pixel has no other price at another tier, and nobody sees one come or go. But it does no good either. A
-  picture that comes late at tier 3 comes as late at tier 0;
-- at rest the picture is the one in motion. Tier 3 no longer means a second at full load every three seconds, but where
-  northern lights are in sight;
-- under northern lights all is as it was.
-
-The phones above are reckoned with the march, for that is what a tier is about. With the table a pixel computes 211
-numbers for its air at every tier, instead of 1,224 to 5,748, and reads three texels. What the controller should choose
-next is how many pixels there are: the next step of the [frame builder](frame.md), and of this crate. Until then it stays
-as it is.
+- **Rest at tier 3.** On the weak phone such a picture takes 0.7 s. It is in the way of the next
+  movement, and on a table the GPU works for a quarter of the time.
 
 ## Known flaws
 

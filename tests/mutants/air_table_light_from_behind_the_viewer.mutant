@@ -1,8 +1,0 @@
-# In a table a ray does not begin at the viewer but where it comes into the air, behind the viewer's back.
-file: shaders/air_table.frag
-killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
---- find
-vec2 ends = vec2(max(-leaves, b), ground
---- replace
-vec2 ends = vec2(-leaves, ground
---- end

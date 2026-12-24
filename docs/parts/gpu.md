@@ -168,26 +168,10 @@ written from the specification's table of the six faces and from how it says tex
 directions, across edges and corners, in every mip and between them, also while the image is being
 filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
 
-## Tables that a pass fills (`table.rs`)
-
-The [air](atmosphere.md#the-table) has one, and another one for the light of the Moon: three small images each, which a pass
-of its own draws to, all at once, and which the globe's program then reads between their texels, as the fourth of its
-descriptor sets. They are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
-whoever fills a table for all who still read it, and whoever reads it for who fills it, fragments for fragments. Their
-format, four half floats, is one that every device can draw to and read in this way.
-
-A device has to have room for [four sets](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax) at a time
-and no more: land, stars, slopes, and these. So both tables are in one set. The second comes while frames are in flight
-that read the first, and a set must not be written then. So there are two: one leads to the first table in both places,
-and one to both of them.
-
-The tests' watch over the order of commands knows images that are read with a sampler: nobody may read one that has never
-been written to (`e2e_what_programs_sample_has_been_written_before`).
-
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the thirteen there are with land, lines, names, stars, relief (whose
-  tiles are all in one image) and a table of the air, and three more by moonlight; a sub-allocator is needed before there are images or buffers that come and go.
+- One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
+  tiles are all in one image); a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,

@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly/again.rs
 killed-by: -p atlas_app --lib knows_every_part
 --- find
-2 * Features::AIR_TABLE.0 - 1
+2 * Features::RELIEF.0 - 1
 --- replace
-2 * Features::STARS.0 - 1 + Features::AIR_TABLE.0
+2 * Features::STARS.0 - 1
 --- end

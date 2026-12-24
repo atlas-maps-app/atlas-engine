@@ -19,11 +19,13 @@ debugging](https://developer.android.com/studio/debug/dev-options) switched on, 
 is in the platform-tools of the Android SDK.
 
 ```sh
-cargo run -p xtask -- apk              # makes target/apk/atlas.apk
+cargo run -p xtask -- apk
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
-adb logcat -s atlas                    # what the program says; control-C ends it
+adb logcat -s atlas
 ```
+
+The first line makes `target/apk/atlas.apk`, and the last one shows what the program says, until control-C ends it.
 
 (Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and
 more ways and countries. Of what comes by `adb` it [asks
@@ -75,9 +77,11 @@ What can be done about it depends on how much of that is `made in`, and only a p
 
 ```sh
 adb logcat -d -s atlas vulkan linker libc DEBUG AndroidRuntime > atlas.log
-adb shell cmd gpu vkjson > gpu.json            # what the GPU can do, and which driver it has
-adb exec-out screencap -p > atlas.png          # if what is seen is wrong
+adb shell cmd gpu vkjson > gpu.json
+adb exec-out screencap -p > atlas.png
 ```
+
+The second says what the GPU can do, and which driver it has. The third is for when what is seen is wrong.
 
 (If other programs have crashed, that is in the first one too.)
 

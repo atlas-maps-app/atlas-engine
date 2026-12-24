@@ -1,9 +1,0 @@
-# The error that comes with an answer is that of one guess, not of the mean of all: hundreds of
-# times too large. Every answer would seem to agree with everything.
-file: tests/e2e/src/walks.rs
-killed-by: -p e2e --test walks e2e_walks_see_a_deep_layer_as_chandrasekhar_says
---- find
-.max(0.0) / (n - 1.0)).sqrt()
---- replace
-.max(0.0)).sqrt()
---- end

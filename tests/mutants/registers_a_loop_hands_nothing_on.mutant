@@ -1,0 +1,9 @@
+# What a loop leaves in a result is forgotten: the blocks are gone through once, and the end of the loop comes after its
+# beginning.
+file: tests/e2e/src/registers.rs
+killed-by: -p e2e --lib what_is_handed_on_is_kept_from_where_it_is_no_constant
+--- find
+            if after == old {
+--- replace
+            if after == old || !old.is_empty() {
+--- end

@@ -24,11 +24,6 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | 2 | 5,035 | 95 to 157 | 130 to 215 | 58 to 95 |
 | 3 | 14,931 | 275 to 467 | 375 to 640 | 167 to 283 |
 
-Since then a formula says how deep the air is on the way to the sun, where every step along the ray went there in 2 to 8 steps of its own
-([atmosphere](parts/atmosphere.md#the-way-to-the-sun)). Of the numbers in the table the air had 1,402, 2,674, 4,868 and 15,236 when it came, and 1,224,
-1,920, 2,964 and 5,748 with the formula. Now a pixel finds its air in [a small table](parts/atmosphere.md#the-table) that is filled before the picture: 211
-numbers and three reads, in every tier. So the table says 582 now, 11 to 18 cycles in the example (r).
-
 ## In short
 
 - The picture is put together the way these GPUs want it. Most of what their makers ask for is there.
@@ -46,9 +41,7 @@ numbers and three reads, in every tier. So the table says 582 now, 11 to 18 cycl
 | 2026-12-24 | three [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, lines in sight without land | none |
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
-
-| 2026-12-24 | a formula in place of the steps towards the sun ([atmosphere](parts/atmosphere.md#the-way-to-the-sun)), and a better picture in every tier | tier 0: 1,848 numbers worked out for a pixel by day, without the Moon; tier 3: 15,682 | 1,670; 6,194 |
-| 2026-12-24 | the air of a picture out of [a small table](parts/atmosphere.md#the-table), and a better picture than in any tier | tier 0: 1,670 numbers; tier 3: 6,194 | 657 and three reads, in every tier; and 13.8 million for the table when somebody moves, as much as 13,600 pixels save at tier 0 |
+| 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
 
 ## Findings, the most important first
 
@@ -65,14 +58,11 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Measure:** `gpu_ns` at each tier, from 10 km up towards the horizon, in Android's [fixed performance
      mode](https://developer.android.com/games/optimize/adpf/fixed-performance-mode). Without a phone Arm's [offline compiler][moc] tells the cycles, and
      so do [Mesa's compilers](#what-compilers-say).
-   - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
-     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left.
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
    - **Remedy:** the best tier that by the controller's times takes less than, say, 100 ms. A new picture only when a pixel would change by a step: 0.01
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
-   - **Since:** with the air out of a table tier 3 costs what tier 0 does, but where northern lights are in sight. The new pictures come as often as before.
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -137,8 +127,9 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
     - **Where, why:** each edge of an outline is a triangle of its own, read from a storage buffer (`land.vert`, `line.vert`). Africa from 16,000 km up is
       215,508 runs: 1 to 2 ms in the example, up to 6.9 MB out and in (r). [Arm][arm] wants indexed drawing and 10 or more pixels per triangle ("Index draw
       calls", "Triangle density"). [Qualcomm][qualcomm] prefers vertex buffers. Many texture reads by corners may end its drawing in bins (of buffers no word).
-    - **Remedy** (an idea, not tried): only the middle of a fan depends on the edge, so one fixed index buffer for all tiles would make two runs of three.
-      **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins, without which nothing merges.
+    - **Remedy** (an idea, not tried): where a corner is does not depend on the edge, only in which square's middle its triangle begins. So one fixed index
+      buffer for all tiles would make two runs of three. **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins,
+      without which nothing merges.
 12. **That the land has no gaps rests on something Vulkan does not promise.** Not known; it would be seen.
     - **Where, why:** triangles count up or down per sample (`land.vert`, `stencil_state` in `layer.rs`), a wrong count is sea on land. Vulkan says that a
       sample on the edge of two triangles [counts once](https://docs.vulkan.org/spec/latest/chapters/primsrast.html) if both have the same ends of it, but
@@ -157,40 +148,29 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 
 | program | Mali-G52 | Mali-G610 | Adreno 618 | Adreno 660 | Adreno 730 to 750 |
 |---|---:|---:|---:|---:|---:|
-| `globe.frag` by day | 45.0; 1 | 13.7; 1 | 1,475; 16 | 1,474; 16 | 1,342; 16 |
-| the same without light and shadow on the ground | 39.9; 1 | 12.3; 1 | 1,231; 16 | 1,303; 16 | 1,171; 16 |
-| the same without the Moon | 30.8; 1 | 9.0; 1 | 1,085; 16 | 1,147; 16 | 989; 16 |
-| the same without Moon, planets and stars | 29.5; 1 | 8.6; 1 | 1,020; 12 | 1,087; 12 | 921; 12 |
-| `globe.frag` by day, without air | 31.8; 1 | 9.8; 1 | 1,090; 12 | 1,142; 12 | 960; 12 |
-| `globe.frag` at night | 70.1; 1 | 21.7; 1 | 2,485; 24 | 2,528; 21 | 2,272; 19 |
-| the same without Moon, planets and stars | 54.5; 1 | 16.7; 1 | 2,064; 19 | 2,126; 21 | 1,875; 16 |
-| `globe.vert` | 9.9 + 12 (11); 2 | 3.1 + 7 (3); 2 | 445 + 493; 12 | 464 + 514; 8 | 391 + 447; 12 |
-| `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
+| `globe.frag` by day, tier 0 | 46.3; 1 | 13.9; 1 | 1,553; 16 | 1,542; 16 | 1,403; 16 |
+| the same without light and shadow on the ground | 41.2; 1 | 12.6; 1 | 1,391; 16 | 1,406; 16 | 1,233; 16 |
+| the same without the Moon | 31.2; 1 | 9.1; 1 | 1,161; 16 | 1,177; 16 | 1,036; 16 |
+| the same without Moon, planets and stars | 29.7; 1 | 8.7; 1 | 1,110; 12 | 1,115; 12 | 943; 12 |
+| `globe.frag` by day, tier 3 | 56.9; 1 | 17.7; 1 | 1,813; 19 | 1,795; 21 | 1,632; 19 |
+| `globe.frag` by day, without air | 32.0; 1 | 9.8; 1 | 1,112; 12 | 1,140; 12 | 1,006; 12 |
+| `globe.frag` at night, tier 0 | 71.3; 1 | 22.0; 1 | 2,602; 24 | 2,608; 21 | 2,323; 19 |
+| the same without Moon, planets and stars | 54.7; 1 | 16.7; 1 | 2,119; 19 | 2,200; 16 | 1,881; 16 |
+| `globe.vert` | 11 + 12.6; 2 | 3.4 + 7 (3.4); 2 | 508 + 600; 12 | 532 + 624; 8 | 450 + 527; 12 |
+| `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
 | `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
 - **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory.
-- **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 13 more or fewer.
-- **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 170 instructions (SPIR-V, by day)
-  every pixel goes through 30, for the light that it sends to the air, one that shows the ground through 8 more, for the light there, one that shows the sky
-  through 20, which find out that the Moon is elsewhere, and only those on its disc through the other 112. Of the 33 for points of light 29 are for pixels
-  around one.
+- **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 21 more or fewer.
+- **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
+  every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
+  Moon is elsewhere, and only those on its disc through the other 126. Of the 38 for points of light 35 are for pixels around one, and for all as long as
+  the Moon has a [glare](parts/moon.md#its-glare).
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
-- **The air is a loop, and in the table a loop counts once,** however often a pixel goes through it: 6, 10, 16 or 32 times in tiers 0 to 3. So all four tiers
-  look alike there. Here is the air with its steps written out, one after the other, in forms of the program that were made only for this. They have no Moon,
-  no points of light, and no light and shadow on the ground:
-
-| `globe.frag` by day, every step written out | Mali-G52 | Mali-G610 | Adreno 618 | Adreno 660 | Adreno 730 to 750 |
-|---|---:|---:|---:|---:|---:|
-| tier 0 | 49.0 | 15.1 | 1,609 | 1,566 | 1,505 |
-| tier 1 | 69.0 | 21.6 | 2,199 | 2,174 | 2,025 |
-| tier 2 (r) | 99 | 31 | 3,080 | 3,090 | 2,810 |
-| tier 3 (r) | 179 | 57 | 5,440 | 5,520 | 4,890 |
-| tier 0, as long as each step went to the sun in 2 steps more | 47.9 | 14.9 | 1,717 | 1,721 | 1,511 |
-| tier 1, as long as each went there in 3 | 76.0 | 24.6 | 2,473 | 2,478 | 2,279 |
 
 There is far more: other kinds of `globe.frag`, each unit by itself, bytes, waits. Whoever may start workflows in the repository gets it all within a minute,
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
@@ -205,22 +185,23 @@ of it:
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
    ([aurora](parts/aurora.md#measured)). With planets or stars, or with light and shadow on the ground, a G610 writes two again and reads one, which
-   takes it 3 cycles, while its arithmetic takes 17 to 22.
+   takes it 3 cycles, while its arithmetic takes 22.0.
 3. **Mesa's compiler for Mali went down** with the first half of `line.vert`, on both Malis. What it was showed when parts of the program were taken away until
    it passed: four ways out (`return`) before a loop. glslc puts all of such a program into a `switch` with nothing but a default case, and the compiler ends
    at a null pointer: it looks for the way into a block that has none. With ifs around the rest it makes both halves. Mended the same day, and
    `e2e_no_program_for_corners_is_left_before_its_end` looks at all programs for corners. It never said anything about phones, which have Arm's compiler, but
    some small computers with a Mali have Mesa's.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
-   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
-5. **A quarter of what an Adreno 618 has to do by day is to wait:** 371 of 1,475 instructions are `nop`. (On a 730 it is 230 of 1,342.)
+   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once. A quarter less than when
+   this was found, on all of them: where the triangles of a square begin [makes no difference](parts/land.md#how-it-is-drawn), so it is no longer worked out.
+5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 453 of 1,553 instructions are `nop`. (On a 730 it is 299 of 1,403.)
    Three others have to come between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the
    polynomial in `angle`, there is nothing else to do. Left as it is until a phone shows that it counts.
 6. **No Adreno writes numbers to memory,** and none did at night. But the fewer registers a program takes, the more waves of pixels are at work side by
-   side: when 2 was mended there were 12 of them at night instead of 10, on a 660 8 instead of 6, for up to 2% more instructions. The program has grown since,
-   by the Moon, by points of light, and by light and shadow on the ground. With all of it a 730 has 10, a 618 8 and a 660 6 at night.
+   side: since 2 is mended there are 12 of them at night instead of 10, on a 660 8 instead of 6, for up to 2% more instructions. With the Moon, planets and
+   stars it is 10 and 6 again, and with light and shadow on the ground, too, only 8 on a 618, where it is 10 without them.
 7. **The table at the top holds,** as far as it can be compared: without air it says 7 to 12 cycles for a Mali-G57. A core of a G610 has twice the units, and
-   takes 5.1 if there are no Moon, planets and stars either. (It was 3.7 before there was light and shadow on the ground.)
+   takes 5.2 if there are no Moon, planets and stars either. (It was 3.7 before there was light and shadow on the ground.)
 
 How to read it:
 
@@ -238,8 +219,8 @@ What it is worth:
 - **It is an estimate, and no time.** Nothing waits for memory in it, each access to memory counts as a whole cycle, which may be too much, and nothing is said
   about pictures per second.
 - **It is another compiler than a phone's.** Those of Arm and Qualcomm are closed, and may do better or worse.
-- **A loop counts once,** however often it is run, and so do both sides of a branch. So the programs with air cost more than the first table says, the more
-  the higher the tier. How much more is in the second one. The northern lights are such a loop, too.
+- **A loop counts once,** however often it is run, and so do both sides of a branch. So the programs with air cost more than this, the more the higher the
+  tier.
 - **What is the same for all pixels costs more here than on a phone with a Mali.** Mesa's compiler for Mali works out for every pixel again what follows from
   push constants alone, and reads a uniform block from memory. Arm says of its own drivers that most of such sums are made once for a draw call, and that
   uniforms are in registers before a program begins: 128 bytes of them are its rule of thumb, push constants and blocks alike, but no array that a changing
@@ -257,14 +238,10 @@ of them are, each from where it is made to where it is needed for the last time 
 
 | program | at a time | threads on a G52, a G610 | what for |
 |---|---:|---:|---|
-| `globe.vert` | 30 | 2, 2 | where a point of light is, how large and how bright; without any 8, and 14 if it says where the light on the ground comes from |
+| `globe.vert` | 27 | 2, 2 | where a point of light is, how large and how bright, and the same of the Moon's glare; without points 6 |
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
-| `globe.frag` with air | 42 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 38 |
-| `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
-| `globe.frag` with air out of a table | 31 | @@T@@ | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 27, where a ray's place in the table is worked out |
-| `globe.vert` with air out of a table | 39 | @@T@@ | 12 numbers that say which ray is where in the table, and what they follow from |
-| `air_table.vert` | 20 | @@T@@ | the same 12 numbers |
-| `air_table.frag` | 39 | @@T@@ | at every step on the way through the air: the ray, what came together so far, and the way to the sun |
+| `globe.frag` with air | 53 | 1, 1 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
+| `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |
 | `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
@@ -290,10 +267,25 @@ the engine's own, as they were and as they are, and forms of `globe.frag` that w
 | 74 and 81 | 6 | 0 | 0 | 6 |
 
 Between 20 and 50 the number does not decide it, but how well the compiler gets by: of 10 programs with 24 numbers four have one thread on a G52, and
-`line.frag` has two with 38. The globe's program with air came to 38 and 42 only after that (it had 49 and 53), and has one on both. More than 60 do not fit
-at all, for a few registers hold what the GPU itself has to say. Just below that it is the compiler again: the night with planets or stars keeps 56, and on a
-G610 it writes two to memory and reads one, where a form of the night with 58 wrote none. Nor does one with 55, which has in one number instead of two where
-in the picture the pixel is. It takes as many cycles as before, 20.5, so the program was left as it is.
+`line.frag` has two with 38. More than 60 do not fit at all, for a few registers hold what the GPU itself has to say. Just below that it is the compiler again:
+the night with planets or stars keeps 56, and on a G610 it writes two to memory and reads one, where a form of the night with 58 wrote none. Nor does one with
+55, which has in one number instead of two where in the picture the pixel is. It takes as many cycles as before, 20.5, so the program was left as it is.
+
+**Each half of a program for corners keeps other numbers.** Mesa writes all that a corner hands on at the end of the second one, so what is ready early waits
+until then. So the halves are counted as well, each by itself (`e2e_each_half_of_a_program_for_corners_keeps_what_is_written_down`):
+
+| program | the half that says where a corner is | the other one | threads of the two on a G52, a G610 |
+|---|---:|---:|---:|
+| `globe.vert` | 25 | 23 | 2 + 2, 2 + 2 |
+| `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
+| `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
+| `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
+| `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
+| `name.turned.vert` | 16 | 17 | not tried |
+
+When the Moon's glare and light and shadow on the ground had met in `globe.vert`, its second half kept 32 and had one thread on a G52, and it runs for each corner
+of up to 5,945 stars. The first had 28, and two. Now the program works out last what it hands on, and keeps three numbers of a direction where it kept nine of the
+camera. A half may need less than this: where a way divides and only the other half has something to do there, a compiler leaves that out.
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word. A

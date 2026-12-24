@@ -1,8 +1,0 @@
-# The table holds light as it is. That of dusk is so little that numbers of 16 bits have few bits left for it, or none.
-file: shaders/air.glsl
-killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
---- find
-const float STORED = 524288.0;
---- replace
-const float STORED = 1.0;
---- end

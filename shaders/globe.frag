@@ -1,11 +1,8 @@
 #version 450
-#extension GL_GOOGLE_include_directive : require
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
 // land, optional light and shadow on the ground, optional graticule, optional
 // atmosphere, optional aurora, optional sun, optional Moon, optional points of
-// light in the sky, the output transform, and optional dithering. The atmosphere
-// is worked out here, or read from a table that is filled beforehand
-// (air_table.frag).
+// light in the sky, the output transform, and optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -27,7 +24,7 @@ precision highp int;
 layout(constant_id = 0) const bool F_ATMOSPHERE = true;
 layout(constant_id = 1) const bool F_GRATICULE = true;
 layout(constant_id = 2) const int VIEW_STEPS = 16;
-layout(constant_id = 3) const int SUN_STEPS = 4; // 1: the whole way to the sun in one, by formula
+layout(constant_id = 3) const int SUN_STEPS = 4;
 // 0: scene-linear (float target)  1: SDR, sRGB-encoded  2: HDR10, BT.2020 PQ
 layout(constant_id = 4) const int OUTPUT_MODE = 0;
 layout(constant_id = 5) const bool F_AURORA = true;
@@ -43,7 +40,6 @@ layout(constant_id = 14) const bool F_MOON = true;
 layout(constant_id = 15) const bool F_POINTS = true;
 layout(constant_id = 18) const bool F_RELIEF = true;
 layout(constant_id = 19) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
-layout(constant_id = 20) const bool F_AIR_TABLE = true; // the air out of a table, and not in VIEW_STEPS along each ray
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -72,35 +68,23 @@ layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_
 // root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
 layout(set = 2, binding = 0) uniform mediump samplerCube u_relief;
 
-// Only with a table: the air of this picture (shaders/air_table.frag). Light out of the air itself, light out of the haze,
-// and what comes through.
-layout(set = 3, binding = 0) uniform sampler2D u_air;
-layout(set = 3, binding = 1) uniform sampler2D u_haze;
-layout(set = 3, binding = 2) uniform sampler2D u_through;
-// And the light of the Moon in it, in a table of its own.
-layout(set = 3, binding = 3) uniform sampler2D u_moon_air;
-layout(set = 3, binding = 4) uniform sampler2D u_moon_haze;
-
 // Where the middle of the picture is, in pixels (xy), and how far it is from one to the next if the
 // picture goes from -1 to 1 (zw).
 layout(location = 0) flat in vec4 v_picture;
 // Only with points of light: where in the picture one is, in pixels (xy), how much of its size one of
 // these is (z), its light, and its glare (shaders/globe.vert).
-layout(location = 1) flat in vec3 v_point;
+layout(location = 1) flat in vec4 v_point;
 layout(location = 2) flat in vec4 v_light;
 layout(location = 3) flat in vec4 v_glare;
 // Only with light and shadow on the ground: where they come from.
 layout(location = 4) flat in vec3 v_upper_left;
-// Only with a table: where in it which ray is (`Air` in air.glsl).
-layout(location = 5) flat in vec4 v_air_ground;
-layout(location = 6) flat in vec4 v_air_sky;
-layout(location = 7) flat in vec4 v_air_side;
-// And only with the Moon: that of its light has the same rows, and columns of its own.
-layout(location = 8) flat in vec4 v_moon_columns; // of rays to the ground, and of rays to the sky
-layout(location = 9) flat in vec4 v_moon_side;
 layout(location = 0) out vec4 o_color;
 
-#include "air.glsl"
+const float PI = 3.14159265358979;
+const float WGS84_A = 6378137.0;
+const float A_OVER_B = 1.0033640898209764;
+const float B_OVER_A = 0.9966471893352525;
+const float HALF_E2 = 0.0033471899950706583; // half the first eccentricity squared
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
@@ -121,6 +105,19 @@ const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of groun
 const float FAR = 1.0;
 const float AHEAD = 2.0; // (keep in sync with atlas_globe)
 
+// Atmosphere (Bruneton/Hillaire Earth parameters), lengths in units of a.
+const float R_TOP = 1.0 + 100000.0 / WGS84_A;
+const float R_TOP2_M1 = R_TOP * R_TOP - 1.0;
+const vec3 BETA_R = vec3(5.802e-6, 13.558e-6, 33.1e-6) * WGS84_A; // Rayleigh scattering
+const float BETA_M_SCA = 3.996e-6 * WGS84_A;                       // Mie scattering
+const float BETA_M_EXT = 4.440e-6 * WGS84_A;                       // Mie extinction
+const vec3 BETA_O = vec3(0.650e-6, 1.881e-6, 0.085e-6) * WGS84_A;  // ozone absorption
+const float INV_H_R = WGS84_A / 8000.0;
+const float INV_H_M = WGS84_A / 1200.0;
+const float OZONE_CENTER = 25000.0 / WGS84_A;
+const float INV_OZONE_HALF = WGS84_A / 15000.0;
+const float MIE_G = 0.8;
+
 // Aurora (docs/parts/aurora.md). Radiance of one kilorayleigh, in linear BT.709
 // with 1 = a white surface in full sun. Spectral colours lie outside BT.709,
 // hence the negative components. Curtains: the green line of oxygen, 557.7 nm,
@@ -131,6 +128,7 @@ const vec3 KR_RED = vec3(6.7625e-9, -5.0694e-10, -7.4000e-11);
 const vec3 DIPOLE = vec3(0.047278, -0.152731, 0.987136); // geomagnetic north, 80.8 N 72.8 W (2025)
 const vec3 EQUATOR_X = normalize(vec3(DIPOLE.z, 0.0, -DIPOLE.x)); // two directions in the plane of the magnetic
 const vec3 EQUATOR_Y = cross(DIPOLE, EQUATOR_X);                  // equator, a quarter of a turn apart
+const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
 const float AURORA_FOOT = 1.0 + 114.0 * KM; // the curtains are brightest here
@@ -181,56 +179,57 @@ float altitude(vec3 p) {
     return (length(p) - 1.0) * (1.0 - HALF_E2 * p.z * p.z);
 }
 
+vec3 extinction(vec3 depth) {
+    return exp(-(BETA_R * depth.x + vec3(BETA_M_EXT * depth.y) + BETA_O * depth.z));
+}
+
 // There is no pow() in any program: compilers of some Adreno GPUs crash on it (docs/DRIVERS.md).
 // Vulkan asks it to be as exact as exp2(y * log2(x)), so that costs nothing. But the logarithm of
 // 0 is not defined, and x has to be kept above it.
 
-// How much of the light that they scatter goes from one direction into another with this cosine between
-// them, but for a factor that is always the same. x: by air (Rayleigh's law). y: by haze (Mie's).
+// How much light goes from one direction into another with this cosine between
+// them, but for a constant factor. x: Rayleigh's law, for air. y: Mie's, for haze,
+// but one divided by it.
 vec2 phases(float mu) {
-    float haze = inversesqrt(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu); // of 0.04 or more
-    return vec2(1.0 + mu * mu, haze * haze * haze);
+    float haze = 1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu; // from 0.04 on
+    return vec2(1.0 + mu * mu, haze * sqrt(haze));
 }
 
-// How long one unit of unit space is on the way to the sun, in a.
-float sun_unit() {
-    return inversesqrt(1.0 + (A_OVER_B * A_OVER_B - 1.0) * pc.sun.z * pc.sun.z);
+// Whether the planet blocks the sun at p.
+bool dark(vec3 p, vec3 lu) {
+    float b = dot(p, lu);
+    return min(-b, b * b - (dot(p, p) - 1.0)) > 0.0;
 }
 
-// The sun's direction in unit space, where rays go through the air and the planet has its shadow. `k` is
-// sun_unit(). On its way through the air this asks for it at every step, and does not keep it: a GPU has few
+// Optical depth from p towards the sun, to the top of the atmosphere. `lu` is
+// the sun direction in unit space, `k` the length of one unit of it (in a).
+// `lit` is false when the planet blocks the sun. (Or the same for the Moon.)
+vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
+    float b = dot(p, lu);
+    float r2 = dot(p, p);
+    lit = !(b < 0.0 && b * b - (r2 - 1.0) > 0.0);
+    if (!lit) {
+        return vec3(0.0); // nobody uses the depth of a blocked path
+    }
+    float t1 = -b + sqrt(max(b * b - (r2 - R_TOP * R_TOP), 0.0));
+    vec3 acc = vec3(0.0);
+    // Samples are spaced quadratically: density is highest near p.
+    float inv_n = 1.0 / float(SUN_STEPS);
+    for (int j = 0; j < SUN_STEPS; ++j) {
+        float u0 = float(j) * inv_n;
+        float u1 = float(j + 1) * inv_n;
+        float um = (float(j) + 0.5) * inv_n;
+        vec3 q = p + lu * (t1 * um * um);
+        acc += density(altitude(q)) * (u1 * u1 - u0 * u0);
+    }
+    return acc * (t1 * k);
+}
+
+// The sun's direction in unit space, where rays go through the air and the planet has its shadow. `k` is what
+// `sun_depth` calls so. On its way through the air this asks for it at every step, and does not keep it: a GPU has few
 // registers (see the aurora, below).
 vec3 sun_in_unit_space(float k) {
     return pc.sun.xyz * (k * vec3(1.0, 1.0, A_OVER_B));
-}
-
-// Whether the planet is in the way of a light. x: |p| times the sine of the light's height over the
-// horizontal at p. y: |p|^2 - 1.
-bool dark(vec2 over) {
-    return over.x < 0.0 && over.x * over.x - over.y > 0.0;
-}
-
-// Optical depth from p towards the light in direction `to`, up to the top of the atmosphere. `k` is how
-// long one unit of unit space is that way, in a. `over` is what `dark` calls so, and `there` how dense air
-// and haze are at p.
-vec3 depth_to_light(vec3 p, vec3 to, float k, vec2 over, vec2 there) {
-    vec3 depth = vec3(0.0);
-    if (SUN_STEPS == 1) {
-        depth = depth_to_space(max(over.y, 0.0), over.x, there);
-    } else {
-        // In steps: what the formula is held against.
-        float t1 = -over.x + sqrt(max(over.x * over.x - (over.y - R_TOP2_M1), 0.0));
-        // Samples are spaced quadratically: density is highest near p.
-        float inv_n = 1.0 / float(SUN_STEPS);
-        for (int j = 0; j < SUN_STEPS; ++j) {
-            float u0 = float(j) * inv_n;
-            float u1 = float(j + 1) * inv_n;
-            float um = (float(j) + 0.5) * inv_n;
-            vec3 q = p + to * (t1 * um * um);
-            depth += density(altitude(q)) * (t1 * (u1 * u1 - u0 * u0));
-        }
-    }
-    return depth * k;
 }
 
 // The aurora needs many numbers, and a GPU has few registers: a Mali 64 for a pixel. What does not
@@ -583,89 +582,11 @@ void main() {
             ground = light.x * KR_CURTAIN + light.y * KR_RED;
         }
     }
-    // Where on the ray the ground is.
-    float t_ground = hit ? c / (-b + sqrt(disc)) : 0.0;
-    vec3 light = vec3(0.0); // what the air sends here
-    vec3 air = vec3(1.0); // what it lets through along the whole ray
-    vec3 in_table = vec3(0.0); // where in the table that is (xy), and that of the Moon (zy). Nowhere without air on the ray
-    if (F_ATMOSPHERE) {
-        if (F_AIR_TABLE) {
-            // The row says how the ray lies to the horizon, and the column how high the sun stands over the ground that it
-            // hits, or over the horizon in its direction (air.glsl). (It is read after the ground, for which all of that
-            // would have to be kept.)
-            if (disc + R_TOP2_M1 > 0.0) {
-                if (hit) {
-                    vec4 to = v_air_ground;
-                    float x = disc * to.w;
-                    vec3 s = o + d * t_ground;
-                    in_table.x = bend(dot(s, sun_in_unit_space(sun_unit()))) * to.x + to.y;
-                    in_table.y = (GROUND_ROWS - 0.5) / (GROUND_ROWS + SKY_ROWS) - to.z * (1.0 + sqrt(x) - sqrt(x + 1.0));
-                    if (F_MOON) {
-                        in_table.z = bend(dot(s, pc.moonlight.xyz)) * v_moon_columns.x + v_moon_columns.y;
-                    }
-                } else {
-                    vec4 to = v_air_sky;
-                    // How much longer the way to its lowest place is than that to the horizon.
-                    float way = b + eye;
-                    float over = way < 0.0 ? -disc / (to.w - way) : way + to.w;
-                    float one = inversesqrt(max(1.0 - disc, 1e-12));
-                    in_table.x = bend(v_air_side.w + dot(d, v_air_side.xyz) * one) * to.x + to.y;
-                    in_table.y = (GROUND_ROWS + 0.5) / (GROUND_ROWS + SKY_ROWS) + to.z * sqrt(max(over, 0.0));
-                    if (F_MOON) {
-                        in_table.z = bend(v_moon_side.w + dot(d, v_moon_side.xyz) * one) * v_moon_columns.z + v_moon_columns.w;
-                    }
-                }
-            }
-        } else {
-            // Segment of the ray inside the atmosphere shell.
-            float disc_top = disc + R_TOP2_M1;
-            if (disc_top > 0.0) {
-                float sq = sqrt(disc_top);
-                float t0 = max(-b - sq, eye);
-                float t1 = hit ? t_ground : -b + sq;
-                if (t1 > t0) {
-                    // Length of one unit-space unit, in a: along the view ray, along the sun ray.
-                    float k = length(d * vec3(1.0, 1.0, B_OVER_A));
-                    float k_sun = sun_unit();
-                    // How light turns into the ray follows from the angle between the real (ECEF) directions of
-                    // view and of the light.
-                    vec2 of_sun = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k);
-                    vec2 of_moon;
-                    if (F_MOON) {
-                        of_moon = pc.moonlight.w * phases(dot(d * vec3(1.0, 1.0, B_OVER_A), pc.moonlight.xyz) / k);
-                    }
-                    float ds = (t1 - t0) / float(VIEW_STEPS);
-                    vec3 depth = vec3(0.0); // optical depth from the camera so far
-                    for (int i = 0; i < VIEW_STEPS; ++i) {
-                        vec3 p = o + d * (t0 + (float(i) + 0.5) * ds);
-                        vec3 there = density(altitude(p));
-                        vec3 to = sun_in_unit_space(k_sun);
-                        vec2 over = vec2(dot(p, to), dot(p, p) - 1.0);
-                        vec2 turns = of_sun;
-                        if (F_MOON) {
-                            // Where the sun does not shine the Moon does. (It does elsewhere too, but there
-                            // it is a 400 000th of what there is.) So a moonlit night takes as many steps as
-                            // a day, and not twice as many.
-                            if (dark(over)) {
-                                to = pc.moonlight.xyz;
-                                over.x = dot(p, to);
-                                turns = of_moon;
-                            }
-                        }
-                        if (!dark(over)) {
-                            vec3 to_light = depth_to_light(p, to, k_sun, over, there.xy);
-                            light += extinction(depth + there * (0.5 * ds * k) + to_light) * (TURN_R * (turns.x * there.x) + TURN_M * turns.y * there.y);
-                        }
-                        depth += there * (ds * k);
-                    }
-                    light *= sun_e * ds * k;
-                    air = extinction(depth);
-                }
-            }
-        }
-    }
+    float t_ground = 0.0;
+    vec3 s = vec3(0.0);
     if (hit) {
-        vec3 s = o + d * t_ground;
+        t_ground = c / (-b + sqrt(disc));
+        s = o + d * t_ground;
         // Geodetic normal: gradient of the ellipsoid, back in ECEF.
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
@@ -722,9 +643,11 @@ void main() {
                 // mixed along a curve without a bend (a quadratic B-spline): as far from the middle of its texel as the place is,
                 // f, the mean of four reads 0.25 + f² beside it, across and up, is just that. It sets in
                 // little by little, until a texel is eight pixels wide. And no read goes beyond the face, where rows
-                // lie another way: along its axis `m - to` is 0, and at its edges it comes to that.
+                // lie another way: along its axis `m - to` is 0, and at its edges it comes to that. Nor does one go all the
+                // way to an edge: at a corner of the cube all three axes would be as long as each other, and there SwiftShader
+                // reads another corner.
                 vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
-                vec3 aside = min((f * f + 0.25) * (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), m - to);
+                vec3 aside = min((f * f + 0.25) * (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), 0.99 * (m - to));
                 vec3 a = s + aside, b = s - aside;
                 root = 0.25 * (textureLod(u_relief, a, 0.0).xy + textureLod(u_relief, vec3(a.x, b.yz), 0.0).xy
                              + textureLod(u_relief, vec3(b.x, a.y, b.z), 0.0).xy + textureLod(u_relief, vec3(b.xy, a.z), 0.0).xy);
@@ -773,42 +696,76 @@ void main() {
             falls += pc.moonlight.w * max(dot(n, pc.moonlight.xyz), 0.0);
         }
         ground = albedo * (sun_e / PI) * falls;
-        if (F_ATMOSPHERE) {
-            // Sunlight is attenuated on its way down to the ground too, and moonlight.
-            float k = sun_unit();
-            vec3 to = sun_in_unit_space(k);
-            if (F_MOON) {
-                if (dot(s, to) < 0.0) {
-                    to = pc.moonlight.xyz;
-                }
-            }
-            vec2 over = vec2(dot(s, to), dot(s, s) - 1.0);
-            ground *= dark(over) ? vec3(0.0) : extinction(depth_to_light(s, to, k, over, vec2(1.0)));
-        }
-    }
-
-    if (F_ATMOSPHERE) {
-        if (F_AIR_TABLE) {
-            if (in_table.y > 0.0) {
-                // How much of it turns into the ray is worked out here: around the sun that changes from pixel to pixel.
-                vec3 real = d * vec3(1.0, 1.0, B_OVER_A) * inversesqrt(1.0 - 2.0 * HALF_E2 * d.z * d.z);
-                vec2 of_sun = phases(dot(real, l));
-                light = (textureLod(u_air, in_table.xy, 0.0).xyz * of_sun.x + textureLod(u_haze, in_table.xy, 0.0).xyz * of_sun.y) * (sun_e / STORED);
-                air = textureLod(u_through, in_table.xy, 0.0).xyz;
-                if (F_MOON) {
-                    if (pc.moonlight.w > 0.0) {
-                        // The same for the light of the Moon. It adds to that of the sun, where that shines too.
-                        vec2 of_moon = phases(dot(real, pc.moonlight.xyz));
-                        light += (textureLod(u_moon_air, in_table.zy, 0.0).xyz * of_moon.x + textureLod(u_moon_haze, in_table.zy, 0.0).xyz * of_moon.y) * (pc.moonlight.w * sun_e / STORED);
-                    }
-                }
-            }
-        }
     }
 
     vec3 radiance = ground;
+    vec3 air = vec3(1.0); // what the atmosphere lets through along the whole ray
     if (F_ATMOSPHERE) {
-        radiance = light + ground * air;
+        // Length of one unit-space unit, in a: along the view ray, along the sun ray.
+        vec2 k = vec2(length(d * vec3(1.0, 1.0, B_OVER_A)), 1.0 / length(l * vec3(1.0, 1.0, A_OVER_B)));
+        // Segment of the ray inside the atmosphere shell.
+        float disc_top = disc + R_TOP2_M1;
+        if (disc_top > 0.0) {
+            float sq = sqrt(disc_top);
+            float t0 = max(-b - sq, eye);
+            float t1 = hit ? t_ground : -b + sq;
+            if (t1 > t0) {
+                if (hit) {
+                    // Sunlight is attenuated on its way down to the ground too, and moonlight. (That
+                    // comes first, so that nobody has to keep where on the ground this is.)
+                    vec3 from = sun_in_unit_space(k.y);
+                    if (F_MOON) {
+                        if (dot(s, from) < 0.0) {
+                            from = pc.moonlight.xyz;
+                        }
+                    }
+                    bool lit;
+                    vec3 to_sun = sun_depth(s, from, k.y, lit);
+                    ground *= lit ? extinction(to_sun) : vec3(0.0);
+                }
+                float ds = (t1 - t0) / float(VIEW_STEPS);
+                vec3 depth = vec3(0.0); // optical depth from the camera so far
+                vec3 sum_r = vec3(0.0);
+                vec3 sum_m = vec3(0.0);
+                vec2 share; // of what air and haze make of sunlight, what they make of the Moon's
+                if (F_MOON) {
+                    vec3 de = d * vec3(1.0, 1.0, B_OVER_A) / k.x; // the real (ECEF) direction of view
+                    vec2 sun = phases(dot(de, l));
+                    vec2 moon = phases(dot(de, pc.moonlight.xyz));
+                    share = pc.moonlight.w * vec2(moon.x / sun.x, sun.y / moon.y);
+                }
+                for (int i = 0; i < VIEW_STEPS; ++i) {
+                    vec3 p = o + d * (t0 + (float(i) + 0.5) * ds);
+                    vec3 rho = density(altitude(p)) * (ds * k.x);
+                    vec3 from = sun_in_unit_space(k.y);
+                    vec2 lights = rho.xy;
+                    if (F_MOON) {
+                        // Where the sun does not shine the Moon does. (It does elsewhere too, but there
+                        // it is a 400 000th of what there is.) So a moonlit night takes as many steps as
+                        // a day, and not twice as many.
+                        if (dark(p, from)) {
+                            from = pc.moonlight.xyz;
+                            lights *= share;
+                        }
+                    }
+                    bool lit;
+                    vec3 to_sun = sun_depth(p, from, k.y, lit);
+                    if (lit) {
+                        vec3 tr = extinction(depth + 0.5 * rho + to_sun);
+                        sum_r += tr * lights.x;
+                        sum_m += tr * lights.y;
+                    }
+                    depth += rho;
+                }
+                // How sunlight turns into the ray follows from the angle between the real directions of view and
+                // of the sun. (With the Moon that has been worked out before. But a compiler that saw that this
+                // is the same would keep it all the way, so it is written differently.)
+                vec2 phase = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k.x);
+                vec3 inscatter = sun_e * (sum_r * BETA_R * (3.0 / (16.0 * PI) * phase.x) + sum_m * (BETA_M_SCA * (1.0 - MIE_G * MIE_G) / (4.0 * PI) / phase.y));
+                air = extinction(depth);
+                radiance = inscatter + ground * air;
+            }
+        }
     }
     if (F_AURORA) {
         radiance += front.x * KR_CURTAIN + front.y * KR_RED;
@@ -823,11 +780,18 @@ void main() {
             // At a distance of 1 a pixel gets 1/e of the light.
             vec2 away = (gl_FragCoord.xy - v_point.xy) * v_point.z;
             float off = dot(away, away);
-            // What is over white scatters in the eye, and lies over all that is around it: the glare of
+            // What is over white scatters in the eye, and lies over all that is in the picture: the glare of
             // a light at an angle of so many degrees is 1.5e5 / (1 + (angle / 0.045)^2)^1.5 per steradian
-            // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye.
-            float near = inversesqrt(off + 8.927);
-            with_point += v_glare.xyz * max(near * near * near - v_glare.w, 0.0);
+            // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye. But a hundred
+            // times as much does not look a hundred times as bright: this is the logarithm of it, but for
+            // the first 0.002 of white, a step and a half on the screen.
+            float from = off;
+            if (F_MOON) {
+                from = max(off, v_point.w);
+            }
+            float near = inversesqrt(from + 8.927);
+            radiance += v_glare.xyz * max(log2(1.0 + v_glare.w * near * near * near) - 0.2885, 0.0);
+            with_point = radiance;
             if (!hit) { // behind the air, and behind sun and Moon
                 with_point += air * v_light.xyz * max(exp(-off) - v_light.w, 0.0);
             }
