@@ -18,9 +18,17 @@ use std::sync::OnceLock;
 const WITH_AIR: &str = "globe.frag with air";
 const WITH_LIGHTS: &str = "globe.frag with northern lights";
 
-/// The programs that keep more than they should, and how much. None of them gets worse from here on, and one that
-/// gets better is to be written down as that.
-const EXCEPTIONS: [(&str, usize); 3] = [
+/// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
+/// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
+/// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
+const EXCEPTIONS: [(&str, usize); 7] = [
+    // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
+    // both. Without points it keeps 8.)
+    ("globe.vert", 32),
+    // With light and shadow on the ground, land and the graticule. Without light and shadow it keeps 27, where it goes
+    // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
+    // works out the longitude and the latitude of a place for the graticule.
+    ("globe.frag", 28),
     // From every step on the way through the air another way leads to the sun. What both need is kept, and the
     // ground's light.
     (WITH_AIR, 53),
@@ -28,7 +36,13 @@ const EXCEPTIONS: [(&str, usize); 3] = [
     // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
     // for them, it was 74.)
     (WITH_LIGHTS, 56),
-    // It works out four distances at a time, and how each changes from pixel to pixel.
+    // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
+    // and keeps the first while it is at the second. (There is room for two on both.)
+    ("land.vert", 32),
+    // Both ends of an edge, and the planes that cut it off at the sides of the picture. (It was 81 while it picked
+    // from arrays.)
+    ("line.vert", 50),
+    // It works out four distances at a time, and how each changes from pixel to pixel. (There is room for two on both.)
     ("line.frag", 38),
 ];
 

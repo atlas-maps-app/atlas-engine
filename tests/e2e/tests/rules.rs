@@ -1829,9 +1829,11 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
+/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
+/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -1896,7 +1898,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 109, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1907,7 +1909,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1224,
+        1229,
         7,
     ),
     (
@@ -1921,7 +1923,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1332,
+        1337,
         7,
     ),
 ];

@@ -112,8 +112,8 @@ dashed](docs/images/lines_himalaya.png)
 - **The planets**, Mercury to Saturn, as points of light. From 1950 to 2050 the first three are within
   200 seconds of arc of where they are (34 in the root mean square) and the other two within 640
   (340). They are as bright as published and in their colours. A point is a few pixels of the globe's
-  own program once more, and behind the air like all else. What is brighter than white has the glare that
-  eyes see around it ([docs/parts/planets.md](docs/parts/planets.md)).
+  own program once more, and behind the air like all else. What is brighter than white has a glare around it, as
+  in an eye, and so has the Moon beside them ([docs/parts/planets.md](docs/parts/planets.md)).
 - **The stars**, all 5,945 that eyes can see from a dark place, as bright as they are, in their colours, and
   drawn at once. They come out at dusk and go behind the Moon when they do in reality. By day they cost nothing
   ([docs/parts/stars.md](docs/parts/stars.md)).
@@ -160,8 +160,8 @@ dashed](docs/images/lines_himalaya.png)
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1463 tests**, edge to edge where it matters, in an append-only ledger, and
-  **3105 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1464 tests**, edge to edge where it matters, in an append-only ledger, and
+  **3110 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
