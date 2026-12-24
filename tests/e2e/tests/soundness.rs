@@ -13,7 +13,7 @@
 
 use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Settings, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
-use atlas_gpu::{Gpu, PassEnd};
+use atlas_gpu::{Gpu, LineImage, PassEnd};
 use atlas_math::DVec3;
 use atlas_vk::{
     VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
@@ -515,7 +515,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 39] = [
+    let broken: [(&str, DrawPacket); 36] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -538,9 +538,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("one whose light ends before it begins", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1f32.to_bits(), 128))),
         ("stars that are 2", with(|p| (p.key.spec[15], p.key.spec[16], p.key.spec[17], p.push_len) = (1, END, 2, 128))),
         ("stars that are no points of light", with(|p| p.key.spec[17] = 1)),
-        ("a table of the air that is 2", with(|p| p.key.spec[20] = 2)),
-        ("a table of the air without any air", with(|p| (p.key.spec[0], p.key.spec[20]) = (0, 1))),
-        ("a program that reads a table, in a frame without one", with(|p| p.key.spec[20] = 1)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
@@ -574,7 +571,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         refused(what, packet);
     }
     // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without. (The last one says how wide
+    // packet says: with as many words as any program reads, and with points of light or without. (The 19th says how wide
     // the image of the ground's slopes is. An engine takes none but that of its own: `relief_life.rs`.)
     let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19];
     assert_eq!(base.key.spec_len, 21, "is the new constant a switch?");
@@ -589,19 +586,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         }
     }
 
-    // Nor may a frame have a table that nobody reads: something is wrong with its key then.
-    let mut frame = stepped_frame(&v, Features::ALL, 5, SDR);
-    frame.air = Some(atlas_globe::air::pack(v.camera.pos, v.sun_dir));
-    let (result, issued) = traced(|| eng.render(&frame));
-    assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
-    // And where there is one, no packet may want it and have no air to show.
-    let mut frame = globe_frame(&v, Features::ALL.with(Features::AIR_TABLE), 1, SDR);
-    let mut packet = frame.packets()[0];
-    packet.key.spec[0] = 0;
-    frame.push(packet).unwrap();
-    let (result, issued) = traced(|| eng.render(&frame));
-    assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
-
     // The engine is unharmed: same frame, same picture, nothing created.
     let s = eng.render(&good).unwrap();
     assert_eq!(s.pipelines_created, 0);
@@ -609,8 +593,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     assert_eq!(eng.gpu_stats(), settled);
 
     // What the part's own builder produces is accepted, for every setting.
-    let table = Features::ALL.with(Features::AIR_TABLE);
-    for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, table, Features::AIR_TABLE] {
+    for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL] {
         for tier in 0..=atlas_globe::MAX_TIER + 2 {
             for output in [OutputMode::LinearHdr, SDR, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 let frame = globe_frame(&v, features, tier, output);
@@ -658,20 +641,19 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
             }
             // What layers are drawn with.
             for not_a_format in [VK_FORMAT_UNDEFINED, 185, 999_999, u32::MAX] {
-                for lines in [false, true] {
+                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
                     let pass = gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
-                    assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines}");
+                    assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines:?}");
                 }
             }
             for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
-                for lines in [false, true] {
-                    assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines}");
+                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
+                    assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines:?}");
                 }
-                assert!(gpu.create_tables(w, h).is_err(), "tables of {w}x{h}");
             }
             for bytes in [0, 3, 81, max_push + 4] {
-                for lines in [false, true] {
-                    assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines}");
+                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
+                    assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines:?}");
                 }
                 assert!(gpu.create_word_bindings(bytes).is_err(), "bindings for words with {bytes} bytes");
             }
@@ -691,9 +673,9 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
-            for lines in [false, true] {
+            for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
                 let pass = gpu.create_masked_render_pass(rgba, PassEnd::Present, lines);
-                assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines}");
+                assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines:?}");
             }
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");

@@ -23,7 +23,7 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, of what shows here. There is no land but where a test
 /// says so.
-const BARE: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 const RELIEF: Features = BARE.with(Features::RELIEF);
 
 /// The file that comes with the program.
@@ -106,7 +106,7 @@ fn look(program: &Path, home: &Path, options: &[&str], answers: &str) -> (bool, 
 /// The program in a folder of its own, with nothing beside it.
 fn alone(home: &Path) -> PathBuf {
     let program = home.join("atlas");
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     program
 }
 
@@ -154,7 +154,7 @@ fn e2e_relief_has_its_switch_and_its_file() {
         std::fs::create_dir_all(folder).expect("a folder");
     }
     std::fs::copy(shipped_heights(), assets.join("ground.heights")).expect("a copy of the file");
-    std::fs::copy(&program, built.join("atlas")).expect("a copy of the program");
+    e2e::second_name(&program, &built.join("atlas"));
     let (ended_well, seen, [said, complaint]) = look(&built.join("atlas"), &home, &[], "");
     assert!(ended_well && seen.as_ref() == Some(&its_own.0), "{said}{complaint}");
     std::fs::remove_dir_all(&checkout).expect("clean up");

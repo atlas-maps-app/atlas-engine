@@ -17,7 +17,7 @@ use atlas_math::DVec3;
 use atlas_relief::{MOST, tiles};
 use e2e::land::{Expected, Kind, Pixels, World, by_an_edge, from, lit, made_up, something_near_but, turned, visible};
 use e2e::reference::{pixel_ray, screen_ray};
-use e2e::relief::{Hills, Relief, brighter, cell, east_north, light, light_at, picture, pixel_wide, steeper};
+use e2e::relief::{Hills, Relief, brighter, cell, east_north, light, light_at, picture, picture_with, pixel_wide, steeper};
 use e2e::{Rng, Shot, engine, gpu_lock};
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -501,8 +501,11 @@ fn footprint(view: &View, x: u32, y: u32) -> Option<([f64; 2], f64)> {
 /// smaller in one direction than in the other, and the program takes the middle of the two; then there are 16 steps from size to
 /// size; and slopes are known to about a step of a byte, of which 12 are from one size to the next.
 fn exact_size(smaller: f64) -> f64 {
-    0.5 * (1.0 / smaller).log2() + 1.0 / 16.0 + 1.1 / 12.0
+    0.5 * (1.0 / smaller).log2() + 1.0 / 16.0 + EXACT_SLOPE
 }
+
+/// The last of these is all that is left where a pixel reads one size and no other.
+const EXACT_SLOPE: f64 = 1.1 / 12.0;
 
 /// A pixel shows cells that are as large as it is long on the ground. So nothing is left out, and nothing flickers when the
 /// picture moves; and no detail is missing that there is room for. Here the ground is steeper on every finer
@@ -609,6 +612,38 @@ fn e2e_relief_does_not_change_with_the_hour() {
     }
 }
 
+/// The Moon gives light, too, half a million times less than the sun. On the ground light and shadow are the same part of it.
+#[test]
+fn e2e_relief_is_the_same_by_the_light_of_the_moon() {
+    let _gpu = gpu_lock();
+    let size = (160, 120);
+    let hills = Hills::new(0x6d6f);
+    let mut eng = engine(size.0, size.1, OutputMode::LinearHdr);
+    Relief::new(3, |_, at| hills.height(at)).given_to(&mut eng);
+    let mut rng = Rng(0x6f6e);
+    for n in 0..6 {
+        let view = turned(rng.range(-60.0, 60.0), rng.range(-180.0, 180.0), 3e6, [rng.range(0.0, 360.0), -80.0, 0.0, 45.0], size);
+        let noon = both(&mut eng, &view);
+        // At midnight, for eyes that are used to it, and with the Moon anywhere that is not close to the horizon.
+        let (up, any) = (view.camera.pos.normalize(), rng.direction());
+        let level = (any - up * any.dot(up)).normalize();
+        let moon = Some((level + up * rng.range(1.0, 3.0)).normalize() * 384_400e3);
+        let night = View { sun_dir: up * -1.0, exposure: 3e5, ..view };
+        let [by_the_moon, without_it] = [(moon, Features::MOON), (None, Features::NONE)]
+            .map(|(moon, more)| [RELIEF, Features::NONE].map(|features| picture_with(&mut eng, &night, None, moon, features.with(more))));
+        let mut lit = 0;
+        for (x, y) in (0..size.1).flat_map(|y| (0..size.0).map(move |x| (x, y))) {
+            assert_eq!(without_it[0].at(x, y)[..3], [0.0; 3], "view {n}, pixel {x}, {y}: light at night without a Moon");
+            let ratios = [&noon, &by_the_moon].map(|[with, without]| brighter(with, without, x, y));
+            let [Some([least, most]), Some([its_least, its_most])] = ratios else { continue };
+            assert!(least <= its_most && its_least <= most, "view {n}, pixel {x}, {y}: {ratios:?}");
+            lit += usize::from(!(0.98..1.02).contains(&least));
+        }
+        // (Where it is as light as on flat ground this would say nothing.)
+        assert!(lit > 5_000, "view {n}: light or shadow on {lit} pixels");
+    }
+}
+
 /// Which size of the image the pixel in the middle has read, over ground as in [`by_level`]: the least and the most that
 /// its light allows. 0 is the finest, and every one after it is twice as coarse.
 fn size_read(view: &View, [with, without]: [&Shot; 2], x: u32, y: u32) -> Option<[f64; 2]> {
@@ -651,7 +686,8 @@ fn e2e_relief_gets_finer_level_after_level() {
         let mut eng = engine(size.0, size.1, OutputMode::LinearHdr);
         views.map(|view| picture(&mut eng, &view, None, Features::NONE))
     };
-    for at_once in [1, 7, 100, 400, 600] {
+    let mut alone = [0; 3];
+    for at_once in [600, 400, 100, 7, 1] {
         let mut eng = engine(size.0, size.1, OutputMode::LinearHdr);
         eng.set_relief(Some(ReliefSize { levels: LEVELS, at_once })).unwrap();
         let (mut given, mut before) = (0, None);
@@ -669,9 +705,17 @@ fn e2e_relief_gets_finer_level_after_level() {
                 }
                 let read = size_read(view, [&pictures[n], &plain[n]], middle.0, middle.1).expect("the ground");
                 let ([longest, _], smaller) = footprint(view, middle.0, middle.1).expect("the ground");
-                let expected = longest.log2().max(f64::from(LEVELS - levels));
+                let finest = f64::from(LEVELS - levels);
+                let expected = longest.log2().max(finest);
                 let off = exact_size(smaller);
                 assert!(read[1] >= expected - off && read[0] <= expected + off, "{given} tiles: size {read:.2?} instead of {expected:.2}");
+                // A pixel that is less than half as long as the finest cells reads those alone, however exactly a driver reckons
+                // sizes. If one of the four reads that make the curve were out of the next size, that would be 0.25 more.
+                if longest.log2() < finest - 1.0 {
+                    let holds = read[1] >= finest - EXACT_SLOPE && read[0] <= finest + EXACT_SLOPE;
+                    assert!(holds, "{given} tiles, view {n}: size {read:.3?} instead of {finest} alone");
+                    alone[n] += 1;
+                }
             }
             if let Some((_, last)) = before.take().filter(|(before, _): &(u8, [Shot; 3])| *before == levels) {
                 assert!((0..3).all(|n| last[n].rgba == pictures[n].rgba), "tile {given} shows before its level is there");
@@ -680,6 +724,7 @@ fn e2e_relief_gets_finer_level_after_level() {
         }
         assert_eq!(eng.wanted_slopes(), None);
     }
+    assert!(alone[..2].iter().all(|seen| *seen > 500), "pictures that read one size alone: {alone:?}");
 }
 
 /// On the floor of the sea slopes are steeper than on land, and they are drawn half as steep: where a map is blue it is

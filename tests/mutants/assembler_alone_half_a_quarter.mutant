@@ -1,0 +1,9 @@
+# Half way between two quarters of a turn sine and cosine are one bit from each other: a line along the edge
+# between two faces of the cube is on one of them by chance.
+file: assembler/src/sine.rs
+killed-by: -p atlas_assembler --lib sine::tests::half_way
+--- find
+if rest.abs() == 0.5 * QUARTER {
+--- replace
+if rest.abs() == 0.6 * QUARTER {
+--- end

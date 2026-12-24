@@ -53,7 +53,7 @@ pub const KEYS: &str = "\
   1 2 3 4           fix the quality tier, 0 chooses by itself
   M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
-  K I V B           lakes, ice, rivers, borders on or off
+  K I V B Y         lakes, ice, rivers, borders, roads on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
   home              back to the start
@@ -271,6 +271,7 @@ impl App<'_> {
             Key::I => self.toggle_ground(Features::ICE),
             Key::V => self.toggle_ground(Features::RIVERS),
             Key::B => self.toggle_ground(Features::BORDERS),
+            Key::Y => self.toggle_ground(Features::ROADS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
             Key::X => match self.fixed_exposure.take() {
@@ -917,7 +918,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 39] = [
+const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -939,6 +940,7 @@ const SCRIPT_KEYS: [(&str, Key); 39] = [
     ("i", Key::I),
     ("v", Key::V),
     ("b", Key::B),
+    ("y", Key::Y),
     ("p", Key::P),
     ("j", Key::J),
     ("x", Key::X),

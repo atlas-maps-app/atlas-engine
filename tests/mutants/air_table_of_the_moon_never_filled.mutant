@@ -1,8 +1,0 @@
-# Nobody says that the Moon lights the air. The globe's program finds the sun's table in the place of the Moon's.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test air_table e2e_the_moon_lights_the_air_with_a_table_too
---- find
-frame.moon_air = (table && light[3] > 0.0)
---- replace
-frame.moon_air = (table && light[3] > 1.0)
---- end

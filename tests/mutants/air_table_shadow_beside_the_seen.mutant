@@ -1,9 +1,0 @@
-# A texel beside those that can be seen stands for no real ray, and where it is dark along that nobody has said.
-# Pixels near the edge read half of it all the same.
-file: shaders/air_table.frag
-killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
---- find
-    if (a > 0.0) {
---- replace
-    if (a > 1e9) {
---- end

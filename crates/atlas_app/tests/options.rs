@@ -8,7 +8,7 @@ use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
-use e2e::lines::{shipped_line_files, shipped_strokes};
+use e2e::lines::{shipped_line_files, shipped_strokes, some_roads};
 use e2e::names::shipped_name_files;
 use e2e::shim::{STRANGER, Shim, build};
 use e2e::sky::shipped_star_file;
@@ -127,18 +127,11 @@ fn e2e_measuring_says_what_programs_cost() {
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL
-        .with(Features::AIR_TABLE)
-        .with(Features::SUN)
-        .with(Features::MOON)
-        .with(Features::PLANETS)
-        .with(Features::DITHER)
-        .with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     let lit = usual.with(Features::AURORA);
-    let cases: [(&Place, &[&str], Features, f32); 11] = [
+    let cases: [(&Place, &[&str], Features, f32); 10] = [
         (&DAY, &[], usual, 3.0),
         (&DAY, &["--no-atmosphere"], usual.without(Features::ATMOSPHERE), 3.0),
-        (&DAY, &["--no-air-table"], usual.without(Features::AIR_TABLE), 3.0),
         (&DAY, &["--no-graticule"], usual.without(Features::GRATICULE), 3.0),
         (&DAY, &["--no-dither"], usual.without(Features::DITHER), 3.0),
         (&DAY, &["--no-land"], usual.without(Features::LAND), 3.0),
@@ -163,9 +156,6 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
             state("land", Features::LAND),
         ];
         assert!(said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}");
-        // (Without air there is no table of it.)
-        let table = state("air table", Features::ATMOSPHERE.with(Features::AIR_TABLE));
-        assert!(said.contains(&table), "{options:?}: {table} expected in\n{said}");
         assert!(!pictures.contains(&written), "{options:?} changes nothing: a case that proves nothing");
         pictures.push(written);
     }
@@ -176,13 +166,8 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features = Features::ALL
-        .with(Features::AIR_TABLE)
-        .with(Features::SUN)
-        .with(Features::MOON)
-        .with(Features::PLANETS)
-        .with(Features::DITHER)
-        .with(Features::LAND);
+    let features =
+        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -211,19 +196,13 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL
-        .with(Features::AIR_TABLE)
-        .with(Features::SUN)
-        .with(Features::MOON)
-        .with(Features::PLANETS)
-        .with(Features::DITHER)
-        .with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let shipped = std::fs::read(shipped_file()).expect("the land");
 
     let look = |program: &Path, options: &[&str]| {
@@ -249,7 +228,7 @@ fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
         std::fs::create_dir_all(folder).expect("a folder");
     }
     std::fs::write(assets.join("land.mosaic"), &shipped).expect("write");
-    std::fs::copy(&program, built.join("atlas")).expect("a copy of the program");
+    e2e::second_name(&program, &built.join("atlas"));
     let (ended_well, seen, (said, complaint)) = look(&built.join("atlas"), &[]);
     assert!(ended_well && seen.as_ref() == Some(&with_its_own), "{said}{complaint}");
 
@@ -329,7 +308,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let files = shipped_files().map(|file| file.to_str().expect("a path of letters").to_string());
     let [land, lakes, ice] = files.each_ref().map(String::as_str);
     let own = |name: &str| home.join(format!("{name}.mosaic"));
@@ -341,7 +320,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
         let run = start(&program, &NORTH, options, &out);
         (run.status.success(), std::fs::read(&out).ok(), said(&run))
     };
-    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
     let only_land = bare.with(Features::LAND);
     let (with_lakes, with_ice) = (only_land.with(Features::LAKES), only_land.with(Features::ICE));
     let all = with_lakes.with(Features::ICE);
@@ -408,7 +387,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let files: Vec<_> = shipped_files().into_iter().chain(shipped_line_files()).collect();
     for file in &files {
         std::fs::copy(file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
@@ -420,7 +399,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
         let run = start(&program, &EUROPE, options, &out);
         (run.status.success(), std::fs::read(&out).ok(), said(&run))
     };
-    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
     let only_land = bare.with(Features::LAND);
     let ground = only_land.with(Features::LAKES).with(Features::ICE);
     let (with_rivers, with_borders) = (ground.with(Features::RIVERS), ground.with(Features::BORDERS));
@@ -522,13 +501,73 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 
+/// The Alps from the height at which roads are seen.
+const ALPS: Place = Place { lat: 48.0, lon: 12.0, alt: 600_000.0, ..DAY };
+
+/// No roads come with the program. Whoever names a file sees them on the land that does, in the picture that the
+/// engine makes of them, and says with a switch that they do not want to.
+#[test]
+fn e2e_roads_have_their_switch_and_their_file() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("options_roads").join("a program alone");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("a folder");
+    let (program, out) = (home.join("atlas"), home.join("picture.png"));
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    for file in shipped_files().into_iter().chain(shipped_line_files()) {
+        std::fs::copy(&file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
+    }
+    let written = |name: &str, strokes: &atlas_geo::strokes::Strokes| {
+        std::fs::write(home.join(name), atlas_assembler::write_strokes(strokes)).expect("write");
+        home.join(name).to_str().expect("a path of letters").to_string()
+    };
+    let roads = written("some roads", &some_roads());
+    let look = |options: &[&str]| {
+        let _ = std::fs::remove_file(&out);
+        let run = start(&program, &ALPS, options, &out);
+        (run.status.success(), std::fs::read(&out).ok(), said(&run))
+    };
+    let all = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let all = all.with(Features::LAKES).with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS);
+    let pictures = [all, all.with(Features::ROADS)].map(|features| picture(&ALPS, features, 3.0));
+    assert!(pictures[0] != pictures[1], "roads that nobody sees");
+    let gives = |options: &[&str], roads: bool, complains: &str| {
+        let (ended_well, seen, (said, complaint)) = look(options);
+        let line = said.lines().find(|line| line.starts_with("frame ")).unwrap_or_default();
+        assert!(ended_well && line.ends_with(if roads { ", roads on" } else { ", roads off" }), "{options:?}: {line}\n{complaint}");
+        assert!(seen.as_ref() == Some(&pictures[usize::from(roads)]), "{options:?}: another picture");
+        assert!(complaint.contains(complains) && complaint.is_empty() == complains.is_empty(), "{options:?}: {complaint}");
+    };
+    gives(&[], false, "");
+    gives(&["--roads", &roads], true, "");
+    gives(&["--no-roads"], false, "");
+    // What is off is not even looked at.
+    gives(&["--no-roads", "--roads", "/no/such/file"], false, "");
+    // Beside the program they are found as all else is. Then nobody asked for them, and one that is not in
+    // order takes nothing else away.
+    std::fs::copy(&roads, home.join("roads.strokes")).expect("a copy of the file");
+    gives(&[], true, "");
+    gives(&["--no-roads"], false, "");
+    // The gate has nothing against dashes, but no road has any.
+    let borders = shipped_line_files()[1].to_str().expect("a path of letters").to_string();
+    std::fs::copy(&borders, home.join("roads.strokes")).expect("a copy of the file");
+    gives(&[], false, "roads.strokes: roads that are dashes");
+    std::fs::remove_file(home.join("roads.strokes")).expect("take the roads away");
+    let lakes = shipped_files()[1].to_str().expect("a path of letters").to_string();
+    for (file, why) in [("/no/such/file", "/no/such/file"), (&borders, "roads that are dashes"), (&lakes, "something else than strokes")] {
+        let (ended_well, seen, (_, complaint)) = look(&["--roads", file]);
+        assert!(!ended_well && seen.is_none() && complaint.contains(why), "{file}: {complaint}");
+    }
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
 /// Where a screen has several small pixels in place of one, lines are as many times as wide, and
 /// nothing else is another.
 #[test]
 fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
     let _gpu = gpu_lock();
     let files = shipped_line_files().map(|file| file.to_str().expect("a path of letters").to_string());
-    let ground = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let ground = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let lines = ground.with(Features::RIVERS).with(Features::BORDERS);
     let mut pictures = Vec::new();
     for (density, option) in [(1.0, None), (1.0, Some("1")), (2.6, Some("2.6")), (8.0, Some("8"))] {
@@ -550,10 +589,12 @@ fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
 #[test]
 fn e2e_no_memory_for_the_land_is_said() {
     let _gpu = gpu_lock();
-    let place = e2e::source::artefacts("options_land_memory");
-    let (program, out) = (place.join("atlas"), place.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
-    std::fs::copy(shipped_file(), place.join("land.mosaic")).expect("a copy of the land");
+    let home = e2e::source::artefacts("options_land_memory").join("a program alone");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("a folder");
+    let (program, out) = (home.join("atlas"), home.join("picture.png"));
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
+    std::fs::copy(shipped_file(), home.join("land.mosaic")).expect("a copy of the land");
     // Without a window memory is asked for twice before that: for the picture, and to read it.
     let look = |options: &[&str]| {
         let _ = std::fs::remove_file(&out);
@@ -565,8 +606,9 @@ fn e2e_no_memory_for_the_land_is_said() {
     assert!(!ended_well && seen.is_none() && complaint.contains("vkAllocateMemory"), "{said}{complaint}");
     let (ended_well, seen, (said, complaint)) = look(&[]);
     assert!(ended_well && said.contains("land off") && complaint.contains("no land: vkAllocateMemory"), "{said}{complaint}");
-    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
     assert!(seen == Some(picture(&DAY, bare, 3.0)), "not the picture without land");
+    std::fs::remove_dir_all(&home).expect("clean up");
 }
 
 /// Numbers that are none, and numbers that make no sense: the program says so
@@ -624,7 +666,7 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
     }
     let programs = [&home, &downloads].map(|folder| folder.join("atlas"));
     for program in &programs {
-        std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), program).expect("a copy of the program");
+        e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), program);
     }
     let [alone, downloaded] = &programs;
     let real = e2e::vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");

@@ -472,18 +472,10 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 fn e2e_generated_spirv_matches_shader_sources() {
     use atlas_globe::shaders_gen::*;
     let root = root();
-    let read = |name: &str| std::fs::read_to_string(root.join("shaders").join(name)).expect("shader source");
-    // What it includes is a part of it.
-    let hash = |name: &str| {
-        let part = |line: &str| line.trim_end().strip_prefix("#include \"").and_then(|rest| Some(read(rest.strip_suffix('"')?)));
-        let whole: String = read(name).split_inclusive('\n').map(|line| part(line).unwrap_or_else(|| line.to_string())).collect();
-        fnv1a64(whole.as_bytes())
-    };
+    let hash = |name: &str| fnv1a64(&std::fs::read(root.join("shaders").join(name)).expect("shader source"));
     assert_eq!(hash("globe.vert"), GLOBE_VERT_SOURCE_FNV, "globe.vert changed: run `cargo run -p xtask -- shaders`");
     assert_eq!(hash("globe.frag"), GLOBE_FRAG_SOURCE_FNV, "globe.frag changed: run `cargo run -p xtask -- shaders`");
-    assert_eq!(hash("air_table.vert"), AIR_TABLE_VERT_SOURCE_FNV, "air_table.vert changed: run `cargo run -p xtask -- shaders`");
-    assert_eq!(hash("air_table.frag"), AIR_TABLE_FRAG_SOURCE_FNV, "air_table.frag changed: run `cargo run -p xtask -- shaders`");
-    for spv in [&GLOBE_VERT[..], &GLOBE_FRAG[..], &AIR_TABLE_VERT[..], &AIR_TABLE_FRAG[..]] {
+    for spv in [&GLOBE_VERT[..], &GLOBE_FRAG[..]] {
         assert_eq!(spv[0], 0x0723_0203, "SPIR-V magic");
         assert_eq!(spv[1] >> 16, 1, "SPIR-V major version");
         assert!(spv.len() > 100);

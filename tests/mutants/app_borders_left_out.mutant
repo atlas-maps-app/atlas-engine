@@ -4,8 +4,8 @@ killed-by: -p atlas_app --test options e2e_rivers_and_borders_have_their_switche
 --- find
             Features::RIVERS,
             Features::BORDERS,
-            Features::NAMES,
+            Features::ROADS,
 --- replace
             Features::RIVERS,
-            Features::NAMES,
+            Features::ROADS,
 --- end

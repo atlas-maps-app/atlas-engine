@@ -125,7 +125,7 @@ are always the same.
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
 | G, T, N, U, M, O, H | graticule, atmosphere, northern lights, sun, Moon, planets, stars on or off |
 | C, K, I | land (its coasts), lakes, ice on or off |
-| V, B | rivers, borders on or off |
+| V, B, Y | rivers, borders, roads on or off |
 | P | names of places on or off |
 | J | light and shadow on the ground on or off |
 | minus, equals | darker, brighter |

@@ -1,8 +1,0 @@
-# A table stays as it is as long as the viewer does, wherever the sun goes.
-file: crates/atlas_engine/src/air.rs
-killed-by: -p e2e --test air_table e2e_a_table_is_filled_when_the_viewer_or_the_sun_has_moved
---- find
-numbers.as_ref().filter(|numbers| *filled != Some(numbers.map(f32::to_bits)))
---- replace
-numbers.as_ref().filter(|numbers| !filled.is_some_and(|filled| filled[..4] == numbers.map(f32::to_bits)[..4]))
---- end

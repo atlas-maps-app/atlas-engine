@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -1776,28 +1776,24 @@ const PARTS: &[Part] = &[
         certain: &[glsl::LOG2],
         settings: &[19],
     },
-    // It looks up what the atmosphere works out otherwise ([`INSTEAD`]). (That the images are not even named
-    // without it: `e2e_no_program_asks_for_an_image_that_it_does_not_look_at`.)
+    // As rivers and borders.
     Part {
-        name: "table of the air",
-        feature: Features::AIR_TABLE,
+        name: "roads",
+        feature: Features::ROADS,
         switch: 20,
-        within: Some(0),
+        within: Some(10),
         output: OutputMode::LinearHdr,
         calls: &[],
         certain: &[],
         settings: &[],
     },
 ];
-/// Parts that have code for when all of them are on, by their switches. The air that the Moon
-/// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
-/// of its own: it is gone as soon as one of them is off. (These were pairs until 2026-12-24, when no part within another had
-/// anything to do with a third.)
-const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 20]];
-/// A part that does in its own way what the part does that it is within, by their switches: with it on, that
-/// one's way is gone, and nobody reads the setting that comes third. (That is how many steps there are along a ray. How
-/// many there are to the sun is still asked, for the light on the ground.)
-const INSTEAD: &[(u32, u32, u32)] = &[(20, 0, 2)];
+/// Parts that have code for when both of them are on, by their switches. The air that the Moon
+/// shines on belongs to the atmosphere as much as to the Moon.
+const TOGETHER: &[(u32, u32)] = &[(0, 14)];
+/// Parts that share code which is there when either of them is on, by their switches: how much of a pixel borders
+/// cover and how much roads do is read at once.
+const EITHER: &[(u32, u32)] = &[(13, 20)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1823,72 +1819,65 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         };
         reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
     };
-    // What is there only while all of them are on: without any one of them there is nothing of it.
-    let shared: Vec<(&[u32], BTreeSet<_>)> = TOGETHER
+    // What is there only while two are on: neither of them has it alone.
+    let shared: Vec<((u32, u32), BTreeSet<_>)> = TOGETHER
         .iter()
-        .map(|&together| {
-            let without = |off: Option<u32>| -> BTreeSet<_> {
-                let on = |switch: &u32| together.contains(switch) && off != Some(*switch);
-                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on(switch)))).collect();
+        .map(|&(one, other)| {
+            let blocks = |on: &[u32]| -> BTreeSet<_> {
+                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on.contains(switch)))).collect();
                 reachable(&fixed).blocks().clone()
             };
-            let mut shared = without(None);
-            for one in together {
-                let there = without(Some(*one));
-                shared.retain(|block| !there.contains(block));
-            }
-            assert!(!shared.is_empty(), "{together:?} have nothing together");
-            (together, shared)
+            let alone = &blocks(&[one]) | &blocks(&[other]);
+            let shared: BTreeSet<_> = blocks(&[one, other]).difference(&alone).copied().collect();
+            assert!(!shared.is_empty(), "{one} and {other} have nothing together");
+            ((one, other), shared)
         })
         .collect();
-    // What a part takes the place of, whatever else is on.
-    let replaced = |switch: u32| -> BTreeSet<_> {
-        let with = |on: u32| switches.iter().map(|other| (*other, if *other == switch { on } else { 1 })).collect::<Vec<_>>();
-        reachable(&with(0)).blocks().difference(reachable(&with(1)).blocks()).copied().collect()
-    };
-    let instead: Vec<((u32, u32), BTreeSet<_>)> = INSTEAD.iter().map(|&(one, other, _)| ((one, other), replaced(one))).collect();
-    assert!(instead.iter().all(|(_, blocks)| !blocks.is_empty()), "a part that is to take the place of something");
-    for part in PARTS {
+    // What is there while either of two is on: each of them has it alone.
+    let either: Vec<((u32, u32), BTreeSet<_>)> = EITHER
+        .iter()
+        .map(|&(one, other)| {
+            let [first, second] = [one, other].map(|switch| own(PARTS.iter().find(|part| part.switch == switch).expect("a part")));
+            let both: BTreeSet<_> = first.intersection(&second).copied().collect();
+            assert!(!both.is_empty(), "{one} and {other} have nothing in common");
+            assert!(both.len() < first.len().min(second.len()), "{one} or {other} has nothing of its own");
+            ((one, other), both)
+        })
+        .collect();
+    // Every combination, worked out once: bit n says whether the nth part is on. Step counts and the output mode
+    // are left open: this holds for every value they can have.
+    let all: Vec<Reachable> = (0..1usize << switches.len())
+        .map(|on| reachable(&switches.iter().enumerate().map(|(n, switch)| (*switch, (on >> n & 1) as u32)).collect::<Vec<_>>()))
+        .collect();
+    for (n, part) in PARTS.iter().enumerate() {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
         let inner: Vec<_> =
             PARTS.iter().filter(|inner| inner.within == Some(part.switch)).map(|inner| (inner.switch, own(inner))).collect();
         let own = own(part);
         assert!(!own.is_empty(), "{}: switching the part off removes no code", part.name);
-        for combination in 0..1u32 << others.len() {
-            // Step counts and the output mode are left open: this holds for
-            // every value they can have.
-            let with = |on: u32| -> Vec<(u32, u32)> {
-                let others = others.iter().enumerate().map(|(i, s)| (*s, combination >> i & 1));
-                others.chain([(part.switch, on)]).collect()
-            };
-            let (off, on) = (reachable(&with(0)), reachable(&with(1)));
-            let is_on = |switch: u32| with(0).contains(&(switch, 1));
+        for without in (0..all.len()).filter(|combination| combination >> n & 1 == 0) {
+            let (off, on) = (&all[without], &all[without | 1 << n]);
             for &setting in part.settings {
-                let own_way = !INSTEAD.iter().any(|(one, other, its)| (*other, *its) == (part.switch, setting) && is_on(*one));
                 assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
-                assert_eq!(on.reads_constant(setting), own_way, "{}: setting {setting} is read with the part on", part.name);
+                assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
             }
             let vanishing: BTreeSet<_> = on.blocks().difference(off.blocks()).copied().collect();
-            let mut expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
+            let is_on = |switch: u32| switches.iter().zip(0..).any(|(s, n)| *s == switch && without >> n & 1 == 1);
+            let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
-                let others_are_on = |together: &[u32]| together.iter().all(|switch| *switch == part.switch || is_on(*switch));
-                let shared = shared.iter().filter(|(together, _)| together.contains(&part.switch) && others_are_on(together));
-                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
+                let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
+                let is_with = |((one, other), _): &&((u32, u32), _)| other_is_on(*one, *other) || other_is_on(*other, *one);
+                let shared = shared.iter().filter(is_with).flat_map(|(_, blocks)| blocks);
+                let mut expected: BTreeSet<_> = own.iter().chain(inner).chain(shared).copied().collect();
+                // What the other one needs as well stays.
+                either.iter().filter(is_with).for_each(|(_, blocks)| expected.retain(|block| !blocks.contains(block)));
+                expected
             } else {
                 BTreeSet::new()
             };
-            for ((one, within), blocks) in &instead {
-                if is_on(*one) && (is_on(*within) || part.switch == *within) {
-                    expected.retain(|block| !blocks.contains(block));
-                }
-            }
-            assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {:?}", part.name, with(1));
-            // And what is there only without it.
-            let back: BTreeSet<_> = off.blocks().difference(on.blocks()).copied().collect();
-            let replaced = instead.iter().find(|((one, within), _)| *one == part.switch && is_on(*within));
-            let replaced = replaced.map(|(_, blocks)| off.blocks().intersection(blocks).copied().collect()).unwrap_or_default();
-            assert_eq!(back, replaced, "{}: what is there in its place: {:?}", part.name, with(0));
+            let with: Vec<u32> = others.iter().copied().filter(|other| is_on(*other)).collect();
+            assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {with:?} are on", part.name);
         }
 
         // Its calls, with every other part off but the one it is a part of.
@@ -1940,11 +1929,9 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 13] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
-        ("air_table.vert", &AIR_TABLE_VERT, 0),
-        ("air_table.frag", &AIR_TABLE_FRAG, 0),
         ("land.vert", &LAND_VERT, 0),
         ("cover.vert", &COVER_VERT, 0),
         ("cover.frag", &COVER_FRAG, 0),
@@ -1955,9 +1942,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
     ];
-    // (A .glsl is a part of some of them.)
-    let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
-    let sources = files.filter(|file| file.extension().is_none_or(|kind| kind != "glsl")).count();
+    let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
     for (name, words, arc_cosines) in programs {
         let module = Module::parse(words).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -2067,19 +2052,13 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
 /// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
-///
-/// Out of a table (`docs/parts/atmosphere.md`, "The table") the same air takes 76 less and no loop, in every tier. With the
-/// Moon it is 45 less: its light in the air is in a table of its own, and they are for the nights on which one sees that.
-const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 24] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
     (Features::ATMOSPHERE, 335, 1),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 259, 0),
     (Features::ALL, 429, 1),
-    (Features::ALL.with(Features::AIR_TABLE), 353, 0),
     (Features::AURORA, 637, 2),
     (Features::ALL.with(Features::AURORA), 989, 3),
-    (Features::ALL.with(Features::AURORA).with(Features::AIR_TABLE), 913, 2),
     (Features::SUN, 120, 0),
     (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
     (Features::LAND, 91, 0),
@@ -2101,7 +2080,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
     ),
     (Features::MOON, 217, 2),
     (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
-    (Features::ATMOSPHERE.with(Features::MOON).with(Features::AIR_TABLE), 460, 2),
     (Features::RELIEF, 186, 0),
     (
         Features::ALL
@@ -2129,6 +2107,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
         1273,
         5,
     ),
+    (Features::LAND.with(Features::ROADS), 99, 0),
+    (Features::LAND.with(Features::BORDERS).with(Features::ROADS), 102, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2139,39 +2119,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        1382,
+            .with(Features::RELIEF)
+            .with(Features::ROADS),
+        1388,
         5,
-    ),
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        1337,
-        4,
-    ),
-    // By day.
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        777,
-        2,
     ),
 ];
 
@@ -2196,7 +2147,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
         (18, on(Features::RELIEF)),
-        (20, on(Features::AIR_TABLE)),
+        (20, on(Features::ROADS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2259,7 +2210,8 @@ fn named_numbers(text: &str) -> BTreeMap<String, Vec<f64>> {
 /// other side. The tests of pictures fail as well if they differ, but in words about geometry.
 #[test]
 fn e2e_colours_are_the_same_in_the_shader_and_in_the_engine() {
-    const BOTH: [&str; 6] = ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO"];
+    const BOTH: [&str; 8] =
+        ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO", "MOTORWAY_COLOR", "ROAD_COLOR"];
     let root = root();
     let [shader, engine] = ["shaders/globe.frag", "crates/atlas_globe/src/lib.rs"].map(|file| named_numbers(&read(&root, file)));
     let both: Vec<&str> = shader.keys().filter(|name| engine.contains_key(*name)).map(String::as_str).collect();
