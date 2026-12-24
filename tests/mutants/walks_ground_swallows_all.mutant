@@ -1,0 +1,9 @@
+# Only the ground that is looked at sends light back. Where light comes down to the ground
+# on its way through the air, all of it is gone.
+file: tests/e2e/src/walks.rs
+killed-by: -p e2e --test walks e2e_walks_lose_no_light_where_nothing_takes_any
+--- find
+weight *= self.air.ground_albedo[colour];
+--- replace
+weight *= if turn == 0 { self.air.ground_albedo[colour] } else { 0.0 };
+--- end

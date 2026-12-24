@@ -29,6 +29,11 @@ read back and judged. Four kinds of judgement, in order of preference:
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
      The converged shader matches it within 0.14%, tier 3 within 2% to 18%
      depending on the regime.
+   - `walks.rs`: light that turns any number of times, by random walks from the eye to the sun.
+     Each answer comes with its error. They are held against published numbers for layers of air
+     and haze, against the light that an all white Earth may not lose, and for the first turn
+     against the reference above. What they will judge is not in the engine yet
+     ([atmosphere](parts/atmosphere.md#light-that-turns-more-than-once)).
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
@@ -45,17 +50,6 @@ read back and judged. Four kinds of judgement, in order of preference:
      name's place says. And 256 places in every pixel, asked whether they are inside of the
      typeface's outlines. `names_chosen.rs` follows the rule by which names are chosen in another
      space, and needs no GPU.
-   - `buildings.rs`: where the corners of a building are on the ellipsoid, and how much lies inside
-     of its outlines, from the map alone. The mesh is asked in whole numbers whether it is closed,
-     what is in it and where it looks. What parts make of a building is asked at many places in it
-     and around it, at each height.
-   - `slopes.rs`: how high a roof with a face above every wall is, by two rules that know no faces:
-     distances measured in squares, and the lowest of slabs on walls and tracks.
-   - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
-     ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it, and the engine's pictures can be as soon as there are any.
-   - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
-     asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -371,12 +365,11 @@ mapped) so a failure can be looked at.
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
-| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
+| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |
 | Moonlight | on the ground as bright as published at every phase, and from where the Moon stands; on the ground and in the air what the `f64` reference makes of a sun there with that light, by night and together with the last light of a dusk, in every tier; none by day or when the Moon has set, and no leap when it begins, on every output; a night by full Moon half as bright as a day, and eyes that open further every night after it |
-| Glare of the Moon | against the published one of 2,800 places on its lit side together, in `f64`, at any size and phase, in the picture and beside it, on any screen; what it is for: at every exposure the lit part has three times the light of the dark one, and no planet has a brighter glare, by numbers through a year and in pictures; sets with as much of the disc as is left; dimmed and reddened as the atmosphere's reference says; no draw, no other program, not sent when nobody would see it, and none for a Moon alone |
 | Planets, points of light | their places, magnitudes and colours against published ones; in the picture against a bell in `f64`: where each stands, over which pixels its light goes and that none of it gets lost, through any lens and on any screen, and how the glare of what is over white lies around it; as bright for a display wherever between the pixels it is; a draw for each that has light in the picture, and for no other; 25 of them where an almanac sees them from one place on the ground; behind the Earth, the sun and the Moon; dimmed and reddened by the air; on every output; the brighter one where two overlap; by day as faint as they are beside the sky, and none in a small picture, by night all of them; changes no pixel but its own; one program for all of them and the globe; too many, and lights that are no numbers; absent when off |
 | Stars | those that ship: the 25 brightest and six double ones where and as bright as published, four constellations, as many of each magnitude as others have counted, their colours against Planck's spectra; how the sky turns against a published example and all known terms; in the picture against a second sky in `f64`: every pixel has the light and the glare of those that are there, through any lens, on any screen, from 1950 to 2050; behind the Earth, and behind the Moon when Aldebaran was; by night as many as can be seen and no more, by day none; around the pole in a day; they change no pixel but their own, and cut neither each other nor a planet; 16,384 of them, and a sky of nonsense; a file with more light than a sky has, or more stars in one place, is refused |
 | Stars and the engine | come, go and are replaced, with and without land, in a window that changes; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; off, or without any, every word that the driver hears is the one without them; refused if they do not fit; in the program with a switch, a key and a file of their own |

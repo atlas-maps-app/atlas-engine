@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-max(log2(1.0 + v_glare.w * near * near * near) - 0.2885, 0.0)
+max(near * near * near - v_glare.w, 0.0)
 --- replace
-log2(1.0 + v_glare.w * near * near * near)
+near * near * near
 --- end

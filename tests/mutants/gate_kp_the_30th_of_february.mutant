@@ -1,8 +1,0 @@
-# A day that there is not becomes one of the next month.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-first_day(year, month + 1)).contains(&day)
---- replace
-first_day(year, month) + 31).contains(&day)
---- end

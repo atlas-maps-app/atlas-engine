@@ -1,9 +1,0 @@
-# That somebody else has it counts as a disk that does not work.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test alone
---- find
-            Err(Error::System(c::EWOULDBLOCK)) => Ok(None),
-
---- replace
-
---- end

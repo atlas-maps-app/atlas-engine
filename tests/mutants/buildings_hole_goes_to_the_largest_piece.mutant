@@ -1,8 +1,0 @@
-# A hole in a building that stands in the yard of another one becomes a hole of the other one.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler --lib buildings::outline
---- find
-around.min_by_key(|piece| area(&piece.walks[0]))
---- replace
-around.max_by_key(|piece| area(&piece.walks[0]))
---- end

@@ -1,8 +1,0 @@
-# A tile may be in a file twice.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
---- find
-before.is_some_and(|before| before >= tile)
---- replace
-before.is_some_and(|before| before > tile)
---- end

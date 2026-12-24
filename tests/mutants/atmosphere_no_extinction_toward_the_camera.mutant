@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
 --- find
-vec3 tr = extinction(depth + 0.5 * rho + to_sun);
+extinction(depth + there * (0.5 * ds * k) + to_light)
 --- replace
-vec3 tr = extinction(to_sun);
+extinction(to_light)
 --- end

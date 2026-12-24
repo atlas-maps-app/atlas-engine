@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-reach = max(reach, exp2(0.66667 * log2(v_glare.w / 0.2214)) - 8.927);
+reach = max(reach, exp2(-0.66667 * log2(v_glare.w)) - 8.927);
 --- replace
 reach = max(reach, 0.0);
 --- end

@@ -1,8 +1,0 @@
-# A clock that is far ahead is believed, and asks for the last day of the list, again and again.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --test every_request
---- find
-(place < COUNT).then_some(Self(place))
---- replace
-Some(Self(place))
---- end

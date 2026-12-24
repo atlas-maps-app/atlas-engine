@@ -1,8 +1,0 @@
-# Whoever says how the ridges of a block round a yard lie gets one over the yard.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_a_block_round_a_yard
---- find
-        is_said && outline.walks.len() == 1 || outline
---- replace
-        is_said || outline
---- end

@@ -1,8 +1,0 @@
-# Of an outline that is too narrow for a roof comes one without anything that goes up.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_any_outline
---- find
-(deepest > 0.0).then(|| net.rounded(high))
---- replace
-(deepest >= 0.0).then(|| net.rounded(high))
---- end

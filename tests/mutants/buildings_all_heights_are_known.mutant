@@ -1,7 +1,0 @@
-# A building that is as high as others of its kind passes for one of which somebody knows it.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_buildings_begin_and_end
---- find
-solid.guessed = self.said.is_silent();
---- replace
---- end

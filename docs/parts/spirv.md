@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 106,752 bytes. In the application they take 35,235 (`pack.rs`). A word
+The nine programs have 108,908 bytes. In the application they take 36,003 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,34 +133,33 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 10,613 | |
-| all | 9,926 | 1,229 |
-| all but the planets | 9,643 | 1,192 |
-| without the Moon either | 8,458 | 1,015 |
-| nor rivers and borders | 8,378 | 1,005 |
-| nor ice | 8,310 | 995 |
-| nor any land | 8,159 | 981 |
-| nor the sun | 7,852 | 938 |
-| aurora | 5,752 | 637 |
-| atmosphere and graticule | 4,191 | 378 |
-| atmosphere | 3,604 | 284 |
-| Moon | 3,007 | 217 |
-| planets | 2,374 | 114 |
-| sun | 2,398 | 120 |
-| graticule | 2,678 | 171 |
-| land, rivers and borders | 2,322 | 101 |
-| land and ice | 2,310 | 101 |
-| land | 2,242 | 91 |
-| none | 2,091 | 77 |
+| the whole shader | 11,469 | |
+| all | 10,216 | 1,261 |
+| all but the planets | 9,968 | 1,229 |
+| without the Moon either | 8,795 | 1,057 |
+| nor rivers and borders | 8,715 | 1,047 |
+| nor ice | 8,647 | 1,037 |
+| nor any land | 8,496 | 1,023 |
+| nor the sun | 8,189 | 980 |
+| aurora | 5,893 | 637 |
+| atmosphere and graticule | 4,528 | 420 |
+| atmosphere | 3,941 | 326 |
+| Moon | 3,148 | 217 |
+| planets | 2,480 | 109 |
+| sun | 2,539 | 120 |
+| graticule | 2,819 | 171 |
+| land, rivers and borders | 2,463 | 101 |
+| land and ice | 2,451 | 101 |
+| land | 2,383 | 91 |
+| none | 2,232 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, and 33 for the planets. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, and 28 for the planets. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 741 words and 45 instructions that do work without points of light, 1,780 and 182
-with planets, and 2,073 and 221 with stars, with planets or without. With everything on it has 2,371 and
-265: it knows the air and the sun then, and the Moon, whose [glare](moon.md#its-glare) it works out as well.
+triangles: it has 718 words and 45 instructions that do work without points of light, 1,694 and 186
+with planets, and 1,992 and 226 with stars, with planets or without.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
 the same as before its light did, and 48 without planets the same as before they came. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
@@ -211,12 +210,6 @@ drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Togg
 less than 1 now, as Dawn does, and a test looks at all nine programs
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
-
-No program for corners has a way out (`return`) before its end. glslc puts all of a program that has
-one into a `switch` with nothing but a default case, and if a loop comes after the way out Mesa's
-compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
-program for lines had four of them. They are ifs around the rest now, and a test looks at all five
-programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 
 ## Known flaws
 

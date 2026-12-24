@@ -1,8 +1,0 @@
-# What is said to end below the place where it begins is built upside down, or not at all.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-let top = if height < bottom { bottom + height } else { height };
---- replace
-let top = height.max(bottom);
---- end

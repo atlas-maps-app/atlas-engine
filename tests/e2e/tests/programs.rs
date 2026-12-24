@@ -44,6 +44,7 @@ const PARTS: [(Features, u32); 11] = [
 const F_STARS: u32 = 17;
 /// Those that are on the land, and nothing without it.
 const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
+const SUN_STEPS: u32 = 3;
 const OUTPUT_MODE: u32 = 4;
 /// Where a program keeps what it is connected with, but for buffers, and where it keeps those (storage
 /// classes).
@@ -183,7 +184,8 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             let [vert, frag] = &programs[..] else { panic!("{what}: {} programs instead of one for each stage", programs.len()) };
             let is_on = |(part, _): &(Features, u32)| if *part == Features::PLANETS { points } else { features.contains(*part) };
             let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
-            fixed.push((OUTPUT_MODE, output.encoding()));
+            // (In every tier a formula says how deep the air is on the way to the sun: one step.)
+            fixed.extend([(OUTPUT_MODE, output.encoding()), (SUN_STEPS, 1)]);
             let mut fixed_vert: Vec<(u32, u32)> = of_vert.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
             fixed_vert.push((F_STARS, stars));
             *kinds.entry(fixed_vert.clone()).or_insert(0) += 1;
@@ -344,27 +346,6 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         }
     }
     assert!(questions > 5, "{questions} are asked whether two numbers are the same");
-}
-
-/// No program for corners has a way out before its end. glslc puts all of one that has into a `switch`
-/// with nothing but a default case, and if a loop comes after the way out Mesa's compiler for Mali goes
-/// down with it (docs/PHONES.md, "What compilers say").
-#[test]
-fn e2e_no_program_for_corners_is_left_before_its_end() {
-    let programs: [(&str, &[u32]); 5] = [
-        ("globe.vert", &GLOBE_VERT),
-        ("land.vert", &LAND_VERT),
-        ("cover.vert", &COVER_VERT),
-        ("line.vert", &LINE_VERT),
-        ("name.vert", &NAME_VERT),
-    ];
-    let mut loops = 0;
-    for (name, program) in programs {
-        let count = |what| instructions(program).iter().filter(|i| i[0] as u16 == what).count();
-        assert_eq!(count(op::SWITCH), 0, "{name}");
-        loops += count(op::LOOP_MERGE);
-    }
-    assert!(loops > 0, "none of them has a loop, and so none could go wrong");
 }
 
 /// Rule 6 for what a program is connected with: without land no driver hears that

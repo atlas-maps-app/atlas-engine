@@ -1,8 +1,0 @@
-# A clock that stands in 1980 is believed, and a request goes out that is in no list.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --test every_request
---- find
-.checked_sub(FIRST)?
---- replace
-.saturating_sub(FIRST)
---- end

@@ -1,8 +1,0 @@
-# Corners go to the next step towards the middle of the tile and not to the nearest one.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_buildings_stand
---- find
-[p.x, p.y].map(|metres| (metres * steps).round());
---- replace
-[p.x, p.y].map(|metres| (metres * steps).trunc());
---- end

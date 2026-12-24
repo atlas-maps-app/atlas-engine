@@ -1,11 +1,8 @@
-# A Moon that has set shines through the Earth on the air above.
+# A Moon that has set shines through the Earth on the air above: as if it were as high over the horizon as it is below.
 file: shaders/globe.frag
 killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
 --- find
-                    vec3 to_sun = sun_depth(p, from, k.y, lit);
+                            over.x = dot(p, to);
 --- replace
-                    vec3 to_sun = sun_depth(p, from, k.y, lit);
-                    if (F_MOON) {
-                        lit = lit || pc.moonlight.w > 0.0;
-                    }
+                            over.x = abs(dot(p, to));
 --- end

@@ -294,7 +294,9 @@ impl Reader {
     /// An instruction in a block, by its number and with the words after that.
     fn instruction(&mut self, op: u16, w: &[u32]) -> Result<(), String> {
         match (op, w) {
-            // OpPhi: another number for each block that control can come from. (Some are made further below.)
+            // OpPhi: another number for each block that control can come from. (Some are made further below.) If that is
+            // only one, as where a part of a program was cut out, it is a copy.
+            (245, [ty, id, of, _]) => self.copy(*ty, *id, self.value(*of)?.to_vec()),
             (245, [ty, id, from @ ..]) => {
                 let numbers = self.keep(*id, self.size(*ty)?, false);
                 for (nth, number) in numbers.iter().enumerate() {
@@ -787,6 +789,26 @@ mod tests {
             DONE,
         ];
         assert_eq!(keeps(&[], body), Ok(5));
+    }
+
+    #[test]
+    fn what_comes_from_one_side_only_is_the_same_number() {
+        // Where the other side of a branch was cut away: x and y go on under other names, and one instruction needs
+        // both names of each.
+        let body: &[Op] = &[
+            ARRIVES,
+            X,
+            Y,
+            (GO, &[31]),
+            (LABEL, &[31]),
+            (PHI, &[FLOAT, 50, 41, 30]),
+            (PHI, &[FLOAT, 51, 42, 30]),
+            (80, &[VEC4, 52, 41, 42, 50, 51]),
+            (148, &[FLOAT, 53, 52, 52]),
+            (STORE, &[OUT, 53]),
+            DONE,
+        ];
+        assert_eq!(keeps(&[], body), Ok(2));
     }
 
     #[test]

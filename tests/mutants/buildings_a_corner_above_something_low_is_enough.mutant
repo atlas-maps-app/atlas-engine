@@ -1,8 +1,0 @@
-# What is above a passage stands on whatever is below any piece of it.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-is_ok_and(|left| 2 * size(&left) <= size(&part.pieces))
---- replace
-is_ok_and(|left| size(&left) < size(&part.pieces))
---- end

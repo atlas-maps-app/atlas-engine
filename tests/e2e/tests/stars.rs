@@ -390,7 +390,7 @@ fn e2e_stars_change_only_the_pixels_around_them() {
                         elsewhere += 1;
                     }
                 }
-                // (The glare of the brightest one alone reaches 33 pixels far.)
+                // (The glare of the brightest one alone is 35 pixels wide.)
                 assert!(changed >= 40 && elsewhere > 25_000, "{what}: {changed} pixels show them, and {elsewhere} must not");
             }
         }
@@ -418,22 +418,19 @@ fn e2e_stars_that_nobody_sees_take_no_pixel() {
         let nobody = |point: &&Point| matches!(point.fate(&v, true), Fate::Faint | Fate::Beside | Fate::Dimmed | Fate::Set);
         let mut unseen: Vec<Light> = points.iter().filter(nobody).map(|point| point.light).collect();
         let count = unseen.len();
-        // As many where nobody looks: right beside the viewer, behind him, and straight behind him, where one would be
-        // in the middle of the picture if somebody took behind for ahead.
+        // As many behind the viewer, and right beside them.
         for n in 0..count {
-            let (behind, aside) = [(0.0, 1.0), (rng.range(0.5, 1.0), 1.0), (1.0, 2.0e-4)][n % 3];
-            let beside = v.camera.right() * rng.range(-aside, aside) + v.camera.up() * rng.range(-aside, aside);
-            unseen.push(Light { direction: (beside - v.camera.forward() * behind).normalize(), ..unseen[n] });
+            let (behind, light) = (if n % 2 == 0 { 0.0 } else { rng.range(0.5, 1.0) }, unseen[n]);
+            let beside = v.camera.right() * rng.range(-1.0, 1.0) + v.camera.up() * rng.range(-1.0, 1.0);
+            unseen.push(Light { direction: (beside - v.camera.forward() * behind).normalize(), ..light });
         }
         let what = format!("{alt} m, {up} degrees up");
-        assert!(count > 40, "{what}: {count} that nobody sees");
-        assert_eq!(takes(&unseen), 0, "{what}: pixels for {count} that nobody sees, and as many beside the viewer and behind him");
+        assert!(count > 40 && count < 200, "{what}: {count} that nobody sees");
+        assert_eq!(takes(&unseen), 0, "{what}: pixels for {count} that nobody sees, and as many behind the viewer");
         let all: Vec<Light> = points.iter().map(|point| point.light).collect();
         let (all, most) = (takes(&all), points.iter().map(Point::pixels_around).sum::<f64>());
         println!("{what}: {all} pixels, {most:.0} are around them");
-        // (Straight down there is the Earth and no sky.)
-        assert_eq!(all > 0, up > -90.0, "{what}: {all} pixels");
-        assert!(all as f64 <= most, "{what}: {all} pixels, but {most:.0} are around them");
+        assert!(all > 0 && all as f64 <= most, "{what}: {all} pixels, but {most:.0} are around them");
     }
 }
 

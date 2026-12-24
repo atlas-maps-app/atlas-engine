@@ -1,8 +1,0 @@
-# The length that the server says is the limit.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-    if length > most {
---- replace
-    if length > received.len() {
---- end

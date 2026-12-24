@@ -1,8 +1,0 @@
-# After half a day without a connection nobody is asked for another one, since there were so many questions.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_machine_without_a_connection_is_no_server_that_fails
---- find
-used: before.used.max(now), failures: before.failures, ..asked
---- replace
-failures: before.failures, ..asked
---- end

@@ -1,8 +1,0 @@
-# A face may have a corner that is not there: the one after the last.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-                if i >= all {
---- replace
-                if i > all {
---- end

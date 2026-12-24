@@ -1,8 +1,0 @@
-# Just after midnight there is no number yet of the new day, and nothing else was asked for.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --test every_request
---- find
-Date(self.day().0 - 1)
---- replace
-self.day()
---- end

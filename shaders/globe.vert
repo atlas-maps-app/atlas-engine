@@ -31,9 +31,7 @@ layout(push_constant, std430) uniform Push {
     vec3 point;
     // Four numbers of 8 bits: how much red, green and blue there is in that light,
     // in hundredths of what sunlight has, and how many pixels of this screen look
-    // like one, in 15ths (no fewer than 1.4: atlas_globe::points). In the highest bit
-    // whether it is the light of the Moon: its glare is for the triangle that covers the
-    // screen.
+    // like one, in 15ths (no fewer than 1.4: atlas_globe::points).
     uint look;
     // For stars these four are how the sky is turned: a quaternion, whose square is
     // that number of pixels.
@@ -53,18 +51,15 @@ out gl_PerVertex {
 // the next if the picture goes from -1 to 1 (zw).
 layout(location = 0) flat out vec4 v_picture;
 // Where the point is, in pixels (xy). At a distance of 1/z of them a pixel gets 1/e of
-// its light. Its glare is as bright everywhere up to so far from it, in these units, that
-// this is the square of it (w: 0, but for the Moon).
-layout(location = 1) flat out vec4 v_point;
+// its light.
+layout(location = 1) flat out vec3 v_point;
 // xyz: that light  w: how much of it is so little that nobody sees it
 layout(location = 2) flat out vec4 v_light;
-// Its glare: what is too bright for the screen scatters in the eye.
-// xyz: how bright it looks for every doubling  w: how strong it is
+// The same for its glare: what is too bright for the screen scatters in the eye.
 layout(location = 3) flat out vec4 v_glare;
 
-// Glare that is so strong, for a white of 1, looks 0.7 times as bright, and what is
-// stronger as bright as the logarithm of that (globe.frag, docs/parts/planets.md).
-const float DAZZLES = 0.01;
+// Of glare nobody misses this much: a step and a half on the screen.
+const float FAINTEST_GLARE = 2e-3;
 // And no point is brighter than this, or it would fill the picture through a long lens.
 // To the naked eye Venus is as bright, and no star is.
 const float BRIGHTEST = 2000.0;
@@ -87,17 +82,15 @@ void main() {
     vec2 middle = 0.5 * floor(2.0 * half_a_screen / pc.cam_u.w + 0.5);
     v_picture = vec4(middle, 1.0 / middle);
     if (F_POINTS) {
-        v_point = vec4(0.0);
+        v_point = vec3(0.0);
         v_light = vec4(0.0);
         v_glare = vec4(0.0);
         vec3 to = pc.point + 1e-18; // (so that it is a direction without a point, too)
         float most = length(pc.point);
         vec4 look = unpackUnorm4x8(pc.look);
-        float fine = float(pc.look >> 24 & 127u) / 15.0; // so many pixels look like one of an ordinary screen
-        bool screen = most == 0.0 || pc.look >> 31 == 1u; // the triangle that covers it
+        float fine = 255.0 / 15.0 * look.w; // so many pixels look like one of an ordinary screen
         if (F_STARS) {
             if (gl_VertexIndex > 2) {
-                screen = false;
                 uvec4 it = star[gl_VertexIndex / 3 - 1];
                 vec4 turn = vec4(pc.point, uintBitsToFloat(pc.look));
                 fine = dot(turn, turn);
@@ -114,12 +107,11 @@ void main() {
         // What nobody sees has no triangle: until somebody does, all three corners of a light are in one place.
         // (Those of the globe's own one remain where they are. A light that kept them would draw the
         // whole globe once more, and the picture would not even show it.)
-        if (!screen) {
+        if (gl_VertexIndex > 2 || most > 0.0) {
             ndc = vec2(2.0);
         }
         to = normalize(to);
-        most *= pc.cam_r.w; // from here on as on the screen
-        most = screen ? most : min(most, BRIGHTEST);
+        most = min(most * pc.cam_r.w, BRIGHTEST); // from here on as on the screen
         // Where in the picture it is. (Of what is not ahead there is no light.)
         vec2 at = vec2(dot(to, right), -dot(to, above)) / (half_a_screen * half_a_screen * max(dot(to, front), 1e-3));
         // Where the way there comes closest to the Earth. (Of who is far away it is known where the
@@ -147,49 +139,32 @@ void main() {
         if (most * comes.x > FAINTEST) {
             // Eyes see no colour in what is faint.
             vec3 color = mix(vec3(1.0), look.xyz * 2.55, min(0.25 * most, 1.0)) / pc.cam_r.w;
-            float little = FAINTEST / most;
-            float reach = -log(little); // the square of how far away there is no more than that
-            // Behind the sun and the Moon there is no light, and no glare.
-            float radius = 1e-9, enough = 1.0 / most; // with so much of its light it is as bright as white
-            float high = radius; // so far up and down from its middle there is light
+            v_light = vec4(color * most, FAINTEST / most);
+            float reach = -log(v_light.w); // the square of how far away there is as little
+            // Behind the Earth, the sun and the Moon there is no light, and no glare. (With air, too: what
+            // is said above of a way through the ground lets a bright light shine for minutes after it has
+            // set.)
+            comes *= step(into, 0.0);
             if (F_SUN) {
                 comes *= step(dot(to, pc.sun.xyz), 0.99998919);
             }
             if (F_MOON) {
-                float sine = length(pc.moon.xyz);
-                if (screen) { // it is no point
-                    radius = sine;
-                    enough = 1.0 / (pc.moon.w * pc.cam_r.w);
-                    // That is as far as the edge of the disc. Up is away from the Earth, across the way there.
-                    high = sine - abs(dot(normalize(o - to * b + 1e-9), to - pc.moon.xyz / sine));
-                } else {
-                    comes *= step(sine, distance(to, pc.moon.xyz / sine));
-                }
+                comes *= step(length(pc.moon.xyz), distance(to, normalize(pc.moon.xyz)));
             }
-            // Nor behind the Earth. The Moon's sets as slowly as its lit part: `below` is how far the middle of
-            // the light is under the edge of the Earth, as an angle. (With air, too: what is said above of a way
-            // through the ground lets a bright light shine for minutes after it has set.)
-            float level = max(down, 0.0);
-            float below = min(down, 0.0) + into / (level + sqrt(max(level * level - into, 0.0)));
-            comes *= clamp(0.5 - 0.5 * below / high, 0.0, 1.0);
-            // What is more than white. (Of a glare as faint as this nobody would see anything.)
-            float over = most * (comes.x - enough);
-            if (over > 2e-3) {
+            // (A little more than white, so that nothing is divided by 0. Nobody would see that glare.)
+            if (most * comes.y > 1.002) {
                 // See globe.frag for how it spreads, and for why there is no pow().
-                v_glare = vec4(color * comes * (DAZZLES * 0.6931472 / comes.x), 0.8685 / DAZZLES * over);
-                reach = max(reach, exp2(0.66667 * log2(v_glare.w / 0.2214)) - 8.927);
+                float over = 0.8685 * (most - 1.0 / comes.y);
+                v_glare = vec4(color * comes * over, FAINTEST_GLARE / (over * comes.y));
+                reach = max(reach, exp2(-0.66667 * log2(v_glare.w)) - 8.927);
             }
-            // (The light of the Moon is that of its disc, in globe.frag. Here 1 leaves nothing of the bell, and
-            // with 0 no pixel looks for a glare.)
-            v_light = vec4(color * most, screen ? step(2e-3, over) : little);
             // The circle around the light in which there is more than that, and
             // around it the same triangle as that of the screen: the largest
             // circle in that one has its middle at 0.1716 and is 1.1716 wide.
             vec2 away = (around - 0.1716) * (0.8535 * sqrt(reach));
             // The light spreads like a bell, with a standard deviation of half a pixel.
-            ndc = screen ? ndc : at + away * (0.7071 * fine) * v_picture.zw;
-            float size = radius / (pc.cam_u.w * fine); // (the glare is even as far as half of its radius)
-            v_point = vec4(middle + middle * at, 1.4142 / fine, 0.5 * size * size);
+            ndc = at + away * (0.7071 * fine) * v_picture.zw;
+            v_point = vec3(middle + middle * at, 1.4142 / fine);
         }
     }
     gl_Position = vec4(ndc, 0.0, 1.0);

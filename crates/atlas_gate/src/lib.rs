@@ -19,13 +19,8 @@
 
 extern crate alloc;
 
-pub mod ask;
-pub mod buildings;
 mod heights;
-mod http;
 mod inflate;
-mod kept;
-mod kp;
 mod letters;
 mod mosaic;
 mod names;
@@ -43,11 +38,8 @@ mod world;
 mod zip;
 
 pub use heights::{Heights, Unpacked, Way};
-pub use http::{Answer, HTTP_HEAD, http};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
-pub use kept::{KEPT, Kept, kept};
-pub use kp::{Kp, KpIndex, kp_index};
 pub use letters::letters;
 pub use mosaic::mosaic;
 pub use names::names;

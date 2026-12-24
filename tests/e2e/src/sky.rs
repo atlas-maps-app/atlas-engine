@@ -7,7 +7,7 @@ use crate::reference::{project, ray_dips_below_ellipsoid, screen_ray};
 use crate::{Rng, SUN, source};
 use atlas_camera::Camera;
 use atlas_engine::Engine;
-use atlas_frame::{Frame, Layer, Line, OutputMode, View};
+use atlas_frame::{Frame, OutputMode, View};
 use atlas_geo::Geodetic;
 use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
@@ -81,26 +81,6 @@ fn glare_at(degrees: f64) -> f64 {
     1.5e5 / (1.0 + (degrees / 0.045).powi(2)).powf(1.5)
 }
 
-/// How bright the glare looks that is so strong, for a white of 1: what is much weaker than a hundredth of that as
-/// bright as it is, and what is much stronger as its logarithm. A hundred times as much light is not a hundred
-/// times as bright to an eye. And 0.002 of it nobody misses.
-///
-/// (Before there was a glare around the Moon the tests expected that of a point as strong as it is published. That
-/// was wrong beside the Moon: Jupiter with a thousandth of its light was the larger and the brighter of the two. And
-/// the Moon cannot have it like that: to eyes that are used to the light of a full one it would be more than white up
-/// to 2.8 degrees around it, and nobody could see a phase. tests/glare.rs says what this law is for.)
-pub fn looks(glare: f64) -> f64 {
-    const DAZZLES: f64 = 0.01;
-    (DAZZLES * (1.0 + glare.max(0.0) / DAZZLES).ln() - 2.0e-3).max(0.0)
-}
-
-/// How strong the glare is so many pixels from a light that has as much light as so many pixels of white. `wide` is the
-/// width of a point's bell on this screen: two of these are a pixel of an ordinary screen.
-pub fn glare_of(light: f64, wide: f64, pixels: f64) -> f64 {
-    let ordinary = ORDINARY_PIXEL / (2.0 * wide);
-    light * ordinary.to_radians().powi(2) * glare_at(ordinary * pixels)
-}
-
 /// How wide the pixel of an ordinary screen is for who sits in front of it, in degrees
 /// (<https://www.w3.org/TR/css-values-3/#reference-pixel>).
 const ORDINARY_PIXEL: f64 = 0.0213;
@@ -126,17 +106,12 @@ pub struct Point {
     pub color: [f64; 3],
 }
 
-/// How wide the bell of a point is on a screen, in its pixels: half of what looks like one. A screen's density is
-/// known to it in 15ths. But no less than 0.7 of the screen's own. (It was half of one there, and pulsated:
-/// planets.rs has a test for that.)
-pub fn bell_width(view: &View) -> f64 {
-    (0.5 * (15.0 * view.density as f64).floor() / 15.0).max(0.7)
-}
-
 impl Point {
     pub fn of(view: &View, light: Light) -> Self {
         let at = project(view, view.camera.pos + light.direction * 1.0e12).expect("in front of the camera");
-        let wide = bell_width(view);
+        // Half of what looks like a pixel. A screen's density is known to it in 15ths. But no less than 0.7
+        // of the screen's own. (It was half of one there, and pulsated: planets.rs has a test for that.)
+        let wide = (0.5 * (15.0 * view.density as f64).floor() / 15.0).max(0.7);
         // All that arrives, spread over the pixels, of which one at the side sees less of the sky
         // than one in the middle. Nothing is more than 2,000 times as bright as white.
         let sees = pixel_size(view).powi(2) * light.direction.dot(view.camera.forward()).powi(3);
@@ -165,8 +140,9 @@ impl Point {
     /// Its glare so many pixels from it, if so much of its light comes through the air: that of all that is
     /// more than white, and so cannot be shown. (But for what nobody sees.)
     pub fn glare(&self, pixels: f64, comes: f64) -> f64 {
-        let over_white = (self.most * comes - 1.0) * 2.0 * PI * self.wide * self.wide;
-        looks(glare_of(over_white, self.wide, pixels))
+        let (ordinary, bell) = (ORDINARY_PIXEL / (2.0 * self.wide), (0.5 * ORDINARY_PIXEL).to_radians());
+        let lux = (self.most * comes - 1.0) * 2.0 * PI * bell * bell;
+        (lux * glare_at(ordinary * pixels) - 2.0e-3).max(0.0)
     }
 
     /// How far from its middle somebody sees its light or its glare, in pixels. No number if nobody does.
@@ -236,17 +212,14 @@ impl Point {
         let outside = |at: f64, size: u32| (-at).max(at - size as f64).max(0.0);
         let beside = outside(self.at.0, view.width).hypot(outside(self.at.1, view.height));
         let sets = through_the_ground(0.0);
-        // (Higher than 99 km there is nothing that would take any of it.)
-        let comes_through_air = air && !sets && through_the_ground(-99_000.0);
-        let red = if comes_through_air { sun_transmittance(&EARTH, pos, to, Quadrature::DEFAULT)[0] } else { 1.0 };
+        let red = if air && !sets { sun_transmittance(&EARTH, pos, to, Quadrature::DEFAULT)[0] } else { 1.0 };
         // (So far from its middle are the corners of the triangle around it.)
         let corners = 2.62 * self.reach() + 1.0;
         match () {
             _ if self.most <= self.unseen => Fate::Faint,
             _ if beside > corners => Fate::Beside,
             _ if air && through_the_ground(15_000.0) => Fate::Set,
-            // (What the corners know of the air is rough: 0.75 to 2.6 times as much comes through as here.)
-            _ if self.most * red < self.unseen / 3.0 => Fate::Dimmed,
+            _ if self.most * red < 0.5 * self.unseen => Fate::Dimmed,
             _ if self.most * red > 2.0 * self.unseen && beside == 0.0 && !sets => Fate::Seen,
             _ => Fate::Hardly,
         }
@@ -264,24 +237,21 @@ impl Point {
 pub fn lights_at_every_limit(rng: &mut Rng, view: &View, output: OutputMode, count: usize) -> Vec<Point> {
     let size = [view.width as f64, view.height as f64];
     let on_the_ground = |[x, y]: [f64; 2]| ray_dips_below_ellipsoid(view.camera.pos, screen_ray(view, x, y));
-    let anywhere = |rng: &mut Rng| size.map(|size| rng.range(0.0, size));
     let light = |n: usize| {
-        let mut place = anywhere(rng);
-        let tries = if n % 3 == 0 { 8 } else { 0 };
-        let beyond = (0..tries).map(|_| anywhere(rng)).find(|other| on_the_ground(*other) != on_the_ground(place));
-        if let Some(mut other) = beyond {
+        let [mut place, mut other] = [(); 2].map(|_| size.map(|size| rng.range(0.0, size)));
+        if n % 3 == 0 && on_the_ground(place) != on_the_ground(other) {
             // Between the two is the edge.
             for _ in 0..20 {
                 let middle = [0.5 * (place[0] + other[0]), 0.5 * (place[1] + other[1])];
                 *(if on_the_ground(middle) == on_the_ground(place) { &mut place } else { &mut other }) = middle;
             }
-            place[1] += 4.0 * rng.range(-1.0, 1.0).powi(3);
+            place[1] += rng.range(-4.0, 4.0);
         } else if n % 3 == 1 {
             let (side, far) = (n / 3 % 2, rng.range(-10.0, 150.0));
             place[side] = if n / 6 % 2 == 0 { -far } else { size[side] + far };
         }
         let most = match n / 12 % 3 {
-            0 => unseen(output) * 10f64.powf(rng.range(-0.5, 1.0)),
+            0 => unseen(output) * rng.range(0.5, 6.0),
             1 => rng.range(0.9, 1.2),
             _ => 10f64.powf(rng.range(-4.0, 3.5)),
         };
@@ -307,47 +277,6 @@ pub fn pixels_for_lights(engine: &mut Engine, frame: &Frame) -> usize {
     };
     let bytes = engine.pixels().len() / (frame.target.width * frame.target.height) as usize;
     engine.pixels().chunks_exact(bytes).filter(drawn).count()
-}
-
-/// The same frame, but nobody has told the GPU of the glare of the Moon: that is in the last 16 of its 128 bytes for the
-/// globe (docs/parts/moon.md).
-pub fn without_the_moons_glare(frame: &Frame) -> Frame {
-    const MANY: &str = "as many as there were";
-    let mut other = Frame::new();
-    (other.target, other.clear_color, other.land, other.names) = (frame.target, frame.clear_color, frame.land, frame.names);
-    for (n, mut packet) in frame.packets().iter().copied().enumerate() {
-        if n == 0 {
-            assert_eq!(packet.push_len, 128, "there is nobody to tell");
-            packet.push[112..128].fill(0);
-        }
-        other.push(packet).expect(MANY);
-    }
-    for layer in Layer::ALL {
-        frame.tiles_of(layer).iter().for_each(|tile| other.push_tile_of(layer, *tile).expect(MANY));
-    }
-    for line in Line::ALL {
-        frame.lines_of(line).iter().for_each(|tile| other.push_line(line, *tile).expect(MANY));
-    }
-    frame.drawn_names().iter().for_each(|name| other.push_name(*name).expect(MANY));
-    other
-}
-
-/// The least and the greatest that a glare has of a colour, if so much of the light comes through the air (`exact`), and
-/// the engine may be off by such a part of that (`most`), in every colour by itself. `glare` is given how much of the red
-/// comes, which says how strong it is, and how much of the colour comes for that.
-///
-/// (While a glare looked as bright as it is strong, how much of the red came was of no matter for the blue. As it is now, one
-/// with more red looks hardly brighter, and has a smaller part of blue.)
-pub fn glare_between(exact: [f64; 3], most: [f64; 3], colour: usize, glare: impl Fn(f64, f64) -> f64) -> (f64, f64) {
-    let comes = |c: usize, way: f64| exact[c] * (1.0 + way * most[c]);
-    let (mut least, mut greatest) = (f64::MAX, 0.0f64);
-    for red in [-1.0, 0.0, 1.0].map(|way| comes(0, way)) {
-        for way in [-1.0, 1.0] {
-            let light = glare(red, if colour == 0 { 1.0 } else { comes(colour, way) / red });
-            (least, greatest) = (least.min(light), greatest.max(light));
-        }
-    }
-    (least, greatest)
 }
 
 pub fn pixels((width, height): (u32, u32)) -> impl Iterator<Item = (u32, u32)> {

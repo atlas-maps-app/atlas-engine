@@ -1,0 +1,8 @@
+# Where a branch has lost its other side, what goes on under another name counts twice.
+file: tests/e2e/src/registers.rs
+killed-by: -p e2e --lib what_comes_from_one_side_only_is_the_same_number
+--- find
+            (245, [ty, id, of, _]) => self.copy(*ty, *id, self.value(*of)?.to_vec()),
+--- replace
+            (245, [ty, id, of, _]) => self.make(*ty, *id, self.value(*of)?.iter().map(|number| vec![*number]).collect()),
+--- end

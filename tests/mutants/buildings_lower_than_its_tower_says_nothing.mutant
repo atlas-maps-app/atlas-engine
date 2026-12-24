@@ -1,8 +1,0 @@
-# A building that is lower than its tower says no more about the rest than one that is as high.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-higher(part) <= same) && own().any(|part| higher(part) >= -same &&
---- replace
-higher(part) <= 1e9) && own().any(|part| higher(part) >= -same &&
---- end

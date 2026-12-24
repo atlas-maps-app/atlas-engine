@@ -409,3 +409,57 @@ fn e2e_the_nights_get_darker_until_eyes_are_wide_open() {
         assert_eq!(exposure(phase), NIGHT_EXPOSURE, "{phase} degrees after full Moon");
     }
 }
+
+/// (A trial, not for the engine.) By day, with a Moon that sends no light: which of twelve ways to write the same sum gives the
+/// picture without a Moon, bit for bit?
+#[test]
+fn e2e_trial_ways_that_are_the_same_without_a_moon() {
+    let _gpu = gpu_lock();
+    let with = |frame: &Frame, way: u32| {
+        let mut packet = frame.packets()[0];
+        packet.key.spec[6] = way;
+        let mut changed = Frame::new();
+        changed.target = frame.target;
+        changed.push(packet).expect("frame");
+        changed
+    };
+    for output in [LINEAR, OutputMode::SdrSrgb, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
+        let mut eng = engine(SIZE.0, SIZE.1, output);
+        for way in 1..=12 {
+            let (mut other, mut most, mut all, mut places) = (0, 0, 0, String::new());
+            for (sun, look) in [
+                (35.0, [0.0, 0.0, 60.0]),
+                (35.0, [0.0, -40.0, 60.0]),
+                (38.0, [90.0, -90.0, 60.0]),
+                (12.0, [180.0, 5.0, 60.0]),
+                (3.0, [40.0, -5.0, 60.0]),
+            ] {
+                for height in [3_000.0, 400_000.0, 2.5e6] {
+                    let mut day = Night::new("", [40.0, 0.0, height], look, [20.0, 180.0], 60.0, sun);
+                    day.view.exposure = DAY_EXPOSURE;
+                    let raw = |eng: &mut Engine, frame: &Frame| {
+                        eng.render(frame).expect("render");
+                        eng.pixels().to_vec()
+                    };
+                    let a = raw(&mut eng, &with(&day.frame(Features::ALL.with(Features::MOON), 1, output), way));
+                    let b = raw(&mut eng, &with(&globe_frame(&day.view, Features::ALL, 1, output), way));
+                    // (Four bytes are one pixel, or two numbers of 16 bits in linear light.)
+                    all += a.len() / 4;
+                    let before = other;
+                    for (a, b) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+                        let [a, b] = [a, b].map(|word| u32::from_le_bytes(word.try_into().expect("four bytes")));
+                        other += usize::from(a != b);
+                        let parts = |word: u32| match output {
+                            OutputMode::LinearHdr => [word & 0xffff, word >> 16, 0],
+                            OutputMode::SdrSrgb => [word & 255, word >> 8 & 255, word >> 16 & 255],
+                            _ => [word & 1023, word >> 10 & 1023, word >> 20 & 1023],
+                        };
+                        most = parts(a).iter().zip(parts(b)).map(|(a, b)| a.abs_diff(b)).fold(most, u32::max);
+                    }
+                    places += &format!(" {}", other - before);
+                }
+            }
+            println!("way {way}, {output:?}: {other} of {all} are others, by {most} steps at most; by look and height:{places}");
+        }
+    }
+}

@@ -3,8 +3,8 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_light_changes_only_the_pixels_around_it
 --- find
-            v_point = vec4(middle + middle * at, 1.4142 / fine, 0.5 * size * size);
+            v_point = vec3(middle + middle * at, 1.4142 / fine);
 --- replace
-            v_point = vec4(middle + middle * at, 1.4142 / fine, 0.5 * size * size);
+            v_point = vec3(middle + middle * at, 1.4142 / fine);
             v_picture.xy += 0.03;
 --- end

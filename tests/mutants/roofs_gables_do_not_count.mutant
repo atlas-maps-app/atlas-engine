@@ -1,9 +1,0 @@
-# A gabled roof is as high as a hipped one, though its ridge goes on to the end, where it may be
-# higher.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_sloped_roofs_are_as_high
---- find
-let slopes = self.slopes(self.kind).or(self.slopes(Kind::Hipped));
---- replace
-let slopes = self.slopes(Kind::Hipped);
---- end

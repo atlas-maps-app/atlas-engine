@@ -1,8 +1,0 @@
-# A corner that is not in the file is left out in silence, and the building has another shape.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-nodes[1..].iter().map(place).collect::<Option<Vec<Place>>>();
---- replace
-Some(nodes[1..].iter().filter_map(place).collect::<Vec<Place>>());
---- end

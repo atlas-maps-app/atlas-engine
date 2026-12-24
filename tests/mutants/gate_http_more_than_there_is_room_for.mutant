@@ -1,8 +1,0 @@
-# The limit counts each piece, not all of them together.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-if piece > most - length {
---- replace
-if piece > most {
---- end

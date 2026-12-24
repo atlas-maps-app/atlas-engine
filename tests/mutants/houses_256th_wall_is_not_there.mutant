@@ -1,8 +1,0 @@
-# The farthest of the walls that can be named is refused.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
---- find
-if back >= self.walled {
---- replace
-if back >= self.walled.min(255) {
---- end

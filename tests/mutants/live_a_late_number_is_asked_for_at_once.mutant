@@ -1,8 +1,0 @@
-# A number that is late is asked for in the next moment, for as long as it is not there.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_number_that_is_late_is_asked_for_every_hour
---- find
-|| after(about.period), |next|
---- replace
-|| then, |next|
---- end

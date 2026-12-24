@@ -1,8 +1,0 @@
-# A spire that begins where its tower ends stands on nothing, so its church is as high as it is.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-let stands = |part: &Self| part.heights[0] <= bottom || is_above(part);
---- replace
-let stands = |part: &Self| part.heights[0] <= bottom || is_above(part) && part.heights[0] <= 0;
---- end

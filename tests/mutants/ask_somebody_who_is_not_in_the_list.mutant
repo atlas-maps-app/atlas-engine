@@ -1,8 +1,0 @@
-# There is a question to somebody else, for what is near, and the list of all requests does not have it.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --lib whatever_is_in_an_ask
---- find
-(self.source().about().host, self.day_before(), self.day())
---- replace
-(if self.0 > 40_000 { "near.example.org" } else { self.source().about().host }, self.day_before(), self.day())
---- end

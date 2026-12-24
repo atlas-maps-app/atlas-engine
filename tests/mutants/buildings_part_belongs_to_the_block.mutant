@@ -1,9 +1,0 @@
-# Of two buildings around a part the larger one gets it: not the house, but what is around the
-# house.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_a_part_belongs
---- find
-same.min_by(|a, b| a.2.total_cmp(&b.2))
---- replace
-same.max_by(|a, b| a.2.total_cmp(&b.2))
---- end

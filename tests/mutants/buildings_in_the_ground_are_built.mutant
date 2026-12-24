@@ -1,7 +1,0 @@
-# What is said to lie in the ground stands on it.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-        _ if area.said.under => Some(Not::Under),
---- replace
---- end

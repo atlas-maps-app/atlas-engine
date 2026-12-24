@@ -1,8 +1,0 @@
-# How high a building is goes by what its parts leave of it, and not by its tower.
-file: assembler/src/buildings/file.rs
-killed-by: -p e2e --test houses e2e_what_is_large_in_any_way
---- find
-building.solids.iter().map(|solid| i64::from(solid.highest())).max()
---- replace
-building.solids.iter().take(1).map(|solid| i64::from(solid.highest())).max()
---- end
