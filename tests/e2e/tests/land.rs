@@ -96,7 +96,9 @@ fn e2e_the_horizon_is_closed_through_a_telescope() {
 /// from there up to the viewer's own height: a tile's triangles were no more than lines, and
 /// all land was sea in 121 of 200 views (64 x 64 pixels, 120 degrees, from half a metre). With
 /// fine ones, 0.1 mm to 1 mm of the ground, a row or a column of them was open at the border of
-/// the picture in up to 20 of 60 views.
+/// the picture in up to 20 of 60 views. (Triangles began close to the viewer then, against both. They
+/// begin in the middle of their square again: that is as good as any other place as long as every corner
+/// stays below the viewer, and what is cut off beside the picture is not seen.)
 #[test]
 fn e2e_nothing_is_open_low_over_the_ground() {
     let _gpu = gpu_lock();
@@ -112,8 +114,9 @@ fn e2e_nothing_is_open_low_over_the_ground() {
         }
     };
 
-    // What it takes to close them, each with views that nothing else closes: they were found
-    // among some hundred thousand. The triangles of a square begin close by, not in its middle.
+    // What it took to close them, each with views that nothing else closed: they were found among some
+    // hundred thousand. For these three it was that the triangles of a square began close by, and not in
+    // its middle.
     let recorded = [
         from(-19.9967, 163.6183, 2.0, [6.6133, -7.5008, 120.0], (64, 64)),
         from(49.7057, 47.6191, 2.0, [231.3871, -69.4655, 60.0], (1080, 2400)),
@@ -562,6 +565,50 @@ fn e2e_a_long_straight_coast_stays_on_the_ground() {
         found.off(),
         found.bias()
     );
+}
+
+/// A coast that goes through the middle of squares, where their triangles begin, and somebody right above it.
+/// To them all triangles along it are lines, and which way round one goes hangs on the last sixteenth of a
+/// pixel. This driver takes that from the three corners as it has rounded them, also where one is behind the
+/// viewer, but draws what is left when it has cut that one off. So both have to be the same corners: when
+/// those behind the viewer were not rounded in the shader, 31 to 348 pixels of each of these pictures were
+/// land in place of sea, or sea in place of land.
+#[test]
+fn e2e_a_coast_right_below_the_viewer_is_a_line() {
+    let _gpu = gpu_lock();
+    let size = (64, 64);
+    // Meridians again, 22.5 and 46.5 squares of the last level from the middle of a face, which has 128 of
+    // them on each side of that.
+    let coasts = [22.5f64, 46.5].map(|squares| (squares / 128.0).atan().to_degrees());
+    let [west, east] = coasts;
+    let corners = [(-5.0, west), (-5.0, east), (5.0, east), (5.0, west)];
+    let places = corners.map(|(lat, lon)| Place::from_degrees(lat, lon).unwrap());
+    let areas = Areas::new(places.to_vec(), vec![4], vec![1]).unwrap();
+    let (world, map) = (World::new(atlas_assembler::mosaic(&areas, 7).unwrap()), Map::new(&areas));
+    let mut eng = engine_with(&world, size);
+    let mut found = Comparison::default();
+    // Which coast, where on it, how high, and where to. Of 80 views made at random these are the ones in
+    // which that decided about more than 30 pixels, and nothing else did (docs/parts/land.md, "Known flaws").
+    for (coast, lat, height, look_at) in [
+        (0, 0.56, 2.01, [174.82, -48.7, 0.0, 86.0]),
+        (1, 0.46, 1.63, [180.07, -41.2, 136.8, 47.0]),
+        (0, -4.02, 0.83, [0.01, -29.2, 0.0, 49.0]),
+        (1, -4.09, 7.71, [0.0, -3.4, 271.6, 136.0]),
+        (0, -3.36, 1.11, [5.27, -25.4, 0.0, 24.0]),
+        (0, 4.34, 2.97, [179.98, -19.0, 0.0, 88.0]),
+        (0, 4.33, 24.62, [180.03, -46.0, 0.0, 87.0]),
+        (0, -2.75, 16.49, [179.9, 1.8, 0.0, 104.0]),
+        (0, -4.12, 4.03, [179.26, 4.3, 0.0, 109.0]),
+        (1, -1.23, 13.46, [179.65, -7.3, 45.2, 119.0]),
+        (0, -0.17, 2.16, [4.92, -20.1, 0.0, 132.0]),
+        (1, 2.85, 8.78, [7.69, -55.6, 67.7, 33.0]),
+    ] {
+        let view = turned(lat, coasts[coast], height, look_at, size);
+        let (shot, _) = shoot_land(&mut eng, &view, &world, Features::LAND, 0);
+        found.add(&view, &shot, |p| map.shows(p));
+    }
+    assert!(found.all_clear() > 30_000 && found.coast > 500, "{found:?}");
+    assert_eq!((found.thin, found.left_out), (0, 0), "{found:?}");
 }
 
 /// What everybody can look up on another map.

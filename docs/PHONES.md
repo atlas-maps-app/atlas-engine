@@ -41,6 +41,7 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | 2026-12-24 | three [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, lines in sight without land | none |
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
+| 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
 
 ## Findings, the most important first
 
@@ -126,8 +127,9 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
     - **Where, why:** each edge of an outline is a triangle of its own, read from a storage buffer (`land.vert`, `line.vert`). Africa from 16,000 km up is
       215,508 runs: 1 to 2 ms in the example, up to 6.9 MB out and in (r). [Arm][arm] wants indexed drawing and 10 or more pixels per triangle ("Index draw
       calls", "Triangle density"). [Qualcomm][qualcomm] prefers vertex buffers. Many texture reads by corners may end its drawing in bins (of buffers no word).
-    - **Remedy** (an idea, not tried): only the middle of a fan depends on the edge, so one fixed index buffer for all tiles would make two runs of three.
-      **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins, without which nothing merges.
+    - **Remedy** (an idea, not tried): where a corner is does not depend on the edge, only in which square's middle its triangle begins. So one fixed index
+      buffer for all tiles would make two runs of three. **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins,
+      without which nothing merges.
 12. **That the land has no gaps rests on something Vulkan does not promise.** Not known; it would be seen.
     - **Where, why:** triangles count up or down per sample (`land.vert`, `stencil_state` in `layer.rs`), a wrong count is sea on land. Vulkan says that a
       sample on the edge of two triangles [counts once](https://docs.vulkan.org/spec/latest/chapters/primsrast.html) if both have the same ends of it, but
@@ -155,7 +157,7 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | `globe.frag` at night, tier 0 | 71.1; 1 | 21.9; 1 | 2,628; 19 | 2,596; 21 | 2,323; 19 |
 | the same without Moon, planets and stars | 54.7; 1 | 16.7; 1 | 2,119; 19 | 2,200; 16 | 1,881; 16 |
 | `globe.vert` | 9.9 + 12 (11); 2 | 3.1 + 7 (3); 2 | 445 + 493; 12 | 464 + 514; 8 | 391 + 447; 12 |
-| `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
+| `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
 | `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
@@ -165,8 +167,7 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 13 more or fewer.
 - **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
   every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
-  Moon is elsewhere, and only those on its disc through the other 126. Of the 38 for points of light 35 are for pixels around one, and for all as long as
-  the Moon has a [glare](parts/moon.md#its-glare).
+  Moon is elsewhere, and only those on its disc through the other 126. Of the 33 for points of light 29 are for pixels around one.
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
 
@@ -190,7 +191,8 @@ of it:
    `e2e_no_program_for_corners_is_left_before_its_end` looks at all programs for corners. It never said anything about phones, which have Arm's compiler, but
    some small computers with a Mali have Mesa's.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
-   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
+   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once. A quarter less than when
+   this was found, on all of them: where the triangles of a square begin [makes no difference](parts/land.md#how-it-is-drawn), so it is no longer worked out.
 5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 430 of 1,522 instructions are `nop`. (On a 730 it is 266 of 1,365.)
    Three others have to come between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the
    polynomial in `angle`, there is nothing else to do. Left as it is until a phone shows that it counts.
@@ -235,7 +237,7 @@ of them are, each from where it is made to where it is needed for the last time 
 
 | program | at a time | threads on a G52, a G610 | what for |
 |---|---:|---:|---|
-| `globe.vert` | 32 | 2, 2 | where a point of light is, how large and how bright, and the same of the Moon's glare; without points 8, and 14 if it says where the light on the ground comes from |
+| `globe.vert` | 30 | 2, 2 | where a point of light is, how large and how bright; without any 8, and 14 if it says where the light on the ground comes from |
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 53 | 1, 1 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |

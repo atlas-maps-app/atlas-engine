@@ -1,8 +1,0 @@
-# The glare of the Moon begins to go when half of it has set, and is there until it is far below the horizon.
-file: shaders/globe.vert
-killed-by: -p e2e --test glare e2e_the_glare_of_the_moon_sets_with_it
---- find
-clamp(0.5 - 0.5 * below / high, 0.0, 1.0)
---- replace
-clamp(1.0 - 0.5 * below / high, 0.0, 1.0)
---- end

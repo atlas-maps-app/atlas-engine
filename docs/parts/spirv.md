@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 110,372 bytes. In the application they take 36,580 (`pack.rs`). A word
+The nine programs have 104,708 bytes. In the application they take 34,775 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -135,37 +135,35 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 11,399 | |
-| all | 10,695 | 1,337 |
-| all but relief | 9,987 | 1,229 |
-| nor the planets | 9,704 | 1,192 |
-| nor the Moon | 8,519 | 1,015 |
-| nor rivers and borders | 8,439 | 1,005 |
-| nor ice | 8,371 | 995 |
-| nor any land | 8,220 | 981 |
-| nor the sun | 7,913 | 938 |
-| aurora | 5,813 | 637 |
-| atmosphere and graticule | 4,252 | 378 |
-| atmosphere | 3,665 | 284 |
-| relief | 2,860 | 185 |
-| Moon | 3,068 | 217 |
-| planets | 2,435 | 114 |
-| sun | 2,459 | 120 |
-| graticule | 2,739 | 171 |
-| land, rivers and borders | 2,383 | 101 |
-| land and ice | 2,371 | 101 |
-| land | 2,303 | 91 |
-| none | 2,152 | 77 |
+| the whole shader | 11,353 | |
+| all | 10,651 | 1,332 |
+| all but relief | 9,943 | 1,224 |
+| nor the planets | 9,695 | 1,192 |
+| nor the Moon | 8,510 | 1,015 |
+| nor rivers and borders | 8,430 | 1,005 |
+| nor ice | 8,362 | 995 |
+| nor any land | 8,211 | 981 |
+| nor the sun | 7,904 | 938 |
+| aurora | 5,804 | 637 |
+| atmosphere and graticule | 4,243 | 378 |
+| atmosphere | 3,656 | 284 |
+| relief | 2,851 | 185 |
+| Moon | 3,059 | 217 |
+| planets | 2,391 | 109 |
+| sun | 2,450 | 120 |
+| graticule | 2,730 | 171 |
+| land, rivers and borders | 2,374 | 101 |
+| land and ice | 2,362 | 101 |
+| land | 2,294 | 91 |
+| none | 2,143 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, 37 for the planets and their glare, and 57 for relief. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, 28 for the planets and 57 for relief. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 756 words and 45 instructions that do work without points of light, 1,795 and 182
-with planets, and 2,088 and 221 with stars, with planets or without. With everything but relief on it has 2,386
-and 265: it knows the air and the sun then, and the Moon, whose [glare](moon.md#its-glare) it works out as well.
-Relief takes 95 and 15 more there.
+triangles: it has 729 words and 45 instructions that do work without points of light, 1,726 and 191
+with planets, and 2,013 and 229 with stars, with planets or without. Relief takes 95 and 15 more there.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
 the same as before its light did, and 48 without planets the same as before they came. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and

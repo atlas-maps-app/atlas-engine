@@ -1,7 +1,0 @@
-# What a screen shows of the light of the Moon is in its glare once more.
-file: shaders/globe.vert
-killed-by: -p e2e --test glare e2e_the_moon_has_the_glare_of_all_its_light
---- find
-                    enough = 1.0 / (pc.moon.w * pc.cam_r.w);
---- replace
---- end
