@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod controls;
+pub mod touch;
 pub use controls::{EASING, FAST, FlyControls, Motion, SLOW, TURN_RATE, level_roll};
 
 use atlas_geo::{Geodetic, ecef_to_geodetic, enu_basis, geodetic_to_ecef};

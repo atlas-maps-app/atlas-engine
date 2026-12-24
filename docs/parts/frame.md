@@ -13,6 +13,9 @@ trusted:
 - `Frame::target` records the size and the output the packets were built for
   (`build_frame` fills it in). The engine refuses a frame built for another
   target: ray directions depend on the size, the program on the output.
+- `Frame::turned` says how the display is turned that it was built for
+  ([android](android.md#vulkan-on-android)). On a display that is turned another way it is
+  not shown, and an engine without a display refuses it.
 - Every packet is checked by the part it belongs to before anything of the
   frame reaches Vulkan (`atlas_globe::check_packet`): the program exists, the
   specialization constants are values its shader accepts (a boolean is 0 or

@@ -1,0 +1,8 @@
+# The second time pictures wait for the display as they did the first time.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+    for vsync in [true, false] {
+--- replace
+    for vsync in [true; 2] {
+--- end

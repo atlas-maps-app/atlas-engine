@@ -727,6 +727,11 @@ fn watch() -> MutexGuard<'static, Watch> {
     WATCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Writes down that a rule was broken, for whoever else watches over some.
+pub(super) fn broken(rule: String) {
+    watch().broken(rule);
+}
+
 /// The rules broken since the last call, by any engine in the process.
 pub fn take_violations() -> Vec<String> {
     watch().take_violations()

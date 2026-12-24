@@ -1,0 +1,9 @@
+# A drag goes the shortest way and does not look after north: after some strokes in a
+# circle the map is askew.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch the_ground_stays_under_the_finger
+--- find
+let too_far_right = if round < ROUNDS.1 { wrapped(left_wanted - left) } else { 0.0 };
+--- replace
+let too_far_right = if round < ROUNDS.1 { 0.0 * wrapped(left_wanted - left) } else { 0.0 };
+--- end

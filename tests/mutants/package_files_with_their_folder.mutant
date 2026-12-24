@@ -1,0 +1,10 @@
+# The files of the package are asked for by the names that they have in it, with the
+# folder. Android wants them without, says that there are none, and the phone shows an
+# Earth without land.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_android --test program land_comes_out_of_the_package
+--- find
+    if Shipped::open(Path::new(file)).is_some() {
+--- replace
+    if Shipped::open(&Path::new("assets").join(file)).is_some() {
+--- end

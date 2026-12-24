@@ -152,9 +152,13 @@ pub enum Report<'a> {
     /// What an image of a certain format and usage may be.
     Image(&'a mut VkImageFormatProperties),
     SurfaceFormats(&'a mut Vec<VkSurfaceFormatKHR>),
+    PresentModes(&'a mut Vec<u32>),
     /// How many images a swapchain has. Whatever is said here, no more handles
     /// are written than the driver really has.
     SwapchainImages(&'a mut u32),
+    /// What the clock of the GPU said, in its ticks, whenever that is read: here
+    /// first when it began with a frame, and then when it was done with it.
+    Times(&'a mut [u64]),
 }
 
 type ChangeReport = Box<dyn FnMut(Report<'_>) + Send>;
@@ -210,6 +214,7 @@ static DEVICE: OnceLock<DeviceFns> = OnceLock::new();
 static INSTANCE: OnceLock<InstanceFns> = OnceLock::new();
 static SURFACE: OnceLock<SurfaceFns> = OnceLock::new();
 static SWAPCHAIN: OnceLock<SwapchainFns> = OnceLock::new();
+static TIMING: OnceLock<TimingFns> = OnceLock::new();
 
 /// The instance's commands with [`change_reports`] put in between.
 ///
@@ -246,7 +251,12 @@ pub unsafe fn device(table: DeviceFns) -> DeviceFns {
 #[must_use]
 pub unsafe fn surface(table: SurfaceFns) -> SurfaceFns {
     SURFACE.get_or_init(|| table);
-    SurfaceFns { vkGetPhysicalDeviceSurfaceCapabilitiesKHR: capabilities, vkGetPhysicalDeviceSurfaceFormatsKHR: surface_formats, ..table }
+    SurfaceFns {
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR: capabilities,
+        vkGetPhysicalDeviceSurfaceFormatsKHR: surface_formats,
+        vkGetPhysicalDeviceSurfacePresentModesKHR: present_modes,
+        ..table
+    }
 }
 
 /// The swapchain commands with [`change_reports`] put in between.
@@ -257,6 +267,16 @@ pub unsafe fn surface(table: SurfaceFns) -> SurfaceFns {
 pub unsafe fn swapchain(table: SwapchainFns) -> SwapchainFns {
     SWAPCHAIN.get_or_init(|| table);
     SwapchainFns { vkGetSwapchainImagesKHR: swapchain_images, ..table }
+}
+
+/// The commands for timing the GPU with [`change_reports`] put in between.
+///
+/// # Safety
+/// `table` holds the driver's commands. One driver per process.
+#[must_use]
+pub unsafe fn timing(table: TimingFns) -> TimingFns {
+    TIMING.get_or_init(|| table);
+    TimingFns { vkGetQueryPoolResults: query_results, ..table }
 }
 
 fn next() -> &'static InstanceFns {
@@ -347,7 +367,7 @@ unsafe extern "system" fn image_format_properties(
 ///
 /// # Safety
 /// `count` can be read and written; `out` is null or has room for `*count`.
-unsafe fn hand_over<T: Copy>(list: &[T], count: *mut u32, out: *mut T) -> bool {
+pub(super) unsafe fn hand_over<T: Copy>(list: &[T], count: *mut u32, out: *mut T) -> bool {
     // SAFETY: per the contract above; never more than there is room for.
     unsafe {
         if out.is_null() {
@@ -397,6 +417,24 @@ unsafe extern "system" fn surface_formats(
     }
 }
 
+unsafe extern "system" fn present_modes(device: VkPhysicalDevice, surface: VkSurfaceKHR, count: *mut u32, out: *mut u32) -> VkResult {
+    let ask = SURFACE.get().expect("called through a table made by `surface`").vkGetPhysicalDeviceSurfacePresentModesKHR;
+    let mut n = 0;
+    // SAFETY: see above; the list has the length the driver asked for.
+    unsafe {
+        let mut result = ask(device, surface, &mut n, core::ptr::null_mut());
+        let mut list = vec![0; n as usize];
+        if result == VK_SUCCESS {
+            result = ask(device, surface, &mut n, list.as_mut_ptr());
+        }
+        if result != VK_SUCCESS {
+            return result;
+        }
+        change(Report::PresentModes(&mut list));
+        if hand_over(&list, count, out) { VK_SUCCESS } else { VK_INCOMPLETE }
+    }
+}
+
 unsafe extern "system" fn swapchain_images(device: VkDevice, swapchain: VkSwapchainKHR, count: *mut u32, out: *mut VkImage) -> VkResult {
     let ask = SWAPCHAIN.get().expect("called through a table made by `swapchain`").vkGetSwapchainImagesKHR;
     // SAFETY: see above. The driver writes as many handles as it has, whatever
@@ -412,6 +450,29 @@ unsafe extern "system" fn swapchain_images(device: VkDevice, swapchain: VkSwapch
         if matches!(result, VK_SUCCESS | VK_INCOMPLETE) {
             *count = real;
             change(Report::SwapchainImages(&mut *count));
+        }
+        result
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // so many has Vulkan's
+unsafe extern "system" fn query_results(
+    device: VkDevice,
+    pool: VkQueryPool,
+    first: u32,
+    count: u32,
+    size: usize,
+    out: *mut c_void,
+    stride: VkDeviceSize,
+    flags: VkFlags,
+) -> VkResult {
+    let ask = TIMING.get().expect("called through a table made by `timing`").vkGetQueryPoolResults;
+    // SAFETY: see above. Asked for in this way, and there, they are `count`
+    // numbers of 64 bits, one after the other.
+    unsafe {
+        let result = ask(device, pool, first, count, size, out, stride, flags);
+        if (result, stride, flags) == (VK_SUCCESS, size_of::<u64>() as VkDeviceSize, VK_QUERY_RESULT_64_BIT) {
+            change(Report::Times(core::slice::from_raw_parts_mut(out.cast(), count as usize)));
         }
         result
     }

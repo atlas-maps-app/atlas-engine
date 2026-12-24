@@ -1,0 +1,8 @@
+# From where the Earth is a ball, two fingers raise the view past its edge.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch two_fingers_raise_the_view
+--- find
+            to = wanted.min(highest_view(height).max(self.raised));
+--- replace
+            to = wanted.min(flattest(height).max(self.raised));
+--- end

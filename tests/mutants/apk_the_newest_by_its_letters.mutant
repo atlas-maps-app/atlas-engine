@@ -1,0 +1,8 @@
+# Versions are compared as texts. The newest would be `android-9`.
+file: xtask/src/apk.rs
+killed-by: -p xtask the_newest_tools_are_found_by_their_numbers
+--- find
+.max_by_key(numbers)
+--- replace
+.max_by_key(|path| (path.clone(), numbers(path)))
+--- end

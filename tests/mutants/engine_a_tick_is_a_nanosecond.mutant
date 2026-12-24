@@ -1,0 +1,9 @@
+# How long a tick of the GPU's clock is does not count. On this machine it is a nanosecond,
+# and nothing would be wrong; on a phone it is many.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+t.last_end, t.mask) as f64 * t.period) as u64;
+--- replace
+t.last_end, t.mask) as f64) as u64;
+--- end

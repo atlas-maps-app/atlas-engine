@@ -4,8 +4,8 @@
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
-                                # build, the README's numbers, nothing for
-                                # tests in the program, Android type-check
+                                # build, the README's numbers, Android
+                                # type-check and package
 cargo run -p xtask -- tests     # the last step of that alone: every test in
                                 # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
@@ -80,6 +80,20 @@ themselves, after the descriptions of the formats: what their author misundersto
 there. So are GeoTIFF files, of which two real ones were read during development (`docs/parts/gate.md`).
 One real shapefile is in the repository (Natural Earth's coarsest land).
 
+## Android without Android
+
+There is no phone to test on yet. `atlas_window` has a stand-in for the parts of Android that
+the program uses, for tests only: the code that would run on a phone runs here, and is driven
+through starts, turns, losses of its window and ends in thousands of orders. `atlas_vk` has
+one for what Android puts between a program and its Vulkan driver. With both the whole program
+is entered the way Android does it (`crates/atlas_android/tests`). What that shows and what it
+cannot is in `docs/parts/android.md`.
+
+The package that a phone would install is made and read back by `xtask ci`, and its tests make
+small ones. That takes the build-tools and a platform of the Android SDK and Java, besides the NDK
+that the shaders need. On a machine that Google makes none of these for, as Linux on ARM, the tests
+want to be told so.
+
 ## Vulkan driver for tests
 
 GPU tests never skip. They look for, in order:
@@ -137,31 +151,11 @@ land in all pixels at the shores of 60 pictures together, and 0.001 is allowed. 
 rounded by. SwiftShader had from 0.0002 to 0.0018 there, by which exposure all of these pictures have. In the
 two tests that look this closely each has one of its own now, and it is 0.0003.
 
-**All planted bugs** ([below](#mutants)) can be tried there, too: `.github/workflows/planted-bugs.yml`, on
-sixteen machines at once, each with a sixteenth of them. That takes less than half an hour, for which one
-machine would work for five. No push begins it, only somebody of the project, by hand
-(`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
-browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
-itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 48 that only a Mac shows, in its windows and bundles, and those in shaders wherever the compiler
-makes other words of the shaders than the ones in the repository. GitHub's machines have the very compiler
-that made these.
-
-The first two runs, on 2026-12-24, found four more that nothing noticed. Around two of them the program had
-changed, so that they made no difference any more, and one did not compile. They plant their defects where
-these would be made today. The fourth, a line cut off a little on the side towards the viewer, was noticed on
-the Mac by a hair and on Intel not at all. Now a test is asked that looks through wider lenses, and is off by
-more than three times what it allows.
-
-**What the programs cost on phones** can only be asked there, by hand too
-(`gh workflow run phone-compilers.yml`): Mesa's compilers for phones' GPUs start on Linux alone. It
-takes minutes. [PHONES.md](PHONES.md#what-compilers-say) says what comes of it, and what it is worth.
-
-A run may do nothing to the repository and is told no secrets. It takes nothing from others but
-Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 
@@ -180,10 +174,12 @@ the layer, its check for missing synchronisation switched on, and fails if a tes
 fails or if the layer says anything that is not in a short list with a reason
 (`EXPECTED` in `xtask/src/validate.rs`). In that list are eight tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
-them runs by itself, and its messages have to come. The layer writes into a pipe that
-this command listens to. So it is heard, too, when a test starts the program and keeps
-what that prints. And it says of every engine that it is watched: the command prints
-how many those are in each file, and how many tests, and fails if no engine was watched at all.
+them runs by itself, and its messages have to come. So has the one message that the two files
+bring whose tests play Android: it has the formats of phones, which the driver's surface has
+not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
+test starts the program and keeps what that prints. And it says of every engine that it is
+watched: the command prints how many those are in each file, and how many tests, and fails if no
+engine was watched at all.
 (Three more tests need a machine that is not too busy with other things, for the layer makes
 them slower: one in `aurora.rs` that compares times, and one each in `night.rs` and `window.rs`
 about what a window does in some seconds. If one fails, it is run again when there is less to do.)
@@ -250,12 +246,10 @@ repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
 compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
 own, do the work of one run. The ledger's own test is no kill unless the mutant names
-it: it fails for every edit of a test. A test that fails without any defect judges none of its
-mutants; the run goes on with the others, and has failed. See `tests/mutants/README.md`.
+it: it fails for every edit of a test. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
-[sixteen machines](#on-other-machines) try all of them.
+run. `ci` does not run the mutants.
 
 ## Guard rails
 
@@ -332,7 +326,6 @@ mapped) so a failure can be looked at.
 | GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
-| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |

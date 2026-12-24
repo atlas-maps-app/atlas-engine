@@ -1,0 +1,8 @@
+# The number of the tier is cut off to a byte before it is looked at: 256 is none.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+    if tier > u32::from(tiers) {
+--- replace
+    if tier as u8 > tiers {
+--- end

@@ -1,0 +1,8 @@
+# A place that is no number is taken from the system, and there is no camera any more.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch survives_every_order
+--- find
+        self.x.is_finite() && self.y.is_finite() && self.time.is_finite()
+--- replace
+        self.id < u32::MAX
+--- end

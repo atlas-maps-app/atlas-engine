@@ -1,0 +1,31 @@
+[package]
+name = "atlas_android"
+description = "What Android loads and starts: the program as a library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the tests have it on this machine (see `atlas_window`). Nothing that ships enables it.
+stand-in = ["atlas_app/stand-in"]
+
+[dependencies]
+atlas_app.workspace = true
+atlas_window.workspace = true
+
+[dev-dependencies]
+atlas_android = { path = ".", features = ["stand-in"] }
+e2e.workspace = true
+atlas_camera.workspace = true
+atlas_engine.workspace = true
+atlas_frame.workspace = true
+atlas_geo.workspace = true
+atlas_globe.workspace = true
+atlas_land.workspace = true
+atlas_names.workspace = true
+atlas_vk.workspace = true
+
+[lints]
+workspace = true

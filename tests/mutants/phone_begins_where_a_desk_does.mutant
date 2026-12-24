@@ -1,0 +1,9 @@
+# The start is that of a window on a desk, and its picture is wider than it is high: the
+# globe does not fit into the narrow one of a phone.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_globe_is_upright
+--- find
+"--window --fov 35 --alt 17000000"
+--- replace
+"--window"
+--- end

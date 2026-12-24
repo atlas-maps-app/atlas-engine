@@ -1,0 +1,8 @@
+# The program breaks down, and the log does not say why.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android ends_when_the_program_does
+--- find
+            if cfg!(target_os = "android") || HERE.get() {
+--- replace
+            if cfg!(target_os = "android") {
+--- end

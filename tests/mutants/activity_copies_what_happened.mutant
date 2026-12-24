@@ -1,0 +1,10 @@
+# What has happened is copied before the program gets it: memory is asked for with every
+# finger that moves.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android allocates_nothing_once_it_runs
+--- find
+        self.events.drain(..).for_each(&mut sink);
+--- replace
+        self.events.clone().into_iter().for_each(&mut sink);
+        self.events.clear();
+--- end

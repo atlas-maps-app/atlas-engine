@@ -1,0 +1,8 @@
+# Whether `apksigner` likes what it sees is not asked.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+if !verified.is_ok_and(|said| said.contains("(APK Signature Scheme v3): true")) {
+--- replace
+if verified.is_ok_and(|said| said.is_empty()) {
+--- end
