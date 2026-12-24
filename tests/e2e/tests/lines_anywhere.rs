@@ -43,9 +43,7 @@ fn e2e_lines_are_right_from_close_by() {
 
 /// Standing on a line, 1.6 to 4 m over it, and looking along it through a lens of 100 to 170 degrees: it
 /// comes out from under one's feet, where edges that are straight in space are as deep under the ground
-/// as they get, and goes to the horizon. (Before: 0.12 apart.) Other lines pass far to one's side, and are cut
-/// where they get behind the viewer. (When the ends of an edge were moved after that, one that was cut 28 cm before
-/// the plane of the eyes went behind it, and all 209 pixels of the edge were gone.)
+/// as they get, and goes to the horizon. (Before: 0.12 apart.)
 #[test]
 fn e2e_a_line_goes_on_under_ones_feet() {
     let _gpu = gpu_lock();

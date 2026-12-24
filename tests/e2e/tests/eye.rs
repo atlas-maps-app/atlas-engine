@@ -12,7 +12,7 @@ use atlas_geo::{Place, Plane, geodetic_to_ecef, ray_ellipsoid};
 use atlas_math::DVec3;
 use e2e::Rng;
 use e2e::buildings::{LIMIT, Metres, NOTICE, all, direction, in_tile, places_off_the_poles, read, round, winged};
-use e2e::eye::{Town, What};
+use e2e::eye::{Seen, Town, What};
 use e2e::osm::Map;
 use e2e::reference::pixel_ray;
 
@@ -373,7 +373,12 @@ impl Triangles {
     /// How far away the first of them is that turns its outside to where the ray comes from, and
     /// which way it looks there.
     fn seen(&self, from: DVec3, way: DVec3) -> Option<(f64, DVec3)> {
-        let meet = |(corners, looks): &([DVec3; 3], [DVec3; 3])| {
+        self.all_seen(from, way).min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    /// The same of all of them that the ray meets, in no order.
+    fn all_seen(&self, from: DVec3, way: DVec3) -> impl Iterator<Item = (f64, DVec3)> {
+        let meet = move |(corners, looks): &([DVec3; 3], [DVec3; 3])| {
             let [a, b, c] = corners.map(|p| p - from);
             let out = (b - a).cross(c - a);
             let parts = [b.cross(c), c.cross(a), a.cross(b)].map(|n| -n.dot(way));
@@ -381,7 +386,7 @@ impl Triangles {
             let looks = looks[0] * parts[0] + looks[1] * parts[1] + looks[2] * parts[2];
             is_met.then(|| (a.dot(out) / way.dot(out), looks.normalize())).filter(|(far, _)| *far > 0.0)
         };
-        self.0.iter().filter_map(meet).min_by(|a, b| a.0.total_cmp(&b.0))
+        self.0.iter().filter_map(meet)
     }
 }
 
@@ -405,6 +410,8 @@ fn e2e_a_mesh_is_where_an_eye_sees_the_house() {
         "onion",
     ];
     let (mut rays, mut hits, mut at_edges) = (0, 0, 0);
+    // So many rays come out of a house and go into it again, and for so many the two disagree on that.
+    let (mut again, mut at_edges_behind) = (0, 0);
     // How far off they are, in steps and in degrees: where all is flat, on roofs with slopes, and on
     // curved ones.
     let (mut places_off, mut looks_off): ([Vec<f64>; 3], [Vec<f64>; 3]) = Default::default();
@@ -467,6 +474,22 @@ fn e2e_a_mesh_is_where_an_eye_sees_the_house() {
                     rays += 1;
                     hits += usize::from(mesh.seen(from, way).is_some());
                     let (here, is_same) = (off(from), |off: [f64; 2]| off[0] <= 1.5 && off[1] <= most);
+                    // Where a ray comes out and goes in again, both know of that, too. (So a picture can be judged in which a
+                    // driver shows what is farther away: `e2e::street`.)
+                    let is_same_behind = |from: DVec3| {
+                        let mut own = town.all_seen(from, way);
+                        let mut other: Vec<f64> = mesh.all_seen(from, way).map(|(far, _)| far).collect();
+                        own.sort_by(|a, b| a.far.total_cmp(&b.far));
+                        other.sort_by(f64::total_cmp);
+                        let off = |(seen, far): (&Seen, &f64)| (seen.far - far).abs() * seen.looks.dot(way).abs() * steps;
+                        own.len() == other.len() && own.iter().zip(&other).map(off).all(|off| off <= 1.5)
+                    };
+                    again += usize::from(mesh.all_seen(from, way).count() > 1);
+                    if !is_same_behind(from) {
+                        at_edges_behind += 1;
+                        let mut beside = (0..8).map(|_| from + around(&mut rng, 1.0).normalize() * (3.0 / steps));
+                        assert!(beside.any(is_same_behind), "{solid:?} in {tile:?} from {from:?} to {way:?}");
+                    }
                     if is_same(here) {
                         places_off[kind].push(here[0]);
                         looks_off[kind].push(here[1]);
@@ -481,7 +504,7 @@ fn e2e_a_mesh_is_where_an_eye_sees_the_house() {
             }
         }
     }
-    println!("{rays} rays, {hits} hits, {at_edges} at edges");
+    println!("{rays} rays, {hits} hits, {at_edges} at edges; {again} go in again, {at_edges_behind} at edges");
     for (kind, name) in ["flat", "with slopes", "curved"].iter().enumerate() {
         for (off, unit) in [(&mut places_off[kind], "steps"), (&mut looks_off[kind], "degrees")] {
             off.sort_by(f64::total_cmp);
@@ -497,6 +520,7 @@ fn e2e_a_mesh_is_where_an_eye_sees_the_house() {
         }
     }
     assert!(rays == 216_000 && hits > 60_000 && at_edges < rays / 4000, "{rays} rays, {hits} hits, {at_edges} at edges");
+    assert!(again > 2_000 && at_edges_behind < rays / 1000, "{again} go in again, {at_edges_behind} at edges");
     // (The last of each is the largest.) Those that look farther another way than they may are few,
     // and each of them is at a fold.
     let places = [0, 1, 2].map(|kind| places_off[kind][places_off[kind].len() - 1]);

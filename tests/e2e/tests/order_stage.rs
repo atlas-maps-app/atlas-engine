@@ -1297,3 +1297,72 @@ fn e2e_copies_into_an_image_are_watched() {
     });
     assert_eq!(unknown, NOTHING);
 }
+
+/// What is drawn by the numbers of its corners needs some, in every recording anew, and they have to stay until it is
+/// drawn. Programs are asked for as in any other draw.
+#[test]
+fn e2e_corners_are_numbered_before_they_are_drawn() {
+    let _gpu = gpu_lock();
+    let recording = |draw: &dyn Fn(&Stage)| {
+        said(|s| {
+            s.create_buffer(BUFFER);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            draw(s);
+        })
+    };
+    const NONE: &str = "vkCmdDrawIndexed without numbers of corners";
+    let bind = |s: &Stage| {
+        s.bind_pipeline(COMMANDS, PIPELINE);
+        s.bind_numbers(COMMANDS, BUFFER);
+    };
+    assert_eq!(
+        recording(&|s| {
+            bind(s);
+            s.draw_numbered(COMMANDS);
+            s.draw(COMMANDS);
+            s.draw_numbered(COMMANDS);
+        }),
+        NOTHING
+    );
+    assert_eq!(
+        recording(&|s| {
+            s.bind_pipeline(COMMANDS, PIPELINE);
+            s.draw_numbered(COMMANDS);
+        }),
+        [NONE]
+    );
+    assert_eq!(
+        recording(&|s| {
+            s.bind_numbers(COMMANDS, BUFFER);
+            s.draw_numbered(COMMANDS);
+        }),
+        ["vkCmdDrawIndexed without a program"]
+    );
+    // What was bound in the last recording is not bound in this one.
+    assert_eq!(
+        recording(&|s| {
+            bind(s);
+            s.end(COMMANDS);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            s.bind_pipeline(COMMANDS, PIPELINE);
+            s.draw_numbered(COMMANDS);
+        }),
+        [NONE]
+    );
+    assert_eq!(
+        said(|s| {
+            s.allocate(POOL, COMMANDS);
+            s.create_buffer(BUFFER);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            bind(s);
+            s.draw_numbered(COMMANDS);
+            s.end(COMMANDS);
+            s.submit(COMMANDS, None, None, FENCE);
+            s.destroy_buffer(BUFFER);
+        }),
+        ["a buffer is destroyed while a frame in flight uses it"]
+    );
+}

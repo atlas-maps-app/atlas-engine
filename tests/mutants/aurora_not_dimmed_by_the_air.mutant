@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_shines_through_the_air
 --- find
-radiance = light + ground * air;
+radiance = inscatter + ground * air;
 --- replace
-radiance = light + ground * (hit ? air : vec3(1.0));
+radiance = inscatter + ground * (hit ? air : vec3(1.0));
 --- end

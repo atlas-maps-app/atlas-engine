@@ -264,9 +264,7 @@ gesture of the system's own, like the one that leaves the program, is `Cancelled
 not the same as `Up`: it does not throw the Earth.
 
 A finger moves up to several hundred times a second. While the program draws only the last place
-of each is kept. Nothing is lost by that but at the very beginning of what two fingers do: where the program
-finds out what they want, there they take hold ([camera](camera.md#fingers-touchhand)), and with few pictures in
-a second that is a little further on. If it does not look for so long that 256 events are waiting, they are all
+of each is kept. If it does not look for so long that 256 events are waiting, they are all
 forgotten, and nothing counts as held.
 
 Keys come from a keyboard, if there is one, and are the same as on a Mac. All others, like

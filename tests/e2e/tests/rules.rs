@@ -8,9 +8,10 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1413,135 +1414,11 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    // (What makes a release is held to other things, below. It stands here between the others.)
-    let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
-    all.insert(2, RELEASE.0);
-    assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
+    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
-}
-
-/// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
-/// whether there may be a release, and two make the files, on four machines: none of them may do anything to the
-/// repository. The fourth may add a release. So it is the one that takes nothing out of this repository but a number
-/// and a text, and starts nothing that comes with it or out of it.
-const RELEASE: (&str, &[(&str, &str)]) = (
-    "workflows/release.yml",
-    &[
-        // Somebody of the project begins it by hand, and it asks them for nothing.
-        ("on workflow_dispatch", ""),
-        ("permissions", "{}"),
-        // Whatever fails here, there is no release.
-        ("jobs ready runs-on", "ubuntu-24.04"),
-        ("jobs ready timeout-minutes", "5"),
-        ("jobs ready steps run", "git init -q ."),
-        ("jobs ready steps run", FETCH),
-        ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
-        ("jobs ready steps run", VERSION),
-        ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
-        ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
-        ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
-        (
-            "jobs ready steps run",
-            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
-             --json databaseId --jq length)\"",
-        ),
-        ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
-        ("jobs programs needs", "ready"),
-        ("jobs programs strategy matrix include machine", "macos-26"),
-        // (The browser that is on these machines brings SwiftShader with it.)
-        (
-            "jobs programs strategy matrix include driver",
-            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Libraries/\
-             libvk_swiftshader.dylib",
-        ),
-        ("jobs programs strategy matrix include machine", "ubuntu-24.04"),
-        ("jobs programs strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
-        ("jobs programs strategy matrix include machine", "ubuntu-24.04-arm"),
-        ("jobs programs strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
-        ("jobs programs runs-on", "${{ matrix.machine }}"),
-        ("jobs programs timeout-minutes", "30"),
-        ("jobs programs env ATLAS_VK_LIB", "${{ matrix.driver }}"),
-        ("jobs programs steps run", "git init -q ."),
-        ("jobs programs steps run", FETCH),
-        ("jobs programs steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs programs steps run", "rustc --version"),
-        ("jobs programs steps if", "runner.os == 'Linux'"),
-        ("jobs programs steps run", "sudo apt-get update -qq"),
-        ("jobs programs steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
-        ("jobs programs steps run", "dpkg-query --show mesa-vulkan-drivers"),
-        ("jobs programs steps run", "cargo run -q -p xtask -- release --out files"),
-        ("jobs programs steps uses", KEEP),
-        ("jobs programs steps with name", "${{ matrix.machine }}"),
-        ("jobs programs steps with path", "files"),
-        ("jobs programs steps with if-no-files-found", "error"),
-        ("jobs phone needs", "ready"),
-        ("jobs phone runs-on", "ubuntu-24.04"),
-        ("jobs phone timeout-minutes", "30"),
-        ("jobs phone steps run", "git init -q ."),
-        ("jobs phone steps run", FETCH),
-        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs phone steps run", "rustc --version"),
-        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
-        ("jobs phone steps run", "cargo run -q -p xtask -- release --phone --out files"),
-        ("jobs phone steps uses", KEEP),
-        ("jobs phone steps with path", "files"),
-        ("jobs phone steps with if-no-files-found", "error"),
-        ("jobs publish needs", "[programs, phone]"),
-        ("jobs publish runs-on", "ubuntu-24.04"),
-        ("jobs publish timeout-minutes", "10"),
-        // Here, and nowhere else.
-        ("jobs publish permissions contents", "write"),
-        ("jobs publish steps run", "git init -q ."),
-        ("jobs publish steps run", FETCH),
-        ("jobs publish steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs publish steps uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"),
-        ("jobs publish steps with path", "files"),
-        ("jobs publish steps with merge-multiple", "true"),
-        ("jobs publish steps env GH_TOKEN", "${{ github.token }}"),
-        ("jobs publish steps run", VERSION),
-        ("jobs publish steps run", "sha256sum files/*"),
-        ("jobs publish steps run", "test \"$(ls files | grep -c \"^atlas-$version-\")\" -eq 4 || { echo \"not four files\"; exit 1; }"),
-        (
-            "jobs publish steps run",
-            "gh release create \"v$version\" files/* --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
-             --title \"Atlas $version\" --notes-file \"docs/releases/$version.md\"",
-        ),
-    ],
-);
-const FETCH: &str = "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"";
-const VERSION: &str = r#"version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)""#;
-/// A step of GitHub's own: there is no other way for a file from one of its machines to the next. It is named by the
-/// hash of what it was when it was looked at, so nobody can put something else in its place.
-const KEEP: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
-
-/// Nobody but the last job of a release may write anything, and nothing happens there or before that is not listed.
-#[test]
-fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
-    let (file, all) = RELEASE;
-    let text = read(&root().join(".github"), file);
-    let problems = workflow_problems(&text, all);
-    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
-    // (The list above is as good as whoever changes it. This does not depend on it.)
-    let last = text.find("\n  publish:\n").expect("the last job");
-    assert_eq!(text.matches("write").count(), 1, "{file}: something else may write");
-    assert!(text.find("contents: write").is_some_and(|at| at > last), "{file}: another job may write");
-    let words: Vec<_> = text[last..].split_whitespace().collect();
-    let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
-    assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
-    let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
-    assert_eq!(foreign.len(), 3);
-    for step in foreign {
-        let (name, hash) = step.split_once('@').expect("a name and a hash");
-        assert!(name.starts_with("actions/") && hash.split(' ').next().is_some_and(|hash| hash.len() == 40), "{step}");
-    }
-    // What is published says what it is, and what is wrong with it.
-    let version = env!("CARGO_PKG_VERSION");
-    let notes = read(&root(), &format!("docs/releases/{version}.md"));
-    assert!(notes.contains("known"), "docs/releases/{version}.md does not say what is known to be wrong");
 }
 
 #[test]
@@ -1900,7 +1777,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 11] = [
+    let programs: [(&str, &[u32], usize); 15] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1912,6 +1789,10 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("name.frag", &NAME_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
+        ("wall.vert", &WALL_VERT, 0),
+        ("wall.frag", &WALL_FRAG, 0),
+        ("house.vert", &HOUSE_VERT, 0),
+        ("house.frag", &HOUSE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1985,7 +1866,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 ///
 /// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
 /// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 30 more, which let that light into the air. They cost 4% of a
+/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
 /// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
@@ -2012,13 +1893,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
 ///
-/// 51 more, or 44 with the Moon, and two loops fewer, in sets with an atmosphere are a formula for how deep the
-/// air is on the way to the sun (`docs/parts/atmosphere.md`). Every step through the air went that way in 2, 3, 4 or
-/// 8 steps of its own. So a pixel goes through less: in the four tiers 1,403, 2,099, 3,143 and 7,319 numbers are
-/// worked out for one that shows nothing but ground and air, and were 1,577, 2,849, 5,043 and 15,411. (The best
-/// tier takes 40 steps through the air since then, and took 32.) In processor time for a picture
-/// (the mean of six views, 1280 x 720, SwiftShader) that is 101, 132, 179 and 364 ms, and was 119, 182, 292 and 752.
-///
 /// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
@@ -2026,16 +1900,16 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 335, 1),
-    (Features::ALL, 429, 1),
+    (Features::ATMOSPHERE, 284, 3),
+    (Features::ALL, 378, 3),
     (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 989, 3),
+    (Features::ALL.with(Features::AURORA), 938, 5),
     (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
     (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1046, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
     (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1056, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
     (Features::LAND.with(Features::RIVERS), 96, 0),
     (Features::LAND.with(Features::BORDERS), 96, 0),
     (
@@ -2046,11 +1920,11 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1066,
-        3,
+        1015,
+        5,
     ),
     (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
+    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
     (Features::RELIEF, 186, 0),
     (
         Features::ALL
@@ -2061,8 +1935,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1236,
-        5,
+        1192,
+        7,
     ),
     (Features::PLANETS, 114, 0),
     (
@@ -2075,8 +1949,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1273,
-        5,
+        1229,
+        7,
     ),
     (
         Features::ALL
@@ -2089,8 +1963,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1382,
-        5,
+        1338,
+        7,
     ),
 ];
 
@@ -2098,13 +1972,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
-    // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
-    assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
     let on = |part: Features| u32::from(features.contains(part));
     let fixed = [
         (0, on(Features::ATMOSPHERE)),
         (1, on(Features::GRATICULE)),
-        (3, 1),
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),

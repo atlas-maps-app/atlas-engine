@@ -249,9 +249,8 @@ fn e2e_a_frame_with_stars_that_do_not_fit_is_refused() {
         (1..MAX_PACKETS).for_each(|_| frame.push(*star).unwrap());
         frame
     };
-    // Three for the globe, three each to cover land and ice, three more for no line (which a frame in motion has where
-    // none is in sight), and as many as names could have.
-    let others = 3 + 9 + 6 * 65 * MAX_NAMES as u64 + (MAX_PACKETS as u64 - 1) * u64::from(star.vertex_count);
+    // Three for the globe, three each to cover land and ice, and as many as names could have.
+    let others = 3 + 6 + 6 * 65 * MAX_NAMES as u64 + (MAX_PACKETS as u64 - 1) * u64::from(star.vertex_count);
     let most = (u64::from(u32::MAX) - others) / 3;
     refused(&mut eng, &tiles(most + 1), "more vertices than can be counted");
     // One corner less is let through. (The driver never hears of it: it would draw for hours.)

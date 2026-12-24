@@ -216,12 +216,11 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
-- That is so at rest. In motion, and on a phone always, a picture has the program and the pass for all
-  that is on, whether it is in sight or not: there may be ice in the next one
-  ([gpu](gpu.md#one-program-for-a-whole-flight)).
+- That is so at rest. In motion a picture has the program and the pass for all that is on, whether it
+  is in sight or not: there may be ice in the next one ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - The globe's program has 14 instructions more for land: 91 instead of 77 for the bare globe,
-  1,046 instead of 1,032 with everything. Where there is ice in the picture it has 10 more: 101 and
-  1,056. A picture without ice is drawn as if there were none anywhere.
+  995 instead of 981 with everything. Where there is ice in the picture it has 10 more: 101 and
+  1,005. A picture without ice is drawn as if there were none anywhere.
 - `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
   would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
@@ -684,7 +683,7 @@ layer that is off and still asks for finer tiles.
   the program takes up to 250 MB. If there are more, that part on the land which has the most of
   them is left out, and its file named.
 - At rest the first frame without land, the first with land and the first with ice each have a program
-  compiled, 140 ms on this driver. In motion they have one together, and on a phone always.
+  compiled, 140 ms on this driver. In motion they have one together.
 - Switching land, lakes, ice, rivers or borders on or off takes up to 150 ms (more on a
   phone), in which the window stands still. All files are read again each time, and all corners
   made again.

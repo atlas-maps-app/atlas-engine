@@ -106,21 +106,8 @@ would see it far beside its place, or not at all. So the shader raises an edge: 
 ground where it is nearest to the viewer, and turned so that it is beside its place by as little
 as can be elsewhere. That is an angle of at most a quarter of its length over the Earth's
 radius, less than a fifth of a pixel for 720 rows at 45 degrees. On the other levels an edge may
-be so long that its middle is a quarter of a pixel under the ground, and raised like that one of its
-ends would be up to half a pixel over it. But the farther away somebody is, the less they see of
-where it touches the ground. **From afar an edge is as far over the ground at both ends as it is
-under it in the middle**, by half of its depth. Between these two ways it goes by how far away it is,
-in lengths of what is seen of it (`afar` in the shader). What is left is a [flaw](#known-flaws).
-
-**Its ends are where the corners are seen.** Over the ground an end is seen farther away than the
-corner under it, as a rule by 0.04 of a pixel for the longest edges there are, and in one of a hundred
-by more than 0.3. That is enough: where a fine tile ends and a coarse one begins, a line that goes away
-from the viewer had a gap. A pixel whose middle was in it belonged to neither edge, and showed 0.58 of
-a line that covers all of it. So from afar an edge ends where the line across its end, on the ground,
-goes through the corner as it is seen. There the next one begins, however much that is raised.
-(Moved like this an end can come to lie behind the viewer. So what is behind them is cut off after that,
-not before. In the other order somebody with a river 280 m to their side and a lens of 169 degrees saw
-nothing of it: it was cut 28 cm before the plane of their eyes, and that end went 16 cm behind it.)
+be so long that its middle is a quarter of a pixel under the ground. Raised in the same way it is
+one of its ends that is beside its place, and by more (see the [known flaws](#known-flaws)).
 
 **Where it touches the ground** is not told from its two ends. 32 bits say to a fifth of a
 millimetre where they are if that is five kilometres away, and for somebody who looks from 10 cm up
@@ -155,10 +142,8 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | push constants | 104 bytes more, and 20 for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
-In motion, and on a phone at rest, too, a picture has the third part whenever lines are on:
-[one program for a whole flight](gpu.md#one-program-for-a-whole-flight). Where no line is in sight that is
-one draw, one program and 124 bytes of push constants more, as for a tile with a single edge. That covers no
-pixel: it is from the last corner of all to the word behind it.
+(In motion a picture has the third part whenever lines are on:
+[one program for a whole flight](gpu.md#one-program-for-a-whole-flight).)
 
 Lines can be in sight without any area, but hardly ever are: in 10 of 14,071 random pictures with
 lines at 1280 x 720, and in 1 of 11,644 at 1080 x 2400. Then what paints the land runs all the same,
@@ -166,11 +151,7 @@ one draw and one program, and has nothing to paint. If nothing were drawn in the
 that makes the mask, the globe might take anything for land: on Adreno a pass in which nothing is
 drawn does not hand on its samples (`vulkan_add_work_to_empty_resolve_pass` in [the list of what Dawn
 goes round in drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)).
-Whether that is so for one part of a pass, too, is not known. The part for lines hands on nothing but an
-image that was cleared, and has its edge all the same, for the same reason. One that covers nothing is
-enough by what Dawn does: it [asks how many samples were
-drawn](https://dawn.googlesource.com/dawn/+/a76b32ec053451a479ba6989ba1d020a302580a4%5E%21), of nothing at
-all, and any draw counts as work there.
+Whether that is so for one part of a pass, too, is not known.
 
 | only while the engine has a land with lines | |
 |---|---|
@@ -277,7 +258,6 @@ time. None goes to memory any more: by the same compilers a corner takes 30 cycl
 the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
 seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
 shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
-(To raise an edge for somebody far away came later: 41 instructions more, and no more room.)
 What made the difference:
 
 - **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
@@ -395,17 +375,15 @@ are and from when on they are seen, and nothing of tiles, levels or triangles. I
 the usual (root mean square) difference over all pixels that a line touches or should touch, and
 how much all lines together cover of what they should, first for rivers and then for borders.
 "Before" is what the same pictures were off by when this was drawn as it was at first (see
-[below](#what-the-reviews-found)), in the two rows about lenses that are too wide and lines beside the
-picture, as it was published at first, and in the one about the longest edges, before they were raised
-for somebody far away in a way of their own:
+[below](#what-the-reviews-found)), and in the two rows about lenses that are too wide and lines
+beside the picture, as it was published at first:
 
 | | pictures | off by | | covered | | before | |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| made-up lines that are the same on every level, from 1 km to 30,000 km, on ordinary screens and on finer ones | 300 | 0.0254 | 0.0262 | 99.91% | 99.88% | 0.0284 | 0.0290 |
-| those that ship, from 300 m to 60 km, as the last level has them, dashes and all | 131 | 0.0165 | 0.0157 | 100.10% | 100.12% | 0.0225 | 0.0191 |
-| from 100 km to 30,000 km, where coarser tiles are drawn, against the last level | 120 | 0.0641 | 0.0754 | 99.56% | 98.11% | 0.0652 | 0.0765 |
-| the longest edges there are on every level, from 100 km to 20,000 km | 120 | 0.0163 | 0.0209 | 100.02% | 100.03% | 0.0289 | 0.0369 |
-| lines of a map that nobody has drawn, through the assembler, against the map | 160 | 0.0556 | 0.0608 | 99.53% | 99.55% | 0.0571 | 0.0626 |
+| made-up lines that are the same on every level, from 1 km to 30,000 km, on ordinary screens and on finer ones | 300 | 0.0262 | 0.0276 | 99.95% | 99.93% | 0.0284 | 0.0290 |
+| those that ship, from 300 m to 60 km, as the last level has them, dashes and all | 131 | 0.0167 | 0.0158 | 100.10% | 100.12% | 0.0225 | 0.0191 |
+| from 100 km to 30,000 km, where coarser tiles are drawn, against the last level | 120 | 0.0641 | 0.0755 | 99.58% | 98.17% | 0.0652 | 0.0765 |
+| lines of a map that nobody has drawn, through the assembler, against the map | 160 | 0.0567 | 0.0615 | 99.67% | 99.67% | 0.0571 | 0.0626 |
 | from close by, 1.6 m to 1 km | 200 | 0.0150 | 0.0173 | 99.98% | 99.92% | 0.4000 | 0.3527 |
 | standing on a line, looking along it through a lens of 100 to 170 degrees | 60 | 0.0060 | 0.0071 | 100.00% | 100.00% | 0.1192 | 0.0115 |
 | and in any direction, in pictures of 640 x 480 and 2560 x 100 | 160 | 0.0080 | 0.0073 | 100.01% | 100.00% | 0.5139 | 0.5413 |
@@ -429,12 +407,12 @@ for somebody far away in a way of their own:
 | along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
 | long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
 
-All rows together are 3,626 pictures. The rows from "from close by" on were measured before an edge
-was raised for somebody far away, and but for that from 2 to 20 cm before the program for corners was
-[written anew](#room-for-64-numbers). Neither changes much in such pictures. The five before them are
-measured with the program as it is.
+All rows together are 3,506 pictures.
+The rows from "from close by" on, but for that from 2 to 20 cm, were measured with the program for
+corners as it was before it was [written anew](#room-for-64-numbers), which hardly changes anything in
+such pictures. The first four are the same with the new one, to the last digit.
 
-What is off in the third row are lines that are simplified, and shorter for it. The fifth asks
+What is off in the third row are lines that are simplified, and shorter for it. The fourth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of
 each kind and 9 more that go where it is difficult. (Natural Earth's own lines were held against
 the tiles that ship by a [reviewer](assembler.md#what-the-reviews-found), in 870,000 places.
@@ -447,10 +425,10 @@ In every row it is also asked how many pixels
 - **show a line though none is within two pixels**: one in 96,000 between 10 m and 300 km up to
   the horizon, one in 235,000 or fewer everywhere else, and a third of a line at most;
 - **show less of a line than any of their neighbours should, or more**, by a tenth of it: none
-  to one in 550, and one in 330 from afar;
+  to one in 550, and one in 270 from afar;
 - **show nothing though a line covers 3% of them or more**: one in 3600 or fewer in most rows, one
-  in 320 from 10 to 20 cm over the ground, one in 250 against the map, one in 540 where long edges
-  are cut, and one in 140 from afar, where lines are simplified.
+  in 320 from 10 to 20 cm over the ground, one in 230 against the map, one in 540 where long edges
+  are cut, and one in 120 from afar, where lines are simplified.
 
 And these, one by one:
 
@@ -481,10 +459,6 @@ And these, one by one:
   their quarters whole lines move by about a pixel: at 105 such heights up to 3% of what they cover
   was farther than a pixel from any line before, or is so after, and up to 0.51 of any single pixel.
   What dashes do there is [a flaw](#known-flaws).
-- **A straight line stays where it is.** It is the same on every level, so nothing but how far its edges
-  are beside their place is seen when tiles are replaced: 100 times on the way down to eight places,
-  from 20,000 km to 20, aslant. No pixel changes by more than 0.24. (It was 0.70 before an edge was
-  raised for somebody far away in a way of its own.)
 - **Nothing flashes** when somebody turns by a tenth of a pixel, low over the ground: of 23.9
   million pixels none changes by more than 0.37. (Before, 40 did by more than a half.) Over the
   dashed lines that ship, from up to 100 km, 9 of 49 million do by more than 0.4, one of them by
@@ -666,12 +640,9 @@ of these). What failed was
   the ground, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
   the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
-- **An edge is straight**, and the ground is not. So it is beside its place but for one spot or two:
-  on the last level, for 720 rows at 45 degrees, by up to 0.15 of a pixel in the middle of the
-  picture, and on the others by up to 0.12 where it is as long as there are any. In the corners of a
-  picture of 1280 x 720 this lens enlarges that by 1.7 times. (Until an edge was raised for somebody
-  far away in a way of its own it was up to 0.46 there, and more than a fifth of a pixel for one in
-  four that are so long.)
+- **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at
+  40 to 50 degrees by up to a quarter of a pixel on the last level, and by up to 0.8 on the others,
+  where about one edge in ten is more than a fifth of a pixel off.
 - **A line can be too wide for a lens.** It is drawn as triangles in the picture, and there is
   no place in a picture for what is beside the viewer. A band at the corner of the picture that
   is so wide that it goes past there has parts missing. In a picture of w x h pixels, on a

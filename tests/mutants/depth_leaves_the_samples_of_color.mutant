@@ -1,0 +1,10 @@
+# There is no memory for the image of depth, and that of colour is left behind.
+file: crates/atlas_gpu/src/depth.rs
+killed-by: -p e2e --test depth e2e_depth_that_fails_anywhere_leaves_nothing_behind
+--- find
+                unsafe { self.destroy_image(color) };
+                Err(e)
+--- replace
+                let _ = color;
+                Err(e)
+--- end

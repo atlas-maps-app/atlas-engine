@@ -15,6 +15,7 @@ use crate::land::World;
 use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
 use crate::sky::stars_of;
+use crate::street;
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
 use atlas_engine::vulkan_trace::costs::{self, News, Number, Part, Program, Value};
@@ -26,6 +27,7 @@ use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
@@ -139,6 +141,7 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
+            houses: None,
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
@@ -192,6 +195,13 @@ fn cover(paint: f32) -> Vec<u32> {
     cut(&COVER_FRAG, &[paint.to_bits()])
 }
 
+/// One of those for buildings, with air.
+fn house(program: &[u32], curved: bool) -> Vec<u32> {
+    let flat = atlas_houses::pipeline_key(BY_DAY, SDR);
+    let key = if curved { atlas_houses::curved(flat) } else { flat };
+    cut(program, &key.spec[..key.spec_len as usize])
+}
+
 /// All programs that are to be in the table, in its order.
 fn programs() -> Vec<Known> {
     const VERTEX: u32 = VK_SHADER_STAGE_VERTEX_BIT;
@@ -218,6 +228,10 @@ fn programs() -> Vec<Known> {
         program("cover.frag, ice", FRAGMENT, cover(paint::ICE), false),
         program("line.vert", VERTEX, LINE_VERT.to_vec(), false),
         program("line.frag", FRAGMENT, LINE_FRAG.to_vec(), false),
+        program("house.vert", VERTEX, house(&HOUSE_VERT, false), false),
+        program("house.frag", FRAGMENT, house(&HOUSE_FRAG, false), false),
+        program("house.vert, curved roofs", VERTEX, house(&HOUSE_VERT, true), false),
+        program("house.frag, curved roofs", FRAGMENT, house(&HOUSE_FRAG, true), false),
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
     ]);
@@ -372,6 +386,15 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
+        }
+        if output == SDR {
+            // Buildings, before the bare globe: its program is in the list.
+            let (built, view) = street::in_sight(SIZE);
+            engine.set_depth(true).and_then(|()| engine.set_houses(Some(&built.meshes))).map_err(|e| e.to_string())?;
+            let bare = Picture { name: "buildings".into(), features: Features::NONE, tier: 0, output };
+            let mut frame = bare.frame(&named, &sky)?;
+            street::add_to(&mut frame, &built, &view, output);
+            engine.render(&frame).map_err(|e| e.to_string())?;
         }
     }
     let version = lock(&versions).iter().find(|(name, _)| *name == device).map_or(0, |(_, version)| *version);

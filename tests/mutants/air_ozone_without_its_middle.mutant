@@ -1,9 +1,0 @@
-# Ozone is as dense all through its layer as it is in the middle: the piece that
-# turns its density around there is missing.
-file: shaders/globe.frag
-killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps
---- find
-- 2.0 * parabola(OZONE_C.y - lowest, b)
---- replace
-
---- end

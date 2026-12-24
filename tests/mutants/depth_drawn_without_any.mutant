@@ -1,0 +1,12 @@
+# A frame in which something stands is drawn by an engine that has no depth as if nothing did.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_a_frame_that_cannot_be_drawn_is_not_prepared
+--- find
+        if frame.deep {
+            stats.pipelines_created += self.make_deep_pass(frame)?;
+        }
+--- replace
+        if frame.deep && self.depth.is_some() {
+            stats.pipelines_created += self.make_deep_pass(frame)?;
+        }
+--- end

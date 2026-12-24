@@ -218,7 +218,7 @@ Without relief none of this exists. The globe's program does what it did, and on
 
 ## Measured
 
-**The program**: 109 instructions that do work more, whatever else is on (from 1,273 to 1,382 with everything, from 77
+**The program**: 109 instructions that do work more, whatever else is on (from 1,229 to 1,338 with everything, from 77
 to 186 for the bare globe). A pixel does 71 of them and one read, which mixes 8 texels of 2 bytes, or, from close by, 106
 and four reads of 4 texels each. The program for the corners has 18 more, which say where light comes from. No other part
 reads through a sampler.

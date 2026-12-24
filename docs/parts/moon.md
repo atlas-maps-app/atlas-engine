@@ -153,10 +153,8 @@ that draws the day draws it, with the Moon as a second sun:
   the Earth. (It shines elsewhere too, but there it is a 400 000th of what there is.) So a night takes as
   many steps along the ray as a day, and not twice as many.
 - **It is not sent while nobody would see it**: when a white surface in it would be darker than what
-  the output can show. By day the picture is the one without a Moon, bit for bit. (For that the constant
-  numbers in how much light turns into the ray, `TURN_R` and `TURN_M` in `globe.frag`, stand outside of what is chosen
-  between sun and Moon. Drivers put such numbers together where they can: Mesa's did so without a Moon only, and a few pixels
-  were others by their last bit.) When eyes open in the dark moonlight begins before it can be seen.
+  the output can show. By day the picture is the one without a Moon, bit for bit. When eyes open in the dark
+  moonlight begins before it can be seen.
 - **Eyes** get used to it half as well as to daylight: they find a night by moonlight half as bright as a
   day with the sun in the place of the Moon. That is how `atlas_globe::look::light_in_view_with` works out
   what they have to get used to: from the same rays through the same picture, by day. It counts where the
@@ -178,15 +176,15 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
   constant.
 - 140 instructions and two loops, of four rounds and of two, whatever else is on: 217 instead of 77 for the
   bare globe. A pixel of the sky goes through 20 of them if the Moon is somewhere else, one of the ground
-  through 8. With an atmosphere there are 30 more, half of them once for every step along the ray: 1,236
-  instead of 1,066 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
+  through 8. With an atmosphere there are 37 more, half of them once for every step along the ray: 1,192
+  instead of 1,015 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
-  without it (56), by day 43 instead of 39, without air 27 instead of 25.
+  without it (56), by day 53 instead of 49, without air 27 instead of 25.
 - Its glare takes no draw, no program and no byte more: 5 of the [37 instructions](planets.md#budget) that points of light take.
   (They are there without a Moon as well. One of them, a `max`, does nothing then.) When there is none a pixel goes through one
-  of them, as before there was one. Compilers for phones count 0.3 cycles of 46 for it on a Mali-G52 by day, and 0.1 of 14
+  of them, as before there was one. Compilers for phones count 0.3 cycles of 46.3 for it on a Mali-G52 by day, and 0.1 of 14.0
   on a G610. **While there is one, every pixel goes through all of the 37**, and not only those around a point: by the same
-  count 1.3 of 71 cycles at night on a G52 and 0.4 of 22 on a G610, 2% of a night. On an Adreno 618 the program for a night
+  count 1.3 of 71.3 cycles at night on a G52 and 0.4 of 22.0 on a G610, 2% of a night. On an Adreno 618 the program for a night
   keeps 24 registers instead of 19 since then and has 8 waves instead of 10, and the one for corners has 508 and 600
   instructions instead of 445 and 493.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
@@ -322,7 +320,7 @@ The whole chapter reproduces the worked example of the book to its last digit, a
 `tests/e2e/tests/moonlight.rs`, about its light: all that is measured above, and that
 
 - there is none when the Moon has set, on the ground, and none in the shadow that the Earth has towards it;
-- by day it changes nothing beside its disc, bit for bit, and nobody looks for it, and in the dark it begins with less than one
+- by day it changes nothing, bit for bit, and nobody looks for it, and in the dark it begins with less than one
   step of the output (in HDR10 with less than 0.002 cd/m²);
 - the picture of a moonlit night is, within 2%, half of that of a day;
 - eyes open further every night from full Moon on until they cannot any more, and without a leap.

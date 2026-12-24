@@ -1,9 +1,0 @@
-# The page beside a program for Linux names the version of the C library that stands first in it, and not the newest.
-file: xtask/src/release.rs
-killed-by: -p xtask a_program_says_which_system_it_needs
---- find
-    versions.max()
---- replace
-    let mut versions = versions;
-    versions.next()
---- end

@@ -11,7 +11,6 @@
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
-//!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -43,7 +42,6 @@ mod lines;
 mod names;
 mod ndk;
 mod phones;
-mod release;
 mod stars;
 mod system;
 mod validate;
@@ -80,7 +78,6 @@ fn main() {
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         ["apk", ref options @ ..] => apk::command(&root, options),
-        ["release", ref options @ ..] => release::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
@@ -90,7 +87,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }
@@ -272,8 +269,7 @@ const SHADERS: &[Shader] = &[
         ],
     ),
     // The parts and the output in every combination. Numbers of steps decide
-    // nothing, so one of each will do. But one step towards the sun is a formula
-    // (atlas_globe::ATMOSPHERE_TIERS), and nothing else is handed over.
+    // nothing, so one of each will do.
     (
         "globe.frag",
         "GLOBE_FRAG",
@@ -282,7 +278,7 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 1],
             &[16],
-            &[1],
+            &[4],
             &[0, 1, 2],
             &[0, 1],
             &[24],
@@ -321,6 +317,11 @@ const SHADERS: &[Shader] = &[
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.vert", "WALL_VERT", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.frag", "WALL_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    // With air or without, for flat faces and for curved ones; it gets the settings of house.frag, too.
+    ("house.vert", "HOUSE_VERT", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0], &[0], &[1], &[0.1f32.to_bits()]]),
+    ("house.frag", "HOUSE_FRAG", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0, 1, 2], &[0, 1], &[255, 1023]]),
 ];
 
 /// Every way to take one value from each list.
@@ -839,7 +840,8 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 11] = [
+const STARTING: [&str; 12] = [
+    "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
@@ -855,8 +857,9 @@ const STARTING: [&str; 11] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 12] = [
+const ANSWERED: [&str; 13] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
+    "e2e_no_memory_for_the_buildings_is_said",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
     "e2e_no_memory_for_the_relief_is_said",
@@ -2162,7 +2165,7 @@ mod tests {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
         // Of the globe there are four times as many as before there were rivers and borders, with the
         // Moon twice as many again, once more with planets, and once more with relief.
-        let everything = vec![1, 1, 16, 1, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
         for (name, program, count, some) in [
             ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 12288, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),

@@ -52,8 +52,7 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
     let target = Target::from((GPU_SHARE * refresh * 1.0e9) as u64);
     let mut quality = Adaptive::new(phone.first_tier, MAX_TIER);
     let (mut gpu, mut dice) = (Gpu::new(phone), Dice::new(seed));
-    // Programs that have been made: for every tier one without the aurora and one with it. There are no
-    // others on a phone, whatever comes into sight, neither in motion nor at rest.
+    // Programs that have been made: for every tier one without the aurora and one with it.
     let mut made = [[false; 2]; MAX_TIER as usize + 1];
     let mut pictures: Vec<Picture> = Vec::new();
     let mut now = 0.0;

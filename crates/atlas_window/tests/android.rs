@@ -33,9 +33,8 @@ const A_MOMENT: Duration = Duration::from_millis(100);
 struct Seen {
     options: String,
     events: Vec<Event>,
-    /// How often it has looked, and how many pictures it has begun.
+    /// How often it has looked.
     rounds: u64,
-    begun: u64,
     /// Whether it has a surface, and how many it has had.
     attached: bool,
     surfaces: u32,
@@ -203,7 +202,6 @@ impl Program {
                 let patient = self.0.patient.load(Ordering::Relaxed);
                 window.wait(Duration::from_millis(if patient { 3_600_000 } else { 20 }));
             } else if window.wants_picture() {
-                self.note(|seen| seen.begun += 1);
                 drop(hold(&self.0.drawing));
                 if is_one_of(&self.0.losses) {
                     self.note(|seen| seen.attached = false);
@@ -429,12 +427,9 @@ fn e2e_activity_leaves_what_the_program_has_kept() {
     assert_eq!(activity.left(), []);
     assert_eq!(program.until("it has a window", |seen| seen.attached).found, None);
     // In the middle of a picture. The system does not wait for it. (Or it would wait here for ever.)
-    // Once it has begun one it can only be interrupted in a later round, for which it has kept something
-    // new. (Until 2026-12-24 this waited for its first round alone, at whose end it may still be on its
-    // way to the picture. Held up there for long enough it was interrupted in that same round.)
     let drawing = hold(&program.0.drawing);
     drop(starting);
-    program.until("it draws", |seen| seen.begun == 1);
+    program.until("it draws", |seen| seen.rounds == 1);
     activity.does(Do::SaveState);
     let first = activity.left();
     assert_eq!((found(&phone, &first), program.seen().kept), (Some(1_u64.to_le_bytes().to_vec()), 1));

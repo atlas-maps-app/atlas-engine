@@ -1,0 +1,8 @@
+# Whether a tile is in the picture is asked for its ground, and not for what stands there.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_no_building_in_the_picture_is_forgotten
+--- find
+let most = x.abs() * self.reach.x + y.abs() * self.reach.y + z.abs() * self.reach.z;
+--- replace
+let most = x.abs() * self.reach.x + y.abs() * self.reach.y;
+--- end

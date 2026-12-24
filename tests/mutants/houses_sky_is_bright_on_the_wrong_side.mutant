@@ -1,0 +1,8 @@
+# The wall that looks away from the sun gets the light of the bright side of the sky.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_a_building_stands_in_the_light_of_sun_and_sky
+--- find
+side: of(&|i| part * (beside[i] - away[i]) / aside),
+--- replace
+side: of(&|i| part * (away[i] - beside[i]) / aside),
+--- end

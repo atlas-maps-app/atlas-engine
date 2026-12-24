@@ -298,8 +298,7 @@ fn e2e_a_frame_with_names_that_do_not_fit_is_refused() {
         frame
     };
     let names = 6 * 65 * MAX_NAMES as u64;
-    // (A triangle covers land, one ice, and one is for no line, which a frame in motion has where none is in sight.)
-    let most = (u64::from(u32::MAX) - names) / 3 - 3 - MAX_PACKETS as u64;
+    let most = (u64::from(u32::MAX) - names) / 3 - 2 - MAX_PACKETS as u64;
     refused(&tiles(most + 1), &mut eng, "more vertices than can be counted");
     // One corner less is let through. (The driver never hears of it: it would draw for hours.)
     let _answer = answer(&[Answer { command: "vkBeginCommandBuffer", after: 0, times: 1, result: FAILURE, done: false }]);
