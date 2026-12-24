@@ -230,6 +230,7 @@ struct Widths {
     float sharp; // 1: curtains are told apart, 0: they blur into their average
     float ray;   // variance of the angle around the pole within the pixel
     float tall;  // half of what the pixel is high, km
+    vec4 folds;  // how deep the four folds are, of the distance between two curtains
 };
 
 // `pixel` is its size in km at the aurora, `rise` the share of it that is height.
@@ -239,7 +240,8 @@ Widths widths(float pixel, float rise) {
     float across = 1.2 * pixel / 244.0;
     float around = pixel * pixel / (12.0 * 2500.0 * 2500.0);
     // Variances add: a pixel is a box, a curtain across is (1 - x^2)^2.
-    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), around, clamp(0.5 * pixel * rise, 0.125, AURORA_TALL));
+    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), around, clamp(0.5 * pixel * rise, 0.125, AURORA_TALL),
+        vec4(0.60, 0.30, 0.10, 0.03) * exp(-0.5 * around * vec4(7.0 * 7.0, 19.0 * 19.0, 67.0 * 67.0, 251.0 * 251.0)));
 }
 
 // What the aurora is like at p. x: its strength, 1 on average along the middle
@@ -276,9 +278,7 @@ vec4 aurora_at(vec3 p, vec2 midnight, Widths w) {
     vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
     // Some stretches are active, others faint.
     vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
-    // How deep the folds are, of the distance between two curtains, and what a pixel leaves of them.
-    vec4 deep = vec4(0.60, 0.30, 0.10, 0.03) * exp(w.ray * vec4(-0.5 * 7.0 * 7.0, -0.5 * 19.0 * 19.0, -0.5 * 67.0 * 67.0, -0.5 * 251.0 * 251.0));
-    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, deep), phi, h);
+    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, w.folds), phi, h);
 }
 
 // The next three are integrals, so that the mean over any stretch, short or
