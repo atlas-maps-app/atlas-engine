@@ -1,0 +1,9 @@
+# A tile with few corners of lines in it is taken for one without any. A straight border has as few. Where
+# a tile is replaced by its quarters it is gone all at once, and all it had covered was 0.7% of the picture.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test lines e2e_nothing_but_dashes_jumps_where_tiles_change
+--- find
+            if from < to {
+--- replace
+            if from + 24 < to {
+--- end

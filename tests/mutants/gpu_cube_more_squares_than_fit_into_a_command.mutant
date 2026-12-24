@@ -1,8 +1,0 @@
-# A command takes sixteen squares, and those that are left over are forgotten.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
---- find
-for some in squares.chunks(regions.len()) {
---- replace
-for some in squares.chunks(regions.len()).take(1) {
---- end

@@ -40,7 +40,7 @@ use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACK
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
-use atlas_land::{Corners, Land};
+use atlas_land::{Corners, Land, with_pixels_around};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
 use atlas_vk::*;
@@ -1604,13 +1604,20 @@ impl Engine {
                 ..VkRenderPassBeginInfo::new()
             };
             (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
-            let viewport =
-                VkViewport { x: 0.0, y: 0.0, width: self.width as f32, height: self.height as f32, minDepth: 0.0, maxDepth: 1.0 };
-            (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
+            // All programs draw to the picture, but for those of the areas: they draw to twice as much, or
+            // to some pixels around it, which the scissor throws away.
+            let picture = [self.width, self.height];
+            let show = |size: [u32; 2]| {
+                let [x, y] = [0, 1].map(|i| (picture[i] as f32 - size[i] as f32) * 0.5);
+                let viewport = VkViewport { x, y, width: size[0] as f32, height: size[1] as f32, minDepth: 0.0, maxDepth: 1.0 };
+                (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
+            };
+            let around = land.map(|land| (land, with_pixels_around(&frame.land, self.gpu.info().max_target_dimension)));
+            show(around.map_or(picture, |(_, (_, size))| size));
             let scissor = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent };
             (d.vkCmdSetScissor)(cmd, 0, 1, &scissor);
-            if let Some(land) = land {
-                land.record(d, cmd, frame, stats);
+            if let Some((land, (shared, _))) = &around {
+                land.record(d, cmd, frame, shared, || show(picture), stats);
             }
 
             let mut bound = VkPipeline::NULL;

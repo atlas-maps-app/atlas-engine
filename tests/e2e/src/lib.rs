@@ -13,7 +13,6 @@ pub mod land;
 pub mod life;
 pub mod lines;
 pub mod names;
-pub mod probe_gen;
 pub mod reference;
 pub mod shim;
 pub mod source;

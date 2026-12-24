@@ -130,23 +130,18 @@ machines:
 | light too dark, by 0.04% on average, and by up to half a step in an output of ten bits | 2 | The engine is right: Vulkan leaves it to the driver whether it rounds to the numbers that an output has or drops the bits that do not fit. Tests know both kinds now (`e2e_a_half_float_is_read_as_the_light_it_was_made_of`, `e2e_a_step_of_ten_bits_is_the_nearest_to_where_a_number_stands`) |
 | the air at the Earth's edge wrong by up to 1.6%, seen from 157 radii | 1 | The same, and more: a GPU rounds what it interpolates between the corners of a triangle, here the direction of a ray, and that times the distance is how far the ray is beside its place. With SwiftShader the ground was up to 137 m beside its place as seen from the Moon, too, and no test had looked close enough. Rays start out beside the Earth now |
 | windows without a size | 4 | The engine is right here, too, but nobody had asked: Mesa's surface has no size of its own, as Wayland's windows have none, and takes the one that it is given. These tests give it one now, and `e2e_a_surface_may_leave_its_size_to_the_engine` asks for the other |
-@@LINES@@
+| lines through wide lenses and from close over the ground: up to 208 pixels of a river where there is none, borders 0.1% too wide, dashes that jump by more than a test allows | 3 | The land ended some pixels before the picture did: a driver may cut triangles off where the picture ends, and in 32 bits a side of a tile with corners 50 km apart is cut some pixels beside its place. Areas are drawn to twice the picture now ([land](parts/land.md#how-it-is-drawn)). The rest was the tests' own: all land was in one and the same light, which a half float rounds by the same amount everywhere, and from 10 to 20 cm over the ground they allowed what one set of places had happened to show ([lines](parts/lines.md#known-flaws)). With the lines of a day later it was 5 |
 
-**All planted bugs** ([below](#mutants)) can be tried there, too: `.github/workflows/planted-bugs.yml`, on
-sixteen machines at once, each with a sixteenth of them. That takes @@TIME@@, and hours on one machine. No
-push begins it, only somebody of the project, by hand (`gh workflow run planted-bugs.yml`). The driver is
-SwiftShader, the one that they were written with: the browser on those machines brings it along. (With
-Mesa's @@OTHERS@@ of them make no difference, since it does by itself what the program asks for there, or
-is slow in other places.) A machine says which it cannot judge: the @@MAC@@ that only a Mac shows, and those
-in shaders wherever its compiler makes other words of the shaders than the ones in the repository.@@SHADERS@@
+When the land went on beyond the picture, one more was left, on both machines: there was 0.00101 too little
+land in all pixels at the shores of 60 pictures together, and 0.001 is allowed. That, too, was what light is
+rounded by. SwiftShader had from 0.0002 to 0.0018 there, by which exposure all of these pictures have. In the
+two tests that look this closely each has one of its own now, and it is 0.0003.
 
-The first run, on 2026-12-24, found @@NONE@@ that had become none. They had been noticed when they were
-written; then the program changed around them, and what they do made no difference any more. They plant
-their defects where these would be made today.
-
-A run may do nothing to the repository and is told no secrets. It takes nothing from others but
-Mesa's driver, no ready-made steps either, and it does not run what somebody proposes.
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
+repository's owner; such a run can do no more than read.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 
@@ -235,12 +230,10 @@ repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
 compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
 own, do the work of one run. The ledger's own test is no kill unless the mutant names
-it: it fails for every edit of a test. A test that fails without any defect judges none of its
-mutants; the run goes on with the others, and has failed. See `tests/mutants/README.md`.
+it: it fails for every edit of a test. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
-[sixteen machines](#on-other-machines) try all of them.
+run. `ci` does not run the mutants.
 
 ## Guard rails
 

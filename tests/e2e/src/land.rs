@@ -527,6 +527,15 @@ pub fn lit(camera: Camera, (width, height): Pixels) -> View {
     View { camera, width, height, density: 1.0, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
+/// An exposure for picture `n` of a test, from 1 to 2, each as far as can be from those before it.
+///
+/// Light becomes a number of 16 bits. Seen from close by all of the ground is in the same light, and with
+/// one exposure for all pictures a colour is at one and the same place between two such numbers in every
+/// pixel of them all. What it is off by there does not go away, however many pixels are added up.
+pub fn exposure_of_its_own(n: usize) -> f32 {
+    (n as f64 * 0.618_033_988_749_895).fract().exp2() as f32
+}
+
 /// From 2 m to 50,000 km over any place, in any direction from up to down. Every fourth
 /// one is close to an edge of the cube that the tiles are on, every eighth to a corner.
 pub fn anywhere(rng: &mut Rng, n: usize, size: Pixels) -> View {

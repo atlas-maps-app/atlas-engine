@@ -67,6 +67,17 @@ fn e2e_a_line_goes_on_under_ones_feet() {
 /// between its ends was. From two metres it was 0.02, but 0.10 later on, when all other lines were as
 /// wide as they have to be, and nothing had noticed: no pixel on the ground was taken for smaller than
 /// a thousandth of one in the picture.)
+///
+/// From 10 to 20 cm up a line is less exact, and by how much is chance. An edge may be 5 km long, and 32
+/// bits say to a quarter of a millimetre where its ends are. A pixel before one's feet may be no larger
+/// than that: here 0.26 mm is the least. So what is seen of a line there may be up to a pixel beside its
+/// place. What is allowed was taken from what 40 pictures happened to show: 0.0275 apart, and in no pixel
+/// more than 0.16 of a line that should be seen and is not. It was 0.03 and 0.2. A driver that rounds
+/// elsewhere had 0.0312 and 0.23 in the same ones. Now there are 160 of them, the first 40 are the same,
+/// and what is allowed holds for others, too: with 32 seeds, which are 5,120 pictures, 160 were at most
+/// 0.0341 apart, and no pixel missed more than 0.41 of a line. So it is 0.04, and half a pixel. (All else is
+/// as it was: 0.5% of the pixels may miss one, and what all of them together cover has to be right to 0.5%.
+/// With these 32 it holds.)
 #[test]
 fn e2e_a_line_is_as_right_where_it_comes_from() {
     let _gpu = gpu_lock();
@@ -74,16 +85,16 @@ fn e2e_a_line_is_as_right_where_it_comes_from() {
     let size = (640, 360);
     let mut eng = engine_with(&woven.0, size);
     let standing = Limits { stray: 1_000_000, usual: 0.008, share: 0.001, beside: 0.0001, lost: (0.0001, 0.1) };
-    let lying = Limits { usual: 0.03, share: 0.005, lost: (0.005, 0.2), ..standing };
+    let lying = Limits { usual: 0.04, share: 0.005, lost: (0.005, 0.5), ..standing };
     let sets = [
-        ([1.6, 2.5], [50.0, 100.0], 1.0, standing),
-        ([1.6, 2.5], [50.0, 100.0], 3.0, standing),
-        ([1.6, 2.5], [120.0, 165.0], 1.0, standing),
-        ([0.1, 0.2], [50.0, 100.0], 1.0, lying),
+        (40, [1.6, 2.5], [50.0, 100.0], 1.0, standing),
+        (40, [1.6, 2.5], [50.0, 100.0], 3.0, standing),
+        (40, [1.6, 2.5], [120.0, 165.0], 1.0, standing),
+        (160, [0.1, 0.2], [50.0, 100.0], 1.0, lying),
     ];
-    for (height, lens, density, limits) in sets {
+    for (pictures, height, lens, density, limits) in sets {
         let (mut rng, mut found) = (Rng(0xbac4), Found::default());
-        for n in 0..40 {
+        for n in 0..pictures {
             let (place, way) = woven.1[n % 2].somewhere_along(&mut rng);
             let (height, down) = (rng.range(height[0], height[1]), rng.range(5.0f64, 30.0).to_radians().tan());
             let fov = rng.range(lens[0], lens[1]).to_radians();

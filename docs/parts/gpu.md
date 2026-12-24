@@ -109,30 +109,6 @@ has to allow blending, and one that does not is refused (`UnsupportedFormat`). T
 asks every device for that in all formats here but one, `A2R10G10B10`, and a window whose surface
 offers others takes one of those.
 
-## Images on the faces of a cube (`cube.rs`)
-
-For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
-needed for the first time, and only then are its commands loaded:
-
-- an **image** of six faces with all their smaller copies, the mips, down to a single texel. A texel
-  is two signed bytes. The specification asks every device to read that
-  [between its texels](https://docs.vulkan.org/spec/latest/chapters/formats.html#features-required-format-support),
-  and to have [faces of 4096](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax);
-- **descriptor sets**, each with a sampler of its own. The first reads all mips, the second all but the
-  largest, and so on. The image is filled while it is in use, small mips first, and a frame binds the
-  set for what is there: programs need not know, and cannot read what nobody has written. As long
-  as that goes on, the image has the layout `GENERAL`, because a set names one for all mips that it
-  leads to. With the last copy it gets the one that is best for reading, once and for all;
-- the **copies** of squares of texels into it, `record_squares`. These are the only commands that are
-  recorded here and not in the engine: where a square may go, which layout the image has then, and
-  what has to wait for what, all follow from how it was made. They belong before the pass, which on
-  a GPU that draws in tiles must not be broken up.
-
-`crates/atlas_gpu/tests/cube.rs` holds what a program reads against a reference in `f64`, which is
-written from the specification's table of the six faces and from how it says texels are mixed: in all
-directions, across edges and corners, in every mip and between them, also while the image is being
-filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
-
 ## Known flaws
 
 - One `VkDeviceMemory` per resource. Fine for the eight there are with land, lines and names; a

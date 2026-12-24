@@ -1,8 +1,0 @@
-# The empty layout that a cube has for programs without anything else stays when it goes.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_that_cannot_be_made_leaves_nothing_behind
---- find
-for layout in [cube.set_layout, cube.nothing].into_iter()
---- replace
-for layout in [cube.set_layout].into_iter()
---- end

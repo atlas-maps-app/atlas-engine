@@ -16,8 +16,8 @@ use atlas_globe::{ALBEDO, ICE_ALBEDO};
 use atlas_land::paint;
 use atlas_math::DVec3;
 use e2e::land::{
-    Comparison, Expected, Kind, Pixels, World, all_seen_in, anywhere, engine_with, from, land_frame, land_in, lit, made_up, shares_in,
-    shoot_land, turned,
+    Comparison, Expected, Kind, Pixels, World, all_seen_in, anywhere, engine_with, exposure_of_its_own, from, land_frame, land_in, lit,
+    made_up, shares_in, shoot_land, turned,
 };
 use e2e::{Rng, Shot, gpu_lock, reference};
 use std::sync::Arc;
@@ -213,8 +213,10 @@ fn e2e_shores_and_glaciers_are_where_the_outlines_have_them() {
     let mut eng = engine_with(world, size);
     // (`docs/parts/land.md`: an outline is drawn up to 0.7 pixels beside its place.)
     let mut found = Comparison::within(0.7);
-    for at in FROM_CLOSE_BY {
-        let view = look(at, |there, _| there, size);
+    for (n, at) in FROM_CLOSE_BY.into_iter().enumerate() {
+        // (With one exposure for all of them the last number below was what light is rounded by: with SwiftShader
+        // from 0.0002 to 0.0018, by the exposure, and it is 0.0003 now. With Mesa's driver it was 0.00101.)
+        let view = View { exposure: exposure_of_its_own(n), ..look(at, |there, _| there, size) };
         let (shot, _) = shoot_land(&mut eng, &view, world, GROUND, 0);
         found.add_all(&view, &shot, |p| world.layers_at(p));
     }

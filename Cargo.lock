@@ -94,9 +94,7 @@ dependencies = [
 name = "atlas_gpu"
 version = "0.1.0"
 dependencies = [
- "atlas_math",
  "atlas_vk",
- "e2e",
 ]
 
 [[package]]
@@ -132,16 +130,6 @@ dependencies = [
 [[package]]
 name = "atlas_png"
 version = "0.1.0"
-
-[[package]]
-name = "atlas_relief"
-version = "0.1.0"
-dependencies = [
- "atlas_gate",
- "atlas_geo",
- "atlas_math",
- "atlas_measure",
-]
 
 [[package]]
 name = "atlas_spirv"

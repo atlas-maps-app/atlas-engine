@@ -40,7 +40,7 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 860 layouts and constants, 492 field types, 93
+  real `vulkan_core.h`: 828 layouts and constants, 474 field types, 90
   function signatures. The release binary has about 570 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -123,8 +123,8 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **860 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1638 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **861 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1643 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
