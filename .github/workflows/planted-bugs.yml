@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: glare_drowns_the_phase,glare_of_points_as_published,moon_glare_as_if_there_were_no_air,moon_glare_as_wide_on_any_screen,moon_glare_from_the_middle_of_its_disc,moon_glare_no_further_than_that_of_a_point,moon_glare_of_a_full_one,moon_glare_of_a_point,moon_glare_of_what_the_screen_shows,moon_glare_only_while_it_is_in_the_picture,moon_glare_sets_at_once,moon_glare_stays_after_it_has_set,moon_glare_that_nobody_sees_is_sent,moon_glare_with_a_bright_spot,planets_as_wide_on_any_screen,points_as_bright_as_they_like,points_counted_from_the_corner,points_faint_ones_have_colours,points_glare_as_far_as_its_red,points_glare_cut_off,points_glare_ends_with_an_edge,points_glare_from_behind_the_moon,points_glare_from_behind_the_sun,points_glare_from_far_away_through_no_air,points_glare_looked_for_nearby,points_glare_stays_white,points_glare_through_the_earth,points_glare_through_the_thickest_air,points_no_glare_near_the_moon,points_no_glare_near_the_sun,points_not_seen_cover_the_screen,points_rays_of_their_own,points_too_faint_by_their_blue,points_without_a_glare,stars_not_seen_cover_the_screen
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
