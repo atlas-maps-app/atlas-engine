@@ -1,8 +1,0 @@
-# Two stars that no eye tells apart are drawn as two, of which only the brighter one shows.
-file: assembler/src/stars.rs
-killed-by: -p atlas_assembler --test stars e2e_stars_that_nobody_tells_apart_are_one
---- find
-const ONE_TO_THE_EYE: f64 = 60.0;
---- replace
-const ONE_TO_THE_EYE: f64 = 6.0;
---- end

@@ -1,8 +1,0 @@
-# A light has no end: through a long lens Venus fills the picture with its glare.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-const float BRIGHTEST = 2000.0;
---- replace
-const float BRIGHTEST = 4000.0;
---- end

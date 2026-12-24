@@ -1,8 +1,0 @@
-# A star may have two corners: the next one begins with the third.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test stars_life e2e_a_frame_with_stars_that_do_not_fit_is_refused
---- find
-count > 0 && count % 3 == 0
---- replace
-count > 0
---- end

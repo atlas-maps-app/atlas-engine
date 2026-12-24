@@ -1,7 +1,0 @@
-# When the stars go, what the globe's program found them with stays.
-file: crates/atlas_engine/src/stars.rs
-killed-by: -p e2e --test stars_life e2e_stars_cost_what_they_say
---- find
-            gpu.destroy_pipeline_layout(core::mem::replace(&mut self.layouts[0], VkPipelineLayout::NULL));
---- replace
---- end

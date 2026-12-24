@@ -3,9 +3,11 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-float long_way = length_of(along);
-        float long_side = length_of(aside);
+        float size = length(along);
+        along /= size;
+        vec3 aside = normalize(turned(cross(normal, way)));
 --- replace
-float long_way = 1.0;
-        float long_side = 1.0;
+        float size = length(way);
+        along /= size;
+        vec3 aside = turned(cross(normal, way)) / size;
 --- end

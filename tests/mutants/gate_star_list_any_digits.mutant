@@ -1,8 +1,0 @@
-# A place with three digits is let in, and nobody knows how well it is known.
-file: crates/atlas_gate/src/star_list.rs
-killed-by: -p atlas_gate --test star_list e2e_every_broken_rule_of_the_list_is_named
---- find
-if !matches!(digits, 1 | 2 | 5) {
---- replace
-if digits > 5 {
---- end

@@ -20,16 +20,13 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 
 /// The programs that keep more than they should, and how much. None of them gets worse from here on, and one that
 /// gets better is to be written down as that.
-const EXCEPTIONS: [(&str, usize); 4] = [
+const EXCEPTIONS: [(&str, usize); 3] = [
     // From every step on the way through the air another way leads to the sun. What both need is kept, and the
     // ground's light.
     (WITH_AIR, 53),
-    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
-    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
-    // for them, it was 74.)
-    (WITH_LIGHTS, 56),
-    // Its loop asks arrays for the points of a line, by a number. (It is to be written anew.)
-    ("line.vert", 81),
+    // The same, and the light in front of the air. (That comes first, and keeps 54 where it looks for curtains and
+    // rays between two steps. When it came last, and the ground and the air had to be kept for it, it was 74.)
+    (WITH_LIGHTS, 55),
     // It works out four distances at a time, and how each changes from pixel to pixel.
     ("line.frag", 38),
 ];
@@ -41,18 +38,15 @@ fn programs() -> &'static [(&'static str, usize)] {
     PROGRAMS.get_or_init(count_all)
 }
 
-/// Programs by their names, each with the most that one of its kinds keeps.
-type Most = BTreeMap<&'static str, usize>;
-
-fn count(most: &mut Most, name: &'static str, program: &[u32]) {
-    let keeps = most_alive(program).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let most = most.entry(name).or_insert(keeps);
-    *most = keeps.max(*most);
-}
-
 fn count_all() -> Vec<(&'static str, usize)> {
-    let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 6] = [
+    let mut most = BTreeMap::new();
+    let mut count = |name: &'static str, program: &[u32]| {
+        let keeps = most_alive(program).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let most = most.entry(name).or_insert(keeps);
+        *most = keeps.max(*most);
+    };
+    let whole: [(&'static str, &[u32]); 7] = [
+        ("globe.vert", &GLOBE_VERT),
         ("land.vert", &LAND_VERT),
         ("cover.vert", &COVER_VERT),
         ("line.vert", &LINE_VERT),
@@ -61,55 +55,36 @@ fn count_all() -> Vec<(&'static str, usize)> {
         ("name.frag", &NAME_FRAG),
     ];
     for (name, program) in whole {
-        count(&mut most, name, program);
+        count(name, program);
     }
-    let mut room = vec![0; COVER_FRAG.len()];
+    let mut room = vec![0; GLOBE_FRAG.len()];
     for paint in [paint::LAND_ALONE, paint::LAND, paint::ICE] {
-        count(&mut most, "cover.frag", atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).unwrap());
+        count("cover.frag", atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).unwrap());
     }
 
-    // The globe's, with every set of parts that makes others of them.
+    // The globe's program for every output, with every set of parts that makes another one of it, and each set at
+    // another tier in its turn. (That is a number of steps, and no other program.)
     let mut keys = BTreeSet::new();
-    let sets: Vec<Features> =
-        (0..1 << 16).map(Features).filter(|features| keys.insert(pipeline_key(*features, 0, OutputMode::SdrSrgb).spec)).collect();
-    for switch in [&GLOBE_VERT[..], &GLOBE_FRAG].iter().flat_map(|program| Module::parse(program).unwrap().switches()) {
+    for features in (0..1 << 16).map(Features) {
+        let tier = keys.len() as u8 % (MAX_TIER + 1);
+        if !keys.insert(pipeline_key(features, 0, OutputMode::SdrSrgb).spec) {
+            continue;
+        }
+        let name = match features {
+            _ if features.contains(Features::AURORA) => WITH_LIGHTS,
+            _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
+            _ => "globe.frag",
+        };
+        for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
+            let key = pipeline_key(features, tier, output);
+            count(name, atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap());
+        }
+    }
+    for switch in Module::parse(&GLOBE_FRAG).unwrap().switches() {
         let values: BTreeSet<u32> = keys.iter().map(|key| key[switch as usize]).collect();
         assert_eq!(values, [0, 1].into(), "setting {switch} is never on, or never off, in all these programs");
     }
-    let outputs = [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10];
-    let globe = std::thread::scope(|scope| {
-        let sets = &sets;
-        outputs.map(|output| scope.spawn(move || count_globe(sets, output))).map(|thread| thread.join().unwrap())
-    });
-    for (name, keeps) in globe.into_iter().flatten() {
-        let most = most.entry(name).or_insert(keeps);
-        *most = keeps.max(*most);
-    }
     most.into_iter().collect()
-}
-
-/// The globe's two programs for one output, each set of parts at another tier in its turn. (That is a number of
-/// steps, and no other program.)
-fn count_globe(sets: &[Features], output: OutputMode) -> Most {
-    let (mut most, mut corners, mut room) = (Most::new(), BTreeSet::new(), vec![0; GLOBE_FRAG.len()]);
-    for (nth, features) in sets.iter().enumerate() {
-        let key = pipeline_key(*features, nth as u8 % (MAX_TIER + 1), output);
-        let settings = &key.spec[..key.spec_len as usize];
-        // The one for corners knows nothing of the ground, and to a pixel a star is what a planet is.
-        let vert = atlas_spirv::cut(&GLOBE_VERT, settings, &mut room).unwrap();
-        if corners.insert(vert.to_vec()) {
-            count(&mut most, "globe.vert", vert);
-        }
-        if !features.contains(Features::STARS) {
-            let name = match features {
-                _ if features.contains(Features::AURORA) => WITH_LIGHTS,
-                _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
-                _ => "globe.frag",
-            };
-            count(&mut most, name, atlas_spirv::cut(&GLOBE_FRAG, settings, &mut room).unwrap());
-        }
-    }
-    most
 }
 
 #[test]

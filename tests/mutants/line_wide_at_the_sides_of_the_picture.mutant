@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-        float band = wide * length(vec3(at * scale, 1.0));
+    float band = wide * length(vec3(at, 1.0));
 --- replace
-        float band = wide;
+    float band = wide;
 --- end

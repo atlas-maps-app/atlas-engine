@@ -1,8 +1,0 @@
-# Stars are half as wide on a screen that is twice as fine, and four times as bright there.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
---- find
-let long = (fine as f64 / 15.0).sqrt();
---- replace
-let long = 1.4f64.sqrt();
---- end

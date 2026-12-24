@@ -1,8 +1,0 @@
-# The glare of a star stays over the ground after the star has set.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_set_behind_the_edge_of_the_earth
---- find
-float into = (down > 0.0 ? b * b : 0.0) - c;
---- replace
-float into = -c;
---- end

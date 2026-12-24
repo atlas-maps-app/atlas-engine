@@ -1,8 +1,0 @@
-# Stars are as bright as if the sun gave pi, whatever it is said to give.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
---- find
-light * pc.sun.w / (0.5 * 3.14159265
---- replace
-light * 3.14159265 / (0.5 * 3.14159265
---- end

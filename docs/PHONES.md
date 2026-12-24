@@ -29,8 +29,8 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 - The picture is put together the way these GPUs want it. Most of what their makers ask for is there.
 - The air is what keeps a cheap phone from 60 pictures a second: at 1080 x 2400 even tier 0 takes 3 to 5 times the budget. Findings 1 and 2 matter most.
 - The parts of the pass are hardly merged anywhere. That is 6 bytes more per pixel and picture: worth measuring, but no disaster.
-- On Mali one program needs more numbers at a time than there are registers: lines. That makes it 10 to 45 times as dear as it need be, by
-  [Mesa's compilers](#what-compilers-say). Being mended. With northern lights the globe's did, too, and does not any more.
+- On Mali two programs needed more numbers at a time than there are registers: that for lines, and the globe's with northern lights. That made them 3 to 30
+  times as dear as they are now, by [Mesa's compilers](#what-compilers-say). Both are mended.
 - What is known least is how good the drivers of cheap phones are (3, 12, and the table of driver bugs).
 - On the first phone, in this order: the two tests named in 12, the pictures of all other tests, GPU times (4), tiers (1), then the rest.
 
@@ -39,6 +39,7 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | when | what | before | now |
 |---|---|---|---|
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
+| 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 33 and 12 |
 
 ## Findings, the most important first
 
@@ -130,7 +131,6 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 13. **Small things, to be measured with and without.**
     - Names read a buffer up to 8 times for a pixel (`name.frag`), though Mali filters textures at full speed ([Arm][arm], "Texture sampling performance").
     - Command buffers are reset singly (`create_empty_command_pool`): 1.16% of the time, whole pools 0.45% ([Khronos][khronos], "Command buffer usage").
-    - `line.vert` picks from three arrays by a changing index. That is not so small: on Mali it [overfills the registers](#what-compilers-say).
     - Painting the mask covers the picture with four samples, twice with ice (`LandLayer::record`): about 1 ms each (r).
 
 ## What compilers say
@@ -146,16 +146,13 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | `globe.frag` by day, without air | 12.4; 2 | 3.6; 1 | 550; 6 | 520; 6 | 451; 6 |
 | `globe.frag` at night, tier 0 | 49.3; 1 | 15.2; 1 | 2,017; 16 | 2,024; 16 | 1,774; 16 |
 | `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
-| `line.vert` | **359** (37); 1 | **365** (8); 1 | 1,042 + 1,640; 24 | 1,049 + 1,664; 32 | 952 + 1,470; 24 |
+| `line.vert` | 32.8; 1 | 12 (8); 1 | 898 + 1,448; 13 | 906 + 1,437; 16 | 804 + 1,234; 13 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
-- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory. For lines (bold) the
-  registers are full, and numbers are written to memory and read again.
+- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory.
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 one instruction more at times.
-- **There was no Moon, no planet and no star yet** in the pictures of this table. The full one has them in "by day" and "at night" now, and the pictures of
-  before as "without Moon, planets and stars".
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
 
@@ -163,14 +160,18 @@ There is far more: other kinds of `globe.frag`, each unit by itself, bytes, wait
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
 of it:
 
-1. **Lines on Mali.** `line.vert` needs more numbers at a time than there are registers. 22 are in arrays that it reads by a changing index. On a G52 it writes
-   89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
+1. **Lines on Mali.** `line.vert` needed more numbers at a time than there are registers. 22 were in arrays that it read by a changing index. On a G52 it wrote
+   89 to memory and read 254, which took 359 cycles, and all its arithmetic 37; on a G610 it was 365 and 8. In the example, with the lines of Africa (38,265
+   corners), that made 7 ms out of 0.7 (r). Mended the same day: it has no arrays, keeps 50 numbers instead of 81, and none goes to memory
+   ([lines](parts/lines.md#room-for-64-numbers)). On Adreno, where none did before either, it is an eighth to a sixth shorter and needs half as many registers.
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
    ([aurora](parts/aurora.md#measured)).
-3. **Mesa's compiler for Mali goes down** with the first half of `line.vert`, why is not known. The numbers above are of the whole program
-   (`BIFROST_MESA_DEBUG=noidvs`). It says nothing about phones, which have Arm's compiler, but some small computers with a Mali have Mesa's. To be tried again
-   when lines are mended.
+3. **Mesa's compiler for Mali went down** with the first half of `line.vert`, on both Malis. What it was showed when parts of the program were taken away until
+   it passed: four ways out (`return`) before a loop. glslc puts all of such a program into a `switch` with nothing but a default case, and the compiler ends
+   at a null pointer: it looks for the way into a block that has none. With ifs around the rest it makes both halves. Mended the same day, and
+   `e2e_no_program_for_corners_is_left_before_its_end` looks at all programs for corners. It never said anything about phones, which have Arm's compiler, but
+   some small computers with a Mali have Mesa's.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
    nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
 5. **A third of what an Adreno 618 has to do by day is to wait:** 331 of 933 instructions are `nop`. (On a 730 it is a quarter.) Three others have to come
@@ -210,14 +211,14 @@ alive where most of them are, each from where it is made to where it is needed f
 
 | program | at a time | what for |
 |---|---:|---|
-| `globe.vert` | 30 | where a point of light is, how large and how bright; without any 8 |
-| `globe.frag` | 30 | whatever is on, but for air and northern lights: most where it goes through the Moon's rows, one after another (side by side it was 38) |
+| `globe.vert` | 8 | |
+| `globe.frag` | 23 | whatever is on, but for air and northern lights |
 | `globe.frag` with air | 53 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
-| `globe.frag` with northern lights | 56 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |
+| `globe.frag` with northern lights | 55 | the same, and the light in front of the air, two numbers; on the way through the northern lights, before that, 54 |
 | `land.vert` | 32 | |
 | `cover.vert` | 2 | |
 | `cover.frag` | 0 | |
-| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
+| `line.vert` | 50 | both ends of an edge, and the planes that cut it off at the sides of the picture |
 | `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
@@ -227,8 +228,7 @@ named in the test with its number, and the test fails when that number changes, 
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-Where parts are missing from a program it counts 3 to 5 too many, and never too few: what is left of a choice with only one way in is a copy, and counts as new.
-They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
+They agree where it matters: on both Malis the programs with more than 60 were the ones that spilled, and no others. The limit has been tried from both sides:
 the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
 `line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
 of them go into a register. No program has such numbers yet.

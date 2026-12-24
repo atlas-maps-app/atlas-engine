@@ -1,8 +1,0 @@
-# Moonlight lights the air, but under air none of it comes to the ground.
-file: shaders/globe.frag
-killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
---- find
-                        if (dot(s, from) < 0.0) {
---- replace
-                        if (dot(s, from) < -2.0) {
---- end

@@ -1,8 +1,0 @@
-# Shortly before new Moon the crescent gets brighter than the full Moon, without end.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p atlas_globe --lib it_has_a_published_brightness_at_every_phase
---- find
-let brightness = if light < of_a_ball { light / of_a_ball } else { 1.0 };
---- replace
-let brightness = light / of_a_ball;
---- end

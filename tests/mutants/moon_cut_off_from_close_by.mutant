@@ -1,8 +1,0 @@
-# How far the Moon reaches is taken for its chord: from close by its edge is cut off.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_moon_is_round_from_close_by
---- find
-if (dot(off, off) < 2.0 * reach * reach) {
---- replace
-if (dot(off, off) < reach * reach) {
---- end

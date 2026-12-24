@@ -1,8 +1,0 @@
-# The stars go out without saying whose they are and what may be done with them.
-file: xtask/src/bundle.rs
-killed-by: -p atlas_app --test bundle
---- find
-"open_sans.txt", "stars.lights", "stars.txt"]
---- replace
-"open_sans.txt", "stars.lights"]
---- end

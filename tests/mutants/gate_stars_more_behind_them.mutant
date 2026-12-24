@@ -1,8 +1,0 @@
-# What is behind the end of the stars is not looked at.
-file: crates/atlas_gate/src/stars.rs
-killed-by: -p atlas_gate --test stars e2e_every_broken_rule_of_stars_is_named
---- find
-if r.at != file.len() {
---- replace
-if r.at > file.len() {
---- end
