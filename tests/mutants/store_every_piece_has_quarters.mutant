@@ -1,8 +1,0 @@
-# Of every piece that has been unpacked it is said that there are quarters.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-self.tree.push(first.map_or(below, |first| first as u32));
---- replace
-self.tree.push(first.map_or(below, |first| first as u32).max(1));
---- end

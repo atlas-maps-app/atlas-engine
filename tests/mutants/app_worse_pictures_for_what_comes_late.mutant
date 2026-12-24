@@ -1,9 +1,0 @@
-# Whenever some of the land comes to a picture at rest there is a worse one for a moment, and with a disk that fails now and
-# then there is no end of that.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --lib the_best_picture_waits_for_the_land_and_stays
---- find
-old.in_motion && (held || old.news != news)
---- replace
-old.in_motion && held || old.news != news
---- end

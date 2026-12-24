@@ -191,8 +191,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
-    // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
@@ -863,22 +861,20 @@ fn e2e_no_two_tests_have_cargo_run_the_same_program() {
 }
 
 /// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
-/// the build output, and so have the tests beside the code of a part. What it puts where every program of the machine may
-/// put something has the number of its process in its name.
+/// the build output. What it puts where every program of the machine may put something has the number of its process in
+/// its name.
 #[test]
 fn e2e_no_two_test_files_write_to_the_same_place() {
     let root = root();
     let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
     let mut numbered = 0;
-    let is_test = |file: &str| file.starts_with("tests/") || file.contains("/tests/");
-    for file in files(&root, &|f| f.ends_with(".rs") && (is_test(f) || f.contains("/src/"))) {
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
         let text = read(&root, &file);
         let tokens = lex(&text).unwrap();
         for i in 1..tokens.len().saturating_sub(2) {
             let kind = match tokens[i].text {
                 _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
                 "artefacts" => "a folder",
-                _ if !is_test(&file) => continue,
                 "save" => "a picture",
                 "temp_dir" => "a folder for everybody",
                 _ => continue,

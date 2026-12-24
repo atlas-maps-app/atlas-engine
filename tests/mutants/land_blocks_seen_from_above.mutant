@@ -1,8 +1,0 @@
-# A tile that is seen from the side matters as much as one that is seen from above.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_what_most_of_the_picture_waits_for_is_read_first
---- find
-across * across * slant / (out
---- replace
-across * across / (out
---- end

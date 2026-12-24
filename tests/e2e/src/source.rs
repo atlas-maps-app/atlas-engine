@@ -216,13 +216,6 @@ pub fn artefacts(directory: &str) -> PathBuf {
     dir
 }
 
-/// Leaves a file for something that opens it by its name. (Tests beside the code of a part have no business with files
-/// but for that.)
-pub fn leave(path: PathBuf, bytes: &[u8]) -> PathBuf {
-    std::fs::write(&path, bytes).expect("write an artefact");
-    path
-}
-
 /// The same tests look at what ships and at what cargo has built for them, and both may run at the same time.
 pub fn place(directory: &str, ships: bool) -> PathBuf {
     root().join("target/e2e-artifacts").join(if ships { "ships" } else { "" }).join(directory)

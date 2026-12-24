@@ -1,8 +1,0 @@
-# In motion ice may come, though the file that the blocks are read from has none. The engine refuses such a picture.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test blocks e2e_in_motion_one_program_draws
---- find
-        blocks.less_what_is_missing(features)
---- replace
-        features
---- end

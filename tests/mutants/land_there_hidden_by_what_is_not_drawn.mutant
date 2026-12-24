@@ -1,9 +1,0 @@
-# What is under a lake as large as its tile is left out, though a coarser one is drawn that is not as
-# large.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_land_is_drawn_unless_something_is_drawn_over_all_of_it
---- find
- && is_behind == [false; LAYERS];
---- replace
-;
---- end

@@ -124,43 +124,22 @@ impl Gpu {
         self.l.as_ref()
     }
 
-    /// A buffer with a copy of `words`, for shaders to read.
+    /// A buffer with a copy of `words`, for shaders to read. In the
+    /// GPU's own memory where the CPU can write to that.
     pub fn create_word_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
-        let buffer = self.create_word_room(words.len())?;
-        // SAFETY: it was just made, and nobody else knows of it yet. They fit.
-        unsafe { self.write_words(&buffer, 0, words)? };
-        Ok(buffer)
-    }
-
-    /// A buffer with room for so many words that shaders are to read. In the GPU's own memory where the CPU
-    /// can write to that. What is in it before somebody writes there is not known.
-    pub fn create_word_room(&mut self, count: usize) -> Result<HostBuffer, GpuError> {
-        let size = (count as u64).saturating_mul(4);
+        let size = size_of_val(words) as u64;
         if size == 0 {
             return Err(GpuError::InvalidArgument("a buffer must not be empty"));
         }
         if size > self.info.max_storage_buffer as u64 {
             return Err(GpuError::InvalidArgument("a buffer larger than shaders can read"));
         }
-        self.make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
-    }
-
-    /// Copies `words` into a buffer, behind `from` others. If there is no room for them it copies none.
-    ///
-    /// # Safety
-    /// The buffer is a live one of [`create_word_room`](Self::create_word_room) or
-    /// [`create_word_buffer`](Self::create_word_buffer), and no pending command buffer reads what is there.
-    pub unsafe fn write_words(&mut self, buffer: &HostBuffer, from: usize, words: &[u32]) -> Result<(), GpuError> {
-        if from.checked_add(words.len()).is_none_or(|end| end as u64 > buffer.size / 4) {
-            return Err(GpuError::InvalidArgument("words beyond the end of their buffer"));
-        }
-        #[cfg(feature = "trace")]
-        atlas_vk::trace::order::written(buffer.buffer, from, words.len());
-        // SAFETY: `mapped` points to `size` writable bytes, aligned for any use, and these end inside of them.
-        // Nobody reads them, per the contract above, and they are not part of `words`: those are the caller's.
-        // A submission makes what the host wrote before it visible to the GPU.
-        unsafe { core::ptr::copy_nonoverlapping(words.as_ptr(), buffer.mapped.cast::<u32>().add(from), words.len()) };
-        Ok(())
+        let buffer = self.make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)?;
+        // SAFETY: `mapped` points to `size` writable bytes that nobody else
+        // knows of yet, aligned for any use; a submission makes what the host
+        // wrote before it visible to the GPU.
+        unsafe { core::ptr::copy_nonoverlapping(words.as_ptr(), buffer.mapped.cast::<u32>(), words.len()) };
+        Ok(buffer)
     }
 
     /// The smallest format with a stencil that can be drawn to. Vulkan

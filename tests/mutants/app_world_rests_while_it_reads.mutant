@@ -1,8 +1,0 @@
-# The window rests while there is still something on its way.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_app --test world e2e_window_rests_when_all_is_there
---- find
-self.is_reading() || self.again.is_some()
---- replace
-self.again.is_some()
---- end

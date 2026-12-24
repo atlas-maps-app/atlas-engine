@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
 --- find
-    shown.is_none_or(|old| old.in_motion && (
+if moving || shown.is_none_or(
 --- replace
-    shown.is_some_and(|old| old.in_motion && (
+if moving || shown.is_some_and(
 --- end

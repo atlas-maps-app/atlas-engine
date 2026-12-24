@@ -1,8 +1,0 @@
-# What comes when its slot has another block is said to be wanted.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-order.state == State::Unpacked && held()
---- replace
-order.state == State::Unpacked && (held() || order.slot < u32::MAX)
---- end

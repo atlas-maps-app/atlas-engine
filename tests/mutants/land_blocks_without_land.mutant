@@ -1,8 +1,0 @@
-# A file without land has as many levels as the first layer that there is.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
---- find
-kinds[LAND].map(|land| layers[land].levels) else
---- replace
-kinds[LAND].map(|land| layers[land].levels).or(layers.first().map(|layer| layer.levels)) else
---- end

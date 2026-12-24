@@ -1,8 +1,0 @@
-# The order of another store is said to be wanted.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_an_order_of_another_store_goes_nowhere
---- find
-order.store == self.number && order.state == State::Unpacked && held()
---- replace
-order.state == State::Unpacked && held()
---- end

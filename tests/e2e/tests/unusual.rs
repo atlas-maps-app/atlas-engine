@@ -205,25 +205,6 @@ fn e2e_a_surface_can_be_let_go_and_another_attached() {
     assert_eq!(offscreen.attach_surface(SurfaceSource::HEADLESS).err(), Some(GpuError::NoTarget));
 }
 
-/// After a wait that has failed nobody knows what the GPU still uses. So it is the end, also if it was not a picture that waited:
-/// whoever copies corners to where a frame may read them waits for that frame, too.
-#[test]
-fn e2e_a_failed_wait_is_the_end_whoever_waits() {
-    let _gpu = gpu_lock();
-    for copies in [false, true] {
-        let wait = |eng: &mut Engine| if copies { eng.put_corners(0, &[]).map(|_| ()) } else { eng.wait_for_frames() };
-        let mut eng = surface_engine(640, 360, SDR);
-        for _ in 0..3 {
-            shows(&mut eng);
-        }
-        let f = frame(&eng);
-        let _answers = answer(&[says("vkWaitForFences", 1, VK_ERROR_OUT_OF_HOST_MEMORY, false)]);
-        let refused = GpuError::Vk { call: "vkWaitForFences", result: VK_ERROR_OUT_OF_HOST_MEMORY };
-        assert_eq!(wait(&mut eng), Err(refused));
-        assert_eq!((eng.render(&f).err(), wait(&mut eng)), (Some(GpuError::Failed), Err(GpuError::Failed)));
-    }
-}
-
 /// A wait that fails (out of memory, say) proves nothing about the frames in
 /// flight: what they use must stay.
 #[test]
