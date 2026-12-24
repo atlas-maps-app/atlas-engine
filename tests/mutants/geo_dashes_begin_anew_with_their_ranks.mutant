@@ -1,0 +1,8 @@
+# The first dash of a piece may not have a lower rank than the lines before it.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::dashes_stand_behind_what_is_drawn_as_a_whole
+--- find
+(before.is_dash, before.rank) > (is_dash, rank))
+--- replace
+(before.is_dash, before.rank) > (is_dash, rank) || before.rank > rank)
+--- end

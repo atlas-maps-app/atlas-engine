@@ -49,8 +49,8 @@ const uint BEGINS = 63u;     // in place of a rank: the first corner of a line, 
 const float LEVEL_0 = 5.3485; // the logarithm of the Earth's radius in pixels of zoom level 0
 const float GRID = 16.0;     // GPUs know a place to so much of a pixel, or better
 const float SOFT = 0.7515;   // from the middle of a pixel to its corner, and as much as that rounds
-const int CORNERS = 4;       // so many of a line's next ones an edge looks at, beyond its own
-// What a pixel on the ground is drawn as, in pixels, at least (it is divided by). Where a line comes
+const int CORNERS = 2;       // so many of a line's next ones an edge looks at, beyond its own
+// How much of a pixel one on the ground is drawn as, at least (it is divided by). Where a line comes
 // from the horizon that goes under somebody's feet it is less than a thousandth.
 const float LEAST = 1e-6;
 
@@ -97,15 +97,20 @@ struct End {
 };
 End ends[2];
 
-// How far the band is seen in a direction from an end, or as far as leaves any picture: for somebody
-// who stands in it there is no end to it, and a GPU does not draw triangles of millions of pixels.
+// Half as far as it is from one corner of the picture to the other, in pixels.
+float around;
+
+// How far the band is seen in a direction from an end.
 float reach(int i, vec2 n) {
-    return min(ends[i].wide * length(n * ends[i].ground), 2.0 * float((pc.size & 0xffffu) + (pc.size >> 16)));
+    return ends[i].wide * length(n * ends[i].ground);
 }
 
-// The same from the first end, for all of the edge.
-float reach(vec2 n, vec2 to) {
-    return SOFT + max(reach(0, n), dot(n, to) + reach(1, n));
+// How far all that is seen of the edge goes in a direction from one of its ends: as far as its band
+// does, but no farther than the picture. (For somebody who stands in a band there is no end to it, and
+// the other end of the edge may be a million pixels away. In a triangle as large as that GPUs do not
+// find the right numbers for a pixel.)
+float reach(vec2 n, int from, vec2 to) {
+    return SOFT + min(max(reach(from, n), dot(n, to) + reach(1 - from, n)), around - dot(n, ends[from].at));
 }
 
 void main() {
@@ -133,12 +138,21 @@ void main() {
     vec3 pb = turned(b) + offset;
     float pixel = 8.0 * pc.hair;
     vec2 half_size = 0.5 * vec2(pc.size & 0xffffu, pc.size >> 16);
-    vec2 most = 1.0 + 2.0 * (1.0 + pc.density) * (1.0 + pixel * pixel * dot(half_size, half_size)) / half_size;
+    // How far out a line may be whose band is in the picture, as parts of the way to its sides, and how
+    // close before the viewer.
+    float oblique = 1.0 + pixel * pixel * dot(half_size, half_size);
+    float widest = 1.5 * pc.density * pixel;
+    // (This is 1 in ordinary pictures, and less where a line may be far beside the picture and its band
+    // still reach into it: as many times farther out than the side of the picture as this goes into 1.
+    // docs/parts/lines.md, "A line beside the picture".)
+    float rest = max(1.0 - widest * widest * oblique, 0.05);
+    vec2 most = (1.0 + (1.0 + 1.5 * pc.density) * oblique / half_size) / rest;
+    float closest = pc.near * min(1.0, 1.5 * rest);
     float h = pc.up.w;
     vec4 more = 0.25 * deep * max(vec4(most * higher.z - higher.xy, most * higher.z + higher.xy), 0.0);
     vec4 sides_a = vec4(most * pa.z - pa.xy, most * pa.z + pa.xy) + more;
     vec4 sides_b = vec4(most * pb.z - pb.xy, most * pb.z + pb.xy) + more;
-    float before = pc.near - 0.25 * deep * max(higher.z, 0.0);
+    float before = closest - 0.25 * deep * max(higher.z, 0.0);
     vec2 front_a = vec2(pa.z - before, h - 0.5 * (1.0 + h) * (dot(a, a) - 0.5 * deep));
     vec2 front_b = vec2(pb.z - before, h - 0.5 * (1.0 + h) * (dot(b, b) - 0.5 * deep));
     vec4 t = sides_a / (sides_a - sides_b);
@@ -169,18 +183,24 @@ void main() {
     vec3 both[2] = vec3[](mix(pa, pb, part.x) + higher * raised.x, mix(pa, pb, part.y) + higher * raised.y);
     // (Which may bring an end nearer than anything that can be seen, or both.)
     vec2 far = vec2(both[0].z, both[1].z);
-    vec2 cut = clamp((pc.near - far) / (far.yx - far), 0.0, 1.0);
-    if (max(far.x, far.y) <= pc.near) {
+    vec2 cut = clamp((closest - far) / (far.yx - far), 0.0, 1.0);
+    if (max(far.x, far.y) <= closest) {
         return;
     }
-    vec3 first = far.x < pc.near ? mix(both[0], both[1], cut.x) : both[0];
-    both[1] = far.y < pc.near ? mix(both[1], both[0], cut.y) : both[1];
+    vec3 first = far.x < closest ? mix(both[0], both[1], cut.x) : both[0];
+    both[1] = far.y < closest ? mix(both[1], both[0], cut.y) : both[1];
     both[0] = first;
 
+    // One end may be a million pixels beside the picture. In 32 bits it does not say well enough then
+    // which way the edge goes. So its direction, and what is to its side, is told from the end that is
+    // closer to the middle of the picture.
+    vec2 way_out = vec2(length(both[0].xy * half_size) * both[1].z, length(both[1].xy * half_size) * both[0].z);
+    int closer = way_out.x > way_out.y ? 1 : 0;
     mat2 turn = mat2(1.0);
     vec2 scale = half_size * pixel;
     vec3 first_seen = vec3(0.0);
-    for (int i = 0; i < 2; ++i) {
+    for (int n = 0; n < 2; ++n) {
+        int i = n ^ closer;
         normal = pc.up.xyz + mix(a, b, part[i]);
         vec3 p = both[i];
         vec2 at = p.xy / p.z;
@@ -193,19 +213,21 @@ void main() {
         along /= long_way;
         aside /= long_side;
         if (i == 0) {
-            // How far from here the viewer gets nearest to the line, and how near. And how far ahead
-            // the ground is that a pixel shows: that follows from the way there, of which a part goes
-            // ahead.
+            // How far from here the viewer gets nearest to the line, and how near.
             vec3 from = measured(p);
             float on = -dot(from, measured(along));
             v_ends.xy = vec2(on, length(from + on * measured(along))) / begins;
-            first_seen = begins / p.z * vec3(1.0, pixel * along.z, -pixel * aside.z);
+        }
+        if (n == 0) {
+            // How far ahead the ground is that a pixel shows follows from the way there, of which a part
+            // goes ahead.
+            first_seen = begins / p.z * vec3(1.0, (i == 0 ? pixel : -pixel) * along.z, -pixel * aside.z);
         }
         // Half as wide as it is: at the sides of the picture it is farther away than it is ahead.
         float band = wide * length(vec3(at * scale, 1.0));
         mat2 ground = mat2((along.xy - at * along.z) * scale, (aside.xy - at * aside.z) * scale);
         // (An edge that goes right to the viewer's eye has no direction in the picture.)
-        if (i == 0 && dot(ground[0], ground[0]) > 0.0) {
+        if (n == 0 && dot(ground[0], ground[0]) > 0.0) {
             vec2 dir = normalize(ground[0]);
             turn = mat2(dir.x, -dir.y, dir.y, dir.x);
         }
@@ -217,19 +239,22 @@ void main() {
         // Where the line goes on, a pixel at this end is covered by more than one edge, and what remains
         // is the most that one of them covers. So this one also says how far the line goes on beyond
         // here between this edge's own two sides, but no farther than a pixel reaches: along the next
-        // corners, and so far if it is still there after a few of them. It is taken to go on where
+        // corners, and so far if it is still there after two of them. It is taken to go on where
         // another tile has the rest of it, and where nothing but the end of what is seen of this edge is.
-        float enough = 1.5 / max(length(ground[0]), LEAST);
+        // (A pixel may reach much farther along the line than the picture makes a way along it shorter:
+        // seen from low, and not straight ahead, a row of the picture goes a long way along the line
+        // before it has crossed it.)
+        float enough = 1.5 * (abs(ground[1].x) + abs(ground[1].y)) / max(abs(determinant(ground)), LEAST);
         float on = part[i] == float(i) ? 0.0 : enough;
         vec2 from = vec2(0.0);
         int last = edge + i;
-        for (int n = 0; on < enough; ++n) {
+        for (int m = 0; on < enough; ++m) {
             uvec2 steps = uvec2(corner[last] >> 13, corner[last]) & 4095u;
             bool ends_here = corner[last + i] >> 26 == BEGINS;
             if (ends_here && steps.x != 0u && steps.y != 0u) {
                 break;
             }
-            if (ends_here || n == CORNERS) {
+            if (ends_here || m == CORNERS) {
                 on = enough;
                 break;
             }
@@ -248,26 +273,29 @@ void main() {
 
     // Its three sides: one along the edge, the others at an angle to that which makes the triangle
     // small. Each is as far out as the band is seen.
-    vec2 to = ends[1].at - ends[0].at;
-    float below = reach(vec2(0.0, -1.0), to);
-    float s = below / (0.5 * to.x + 1.7320508 * below);
+    around = length(half_size) + 1.0;
+    vec2 to = ends[1 - closer].at - ends[closer].at;
+    float below = reach(vec2(0.0, -1.0), closer, to);
+    float high = 0.5 * (below + reach(vec2(0.0, 1.0), closer, to));
+    if (high <= 0.0) {
+        return;
+    }
+    float s = high / (min(0.5 * abs(to.x), around) + 1.7320508 * high);
     vec2 slope = vec2(2.0 * s, 1.0 - s * s) / (1.0 + s * s);
-    float right = reach(slope, to);
-    float left = reach(vec2(-slope.x, slope.y), to);
+    float right = reach(slope, closer, to);
+    float left = reach(vec2(-slope.x, slope.y), closer, to);
     vec2 p = which == 0 ? vec2((right + slope.y * below) / slope.x, -below)
            : which == 1 ? vec2(-(left + slope.y * below) / slope.x, -below)
                         : 0.5 * vec2(right - left, right + left) / slope;
 
     // GPUs round a corner. One that is rounded here is drawn where the numbers belong that go with it.
-    vec2 drawn = round((ends[0].at + p) * turn * GRID) / GRID;
-    p = turn * drawn - ends[0].at;
+    vec2 drawn = round((ends[closer].at + p) * turn * GRID) / GRID;
+    p = turn * drawn;
     vec2 along = max(vec2(ends[0].ground[0].x, ends[1].ground[0].x), LEAST);
-    vec2 aside = vec2(ends[0].ground[1].y, ends[1].ground[1].y);
-    aside = mix(vec2(1.0), vec2(-1.0), lessThan(aside, vec2(0.0))) * max(abs(aside), LEAST);
-    vec2 q = p - to;
-    v_line.x = (p.y / aside.x * ends[0].ground[1].x - p.x) / along.x;
-    v_line.y = (q.x - q.y / aside.y * ends[1].ground[1].x) / along.y;
-    v_line.z = p.y / aside.x;
-    v_line.w = dot(first_seen, vec3(1.0, v_line.x, v_line.z));
+    float aside = ends[closer].ground[1].y;
+    v_line.z = (p.y - ends[closer].at.y) / (aside < 0.0 ? min(aside, -LEAST) : max(aside, LEAST));
+    v_line.x = (v_line.z * ends[0].ground[1].x + ends[0].at.x - p.x) / along.x;
+    v_line.y = (p.x - ends[1].at.x - v_line.z * ends[1].ground[1].x) / along.y;
+    v_line.w = dot(first_seen, vec3(1.0, closer == 0 ? v_line.x : v_line.y, v_line.z));
     gl_Position = vec4(drawn / half_size, 0.0, 1.0);
 }

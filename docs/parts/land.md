@@ -19,8 +19,8 @@ program asks for every pixel how much of it is land and how much is ice, mixes t
 goes on as before. So light, air, the lines of the graticule and the output are the same on all
 of them, and are worked out once for a pixel.
 
-[Rivers and borders](lines.md) lie on the land, too. They are drawn in another way, in the same
-tiles, and have a document of their own. All that is said here is without them.
+[Rivers and borders](lines.md) lie on the land, too. They are drawn in another way, and have a
+document of their own. All that is said here is without them.
 
 ## How it is drawn
 
@@ -30,7 +30,8 @@ tiles, and have a document of their own. All that is said here is without them.
    the picture. (Towards its corners a lens enlarges. With one of 130 degrees that is eight
    times, and up to 4 pixels.) Left out are tiles behind the horizon, beside the picture and
    with nothing in them. The choice depends on the picture alone, not on the frame before. It is
-   one for all layers, and for lines: one tree says for every tile what each of them has in it.
+   one for all layers and for lines, but for the dashes of these [on some
+   screens](lines.md#how-it-is-drawn): one tree says for every tile what each of them has in it.
 2. **Which of their contents.** Most tiles reach beyond the picture. What a layer has in one is
    drawn if the box around its corners is in the picture, too, and land and lakes only where
    not all of the tile is ice.

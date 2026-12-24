@@ -1,0 +1,9 @@
+# Dashes stand in the order of their ranks. Then those that are seen are not the last ones, and others
+# are drawn instead.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib dashes_and_other_lines_that_are_seen_stand_together
+--- find
+if n < dashes { count - 1 - n }
+--- replace
+if n < dashes { count - dashes + n }
+--- end

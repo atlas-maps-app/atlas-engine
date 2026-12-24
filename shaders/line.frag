@@ -36,14 +36,15 @@ void main() {
     // ground is that this pixel shows. (Over the horizon it shows none, and there is no logarithm of
     // that.) And the place on the line that is nearest to it, beyond an end of the edge too if the line
     // goes on there: how far that is from the first end, and from the viewer, as such parts, too. Half
-    // as wide as the band is there is so many pixels on the ground here, or less than none. (At the
-    // sides of a picture everything is farther away than it is ahead: a lens enlarges there.)
+    // as wide as the band is there is so many pixels on the ground here, or none. (At the sides of a
+    // picture everything is farther away than it is ahead: a lens enlarges there.)
     float begins = max(v_line.w, 1e-9);
     float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
     float there = length(vec2(on, 0.0) - v_ends.xy * begins);
     float levels = log2(begins / there);
-    float width = (pc.kind & 8u) != 0u ? min(4.0 * levels, 1.8) : min(0.7 * levels, 3.0);
+    float width = (pc.kind & 8u) != 0u ? clamp(4.0 * levels, 0.0, 1.8) : clamp(0.7 * levels, 0.0, 3.0);
     float wide = 0.5 * pc.density * width * there;
+    vec2 wider = vec2(dFdx(wide), dFdy(wide));
 
     // The way to the pixel from the nearest place of the edge, and how far the band goes the other
     // way from there. (To a pixel that is on the edge there is none. It is taken to be beside it.)
@@ -54,10 +55,12 @@ void main() {
     float back = wide + max(-far.x - far.y, 0.0) * way.x;
     // So much of the pixel is between two lines at right angles to that way, one on each side of the
     // edge. But no more than between its two sides (seen from low over the ground its ends are long
-    // and flat), and no more than between its two ends.
+    // and flat), and no more than between its two ends. (Far out in a picture a band gets wider from one
+    // pixel to the next. So its sides are not at the angle that its middle has, and each is asked for.)
     vec2 slope = way * mat2(at_last ? right.y : right.x, right.z, at_last ? down.y : down.x, down.z);
-    vec4 beside = near(vec4(wide - away, -back - away, vec2(wide, -wide) - abs(far.z)),
-                       vec4(slope.xx, right.zz), vec4(slope.yy, down.zz));
+    const vec4 sides = vec4(-1.0, 1.0, -1.0, 1.0);
+    vec4 beside = near(vec4(wide, -back, wide, -wide) - vec4(away, away, far.zz),
+                       vec4(slope.xx, right.zz) + wider.x * sides, vec4(slope.yy, down.zz) + wider.y * sides);
     vec4 ends = near(wide + v_ends.zzww - far.xxyy, right.xxyy, down.xxyy);
     float covered = max(min(min(beside.x - beside.y, beside.z - beside.w), ends.x + ends.z - 1.0), 0.0);
     o_covered = (pc.kind & 8u) != 0u ? vec2(0.0, covered) : vec2(covered, 0.0);

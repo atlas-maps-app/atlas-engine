@@ -6,11 +6,15 @@
 //! every level of tiles.
 #![forbid(unsafe_code)]
 
-use atlas_frame::{Features, Frame, Line, View};
+use atlas_engine::Settings;
+use atlas_frame::{Features, Frame, Line, OutputMode, View};
 use atlas_geo::ray_ellipsoid;
 use atlas_globe::{ALBEDO, BORDER_COLOR, ICE_ALBEDO, LAND_ALBEDO};
-use e2e::land::{Pixels, World, engine_with, from, made_up, shares_in, shoot_land};
-use e2e::lines::{Apart, Courses, Found, LINES, Limits, draw, drawn_by_nobody, of_the_shipped, shipped_on_all_land, toward, woven};
+use e2e::land::{Pixels, World, engine_with, from, land_frame, made_up, shares_in, shoot_land};
+use e2e::lines::{
+    Apart, Courses, Found, LINES, Limits, all_land_with, draw, drawn_by_nobody, of_the_shipped, only, shipped_on_all_land, tile_of, toward,
+    woven,
+};
 use e2e::reference::screen_ray;
 use e2e::{Rng, gpu_lock};
 
@@ -239,6 +243,135 @@ fn e2e_lines_come_and_grow_without_a_jump() {
         assert!(jumps.iter().all(|jump| *jump < 0.002), "{lat} {lon}: {jumps:?}");
         assert!(most.iter().all(|most| *most > 200.0), "{lat} {lon}: there have to be rivers and borders on the way: {most:?}");
     }
+}
+
+/// Two views straight down to a place from as good as the same height, right above and right below every
+/// one at which a frame says something else about lines in whole numbers: other tiles in the place of
+/// some (`true`), or only that one comes into the picture or leaves it, or has more lines or fewer.
+fn changes(world: &World, (lat, lon): (f64, f64), size: Pixels, density: f32) -> Vec<([View; 2], bool)> {
+    // (Through a lens that makes a tile as large as on a real screen: larger than the picture. And in one
+    // that is larger on all sides, with pixels as large: what leaves the picture is still there.)
+    let view = |height: f64, times: u32| {
+        let lens = 2.0 * (f64::from(times) * 5.5f64.to_radians().tan()).atan().to_degrees();
+        View { density, ..from(lat, lon, height, [0.0, -90.0, lens], (size.0 * times, size.1 * times)) }
+    };
+    let tiles = |view: View| {
+        let frame = land_frame(&view, Some(world), Settings { features: LINES, tier: 0, output: OutputMode::LinearHdr });
+        let of = |line: Line| frame.lines_of(line).iter().map(move |draw| (line as u32, draw));
+        let mut all: Vec<_> = Line::ALL
+            .into_iter()
+            .flat_map(of)
+            .map(|(line, draw)| ((line, tile_of(&draw.push, &view, world.mosaic.levels())), [draw.first, draw.count]))
+            .collect();
+        all.sort_unstable_by_key(|((line, tile), _)| (*line, tile.level, tile.face, tile.x, tile.y));
+        all
+    };
+    let look = |height: f64| (height, tiles(view(height, 1)));
+    let mut found = Vec::new();
+    let mut above = look(100_000_000.0);
+    while above.0 > 2.0 {
+        let mut below = look(0.95 * above.0);
+        if above.1 == below.1 {
+            above = below;
+            continue;
+        }
+        // The first of the changes on the way.
+        while above.0 / below.0 > 1.0 + 1e-7 {
+            let middle = look(0.5 * (above.0 + below.0));
+            if middle.1 == above.1 { above = middle } else { below = middle }
+        }
+        let is_gone = |one: &(f64, Vec<_>), other: f64| {
+            let there = tiles(view(other, 2));
+            one.1.iter().any(|(tile, _)| !there.iter().any(|(this, _)| this == tile))
+        };
+        let is_replaced = is_gone(&above, below.0) || is_gone(&below, above.0);
+        found.push(([above.0, below.0].map(|height| view(height, 1)), is_replaced));
+        above = below;
+    }
+    found
+}
+
+/// On the way down to a place everything grows little by little, but for what a frame says in whole
+/// numbers: in which tiles lines are drawn, and how many of the lines there. So here are all heights at
+/// which one of these changes, right above and right below, and every pixel counts for itself. (The test
+/// before this one adds up whole pictures: what goes in one place and comes in another it does not see.
+/// A review found that, and that it fails where many dashes are.)
+///
+/// A line that begins, or a tile that comes into the picture or leaves it, is not to be seen. Where a tile
+/// is replaced by its quarters a whole line moves, by about a pixel at most: nearly all that is covered
+/// then was so before, or is no more than a pixel beside what was. Dashes are elsewhere on their line at
+/// once, for they are as long in the picture on every level. That is a known flaw, and this is how much
+/// of one (`docs/parts/lines.md`).
+#[test]
+fn e2e_nothing_but_dashes_jumps_where_tiles_change() {
+    let _gpu = gpu_lock();
+    let (world, _) = shipped_on_all_land();
+    let strokes = [&world.rivers, &world.borders].map(|strokes| strokes.as_ref().expect("lines"));
+    // Two of the review, and those where most changed of 16 with many lines or dashes, the last one for
+    // rivers that are dry for a part of the year. Some on a screen with four pixels for one, too.
+    let (east, south, high, plain, bend, dry) = ((28.0, 95.0), (10.0, 31.0), (35.0, 77.5), (30.0, 78.0), (34.6, 109.8), (-18.4, 145.4));
+    let whole = [(east, 1), (east, 2), (south, 1), (plain, 1), (bend, 1)];
+    let dashed = [(east, 1), (east, 2), (high, 1), (dry, 2)];
+    // At most so much of the picture is another, so much of what lines cover, and so much of that is
+    // farther than a pixel from where there was a line, or will be one, and in no pixel more than that.
+    let limits = [[0.01, 0.45, 0.035, 0.55], [0.01, 1.1, 0.7, 1.01]];
+    for (places, dashes, limits) in [(&whole[..], false, limits[0]), (&dashed[..], true, limits[1])] {
+        let [rivers, borders] = strokes.map(|strokes| only(dashes, strokes));
+        let world = all_land_with(Some(rivers), Some(borders));
+        // The most in any of the changes, and in all of them that nobody may see.
+        let (mut worst, mut unseen, mut replaced) = ([0.0f64; 4], 0.0f64, 0);
+        for &(place, density) in places {
+            let size = (300 * density, 300 * density);
+            let mut eng = engine_with(&world, size);
+            for (two, is_replaced) in changes(&world, place, size, density as f32) {
+                let [above, below] = two.map(|view| draw(&mut eng, &view, &world, LINES).0);
+                let changed = changed(&above, &below, size);
+                if is_replaced {
+                    replaced += 1;
+                    changed.iter().for_each(|of_a_kind| worst = [0, 1, 2, 3].map(|i| worst[i].max(of_a_kind[i])));
+                } else {
+                    unseen = changed.iter().fold(unseen, |unseen, of_a_kind| unseen.max(of_a_kind[4]));
+                }
+            }
+            println!("dashes {dashes} {place:?} x{density}: {replaced} replaced, {worst:.4?}, unseen {unseen:.4}");
+        }
+        assert!(replaced > 20 && unseen < 0.01, "{replaced} replaced, and {unseen} where none is");
+        assert!(worst.iter().zip(limits).all(|(most, limit)| *most < limit), "{worst:?} of {limits:?}, dashes: {dashes}");
+    }
+}
+
+/// Of rivers and of borders: how much two pictures differ, as a part of the picture and of what lines cover
+/// there; how much of that is farther than a pixel from any line in the other one, as a part of what lines
+/// cover; how much one pixel has of that at most; and how much one differs at most.
+fn changed(above: &[Option<[f64; 2]>], below: &[Option<[f64; 2]>], size: Pixels) -> [[f64; 5]; 2] {
+    let (width, height) = (size.0 as usize, size.1 as usize);
+    // The most that a pixel or one of its neighbours shows of a line.
+    let around = |all: &[Option<[f64; 2]>], x: usize, y: usize, k: usize| {
+        let rows = y.saturating_sub(1)..(y + 2).min(height);
+        let near = rows.flat_map(|y| (x.saturating_sub(1)..(x + 2).min(width)).map(move |x| y * width + x));
+        near.filter_map(|i| all[i]).fold(0.0, |most, covered| f64::max(most, covered[k]))
+    };
+    [0, 1].map(|k| {
+        let (mut covered, mut other, mut beside, mut most, mut most_other) = (0.0, 0.0, 0.0, 0.0f64, 0.0f64);
+        for (i, (a, b)) in above.iter().zip(below).enumerate() {
+            let (Some(a), Some(b)) = (a, b) else { continue };
+            // (What is under a border nobody sees.)
+            if k == 0 && a[1].max(b[1]) > 0.1 {
+                continue;
+            }
+            let change = (a[k] - b[k]).abs();
+            (covered, other, most_other) = (covered + 0.5 * (a[k] + b[k]), other + change, most_other.max(change));
+            if change > 0.004 {
+                let (x, y) = (i % width, i / width);
+                let from_nowhere = (b[k] - around(above, x, y, k)).max(a[k] - around(below, x, y, k)).max(0.0);
+                (beside, most) = (beside + from_nowhere, most.max(from_nowhere));
+            }
+        }
+        let all = f64::from(size.0 * size.1);
+        // (Of next to nothing it says nothing.)
+        let share = |what: f64| if covered > 0.0005 * all { what / covered } else { 0.0 };
+        [other / all, share(other), share(beside), most, most_other]
+    })
 }
 
 /// Rivers are part of the land, and under the ice; lakes and the sea look like them. Borders go over

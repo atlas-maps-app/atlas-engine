@@ -515,9 +515,15 @@ fn in_order(mut all: Vec<There>) -> Vec<There> {
 
 /// What is drawn, whichever way round.
 fn what_is_drawn(strokes: &Strokes) -> Vec<There> {
+    in_order([false, true].map(|dashes| what_is_drawn_as(dashes, strokes)).concat())
+}
+
+/// The dashes, or everything else.
+fn what_is_drawn_as(dashes: bool, strokes: &Strokes) -> Vec<There> {
     let mut all = Vec::new();
     for (i, piece) in strokes.pieces().iter().enumerate() {
-        for stroke in strokes.of(i) {
+        let whole = strokes.of(i).len() - strokes.dashes(i);
+        for (_, stroke) in strokes.of(i).enumerate().filter(|(n, _)| (*n >= whole) == dashes) {
             let mut corners = stroke.corners.to_vec();
             if corners[0] > corners[corners.len() - 1] {
                 corners.reverse();
@@ -565,6 +571,32 @@ fn a_line_is_the_same_whatever_others_there_are() {
         assert_eq!(what_is_drawn(&cut(&courses, LEVELS)), in_order(alone.concat()));
     }
     assert!(shorter > 30, "{shorter} dashed lines that are shorter than a dash");
+}
+
+/// In every tile it is said which strokes are dashes: all those of dashed lines, and no others, however
+/// short they are.
+#[test]
+fn dashes_are_told_from_lines_that_are_drawn_as_a_whole() {
+    const LEVELS: u8 = 6;
+    let (mut random, mut shorter) = (Random(12), 0);
+    for _ in 0..10 {
+        let courses: Vec<(Kind, Vec<Place>)> = (0..16)
+            .map(|n| {
+                let kind = Kind { rank: 9 * random.below(3) as u8, dashed: n % 2 == 0 };
+                // Some of them are shorter than a dash.
+                (kind, if n < 8 { wandering(&mut random, 12, 2.0) } else { wandering(&mut random, 2, 0.02) })
+            })
+            .collect();
+        let strokes = cut(&courses, LEVELS);
+        for dashes in [false, true] {
+            let these: Vec<_> = courses.iter().filter(|(kind, _)| kind.dashed == dashes).cloned().collect();
+            let there = what_is_drawn_as(dashes, &strokes);
+            assert!(there == what_is_drawn(&cut(&these, LEVELS)), "dashes: {dashes}");
+            let long = |corners: &[Corner]| (0..2).map(|axis| corners[0][axis].abs_diff(corners[corners.len() - 1][axis])).max();
+            shorter += there.iter().filter(|(_, _, corners)| !dashes && long(corners) < Some(48)).count();
+        }
+    }
+    assert!(shorter > 100, "{shorter} strokes that are no dashes, and as short");
 }
 
 /// Courses that go on where others end are one line, whichever way they go and in whatever order.

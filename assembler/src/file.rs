@@ -31,13 +31,16 @@ pub fn write(mosaic: &Mosaic) -> Vec<u8> {
 /// The file of lines that the engine reads.
 pub fn write_strokes(strokes: &Strokes) -> Vec<u8> {
     let size = strokes.size();
-    let mut out = head(b"STROKES\x01", strokes.levels(), [size.pieces, size.strokes, size.corners]);
+    let mut out = head(b"STROKES\x02", strokes.levels(), [size.pieces, size.strokes, size.corners]);
     for (i, piece) in strokes.pieces().iter().enumerate() {
-        number(&mut out, 2 * strokes.of(i).len() as u32 + u32::from(piece.quarters().is_some()));
-        let mut before = 0;
-        for stroke in strokes.of(i) {
-            number(&mut out, u32::from(stroke.rank - before));
-            before = stroke.rank;
+        let count = strokes.of(i).len();
+        number(&mut out, 2 * count as u32 + u32::from(piece.quarters().is_some()));
+        // Dashes are the last ones, and have higher numbers than any other line.
+        let (whole, mut before) = (count - strokes.dashes(i), 0);
+        for (n, stroke) in strokes.of(i).enumerate() {
+            let here = stroke.rank + if n < whole { 0 } else { 64 };
+            number(&mut out, u32::from(here - before));
+            before = here;
             corners(&mut out, stroke.corners);
         }
     }

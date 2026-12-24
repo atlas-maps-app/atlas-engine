@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-    vec2 aside = vec2(ends[0].ground[1].y, ends[1].ground[1].y);
+    float aside = ends[closer].ground[1].y;
 --- replace
-    vec2 aside = sign(vec2(ends[0].ground[1].y, ends[1].ground[1].y));
+    float aside = sign(ends[closer].ground[1].y);
 --- end

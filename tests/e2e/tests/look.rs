@@ -13,10 +13,10 @@ use atlas_engine::{Engine, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, FrameTarget, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::look::{DAY_EXPOSURE, NIGHT_EXPOSURE, aurora_in_sight, aurora_shows, brightest, exposure_for, oval_in_view};
-use atlas_math::{DVec3, f16_to_f32};
+use atlas_math::DVec3;
 use e2e::aurora_reference::Aurora;
 use e2e::reference::{pq_oetf, srgb_oetf, tonemap_aces};
-use e2e::{Rng, SUN, engine, gpu_lock};
+use e2e::{Rng, SUN, engine, gpu_lock, light_of};
 
 const SIZE: (u32, u32) = (64, 40);
 
@@ -36,7 +36,7 @@ fn drawn<'a>(eng: &'a mut Engine, view: &View, sky: Sky, features: Features, tie
 
 /// The linear pixels of a float target.
 fn linear(pixels: &[u8]) -> impl Iterator<Item = [f64; 3]> {
-    let half = |b: &[u8]| f16_to_f32(u16::from_le_bytes([b[0], b[1]])) as f64;
+    let half = |b: &[u8]| light_of([b[0], b[1]]) as f64;
     pixels.chunks_exact(8).map(move |p| [half(&p[0..2]), half(&p[2..4]), half(&p[4..6])])
 }
 

@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_through_any_lens
 --- find
- * (1.0 + pixel * pixel * dot(half_size, half_size)) / half_size;
+ * oblique / half_size) / rest;
 --- replace
- / half_size;
+ / half_size) / rest;
 --- end

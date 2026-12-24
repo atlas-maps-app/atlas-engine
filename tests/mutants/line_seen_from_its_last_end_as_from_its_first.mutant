@@ -1,0 +1,10 @@
+# Seen from an edge's last end the ground ahead along the line is on the other side than seen from
+# its first one. Both are taken to be on the same side, and the line gets wider where it gets
+# narrower.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_through_any_lens
+--- find
+(i == 0 ? pixel : -pixel) * along.z
+--- replace
+pixel * along.z
+--- end

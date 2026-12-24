@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 86,156 bytes. In the application they take 28,389 (`pack.rs`). A word
+The nine programs have 87,856 bytes. In the application they take 28,942 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:

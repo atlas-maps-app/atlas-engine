@@ -2,7 +2,7 @@
 file: crates/atlas_geo/src/strokes.rs
 killed-by: -p atlas_geo --lib strokes::tests::every_broken_promise_is_noticed
 --- find
-before.rank > rank)
+(before.is_dash, before.rank) > (is_dash, rank))
 --- replace
-before.rank > rank + 99)
+(before.is_dash, before.rank) > (is_dash, rank + 99))
 --- end

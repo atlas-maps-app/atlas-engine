@@ -1,9 +1,9 @@
-# The ground that a pixel shows is taken to be as far ahead as the first end of the edge is, though
-# it is farther away or nearer.
+# The ground that a pixel shows is taken to be as far ahead as one end of the edge is, though it is
+# farther away or nearer.
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_wide_lines_are_right_through_wide_lenses
 --- find
-first_seen = begins / p.z * vec3(1.0, pixel * along.z, -pixel * aside.z);
+first_seen = begins / p.z * vec3(1.0, (i == 0 ? pixel : -pixel) * along.z, -pixel * aside.z);
 --- replace
 first_seen = begins / p.z * vec3(1.0, 0.0, 0.0);
 --- end

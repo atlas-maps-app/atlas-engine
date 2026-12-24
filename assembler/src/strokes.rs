@@ -9,18 +9,20 @@ use atlas_geo::strokes::{Builder, LAST_RANK, Size, Strokes, seen_from};
 use atlas_geo::{Lines, Place, WGS84_A};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// How a line is drawn.
+/// How a line is drawn. Kinds have the order in which their strokes stand in a tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Kind {
-    /// From when on it is seen (`atlas_geo::strokes::seen_from`).
-    pub rank: u8,
     /// Not as a whole, but as dashes.
     pub dashed: bool,
+    /// From when on it is seen (`atlas_geo::strokes::seen_from`).
+    pub rank: u8,
 }
 
-/// How long a dash is, in steps, and how far it is from there to the next one. A tile is drawn with
-/// 362 to 724 pixels, unless it is far away and seen from the side: that is 4 to 8 pixels for the
-/// one, and 5 to 10 for the other, of which the ends of the dashes take the width of the line.
+/// How long a dash is, in steps, and how far it is from there to the next one. A tile that has finer
+/// ones is drawn with 362 to 724 pixels of an ordinary screen, unless it is far away and seen from the
+/// side: that is 4 to 8 pixels for the one, and 5 to 10 for the other, of which the ends of the dashes
+/// take the width of the line. (If it is a square. Towards the edges of a face it is not, and its steps
+/// are shorter on one side than on the other: there a dash has 3 to 10.)
 const DASH: f64 = 48.0;
 const GAP: f64 = 56.0;
 /// All lines together have no more dashes than this. (Those of Natural Earth's borders have 3,224
@@ -29,8 +31,8 @@ const DASHES: f64 = 500_000.0;
 
 /// A line on the globe: how it is drawn, and its parts on the faces of the cube.
 type OnGlobe = (Kind, Vec<(u8, Vec<Point>)>);
-/// What is drawn in a tile: ranks, and the corners of strokes.
-type Drawn = Vec<(u8, Vec<Corner>)>;
+/// What is drawn in a tile: strokes of these kinds, and their corners.
+type Drawn = Vec<(Kind, Vec<Corner>)>;
 
 /// Cuts lines into the tiles of so many levels. A tile has finer ones if there is anything of a
 /// line in it. `kinds` says for each line how it is drawn, or that it is not.
@@ -75,16 +77,16 @@ pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Stro
     let size = Size { pieces: pieces.len(), strokes: all().count(), corners: all().map(|(_, corners)| corners.len()).sum() };
     let mut builder = Builder::new(levels, size)?;
     for (more, strokes) in &pieces {
-        for (rank, corners) in strokes {
+        for (kind, corners) in strokes {
             corners.iter().try_for_each(|corner| builder.corner(*corner))?;
-            builder.end_stroke(*rank)?;
+            if kind.dashed { builder.end_dash(kind.rank)? } else { builder.end_stroke(kind.rank)? }
         }
         builder.end_piece(*more)?;
     }
     Ok(builder.finish()?)
 }
 
-/// Those lines that are drawn, joined and on the globe, in the order of their ranks.
+/// Those lines that are drawn, joined and on the globe, in the order of their kinds.
 fn on_the_globe(lines: &Lines, kinds: &[Option<Kind>]) -> Result<Vec<OnGlobe>, String> {
     if kinds.len() != lines.len() {
         return Err(format!("{} lines, and kinds for {}", lines.len(), kinds.len()));
@@ -121,7 +123,7 @@ fn on_level(ways: &[OnGlobe], level: u8, is_last: bool) -> HashMap<Tile, Drawn> 
             let points = if kind.dashed { dashes(&points, &mut phase) } else { vec![points] };
             for (tile, chain) in points.iter().flat_map(|points| tiles::chains(*face, level, points)) {
                 if is_last || seen_from(kind.rank) > least(tile) {
-                    drawn.entry(tile).or_default().extend(tiles::line(tile, &chain).map(|corners| (kind.rank, corners)));
+                    drawn.entry(tile).or_default().extend(tiles::line(tile, &chain).map(|corners| (*kind, corners)));
                 }
             }
         }

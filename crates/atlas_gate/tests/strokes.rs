@@ -1,5 +1,8 @@
 //! Lines in tiles, out of files that are written here after the description of the format
 //! (`crates/atlas_gate/src/strokes.rs`), right and with one thing wrong.
+//!
+//! The format is at its second version. The first did not say which strokes are dashes, and the
+//! engine has to know. So what is written here says 2 now, and 1 is an old file.
 #![forbid(unsafe_code)]
 
 use atlas_gate::{Refused, Why, strokes};
@@ -25,8 +28,10 @@ impl Random {
     }
 }
 
-/// Whether a piece has quarters, and its strokes: ranks and corners.
+/// Whether a piece has quarters, and its strokes: numbers and corners. The number is the rank, and
+/// [`DASH`] more if it is a dash.
 type Content = (bool, Vec<(u8, Vec<Corner>)>);
+const DASH: u8 = 64;
 
 fn number(out: &mut Vec<u8>, mut n: u32) {
     while n > 127 {
@@ -46,7 +51,7 @@ fn crc32(data: &[u8]) -> u32 {
 
 fn head(levels: u8, pieces: &[Content]) -> Vec<u8> {
     let strokes = || pieces.iter().flat_map(|piece| &piece.1);
-    let mut out = b"STROKES\x01".to_vec();
+    let mut out = b"STROKES\x02".to_vec();
     out.push(levels);
     for n in [pieces.len(), strokes().count(), strokes().map(|(_, corners)| corners.len()).sum()] {
         out.extend((n as u32).to_le_bytes());
@@ -92,9 +97,11 @@ fn random_pieces(r: &mut Random, levels: u8) -> Vec<Content> {
         for _ in 0..of_level {
             let finer = level + 1 < levels && r.below(3) == 0;
             next += if finer { 4 } else { 0 };
-            let mut ranks: Vec<u8> = (0..r.below(5)).map(|_| r.below(u64::from(LAST_RANK) + 1) as u8).collect();
-            ranks.sort_unstable();
-            let stroke = |rank| {
+            // One of three is a dash.
+            let any = |r: &mut Random| r.below(u64::from(LAST_RANK) + 1) as u8 + if r.below(3) == 0 { DASH } else { 0 };
+            let mut numbers: Vec<u8> = (0..r.below(5)).map(|_| any(r)).collect();
+            numbers.sort_unstable();
+            let stroke = |number| {
                 let mut corners: Vec<Corner> = Vec::new();
                 for _ in 0..2 + r.below(12) {
                     // Now and then on a side, and anywhere else.
@@ -110,9 +117,9 @@ fn random_pieces(r: &mut Random, levels: u8) -> Vec<Content> {
                 if corners.len() < 2 {
                     corners = vec![[1, 2], [3, 4]];
                 }
-                (rank, corners)
+                (number, corners)
             };
-            pieces.push((finer, ranks.into_iter().map(stroke).collect()));
+            pieces.push((finer, numbers.into_iter().map(stroke).collect()));
         }
         of_level = next;
     }
@@ -120,7 +127,11 @@ fn random_pieces(r: &mut Random, levels: u8) -> Vec<Content> {
 }
 
 fn pieces_of(all: &Strokes) -> Vec<Content> {
-    let strokes = |i| all.of(i).map(|stroke| (stroke.rank, stroke.corners.to_vec())).collect();
+    let strokes = |i| {
+        let whole = all.of(i).len() - all.dashes(i);
+        let number = |(n, rank)| if n < whole { rank } else { rank + DASH };
+        all.of(i).enumerate().map(|(n, stroke)| (number((n, stroke.rank)), stroke.corners.to_vec())).collect()
+    };
     all.pieces().iter().enumerate().map(|(i, piece)| (piece.quarters().is_some(), strokes(i))).collect()
 }
 
@@ -137,6 +148,25 @@ fn e2e_strokes_come_out_as_they_went_in() {
         most = most.max(pieces.len());
     }
     assert!(most > 50, "{most} pieces at most");
+}
+
+/// Which strokes are dashes is in the file, whatever their rank and their length are.
+#[test]
+fn e2e_dashes_are_told_from_other_lines() {
+    let stroke = |number| (number, vec![[7, 7], [55, 7]]);
+    let first = vec![stroke(9), stroke(DASH), stroke(DASH + 9), stroke(DASH + LAST_RANK)];
+    let mut pieces = vec![(false, vec![]); 6];
+    pieces[1] = (false, first);
+    pieces[4] = (false, vec![stroke(LAST_RANK)]);
+    pieces[5] = (false, vec![stroke(DASH + 1)]);
+    let read = strokes(&file(1, &pieces), usize::MAX).unwrap();
+    let ranks = |i| read.of(i).map(|stroke| stroke.rank).collect::<Vec<_>>();
+    assert_eq!((ranks(1), ranks(4), ranks(5)), (vec![9, 0, 9, LAST_RANK], vec![LAST_RANK], vec![1]));
+    assert_eq!([0, 1, 2, 3, 4, 5].map(|i| read.dashes(i)), [0, 3, 0, 0, 0, 1]);
+    // Two that are the same but for that are not the same, nor are their files.
+    let mut others = pieces.clone();
+    others[5].1[0].0 = 1;
+    assert_ne!(strokes(&file(1, &others), usize::MAX).unwrap(), read);
 }
 
 /// A face with quarters, two strokes of different ranks in it, and one in the last of the quarters.
@@ -167,7 +197,10 @@ fn e2e_every_broken_rule_of_strokes_is_named() {
     assert_eq!(with(3, &[[10, 10], [10, 10], [300, 10]]), Refused { at: stroke + 4, why: bad("the same corner twice") });
     assert_eq!(with(3, &[[10, 10], [STEPS + 1, 10]]), Refused { at: stroke + 4, why: bad("a corner outside of its tile") });
     assert_eq!(with(3, &[[10, 10], [300, 10], [10, STEPS + 1]]), Refused { at: stroke + 7, why: bad("a corner outside of its tile") });
-    assert_eq!(with(LAST_RANK + 1, &[[1, 1], [2, 2]]), Refused { at: stroke, why: bad("no such rank") });
+    // No rank is between those of lines that are drawn as a whole and those of dashes, nor behind them.
+    for number in [LAST_RANK + 1, DASH + LAST_RANK + 1, DASH + DASH, 200, u8::MAX] {
+        assert_eq!(with(number, &[[1, 1], [2, 2]]), Refused { at: stroke, why: bad("no such rank") }, "{number}");
+    }
     assert_eq!(refused(1, &good), Refused { at: HEAD, why: bad("a finer piece than there are levels") });
     assert_eq!(refused(0, &good), Refused { at: 8, why: bad("no such number of levels") });
     assert_eq!(refused(MAX_LEVELS + 1, &good), Refused { at: 8, why: bad("no such number of levels") });
@@ -190,12 +223,14 @@ fn e2e_every_broken_rule_of_strokes_is_named() {
     let changes: Vec<(&str, usize, Changes, Why)> = vec![
         ("another name", 0, vec![(0, 1, b"T")], bad("something else than strokes")),
         ("another name's end", 0, vec![(6, 1, &[0])], bad("something else than strokes")),
-        ("another version", 7, vec![(7, 1, &[2])], Why::Unsupported("another version than 1")),
+        ("the version before", 7, vec![(7, 1, &[1])], Why::Unsupported("version 1, which has to be made again")),
+        ("a later version", 7, vec![(7, 1, &[3])], Why::Unsupported("another version than 2")),
         ("a stroke more than announced", of_the_last, vec![(13, 1, &[2])], bad("more strokes than announced")),
         ("a stroke less than announced", end, vec![(13, 1, &[4])], bad("fewer strokes or corners than announced")),
         ("a corner more than announced", end - 4, vec![(17, 1, &[6])], bad("more corners than announced")),
         ("a corner less than announced", end, vec![(17, 1, &[8])], bad("fewer strokes or corners than announced")),
         ("a rank of 63 by what is added to 3", second, vec![(second, 1, &[60])], bad("no such rank")),
+        ("a dash with a rank of 63 by what is added to 3", second, vec![(second, 1, &[124])], bad("no such rank")),
         // It is 259 less 256.
         ("a rank once around", second, vec![(second, 1, &[0x80, 0x02])], bad("no such rank")),
         ("a rank of four billion and three", second, vec![(second, 1, &[0xff, 0xff, 0xff, 0xff, 0x0f])], bad("no such rank")),

@@ -175,6 +175,7 @@ pub mod tests {
         // for a pixel on.) A border, and the dashes of the other.
         let ranks: Vec<u8> = made.of(0).map(|stroke| stroke.rank).collect();
         assert!(ranks.len() > 1 && ranks[0] == 0 && ranks[1..].iter().all(|rank| *rank == 8), "{ranks:?}");
+        assert_eq!(made.dashes(0), ranks.len() - 1);
         assert_eq!(made.levels(), LEVELS);
 
         assert_eq!(borders(&folder, &["--check"], &shapes, &rows), Ok(made.clone()));

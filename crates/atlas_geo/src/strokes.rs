@@ -3,6 +3,7 @@
 
 use crate::cube::{FACES, Tile};
 use crate::mosaic::{Corner, MAX_LEVELS, STEPS};
+use core::ops::Range;
 
 /// How many metres a pixel shows when lines of rank 0 begin to be seen: as many as at the equator
 /// of a map of the whole Earth that is 256 pixels wide.
@@ -65,14 +66,19 @@ impl Size {
 struct End {
     corners: u32,
     rank: u8,
+    is_dash: bool,
 }
 
 /// Lines in tiles. The pieces stand level by level: the six faces first, then the quarters of
 /// those that have any, in the same order, and so on. What a piece shows is shown again by its
 /// quarters, twice as fine.
 ///
-/// A stroke has two corners or more, each another place than the one before it. Those of a piece
-/// stand in the order of their ranks: first what is seen from farthest away.
+/// A stroke has two corners or more, each another place than the one before it. In a piece those of
+/// lines that are drawn as a whole come first, and then the dashes of all others. Both stand in the
+/// order of their ranks: first what is seen from farthest away.
+///
+/// (Who makes them gives a dash as many steps on every level, so that one of a coarser level is twice as
+/// long on the ground. That is no promise: nobody asks for it.)
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Strokes {
     levels: u8,
@@ -92,11 +98,27 @@ impl Strokes {
 
     /// The lines in piece `i`. Panics if there is no such piece.
     pub fn of(&self, i: usize) -> impl ExactSizeIterator<Item = Stroke<'_>> {
+        self.within(i).map(|n| self.stroke(n))
+    }
+
+    /// Line `n` of those. Panics if there is no such line.
+    pub fn one_of(&self, i: usize, n: usize) -> Stroke<'_> {
+        self.stroke(self.within(i).nth(n).expect("one of those that are there"))
+    }
+
+    fn stroke(&self, n: usize) -> Stroke<'_> {
+        let begin = if n == 0 { 0 } else { self.ends[n - 1].corners as usize };
+        Stroke { rank: self.ends[n].rank, corners: &self.corners[begin..self.ends[n].corners as usize] }
+    }
+
+    /// How many of them are dashes: the last so many. Panics if there is no such piece.
+    pub fn dashes(&self, i: usize) -> usize {
+        self.ends[self.within(i)].iter().rev().take_while(|end| end.is_dash).count()
+    }
+
+    fn within(&self, i: usize) -> Range<usize> {
         let first = if i == 0 { 0 } else { self.pieces[i - 1].strokes as usize };
-        (first..self.pieces[i].strokes as usize).map(|n| {
-            let begin = if n == 0 { 0 } else { self.ends[n - 1].corners as usize };
-            Stroke { rank: self.ends[n].rank, corners: &self.corners[begin..self.ends[n].corners as usize] }
-        })
+        first..self.pieces[i].strokes as usize
     }
 
     pub fn size(&self) -> Size {
@@ -156,8 +178,17 @@ impl Builder {
         Ok(())
     }
 
-    /// The stroke in work is finished.
+    /// The stroke in work is finished. It is of a line that is drawn as a whole.
     pub fn end_stroke(&mut self, rank: u8) -> Result<(), &'static str> {
+        self.end(rank, false)
+    }
+
+    /// The stroke in work is finished, and is a dash.
+    pub fn end_dash(&mut self, rank: u8) -> Result<(), &'static str> {
+        self.end(rank, true)
+    }
+
+    fn end(&mut self, rank: u8, is_dash: bool) -> Result<(), &'static str> {
         if self.stroke().len() < 2 {
             return Err("a stroke of fewer than two corners");
         }
@@ -165,13 +196,13 @@ impl Builder {
             return Err("no such rank");
         }
         let first = if self.done == 0 { 0 } else { self.all.pieces[self.done - 1].strokes as usize };
-        if self.all.ends[first..].last().is_some_and(|before| before.rank > rank) {
+        if self.all.ends[first..].last().is_some_and(|before| (before.is_dash, before.rank) > (is_dash, rank)) {
             return Err("strokes that are not in the order of their ranks");
         }
         if self.all.ends.len() == self.size.strokes {
             return Err("more strokes than announced");
         }
-        self.all.ends.push(End { corners: self.all.corners.len() as u32, rank });
+        self.all.ends.push(End { corners: self.all.corners.len() as u32, rank, is_dash });
         Ok(())
     }
 
@@ -297,6 +328,43 @@ mod tests {
         assert_eq!(build(0, &[empty]), Err("no such number of levels"));
         assert_eq!(build(MAX_LEVELS + 1, &[empty]), Err("no such number of levels"));
         assert!(build(MAX_LEVELS, &[empty]).is_ok());
+    }
+
+    /// Dashes come after everything that is drawn as a whole, whatever their ranks are, and are in an
+    /// order of their own. In the next piece it all begins anew.
+    #[test]
+    fn dashes_stand_behind_what_is_drawn_as_a_whole() {
+        // The strokes of the first two faces: ranks, and whether each is a dash.
+        let build = |pieces: [&[(u8, bool)]; 2]| {
+            let strokes = pieces.concat().len();
+            let mut b = Builder::new(1, Size { pieces: 6, strokes, corners: 2 * strokes })?;
+            for n in 0..6 {
+                for (rank, is_dash) in *pieces.get(n).unwrap_or(&[].as_slice()) {
+                    ACROSS.iter().try_for_each(|corner| b.corner(*corner))?;
+                    if *is_dash { b.end_dash(*rank)? } else { b.end_stroke(*rank)? }
+                }
+                b.end_piece(false)?;
+            }
+            b.finish()
+        };
+        const ORDER: Result<(), &str> = Err("strokes that are not in the order of their ranks");
+        let of = |pieces| build(pieces).map(|_| ());
+        let both: &[(u8, bool)] = &[(5, false), (9, false), (0, true), (7, true), (7, true), (LAST_RANK, true)];
+        let strokes = build([both, &[(3, false), (4, false)]]).unwrap();
+        let ranks = |i: usize| strokes.of(i).map(|stroke| stroke.rank).collect::<Vec<_>>();
+        assert_eq!((ranks(0), strokes.dashes(0)), (vec![5, 9, 0, 7, 7, LAST_RANK], 4));
+        assert_eq!((ranks(1), strokes.dashes(1), strokes.dashes(2)), (vec![3, 4], 0, 0));
+        // And one by one, in any order.
+        assert_eq!([5, 2, 0].map(|n| strokes.one_of(0, n).rank), [LAST_RANK, 0, 5]);
+        assert_eq!([1, 0].map(|n| strokes.one_of(1, n).rank), [4, 3]);
+        // A dash is another thing than a line as short.
+        assert_ne!(build([&[(5, false)], &[]]), build([&[(5, true)], &[]]));
+        assert_eq!(build([&[(5, true)], &[(5, true), (6, true)]]).unwrap().dashes(1), 2);
+        assert_eq!(of([&[(5, true)], &[(5, false)]]), Ok(()));
+        assert_eq!(of([&[(5, true), (5, false)], &[]]), ORDER);
+        assert_eq!(of([&[(5, true), (6, false)], &[]]), ORDER);
+        assert_eq!(of([&[(5, false), (6, true), (5, true)], &[]]), ORDER);
+        assert_eq!(of([&[(LAST_RANK + 1, true)], &[]]), Err("no such rank"));
     }
 
     #[test]

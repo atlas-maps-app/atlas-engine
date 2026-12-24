@@ -1,0 +1,8 @@
+# One more package from outside, in the line that installs the driver.
+file: .github/workflows/tests.yml
+killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
+--- find
+--no-install-recommends mesa-vulkan-drivers
+--- replace
+--no-install-recommends mesa-vulkan-drivers libssl-dev
+--- end

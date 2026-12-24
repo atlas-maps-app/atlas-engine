@@ -1,0 +1,9 @@
+# Lines are cut off as close before the viewer as nothing in the picture is. But a wide one that is
+# closer, far beside the picture, reaches into it.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
+--- find
+float closest = pc.near * min(1.0, 1.5 * rest);
+--- replace
+float closest = pc.near;
+--- end

@@ -57,7 +57,7 @@ impl Features {
     pub const RIVERS: Self = Self(1 << 8);
     /// Borders between countries. No effect without the data, or without the land.
     pub const BORDERS: Self = Self(1 << 9);
-    /// Names of countries and towns. No effect without the data (`atlas_names`).
+    /// Names of countries, seas and towns. No effect without the data (`atlas_names`).
     pub const NAMES: Self = Self(1 << 10);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and

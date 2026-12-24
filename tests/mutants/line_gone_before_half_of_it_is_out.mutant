@@ -1,0 +1,9 @@
+# A line beside a side of the picture is left out as soon as half of what may be in the picture is
+# not.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
+--- find
+vec2 most = (1.0 + (1.0 + 1.5 * pc.density) *
+--- replace
+vec2 most = (1.0 + 0.5 * (1.0 + 1.5 * pc.density) *
+--- end

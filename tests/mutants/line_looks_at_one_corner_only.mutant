@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
 --- find
-const int CORNERS = 4;
+const int CORNERS = 2;
 --- replace
 const int CORNERS = 1;
 --- end

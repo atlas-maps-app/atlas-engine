@@ -11,12 +11,13 @@
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Settings};
 use atlas_frame::{Features, Frame, Line, MAX_DENSITY, OutputMode, View};
+use atlas_geo::{ecef_to_geodetic, enu_basis};
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
-use atlas_math::{DVec3, f16_to_f32};
-use e2e::land::{Pixels, engine_with, land_frame, shoot_land};
+use atlas_math::DVec3;
+use e2e::land::{Pixels, engine_with, land_frame, lit, shoot_land};
 use e2e::lines::{Found, LINES, Limits, along, crossings, draw, finest, in_short_pieces, low_over, shipped_on_all_land, toward, woven};
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
-use e2e::{Rng, decode_rgb8, engine, gpu_lock};
+use e2e::{Rng, decode_rgb8, engine, gpu_lock, light_of};
 
 const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
 
@@ -164,6 +165,109 @@ fn e2e_wide_lines_are_right_through_wide_lenses() {
         }
     }
     found.within(Limits { stray: 300_000, usual: 0.028, share: 0.001, beside: 0.001, lost: (0.0005, 0.2) }, 200_000);
+}
+
+/// From right over a line, but looking so far to its side that it is not in the picture, and nothing but
+/// the edge of its band is. `toward`: the place in the picture that is nearest to the line, to the right
+/// and down from the middle, 1 for its sides. `far`: how far beside the line the ground is that is seen
+/// there, in metres from a metre up.
+fn beside((place, way): (DVec3, DVec3), height: f64, toward: [f64; 2], far: f64, fov: f64, size: Pixels) -> View {
+    let there = ecef_to_geodetic(place);
+    let (_, _, up) = enu_basis(there.lat, there.lon);
+    let aside = way.cross(up).normalize();
+    // To that ground, and from there upwards and away from the line.
+    let (down, away) = ((aside * far - up).normalize(), (aside + up * far).normalize());
+    let tan = (0.5 * fov).tan();
+    let [x, y] = [toward[0] * tan * f64::from(size.0) / f64::from(size.1), toward[1] * tan];
+    let far_out = x.hypot(y);
+    let ahead = (down + away * far_out).normalize();
+    // In the picture from its middle to that place, and what is down there.
+    let out = (down * far_out - away).normalize();
+    let lower = (out * y + ahead.cross(out) * x).normalize();
+    let eye = place + up * height;
+    lit(Camera::look_at(eye, eye + ahead * height, -lower, fov), size)
+}
+
+/// Lines beside a corner of the picture, or beside one of its sides, by four to nine tenths of half their
+/// width: from 10 m to 10 km up, through an ordinary lens and through the widest that show all of such a
+/// line. There it is far out, and the more so, the wider it is: up to twenty times as far from the middle
+/// of the picture as the side that its band comes in from. (Before: 0.1 to 0.3 apart through the wide
+/// ones, for of many lines there was nothing. And still 0.006 to 0.03 for as long as a pixel took both
+/// sides of a band for parallel and did not know how far it reaches along the line, with one in 60,000
+/// that showed a line where there is none.)
+#[test]
+fn e2e_a_line_beside_the_picture_reaches_into_it() {
+    let _gpu = gpu_lock();
+    let (lines, _) = crossings();
+    let mut rng = Rng(0xbe51de);
+    for size in [(640, 480), (240, 520), (2560, 100), (8192, 16)] {
+        let mut eng = engine_with(&lines.0, size);
+        for reach in [0.01, 0.7, 0.95] {
+            let mut found = Found::default();
+            for n in 0..36 {
+                let density = [1.0, 3.0, 8.0][n / 2 % 3];
+                let fov = lens(size, density, reach);
+                let half_a_line = [1.5, 0.9][n % 2] * density * 2.0 * (0.5 * fov).tan() / f64::from(size.1);
+                let toward = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]][n / 6 % 3].map(|side| if rng.unit() < 0.5 { side } else { -side });
+                let (there, height) = (lines.1[n % 2].somewhere_along(&mut rng), 10f64.powf(rng.range(1.0, 4.0)));
+                let view = beside(there, height, toward, rng.range(0.4, 0.9) * half_a_line, fov, size);
+                found.add(&mut eng, &View { density: density as f32, ..view }, lines, None, |_| true);
+            }
+            found.within(Limits { stray: 1_000_000, usual: 0.004, share: 0.0015, beside: 0.00001, lost: (0.00005, 0.1) }, 10_000);
+            assert!(found.apart.iter().all(|apart| apart.worst < 0.3), "{:?}", found.apart);
+        }
+    }
+}
+
+/// Through lenses wider than those that show all of such lines. A line that is behind the viewer and
+/// reaches into the picture all the same is left out then (a known flaw), but no line is where none is:
+/// in a ribbon up to 60 degrees, where all lines are right that are not behind the viewer, around one's
+/// feet up to 170 degrees, and on a screen with three pixels for one. (When triangles went on beyond the
+/// picture, and an edge took its direction from its first end even if that was a million pixels away,
+/// one pixel in 140 showed a line that is not there.)
+#[test]
+fn e2e_a_lens_too_wide_for_lines_shows_none_where_there_are_none() {
+    let _gpu = gpu_lock();
+    let woven = woven();
+    let (size, mut rng, mut ribbon) = ((8192, 16), Rng(0x51bb), Found::default());
+    let mut eng = engine_with(&woven.0, size);
+    for n in 0..150 {
+        let (place, height) = (woven.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(0.2, 6.0)));
+        let fov = rng.range(20.0, 60.0f64).to_radians();
+        let mut view = if n % 4 < 2 { toward(&mut rng, place, height, size) } else { low_over(&mut rng, place, height, fov, size) };
+        view.camera.fov_y = fov;
+        ribbon.add(&mut eng, &view, woven, None, |_| true);
+    }
+    ribbon.within(Limits { stray: 1_000_000, usual: 0.03, share: 0.004, beside: 0.001, lost: (0.0001, 0.1) }, 10_000);
+
+    let (size, mut rng, mut feet) = ((2560, 100), Rng(0xfee75), Found::default());
+    let mut eng = engine_with(&woven.0, size);
+    for n in 0..80 {
+        let ((place, way), height) = (woven.1[n % 2].somewhere_along(&mut rng), rng.range(1.6, 4.0));
+        let up = place.normalize();
+        let side = way.cross(up);
+        let eye = place + (up + side * rng.range(-2.0, 2.0) + way * rng.range(-2.0, 2.0)) * height;
+        let (turn, pitch) = (rng.range(0.0, std::f64::consts::TAU), rng.range(-90.0, 45.0f64).to_radians());
+        let ahead = (way * turn.cos() + side * turn.sin()) * pitch.cos() + up * pitch.sin();
+        let mut view = toward(&mut rng, place, height, size);
+        view.camera = Camera::look_at(eye, eye + ahead, rng.direction(), rng.range(100.0, 170.0f64).to_radians());
+        feet.add(&mut eng, &view, woven, None, |_| true);
+    }
+
+    let (size, mut rng, mut dense) = ((640, 360), Rng(0x1e45), Found::default());
+    let mut eng = engine_with(&woven.0, size);
+    for n in 0..60 {
+        let (place, height) = (woven.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(1.0, 7.0)));
+        let mut view = View { density: 3.0, ..toward(&mut rng, place, height, size) };
+        view.camera.fov_y = rng.range(160.0, 170.0f64).to_radians();
+        dense.add(&mut eng, &view, woven, None, |_| true);
+    }
+
+    for found in [&feet, &dense] {
+        println!("{found:?}");
+        assert!(found.stray.0 * 500_000 < found.clear && found.stray.1 < 0.33, "{found:?}");
+        assert!(found.apart.iter().all(|apart| apart.covered[0] < 1.001 * apart.covered[1]), "{found:?}");
+    }
 }
 
 /// The same from right over it, where a line turns sharply again and again: on the outside of a bend
@@ -318,6 +422,9 @@ fn e2e_a_line_in_short_pieces_is_one_line() {
     }
     // (Every edge alone would cover 0.08 % too much where the next one is a good deal farther away.)
     found.within(Limits { stray: 1_000_000, usual: 0.008, share: 0.0005, beside: 0.0002, lost: (0.0001, 0.1) }, 15_000);
+    // (Where a tile ends the next one goes on with the line. When a line was taken to end at the upper side
+    // of one, a review found, it was 0.4 off there, and this test did not notice.)
+    assert!(found.apart.iter().all(|apart| apart.worst < 0.3), "{:?}", found.apart);
 }
 
 /// The rivers and borders that ship, all of them, from where a pixel shows 10 to 20 m. Here the long
@@ -393,7 +500,7 @@ fn e2e_lines_do_not_flash_when_the_viewer_moves() {
 /// What a picture says: light, or the steps of a screen.
 fn numbers(eng: &Engine) -> Vec<[f64; 3]> {
     let of = |bytes: &[u8]| match eng.output() {
-        OutputMode::LinearHdr => [0, 2, 4].map(|at| f64::from(f16_to_f32(u16::from_le_bytes([bytes[at], bytes[at + 1]])))),
+        OutputMode::LinearHdr => [0, 2, 4].map(|at| f64::from(light_of([bytes[at], bytes[at + 1]]))),
         OutputMode::SdrSrgb => decode_rgb8(eng.pixel_layout(), bytes)[0].map(f64::from),
         OutputMode::SdrSrgb10 | OutputMode::Hdr10Pq => {
             let packed = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);

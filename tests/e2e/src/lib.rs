@@ -19,13 +19,15 @@ pub mod source;
 pub mod spirv;
 
 use atlas_camera::Camera;
+use atlas_engine::vulkan_trace::answers::{CapabilitiesChanged, change_surface_capabilities};
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, FrameTarget, OutputMode, View};
 use atlas_geo::WGS84_A;
 use atlas_math::{DVec3, f16_to_f32};
 use atlas_measure::FrameStats;
+use atlas_vk::VkExtent2D;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// Every e2e binary counts heap allocations.
 #[global_allocator]
@@ -121,6 +123,61 @@ pub fn surface_engine(width: u32, height: u32, output: OutputMode) -> Engine {
     }
 }
 
+/// Until the returned value is dropped every surface has the size of a window that is 1280 x 720,
+/// whatever an application asks for.
+///
+/// Vulkan lets a surface have a size of its own, as windows on macOS, Windows, Android and X11 do, or leave it
+/// to the program, as Wayland's do. One without a window may do either: SwiftShader's is 1280 x 720,
+/// Mesa's is as large as the engine asks for. A test that asks for a size only to have everything made
+/// again, and goes on with pictures of the size before, is about windows of the first kind. On a driver of
+/// the second it would do something else than it says, so it plays that window. (On SwiftShader this
+/// changes nothing. What the second kind has to do: `e2e_a_surface_may_leave_its_size_to_the_engine`.)
+#[must_use]
+pub fn window_with_a_size_of_its_own() -> CapabilitiesChanged {
+    change_surface_capabilities(|c| c.currentExtent = OWN_SIZE)
+}
+
+/// See [`window_with_a_size_of_its_own`].
+pub const OWN_SIZE: VkExtent2D = VkExtent2D { width: 1280, height: 720 };
+
+/// The light that a number in a float target stands for: a half float, the low byte first.
+///
+/// Light that falls between two half floats, which are up to 0.1 % apart, becomes one of them, and
+/// Vulkan leaves to a driver which. SwiftShader takes the one that is nearer. Mesa's takes the one that is
+/// less, so that its pictures seem darker by 0.04 % on average, which is more than some tests allow
+/// the engine in all. What such a driver was given is half a step more, as likely as not, and so it is
+/// read here: to half a step, on either kind (`e2e_a_half_float_is_read_as_the_light_it_was_made_of`).
+pub fn light_of(half: [u8; 2]) -> f32 {
+    let half = u16::from_le_bytes(half);
+    // Nothing is nothing, and beyond the largest one there is no other.
+    let is_between = !matches!(half & 0x7fff, 0 | 0x7bff..);
+    if is_between && cuts_light() { 0.5 * (f16_to_f32(half) + f16_to_f32(half + 1)) } else { f16_to_f32(half) }
+}
+
+/// Whether the driver takes the lesser one of two half floats for light between them: it is asked
+/// once, by a picture of its own.
+fn cuts_light() -> bool {
+    static CUTS: OnceLock<bool> = OnceLock::new();
+    *CUTS.get_or_init(|| {
+        let [less, more] = [0x3c00, 0x3c01];
+        let between = 0.25 * f16_to_f32(less) + 0.75 * f16_to_f32(more);
+        let kept = u16::from_le_bytes(sea_of_light(&mut engine(4, 4, OutputMode::LinearHdr), between));
+        assert!([less, more].contains(&kept), "{between} became {}", f16_to_f32(kept));
+        kept == less
+    })
+}
+
+/// Draws a picture that is as bright as this all over, and says what the driver has kept of it: the
+/// sea from above in full sun, through a lens so long that it is all the same. (Its green.)
+pub fn sea_of_light(engine: &mut Engine, light: f32) -> [u8; 2] {
+    const GREEN: f32 = 0.06; // so much of the light that falls on it comes back from the sea
+    let (width, height) = engine.size();
+    let above = DVec3::new(1.0, 0.0, 0.0);
+    let view = View { exposure: light / GREEN, ..orbit_view(0.0, 0.0, 2.0, 0.01, width, height, above) };
+    engine.render(&globe_frame(&view, Features::NONE, 0, OutputMode::LinearHdr)).expect("a picture of the sea");
+    [engine.pixels()[2], engine.pixels()[3]]
+}
+
 /// One globe frame, as an application builds it.
 pub fn globe_frame(view: &View, features: Features, tier: u8, output: OutputMode) -> Frame {
     let mut frame = Frame::new();
@@ -207,7 +264,7 @@ pub fn shoot(engine: &mut Engine, view: &View, features: Features, tier: u8) -> 
     build_frame(&mut frame, view, &Settings { features, tier, output: OutputMode::LinearHdr }).expect("frame");
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
     Shot { width, height, rgba, stats }
 }
 

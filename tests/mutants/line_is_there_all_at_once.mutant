@@ -2,7 +2,7 @@
 file: shaders/line.frag
 killed-by: -p e2e --test lines e2e_lines_come_and_grow_without_a_jump
 --- find
-min(0.7 * levels, 3.0)
+clamp(0.7 * levels, 0.0, 3.0)
 --- replace
-min(70.0 * levels, 3.0)
+clamp(70.0 * levels, 0.0, 3.0)
 --- end

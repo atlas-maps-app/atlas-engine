@@ -1,0 +1,9 @@
+# Lines are cut off as far beside the picture as those are that are seen under a small angle. Through
+# a wide lens a wide one is much farther out there, and its band is in the picture.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
+--- find
+ * oblique / half_size) / rest;
+--- replace
+ * oblique / half_size);
+--- end

@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_around_ones_feet_are_right_in_any_direction
 --- find
-v_line.y = (q.x - q.y / aside.y * ends[1].ground[1].x) / along.y;
+v_line.y = (p.x - ends[1].at.x - v_line.z * ends[1].ground[1].x) / along.y;
 --- replace
-v_line.y = (q.x - q.y / aside.x * ends[0].ground[1].x) / along.x;
+v_line.y = (p.x - ends[1].at.x - v_line.z * ends[0].ground[1].x) / along.x;
 --- end

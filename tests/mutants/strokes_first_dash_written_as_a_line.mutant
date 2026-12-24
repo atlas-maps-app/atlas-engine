@@ -1,0 +1,8 @@
+# The first dash in a tile is written as a line that is drawn as a whole.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test strokes e2e_strokes_go_through_the_gate_as_they_are
+--- find
+if n < whole { 0 } else { 64 }
+--- replace
+if n < whole || n == whole && before == 0 { 0 } else { 64 }
+--- end

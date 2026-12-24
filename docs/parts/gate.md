@@ -91,7 +91,8 @@ asked for is not in it).
   `Mosaic` promises is checked ([geo.md](geo.md)), and each of them can be written in one
   way only. The format is described in `crates/atlas_gate/src/mosaic.rs`.
 - **Lines in tiles**, the same for rivers and borders: `Strokes`, described in
-  `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic.
+  `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic. A file of the first
+  version of the format, which did not tell dashes from other lines, is refused.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
   a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far

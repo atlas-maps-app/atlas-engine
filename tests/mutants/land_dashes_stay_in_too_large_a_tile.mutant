@@ -1,0 +1,8 @@
+# A tile with dashes in it, and none in its quarters, is drawn as large as it gets.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib dashes_are_looked_for_where_they_are
+--- find
+        if pieces[i].content.count == 0 && pieces[pieces[i].quarters as usize..]
+--- replace
+        if pieces[pieces[i].quarters as usize..]
+--- end

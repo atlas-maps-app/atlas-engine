@@ -166,27 +166,43 @@ pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
     key.shader == SHADER_ID && key.spec[word] == 1
 }
 
+/// `|o|² − 1` of a viewer who is far away from the Earth, `o` in units of its radius.
+const FAR: f64 = 1.0;
+/// Added to how far ahead a place is, so that it is more than [`FAR`] and says so.
+const AHEAD: f64 = 2.0;
+
 /// Packs the view into the shader's push-constant block.
 ///
 /// This is the single place where the globe narrows `f64` to `f32`. The
 /// camera is expressed in "unit space" (ECEF scaled so the ellipsoid is the
 /// unit sphere) and the cancellation-prone term `|o|² − 1` is computed here in
 /// `f64`, so the shader's ray/ellipsoid intersection stays within a metre from
-/// the surface up to 1000 km of altitude. Higher up the `f32` camera position
-/// limits it: 7 m at 10 000 km, 49 m at 30 000 km, far below a pixel there
-/// (measured, `docs/parts/globe.md`).
+/// the surface up to 1000 km of altitude.
+///
+/// Higher up what `f32` leaves out of the camera's place, and of a ray's direction, times the
+/// distance, is more and more: 7 m at 10 000 km, 49 m at 30 000 km. So from [`FAR`] on the block
+/// holds another place, the one straight ahead that is nearest to the Earth's centre, and how far
+/// ahead that is. Every ray starts out from there, and the globe is as exact as from close
+/// by, whatever the distance is (measured, `docs/parts/globe.md`).
 pub fn pack_push(view: &View) -> [f32; PUSH_BYTES / 4] {
     let cam = &view.camera;
     let to_unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
     // Directions: same scaling, times `a` to keep magnitudes near 1.
     let dir_scale = DVec3::new(1.0, 1.0, WGS84_A / WGS84_B);
     let o = cam.pos.mul_elem(to_unit);
+    let f = cam.forward().mul_elem(dir_scale);
     let c = o.dot(o) - 1.0;
+    let (o, c) = if c > FAR {
+        // (If the centre is behind the viewer, nothing ahead is nearer to it than they are.)
+        let ahead = (-o.dot(f) / f.dot(f)).max(0.0);
+        (o + f * ahead, ahead + AHEAD)
+    } else {
+        (o, c)
+    };
     let tan_y = (cam.fov_y * 0.5).tan();
     let tan_x = tan_y * view.width as f64 / view.height as f64;
     let r = cam.right().mul_elem(dir_scale) * tan_x;
     let u = cam.up().mul_elem(dir_scale) * tan_y;
-    let f = cam.forward().mul_elem(dir_scale);
     let pixel_angle = 2.0 * tan_y / view.height as f64;
     let s = view.sun_dir;
     [
@@ -460,8 +476,11 @@ mod tests {
     #[test]
     fn push_block_is_in_unit_space() {
         let p = pack_push(&view());
-        // Camera at 3a on +X -> unit-space (3, 0, 0), c = 8.
-        assert_eq!(&p[0..4], &[3.0, 0.0, 0.0, 8.0]);
+        // Camera at 3a on +X, looking at the centre: the place straight ahead that is nearest to the
+        // centre is the centre, 3 ahead. (Until 2026-12-23 the camera's own place was expected here,
+        // (3, 0, 0), and c = 8. That was how the block was laid out, and it lost what a picture from
+        // far away needs. What has to hold for every camera: the test after this one.)
+        assert_eq!(&p[0..4], &[0.0, 0.0, 0.0, 5.0]);
         // Looking down -X.
         assert!((p[12] + 1.0).abs() < 1e-6 && p[13].abs() < 1e-6 && p[14].abs() < 1e-6);
         // Up is +Z, stretched by a/b into unit space.
@@ -471,6 +490,46 @@ mod tests {
         assert!(((p[4] * p[4] + p[5] * p[5] + p[6] * p[6]).sqrt() as f64 - tan_y * 640.0 / 480.0).abs() < 1e-6);
         assert!((p[11] as f64 - 2.0 * tan_y / 480.0).abs() < 1e-9);
         assert_eq!(&p[16..20], &[0.0, 1.0, 0.0, 20.0]);
+    }
+
+    /// Wherever the viewer is and looks: the block says where that is, and from far away it does
+    /// so by the place nearest to the centre on the axis of the picture, if that is ahead.
+    #[test]
+    fn rays_from_far_away_start_out_beside_the_earth() {
+        let mut ahead_of = [0; 2];
+        for radii in [1.0001, 1.3, 1.41, 1.42, 2.0, 60.0, 4500.0] {
+            for n in 0..200 {
+                let turn = f64::from(n) * 2.399963;
+                let z = (f64::from(n) + 0.5) / 100.0 - 1.0;
+                let from = DVec3::new(turn.cos() * (1.0 - z * z).sqrt(), turn.sin() * (1.0 - z * z).sqrt(), z) * (radii * WGS84_A);
+                // At the Earth, beside it, or away from it.
+                let target = DVec3::new((0.7 * turn).sin(), z, (1.3 * turn).cos()) * (f64::from(n % 5) * WGS84_A);
+                let target = if n % 4 == 0 { from * 1.5 + target } else { target };
+                let mut v = view();
+                v.camera = Camera::look_at(from, target, DVec3::Z, 0.8);
+                let p = pack_push(&v).map(f64::from);
+                let unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
+                let (o, f) = (from.mul_elem(unit), v.camera.forward().mul_elem(unit * WGS84_A));
+                let (place, w) = (DVec3::new(p[0], p[1], p[2]), p[3]);
+                let c = o.dot(o) - 1.0;
+                if c <= 1.0 {
+                    assert!((place - o).length() < 1e-7 && (w - c).abs() <= 1e-7 * c, "{radii} radii away, {n}: {p:?}");
+                    continue;
+                }
+                assert!(w >= 2.0, "{radii} radii away, {n}: {w} does not say so");
+                let ahead = w - 2.0;
+                assert!((place - f * ahead - o).length() < 2e-7 * radii, "{radii} radii away, {n}: that is not where the viewer is");
+                assert_eq!(ahead > 0.0, o.dot(f) < 0.0, "{radii} radii away, {n}: {ahead} ahead");
+                if ahead > 0.0 {
+                    assert!(
+                        place.dot(f).abs() < 1e-7 * place.length().max(1.0),
+                        "{radii} radii away, {n}: {place:?} is not the nearest place"
+                    );
+                }
+                ahead_of[usize::from(ahead > 0.0)] += 1;
+            }
+        }
+        assert!(ahead_of.iter().all(|n| *n > 100), "{ahead_of:?}");
     }
 
     #[test]

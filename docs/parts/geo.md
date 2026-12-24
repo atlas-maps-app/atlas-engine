@@ -30,7 +30,8 @@ them, [the gate](gate.md) reads them.
 **Lines in tiles** (`strokes`) are the same for [rivers and borders](lines.md). `Strokes` have
 the same tiles. In each are strokes: two corners or more on the same 4096 steps, and a rank,
 which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
-They stand in the order of their ranks, what is seen from farthest away first.
+First come those of lines that are drawn as a whole, then dashes, and both stand in the order of
+their ranks: what is seen from farthest away first.
 
 **Names of places** (`names`): a place, whether it is a country or a town, from when on it is seen,
 a rank as well, and 1 to 63 bytes of text. `Names` are in the order in which they matter, all texts
