@@ -1,9 +1,9 @@
-# The last term of the polynomial for distances from the pole is a tenth less: the
-# aurora's outer edge is up to 2 km beside its place, as with Mesa's own function.
+# The second term of the polynomial for distances from the pole is less by one in 135: the
+# aurora's outer edge is 0.5 to 2.3 km beside its place, as it was by up to 1.4 km with Mesa's own function.
 file: shaders/globe.frag
-killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+killed-by: -p e2e --test aurora e2e_aurora_is_not_cut_off_at_its_outermost_edge
 --- find
-z * 6.85921478
+z * (9.57094002 + z
 --- replace
-z * 6.17
+z * (9.5 + z
 --- end

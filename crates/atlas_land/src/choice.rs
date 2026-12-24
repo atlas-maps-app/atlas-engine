@@ -494,6 +494,42 @@ fn land_words(eye: &Eye) -> [u32; LAND_WORDS] {
     push
 }
 
+/// Areas are drawn to so many pixels more than the picture has on both sides of it, where they are not
+/// drawn to twice as many.
+const AROUND: u32 = 4;
+
+/// The push constants that all tiles of areas share, for the picture and half as much again on every side
+/// of it, and how large that is. Its middle is the picture's, and what is around the picture is thrown
+/// away. `most` is what a GPU can draw to.
+///
+/// Not every driver leaves alone what goes on beyond the picture. SwiftShader and Mesa's llvmpipe cut a
+/// triangle off where the picture ends, and work out in 32 bits where that is. A side of a tile has
+/// corners every 50 km, and may pass by right before somebody's feet: what it is off by there, some
+/// millimetres, may be some pixels, and by so many the land ended before the picture did. Cut off
+/// farther out nobody sees that (`docs/parts/land.md`, "Cut off beside the picture").
+///
+/// It is twice the picture because half of a number is exact. The shader rounds as it does for the
+/// picture alone, and every corner stays where it was, to the last bit. A picture that is too wide for
+/// that, or too high, gets [`AROUND`] pixels there, or as many as there are, and is rounded once more. So
+/// is one with an odd number of pixels: twice as many would begin in the middle of a pixel, and a GPU may
+/// round where a viewport begins to a whole one (`viewportSubPixelBits`).
+pub fn with_pixels_around(land: &LandDraw, most: u32) -> ([u32; LAND_WORDS], [u32; 2]) {
+    let mut push = land.push;
+    let picture = [push[25] & 0xffff, push[25] >> 16];
+    let most = most.min(0xffff);
+    let larger = picture.map(|size| {
+        let twice = 2 * size;
+        if size % 2 == 0 && twice <= most { twice } else { size + 2 * AROUND.min(most.saturating_sub(size) / 2) }
+    });
+    // What was at the side of the picture is so much closer to the middle.
+    for (i, row) in push[..8].chunks_exact_mut(4).enumerate() {
+        let closer = picture[i] as f32 / larger[i] as f32;
+        row.iter_mut().for_each(|x| *x = (f32::from_bits(*x) * closer).to_bits());
+    }
+    push[25] = larger[0] | larger[1] << 16;
+    (push, larger)
+}
+
 /// In the fourth of a tile's words: its triangles go the other way round. (Of a tile of an area.)
 const LESS: u32 = 1 << 3;
 /// The same bit in a tile of lines: they are borders.
@@ -566,6 +602,61 @@ mod tests {
             let over = Geodetic { lat: p.z.atan2(p.x.hypot(p.y)), lon: p.y.atan2(p.x), height: above };
             let camera = Camera::from_geodetic(over, self.range(0.0, 2.0 * PI), pitch, 0.0, lens);
             View { camera, width, height, density: 1.0, sun_dir: DVec3::X, sun_illuminance: 1.0, exposure: 1.0 }
+        }
+    }
+
+    /// Areas are drawn to twice the picture, to the last bit: halves of the same numbers, times twice as
+    /// much. What a GPU cannot draw twice as wide, or twice as high, gets four pixels more there, or as
+    /// many as there are, and so does an odd number of pixels. In all of them the picture is the middle:
+    /// it begins at a whole pixel, and all that is in it is as far from the middle as before, and as large.
+    #[test]
+    fn the_picture_is_the_middle_of_a_larger_one() {
+        let mut random = Random(0xa2_0d4d);
+        let sizes = [
+            ([360, 800], 4096, [720, 1600]),
+            ([641, 2048], 4096, [649, 4096]),
+            ([1440, 3200], 4096, [2880, 3208]),
+            ([8192, 16], 8192, [8192, 32]),
+            ([4093, 4095], 4096, [4095, 4095]),
+            ([4096, 4088], 4096, [4096, 4096]),
+            // (More than fit into 16 bits nobody can ask for.)
+            ([640, 65_535], u32::MAX, [1280, 65_535]),
+        ];
+        // Where a place is drawn, in pixels from the middle, by what the shader is told.
+        let drawn = |push: &[u32; LAND_WORDS], size: [u32; 2], place: DVec3| {
+            let [across, down, depth] = [0, 4, 8].map(|row| {
+                let [x, y, z, w] = from_fn(|i| f64::from(f32::from_bits(push[row + i])));
+                DVec3::new(x, y, z).dot(place) + w
+            });
+            [across, down].iter().zip(size).map(|(p, size)| 0.5 * f64::from(size) * p / depth).collect::<Vec<_>>()
+        };
+        for (picture, most, larger) in sizes {
+            for _ in 0..200 {
+                let view = random.view(picture);
+                let eye = Eye::new(&view, 7).expect("above the ground");
+                let land = LandDraw { id: 1, push: land_words(&eye) };
+                let (push, size) = with_pixels_around(&land, most);
+                assert_eq!((size, push[25]), (larger, larger[0] | larger[1] << 16));
+                assert!((0..2).all(|i| (size[i] - picture[i]) % 2 == 0), "begins at a whole pixel");
+                assert_eq!(push[8..25], land.push[8..25], "what does not depend on how large it is");
+                for i in (0..8).filter(|i| size[i / 4] == 2 * picture[i / 4]) {
+                    assert_eq!(2.0 * f32::from_bits(push[i]), f32::from_bits(land.push[i]), "half of number {i}");
+                }
+                // (The axes of a stretched space are not quite upright on each other.)
+                let [across, down, ahead] = eye.rows;
+                let [to_x, to_y, to_depth] = [down.cross(ahead), ahead.cross(across), across.cross(down)];
+                for _ in 0..20 {
+                    // Anywhere in the picture, and up to ten times as far away as the viewer is up.
+                    let far = eye.height * 10f64.powf(random.range(0.0, 1.0)) / to_depth.dot(ahead);
+                    let [x, y] = [(); 2].map(|()| random.range(-1.0, 1.0));
+                    let there = eye.under * eye.height + (to_x * x + to_y * y + to_depth) * far;
+                    let (before, now) = (drawn(&land.push, picture, there), drawn(&push, size, there));
+                    let off = (before[0] - now[0]).hypot(before[1] - now[1]);
+                    assert!(off < 0.001 + 1e-6 * f64::from(size[0].max(size[1])), "{off} pixels: {before:?}, {now:?}, {view:?}");
+                    let off = (before[0] - 0.5 * f64::from(picture[0]) * x).hypot(before[1] - 0.5 * f64::from(picture[1]) * y);
+                    assert!(off < 0.5, "{off} pixels beside where it is seen: {before:?}, {view:?}");
+                }
+            }
         }
     }
 

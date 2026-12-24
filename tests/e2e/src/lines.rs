@@ -487,6 +487,8 @@ impl Apart {
 /// Pictures of lines, and what they have to show.
 #[derive(Default, Debug)]
 pub struct Found {
+    /// How many there are.
+    pictures: u32,
     /// Rivers and borders.
     pub apart: [Apart; 2],
     /// Pixels that have no line in them, nor any of those up to two away.
@@ -516,6 +518,12 @@ pub struct Limits {
 
 impl Found {
     /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
+    ///
+    /// Each has an exposure of its own, whatever `view` says. Seen from close by all of the ground is in
+    /// the same light. With one exposure for all, a colour was at one and the same place between two half
+    /// floats in all pixels of all pictures: rounded, a border that covers all of a pixel seemed to cover
+    /// 0.08 % less, and with a driver that cuts light off instead 0.05 % more. Added up over all pictures
+    /// that was the most of what lines had too much or too little.
     pub fn add(
         &mut self,
         engine: &mut Engine,
@@ -524,6 +532,10 @@ impl Found {
         unsure: Option<&[Courses; 2]>,
         is_meant: impl FnOnce(&Frame) -> bool,
     ) {
+        // From 1 to 2, each as far as can be from those before it.
+        let brighter = (f64::from(self.pictures) * 0.618_033_988_749_895).fract().exp2();
+        self.pictures += 1;
+        let view = &View { exposure: brighter as f32, ..*view };
         let (drawn, frame) = draw(engine, view, world, LINES);
         if !is_meant(&frame) {
             return;

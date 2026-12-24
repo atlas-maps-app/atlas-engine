@@ -1,0 +1,9 @@
+# Areas are drawn to the picture and to nothing around it. Where a driver cuts a triangle off at the
+# picture's side a little too early, the land ends before the picture does.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test land e2e_land_goes_on_to_the_border_of_the_picture
+--- find
+if size % 2 == 0 && twice <= most { twice } else
+--- replace
+if size % 2 == 0 && twice <= most { size } else
+--- end

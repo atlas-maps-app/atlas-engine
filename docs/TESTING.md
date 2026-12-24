@@ -99,7 +99,7 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and two in `names.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and three in `names.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -117,10 +117,12 @@ where all this is written: Linux on Intel and Linux on ARM, four processors each
 Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. The other steps of `ci` are for whoever publishes.
+one has to have run and passed there as well. (21 of them, of windows and of a Mac's bundle, see there
+no more than that the program says it has none.) The other steps of `ci` are for whoever publishes.
 
-The first run, on 2026-12-23, was worth it at once. A line in the code that traces calls did not
-compile for Linux on ARM, and 14 of 793 tests failed, the same ones on both machines:
+It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
+Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
+machines:
 
 | what | tests | what was behind it |
 |---|---:|---|
@@ -131,7 +133,9 @@ compile for Linux on ARM, and 14 of 793 tests failed, the same ones on both mach
 @@LINES@@
 
 A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
-driver, no ready-made steps either, and it does not run what somebody proposes.
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
+repository's owner; such a run can do no more than read.)
 `e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer

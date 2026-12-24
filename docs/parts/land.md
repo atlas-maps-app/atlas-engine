@@ -86,6 +86,57 @@ cut off, and it was left out. Three things in the shader prevent that:
 - **No corner is more than 2^30 sixteenths away.** One that is beside the viewer, neither before
   nor behind them, can be, and that is more than a GPU counts to.
 
+**Cut off beside the picture.** Land goes on where the picture ends. A driver may cut every
+triangle off right there. SwiftShader and Mesa's llvmpipe do, and work out the new corners in 32 bits
+([Mesa](https://github.com/chaotic-cx/mesa-mirror/blob/main/src/gallium/auxiliary/draw/draw_pipe_clip.c),
+in a mirror of its source). What two triangles share is cut to the same numbers from both sides,
+so nothing opens between them. But the side of a tile has corners only every 50 km. Where it
+passes by right before somebody's feet a new corner is some millimetres beside its place, which
+may be some pixels there, and by so many the land ended before the picture did: a column or a row
+at its border showed the sea. So areas are drawn to a picture that is twice as wide and twice as
+high, around this one (`with_pixels_around`). They are cut off out there, and the scissor throws
+away what is beside this one. The cuts are no better for it, but nobody sees where they are.
+
+Twice, because half of a number is exact. The shader gets halves of the numbers that say what is
+across and down, and twice the size that it multiplies them by. Everything that it rounds is the
+same then, and every corner stays where it was, to the last bit. (Only a side that leaves the
+picture may lie a little differently in it, by less than a 16th of a pixel: it had a corner at the
+border, which is rounded, and now has it farther out. Of 200 pictures of coasts 141 are the same to
+the bit as before, and in the others 204 of 51.5 million pixels are not.)
+
+A picture that a GPU cannot draw twice as wide, or twice as high, gets four pixels more there on
+both sides, or as many as there are. So does one with an odd number of pixels: twice as many would
+begin in the middle of a pixel, and Vulkan lets a GPU round that. Four are enough, but the numbers
+are rounded once more: when all pictures were drawn so, there were 8 open samples in 79 million
+pixels at their sides, and a test that allows four said so.
+
+How much it takes was counted with a model of Mesa's driver on the CPU: `land.vert` in 32 bits,
+that driver's cuts in its order, and four samples for each pixel. Pixels of a world without sea
+that are not all land, and in how many of the pictures:
+
+| | pictures | this one alone | 1 pixel more | 4 pixels | twice |
+|---|---:|---:|---:|---:|---:|
+| 360 x 800, beside a side of a tile by up to 20 times as much as one is up, 10 cm to 2 m up | 200 | 16,887 in 27 | 0 | 0 | 0 |
+| the same, 640 x 360 | 200 | 1,003 in 7 | 0 | 0 | 0 |
+| the same, 1440 x 200 | 200 | 1,292 in 9 | 0 | 0 | 0 |
+| 8192 x 16, from 1.6 m to 1000 km, lenses of 20 to 60 degrees | 150 | 272 in 12 | 32 in 1 | 0 | 0 |
+
+If the model cuts in 64 bits there are none in any of them. It is a model, and not right to the
+pixel: in the pictures of the last row the driver itself had 208.
+
+The remedy costs no instruction in a shader and no memory. For each frame nine numbers are made
+anew and the viewport is set twice instead of once. Lines, the globe and names are drawn to the
+picture alone. (What a line is drawn with depends on how large the picture is, and its triangles
+end close behind the picture's sides. So they are cut where they should be, and only have to be
+told the size for themselves: 104 bytes more in a picture with lines.) Triangles that are up to
+half a picture beside this one are no longer left out by the driver before it looks for their
+pixels. @@TIME@@
+
+(Tried as well: a fan that begins right under the viewer, and no longer up to 32 times as far
+behind that place as they are up. That cuts the sides better that meet there, but not the one that
+passes by. 1,646 pixels in 5 pictures of the first row were left, and SwiftShader had an open one
+in the middle of a picture.)
+
 ## Nothing is open
 
 If anything were open between two triangles, sea would show in the middle of land. So every
@@ -125,6 +176,7 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 | draws | 3, and one for each tile of each layer (at most 128 for each) | 2, and the same | 1 |
 | pipeline binds | 5 | 3 | 1 |
 | push constants | 184 bytes, and 20 for each of those tiles | the same | 80 bytes |
+| viewports set | 2 | 2 | 1 |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 | 0 |
 
 | only while the engine has land | |
@@ -138,8 +190,8 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
 - The globe's program has 14 instructions more for land: 74 instead of 60 for the bare globe,
-  946 instead of 932 with everything. Where there is ice in the picture it has 10 more: 84 and
-  956. A picture without ice is drawn as if there were none anywhere.
+  955 instead of 941 with everything. Where there is ice in the picture it has 10 more: 84 and
+  965. A picture without ice is drawn as if there were none anywhere.
 - `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
   would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
@@ -567,6 +619,12 @@ layer that is off and still asks for finer tiles.
   million pixels of 15,000 pictures of every shape, at angles of up to 150 degrees and with the
   head in any position, it was ten single samples. The tests allow for two to four, and say so
   where they do. What GPUs do there is not known.
+- **A picture as wide as the GPU can draw** has nothing around it on its left and right, and one as
+  high nothing above and below ([why there should be](#how-it-is-drawn)). A column or a row at such a
+  border may be open where a driver cuts triangles off there. In the model of Mesa's that is so in 12
+  of 150 pictures that are 8,192 wide, up to five columns, if the GPU can draw no more than that; in
+  one of 150 if it is 8,184; and in none if it is 8,000. SwiftShader is such a GPU, and had none in
+  the same pictures. (No screen is as wide as that. Every GPU has to draw 4,096 at least.)
 - **A file can be made to be slow.** The gate lets in what is well formed, and `atlas_land` at
   most 8 million corners for all parts together, twice what ships. They may all be in one tile:
   25 million vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made
