@@ -4,8 +4,8 @@
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
-                                # build, the README's numbers, nothing for
-                                # tests in the program, Android type-check
+                                # build, the README's numbers, Android
+                                # type-check
 cargo run -p xtask -- tests     # the last step of that alone: every test in
                                 # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
@@ -153,12 +153,8 @@ these would be made today. The fourth, a line cut off a little on the side towar
 the Mac by a hair and on Intel not at all. Now a test is asked that looks through wider lenses, and is off by
 more than three times what it allows.
 
-**What the programs cost on phones** can only be asked there, by hand too
-(`gh workflow run phone-compilers.yml`): Mesa's compilers for phones' GPUs start on Linux alone. It
-takes a minute. [PHONES.md](PHONES.md#what-compilers-say) says what comes of it, and what it is worth.
-
-A run may do nothing to the repository and is told no secrets. It takes nothing from others but
-Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
 `e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
@@ -332,7 +328,6 @@ mapped) so a failure can be looked at.
 | GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
-| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |

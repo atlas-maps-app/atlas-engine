@@ -301,13 +301,6 @@ impl Describe for VkClearValue {
     }
 }
 
-impl Describe for VkPipelineExecutableStatisticValueKHR {
-    unsafe fn describe(&self, j: &mut Journal) {
-        // SAFETY: the union is as large as its largest member, and any bits are a `u64`.
-        j.put(unsafe { self.u64 });
-    }
-}
-
 macro_rules! handles {
     (pointers: $($p:ident),*; numbers: $($n:ident),* $(,)?) => {
         $( impl Describe for $p {
