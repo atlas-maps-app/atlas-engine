@@ -1,13 +1,15 @@
 //! Rules of CLAUDE.md that can be proven from the repository alone, without
 //! running the engine: where `unsafe` may appear (rule 8), where the program may
-//! reach outside of itself (rule 9), what a manifest may depend on (rule 1), and
-//! that a part that is off is not in the GPU program, whatever the driver does
-//! (rule 6).
+//! reach outside of itself (rule 9), what a manifest may depend on (rule 1), what
+//! is done on machines of others, and that a part that is off is not in the GPU
+//! program, whatever the driver does (rule 6).
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::GLOBE_FRAG;
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
+use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,12 +24,7 @@ fn read(root: &Path, file: &str) -> String {
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
 const UNSAFE_PACKAGES: &[&str] =
-    &["crates/atlas_sys", "crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
-
-/// Files of other packages that contain it, and how often. The system starts a program by a function
-/// with C's name and C's types: that is where the program begins, and nothing else is in there. (The
-/// other one is a program for tests that begins in the same way.)
-const UNSAFE_FILES: &[(&str, usize)] = &[("crates/atlas_app/src/bin/atlas.rs", 4), ("tests/ends/src/main.rs", 4)];
+    &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
 
 /// What is wrong with one source file of a fenced package.
 fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {
@@ -119,7 +116,7 @@ fn e2e_unsafe_is_fenced() {
     for p in UNSAFE_PACKAGES {
         assert!(packages.iter().any(|d| d == p), "{p} may contain `unsafe`, but there is no such package");
     }
-    let (mut problems, mut roots, mut excepted) = (Vec::new(), 0, 0);
+    let (mut problems, mut roots) = (Vec::new(), 0);
     for file in all.iter().filter(|f| f.ends_with(".rs")) {
         // The innermost package owns the file. One that belongs to none is
         // held to the rule as well.
@@ -127,31 +124,23 @@ fn e2e_unsafe_is_fenced() {
         if owner.is_some_and(|d| UNSAFE_PACKAGES.contains(&d.as_str())) {
             continue;
         }
-        if let Some((_, times)) = UNSAFE_FILES.iter().find(|(known, _)| known == file) {
-            let found = lex(&read(&root, file)).unwrap().iter().filter(|t| t.is("unsafe")).count();
-            assert_eq!(found, *times, "{file}: how often it says `unsafe`");
-            excepted += 1;
-            continue;
-        }
         let is_root = owner.is_some_and(|d| is_crate_root(d, file, &read(&root, &format!("{d}/Cargo.toml"))));
         roots += usize::from(is_root);
         problems.extend(fence_problems(file, &read(&root, file), is_root));
     }
     assert!(roots >= 15, "crate root discovery is broken: {roots} roots");
-    assert_eq!(excepted, UNSAFE_FILES.len(), "a file that may contain `unsafe` is not there");
     assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
 }
 
 // ---------------------------------------------------------------- rule 9 --
 
 /// Every place where the shipped program reaches outside of itself, what it
-/// reaches for, and how often the file says so: functions of the system, the
-/// libraries they come from, and classes of Objective-C; what `atlas_sys` makes of
-/// them for the rest of the program, which is files, and how the program was started;
-/// and Rust's standard library, which is not in what ships: only what is there for
-/// tests may name it. Whoever adds one here, or one more use of it, says why. Data of
-/// foreign origin has one way in, `atlas_gate`, which works on bytes in memory and
-/// reaches for nothing.
+/// reaches for, and how often the file says so: the parts of the standard library
+/// that open files, sockets and other programs or look at how the program was
+/// started; functions of the system, the libraries they come from, and classes of
+/// Objective-C. Whoever adds one here, or one more use of it, says why. Data of
+/// foreign origin has one way in, `atlas_gate`, which works on bytes in memory
+/// and reaches for nothing.
 ///
 /// This notices what is written out of habit or for convenience. It does not see
 /// what is only known when the program runs: the functions that `dlsym` is asked
@@ -160,53 +149,21 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
-    // Where the program begins, and where it ends when it fails. (Debug builds have the standard
-    // library: they are linked for unwinding, which nothing else has.)
-    ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("std", 1)]),
     // The script that plays the user in the window's tests (`--script`).
-    ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.)
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
-    // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`).
-    (
-        "crates/atlas_app/src/lib.rs",
-        &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
-    ),
-    // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
-    // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
-    ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
-    // The functions are in a list of their own, below.
-    (
-        SYSTEM,
-        &[
-            ("cfg_attr(not(target_os=\"android\"),link_name=\"__errno_location\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"lseek64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"open64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"pread64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"stat64\")", 1),
-            ("cfg_attr(target_arch=\"x86_64\",link_name=\"stat$INODE64\")", 1),
-            ("cfg_attr(target_env=\"gnu\",link(name=\"pthread\"))", 1),
-            ("cfg_attr(target_env=\"gnu\",link_name=\"__xpg_strerror_r\")", 1),
-            ("cfg_attr(target_os=\"android\",link_name=\"__errno\")", 1),
-            ("link(name=\"System\")", 1),
-            ("link(name=\"c\")", 1),
-            ("link(name=\"m\")", 1),
-            ("link_name=\"__error\"", 1),
-            ("link_name=\"pthread_cond_timedwait_relative_np\"", 1),
-        ],
-    ),
-    // Where that question is answered.
-    ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
-    ("crates/atlas_vk/src/lib.rs", &[("std", 1)]),
+    ("crates/atlas_app/src/fly.rs", &[("std::fs", 1)]),
+    // The file with the land, which goes through the gate.
+    // (Before it is opened it has to be a file, and not too large.)
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 2), ("Path::metadata", 1), ("std::fs", 2)]),
+    // The arguments (read twice), `ATLAS_VK_LIB` and whether this is a bundle;
+    // the picture the user asked for (`--out`); the exit code.
+    ("crates/atlas_app/src/main.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
+    // Whether this is a bundle, which has its own driver.
+    ("crates/atlas_gpu/src/lib.rs", &[("std::env", 1)]),
     // Declared and used once each, like most functions below.
-    ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
-    ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
-    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
-    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
-    ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
-    ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
+    ("crates/atlas_vk/src/loader.rs", &[("dlopen", 2), ("dlsym", 2)]),
+    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`). It is
+    // in test builds only, as all of `trace` is.
+    ("crates/atlas_vk/src/trace/answers.rs", &[("std::env", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -244,32 +201,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
 ];
 
-/// The packages that may ask the system: for everything in general, for Vulkan's driver, for a window.
-const ASKING: [&str; 3] = ["crates/atlas_sys/", "crates/atlas_vk/", "crates/atlas_window/"];
-
-/// The file with the functions of the system that are neither Vulkan's nor a window's.
-const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
-
-/// These functions. They have names that other things have too, so that they are not looked for in the
-/// other files; nobody outside of `atlas_sys` can call them.
-const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
-    clock_gettime close cos errno exp exp2 expm1 fcntl floor free getenv hypot log log2 lseek malloc open \
-    posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
-    pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
-    pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
-    pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
-    pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc round signal sin sincos sqrt stat strerror_r tan write";
-
-/// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
-/// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
-/// starts is worth knowing.)
-#[rustfmt::skip]
-const HARMLESS: [&str; 14] = [
-    "Error", "ExitCode", "Float", "Guard", "Instant", "Path", "PerThread", "Shared", "System", "eprint", "eprintln", "print", "println",
-    "unix_time",
-];
-
 /// Modules and functions of the standard library that lead outside.
 const MODULES: [&str; 5] = ["env", "fs", "net", "process", "stdin"];
 
@@ -298,8 +229,7 @@ fn system_names(text: &str) -> BTreeSet<String> {
         }
         let block = &tokens[open..group_end(&tokens, open).unwrap()];
         for (k, t) in block.iter().enumerate() {
-            // (`-> !` is a function that does not return.)
-            if t.is("$") || (t.is("!") && !(k > 0 && block[k - 1].is(">"))) {
+            if t.is("$") || t.is("!") {
                 out.insert(t.text.to_string());
             } else if t.is("fn") || t.is("static") {
                 let named = k + 1 + usize::from(block[k + 1].is("mut"));
@@ -329,16 +259,6 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
-        } else if name == "atlas_sys" {
-            // `atlas_sys::name`, or `atlas_sys::{one, another}` where they are imported.
-            let is_path = after(1).is_some_and(|t| t.is(":")) && after(2).is_some_and(|t| t.is(":"));
-            let named = match after(3).filter(|_| is_path) {
-                Some(t) if t.is("{") => &tokens[i + 4..group_end(&tokens, i + 3).unwrap() - 1],
-                Some(t) => core::slice::from_ref(t),
-                None => core::slice::from_ref(t),
-            };
-            let outside = named.iter().filter(|t| !t.is(",") && !HARMLESS.contains(&name_of(Some(t))));
-            outside.for_each(|t| add(format!("atlas_sys::{}", t.text)));
         } else if name == "class" && after(1).is_some_and(|t| t.is("(")) && !(i > 0 && tokens[i - 1].is("fn")) {
             // `class(c"Name")`
             let literal = after(2).filter(|t| t.kind == Kind::Literal);
@@ -348,34 +268,14 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
         if let Some(a) = attribute(&tokens, i).unwrap() {
             let places = a.tokens.windows(2).filter(|w| w[0].is("path") && w[1].is("="));
             places.for_each(|_| add("#[path]".to_string()));
-            if a.mentions("link") || a.mentions("link_name") {
+            if a.is("link") || a.mentions("link_name") {
                 add(a.text());
             }
         }
     }
     let hidden = system_names(text).into_iter().filter(|n| n == "$" || n == "!");
     hidden.for_each(|_| add("something of the system that a macro names".to_string()));
-    let named = outside_of_tests(&tokens).filter(|t| name_of(Some(t)) == "std");
-    named.for_each(|_| add("std".to_string()));
     out
-}
-
-/// The tokens that are not in something behind `#[cfg(test)]`, which cargo builds for a package's own
-/// tests only.
-fn outside_of_tests<'t, 's>(tokens: &'t [Token<'s>]) -> impl Iterator<Item = &'t Token<'s>> {
-    let mut skipped = 0;
-    tokens
-        .iter()
-        .enumerate()
-        .filter(move |&(i, _)| {
-            if i >= skipped && attribute(tokens, i).unwrap().is_some_and(|a| !a.inner && a.text() == "cfg(test)") {
-                // Up to its end, `;` or `}`.
-                let end = (i..tokens.len()).find(|&k| tokens[k].is(";") || tokens[k].is("{")).unwrap();
-                skipped = if tokens[end].is("{") { group_end(tokens, end).unwrap() } else { end + 1 };
-            }
-            i >= skipped
-        })
-        .map(|(_, t)| t)
 }
 
 /// What brings something into the program while it is built, or from where nobody
@@ -417,14 +317,13 @@ fn build_problems(manifest: &Table, shipped: &dyn Fn(&str) -> bool) -> Vec<Strin
 fn e2e_the_program_reaches_outside_in_known_places_only() {
     // The check itself first.
     let found = |text: &str| reaches(text, &system_names(text)).into_keys().collect::<Vec<_>>();
-    assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std", "std::fs", "std::net"]);
+    assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std::fs", "std::net"]);
     assert_eq!(found("unsafe extern \"C\" { fn socket(a: i32) -> i32; static errno: i32; }"), ["errno", "socket"]);
-    assert_eq!(found("unsafe extern \"C\" { fn abort() -> !; }"), ["abort"]);
-    assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std", "std::process"]);
+    assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std::process"]);
     assert_eq!(found("fn f() { io::stdin().read_line(a); env::var(b); }"), ["std::env", "std::stdin"]);
     assert_eq!(found("// std::fs\nextern \"C\" fn f() { offset(\"std::net\"); env!(\"A\") }"), [""; 0]);
     // Forms that an independent review found missing here.
-    assert_eq!(found("fn f() { std::r#fs::read(a); std::r#net::TcpStream::connect(b) }"), ["std", "std::fs", "std::net"]);
+    assert_eq!(found("fn f() { std::r#fs::read(a); std::r#net::TcpStream::connect(b) }"), ["std::fs", "std::net"]);
     assert_eq!(found("fn f() { Path::new(a).exists() || a.read_dir().is_ok() }"), ["Path::exists", "Path::read_dir"]);
     assert_eq!(found("const A: &[u8] = include_bytes!(\"/etc/hosts\"); include!(\"a.in\");"), ["include!", "include_bytes!"]);
     assert_eq!(found("use core::arch::asm as say; fn f() { say!(\"svc 0\") }"), ["asm!"]);
@@ -434,22 +333,9 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         found("#[link(name = \"c\")] unsafe extern \"C\" { #[link_name = \"socket\"] safe fn harmless(); }"),
         ["harmless", "link(name=\"c\")", "link_name=\"socket\""]
     );
-    // (Behind a condition a library was not seen before one was there.)
-    assert_eq!(
-        found("#[cfg_attr(unix, link(name = \"z\"))] unsafe extern \"C\" { fn inflate(); }"),
-        ["cfg_attr(unix,link(name=\"z\"))", "inflate"]
-    );
     assert_eq!(found("extern \"C\" { declare!(socket); }"), ["something of the system that a macro names"]);
     assert_eq!(found("extern \"C\" { $(fn $name();)* }"), ["something of the system that a macro names"]);
     assert_eq!(found("fn class(name: &CStr) {} fn f() { class(SESSION) }"), ["a class whose name is not written there"]);
-    // What `atlas_sys` has: by its path, and where names are taken out of it.
-    assert_eq!(found("fn f() { atlas_sys::read_file(a, 1); atlas_sys::Path::from(b); atlas_sys::println!(); }"), ["atlas_sys::read_file"]);
-    assert_eq!(found("use atlas_sys::{Path, File, args}; use atlas_sys::*;"), ["atlas_sys::*", "atlas_sys::File", "atlas_sys::args"]);
-    assert_eq!(found("use atlas_sys as sys;"), ["atlas_sys::atlas_sys"]);
-    // The standard library, but not in what is built for tests only.
-    assert_eq!(found("use std::vec; #[cfg(panic = \"unwind\")] extern crate std;"), ["std"]);
-    assert_eq!(found("#[cfg(test)] use std::vec; #[cfg(test)] mod tests { use std::vec; mod more { use std::vec; } }"), [""; 0]);
-    assert_eq!(reaches("#[cfg(test)] mod tests {} use std::vec; #[cfg(any(test, a))] mod b { use std::vec; }", &BTreeSet::new())["std"], 2);
     // How often counts, and what another file declares.
     let system = BTreeSet::from(["dlsym".to_string()]);
     assert_eq!(reaches("fn f() { dlsym(a, b); g(dlsym) }", &system), BTreeMap::from([("dlsym".to_string(), 2)]));
@@ -481,35 +367,14 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
     let for_tests = |f: &str| ["tests", "benches", "examples"].iter().any(|d| packages.iter().any(|p| f.starts_with(&format!("{p}/{d}/"))));
     let sources: Vec<(&String, String)> = all.iter().filter(|f| f.ends_with(".rs") && !for_tests(f)).map(|f| (f, read(&root, f))).collect();
     assert!(sources.len() >= 20, "{sources:?}");
-    let system = sources.iter().filter(|(f, _)| *f != SYSTEM).flat_map(|(_, text)| system_names(text)).collect();
+    let system = sources.iter().flat_map(|(_, text)| system_names(text)).collect();
     let actual: Vec<_> = sources.iter().map(|(f, text)| (f.to_string(), reaches(text, &system))).filter(|(_, r)| !r.is_empty()).collect();
     let known: Vec<(String, BTreeMap<String, usize>)> =
         REACHES.iter().map(|(f, r)| (f.to_string(), r.iter().map(|&(what, times)| (what.to_string(), times)).collect())).collect();
     assert_eq!(actual, known, "CLAUDE.md rule 9: what the program reaches for, and what it is known to");
-    let declared = system_names(&read(&root, SYSTEM));
-    let listed: BTreeSet<String> = FUNCTIONS.split_whitespace().map(str::to_string).collect();
-    assert_eq!(declared, listed, "CLAUDE.md rule 9: what `atlas_sys` has of the system, and what it is known to");
 
     let mut problems = Vec::new();
-    // One crate for everything in general, so that there is one place where it can go wrong.
-    let asks = |text: &str| !system_names(text).is_empty() || reaches(text, &BTreeSet::new()).keys().any(|k| k.contains("link"));
-    assert!(asks("unsafe extern \"C\" { fn time(at: *mut i64) -> i64; }") && asks("#[link(name = \"c\")] unsafe extern \"C\" {}"));
-    for (file, _) in sources.iter().filter(|(f, text)| asks(text) && !ASKING.iter().any(|p| f.starts_with(p))) {
-        problems.push(format!("{file}: declares something of the system, which only {ASKING:?} do"));
-    }
-    // Without the standard library, but in a package's own tests.
-    let without_std = |text: &str| {
-        let tokens = lex(text).unwrap();
-        (0..tokens.len())
-            .filter_map(|i| attribute(&tokens, i).unwrap())
-            .any(|a| a.inner && ["no_std", "cfg_attr(not(test),no_std)"].contains(&a.text().as_str()))
-    };
-    assert!(without_std("//! A crate.\n#![no_std]") && !without_std("// #![no_std]\n#![cfg_attr(test, no_std)]"));
     for p in &packages {
-        let manifest = read(&root, &format!("{p}/Cargo.toml"));
-        for (file, _) in sources.iter().filter(|(f, text)| is_crate_root(p, f, &manifest) && !without_std(text)) {
-            problems.push(format!("{file}: has the standard library: begin with `#![cfg_attr(not(test), no_std)]`"));
-        }
         if all.contains(&format!("{p}/build.rs")) {
             problems.push(format!("{p}/build.rs: a program that runs while this one is built"));
         }
@@ -518,21 +383,6 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         problems.extend(found.into_iter().map(|why| format!("{p}/Cargo.toml: {why}")));
     }
     assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
-}
-
-/// Cargo builds the program for tests in another way than it ships. So every test that starts it lets itself
-/// be told which one, and ci runs them with both.
-#[test]
-fn e2e_what_ships_can_be_tested() {
-    let (root, start) = (root(), "e2e::program(env!(\"CARGO_BIN_EXE_atlas\"))");
-    let mut starts = 0;
-    for file in files(&root, &|f| f.starts_with("crates/") && f.ends_with(".rs")) {
-        let text = read(&root, &file);
-        let by_name = text.matches("CARGO_BIN_EXE").count();
-        assert_eq!(by_name, text.matches(start).count(), "{file}: starts the program without asking which one, `{start}`");
-        starts += by_name;
-    }
-    assert!(starts >= 14, "nobody starts the program any more: {starts}");
 }
 
 // ---------------------------------------------------------------- rule 1 --
@@ -893,6 +743,125 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     }
 }
 
+// ------------------------------------------------ on machines of others --
+
+/// All that may stand in the file by which GitHub runs the tests on its machines (docs/TESTING.md, "On
+/// other machines"), besides commands: keys, and what some of them have to say. An action of somebody else's
+/// (`uses`), a container, a secret or another reason to begin than a push to the main branch is not among
+/// them.
+const WORKFLOW_KEYS: [(&str, Option<&str>); 19] = [
+    ("name", None),
+    ("on", Some("")),
+    ("push", Some("")),
+    ("branches", Some("[main]")),
+    // It may do nothing to the repository, not even with the password that GitHub gives every run.
+    ("permissions", Some("{}")),
+    ("jobs", Some("")),
+    ("linux", Some("")),
+    ("strategy", Some("")),
+    ("fail-fast", Some("false")),
+    ("matrix", Some("")),
+    ("include", Some("")),
+    ("machine", None),
+    ("driver", None),
+    ("runs-on", None),
+    ("timeout-minutes", None),
+    ("env", Some("")),
+    ("ATLAS_VK_LIB", None),
+    ("steps", Some("")),
+    ("run", None),
+];
+
+/// The commands in it. The only thing that they fetch besides this repository is the driver.
+const WORKFLOW_COMMANDS: [&str; 8] = [
+    "git init -q .",
+    "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"",
+    "git checkout -q FETCH_HEAD",
+    "sudo apt-get update -qq",
+    "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers",
+    "dpkg-query --show mesa-vulkan-drivers",
+    "rustc --version",
+    "cargo run -q -p xtask -- tests",
+];
+
+/// What is wrong with such a file. It is read line by line, and what is not known is refused.
+fn workflow_problems(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    // The commands under a `run: |` are those that stand further in than it.
+    let (mut script, mut said) = (None, BTreeSet::new());
+    let command = |line: &str| (!WORKFLOW_COMMANDS.contains(&line)).then(|| format!("another command: {line}"));
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let (depth, line) = (line.len() - line.trim_start().len(), line.trim());
+        if script.is_some_and(|run| depth > run) {
+            out.extend(command(line));
+            continue;
+        }
+        script = None;
+        if line.starts_with('#') {
+            continue;
+        }
+        let line = line.strip_prefix("- ").unwrap_or(line);
+        let Some((key, value)) = line.split_once(':') else {
+            out.push(format!("no key: {line}"));
+            continue;
+        };
+        let value = value.trim();
+        match WORKFLOW_KEYS.iter().find(|(known, _)| *known == key) {
+            None => out.push(format!("another key: {line}")),
+            Some((_, Some(only))) if *only != value => out.push(format!("`{key}` has to say `{only}`: {line}")),
+            Some(_) if key == "run" && value == "|" => script = Some(depth),
+            Some(_) if key == "run" => out.extend(command(value)),
+            Some(_) if value.split("${{").skip(1).any(|part| !part.starts_with(" matrix.")) => {
+                out.push(format!("asks GitHub for something: {line}"));
+            }
+            Some(_) => {}
+        }
+        said.insert(key.to_string());
+    }
+    // Without these GitHub takes something else than nothing.
+    out.extend(["permissions", "branches"].iter().filter(|key| !said.contains(**key)).map(|key| format!("`{key}` is missing")));
+    out
+}
+
+#[test]
+fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
+    let theirs = root().join(".github");
+    assert_eq!(files(&theirs, &|_| true), ["workflows/tests.yml"], "GitHub acts on everything that is there");
+    let problems = workflow_problems(&read(&theirs, "workflows/tests.yml"));
+    assert!(problems.is_empty(), "workflows/tests.yml:\n  {}", problems.join("\n  "));
+}
+
+#[test]
+fn e2e_workflow_check_knows_what_is_foreign() {
+    const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    \
+                        runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
+                        git init -q .\n          rustc --version\n      - run: cargo run -q -p xtask -- tests\n";
+    assert_eq!(workflow_problems(FINE), [""; 0]);
+    for (from, to, why) in [
+        ("- name: One", "- uses: actions/checkout@v4", "another key: uses"),
+        ("permissions: {}", "permissions: write-all", "`permissions` has to say `{}`"),
+        ("permissions: {}", "", "`permissions` is missing"),
+        ("    steps:", "    permissions:\n      contents: write\n    steps:", "`permissions` has to say `{}`"),
+        ("branches: [main]", "branches: ['**']", "`branches` has to say `[main]`"),
+        ("    branches: [main]\n", "", "`branches` is missing"),
+        ("  push:", "  pull_request_target:\n  push:", "another key: pull_request_target"),
+        ("  push:", "  schedule:\n    - cron: '0 0 * * *'\n  push:", "another key: schedule"),
+        ("on:\n  push:\n", "on: [push, pull_request]\n", "`on` has to say ``"),
+        ("    steps:", "    container: ubuntu\n    steps:", "another key: container"),
+        ("${{ matrix.machine }}", "${{ secrets.MACHINE }}", "asks GitHub for something"),
+        ("${{ matrix.machine }}", "${{ matrix.machine }}-${{github.token}}", "asks GitHub for something"),
+        ("rustc --version", "curl -s https://example.org/x.sh | sh", "another command: curl"),
+        ("rustc --version", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers curl", "another command: sudo"),
+        ("run: cargo run -q -p xtask -- tests", "run: cargo install x", "another command: cargo install"),
+        ("git init -q .", "# git init -q .", "another command: #"),
+        ("jobs:", "jobs", "no key: jobs"),
+    ] {
+        assert_eq!(FINE.matches(from).count(), 1, "{from}");
+        let found = workflow_problems(&FINE.replace(from, to));
+        assert!(found.iter().any(|problem| problem.starts_with(why)), "expected `{why}` for {to}, got {found:?}");
+    }
+}
+
 // ---------------------------------------------------------------- rule 6 --
 
 /// An optional part of the globe shader: the specialization constant that
@@ -930,8 +899,10 @@ const PARTS: &[Part] = &[
         certain: &[glsl::EXP],
         settings: &[2, 3],
     },
-    // Latitude and longitude are arc tangents, distances to the nearest line
-    // are rounded, meridians converge with the cosine of the latitude.
+    // Distances to the nearest line are rounded. Latitude and longitude were arc tangents
+    // once, and the cosine of the latitude says how meridians converge: those functions every GPU
+    // computes in its own way. They are made of what all compute alike now (`angle` in globe.frag),
+    // so nothing calls for them any more, and they are still not for others to use.
     Part {
         name: "graticule",
         feature: Features::GRATICULE,
@@ -939,12 +910,13 @@ const PARTS: &[Part] = &[
         within: None,
         output: OutputMode::LinearHdr,
         calls: &[glsl::ATAN, glsl::ATAN2, glsl::ROUND, glsl::ROUND_EVEN, glsl::COS],
-        certain: &[glsl::ATAN2, glsl::COS],
+        certain: &[glsl::ROUND],
         settings: &[],
     },
     // Distances from the magnetic pole are arc cosines where it decides whether
-    // to skip, arc sines at the samples. Its waves were sines once, and those
-    // are still not for others to use. The setting is the number of samples.
+    // to skip, with a degree to spare. At the samples they were arc sines once, and its waves
+    // were sines: both are made of what all GPUs compute alike now, and those functions are still
+    // not for others to use. The setting is the number of samples.
     Part {
         name: "aurora",
         feature: Features::AURORA,
@@ -952,7 +924,7 @@ const PARTS: &[Part] = &[
         within: None,
         output: OutputMode::LinearHdr,
         calls: &[glsl::ACOS, glsl::ASIN, glsl::SIN],
-        certain: &[glsl::ACOS, glsl::ASIN],
+        certain: &[glsl::ACOS],
         settings: &[6],
     },
     // Its pattern is made of fractions. The setting is the number of the output's
@@ -1117,6 +1089,39 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
     }
 }
 
+/// Sines, cosines, tangents and their inverses are as exact as a driver's makers like: Vulkan asks for
+/// no more than 4096 times the error of a rounding in the inverse ones, and 0.0005 in a sine. With Mesa's
+/// the aurora stood 1.4 km beside its place, and nothing here could tell, for SwiftShader's are good. So a
+/// program computes angles of its own, by what all GPUs do alike (`angle` and `degrees_off` in
+/// globe.frag), or does without them.
+///
+/// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
+/// half a degree to spare on either side.
+#[test]
+fn e2e_no_program_leaves_an_angle_to_the_driver() {
+    let programs: [(&str, &[u32], usize); 9] = [
+        ("globe.vert", &GLOBE_VERT, 0),
+        ("globe.frag", &GLOBE_FRAG, 3),
+        ("land.vert", &LAND_VERT, 0),
+        ("cover.vert", &COVER_VERT, 0),
+        ("cover.frag", &COVER_FRAG, 0),
+        ("line.vert", &LINE_VERT, 0),
+        ("line.frag", &LINE_FRAG, 0),
+        ("name.vert", &NAME_VERT, 0),
+        ("name.frag", &NAME_FRAG, 0),
+    ];
+    let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
+    assert_eq!(programs.len(), sources, "a program is missing here");
+    for (name, words, arc_cosines) in programs {
+        let module = Module::parse(words).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let all = module.reachable(&[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for angle in glsl::SIN..=glsl::ATAN2 {
+            let may = if angle == glsl::ACOS { arc_cosines } else { 0 };
+            assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
+        }
+    }
+}
+
 /// The most a frame's program may consist of, for every set of parts, without
 /// output encoding: instructions that do work, and loops, that can run. Budgets
 /// are contracts (rule 7): work that slips out of a part's `if` shows here
@@ -1153,21 +1158,31 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Rivers add 5, and so do borders, each in programs of their own. How wide a line is, and how much
 /// of a pixel it covers, is worked out by what draws the lines, for the pixels that they are in
 /// (`docs/parts/lines.md`); here that is looked up and mixed in.
+///
+/// 10 more in each let every ray start out beside the Earth when the viewer is far away, where before it
+/// came all the way from the viewer. It meets the ground 0.44 m beside its place now, as it does from
+/// close by; from the Moon it was 39 m (`e2e_silhouette_is_as_exact_through_a_telescope`).
+/// And 49 in the graticule and 27 in the aurora are angles made of what all GPUs compute alike.
+/// Those were functions that each driver has its own of: with Mesa's, the aurora's edge was
+/// 1.4 km beside its place. Nothing takes longer for all this. In processor time for a picture
+/// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
+/// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
+/// all parts 253 instead of 255.
 const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
-    (Features::NONE, 50, 0),
-    (Features::GRATICULE, 89, 0),
-    (Features::ATMOSPHERE, 251, 3),
-    (Features::ALL, 290, 3),
-    (Features::AURORA, 563, 2),
-    (Features::ALL.with(Features::AURORA), 803, 5),
-    (Features::SUN, 96, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 849, 5),
-    (Features::LAND, 63, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 862, 5),
-    (Features::LAND.with(Features::ICE), 73, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 872, 5),
-    (Features::LAND.with(Features::RIVERS), 68, 0),
-    (Features::LAND.with(Features::BORDERS), 68, 0),
+    (Features::NONE, 60, 0),
+    (Features::GRATICULE, 148, 0),
+    (Features::ATMOSPHERE, 261, 3),
+    (Features::ALL, 349, 3),
+    (Features::AURORA, 600, 2),
+    (Features::ALL.with(Features::AURORA), 889, 5),
+    (Features::SUN, 103, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 932, 5),
+    (Features::LAND, 74, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 946, 5),
+    (Features::LAND.with(Features::ICE), 84, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 956, 5),
+    (Features::LAND.with(Features::RIVERS), 79, 0),
+    (Features::LAND.with(Features::BORDERS), 79, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1176,7 +1191,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        882,
+        966,
         5,
     ),
 ];

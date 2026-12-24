@@ -1,0 +1,10 @@
+# All numbers are counted together, as if none were more in doubt than another.
+file: assembler/src/pack.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_take_as_many_bytes_as_there_is_to_say
+--- find
+        Chances(self.0.map(|counts| shares(&counts)))
+--- replace
+        let mut all = [0; KINDS];
+        self.0.iter().for_each(|counts| all.iter_mut().zip(counts).for_each(|(all, count)| *all += count));
+        Chances(self.0.map(|_| shares(&all)))
+--- end

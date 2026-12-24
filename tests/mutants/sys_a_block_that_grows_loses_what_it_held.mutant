@@ -1,9 +1,0 @@
-# A block with a large alignment is made anew when it grows, and what it held is not taken along.
-file: crates/atlas_sys/src/memory.rs
-killed-by: -p atlas_sys --test memory
---- find
-                fresh.copy_from_nonoverlapping(block, size.min(layout.size()));
-
---- replace
-
---- end

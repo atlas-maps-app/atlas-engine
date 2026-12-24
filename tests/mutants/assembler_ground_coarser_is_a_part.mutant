@@ -1,0 +1,8 @@
+# A coarser level is not an average of the finer one but a part of it.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+face.averages(0..end, 0..end, 2 * (end - 1))
+--- replace
+face.part(0..end, 0..end)
+--- end

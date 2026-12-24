@@ -1,0 +1,8 @@
+# Notes that say what the numbers have to be multiplied by are passed over.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if notes.windows(ROLE.len()).any(|part| part == ROLE) {
+--- replace
+if notes == ROLE {
+--- end

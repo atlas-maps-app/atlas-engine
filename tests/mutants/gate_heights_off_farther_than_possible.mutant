@@ -1,0 +1,8 @@
+# A tile may say that it is farther off the ground than its lowest height is from its highest.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if i32::from(off) > 2 * (
+--- replace
+if i32::from(off) > 4 * (
+--- end

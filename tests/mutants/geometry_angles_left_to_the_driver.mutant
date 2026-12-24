@@ -1,0 +1,9 @@
+# Latitudes are arc tangents of the driver's own again: 8 m beside their place with Mesa's, and
+# no picture of SwiftShader's says so.
+file: shaders/globe.frag
+killed-by: -p e2e --test rules e2e_no_program_leaves_an_angle_to_the_driver
+--- find
+float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
+--- replace
+float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
+--- end

@@ -14,11 +14,9 @@
 //!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
 //!
 //! See `docs/parts/gate.md`.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-extern crate alloc;
-
+mod heights;
 mod inflate;
 mod letters;
 mod mosaic;
@@ -29,9 +27,11 @@ mod shapefile;
 mod strokes;
 mod sums;
 mod table;
+pub mod tiff;
 mod typeface;
 mod zip;
 
+pub use heights::{Heights, Unpacked, Way};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
 pub use letters::letters;
@@ -82,4 +82,4 @@ impl core::fmt::Display for Refused {
     }
 }
 
-impl core::error::Error for Refused {}
+impl std::error::Error for Refused {}

@@ -1,0 +1,8 @@
+# The cells of the ground are cut into triangles from the lower right corner to the upper left one.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_the_ground_is_two_triangles_in_every_cell
+--- find
+if x >= y { a + (b - a) * x + (d - b) * y } else { a + (d - c) * x + (c - a) * y }
+--- replace
+if x + y <= 1.0 { a + (b - a) * x + (c - a) * y } else { d + (c - d) * (1.0 - x) + (b - d) * (1.0 - y) }
+--- end

@@ -1,0 +1,8 @@
+# Heights grow with every level until a sum of them overflows.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_heights_that_nobody_has_do_no_harm
+--- find
+.wrapping_mul(step)).clamp(-FAR, FAR);
+--- replace
+.wrapping_mul(step));
+--- end

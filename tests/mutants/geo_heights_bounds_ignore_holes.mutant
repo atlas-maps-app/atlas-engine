@@ -1,0 +1,8 @@
+# A quarter may be deeper than the tile that it is in.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_between_its_places_a_height_goes_straight
+--- find
+self.lowest <= other.lowest && 
+--- replace
+
+--- end

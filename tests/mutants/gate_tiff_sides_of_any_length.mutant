@@ -1,0 +1,8 @@
+# A tile may have a side that TIFF does not allow.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if side == 0 || side % 16 != 0 || side != tile_rows {
+--- replace
+if side == 0 || side != tile_rows {
+--- end

@@ -1,0 +1,8 @@
+# A tag may be there twice, and the first one counts. Other programs may take the last one.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            if tag <= before {
+--- replace
+            if tag < before {
+--- end

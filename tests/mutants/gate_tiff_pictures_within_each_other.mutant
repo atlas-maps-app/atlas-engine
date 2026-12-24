@@ -1,0 +1,8 @@
+# A further picture may be described where the one before has not ended.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if (next as usize) < end {
+--- replace
+if (next as usize) < end - 1 {
+--- end

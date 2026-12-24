@@ -1,0 +1,8 @@
+# The surface of a tile is taken to be cut into triangles one way only.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_a_tile_says_how_far_the_ground_is_from_it
+--- find
+[over - bent * x.min(y), over - bent * (x + y - side).max(0)]
+--- replace
+[over - bent * x.min(y)]
+--- end

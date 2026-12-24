@@ -1,8 +1,9 @@
 # Assembler (`assembler/`)
 
 Makes the engine's world files out of map data. It is a developer's tool: what ships is what
-comes out of it. So far that is seven files: the land, the lakes, the ice, the rivers and the
-borders of the Earth, the names of its countries, seas and towns, and the letters for those:
+comes out of it. So far that is eight files: the land, the lakes, the ice, the rivers and the
+borders of the Earth, the heights of its ground, the names of its countries, seas and towns, and the
+letters for those:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
@@ -11,6 +12,7 @@ cargo run -p xtask -- lakes ne_10m_lakes.zip         # assets/lakes.mosaic
 cargo run -p xtask -- ice ne_10m_glaciated_areas.zip ne_10m_antarctic_ice_shelves_polys.zip
 cargo run -p xtask -- rivers ne_10m_rivers_lake_centerlines.zip       # assets/rivers.strokes
 cargo run -p xtask -- borders ne_10m_admin_0_boundary_lines_land.zip  # assets/borders.strokes
+cargo run --release -p xtask -- heights ETOPO_2022_v1_60s_N90W180_surface.tif  # assets/ground.heights
 cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_label_points.zip \
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
@@ -18,7 +20,9 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
 ```
 
 The first three are areas, which most of this is about. [Lines](#lines) go a shorter way, and
-[names](#names) and [letters](#letters) one of their own.
+[names](#names) and [letters](#letters) one of their own. Heights have nothing to do with any of
+these: [they are in a document of their own](heights.md), also where they come from, how they are made,
+what they take, and what is refused.
 
 ## Where they come from
 

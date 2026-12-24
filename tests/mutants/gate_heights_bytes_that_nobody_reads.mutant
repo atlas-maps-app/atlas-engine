@@ -1,0 +1,8 @@
+# A tile may have bytes that say nothing.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if numbers.words.at != long || numbers.states != [FULL; 4] {
+--- replace
+if numbers.states != [FULL; 4] {
+--- end

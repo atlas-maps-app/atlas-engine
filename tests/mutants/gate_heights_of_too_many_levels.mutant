@@ -1,0 +1,8 @@
+# A file may have more levels than there are.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if levels == 0 || levels > MAX_LEVELS {
+--- replace
+if levels == 0 {
+--- end

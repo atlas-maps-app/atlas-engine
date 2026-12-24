@@ -1,0 +1,10 @@
+# At the end of a tile a height is between the last place and one that is not there.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_between_its_places_a_height_goes_straight
+--- find
+.min(CELLS - 1);
+            (cell
+--- replace
+.min(CELLS);
+            (cell
+--- end

@@ -1,0 +1,8 @@
+# The first row of a tile is in doubt by what was off in the tile before.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+let before = if j == 0 { &none } else { &first_off[j - 1] };
+--- replace
+let before = &first_off[j.max(1) - 1];
+--- end

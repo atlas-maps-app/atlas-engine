@@ -1,0 +1,8 @@
+# The averages of the coarser level are taken for the ground itself, which is lower where it bends up.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_a_ground_that_bends_evenly_is_expected_as_it_is
+--- find
+here[left + i] + ((8 - bends[0][i] - bends[1][i]) >> 4)
+--- replace
+here[left + i]
+--- end

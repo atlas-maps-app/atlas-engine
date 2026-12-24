@@ -1,9 +1,0 @@
-# If standard error is closed, the first file that is opened becomes the place where errors are
-# printed.
-file: crates/atlas_sys/src/start.rs
-killed-by: -p ends e2e_files_that_are_closed
---- find
-    for file in 0..=2 {
---- replace
-    for file in 0..=1 {
---- end

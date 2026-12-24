@@ -1,0 +1,8 @@
+# A pole has the height of one cell beside it, and not the mean of all around it.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+parts.poles[pole] = sum / columns as f64;
+--- replace
+parts.poles[pole] = sum.min(parts.two(0, row)?[0]).max(parts.two(0, row)?[0]);
+--- end

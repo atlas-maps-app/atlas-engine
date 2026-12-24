@@ -16,8 +16,6 @@
 
 use crate::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// Faces of the cube: +X, -X, +Y, -Y, +Z, -Z.
 pub const FACES: u8 = 6;
@@ -100,6 +98,43 @@ impl Tile {
         Self { level: self.level + 1, face: self.face, x: 2 * self.x + (i & 1), y: 2 * self.y + (i >> 1) }
     }
 
+    /// The tile that this is a quarter of, and which one. A whole face is none.
+    pub const fn within(self) -> Option<(Self, u32)> {
+        if self.level == 0 {
+            return None;
+        }
+        let coarser = Self { level: self.level - 1, face: self.face, x: self.x >> 1, y: self.y >> 1 };
+        Some((coarser, (self.x & 1) + 2 * (self.y & 1)))
+    }
+
+    /// Where it stands among the tiles of its level (16 at most), if they are taken face by face, and
+    /// on each quarter by quarter. The four quarters of number n are the numbers 4 n to 4 n + 3.
+    pub const fn number(self) -> u64 {
+        /// Puts a 0 before every binary digit.
+        const fn apart(digits: u32) -> u64 {
+            let mut x = digits as u64 & 0xffff;
+            x = (x | x << 8) & 0x00ff_00ff;
+            x = (x | x << 4) & 0x0f0f_0f0f;
+            x = (x | x << 2) & 0x3333_3333;
+            (x | x << 1) & 0x5555_5555
+        }
+        (self.face as u64) << (2 * self.level) | apart(self.x) | apart(self.y) << 1
+    }
+
+    /// The tile of a level (31 at most) that is seen from the centre in the direction `s` (unit
+    /// space), and where in it that is, from 0 to 1 across and up.
+    pub fn seen(s: DVec3, level: u8) -> (Self, [f64; 2]) {
+        let face = face_of(s);
+        let q = to_face(face, s);
+        let tiles = (1u64 << level) as f64;
+        let [x, y] = [q.x / q.z, q.y / q.z].map(|at| {
+            let at = (at + 1.0) * 0.5 * tiles;
+            let tile = at.floor().clamp(0.0, tiles - 1.0);
+            (tile as u32, at - tile)
+        });
+        (Self { level, face, x: x.0, y: y.0 }, [x.1, y.1])
+    }
+
     /// The tile of the same level on the other side of a side, and which of its own
     /// sides that is. Beyond the edge of a face the next face goes on.
     pub fn beside(self, side: u8) -> (Self, u8) {
@@ -125,7 +160,7 @@ impl Tile {
     /// Where on its face, from -1 to 1 across and up, a point of the tile is.
     /// `x` and `y` go from 0 to 1, from the lower left corner.
     pub fn on_face(self, x: f64, y: f64) -> [f64; 2] {
-        let tiles = f64::from(self.level).exp2();
+        let tiles = (1u64 << self.level) as f64;
         [2.0 * (f64::from(self.x) + x) / tiles - 1.0, 2.0 * (f64::from(self.y) + y) / tiles - 1.0]
     }
 

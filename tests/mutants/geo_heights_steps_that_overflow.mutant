@@ -1,0 +1,8 @@
+# A number of steps is multiplied as if it were always a small one.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_heights_that_nobody_has_do_no_harm
+--- find
+self.steps[i].wrapping_mul(step)
+--- replace
+(self.steps[i] * step)
+--- end

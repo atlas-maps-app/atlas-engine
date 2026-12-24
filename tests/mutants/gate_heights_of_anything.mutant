@@ -1,0 +1,8 @@
+# Any file is taken for heights.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if r.bytes(7)? != b"HEIGHTS" {
+--- replace
+if r.bytes(7)?.is_empty() {
+--- end

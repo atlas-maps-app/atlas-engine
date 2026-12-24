@@ -1,0 +1,8 @@
+# One part of the picture more stays in memory than there is room for.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_picture_is_read_in_parts
+--- find
+if kept().count() < most {
+--- replace
+if kept().count() <= most {
+--- end

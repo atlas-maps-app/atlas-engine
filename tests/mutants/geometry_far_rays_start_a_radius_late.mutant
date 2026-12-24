@@ -1,0 +1,9 @@
+# The shader takes less off what it is told than was added: rays from far away start out one
+# radius further on than they do.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_silhouette_is_as_exact_from_far_away
+--- find
+const float AHEAD = 2.0; // (keep in sync with atlas_globe)
+--- replace
+const float AHEAD = 1.0; // (keep in sync with atlas_globe)
+--- end

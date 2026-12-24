@@ -337,11 +337,24 @@ fn e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel() {
 /// rows: what `f32` makes of the direction of a ray is 0.04 of that at most.
 #[test]
 fn e2e_silhouette_is_as_exact_from_far_away() {
-    const SMALLEST: f64 = 3.3e-6;
+    silhouettes_from_far_away(Rng(0xfa7_ed6e), |_| 3.3e-6);
+}
+
+/// The same through telescopes that show a hundred metres of the ground in a pixel, from the
+/// Moon as well as from 4500 radii: pixels of down to 3.5e-9 radians. A direction in 32 bits is right to
+/// 2e-8 at best, but how far a ray goes aside from the middle of the picture is so small then that
+/// it is known much better than that, and so is where the ray passes the Earth. (With every ray
+/// starting out from the viewer 2 % of the pixels at the edge were wrong for pixels of 6e-7 radians.)
+#[test]
+fn e2e_silhouette_is_as_exact_through_a_telescope() {
+    silhouettes_from_far_away(Rng(0x7e1e_5c0b), |radii| 100.0 / (radii * WGS84_A));
+}
+
+/// `smallest` says how small pixels are at least, in radians, seen from so many radii away.
+fn silhouettes_from_far_away(mut rng: Rng, smallest: impl Fn(f64) -> f64) {
     let _gpu = gpu_lock();
     let (w, h) = (160, 120);
     let mut eng = engine(w, h, OutputMode::LinearHdr);
-    let mut rng = Rng(0xfa7_ed6e);
     // On both sides of where the shader changes how it computes, and then up to 4500 radii.
     let fixed = [1.3, 1.41, 1.4141, 1.4143, 1.42, 1.6];
     let (mut judged, mut edges) = (0usize, 0usize);
@@ -350,7 +363,8 @@ fn e2e_silhouette_is_as_exact_from_far_away() {
         let p = rng.direction() * (radii * WGS84_A);
         // From the smallest pixels to those of which 80 are the whole globe.
         let widest = 2.0 * (1.0 / radii).asin() / 80.0;
-        let pixel = SMALLEST * (widest / SMALLEST).powf(rng.unit());
+        let smallest = smallest(radii);
+        let pixel = smallest * (widest / smallest).powf(rng.unit());
         let limb = limb_direction(p, rng.range(0.0, core::f64::consts::TAU));
         let camera = aimed_camera(p, limb, rng.range(0.0, core::f64::consts::TAU), 2.0 * (pixel * 0.5 * f64::from(h)).atan());
         let view = sun_behind(camera, w, h);

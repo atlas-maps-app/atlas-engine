@@ -1,0 +1,8 @@
+# The size of a tile with a side of four billion cells does not fit into 64 bits.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
+--- find
+let unpacked = (4 * u64::from(side)).saturating_mul(u64::from(side));
+--- replace
+let unpacked = 4 * u64::from(side) * u64::from(side);
+--- end

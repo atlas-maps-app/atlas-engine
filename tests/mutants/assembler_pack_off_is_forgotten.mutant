@@ -1,0 +1,8 @@
+# How far a tile is off the ground is not written down.
+file: assembler/src/pack.rs
+killed-by: -p atlas_assembler --test heights e2e_a_tile_says_how_far_the_ground_is_from_it
+--- find
+out.extend(tile.off.to_le_bytes());
+--- replace
+out.extend((tile.off & 0).to_le_bytes());
+--- end

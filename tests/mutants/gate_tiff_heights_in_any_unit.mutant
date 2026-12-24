@@ -1,0 +1,8 @@
+# What heights are measured in is passed over.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+1026 | 2049 | 2057 | 2059 => continue,
+--- replace
+1026 | 2049 | 2057 | 2059 | 4099 => continue,
+--- end

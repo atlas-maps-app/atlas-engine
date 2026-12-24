@@ -1,0 +1,8 @@
+# What is taken for every tile is not counted.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_take_no_more_memory_than_they_may
+--- find
+let memory = tiles * of_tile as u64 + (
+--- replace
+let memory = tiles.min(1) * of_tile as u64 + (
+--- end

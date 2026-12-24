@@ -1,0 +1,8 @@
+# At a corner of the cube a face asks only one of the two others: a crack.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_there_are_no_cracks_between_tiles
+--- find
+let three = own[at] + beyond(face, side, at) + beyond(face, other_side, if side % 2 == 0 { last } else { 0 });
+--- replace
+let three = 2 * own[at] + beyond(face, side, at);
+--- end

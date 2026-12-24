@@ -1,0 +1,8 @@
+# A height that no ground has goes into the average.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_what_cannot_be_made_is_refused
+--- find
+find(|metres| !possible.contains(metres))
+--- replace
+find(|metres| metres.is_nan())
+--- end

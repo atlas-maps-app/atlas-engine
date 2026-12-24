@@ -1,0 +1,10 @@
+# What has to be read first is the tile itself, although it is told by one that is not there yet.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_only_the_part_of_a_file_that_is_asked_for_is_read
+--- find
+            let up = tile.level - level;
+
+--- replace
+            let (up, level) = (level, tile.level - level);
+
+--- end

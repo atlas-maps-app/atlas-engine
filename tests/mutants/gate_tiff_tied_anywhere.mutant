@@ -1,0 +1,8 @@
+# A picture may be tied to the Earth at another place than its first corner, and that is ignored.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+        if [column, row, layer, height] != [0.0; 4] {
+--- replace
+        if [row, layer, height] != [0.0; 3] {
+--- end

@@ -1,0 +1,8 @@
+# Of a picture everything stays in memory.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_picture_is_read_in_parts
+--- find
+if let Some(oldest) = oldest {
+--- replace
+if let Some(oldest) = oldest.filter(|_| side == 0) {
+--- end

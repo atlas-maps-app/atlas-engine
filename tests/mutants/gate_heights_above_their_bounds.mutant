@@ -1,0 +1,8 @@
+# A height may be higher than its tile says.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_no_height_is_beyond_the_bounds_of_its_tile
+--- find
+ || highest > i32::from(entry.bounds.highest) * METRE {
+--- replace
+ {
+--- end

@@ -1,0 +1,10 @@
+# An angle and the same one the other way around are taken for one. For parallels and
+# meridians that is no matter, they stand symmetrically. An aurora is not the same to the left
+# and to the right of the sun.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+--- find
+    return y < 0.0 ? -t : t;
+--- replace
+    return t;
+--- end

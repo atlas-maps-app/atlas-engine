@@ -1,0 +1,8 @@
+# On the edge of the cube each face keeps the average of what is on it: a crack.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_there_are_no_cracks_between_tiles
+--- find
+(height + beyond(face, side, at) + 1) >> 1
+--- replace
+*height
+--- end

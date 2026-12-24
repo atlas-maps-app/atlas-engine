@@ -1,0 +1,8 @@
+# A tile may be twice as large in the file as it is unpacked.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+ || u64::from(long) > packed {
+--- replace
+ || u64::from(long) > 2 * packed {
+--- end

@@ -9,9 +9,9 @@ use atlas_engine::{Engine, GpuError, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_globe::look::NIGHT_EXPOSURE;
-use atlas_math::{DVec3, f16_to_f32};
+use atlas_math::DVec3;
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
-use e2e::{SUN, engine, globe_frame, gpu_lock, orbit_view};
+use e2e::{SUN, engine, globe_frame, gpu_lock, light_of, orbit_view, step_of_ten_bits};
 
 /// A small part of a large screen: a gradient takes as many pixels here as on
 /// one that is 1200 pixels high.
@@ -50,11 +50,11 @@ fn draw(eng: &mut Engine, view: &View, features: Features) -> Vec<u8> {
 /// What every channel should be, in steps of the output and fractions of them.
 fn exact(linear: &[u8], output: OutputMode) -> Vec<[f64; 3]> {
     let pixel = |p: &[u8]| {
-        let rgb = [0, 2, 4].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])) as f64);
+        let rgb = [0, 2, 4].map(|i| light_of([p[i], p[i + 1]]) as f64);
         match output {
             OutputMode::SdrSrgb => rgb.map(|c| srgb_oetf(tonemap_aces(c.max(0.0))) * 255.0),
-            OutputMode::SdrSrgb10 => rgb.map(|c| srgb_oetf(tonemap_aces(c.max(0.0))) * 1023.0),
-            _ => bt709_to_bt2020(rgb).map(|c| pq_oetf(c * 203.0 / 10_000.0) * 1023.0),
+            OutputMode::SdrSrgb10 => rgb.map(|c| step_of_ten_bits(srgb_oetf(tonemap_aces(c.max(0.0))))),
+            _ => bt709_to_bt2020(rgb).map(|c| step_of_ten_bits(pq_oetf(c * 203.0 / 10_000.0))),
         }
     };
     linear.chunks_exact(8).map(pixel).collect()

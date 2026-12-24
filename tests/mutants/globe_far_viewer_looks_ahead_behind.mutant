@@ -1,0 +1,9 @@
+# A viewer who is far away and looks away from the Earth is told of a place behind them:
+# the number that says how far ahead it is becomes one that says they are near.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe rays_from_far_away_start_out_beside_the_earth
+--- find
+        let ahead = (-o.dot(f) / f.dot(f)).max(0.0);
+--- replace
+        let ahead = -o.dot(f) / f.dot(f);
+--- end

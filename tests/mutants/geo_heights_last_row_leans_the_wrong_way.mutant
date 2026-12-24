@@ -1,0 +1,8 @@
+# The last row between is expected nearer to the wrong one of its neighbours.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+{ [HALF, HALF - 1, HALF - 2] }
+--- replace
+{ [HALF - 1, HALF, HALF - 2] }
+--- end

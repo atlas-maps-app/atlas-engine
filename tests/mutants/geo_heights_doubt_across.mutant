@@ -1,0 +1,8 @@
+# Places between two others in a row are less in doubt than the file means.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+4 * (a + c) + 10 * b + 2 * (d + e)
+--- replace
+4 * (a + c) + 8 * b + 2 * (d + e)
+--- end

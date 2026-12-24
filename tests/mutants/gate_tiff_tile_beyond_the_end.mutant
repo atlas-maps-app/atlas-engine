@@ -1,0 +1,8 @@
+# A tile may begin in the file and end behind it.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            if u64::from(place) + u64::from(long) > size {
+--- replace
+            if u64::from(place) > size {
+--- end

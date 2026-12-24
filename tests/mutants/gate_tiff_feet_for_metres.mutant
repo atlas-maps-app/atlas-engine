@@ -1,0 +1,8 @@
+# By what the numbers in the cells have to be multiplied is looked at only if it turns them around.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if ![0.0, 1.0].contains(&scale[2]) {
+--- replace
+if scale[2] < 0.0 {
+--- end

@@ -1,0 +1,8 @@
+# A key may be there twice, and the last one counts. Other programs may take the first one.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if key <= before {
+--- replace
+if key < before {
+--- end

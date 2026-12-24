@@ -1,0 +1,8 @@
+# Averages are rounded down on every level, and the ground sinks.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_every_level_is_as_high_as_the_ground
+--- find
++ along(above) + 8) >> 4
+--- replace
++ along(above)) >> 4
+--- end

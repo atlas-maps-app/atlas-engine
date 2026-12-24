@@ -1,0 +1,8 @@
+# A height that no ground has is let in.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test tiff e2e_a_tile_without_a_height_is_refused
+--- find
+= -12_000..=9_000;
+--- replace
+= -32_000..=9_000;
+--- end

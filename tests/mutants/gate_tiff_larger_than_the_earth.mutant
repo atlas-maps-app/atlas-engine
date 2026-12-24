@@ -1,0 +1,8 @@
+# A picture may go on in the east where the Earth has ended.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_the_whole_earth_is_in_a_picture
+--- find
+        if west < -half_round[0] || east > half_round[0] || 
+--- replace
+        if west < -half_round[0] || 
+--- end

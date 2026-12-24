@@ -1,0 +1,8 @@
+# A latitude is taken for that on a sphere. Halfway to the poles that is 11 km off.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_place_has_the_height_that_the_ground_has_there
+--- find
+(s.z * (WGS84_A / WGS84_B)).atan2
+--- replace
+s.z.atan2
+--- end

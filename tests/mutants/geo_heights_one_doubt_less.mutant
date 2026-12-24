@@ -1,0 +1,8 @@
+# The two largest doubts are one.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+.min(DOUBTS as u32 - 1) as u8
+--- replace
+.min(DOUBTS as u32 - 2) as u8
+--- end

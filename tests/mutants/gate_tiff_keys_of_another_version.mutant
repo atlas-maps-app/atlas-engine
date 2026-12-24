@@ -1,0 +1,8 @@
+# Keys of any version are read as if it were the first.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+[version, revision] == [1, 1] && 
+--- replace
+version > 0 && revision == revision && 
+--- end

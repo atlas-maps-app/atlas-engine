@@ -19,13 +19,15 @@ pub mod source;
 pub mod spirv;
 
 use atlas_camera::Camera;
+use atlas_engine::vulkan_trace::answers::{CapabilitiesChanged, change_surface_capabilities};
 use atlas_engine::{Engine, EngineConfig, PixelLayout, Settings, SurfaceSource, build_frame, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, FrameTarget, OutputMode, View};
 use atlas_geo::WGS84_A;
 use atlas_math::{DVec3, f16_to_f32};
 use atlas_measure::FrameStats;
+use atlas_vk::VkExtent2D;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// Every e2e binary counts heap allocations.
 #[global_allocator]
@@ -34,19 +36,6 @@ static ALLOC: atlas_measure::CountingAlloc = atlas_measure::CountingAlloc;
 /// Scene unit: 1.0 is the radiance of a white Lambertian surface lit head-on
 /// by the sun in space, so the sun's illuminance is π.
 pub const SUN: f32 = core::f32::consts::PI;
-
-/// The program that a test starts: the one that cargo built for it, `built`, or that of the same name in
-/// the folder that `ATLAS_PROGRAMS` names. That is how ci has the same tests look at what ships.
-pub fn program(built: &str) -> std::path::PathBuf {
-    let built = std::path::Path::new(built);
-    std::env::var_os("ATLAS_PROGRAMS").map_or(built.into(), |folder| std::path::Path::new(&folder).join(built.file_name().expect("a name")))
-}
-
-/// Whether the program said at its end that the order of its Vulkan calls was watched, as it has to if it
-/// was built for tests. What ships cannot watch it, and so must not say so.
-pub fn watched(out: &str) -> bool {
-    out.contains("the order of Vulkan calls was watched") != std::env::var_os("ATLAS_PROGRAMS").is_some()
-}
 
 /// Vulkan library for the tests: `ATLAS_VK_LIB`, else a SwiftShader CPU driver
 /// found on this machine, else `None` (engine default search).
@@ -131,6 +120,95 @@ pub fn surface_engine(width: u32, height: u32, output: OutputMode) -> Engine {
              The presentation tests need a Vulkan implementation with VK_KHR_surface, VK_EXT_headless_surface and \
              VK_KHR_swapchain (SwiftShader has them): set ATLAS_VK_LIB."
         ),
+    }
+}
+
+/// Until the returned value is dropped every surface has the size of a window that is 1280 x 720,
+/// whatever an application asks for.
+///
+/// Vulkan lets a surface have a size of its own, as windows on macOS, Windows, Android and X11 do, or leave it
+/// to the program, as Wayland's do. One without a window may do either: SwiftShader's is 1280 x 720,
+/// Mesa's is as large as the engine asks for. A test that asks for a size only to have everything made
+/// again, and goes on with pictures of the size before, is about windows of the first kind. On a driver of
+/// the second it would do something else than it says, so it plays that window. (On SwiftShader this
+/// changes nothing. What the second kind has to do: `e2e_a_surface_may_leave_its_size_to_the_engine`.)
+#[must_use]
+pub fn window_with_a_size_of_its_own() -> CapabilitiesChanged {
+    change_surface_capabilities(|c| c.currentExtent = OWN_SIZE)
+}
+
+/// See [`window_with_a_size_of_its_own`].
+pub const OWN_SIZE: VkExtent2D = VkExtent2D { width: 1280, height: 720 };
+
+/// The light that a number in a float target stands for: a half float, the low byte first.
+///
+/// Light that falls between two half floats, which are up to 0.1 % apart, becomes one of them, and
+/// Vulkan leaves to a driver which. SwiftShader takes the one that is nearer. Mesa's takes the one that is
+/// less, so that its pictures seem darker by 0.04 % on average, which is more than some tests allow
+/// the engine in all. What such a driver was given is half a step more, as likely as not, and so it is
+/// read here: to half a step, on either kind (`e2e_a_half_float_is_read_as_the_light_it_was_made_of`).
+pub fn light_of(half: [u8; 2]) -> f32 {
+    let half = u16::from_le_bytes(half);
+    // Nothing is nothing, and what is exactly one is no light that fell there by chance: it is how opaque
+    // a picture is, or a letter's ink. Beyond the largest half float there is no other.
+    let is_between = !matches!(half & 0x7fff, 0 | 0x3c00 | 0x7bff..);
+    if is_between && cuts_light() { 0.5 * (f16_to_f32(half) + f16_to_f32(half + 1)) } else { f16_to_f32(half) }
+}
+
+/// Whether the driver takes the lesser one of two half floats for light between them: it is asked
+/// once, by a picture of its own.
+fn cuts_light() -> bool {
+    static CUTS: OnceLock<bool> = OnceLock::new();
+    *CUTS.get_or_init(|| {
+        let [less, more] = [0x3c00, 0x3c01];
+        let between = 0.25 * f16_to_f32(less) + 0.75 * f16_to_f32(more);
+        let kept = sea_of_light(&mut engine(4, 4, OutputMode::LinearHdr), between);
+        assert!([less, more].contains(&kept), "{between} became {}", f16_to_f32(kept));
+        kept == less
+    })
+}
+
+/// Where a number between 0 and 1 stands among the 1024 steps of an output of ten bits, and how far
+/// between two of them. The step that it is shown as is the one that is nearest to that.
+///
+/// Vulkan prefers the nearer one of the two steps beside a number, but allows the other. Mesa's driver makes
+/// sixteen bits of the number and drops the last six. So nothing is step 0 there as well, and one
+/// step 1023, but what is dark in between is shown up to half a step darker: as if it stood so much lower.
+/// (Doing the same at the end of the globe's program, with SwiftShader, gave the numbers in `dither` that
+/// Mesa's driver had given.)
+pub fn step_of_ten_bits(number: f64) -> f64 {
+    if cuts_to_ten_bits() { (number * 65535.0 / 64.0 - 0.5).clamp(0.0, 1023.0) } else { number * 1023.0 }
+}
+
+/// Whether the driver drops bits instead of taking the nearer one of two steps: it is asked once, by a
+/// picture of its own.
+fn cuts_to_ten_bits() -> bool {
+    static CUTS: OnceLock<bool> = OnceLock::new();
+    *CUTS.get_or_init(|| {
+        let light = 0.023f32;
+        let number = 1023.0 * reference::srgb_oetf(reference::tonemap_aces(f64::from(light)));
+        let less = number.floor();
+        assert!((0.6..0.8).contains(&(number - less)), "{number} tells no two drivers apart");
+        let shown = f64::from(sea_of_light(&mut engine(4, 4, OutputMode::SdrSrgb10), light));
+        assert!([less, less + 1.0].contains(&shown), "{number} became {shown}");
+        shown == less
+    })
+}
+
+/// Draws a picture that is as bright as this all over, and says what the driver has made of it, bit for
+/// bit: a half float, or one of 1024 steps. It is the green of the sea, from above in full sun, through a
+/// lens so long that it is all the same.
+pub fn sea_of_light(engine: &mut Engine, light: f32) -> u16 {
+    const GREEN: f32 = 0.06; // so much of the light that falls on it comes back from the sea
+    let (width, height) = engine.size();
+    let above = DVec3::new(1.0, 0.0, 0.0);
+    let view = View { exposure: light / GREEN, ..orbit_view(0.0, 0.0, 2.0, 0.01, width, height, above) };
+    engine.render(&globe_frame(&view, Features::NONE, 0, engine.output())).expect("a picture of the sea");
+    let first = [0, 1, 2, 3].map(|at| engine.pixels()[at]);
+    match engine.output() {
+        OutputMode::LinearHdr => u16::from_le_bytes([first[2], first[3]]),
+        OutputMode::SdrSrgb10 => (u32::from_le_bytes(first) >> 10 & 1023) as u16,
+        other => panic!("{other:?}: nobody has asked for that yet"),
     }
 }
 
@@ -220,7 +298,7 @@ pub fn shoot(engine: &mut Engine, view: &View, features: Features, tier: u8) -> 
     build_frame(&mut frame, view, &Settings { features, tier, output: OutputMode::LinearHdr }).expect("frame");
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
     Shot { width, height, rgba, stats }
 }
 

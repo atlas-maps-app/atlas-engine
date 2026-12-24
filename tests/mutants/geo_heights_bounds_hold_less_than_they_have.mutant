@@ -1,0 +1,8 @@
+# Bounds do not hold what is as high as they are.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_between_its_places_a_height_goes_straight
+--- find
+other.highest <= self.highest
+--- replace
+other.highest < self.highest
+--- end

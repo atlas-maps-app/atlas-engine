@@ -1,0 +1,8 @@
+# Levels that are finer than the picture are let in.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_what_cannot_be_made_is_refused
+--- find
+if levels == 0 || levels > finest + 1 {
+--- replace
+if levels == 0 || levels > finest + 2 {
+--- end

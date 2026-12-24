@@ -3,9 +3,6 @@
 
 use crate::cube::{FACES, Tile};
 use crate::mosaic::{Corner, MAX_LEVELS, STEPS};
-use alloc::vec::Vec;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 use core::ops::Range;
 
 /// How many metres a pixel shows when lines of rank 0 begin to be seen: as many as at the equator

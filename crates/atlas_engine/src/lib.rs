@@ -30,16 +30,12 @@
 //!   waited for or the whole device was;
 //! * while `readback_state` is `Pending`, the GPU may be writing the
 //!   readback buffer and nobody reads it.
-#![cfg_attr(not(test), no_std)]
-
-extern crate alloc;
 
 mod land;
 mod names;
 mod packed;
 pub mod surface;
 
-use alloc::{string::String, vec::Vec};
 use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
@@ -47,13 +43,12 @@ use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPip
 use atlas_land::{Corners, Land};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
-use atlas_sys::Instant;
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
-use core::time::Duration;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
+use std::time::{Duration, Instant};
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
 /// Counts of every Vulkan command issued so far (tests only; see

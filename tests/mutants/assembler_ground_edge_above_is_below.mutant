@@ -1,0 +1,8 @@
+# The edge above a face is put on its lowest tiles.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_there_are_no_cracks_between_tiles
+--- find
+(ABOVE, tile.y == last)
+--- replace
+(ABOVE, tile.y == 0)
+--- end

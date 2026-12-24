@@ -1,0 +1,8 @@
+# A quarter is told by what another one has.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_neighbours_have_the_same_heights_on_their_border
+--- find
+[quarter & 1, quarter >> 1 & 1]
+--- replace
+[quarter >> 1 & 1, quarter & 1]
+--- end

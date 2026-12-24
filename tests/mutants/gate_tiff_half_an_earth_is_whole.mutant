@@ -1,0 +1,8 @@
+# A picture that ends before the south pole passes for one of the whole Earth.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_it_is_known_whether_a_picture_is_of_the_whole_earth
+--- find
+[self.columns, self.rows].map(i64::from) == [360 * cells, 180 * cells]
+--- replace
+i64::from(self.columns) == 360 * cells
+--- end

@@ -1,0 +1,8 @@
+# Memory is taken for a tile that cannot be in so few bytes.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
+--- find
+if u64::from(long) * DENSEST < unpacked || 
+--- replace
+if long == 0 || 
+--- end

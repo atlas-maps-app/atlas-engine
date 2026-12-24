@@ -1,0 +1,8 @@
+# A place that is no number is as good as one in step.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            if off.is_nan() || off > 1e-3 {
+--- replace
+            if off > 1e-3 {
+--- end

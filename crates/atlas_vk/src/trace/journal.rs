@@ -16,7 +16,6 @@
 //! `out`; untyped ones are `data`.
 
 use super::super::*;
-use alloc::{string::String, vec::Vec};
 use core::ffi::c_void;
 use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, Ordering};

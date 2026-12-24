@@ -1,0 +1,8 @@
+# With other settings what ships is written over.
+file: xtask/src/heights.rs
+killed-by: -p xtask heights::tests::what_ships_is_made_in_one_way
+--- find
+&& !(other && options.to == SHIPS)).then_some
+--- replace
+&& !(other && options.to.is_empty())).then_some
+--- end

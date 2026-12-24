@@ -1,0 +1,8 @@
+# Room for a tile that is a little larger than the last one is made twice as large.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
+--- find
+room.bytes.reserve_exact(
+--- replace
+room.bytes.reserve(
+--- end

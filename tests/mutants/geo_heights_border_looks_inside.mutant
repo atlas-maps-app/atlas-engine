@@ -1,0 +1,11 @@
+# What is expected on the border of a tile depends on what is beside it in the tile. Its neighbour has
+# something else there: a crack.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_neighbours_have_the_same_heights_on_their_border
+--- find
+            if x != 0 && x != CELLS {
+                *bend = here[x - 1] + here[x + 1] - 2 * here[x];
+            }
+--- replace
+            *bend = here[x.abs_diff(1)] + here[x + 1 - 2 * (x / CELLS)] - 2 * here[x];
+--- end

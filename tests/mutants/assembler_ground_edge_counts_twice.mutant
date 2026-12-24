@@ -1,0 +1,8 @@
+# On the edge of a face its own heights count instead of those beside them.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+[if at == 0 { 1 } else { at - 1 }
+--- replace
+[if at == 0 { 0 } else { at - 1 }
+--- end

@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 87,856 bytes. In the application they take 28,942 (`pack.rs`). A word
+The nine programs have 91,132 bytes. In the application they take 30,079 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,21 +133,21 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 7,925 | |
-| all | 7,427 | 882 |
-| all but rivers and borders | 7,347 | 872 |
-| all that is not on the land, and the land | 7,279 | 862 |
-| all but the land | 7,133 | 849 |
-| all but the land and the sun | 6,809 | 803 |
-| aurora | 5,105 | 563 |
-| atmosphere and graticule | 3,399 | 290 |
-| atmosphere | 3,147 | 251 |
-| sun | 2,019 | 96 |
-| graticule | 1,947 | 89 |
-| land, rivers and borders | 1,921 | 73 |
-| land and ice | 1,909 | 73 |
-| land | 1,841 | 63 |
-| none | 1,695 | 50 |
+| the whole shader | 8,770 | |
+| all | 8,272 | 966 |
+| all but rivers and borders | 8,192 | 956 |
+| all that is not on the land, and the land | 8,124 | 946 |
+| all but the land | 7,973 | 932 |
+| all but the land and the sun | 7,666 | 889 |
+| aurora | 5,519 | 600 |
+| atmosphere and graticule | 4,010 | 349 |
+| atmosphere | 3,315 | 261 |
+| sun | 2,170 | 103 |
+| graticule | 2,558 | 148 |
+| land, rivers and borders | 2,094 | 84 |
+| land and ice | 2,082 | 84 |
+| land | 2,014 | 74 |
+| none | 1,863 | 60 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants: 40 for the sun, 58 for the land, 29 for the ice and 21 for rivers and
@@ -195,7 +195,7 @@ not ask for what nobody gives it. So `names` knows now which words of an instruc
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1,695 words instead of some 660. They cost no
+  are still declared: with nothing on 1,863 words instead of some 810. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

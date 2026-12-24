@@ -1,0 +1,8 @@
+# What is on the edge of a face is in a tile that does not exist.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --test heights e2e_a_tile_is_found_from_the_centre
+--- find
+at.floor().clamp(0.0, tiles - 1.0)
+--- replace
+at.floor().max(0.0)
+--- end

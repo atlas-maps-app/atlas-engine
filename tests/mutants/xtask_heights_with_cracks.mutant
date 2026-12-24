@@ -1,0 +1,8 @@
+# Whether neighbours have the same heights on their border is not looked at.
+file: xtask/src/heights.rs
+killed-by: -p xtask heights::tests::a_crack_between_tiles_is_noticed
+--- find
+if sides[tile.number() as usize][usize::from(side)] != sides[other.number() as usize][usize::from(back)] {
+--- replace
+if sides[tile.number() as usize][usize::from(side)].len() != sides[other.number() as usize][usize::from(back)].len() {
+--- end

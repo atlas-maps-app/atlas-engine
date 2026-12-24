@@ -1,0 +1,8 @@
+# In the middle of a cell only the four nearest heights are asked, and not how the ground bends.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_a_ground_that_bends_evenly_is_expected_as_it_is
+--- find
+(2 * (beside[0] + beside[1]) - corners + 2) >> 2
+--- replace
+(beside[0] + beside[1] + 2) >> 2
+--- end

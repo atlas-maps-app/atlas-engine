@@ -1,9 +1,0 @@
-# One of the two functions that would unwind the program is missing. A Mac's system has one of that name, and
-# nobody sees it there. On Linux and Android the program cannot be linked.
-file: crates/atlas_app/src/bin/atlas.rs
-killed-by: ships -p atlas_app --test bundle e2e_what_ships_has_nobody_to_unwind_it
---- find
-extern "C" fn _Unwind_Resume() -> ! {
---- replace
-extern "C" fn _nobody_asks_for_this_one() -> ! {
---- end

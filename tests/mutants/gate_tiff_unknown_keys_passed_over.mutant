@@ -1,0 +1,8 @@
+# A key that is not known is passed over: one can say that places are metres.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+                _ => return refuse(Why::Unsupported("a key that is not known here")),
+--- replace
+                _ => continue,
+--- end

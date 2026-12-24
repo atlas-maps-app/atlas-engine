@@ -52,7 +52,7 @@ const TROMSO: [&str; 10] = ["--lat", "69.6", "--lon", "19", "--alt", "400", "--p
 fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<String> {
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
-    let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
+    let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
     // (Names came later than all of this, and lie over it: they are what `names.rs` is about.)
     atlas.args(["--window", "--no-names", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
@@ -66,7 +66,7 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
         return None;
     }
     assert!(run.status.success(), "{name}: the program failed\n{out}{err}");
-    assert!(e2e::watched(&out), "{out}");
+    assert!(out.contains("the order of Vulkan calls was watched"), "{out}");
     Some(out)
 }
 

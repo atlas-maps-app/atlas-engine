@@ -11,6 +11,8 @@ window. There are no roads yet and no 3D world, and it has not run on a real GPU
 number here comes from a CPU implementation of Vulkan. What comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+[![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
+
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
@@ -39,7 +41,7 @@ dashed](docs/images/lines_himalaya.png)
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
   real `vulkan_core.h`: 828 layouts and constants, 474 field types, 90
-  function signatures. The release binary has about 335 KB on a Mac (`ci`
+  function signatures. The release binary has about 570 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
@@ -108,17 +110,23 @@ dashed](docs/images/lines_himalaya.png)
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
-  Natural Earth's land, rivers, towns and seas come, and the outlines of letters out of typefaces.
-  Its decompressor says the same as the original zlib about 23,000 damaged
-  streams ([docs/parts/gate.md](docs/parts/gate.md)).
-- **An assembler** that makes the world's files. So far those are seven: land, lakes, ice,
+  Natural Earth's land, rivers, towns and seas come, heights of the ground out of GeoTIFF, and the
+  outlines of letters out of typefaces. Its decompressor says the same as the original zlib about
+  23,000 damaged streams ([docs/parts/gate.md](docs/parts/gate.md)).
+- **An assembler** that makes the world's files. So far those are eight. Seven are land, lakes, ice,
   rivers and borders, 6.2 MB for seven levels of detail, names, and letters for them, 0.4 MB, made
   from [Natural Earth](https://www.naturalearthdata.com/) (public domain) and the typeface
   [Open Sans](https://github.com/googlefonts/opensans). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **811 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1439 deliberate defects** that the tests are required to notice.
+- **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
+  together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
+  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
+  draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
+- **819 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1455 deliberate defects** that the tests are required to notice. After every push GitHub runs
+  every test on Linux, too, on Intel and on ARM, with another driver
+  ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.
@@ -153,6 +161,8 @@ cargo run -p xtask -- mutants
   deleted, measure then adopt, ...).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which
+  licences, and what of it fits into 100 GB.
 - [docs/TESTING.md](docs/TESTING.md)
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
   choice of language.
@@ -173,4 +183,7 @@ or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
 Land, lakes, ice, rivers, borders and names in `assets/`, and the land in `assembler/tests/data/`,
 come from Natural Earth, which is in the public domain. The letters in `assets/open_sans.letters`
 are made from Open Sans (Copyright 2020 The Open Sans Project Authors), and are under the SIL Open
-Font License 1.1, which is beside them in [assets/open_sans.txt](assets/open_sans.txt).
+Font License 1.1, which is beside them in [assets/open_sans.txt](assets/open_sans.txt). The heights
+of the ground in `assets/` were made from ETOPO 2022, which its makers have given to the public (CC0
+1.0): NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global
+Relief Model. [DOI: 10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74).

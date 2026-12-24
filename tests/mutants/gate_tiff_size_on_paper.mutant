@@ -1,0 +1,8 @@
+# A tag that neither NOAA nor Copernicus writes is passed over.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+const PASSED_OVER: [u16; 6] = [262, 270, 306,
+--- replace
+const PASSED_OVER: [u16; 7] = [262, 270, 282, 306,
+--- end

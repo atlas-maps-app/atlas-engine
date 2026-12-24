@@ -1,0 +1,8 @@
+# A file may be shorter than what it says about its tiles.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_no_damaged_file_of_heights_is_let_in
+--- find
+if at > size {
+--- replace
+if at > size && size == 0 {
+--- end

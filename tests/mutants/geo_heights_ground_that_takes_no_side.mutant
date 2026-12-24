@@ -1,0 +1,8 @@
+# The ground goes straight across a cell and straight up, as no triangle does.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_the_ground_is_two_triangles_in_every_cell
+--- find
+if x >= y { a + (b - a) * x + (d - b) * y } else { a + (d - c) * x + (c - a) * y }
+--- replace
+a + (b - a) * x + (c - a) * y + (a + d - b - c) * x * y
+--- end

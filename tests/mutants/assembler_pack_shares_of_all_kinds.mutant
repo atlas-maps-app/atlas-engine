@@ -1,0 +1,8 @@
+# Every kind of number that occurs gets the same share, however often it does.
+file: assembler/src/pack.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_take_as_many_bytes_as_there_is_to_say
+--- find
+            if counts[i] * u64::from(2 * shares[least] + 1) > counts[least] * u64::from(2 * shares[i] + 1) {
+--- replace
+            if counts[i] > 0 && (counts[least] == 0 || shares[i] < shares[least]) {
+--- end

@@ -18,7 +18,10 @@ ellipsoid is a sphere. So what is straight on a face is straight wherever it goe
 in a plane through the centre, and two faces agree about every place on their edge.
 Tiles of latitude and longitude, or of Mercator's map, shrink to nothing at the poles or
 never get there. Here no place is special, and the smallest tile of a level covers a
-fifth of what the largest does. Level 6 has 24,576 tiles of 156 km.
+fifth of what the largest does. Level 6 has 24,576 tiles of 156 km. A tile knows the one that it is a
+quarter of (`within`) and its place in a list of all of its level (`number`: quarter by quarter, so
+that what is near on the ground is mostly near in the list), and `Tile::seen` says in which one a place
+is, and where.
 
 **Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once
 for each level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
@@ -32,6 +35,11 @@ the same tiles. In each are strokes: two corners or more on the same 4096 steps,
 which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
 First come those of lines that are drawn as a whole, then dashes, and both stand in the order of
 their ranks: what is seen from farthest away first.
+
+**Heights in tiles** (`heights`) have [a document of their own](heights.md). A `Grid` has 129 x 129
+heights of the ground, and between them two triangles in each cell (`Grid::ground`). `finer` says what
+is to be expected of a tile when the one is known that it is a quarter of. The assembler and the reader
+share it, so both expect the same.
 
 **Names of places** (`names`): a place, whether it is a country or a town, from when on it is seen,
 a rank as well, and 1 to 63 bytes of text. `Names` are in the order in which they matter, all texts
@@ -78,6 +86,7 @@ The slips these tests must notice are in `tests/mutants/geo_*.mutant`.
 - A `Mosaic` does not know whether neighbours agree about an outline that crosses their
   border, nor whether outlines cross each other inside of a tile. Nor do `Strokes` know
   whether a line that ends at a border goes on behind it.
-- Heights are ellipsoidal. No geoid (EGM2008) yet, so "sea level" is not
-  available.
+- Heights are ellipsoidal, but those of the ground ([heights.md](heights.md)) are over the geoid
+  EGM2008. Up to 106 m are between them, and nothing here turns one into the other yet. So "sea
+  level" is not available.
 - No Moon, planets or stars yet (planned port of the stardroid catalogue).

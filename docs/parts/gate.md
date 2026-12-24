@@ -34,6 +34,11 @@ osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
 mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
 strokes(file, limit)        -> Result<atlas_geo::strokes::Strokes, Refused>
+tiff::Picture::new(head, size, limit)      -> Result<tiff::Picture, Refused>
+tiff::Picture::read(tile, bytes, &mut room) -> Result<tiff::Cells, Refused>
+Heights::new(beginning, size, limit)        -> Result<Heights, Refused>
+Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>
+Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
 ```
@@ -93,6 +98,27 @@ asked for is not in it).
 - **Lines in tiles**, the same for rivers and borders: `Strokes`, described in
   `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic. A file of the first
   version of the format, which did not tell dashes from other lines, is refused.
+- **Heights of the ground out of a GeoTIFF**, the kind in which NOAA gives away ETOPO 2022 and
+  the European Union the Copernicus DEM: a picture with a height in metres in each cell, a 32-bit
+  float, cut into tiles that are packed one by one. It may be larger than memory: whoever has the
+  file gives its beginning, is told where the tiles are, and gives them one after the other. 23
+  tags and 9 keys are known, and what they have to say; every other one is refused, since it
+  could say that the picture is turned around or that its places are metres. Passed over are
+  descriptions, dates and names. The number in a cell is the height itself: a picture is refused if
+  the third number of its scale is another one than 0 or 1, or if its notes give a cell any role, for
+  that is how files say that heights have to be multiplied, or are in feet. More pictures may follow
+  if each of them says that it is a smaller copy of the first. A mask, which would say which cells
+  are empty, is refused. Cells are whole parts of a degree, and all of their centres are on the
+  globe. Whether a height is that of a cell's area or of its centre is said in the file, and where
+  the centre is comes out. Every height is a number between -12,000 and 9,000 m. A tile with a cell
+  that has none is refused as a whole.
+- **Heights in tiles**, the engine's own format for the ground ([heights.md](heights.md)), described in
+  `crates/atlas_gate/src/heights.rs`. Of such a file as well only the beginning has to be there, and
+  then the tiles that somebody asks for. The gate keeps none of them: the coarser one, of which a tile is
+  a quarter, is handed in, and has to be the right one of the same file. What heights are over is
+  said in the file, and only the geoid EGM2008 is known. Every tile has its own checksum. Its numbers
+  have to end where its bytes do, and none of its heights may be beyond what the beginning says about
+  it.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
   a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
@@ -116,7 +142,12 @@ asked for is not in it).
   of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
   byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
-  names and letters, but for the borders.
+  names and letters, but for the borders. A GeoTIFF takes as much as
+  the list of its tiles, one of them as it is in the file, and twice that tile unpacked: all of it is
+  compared with the limit before the list is made, and used again for the next tile (asserted). A tile
+  that cannot be as large as it says, because it has too few bytes for that, is refused before. Heights
+  in tiles take what is said in their first ten bytes, and nothing more after that: a tile is
+  unpacked into what the caller hands in (asserted).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
@@ -129,6 +160,9 @@ asked for is not in it).
   zlib takes 39 ms for the decompression alone. Counting the entries first is 4 ms
   of it. Without that, and with lists that grow as they are filled, a file of
   196 KB could make its reader hold 1.2 GB.
+- **ETOPO 2022** (466 MB, 233 million heights in 3,655 tiles) takes 2.6 s to read on the same core, 11 ns
+  for a height, and one degree of the Copernicus DEM (12.6 MB, 13 million) 0.105 s. Three quarters of that
+  is decompression. Of the engine's own heights a tile of 129 x 129 takes 54 to 62 µs.
 - **Decompression per byte written**, in MB/s, on the same core (a virtual
   machine under other load, best of 15). The two kinds of map data are imitated:
   numbers with small differences as in PBF, and pairs of `f64` as in shapefiles.
@@ -186,6 +220,14 @@ asked for is not in it).
   random files, 35 that break one rule, one with every bit wrong in turn, with a sum that
   fits and with one that does not, and 20,000 with random damage and a sum that fits. What
   the assembler writes comes back as it was.
+- **GeoTIFF** files are written by the tests as well, in the two ways in which NOAA and the European
+  Union write theirs: 300 random ones, some 160 that break one rule each, a small one cut off after each
+  byte and with every single bit wrong in turn (no height changes in silence), and 40,000 with random
+  damage. Of the two real ones 13 tiles were compared with what another program makes of them.
+- **Heights in tiles** are written by the tests in a second way, slowly and place by place, after what is
+  said in the documents: eight files of one to three levels that have to come out to the last digit, read
+  in any order and by two threads at once, every rule broken once, every bit of the beginning wrong in
+  turn, and 400 files with random damage and sums that fit.
 - **Lines in tiles** as well: 500 random files, every rule broken once, 16 of its bytes changed,
   the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
   one that does not, and 20,000 with random damage and a sum that fits.
@@ -197,7 +239,7 @@ asked for is not in it).
   random damage and sums that fit. During development the letters of 147 typefaces on a Mac were compared with what
   the system makes of them: 33,051 of 33,604 are the same, and the others are of typefaces with
   variations, or stand a little aside because their file contradicts itself about where they begin.
-- **Eight real files** were let in at the first attempt: Natural Earth's land for maps at 1:10,
+- **Eight real files** of maps were let in at the first attempt: Natural Earth's land for maps at 1:10,
   1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
   and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,
   read in 8.2 ms). The smallest is in the repository, and a test reads it. **A ninth was
@@ -205,7 +247,8 @@ asked for is not in it).
   wide. That is what the way without such rings was made for. So was **a tenth**, with the places for
   the names of countries, for a line break behind one of 7,124 texts. The towns and Open Sans were let
   in at once. (Of the 203 typefaces on that Mac 56 were refused: 51 because the sum of one table does
-  not fit, and five because they have no list of Unicode's characters.)
+  not fit, and five because they have no list of Unicode's characters.) Of heights two real files were read, ETOPO
+  2022 and one degree of the Copernicus DEM. The reader was made for just these two.
 - The tests also say **where** each refusal has to point to, in archives and in
   shapefiles to the byte.
 
@@ -263,6 +306,14 @@ asked for is not in it).
   are refused by what their header says. Of that header the box around everything,
   who wrote it, when and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.
+- Of GeoTIFF only what those two write is read: no other compression, no predictor or another one, no
+  whole numbers, no strips instead of tiles, nothing larger than 4 GB, no map projection. Of the
+  smaller copies of a picture that may follow it nothing is looked at but that they say so. A checksum
+  there is only where zlib has one, in each tile: a wrong bit in what is said about the picture can move
+  it. Tiles may be in the same place of the file. A cell with -9,999, which some use for "nothing", is a
+  height if the file does not name it as its mark.
+- The heights of a picture are over the geoid. If a file says over what they are, that is asked for, not
+  changed ([heights.md](heights.md)). ETOPO says it, the Copernicus DEM does not.
 - **Of typefaces** only TrueType's outlines are read: no OpenType with curves of the other kind, no
   collections of several in one file, and of one with variations only the outlines that it has without
   any. A typeface with one wrong sum is refused, though other programs show it.
