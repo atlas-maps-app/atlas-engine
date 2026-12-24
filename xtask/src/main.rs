@@ -111,7 +111,6 @@ fn ci(root: &Path) -> Result<(), String> {
         run(cargo(root).args(["clippy", "-q", "--release", "-p", "atlas_app", "--", "-D", "warnings"]));
         Ok("clean".into())
     })?;
-    step("tests", &|| ledger::run_tests(root))?;
     step("release build", &|| {
         run(cargo(root).args(["build", "--release", "-p", "atlas_app"]));
         Ok("built".into())
@@ -123,6 +122,7 @@ fn ci(root: &Path) -> Result<(), String> {
         android(root);
         Ok("passed".into())
     })?;
+    step("tests", &|| ledger::run_tests(root))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }

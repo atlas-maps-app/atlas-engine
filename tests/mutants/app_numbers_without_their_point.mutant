@@ -1,0 +1,8 @@
+# Digits behind the point count like those before it.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app numbers_are_the_nearest_ones_that_there_are
+--- find
+            Some(more) => (number, places) = (more, places - behind),
+--- replace
+            Some(more) => (number, places) = (more, places - behind * 0),
+--- end

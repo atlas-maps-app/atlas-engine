@@ -1,0 +1,8 @@
+# Digits that 64 bits do not hold any more are left out, also where they stand before the point.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app what_is_no_number_is_none
+--- find
+            None => places += 1 - behind,
+--- replace
+            None => places += (1 - behind) * 0,
+--- end

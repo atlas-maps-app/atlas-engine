@@ -1,0 +1,8 @@
+# The tables of the sum are made of seven of the eight bits of each byte.
+file: crates/atlas_gate/src/sums.rs
+killed-by: -p atlas_gate --test zip the_sum_of_a_file_of_any_length_is_right
+--- find
+(0..8).fold(sum,
+--- replace
+(0..7).fold(sum,
+--- end

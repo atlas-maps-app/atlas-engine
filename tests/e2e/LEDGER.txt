@@ -1320,3 +1320,5 @@ tests/e2e/tests/names_life.rs::<helpers> @ 2ef20e11c4efbea2
 tests/e2e/tests/order_stage.rs::<helpers> @ 9bbe33eb4719c92a
 tests/e2e/tests/programs.rs::<helpers> @ 07db6323bda0f4ac
 tests/e2e/tests/soundness.rs::<helpers> @ 2eb1bcce8539ad84
+crates/atlas_app/src/numbers.rs::numbers_are_the_nearest_ones_that_there_are @ 94d3b39cccae6fd6
+crates/atlas_app/src/numbers.rs::what_is_no_number_is_none @ 35d6eb569592a485

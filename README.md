@@ -39,7 +39,7 @@ dashed](docs/images/lines_himalaya.png)
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
   real `vulkan_core.h`: 828 layouts and constants, 474 field types, 90
-  function signatures. The release binary has about 590 KB on a Mac (`ci`
+  function signatures. The release binary has about 570 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
@@ -117,8 +117,8 @@ dashed](docs/images/lines_himalaya.png)
   [Open Sans](https://github.com/googlefonts/opensans). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **785 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1341 deliberate defects** that the tests are required to notice.
+- **787 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1351 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

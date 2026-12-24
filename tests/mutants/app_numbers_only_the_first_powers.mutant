@@ -1,0 +1,9 @@
+# A number whose last digit is far from the point is multiplied or divided only as often as one power of ten
+# is exact, and is another one.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app what_is_no_number_is_none
+--- find
+        far -= step;
+--- replace
+        far = 0;
+--- end

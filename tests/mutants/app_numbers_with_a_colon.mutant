@@ -1,0 +1,8 @@
+# What comes behind the 9 in the table of characters is taken for a digit.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app what_is_no_number_is_none
+--- find
+filter(|digit| *digit < 10)
+--- replace
+filter(|digit| *digit < 11)
+--- end

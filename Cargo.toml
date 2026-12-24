@@ -49,7 +49,7 @@ panic = "abort"
 strip = "symbols"
 
 # What runs once, or a few times in a frame, is compiled to be small: a frame takes half a
-# microsecond longer (docs/parts/names.md). What works through thousands of tiles, corners or names
+# microsecond longer (docs/parts/app.md). What works through thousands of tiles, corners or names
 # is not. There it would be a fifth slower, and so what is called for every frame says that it must
 # not become a part of the one who calls it (`#[inline(never)]`).
 #

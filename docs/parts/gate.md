@@ -146,9 +146,9 @@ asked for is not in it).
   nothing but empty blocks that bring codes of their own (11 bytes each). That is
   5 MB/s, a fiftieth of the usual: a limit on the size of the input is needed
   too, not only one on the output.
-- **The checksum of ZIP** takes 8 bytes at a time: 1.7 GB/s with 8 KB of tables.
-  One byte at a time it was 0.37 GB/s, as long as the decompression itself; 16 at
-  a time 3.4 GB/s with 16 KB.
+- **The checksum of ZIP** takes 8 bytes at a time: 1.7 GB/s with 8 KB of tables,
+  which are made in 2 µs when they are needed first. One byte at a time it was
+  0.37 GB/s, as long as the decompression itself; 16 at a time 3.4 GB/s with 16 KB.
 
 ## How it is judged
 

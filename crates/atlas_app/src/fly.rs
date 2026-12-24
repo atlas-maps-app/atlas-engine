@@ -664,13 +664,13 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         let wrong = || format!("script line {}: cannot read '{line}'", n + 1);
         let words: Vec<&str> = line.split_whitespace().collect();
         let key = |name: &str| SCRIPT_KEYS.iter().find(|(k, _)| *k == name).map(|(_, k)| *k).ok_or_else(wrong);
-        let seconds = |text: &str| text.parse::<f64>().ok().filter(|s| (0.0..=60.0).contains(s)).ok_or_else(wrong);
+        let seconds = |text: &str| crate::numbers::real(text).filter(|s| (0.0..=60.0).contains(s)).ok_or_else(wrong);
         steps.push(match words[..] {
             ["frames", count] => Step::Frames(count.parse().map_err(|_| wrong())?),
             ["press", name] => Step::Press(key(name)?),
             ["press", name, "at", "rest"] => Step::Live(Until::AtRestAfter(key(name)?), 0.0),
             ["release", name] => Step::Release(key(name)?),
-            ["drag", dx, dy] => Step::Drag(dx.parse().map_err(|_| wrong())?, dy.parse().map_err(|_| wrong())?),
+            ["drag", dx, dy] => Step::Drag(crate::numbers::real(dx).ok_or_else(wrong)?, crate::numbers::real(dy).ok_or_else(wrong)?),
             ["resize", w, h] => Step::Resize(w.parse().map_err(|_| wrong())?, h.parse().map_err(|_| wrong())?),
             ["live", time] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), 0.0),
             ["live", time, pause] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), seconds(pause)?),

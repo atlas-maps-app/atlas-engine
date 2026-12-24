@@ -164,22 +164,9 @@ the 7.6 µs go.
 the words, and 0.03 ms for the GPU's copy. The program that draws them is made with the first
 picture that has a name in it, which takes 47 ms longer than the next one on this driver.
 
-**The application's size** is limited to 600,000 bytes, and with names it had 618,816 instead of
-585,712. Now what runs seldom is compiled to be small (`opt-level = "z"` for the application itself,
-the window, the engine and the GPU's crate): 586,208 bytes. What that costs, in µs for a frame, with
-names in it (medians of seven runs with nothing beside them, and commands that do nothing):
-
-| | to build it | to check and record it | with the engine and the GPU's crate compiled to be fast |
-|---|---:|---:|---:|
-| Europe from 3000 km, 112 draws | 14.4 | 1.15 | 14.5 and 0.54 |
-| Italy from 400 km, towards the horizon, 117 draws | 31.0 | 1.08 | 30.9 and 0.53 |
-| the Ruhr from 60 km, 10 draws | 14.9 | 0.26 | 15.0 and 0.17 |
-
-What chooses the land and the names for a frame is compiled to be fast, and must not become a part
-of the one who calls it, for that would make it small as well: `#[inline(never)]` keeps them apart.
-Without it a frame takes 15.0, 33.5 and 16.7 µs to build, 5 to 12% more. It was tried to make land,
-names and what they consist of small, too, and not taken: 5 to 7 µs more for a frame, 12 to 24%.
-With the gate and the writer of pictures a start takes 19 to 34 ms longer, and a picture 27.
+[**The application's size**](app.md#how-large-it-is) is limited, and with names it was 18,816 bytes
+too large. So what runs a few times in a frame is compiled to be small now. That costs no more than
+0.6 µs for a frame.
 
 ## Ways to draw letters, measured against each other
 

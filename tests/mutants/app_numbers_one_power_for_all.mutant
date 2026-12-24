@@ -1,0 +1,8 @@
+# One power of ten for all places: beyond 308 of them there is none, and what is small but not nothing is nothing.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app what_is_no_number_is_none
+--- find
+        let step = far.min(LAST_EXACT);
+--- replace
+        let step = far.min(LAST_EXACT * 1000);
+--- end

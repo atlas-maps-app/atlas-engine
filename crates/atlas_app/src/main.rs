@@ -5,6 +5,7 @@
 mod fly;
 mod land;
 mod names;
+mod numbers;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
@@ -214,7 +215,8 @@ fn parse_args() -> Result<Args, String> {
         // A number that makes sense. "nan" and "inf" are numbers to Rust, and a
         // picture seen from there never comes to rest.
         let mut real = |least: f64, most: f64| {
-            let x = num::<f64>(&flag, value(&flag)?)?;
+            let v = value(&flag)?;
+            let x = numbers::real(&v).ok_or_else(|| format!("{flag}: cannot parse '{v}'"))?;
             if (least..=most).contains(&x) { Ok(x) } else { Err(format!("{flag} goes from {least} to {most}")) }
         };
         match flag.as_str() {

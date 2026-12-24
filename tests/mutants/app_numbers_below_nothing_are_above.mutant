@@ -1,0 +1,8 @@
+# A number with a minus is taken for one without it: south is north.
+file: crates/atlas_app/src/numbers.rs
+killed-by: -p atlas_app numbers_are_the_nearest_ones_that_there_are
+--- find
+        Some(text) => (text, -1.0),
+--- replace
+        Some(text) => (text, 1.0),
+--- end
