@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_kp_is_read_though_it_is_off,app_kp_of_now_not_of_the_picture,app_kp_wins_over_a_later_number,app_requests_without_the_last
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1

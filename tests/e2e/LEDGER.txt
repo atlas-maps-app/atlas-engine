@@ -2029,6 +2029,7 @@ crates/atlas_app/tests/names.rs::<helpers> @ 62ee2a5888958af9
 crates/atlas_app/tests/night.rs::<helpers> @ 871e2643ae5d5877
 crates/atlas_app/tests/options.rs::<helpers> @ 51aaef22d4af99e2
 crates/atlas_app/tests/planets.rs::<helpers> @ 8e627c991bf008b9
+crates/atlas_app/tests/requests.rs::<helpers> @ 399dca359f4069a8
 crates/atlas_app/tests/stars.rs::<helpers> @ a58c65bfe3d6632b
 crates/atlas_app/tests/window.rs::<helpers> @ c54e717a7e36923c
 crates/atlas_gate/tests/star_list.rs::<helpers> @ 114d267894576ba0
