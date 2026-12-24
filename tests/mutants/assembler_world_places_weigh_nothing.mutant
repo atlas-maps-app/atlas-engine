@@ -1,0 +1,8 @@
+# The places of blocks below do not count: a block with little in it gets thousands of them.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_no_block_is_much_larger_than_was_asked_for
+--- find
+own = add(own, [8 * PLACE, 0]);
+--- replace
+own = add(own, [0, 0]);
+--- end

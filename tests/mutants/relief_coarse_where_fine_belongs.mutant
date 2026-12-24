@@ -1,8 +1,0 @@
-# The coarsest level goes into the largest mip, and the finest into the smallest.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
---- find
-let mip = u32::from(levels - 1 - tile.level);
---- replace
-let mip = u32::from(tile.level);
---- end

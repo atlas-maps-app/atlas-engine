@@ -1,9 +1,0 @@
-# Every tile takes memory of its own for its slopes.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes slopes_take_no_memory_once_it_is_there
---- find
-        let mut rest = &mut self.bytes[..];
---- replace
-        self.bytes = vec![0; TILE + SMALLER];
-        let mut rest = &mut self.bytes[..];
---- end

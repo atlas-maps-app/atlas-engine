@@ -12,7 +12,6 @@ atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
-atlas_relief    how steep the ground is, as an image          (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -20,6 +19,7 @@ atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside          (no unsafe)
+atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
 assembler       makes the world's files; does not ship        (no unsafe)
@@ -34,15 +34,14 @@ xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
 roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
 `Frame` holds, and say what their programs can execute. The engine executes it. It
-knows the four parts by name, and they have little in common. The globe is one draw whose
+knows the three parts by name, and they have little in common. The globe is one draw whose
 program depends on the settings. The land is many draws with up to five programs that
 never change, before the globe, in parts of the pass of its own. Names are many draws with one
-program, after the globe, over what it has drawn. Relief draws nothing by itself: it is an image that the
-globe's program reads, and that the first frames fill. Lakes and ice came as more tiles of the same kind
+program, after the globe, over what it has drawn. Lakes and ice came as more tiles of the same kind
 (`Layer`), rivers and borders as tiles of another kind (`Line`) that are chosen with them. A table
 of parts was meant to replace the names when the second one arrived, and then when a third one
-did. With four of them there is still nothing that such a table would say more shortly than the
-engine does with one file for each of the three that came later (`land.rs`, `names.rs`, `relief.rs`).
+did. With three of them there is still nothing that such a table would say more shortly than the
+engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of six does not. The program has one file
@@ -74,9 +73,8 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
 2. **Execute** (`Engine::render`): check every packet and the target (nothing of a refused frame is
    recorded), resolve keys to pipelines (the program cut to the parts that are on and compiled on
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
-   three with lines), submit. Until light and shadow on the ground are all there, some tiles of them are
-   copied into their image before that pass. Offscreen it then waits and reads the picture back; on a
-   surface two frames are in flight (`docs/parts/present.md`).
+   three with lines), submit. Offscreen it then waits and reads the picture back; on a surface two
+   frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
    heap allocations, GPU memory, presents, timings. The engine counts these
    itself; the tests count the Vulkan commands once more on their way into
@@ -119,11 +117,11 @@ Four levels, all in use:
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
-   same with `Engine::set_names(None)` and `Engine::set_relief(None)`.
+   same with `Engine::set_names(None)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
-without land in the picture a frame is the one it always was, as one without ice, lines, names or relief
+without land in the picture a frame is the one it always was, as one without ice, lines or names
 is that of a world without any.
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
@@ -191,9 +189,11 @@ assembler, which cuts them into tiles and simplifies them for each level of deta
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
-`docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
-tile, for the file may be larger than memory (`docs/parts/heights.md`). `atlas_relief` makes slopes of them,
-which the engine keeps in an image (`docs/parts/relief.md`).
+`docs/parts/lines.md`, `docs/parts/names.md`). These files are read whole. One that has all layers of
+areas and lines, and of which only what is in view has to be read, exists as well, and so does what says
+for every picture which of its blocks to read and which to forget (`atlas_store`). The program uses
+neither yet (`docs/parts/store.md`). The heights of the ground go the same way, but tile by
+tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

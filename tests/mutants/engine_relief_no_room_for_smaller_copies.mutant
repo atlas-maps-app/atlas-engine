@@ -1,8 +1,0 @@
-# The buffer has room for tiles, but not for what the whole faces bring along.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_relief_costs_what_it_says
---- find
-size.at_once as usize * TILE + faces * SMALLER
---- replace
-size.at_once as usize * TILE
---- end

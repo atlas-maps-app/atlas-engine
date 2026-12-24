@@ -1,0 +1,8 @@
+# What was wanted in some view matters in all that come.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+if link.view == self.view { link.matters } else { 0 }
+--- replace
+link.matters
+--- end

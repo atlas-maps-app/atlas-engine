@@ -1,0 +1,8 @@
+# What was refused below a block that has gone counts as refused below the next one in its slot, too.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+*link = Link { place: *place, slot: NONE, view: 0, matters: 0 };
+--- replace
+link.place = *place;
+--- end

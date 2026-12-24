@@ -1,8 +1,0 @@
-# What waits for the copies is said for the largest mip alone.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_copies_into_a_cube_are_ordered
---- find
-levelCount: mips(cube.image.width),
---- replace
-levelCount: 1,
---- end

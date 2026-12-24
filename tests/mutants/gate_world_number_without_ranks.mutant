@@ -1,0 +1,8 @@
+# A line above a block may have any rank.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_belongs_to_the_piece_above_it
+--- find
+(*its, *number) = (halves(rank.into()), halves(n as u32));
+--- replace
+(*its, *number) = (halves(rank.min(3).into()), halves(n as u32));
+--- end

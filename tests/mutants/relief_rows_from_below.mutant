@@ -1,8 +1,0 @@
-# Rows begin below, as those of the heights do. An image has the upper one first.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes layers_are_the_faces_in_another_order
---- find
-        _ => [x, above],
---- replace
-        _ => [x, y],
---- end

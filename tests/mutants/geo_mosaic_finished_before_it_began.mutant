@@ -1,0 +1,8 @@
+# Room for a mosaic is one that is finished: of no pieces, not even the faces.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_geo --lib mosaic::tests::nothing_is_left_of_the_mosaic_before
+--- find
+let nothing = Size { pieces: 1, chains: 0, corners: 0 };
+--- replace
+let nothing = Size { pieces: 0, chains: 0, corners: 0 };
+--- end

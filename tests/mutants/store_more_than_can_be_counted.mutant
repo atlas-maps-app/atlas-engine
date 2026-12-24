@@ -1,0 +1,8 @@
+# There may be so many pieces that their numbers mean something else.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_a_store_takes_what_it_says_or_nothing
+--- find
+largest.pieces.max(largest.below) >= BELOW
+--- replace
+largest.below >= BELOW
+--- end

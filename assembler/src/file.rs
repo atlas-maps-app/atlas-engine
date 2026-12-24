@@ -6,8 +6,9 @@ use atlas_geo::names::{Kind, Names};
 use atlas_geo::strokes::Strokes;
 use atlas_text::Letters;
 
-/// The file that the engine reads.
+/// The file that the engine reads: of the whole Earth, because it does not say which tile it is of.
 pub fn write(mosaic: &Mosaic) -> Vec<u8> {
+    assert!(mosaic.tile().is_none(), "areas of one tile have no file of their own");
     let size = mosaic.size();
     let mut out = head(b"MOSAIC\0\x01", mosaic.levels(), [size.pieces, size.chains, size.corners]);
     for (i, piece) in mosaic.pieces().iter().enumerate() {
@@ -28,8 +29,9 @@ pub fn write(mosaic: &Mosaic) -> Vec<u8> {
     sealed(out)
 }
 
-/// The file of lines that the engine reads.
+/// The file of lines that the engine reads, of the whole Earth as well.
 pub fn write_strokes(strokes: &Strokes) -> Vec<u8> {
+    assert!(strokes.tile().is_none(), "lines of one tile have no file of their own");
     let size = strokes.size();
     let mut out = head(b"STROKES\x02", strokes.levels(), [size.pieces, size.strokes, size.corners]);
     for (i, piece) in strokes.pieces().iter().enumerate() {

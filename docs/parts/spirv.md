@@ -34,7 +34,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (3,072 for the globe) and has `spirv-val` check each
+combination of its settings (1,536 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 92,600 bytes. In the application they take 30,617 (`pack.rs`). A word
+The nine programs have 90,996 bytes. In the application they take 30,032 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,27 +133,25 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 9,137 | |
-| all | 8,622 | 1,054 |
-| all but relief | 8,159 | 975 |
-| nor rivers and borders | 8,079 | 965 |
-| nor ice | 8,011 | 955 |
-| nor any land | 7,860 | 941 |
-| nor the sun | 7,553 | 898 |
-| aurora | 5,514 | 603 |
-| atmosphere and graticule | 3,951 | 355 |
-| atmosphere | 3,364 | 261 |
-| relief | 2,375 | 139 |
-| sun | 2,219 | 103 |
-| graticule | 2,499 | 154 |
-| land, rivers and borders | 2,143 | 84 |
-| land and ice | 2,131 | 84 |
-| land | 2,063 | 74 |
-| none | 1,912 | 60 |
+| the whole shader | 8,736 | |
+| all | 8,229 | 994 |
+| all but rivers and borders | 8,149 | 984 |
+| all that is not on the land, and the land | 8,081 | 974 |
+| all but the land | 7,930 | 960 |
+| all but the land and the sun | 7,623 | 917 |
+| aurora | 5,584 | 622 |
+| atmosphere and graticule | 3,950 | 355 |
+| atmosphere | 3,363 | 261 |
+| sun | 2,218 | 103 |
+| graticule | 2,498 | 154 |
+| land, rivers and borders | 2,142 | 84 |
+| land and ice | 2,130 | 84 |
+| land | 2,062 | 74 |
+| none | 1,911 | 60 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
-declare constants: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
-borders and 49 for relief. 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
+declare constants: 40 for the sun, 58 for the land, 29 for the ice and 21 for rivers and
+borders, and 48 more for northern lights since they [keep fewer numbers](aurora.md#measured). 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
 the two sizes above against the programs (`e2e_the_document_says_how_large_the_programs_are`).
 
@@ -174,10 +172,9 @@ the two sizes above against the programs (`e2e_the_document_says_how_large_the_p
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 288
-sets of parts that there can be without relief (the 96 without lines with all 4 outputs, the 192 with
-some with one of them, in turn), and for 106 of the 288 with it, in which any two parts but the land are on and
-off in all four ways, with every output: it is exactly the code of which the tests' own reader of SPIR-V says
-that it can run. For all 576, with every output and every tier, 9,216 programs, it is made sure
+sets of parts that there can be (the 96 without lines with all 4 outputs, the 192 with some with
+one of them, in turn): it is exactly the code of which the tests' own reader of SPIR-V says that
+it can run. For all of them, with every output and every tier, 4,608 programs, it is made sure
 that none asks for an image that it does not look at. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.14% of the
 numbers of a picture differ, almost all by the last bit). The unit tests hold every rule, and
@@ -195,10 +192,18 @@ of the land: all with dithering, and all with an aurora. The id of that image is
 the number of GLSL's `fract`, which both of them use. No picture was wrong, but a program may
 not ask for what nobody gives it. So `names` knows now which words of an instruction are ids.
 
+No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25
+may get that wrong: they are in [the list of what Dawn goes round in
+drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
+(`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
+less than 1 now, as Dawn does, and a test looks at all nine programs
+(`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
+a phone is not known: none has drawn this yet.
+
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1,912 words instead of some 810. They cost no
+  are still declared: with nothing on 1,863 words instead of some 810. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

@@ -1,8 +1,0 @@
-# Tiles are written to the place that a frame in flight copies from.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_relief_stays_until_the_gpu_is_done_with_it
---- find
-self.waiting < self.size.at_once && self.readers[self.next].is_none()
---- replace
-self.waiting < self.size.at_once
---- end

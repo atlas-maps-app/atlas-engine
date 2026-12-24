@@ -1,0 +1,8 @@
+# A layer has one level more than there can be.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_the_head_is_named
+--- find
+!(1..=MAX_LEVELS).contains(&layer.levels)
+--- replace
+!(1..=MAX_LEVELS + 1).contains(&layer.levels)
+--- end

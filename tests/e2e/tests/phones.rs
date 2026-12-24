@@ -14,9 +14,8 @@ use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::pipeline_key;
 use atlas_vk::VK_SUCCESS;
 use e2e::land::World;
-use e2e::life::{above, few_hills};
+use e2e::life::above;
 use e2e::names::{Named, made_up};
-use e2e::phones::in_the_frame;
 use e2e::shim::{Shim, build, numbers_of};
 use e2e::{engine, gpu_lock, vulkan_library};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,12 +35,11 @@ const DAY: Features = Features::ATMOSPHERE
     .with(Features::LAKES)
     .with(Features::ICE)
     .with(Features::NAMES)
-    .with(Features::RELIEF)
     .with(LINES);
 const NIGHT: Features = DAY.with(Features::AURORA);
 
 /// The programs of the globe in the table, and what is in the pictures that need them.
-const GLOBE: [(&str, Features, u8, OutputMode); 20] = [
+const GLOBE: [(&str, Features, u8, OutputMode); 19] = [
     ("globe.frag, by day, tier 0", DAY, 0, SDR),
     ("globe.frag, by day, tier 1", DAY, 1, SDR),
     ("globe.frag, by day, tier 2", DAY, 2, SDR),
@@ -59,7 +57,6 @@ const GLOBE: [(&str, Features, u8, OutputMode); 20] = [
     ("globe.frag, by day, tier 0, without rivers and borders", DAY.without(LINES), 0, SDR),
     ("globe.frag, by day, tier 0, without ice", DAY.without(Features::ICE), 0, SDR),
     ("globe.frag, by day, tier 0, without land", DAY.without(Features::LAND.with(Features::ICE).with(LINES)), 0, SDR),
-    ("globe.frag, by day, tier 0, without light and shadow", DAY.without(Features::RELIEF), 0, SDR),
     ("globe.frag, nothing on it", Features::NONE, 0, SDR),
     ("globe.frag, by day, tier 0, HDR10", DAY, 0, HDR),
 ];
@@ -86,11 +83,10 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
     let day = above(59.5, -142.0, 350_000.0, -0.35, (192, 128));
     let night = features.contains(Features::AURORA);
     let view = if night { View { sun_dir: day.sun_dir * -1.0, exposure: NIGHT_EXPOSURE, ..day } } else { day };
-    let (sky, land) = (Sky { kp: 5.0, seconds: 1000.0 }, Some(&World::with_lines().land));
-    let scene = Scene { sky, land, names: Some(&names.chosen), relief: atlas_relief::side(few_hills().levels()) };
+    let scene = Scene { sky: Sky { kp: 5.0, seconds: 1000.0 }, land: Some(&World::with_lines().land), names: Some(&names.chosen) };
     let mut frame = Frame::new();
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
-    assert_eq!(frame.packets()[0].key, in_the_frame(pipeline_key(features, tier, output)), "not all of it is in sight");
+    assert_eq!(frame.packets()[0].key, pipeline_key(features, tier, output), "not all of it is in sight");
     assert_eq!(frame.drawn_names().len(), features.contains(Features::NAMES) as usize);
     frame
 }
@@ -127,7 +123,6 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
             engine.set_land(Some(&World::with_lines().corners)).unwrap();
             handed_over(&[&LAND[..], &LAND, &LINE].concat());
             engine.set_names(Some(&names.words)).unwrap();
-            few_hills().given_to(&mut engine);
             // The parts of passes for which there is a program for names, made when one is drawn there.
             let mut with_names = BTreeSet::new();
             for (name, features, tier, _) in GLOBE.into_iter().filter(|picture| picture.3 == output) {
@@ -372,7 +367,6 @@ fn e2e_no_frame_asks_what_programs_cost() {
     let mut engine = engine(192, 128, SDR);
     engine.set_land(Some(&World::with_lines().corners)).unwrap();
     engine.set_names(Some(&names.words)).unwrap();
-    few_hills().given_to(&mut engine);
     engine.render(&frame(&names, DAY, 0, SDR)).unwrap();
     let lines = journal.take();
     let of = |command: &str| lines.iter().filter(|line| line.starts_with(&format!("{command}("))).collect::<Vec<_>>();

@@ -1,0 +1,8 @@
+# A block has more blocks below it than the head says that any has.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_is_where_one_can_be
+--- find
+[self.bytes, self.pieces, self.chains, self.corners, self.below, self.words]
+--- replace
+[self.bytes, self.pieces, self.chains, self.corners, 0, self.words]
+--- end

@@ -1,0 +1,21 @@
+[package]
+name = "atlas_store"
+description = "What is in memory of a world that is far larger: which blocks to read, in which order, and which to give up."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_gate = { workspace = true }
+atlas_geo = { workspace = true }
+
+[dev-dependencies]
+atlas_assembler = { workspace = true }
+atlas_land = { workspace = true }
+atlas_math = { workspace = true }
+atlas_measure = { workspace = true }
+
+[lints]
+workspace = true

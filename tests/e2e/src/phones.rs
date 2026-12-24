@@ -12,7 +12,7 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::{above, few_hills};
+use crate::life::above;
 use crate::names::{Named, made_up};
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
@@ -48,8 +48,7 @@ const BY_DAY: Features = Features::ALL
     .with(Features::ICE)
     .with(Features::RIVERS)
     .with(Features::BORDERS)
-    .with(Features::NAMES)
-    .with(Features::RELIEF);
+    .with(Features::NAMES);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -81,7 +80,6 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
-        ("light and shadow", Features::RELIEF),
     ] {
         all.push(picture(format!("by day, tier 0, without {what}"), BY_DAY.without(parts), 0, SDR));
     }
@@ -92,7 +90,7 @@ fn pictures() -> Vec<Picture> {
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        in_the_frame(pipeline_key(self.features, self.tier, self.output))
+        pipeline_key(self.features, self.tier, self.output)
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
@@ -104,7 +102,6 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
-            relief: atlas_relief::side(few_hills().levels()),
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -114,16 +111,6 @@ impl Picture {
         }
         Ok(frame)
     }
-}
-
-/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
-/// the image is that it reads, too, or half of it.)
-pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
-    if atlas_globe::reads_relief(&key) {
-        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[key.spec_len as usize - 1] = half.to_bits();
-    }
-    key
 }
 
 /// One of the engine's programs.
@@ -319,7 +306,6 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
-        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named)?).map_err(|e| e.to_string())?;
         }

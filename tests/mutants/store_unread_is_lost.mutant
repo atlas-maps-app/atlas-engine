@@ -1,0 +1,8 @@
+# A block whose order came back unread is not ordered again.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
+--- find
+if order.state == State::Refused {
+--- replace
+if order.state != State::Unpacked {
+--- end

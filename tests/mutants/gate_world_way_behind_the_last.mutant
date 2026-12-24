@@ -1,0 +1,9 @@
+# After a chain has followed a way, the next is looked for right behind its beginning, not where
+# that chain stopped.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+ways.at = t.max(ways.at + 1);
+--- replace
+ways.at += 1;
+--- end

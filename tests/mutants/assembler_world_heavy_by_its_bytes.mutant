@@ -1,0 +1,8 @@
+# What is cut off first is what has the most bytes, also where a slot is what is too small.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_no_block_needs_more_than_a_slot
+--- find
+max_by_key(|n| (below[finer[*n]][more], finer[*n]))
+--- replace
+max_by_key(|n| (below[finer[*n]][0], finer[*n]))
+--- end

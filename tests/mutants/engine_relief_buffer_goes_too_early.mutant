@@ -1,8 +1,0 @@
-# The buffer goes while a frame in flight still copies out of it.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_tiles_go_to_the_gpu_once
---- find
- && self.readers.iter().all(Option::is_none) {
---- replace
- {
---- end
