@@ -56,7 +56,9 @@ A browser made of Chromium has one that draws on the processor. This takes the f
   export ATLAS_VK_LIB=\"$(ls /Applications/*.app/Contents/Frameworks/*.framework/Versions/Current/Libraries/libvk_swiftshader.dylib | head -1)\"
 
 Apple has not checked this program. If a browser fetched the archive, macOS refuses to start what is in it until you
-say that you want it: xattr -dr com.apple.quarantine .",
+say, in this folder, that you want it:
+
+  xattr -dr com.apple.quarantine .",
 ];
 const LINUX: [&str; 2] = [
     "\nThere is no window on Linux yet.\n",
@@ -99,9 +101,10 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
             root.join("target/release/atlas")
         }
     };
-    // As old as the commit, whenever it is made.
+    // As old as the commit, whenever it is made. (After the number git may complain about something else.)
     let time = run(Command::new("git").current_dir(root).args(["show", "-s", "--format=%ct", "HEAD"]))?;
-    let time = time.trim().parse().map_err(|_| format!("release: git says that the commit is from {time:?}"))?;
+    let time = time.lines().next().unwrap_or_default();
+    let time = time.parse().map_err(|_| format!("release: git says that the commit is from {time:?}"))?;
     let archive = make(root, &program, time, &root.join("target/release-work"))?;
     let place = out.join(archive.file_name().expect("a file"));
     write(&place, &read(&archive)?)?;

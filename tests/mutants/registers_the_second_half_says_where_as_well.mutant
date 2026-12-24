@@ -1,0 +1,8 @@
+# The half that hands on the rest works out the place of the corner once more.
+file: tests/e2e/src/registers.rs
+killed-by: -p e2e --lib each_half_of_a_program_for_corners_keeps_what_it_needs_itself
+--- find
+            if where_it_is != (half == Half::Place) {
+--- replace
+            if !where_it_is && half == Half::Place {
+--- end

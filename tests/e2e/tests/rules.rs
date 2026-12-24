@@ -1441,10 +1441,7 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
         ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
         ("jobs ready steps run", VERSION),
-        (
-            "jobs ready steps run",
-            "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }",
-        ),
+        ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
         ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
         ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
         (
@@ -1452,10 +1449,7 @@ const RELEASE: (&str, &[(&str, &str)]) = (
             "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
              --json databaseId --jq length)\"",
         ),
-        (
-            "jobs ready steps run",
-            "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }",
-        ),
+        ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
         ("jobs programs needs", "ready"),
         ("jobs programs strategy matrix include machine", "macos-26"),
         // (The browser that is on these machines brings SwiftShader with it.)
@@ -1535,9 +1529,9 @@ fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
     let last = text.find("\n  publish:\n").expect("the last job");
     assert_eq!(text.matches("write").count(), 1, "{file}: something else may write");
     assert!(text.find("contents: write").is_some_and(|at| at > last), "{file}: another job may write");
-    for (what, started) in [("a program of this repository", "cargo "), ("a program that was made", "./"), ("a script", "sh ")] {
-        assert!(!text[last..].contains(started), "{file}: where something may be written, {what} is started");
-    }
+    let words: Vec<_> = text[last..].split_whitespace().collect();
+    let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
+    assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
     let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
     assert_eq!(foreign.len(), 3);
     for step in foreign {
@@ -1902,7 +1896,8 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
 ///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
+/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`). Nor does one leave it to the
+/// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
     let programs: [(&str, &[u32], usize); 11] = [
@@ -1928,6 +1923,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
         assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
+        for packs in [glsl::PACK_SNORM_4X8, glsl::PACK_UNORM_4X8, glsl::UNPACK_SNORM_4X8, glsl::UNPACK_UNORM_4X8] {
+            assert_eq!(all.count_glsl(packs), 0, "{name} leaves four numbers in a word to the driver: GLSL.std.450 function {packs}");
+        }
     }
 }
 
@@ -1990,9 +1988,11 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
+/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
+/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -2057,7 +2057,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 109, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2068,7 +2068,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1224,
+        1229,
         7,
     ),
     (
@@ -2082,7 +2082,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1333,
+        1338,
         7,
     ),
 ];

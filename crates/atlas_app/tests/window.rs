@@ -156,8 +156,9 @@ fn e2e_window_shows_the_flight_that_was_flown() {
     }
 }
 
-/// At rest the program draws one frame, at the best tier, and then sleeps. In
-/// motion it draws, and when the keys are let go it comes to rest again.
+/// At rest the program draws one frame as in flight, a moment later one at the best tier, and then it
+/// sleeps. (Here the tier is given. So both would be the same, and there is one.) In motion it draws, and
+/// when the keys are let go it comes to rest again.
 #[test]
 fn e2e_window_draws_only_when_something_changes() {
     let _gpu = gpu_lock();

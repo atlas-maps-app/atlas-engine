@@ -1,0 +1,8 @@
+# What somebody has switched off is in the program that draws a flight, for it might come into sight.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test in_motion e2e_in_motion_what_is_off
+--- find
+frame.may_come = land.less_what_is_missing(features);
+--- replace
+frame.may_come = land.less_what_is_missing(features.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS));
+--- end

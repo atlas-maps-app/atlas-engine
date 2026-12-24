@@ -131,7 +131,10 @@ Four levels, all in use:
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
 without land in the picture a frame is the one it always was, as one without ice, lines, names or relief
-is that of a world without any.
+is that of a world without any. While something moves, what is on the ground is an exception: what is out
+of sight may be in sight in the next picture, and to make another program for that takes a phone longer
+than many pictures. So one program draws all of it that is on, and the picture is the same
+([gpu](parts/gpu.md#one-program-for-a-whole-flight)).
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
 its own, as the land is, could have a cargo feature in `atlas_engine` for that.

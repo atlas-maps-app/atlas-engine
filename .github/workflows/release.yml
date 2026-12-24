@@ -7,8 +7,7 @@
 name: release
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -30,7 +29,7 @@ jobs:
           test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
           there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
           test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
-          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit b4e10a4bd53d68e11012bc8646fbde9e8e82ff4d --status success --json databaseId --jq length)"
+          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
           test "$passed" -gt 0 || { echo "the tests of $GITHUB_SHA have not passed, or not yet"; exit 1; }
 
   programs:
@@ -96,7 +95,8 @@ jobs:
     needs: [programs, phone]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      contents: write
     steps:
       - name: Fetch the commit
         run: |
@@ -115,4 +115,4 @@ jobs:
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
           sha256sum files/*
           test "$(ls files | grep -c "^atlas-$version-")" -eq 4 || { echo "not four files"; exit 1; }
-          echo gh release create "v$version" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "docs/releases/$version.md"
+          gh release create "v$version" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "docs/releases/$version.md"

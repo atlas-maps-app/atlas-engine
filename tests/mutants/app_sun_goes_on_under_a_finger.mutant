@@ -1,0 +1,9 @@
+# Under a finger that lies still there is a new best picture whenever the sun has moved. If the finger moves on
+# just then, it waits for that picture.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_sun_waits_for_a_finger
+--- find
+shown.filter(|old| lies && !moving && !old.in_motion)
+--- replace
+shown.filter(|old| lies && moving && !old.in_motion)
+--- end

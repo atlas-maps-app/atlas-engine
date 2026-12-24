@@ -45,6 +45,11 @@ fn south_pole(size: (u32, u32)) -> View {
     above(-86.0, 60.0, 5_000.0, -0.5, size)
 }
 
+/// Nothing on the ground at all, in the south of the Pacific, as far from any land as one can get.
+fn open_sea(size: (u32, u32)) -> View {
+    above(-48.9, -123.4, 50_000.0, -1.2, size)
+}
+
 /// Such views, and whether there are rivers in them, and borders.
 fn views(size: (u32, u32)) -> [(&'static str, View, [bool; 2]); 6] {
     [
@@ -131,6 +136,49 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
     }
     assert_eq!(live(&eng), settled, "60 frames made something that stayed");
     assert!((10..=30).contains(&most[0]) && (10..=40).contains(&most[1]), "{most:?}");
+}
+
+/// The same in motion, and there one program draws them all, the open sea as well. No part of the pass is without a
+/// draw: where no area is in sight what paints the land runs all the same, and where no line is, an edge that
+/// covers nothing is drawn.
+#[test]
+fn e2e_in_motion_rivers_and_borders_cost_what_their_tiles_say() {
+    let _gpu = gpu_lock();
+    assert!(heap_tracking_active(), "the counting allocator must be installed for this test to mean anything");
+    let (size, world) = ((320, 200), World::with_lines());
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_land(Some(&world.corners)).unwrap();
+    let settings = Settings { features: WITH_ALL, tier: 1, output: SDR };
+    let scene = Scene { land: Some(&world.land), in_motion: true, ..Scene::default() };
+    let (mut frame, mut settled, mut at_sea) = (Frame::new(), None, 0);
+    for step in 0..42 {
+        let (what, view) = match step % 7 {
+            0 => ("on the way along Norway", norway(step, size)),
+            1 => ("the open sea", open_sea(size)),
+            n => (views(size)[n as usize - 1].0, views(size)[n as usize - 1].1),
+        };
+        let scope = AllocScope::begin();
+        build_frame_with(&mut frame, &view, &scene, &settings).unwrap();
+        let stats = eng.render(&frame).unwrap();
+        // (The first frame has its program made.)
+        let settled = settled.get_or_insert_with(|| live(&eng));
+        assert_eq!((stats.pipelines_created, live(&eng)), (u32::from(step == 0), *settled), "{what} made something");
+        assert!(step == 0 || (stats.heap_allocs, scope.allocs()) == (0, 0), "{what} allocated");
+        let (areas, ice, lines) = (frame.tile_count() as u32, frame.tiles_of(Layer::Ice).len() as u32, frame.line_count() as u32);
+        at_sea += u32::from(areas + lines == 0);
+        let coats = (u32::from(areas > ice) + u32::from(ice > 0)).max(1);
+        let binds = if areas > 0 { 2 * coats } else { 1 };
+        assert_eq!((stats.passes, stats.draw_calls), (1, areas + coats + lines.max(1) + 1), "{what}");
+        assert_eq!(stats.pipeline_binds, binds + 2, "{what}");
+        let pushed = 80 + 104 * (u32::from(areas > 0) + 1) + 20 * (areas + lines.max(1));
+        assert_eq!((stats.push_constant_bytes, frame.push_bytes(), stats.upload_bytes), (pushed, pushed, 0), "{what}");
+        let tiles = Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer));
+        let tiles = tiles.chain(Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)));
+        let edges: u32 = tiles.map(|tile| tile.count - 1).sum();
+        assert_eq!(stats.vertices, 3 * (edges + coats + u32::from(lines == 0) + 1), "{what}");
+        assert_eq!(stats.shaded_pixels, u64::from(coats + 1) * u64::from(size.0 * size.1), "{what}");
+    }
+    assert_eq!(at_sea, 6);
 }
 
 /// What a frame consists of on the ground, but for where the corners are in the engine's buffer.
@@ -462,6 +510,27 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
     let (stats, lines) = (eng.render(&frame).unwrap(), frame.line_count() as u32);
     assert_eq!((stats.draw_calls, stats.pipeline_binds, stats.push_constant_bytes), (1 + lines + 1, 3, 80 + 104 + 20 * lines));
     assert_eq!(stats.shaded_pixels, 2 * u64::from(w * h));
+
+    // In motion, far out at sea: any of it may come, and nothing is in sight. No part of the pass is without
+    // something to draw then either. In that for lines it is what would be the edge from the last corner of all to
+    // the word behind it, with which another line would begin. So it is none, and paints nothing
+    // (`e2e_in_motion_the_picture_is_the_same`).
+    eng.set_land(Some(&world.corners)).unwrap();
+    let mut frame = Frame::new();
+    let settings = Settings { features: WITH_ALL, tier: 1, output: SDR };
+    let scene = Scene { land: Some(&world.land), in_motion: true, ..Scene::default() };
+    build_frame_with(&mut frame, &open_sea((w, h)), &scene, &settings).unwrap();
+    assert!(!frame.has_ground() && frame.draws_lines(), "there is something in sight");
+    let last = world.corners.words().len() as u32 - 1;
+    let expected = [
+        begin(true),
+        vec![bind(1), draw(3, 0), picture(), next(), bind(2), push(0, 104), push(104, 20), draw(3, 3 * (last - 1))],
+        globe(3),
+    ];
+    assert_eq!(commands(&mut eng, &frame), expected.concat());
+    let stats = eng.render(&frame).unwrap();
+    assert_eq!((stats.draw_calls, stats.pipeline_binds, stats.vertices), (3, 3, 9));
+    assert_eq!((stats.push_constant_bytes, frame.push_bytes()), (80 + 104 + 20, 80 + 104 + 20));
 }
 
 /// What lines are drawn with, on top of what `e2e_the_mask_lives_inside_of_a_pass` has for the land.
