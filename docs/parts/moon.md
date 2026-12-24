@@ -38,7 +38,7 @@ The distance is within 31 km of the whole chapter's, and within 69 km of DE441's
 92 places are too few to find the worst one. A second ephemeris, fitted to DE441, was asked every six
 hours from 1950 to 2050: **the Moon is up to 23" beside its place** (1955-12-01; more than 18" for 0.2% of the
 time), and its distance up to 73 km off (1989-04-29). From 1800 on that is 57". Far outside of that it is
-only roughly right: 0.22° beside its place in the year 1000 and 0.13° in the year 3000, and the sun 0.04°.
+only roughly right: 0.22° beside its place in the year 1000 and 0.13° in the year 3000, and the sun 0.05° in both.
 
 What was left out: the squares of the time in the angles, which are up to 2.4" between 1950 and 2050, and
 that the Earth's way around the sun becomes rounder, up to 1.7". Both together are up to 1.3" in this
@@ -291,8 +291,8 @@ The whole chapter reproduces the worked example of the book to its last digit, a
 
 - the Earth hides as much of it as stands below the horizon, from the ground and from space, within
   0.003 of its disc, and that nothing shines through;
-- the path of an eclipse is as far beside where it was as [said below](#known-flaws): a thin crescent of the
-  sun is left in two cities that had none;
+- the path of an eclipse is as far beside where it was as [said below](#known-flaws): of two cities near its edge that
+  had none of the sun left one has none, and the other a thin crescent;
 - it changes the pixels that it covers and no other, on every output and with everything else on:
   bit for bit the same further away than its edge and one pixel;
 - the Earth's light is on its dark side and as bright as published, stays a glimmer by night, and goes through
@@ -391,15 +391,22 @@ eyes in a window get used to its light and to its going.
   its edge, and a light at the side has the more of them the further out it is. In the part that is taken these two cancel, in
   the second one they do not: by night, while the Moon goes past the viewer, the edge of a picture of 45° would grow as bright as
   0.07 of white (calculated), and dark again at once.
+- **Through a very wide lens it goes out at once** when the Moon passes from ahead of the viewer to behind him, because of the same flat
+  picture. For a full Moon by night, on a phone's screen of 1080 lines, the edge of the picture then has 0.007 of white at 120° from top to
+  bottom and 0.013 at 150° (calculated). At 45° nothing is left of it long before.
 - **Seen from orbit the glare goes out before the Moon does**, by 3 to 4 seconds: what the air leaves of it is taken for the middle of the
   light only, which is behind the Earth while the upper edge still shines.
 - **By moonlight a night costs a GPU as much as a day.**
-- **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 18 to 41 km too far north, a
-  fifth of its width, and all is 47 s late, because on that day the sun stands 16.9" beside its place, the Moon
-  7.4", and the one 23.6" beside the other. In Little Rock and Paducah, near the southern edge, it was
-  [dark for two to three minutes](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/).
-  Here a crescent of the sun remains, 1.9" and 7.8" wide. On 2023-10-14 all contacts in six cities are within
-  20 s. What helps is a better [sun](geo.md#known-flaws), one that Venus, Jupiter and the Moon pull at.
+- **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 7 to 10 km too far north, a
+  twentieth of its width, and all is 18 to 29 s late, because on that day the Moon stands 7.3" beside its place
+  and the [sun](geo.md#where-the-sun-is) 3.2". In Little Rock and Paducah, near the southern edge, it was [dark
+  for two to three minutes](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/). Here it
+  is for 84 s in Little Rock, and in Paducah a crescent of the sun remains, 3.2" wide. In the ring of 2023-10-14
+  all is about 24 s late in six cities, as far as times that are printed to the minute can say. (It was 14 s,
+  because the error of the sun went the other way.) What helps now is more of the terms of the Moon, about 8
+  bytes for each. And the sun is seen from the middle of the Earth here: from its surface it is up to 8.8"
+  beside that, which makes 4 to 5 km and up to 15 s of it. How it is with all eclipses of a century is said [where the sun
+  is](geo.md#where-the-sun-is).
 - **An eclipse of the sun is only seen in the sky.** The day stays as bright, there is no shadow on the
   ground, and no corona. The engine's sun has the same size all year, so in the ring of 2023 a little
   less of it was left than in reality, 0.088 instead of 0.092.

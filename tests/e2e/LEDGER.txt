@@ -2354,3 +2354,8 @@ tests/e2e/tests/glare.rs::<helpers> @ 4646b12b2e01aa8e
 tests/e2e/tests/planets.rs::<helpers> @ 56e7ac7eb5f1d4bb
 tests/e2e/tests/registers.rs::<helpers> @ 3d5a712bdb2f94f4
 tests/e2e/tests/rules.rs::<helpers> @ 6083f2235eaac32a
+crates/atlas_geo/tests/sun.rs::sun_keeps_to_its_way_within_five_seconds_of_arc @ 07e68e1072a3035b
+crates/atlas_geo/tests/sun.rs::the_reference_stands_where_the_sun_is_published_to_stand @ 6ca98179446bf870
+tests/e2e/tests/moon.rs::e2e_an_eclipse_is_not_total_at_the_edge_of_where_it_was @ 1431d359ad5f69ce
+crates/atlas_geo/tests/sun.rs::<helpers> @ dda496fd2eb7a098
+tests/e2e/tests/moon.rs::<helpers> @ 6559812ed1ed45f2
