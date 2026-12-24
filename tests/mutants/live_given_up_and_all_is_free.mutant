@@ -1,0 +1,8 @@
+# Whoever sets the clock back by a year has all questions of a day again.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_back_counts_as_just_asked
+--- find
+used: now + before.used - before.asked,
+--- replace
+used: now,
+--- end

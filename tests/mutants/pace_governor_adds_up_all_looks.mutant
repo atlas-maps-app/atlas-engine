@@ -1,0 +1,8 @@
+# The time in which the GPU was busy is not begun anew at a look, so after a while it is always busy.
+file: tests/pace/src/phone.rs
+killed-by: -p pace --test phone the_governor_keeps_to_the_published_rule
+--- find
+(self.next_look, self.busy_since) = (self.now + period, 0.0);
+--- replace
+self.next_look = self.now + period;
+--- end

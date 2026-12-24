@@ -1,0 +1,8 @@
+# The sum takes the lower half of its number, in which the highest bits of a word never arrive.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_belongs_to_the_piece_above_it
+--- find
+(begin.iter().copied().chain(words).fold(0, mix) >> 32) as u32
+--- replace
+begin.iter().copied().chain(words).fold(0, mix) as u32
+--- end

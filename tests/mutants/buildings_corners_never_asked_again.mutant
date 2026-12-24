@@ -1,9 +1,0 @@
-# After the corner beside it is cut off, one does not ask again those who were not in the way of the
-# triangle that it had before.
-file: crates/atlas_buildings/src/triangles.rs
-killed-by: -p atlas_buildings --test prisms
---- find
-(link.bends, link.passed) = (side(a, b, c) <= 0, 0);
---- replace
-link.bends = side(a, b, c) <= 0;
---- end

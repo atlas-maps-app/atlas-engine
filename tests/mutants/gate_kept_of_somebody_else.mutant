@@ -1,0 +1,8 @@
+# What is kept of one is taken for what is kept of another.
+file: crates/atlas_gate/src/kept.rs
+killed-by: -p atlas_gate --test kept
+--- find
+    if name != padded(of) {
+--- replace
+    if name[0] == 0 {
+--- end

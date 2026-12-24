@@ -1,0 +1,9 @@
+# Whether a corner is the first one of a strip is asked in a way that some drivers for Samsung's Xclipse
+# get wrong.
+file: shaders/land.vert
+killed-by: -p e2e --test programs e2e_no_program_asks_whether_an_unsigned_number_is_nothing
+--- find
+(next & BEGINS) < 1u;
+--- replace
+(next & BEGINS) == 0u;
+--- end

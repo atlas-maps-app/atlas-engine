@@ -1,9 +1,0 @@
-# A symbol may have no code, if the others leave none out. Then a tile in which it occurs cannot be
-# written with the codes of the file.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_codes_are_complete
---- find
-!(1..=LONGEST).contains(&length(first + symbol))
---- replace
-!(0..=LONGEST).contains(&length(first + symbol))
---- end

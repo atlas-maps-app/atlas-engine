@@ -1,8 +1,0 @@
-# A way that goes back where it came from has nothing in it, and is let in.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-|| area == 0 || (area > 0) != (from == 0) {
---- replace
-|| area != 0 && (area > 0) != (from == 0) {
---- end

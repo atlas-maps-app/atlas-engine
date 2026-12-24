@@ -1,0 +1,8 @@
+# A program that is started while a file is open gets it as well, and it stays open as long as that program runs.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files an_open_file_stays_in_this_program
+--- find
+how | c::O_CLOEXEC, who
+--- replace
+how, who
+--- end

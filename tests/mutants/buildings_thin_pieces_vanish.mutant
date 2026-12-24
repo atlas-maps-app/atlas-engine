@@ -1,8 +1,0 @@
-# A piece that is left out because it is thin is not counted.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-        counts.thin += clean.thin;
-
---- replace
---- end

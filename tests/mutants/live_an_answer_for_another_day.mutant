@@ -1,0 +1,8 @@
+# An answer for another day takes the place of the one for this day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_an_answer_to_something_else_changes_nothing
+--- find
+if index.begins() != ask.begins()
+--- replace
+if index.begins() == 0
+--- end

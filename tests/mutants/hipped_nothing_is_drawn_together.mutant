@@ -1,8 +1,0 @@
-# Lines that are shorter than rounding can bear stay in the roof.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_sloped_roofs_on_right_angles
---- find
-[[2.0, 3.0], [0.0, 1.5]]
---- replace
-[[2.0, 0.0], [0.0, 0.0]]
---- end

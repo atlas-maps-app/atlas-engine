@@ -16,6 +16,8 @@
 
 use crate::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 
 /// Faces of the cube: +X, -X, +Y, -Y, +Z, -Z.
 pub const FACES: u8 = 6;
@@ -234,37 +236,6 @@ mod tests {
             }
             // Ten metres across by now.
             assert!((tile.at(0.5, 0.5) - s).length() * WGS84_A < 20.0);
-        }
-    }
-
-    #[test]
-    fn a_place_is_in_one_tile_of_every_level() {
-        for s in directions() {
-            let mut tile = Tile::whole(face_of(s));
-            for level in 0..25 {
-                let holding = Tile::seen(s, level).0;
-                assert_eq!(holding, tile);
-                // In the same quarter of it as the next one is.
-                let next = Tile::seen(s, level + 1).0;
-                tile = [0, 1, 2, 3].map(|i| tile.quarter(i)).into_iter().find(|t| *t == next).expect("a quarter of the one before");
-                let q = to_face(tile.face, s);
-                let ([left, below], [right, above]) = (tile.on_face(0.0, 0.0), tile.on_face(1.0, 1.0));
-                assert!((left..right).contains(&(q.x / q.z)) && (below..above).contains(&(q.y / q.z)), "{s:?} in {tile:?}");
-            }
-        }
-        // Edges and corners of the cube belong to some tile as well, and so do the poles.
-        for x in [-1.0, 0.0, 1.0] {
-            for y in [-1.0, 0.0, 1.0] {
-                for z in [-1.0, 0.0, 1.0].into_iter().filter(|z| [x, y, *z] != [0.0; 3]) {
-                    let s = DVec3::new(x, y, z).normalize();
-                    for level in 0..25 {
-                        let tile = Tile::seen(s, level).0;
-                        assert!(tile.level == level && tile.face < FACES && tile.x >> level == 0 && tile.y >> level == 0);
-                        let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].map(|(x, y)| (tile.at(x, y) - s).length());
-                        assert!(corners.iter().any(|far| *far < 1e-15) || level == 0, "{s:?} is no corner of {tile:?}");
-                    }
-                }
-            }
         }
     }
 

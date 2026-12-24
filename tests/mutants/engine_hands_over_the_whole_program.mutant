@@ -7,5 +7,5 @@ killed-by: -p e2e --test programs e2e_the_driver_gets_the_parts_that_are_on_and_
     Ok((vert, frag))
 --- replace
     atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
-    Ok((vert, Box::leak(Box::new(frag))))
+    Ok((vert, alloc::boxed::Box::leak(alloc::boxed::Box::new(frag))))
 --- end

@@ -1,0 +1,115 @@
+//! How many numbers the programs of the GPU keep at a time (`e2e::registers`, docs/PHONES.md). A phone's GPU has
+//! few registers. A program that needs more of them than there are writes numbers to memory and reads them
+//! again, and that takes most of its time then.
+
+#![forbid(unsafe_code)]
+
+use atlas_frame::{Features, OutputMode};
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_land::paint;
+use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
+use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::registers::{judge, most_alive};
+use e2e::spirv::Module;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+const WITH_AIR: &str = "globe.frag with air";
+const WITH_LIGHTS: &str = "globe.frag with northern lights";
+
+/// The programs that keep more than they should, and how much. None of them gets worse from here on, and one that
+/// gets better is to be written down as that.
+const EXCEPTIONS: [(&str, usize); 4] = [
+    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
+    // ground's light.
+    (WITH_AIR, 53),
+    // The same, and the light in front of the air. (That comes first, and keeps 54 where it looks for curtains and
+    // rays between two steps. When it came last, and the ground and the air had to be kept for it, it was 74.)
+    (WITH_LIGHTS, 55),
+    // Its loop asks arrays for the points of a line, by a number. (It is to be written anew.)
+    ("line.vert", 81),
+    // It works out four distances at a time, and how each changes from pixel to pixel.
+    ("line.frag", 38),
+];
+
+/// Every program that the engine gives to a driver, and how many numbers it keeps: of all the ways in which it
+/// is cut, the most.
+fn programs() -> &'static [(&'static str, usize)] {
+    static PROGRAMS: OnceLock<Vec<(&'static str, usize)>> = OnceLock::new();
+    PROGRAMS.get_or_init(count_all)
+}
+
+fn count_all() -> Vec<(&'static str, usize)> {
+    let mut most = BTreeMap::new();
+    let mut count = |name: &'static str, program: &[u32]| {
+        let keeps = most_alive(program).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let most = most.entry(name).or_insert(keeps);
+        *most = keeps.max(*most);
+    };
+    let whole: [(&'static str, &[u32]); 7] = [
+        ("globe.vert", &GLOBE_VERT),
+        ("land.vert", &LAND_VERT),
+        ("cover.vert", &COVER_VERT),
+        ("line.vert", &LINE_VERT),
+        ("line.frag", &LINE_FRAG),
+        ("name.vert", &NAME_VERT),
+        ("name.frag", &NAME_FRAG),
+    ];
+    for (name, program) in whole {
+        count(name, program);
+    }
+    let mut room = vec![0; GLOBE_FRAG.len()];
+    for paint in [paint::LAND_ALONE, paint::LAND, paint::ICE] {
+        count("cover.frag", atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).unwrap());
+    }
+
+    // The globe's program for every output, with every set of parts that makes another one of it, and each set at
+    // another tier in its turn. (That is a number of steps, and no other program.)
+    let mut keys = BTreeSet::new();
+    for features in (0..1 << 16).map(Features) {
+        let tier = keys.len() as u8 % (MAX_TIER + 1);
+        if !keys.insert(pipeline_key(features, 0, OutputMode::SdrSrgb).spec) {
+            continue;
+        }
+        let name = match features {
+            _ if features.contains(Features::AURORA) => WITH_LIGHTS,
+            _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
+            _ => "globe.frag",
+        };
+        for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
+            let key = pipeline_key(features, tier, output);
+            count(name, atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap());
+        }
+    }
+    for switch in Module::parse(&GLOBE_FRAG).unwrap().switches() {
+        let values: BTreeSet<u32> = keys.iter().map(|key| key[switch as usize]).collect();
+        assert_eq!(values, [0, 1].into(), "setting {switch} is never on, or never off, in all these programs");
+    }
+    most.into_iter().collect()
+}
+
+#[test]
+fn e2e_no_program_keeps_more_than_a_phone_has_room_for() {
+    let programs = programs();
+    let wrong = judge(programs, &EXCEPTIONS);
+    assert!(wrong.is_empty(), "{} (docs/PHONES.md, \"How many numbers a program keeps\")", wrong.join("\n"));
+
+    // These are all that the engine has.
+    let carried = include_str!("../../../crates/atlas_engine/src/packed.rs").lines();
+    let carried = carried.filter_map(|line| line.trim().split_once(" = atlas_")).map(|(name, _)| name.to_lowercase().replace('_', "."));
+    let counted = programs.iter().filter_map(|(name, _)| name.split(' ').next()).map(str::to_string);
+    assert_eq!(counted.collect::<BTreeSet<_>>(), carried.collect::<BTreeSet<_>>(), "a program that is not counted");
+}
+
+/// The document has the same numbers.
+#[test]
+fn e2e_the_document_says_how_much_every_program_keeps() {
+    let said = include_str!("../../../docs/PHONES.md");
+    let line = |(name, keeps): &(&str, usize)| match name.split_once(' ') {
+        Some((file, with)) => format!("| `{file}` {with} | {keeps} | "),
+        None => format!("| `{name}` | {keeps} | "),
+    };
+    let missing: Vec<String> = programs().iter().map(line).filter(|line| !said.contains(line)).collect();
+    assert!(missing.is_empty(), "docs/PHONES.md does not say:\n{}", missing.join("\n"));
+}

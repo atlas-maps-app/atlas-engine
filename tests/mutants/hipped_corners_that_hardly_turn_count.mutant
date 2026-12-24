@@ -1,8 +1,0 @@
-# A corner that somebody mapped in the middle of a wall gives the roof another face.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_corners_that_hardly_turn
---- find
-[[2.0, 3.0], [0.0, 1.5]]
---- replace
-[[0.0, 3.0], [0.0, 1.5]]
---- end

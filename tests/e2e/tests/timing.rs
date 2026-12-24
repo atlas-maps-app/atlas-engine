@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::time::Instant;
+
 use atlas_engine::{Engine, FRAMES_IN_FLIGHT, vulkan_trace};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_math::DVec3;
@@ -79,8 +81,13 @@ fn e2e_gpu_timing_is_absent_until_asked_for() {
 // machine anything shorter than a scheduler time slice (10 ms) measures the
 // wait for a core.
 
-/// The number is the time the frame takes: inside the time the caller waited
-/// for it, most of that time, and larger for more work.
+/// The number is the time the frame takes: inside the time of the whole call,
+/// most of the time that the caller waited, and larger for more work.
+///
+/// It was held to be inside the wait at first. That is not promised: the wait is
+/// timed from when the frame has been handed over, and a driver with threads of
+/// its own may be at work by then. So it was once in 32 runs on other machines:
+/// 361,739,567 ns of work, and 361,739,086 ns of waiting.
 #[test]
 fn e2e_gpu_time_measures_the_work_of_the_frame() {
     let _gpu = gpu_lock();
@@ -96,10 +103,13 @@ fn e2e_gpu_time_measures_the_work_of_the_frame() {
     }
     for _ in 0..6 {
         for (k, f) in frames.iter().enumerate() {
+            let before = Instant::now();
             let s = eng.render(f).unwrap();
+            let call = before.elapsed().as_nanos() as u64;
             let gpu = s.gpu_ns.expect("timed");
             // This holds for every frame, however busy the machine.
-            assert!(gpu > 0 && gpu <= s.gpu_wait_ns, "{gpu} ns of work in the {} ns the caller waited", s.gpu_wait_ns);
+            assert!(gpu > 0 && gpu <= call, "{gpu} ns of work in a call of {call} ns");
+            assert!(s.gpu_wait_ns <= call, "{} ns of waiting in a call of {call} ns", s.gpu_wait_ns);
             fastest[k] = fastest[k].min(gpu);
             share[k] = share[k].max(gpu as f64 / s.gpu_wait_ns as f64);
         }

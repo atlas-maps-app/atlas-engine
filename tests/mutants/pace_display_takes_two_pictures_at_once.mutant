@@ -1,0 +1,8 @@
+# Two pictures that are done are both taken at the same refresh: more than 60 a second at 60 Hz.
+file: tests/pace/src/today.rs
+killed-by: -p pace --test phone twenty_milliseconds
+--- find
+.max(earlier(1).map_or(0, |p| p.taken + 1));
+--- replace
+.max(earlier(1).map_or(0, |p| p.taken));
+--- end

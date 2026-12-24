@@ -1,8 +1,0 @@
-# When a way begins with another corner, the faces of the roof still go round the old ones.
-file: assembler/src/buildings/file.rs
-killed-by: -p e2e --test houses e2e_every_building_comes_out
---- find
-solid.roof.ways.iter_mut().for_each(|i|
---- replace
-solid.roof.ways.iter_mut().take(0).for_each(|i|
---- end

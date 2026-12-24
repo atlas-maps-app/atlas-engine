@@ -1,0 +1,9 @@
+# Areas of one tile are written as a file of the whole Earth, which nobody can read.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test world areas_of_one_tile_have_no_file
+--- find
+    assert!(mosaic.tile().is_none(), "areas of one tile have no file of their own");
+
+--- replace
+
+--- end

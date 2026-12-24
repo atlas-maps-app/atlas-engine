@@ -4,7 +4,18 @@
 //! specification. Layouts and constant values are not trusted to memory: the
 //! `abi-table` feature exports them and a test compares them with numbers a C
 //! compiler produced from the real `vulkan_core.h` (see `abi/expected.txt`).
+#![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
+
+// Tests look at the tables and watch the calls. What ships does neither, and needs no memory here.
+#[cfg(any(feature = "abi-table", feature = "trace"))]
+extern crate alloc;
+#[cfg(feature = "trace")]
+extern crate std;
+#[cfg(feature = "abi-table")]
+use alloc::string::{String, ToString};
+#[cfg(feature = "abi-table")]
+use alloc::{format, vec, vec::Vec};
 
 mod loader;
 #[cfg(feature = "trace")]
@@ -173,6 +184,14 @@ pub fn abi_table() -> Vec<(String, u64)> {
     abi_structs(&mut out);
     out.push(("size VkClearValue".to_string(), core::mem::size_of::<VkClearValue>() as u64));
     out.push(("align VkClearValue".to_string(), core::mem::align_of::<VkClearValue>() as u64));
+    out.push((
+        "size VkPipelineExecutableStatisticValueKHR".to_string(),
+        core::mem::size_of::<VkPipelineExecutableStatisticValueKHR>() as u64,
+    ));
+    out.push((
+        "align VkPipelineExecutableStatisticValueKHR".to_string(),
+        core::mem::align_of::<VkPipelineExecutableStatisticValueKHR>() as u64,
+    ));
     out.retain(|(k, _)| !k.contains("._"));
     out
 }
@@ -185,6 +204,10 @@ pub fn abi_table() -> Vec<(String, u64)> {
 pub fn abi_field_types() -> Vec<(String, String)> {
     let mut out = Vec::new();
     abi_struct_fields(&mut out);
+    out.extend(
+        [("b32", "VkBool32"), ("i64", "i64"), ("u64", "u64"), ("f64", "f64")]
+            .map(|(form, ty)| (format!("VkPipelineExecutableStatisticValueKHR.{form}"), ty.to_string())),
+    );
     out.retain(|(k, _)| !k.contains("._"));
     for (_, ty) in &mut out {
         *ty = ty.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut");
@@ -214,6 +237,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(SwapchainFns::signatures());
     raw.extend(TimingFns::signatures());
     raw.extend(LayerFns::signatures());
+    raw.extend(CostFns::signatures());
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
@@ -307,6 +331,11 @@ vk_consts! {
     VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR: u32 = 1000008000;
     VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT: u32 = 1000217000;
     VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT: u32 = 1000256000;
+    VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR: u32 = 1000269000;
+    VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR: u32 = 1000269001;
+    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR: u32 = 1000269002;
+    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR: u32 = 1000269003;
+    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR: u32 = 1000269004;
 
     VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR: u32 = 0x1;
 
@@ -421,6 +450,12 @@ vk_consts! {
 
     VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
     VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
+
+    VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR: u32 = 0x40;
+    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_BOOL32_KHR: u32 = 0;
+    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR: u32 = 1;
+    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR: u32 = 2;
+    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR: u32 = 3;
 
     VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST: u32 = 3;
     VK_POLYGON_MODE_FILL: u32 = 0;
@@ -766,6 +801,25 @@ vk_structs! {
     struct VkAndroidSurfaceCreateInfoKHR = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR {
         sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut ANativeWindow,
     }
+
+    // --- VK_KHR_pipeline_executable_properties: only the tests' tools ask for it (`trace::costs`) ---
+    struct VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR
+        = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR {
+        sType: u32, pNext: *mut c_void, pipelineExecutableInfo: VkBool32,
+    }
+    struct VkPipelineInfoKHR = VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR {
+        sType: u32, pNext: *const c_void, pipeline: VkPipeline,
+    }
+    struct VkPipelineExecutablePropertiesKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR {
+        sType: u32, pNext: *mut c_void, stages: VkFlags, name: [c_char; 256], description: [c_char; 256], subgroupSize: u32,
+    }
+    struct VkPipelineExecutableInfoKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR {
+        sType: u32, pNext: *const c_void, pipeline: VkPipeline, executableIndex: u32,
+    }
+    struct VkPipelineExecutableStatisticKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR {
+        sType: u32, pNext: *mut c_void, name: [c_char; 256], description: [c_char; 256], format: u32,
+        value: VkPipelineExecutableStatisticValueKHR,
+    }
 }
 
 /// `VkClearValue`: a union of a colour (as four floats) and depth/stencil.
@@ -774,6 +828,16 @@ vk_structs! {
 pub union VkClearValue {
     pub color: [f32; 4],
     pub depthStencil: VkClearDepthStencilValue,
+}
+
+/// `VkPipelineExecutableStatisticValueKHR`: one number, of the kind that `format` beside it says.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union VkPipelineExecutableStatisticValueKHR {
+    pub b32: VkBool32,
+    pub i64: i64,
+    pub u64: u64,
+    pub f64: f64,
 }
 
 /// `PFN_vkVoidFunction`: an untyped command pointer, kept as a data pointer
@@ -950,6 +1014,16 @@ vk_fns! {
         vkUpdateDescriptorSets: fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet);
         vkCmdBindDescriptorSets: fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32);
         vkCmdNextSubpass: fn(VkCommandBuffer, u32);
+    }
+}
+
+vk_fns! {
+    /// `VK_KHR_pipeline_executable_properties` (device-level): what the driver's compiler
+    /// says about the programs it made. The engine never asks. The tests' tools do
+    /// (`trace::costs`).
+    CostFns {
+        vkGetPipelineExecutablePropertiesKHR: fn(VkDevice, *const VkPipelineInfoKHR, *mut u32, *mut VkPipelineExecutablePropertiesKHR) -> VkResult;
+        vkGetPipelineExecutableStatisticsKHR: fn(VkDevice, *const VkPipelineExecutableInfoKHR, *mut u32, *mut VkPipelineExecutableStatisticKHR) -> VkResult;
     }
 }
 

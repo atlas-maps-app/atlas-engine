@@ -1,0 +1,8 @@
+# 206 is taken for 200: a part of the answer, which nobody asked for, is read as all of it.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+    if status != 200 {
+--- replace
+    if status != 200 && status != 206 {
+--- end

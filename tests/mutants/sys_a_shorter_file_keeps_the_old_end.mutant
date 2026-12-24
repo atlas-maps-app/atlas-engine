@@ -1,0 +1,8 @@
+# A picture that is smaller than the one before it ends with what is left of that one.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_is_made
+--- find
+c::O_WRONLY | c::O_CREAT | c::O_TRUNC,
+--- replace
+c::O_WRONLY | c::O_CREAT,
+--- end

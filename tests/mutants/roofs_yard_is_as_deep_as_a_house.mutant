@@ -1,8 +1,0 @@
-# A block round a yard with too many corners is taken for as deep as the yard is wide.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_a_block_round_a_yard
---- find
-if outline.walks.len() > 1 { 0.5 * outline.wide() } else { 0.5 * short() }
---- replace
-0.5 * short()
---- end

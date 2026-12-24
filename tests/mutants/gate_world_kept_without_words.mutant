@@ -1,0 +1,8 @@
+# What has to be kept is said to be the places of the blocks below alone.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
+--- find
+size_of::<Place>() as u64 * u64::from(self.below) + size_of::<Corner>() as u64 * u64::from(self.words)
+--- replace
+size_of::<Place>() as u64 * u64::from(self.below)
+--- end

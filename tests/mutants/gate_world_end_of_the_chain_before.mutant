@@ -1,0 +1,10 @@
+# A chain that follows no way begins at the middle of the tile, whatever comes before.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+                last = far_to(corner);
+
+--- replace
+                last = last.max(far_to(corner)).min(last);
+
+--- end

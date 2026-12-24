@@ -1,8 +1,0 @@
-# A tile may lie beside its face of the cube.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
---- find
-&& (tile.x | tile.y) >> tile.level == 0;
---- replace
-&& tile.x >> tile.level == 0;
---- end

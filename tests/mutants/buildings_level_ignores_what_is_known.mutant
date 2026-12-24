@@ -1,9 +1,0 @@
-# How high a level is does not follow from the height of the building if that is known: what
-# begins at a level begins at the wrong height.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-None => height / (levels + self.roof_levels.unwrap_or(0.0)),
---- replace
-None => LEVEL,
---- end

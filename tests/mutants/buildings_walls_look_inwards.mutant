@@ -1,8 +1,0 @@
-# The light falls on the walls of a building as if it came from inside.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test prisms outlines_become
---- find
-normal([y, -x, 0])
---- replace
-normal([-y, x, 0])
---- end

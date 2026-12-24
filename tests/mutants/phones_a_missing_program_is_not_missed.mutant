@@ -1,0 +1,8 @@
+# No pipeline has this program, or the driver says nothing of it, and the table just has a line less.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --lib e2e_a_table_of_costs_is_whole_or_there_is_none
+--- find
+        if problems.is_empty() { Ok(
+--- replace
+        if self.problems.is_empty() { Ok(
+--- end

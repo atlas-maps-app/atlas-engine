@@ -1,0 +1,7 @@
+# The driver gives a new module the handle of one that is gone. It is taken for that one still.
+file: crates/atlas_vk/src/trace/costs.rs
+killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
+--- find
+            modules.retain(|(known, _)| *known != *out);
+--- replace
+--- end

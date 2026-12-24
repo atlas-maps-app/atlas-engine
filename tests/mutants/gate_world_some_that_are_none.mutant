@@ -1,0 +1,8 @@
+# A piece has lines, but none: a second way to say that it has none.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+(3, None) if all > 0 => return Ok(all),
+--- replace
+(3, None) => return Ok(all),
+--- end

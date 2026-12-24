@@ -1,8 +1,0 @@
-# A narrow arc is cut into pieces that are narrower than rounding allows.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-let n = parts(PI, rise.max(0.5 * wide)).min(most as usize);
---- replace
-let n = parts(PI, rise.max(0.5 * wide)).min(most as usize + 40);
---- end

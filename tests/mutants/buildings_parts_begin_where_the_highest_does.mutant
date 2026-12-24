@@ -1,8 +1,0 @@
-# Of a building whose parts begin 3 m and 9 m above the ground, what is between is left out.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-number(&["min_height"], metres, f64::min,
---- replace
-number(&["min_height"], metres, f64::max,
---- end

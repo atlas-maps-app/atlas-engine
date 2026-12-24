@@ -1,9 +1,0 @@
-# A part that says only which colour it has takes its height from its building, and says so of it too.
-# Then the rest is as high as a hut.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-parts.iter().filter(|part| part.said.says_height());
---- replace
-parts.iter().filter(|_| true);
---- end

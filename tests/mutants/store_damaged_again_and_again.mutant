@@ -1,0 +1,8 @@
+# A block that was refused is ordered again at once.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
+--- find
+self.links[held.link].slot = LOST;
+--- replace
+self.links[held.link].slot = NONE;
+--- end

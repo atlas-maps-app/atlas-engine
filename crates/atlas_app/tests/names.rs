@@ -67,6 +67,21 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
+/// Has the program draw Europe without land into `home`, with an answer that the driver does not give by itself, if any
+/// (`ATLAS_ANSWERS`). Whether it ended well, the picture, and what it said and complained about.
+fn look(program: &Path, home: &Path, options: &[&str], answers: &str) -> (bool, Option<Vec<u8>>, [String; 2]) {
+    let out = home.join("picture.png");
+    let _ = std::fs::remove_file(&out);
+    let mut atlas = atlas(program);
+    atlas.args(["--no-land", "--measure"]).args(options).arg("--out").arg(&out);
+    if !answers.is_empty() {
+        atlas.env("ATLAS_ANSWERS", answers);
+    }
+    let run = atlas.output().expect("start the program");
+    let said = [&run.stdout, &run.stderr].map(|text| String::from_utf8_lossy(text).to_string());
+    (run.status.success(), std::fs::read(&out).ok(), said)
+}
+
 /// They come with the program, as two files next to it. If one is missing, or is not what it should be,
 /// there is a globe without names, and the program says why. Files that somebody names are taken instead,
 /// and if something is wrong with those, that is an error.
@@ -74,25 +89,14 @@ fn folder(name: &str) -> PathBuf {
 fn e2e_names_have_their_switch_and_their_files() {
     let _gpu = gpu_lock();
     let home = folder("a program alone");
-    let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
-    let look = |program: &Path, options: &[&str], answers: &str| {
-        let _ = std::fs::remove_file(&out);
-        let mut atlas = atlas(program);
-        atlas.args(["--no-land", "--measure"]).args(options).arg("--out").arg(&out);
-        if !answers.is_empty() {
-            atlas.env("ATLAS_ANSWERS", answers);
-        }
-        let run = atlas.output().expect("start the program");
-        let said = [&run.stdout, &run.stderr].map(|text| String::from_utf8_lossy(text).to_string());
-        (run.status.success(), std::fs::read(&out).ok(), said)
-    };
+    let program = home.join("atlas");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let (shipped, others) = (Named::shipped(), elsewhere());
     let (with, without, with_others) = (picture(NAMES, shipped, 1.0), picture(BARE, shipped, 1.0), picture(NAMES, &others, 1.0));
     assert!(with != without && with != with_others && with_others != without);
     // That the options give this picture, and what the program says to it.
     let gives = |options: &[&str], expected: &[u8], complains: &str| {
-        let (ended_well, seen, [said, complaint]) = look(&program, options, "");
+        let (ended_well, seen, [said, complaint]) = look(&program, &home, options, "");
         let state = if expected == without { "borders off, names off" } else { "borders off, names on" };
         assert!(ended_well && said.contains(state), "{options:?}: {state} expected in\n{said}{complaint}");
         assert!(seen.as_deref() == Some(expected), "{options:?}: another picture\n{complaint}");
@@ -128,7 +132,7 @@ fn e2e_names_have_their_switch_and_their_files() {
     std::fs::copy(&names, assets.join("places.names")).expect("a copy of the names");
     std::fs::copy(&letters, assets.join("open_sans.letters")).expect("a copy of the letters");
     std::fs::copy(&program, built.join("atlas")).expect("a copy of the program");
-    let (ended_well, seen, [said, complaint]) = look(&built.join("atlas"), &[], "");
+    let (ended_well, seen, [said, complaint]) = look(&built.join("atlas"), &home, &[], "");
     assert!(ended_well && seen.as_ref() == Some(&with), "{said}{complaint}");
     std::fs::remove_dir_all(&checkout).expect("clean up");
 
@@ -157,17 +161,9 @@ fn e2e_names_have_their_switch_and_their_files() {
         (["--letters", &few], &both),
         (["--names", text(&home)], "a program alone: not a file"),
     ] {
-        let (ended_well, seen, [_, complaint]) = look(&program, &options, "");
+        let (ended_well, seen, [_, complaint]) = look(&program, &home, &options, "");
         assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
     }
-    // Memory is asked for twice before that: for the picture, and to read it.
-    let no_memory = "vkAllocateMemory 2 1 -2";
-    let (ended_well, seen, [_, complaint]) = look(&program, &["--names", &other], no_memory);
-    assert!(!ended_well && seen.is_none() && complaint.contains("vkAllocateMemory"), "{complaint}");
-    // The same in the program's own place is no reason not to show the globe.
-    let (ended_well, seen, [said, complaint]) = look(&program, &[], no_memory);
-    assert!(ended_well && said.contains("names off") && complaint.starts_with("no names: vkAllocateMemory"), "{said}{complaint}");
-    assert!(seen.as_ref() == Some(&without), "not the picture without names");
     std::fs::write(&own_letters, &bad_letters).expect("write");
     gives(&[], &without, "no names: ");
     std::fs::copy(&letters, &own_letters).expect("a copy of the letters");
@@ -176,10 +172,33 @@ fn e2e_names_have_their_switch_and_their_files() {
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 
+/// A GPU without memory for the names that somebody asked for is an error. If they only come with the program, it is no
+/// reason not to show the globe.
+#[test]
+fn e2e_no_memory_for_the_names_is_said() {
+    let _gpu = gpu_lock();
+    let home = folder("a program on a small GPU");
+    let program = home.join("atlas");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    let [names, letters] = shipped_name_files();
+    std::fs::copy(&names, home.join("places.names")).expect("a copy of the names");
+    std::fs::copy(&letters, home.join("open_sans.letters")).expect("a copy of the letters");
+    let other = home.join("other names");
+    std::fs::write(&other, atlas_assembler::write_names(&elsewhere().names)).expect("write");
+    // Memory is asked for twice before that: for the picture, and to read it.
+    let no_memory = "vkAllocateMemory 2 1 -2";
+    let (ended_well, seen, [_, complaint]) = look(&program, &home, &["--names", text(&other)], no_memory);
+    assert!(!ended_well && seen.is_none() && complaint.contains("vkAllocateMemory"), "{complaint}");
+    let (ended_well, seen, [said, complaint]) = look(&program, &home, &[], no_memory);
+    assert!(ended_well && said.contains("names off") && complaint.starts_with("no names: vkAllocateMemory"), "{said}{complaint}");
+    assert!(seen == Some(picture(BARE, Named::shipped(), 1.0)), "not the picture without names");
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
 /// The program as `cargo` has built it. It is told where its files are, for what `cargo` builds does not
 /// have to be where the repository is.
 fn built() -> Command {
-    let mut atlas = atlas(Path::new(env!("CARGO_BIN_EXE_atlas")));
+    let mut atlas = atlas(&e2e::program(env!("CARGO_BIN_EXE_atlas")));
     let [names, letters] = shipped_name_files();
     atlas.arg("--names").arg(names).arg("--letters").arg(letters);
     atlas
@@ -219,7 +238,7 @@ fn fly_with(mut atlas: Command, name: &str, options: &[&str], script: &str, answ
         assert!(!run.status.success() && err.contains("windows are not supported on this platform yet"), "{out}{err}");
         return None;
     }
-    assert!(run.status.success() && out.contains("the order of Vulkan calls was watched"), "{name}: {out}{err}");
+    assert!(run.status.success() && e2e::watched(&out), "{name}: {out}{err}");
     Some((out, err))
 }
 
@@ -277,16 +296,22 @@ fn e2e_window_switches_the_names() {
     [(0, 1), (3, 4), (5, 4), (8, 7)].into_iter().for_each(|(with, without)| takes(with, without));
 }
 
+/// Presses these keys, each one while the window is at rest.
+fn pressed(keys: &[&str]) -> String {
+    keys.iter().map(|key| format!("press {key} at rest\n")).collect()
+}
+
+/// How many frames were drawn after each of them.
+fn frames(out: &str) -> Vec<u32> {
+    let count = |line: &str| line.strip_prefix("live: ")?.split(' ').next()?.parse().ok();
+    out.lines().filter_map(count).collect()
+}
+
 /// A window at rest draws nothing. But whatever a key switches is to be seen at once, on or off: that is one
 /// picture more than the one that there was.
 #[test]
 fn e2e_window_at_rest_shows_what_a_key_switches() {
     let _gpu = gpu_lock();
-    let pressed = |keys: &[&str]| keys.iter().map(|key| format!("press {key} at rest\n")).collect::<String>();
-    let frames = |out: &str| -> Vec<u32> {
-        let count = |line: &str| line.strip_prefix("live: ")?.split(' ').next()?.parse().ok();
-        out.lines().filter_map(count).collect()
-    };
     let file = shipped_file();
     // (The names in between: with and without land, and with everything else as it was.)
     let keys = ["p", "p", "c", "p", "p", "c", "g", "g", "t", "p", "t", "p", "-", "="];
@@ -295,16 +320,20 @@ fn e2e_window_at_rest_shows_what_a_key_switches() {
     assert_eq!(frames(&out), [2; 14], "{keys:?}: {out}");
     let (out, _) = fly("rest_without", &["--no-land", "--no-names"], &pressed(&["p", "p"]), "").expect("windows");
     assert_eq!(frames(&out), [2; 2], "begun without names: {out}");
+}
 
-    // Switched on, but there was no memory for them at the start: the key brings them.
+/// Switched on, but there was no memory for them at the start: the key brings them, and they are to be seen at once.
+#[test]
+fn e2e_window_at_rest_shows_names_that_come_late() {
+    let _gpu = gpu_lock();
     let home = folder("a program with its names");
     let program = home.join("atlas");
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     for (file, own) in shipped_name_files().iter().zip(["places.names", "open_sans.letters"]) {
         std::fs::copy(file, home.join(own)).expect("a copy of a file");
     }
-    let (out, complaint) =
-        fly_with(atlas(&program), "rest_late", &["--no-land"], &pressed(&["p", "p"]), "vkAllocateMemory 0 1 -2").expect("windows");
+    let flown = fly_with(atlas(&program), "rest_late", &["--no-land"], &pressed(&["p", "p"]), "vkAllocateMemory 0 1 -2");
+    let Some((out, complaint)) = flown else { return };
     assert!(complaint.starts_with("no names: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     assert_eq!(frames(&out), [2; 2], "begun without memory for names: {out}");
     std::fs::remove_dir_all(&home).expect("clean up");

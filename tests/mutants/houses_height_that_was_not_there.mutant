@@ -1,8 +1,0 @@
-# Whoever names a height before the first one gets the first one.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-0..=8 if symbol < self.known => self.heights[symbol],
---- replace
-0..=8 if symbol < 9 => self.heights[symbol],
---- end

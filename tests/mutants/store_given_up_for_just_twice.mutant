@@ -1,0 +1,8 @@
+# A block that is wanted goes for one that matters exactly twice as much.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+if self.matters(link) < than {
+--- replace
+if self.matters(link) <= than {
+--- end

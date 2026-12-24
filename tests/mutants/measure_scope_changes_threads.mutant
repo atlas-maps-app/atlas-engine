@@ -3,11 +3,11 @@
 file: crates/atlas_measure/src/lib.rs
 killed-by: -p atlas_measure --test scope
 --- find
-    bytes: u64,
+    bytes: i64,
     /// Neither `Send` nor `Sync`.
     _on_one_thread: PhantomData<*const ()>,
 --- replace
-    bytes: u64,
+    bytes: i64,
     /// Neither `Send` nor `Sync`.
     _on_one_thread: PhantomData<u8>,
 --- end

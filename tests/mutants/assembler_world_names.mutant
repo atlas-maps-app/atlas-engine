@@ -1,0 +1,8 @@
+# A name with capitals is written, and nobody can read the file.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world a_file_without_an_order_is_refused
+--- find
+name.bytes().any(|c| !c.is_ascii_lowercase())
+--- replace
+name.bytes().any(|c| !c.is_ascii_alphabetic())
+--- end

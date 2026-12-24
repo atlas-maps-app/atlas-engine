@@ -1,9 +1,0 @@
-# Two things are in one place only if no bit of their numbers differs. Where everything meets in
-# the middle, that is never so.
-file: assembler/src/buildings/skeleton.rs
-killed-by: -p e2e --test skeleton what_is_symmetrical
---- find
-const SAME: f64 = 1e-3;
---- replace
-const SAME: f64 = 0.0;
---- end

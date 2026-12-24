@@ -1,0 +1,8 @@
+# What begins with a backslash is not what it seems to be. It is let in as it stands.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+Some(b'"' | b'\\')
+--- replace
+Some(b'"')
+--- end

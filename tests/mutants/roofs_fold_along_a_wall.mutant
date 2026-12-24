@@ -1,8 +1,0 @@
-# A ridge that ends in a wall goes on along that wall, though this one is there already.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-if !is_wall && walks.iter()
---- replace
-if walks.iter()
---- end

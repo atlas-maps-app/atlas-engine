@@ -1,0 +1,10 @@
+# A block gets its sum before the places in it are known.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_what_ships_comes_out_corner_for_corner
+--- find
+    for i in (0..blocks.len()).rev() {
+        let below
+--- replace
+    for i in 0..blocks.len() {
+        let below
+--- end

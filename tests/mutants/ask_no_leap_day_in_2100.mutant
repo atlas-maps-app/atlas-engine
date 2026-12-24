@@ -1,0 +1,8 @@
+# The rule of four years alone: from March 2100 on every date is a day behind.
+file: crates/atlas_gate/src/ask.rs
+killed-by: -p atlas_gate --test every_request
+--- find
+ + u32::from(self.0 >= 47_541);
+--- replace
+;
+--- end

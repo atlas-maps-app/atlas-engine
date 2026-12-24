@@ -2,10 +2,14 @@
 //! every size.
 //!
 //! See `docs/parts/names.md`.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 mod letters;
 
+use alloc::vec::Vec;
 pub use letters::{EDGE, Image, Letters, STEPS, UNITS};
 
 /// A piece of an outline. It leaves one place in the direction of another one, and comes from there to

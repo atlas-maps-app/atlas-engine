@@ -1,8 +1,0 @@
-# East is west.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_lie
---- find
-return Some([22.5 * i as f64,
---- replace
-return Some([360.0 - 22.5 * i as f64,
---- end

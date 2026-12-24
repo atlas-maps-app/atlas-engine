@@ -1,0 +1,8 @@
+# The library that plays the GPU is told of another one than the table is about, and nobody notices.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_a_driver_without_costs_and_another_gpu_are_errors
+--- find
+if !device.contains(gpu) {
+--- replace
+if device.is_empty() {
+--- end

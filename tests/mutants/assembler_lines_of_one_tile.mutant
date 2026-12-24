@@ -1,0 +1,9 @@
+# Lines of one tile are written as a file of the whole Earth, which nobody can read.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test world lines_of_one_tile_have_no_file
+--- find
+    assert!(strokes.tile().is_none(), "lines of one tile have no file of their own");
+
+--- replace
+
+--- end

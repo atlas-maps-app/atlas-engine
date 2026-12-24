@@ -17,14 +17,14 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
+cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
 
 The first three are areas, which most of this is about. [Lines](#lines) go a shorter way, and
-[names](#names) and [letters](#letters) one of their own. Heights have nothing to do with any of
+[names](#names) and [letters](#letters) one of their own. [One file](#one-file) is what areas and
+lines will be in one day. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
 what they take, and what is refused.
-Buildings come out of OpenStreetMap, and are about something else as well:
-[they have their own document](buildings.md) too.
 
 ## Where they come from
 
@@ -340,6 +340,34 @@ Names and letters together are made in 0.6 s on one core of an Apple M1 Pro, wit
 memory at most. (To know how much room there is, coasts and borders are in boxes within boxes,
 `edges.rs`. One that is farther away than what was found already is not looked into.)
 
+## One file
+
+`write_world` puts areas and lines in tiles into one file, in blocks that are read by themselves
+([store.md](store.md)). `xtask world` does that with the five files of areas and lines that ship, reads
+what comes out block by block, and keeps it only if every tile has the corners that went in and every
+block fits into a slot of 128 KB (`atlas_land::size` counts what the engine would make of it).
+
+1. **Every piece is told** with the help of the one above it. Which chain follows which way through
+   that is up to the writer. It takes those that begin next to each other and have the same rank, in
+   the order in which both come, so that as many corners as possible have a guide. A corner of the way
+   that a chain has within a step is that corner, moved; what lies between is told by how far along and
+   aside it is; and what is neither is a step.
+2. **Cut into blocks** of 16 KB, from the finest pieces up: a block takes in all that is below its first
+   pieces, and gives away the heaviest until it is small enough (S. Kundu and J. Misra, "A linear
+   tree partitioning algorithm", 1977). The engine is to have slots of the same size in the GPU's memory, one
+   for each block. So `write_world_for` is told, too, how much of a slot each piece needs, and
+   cuts until every block fits. Four quarters are always in one block: if they need more there is no
+   file, but an error that names the tile.
+3. **Codes for each block** (D. A. Huffman, 1952), for the symbols that are in it. If one would be
+   longer than 9 bits, rare symbols are taken for more frequent ones.
+4. **The order**: level by level, along a curve that leaves no neighbour far behind (D. Hilbert, 1891),
+   and at each place one layer after the other.
+5. **Places and sums**, from the last block to the first: a block has the sums of those below it. In
+   each of these is what the piece above it has, so that it can be read with that and with no other.
+
+It takes 0.6 s for the five files (built as `cargo run` does), and 96 MB of memory. Areas or lines of a
+single tile, as they come out of a block, are refused: a file has the whole Earth.
+
 ## What it refuses
 
 Memory goes by the size of a file, and time too, as long as it is a map. A small file that is
@@ -467,6 +495,13 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   typefaces of three sizes. For curves, and for a dozen random outlines that go across
   themselves and each other, it is held against places all along the outlines, half a unit
   apart. Parts that overlap make the same letter as one that was drawn in one go.
+- **One file of all**: the five files of areas and lines come out of it as they went in, tile by tile and
+  corner by corner, and so do 200 worlds made by chance, in which pieces are like those above them
+  or not at all, and blocks as small as they can be or as large as all. No block of what ships is
+  larger than was asked for, but for its tables and for the first of each layer, which has all six
+  faces. The blocks fill the file, without a gap, and tiles
+  that follow each other in it lie beside each other. A name that is none, two of the same or too
+  many are refused.
 - `tests/mutants/assembler_*.mutant`: what must be noticed.
 
 ## Known flaws
@@ -520,7 +555,13 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   That is 1.6 million distances for the 7,341 there are. For the planet's villages there has to
   be another way.
 - Everything is in memory at once. That will do for this file, not for the planet's
-  buildings.
+  buildings. What puts all into one file takes 27 bytes for each corner of the five together, 59 to 73
+  for each of them alone, and 180 where there is nothing but islands of three corners. Its time grows with
+  the square of the outlines in a tile, because each is compared with all before it: as `cargo run`
+  builds it, 4,000 tiny islands in one tile take 0.08 s and 16,000 take 1.4 s.
+- When blocks are cut, what stands before each tile (whether there is anything in it, and whether there
+  is something finer) is not counted. It is a bit or two. Only where nearly all tiles are empty blocks
+  become larger than was asked for: 131,070 of them are one block of 16 KB.
 - It is not split into regions yet that can be made apart from each other
   (`docs/ROADMAP.md`, increment 15).
 

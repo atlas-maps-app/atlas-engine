@@ -283,13 +283,22 @@ impl LandLayer {
             let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
             let mut once = Some(shared);
-            for (areas, program) in [([land, lakes], covering), ([ice, &[]], it.icing)] {
-                if areas.iter().all(|tiles| tiles.is_empty()) {
+            // With lines in sight and no area, what paints the land runs all the same, and paints nothing.
+            // If nothing were drawn, this part of the pass might not hand on its samples, and the globe would
+            // take anything for land: Adreno's drivers are known for that with a pass in which nothing is drawn
+            // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list).
+            let nothing = frame.tile_count() == 0;
+            for (areas, program, is_needed) in [([land, lakes], covering, nothing), ([ice, &[]], it.icing, false)] {
+                let is_empty = areas.iter().all(|tiles| tiles.is_empty());
+                if is_empty && !is_needed {
                     continue;
                 }
-                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
-                if let Some(shared) = once.take() {
-                    push(0, shared);
+                if !is_empty {
+                    (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
+                    stats.pipeline_binds += 1;
+                    if let Some(shared) = once.take() {
+                        push(0, shared);
+                    }
                 }
                 for tile in areas.into_iter().flatten() {
                     push(LAND_WORDS, &tile.push);
@@ -303,7 +312,7 @@ impl LandLayer {
                 (d.vkCmdDraw)(cmd, 3, 1, 0, 0);
                 stats.vertices += 3;
                 stats.draw_calls += 1;
-                stats.pipeline_binds += 2;
+                stats.pipeline_binds += 1;
                 stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
             to_the_picture();

@@ -1,0 +1,8 @@
+# Blocks of a layer that nobody here can read are ordered.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_a_layer_that_nobody_knows_stays_away
+--- find
+if layer.is_known() { NONE } else { LOST }
+--- replace
+NONE
+--- end

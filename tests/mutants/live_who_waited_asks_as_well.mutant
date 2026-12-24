@@ -1,0 +1,12 @@
+# Whoever comes when another copy has just asked does not look again, and asks as well.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_of_copies_that_look_at_once_one_asks
+--- find
+        let quiet = self.quiet(&before, now);
+        if quiet > 0 {
+            return Some(quiet);
+        }
+        if before.asked > now {
+--- replace
+        if before.asked > now {
+--- end

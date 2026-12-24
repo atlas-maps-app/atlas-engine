@@ -1,8 +1,0 @@
-# A file may say that its steps are shorter than anything here can count with.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
---- find
-if !(3..=5).contains(&fine) {
---- replace
-if !(3..=6).contains(&fine) {
---- end

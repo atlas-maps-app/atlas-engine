@@ -1,0 +1,9 @@
+# GNU's library counts its keys without a sign, Android with one. Its headers are not on the machine
+# where this is written, so the few lines that are not as for Android stand in a test.
+file: crates/atlas_sys/src/c.rs
+killed-by: -p xtask a_linux_differs_from_android_in_a_few_lines
+--- find
+    pub type ThreadKey = c_uint;
+--- replace
+    pub type ThreadKey = c_int;
+--- end
