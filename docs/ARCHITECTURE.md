@@ -48,8 +48,8 @@ first frames fill. Lakes and ice came as more tiles of the same kind (`Layer`), 
 tiles of another kind (`Line`) that are chosen with them. A table of parts was meant to replace the
 names when the second one arrived, and then when a third one did. With four of them there is still
 nothing that such a table would say more shortly than the engine does with one file for each of the
-three that came later (`land.rs`, `names.rs`, `relief.rs`), one for the memory of the stars
-(`stars.rs`), and one for what a picture takes in which something stands (`depth.rs`).
+three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the memory of the stars
+(`stars.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of seven does not. The program has one file
@@ -81,10 +81,9 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
 2. **Execute** (`Engine::render`): check every packet and the target (nothing of a refused frame is
    recorded), resolve keys to pipelines (the program cut to the parts that are on and compiled on
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
-   three with lines; the last one has a depth buffer and four samples for a pixel if something stands
-   there, `docs/parts/depth.md`), submit. Until light and shadow on the ground are all there, some tiles
-   of them are copied into their image before that pass. Offscreen it then waits and reads the picture
-   back; on a surface two frames are in flight (`docs/parts/present.md`).
+   three with lines), submit. Until light and shadow on the ground are all there, some tiles of them are
+   copied into their image before that pass. Offscreen it then waits and reads the picture back; on a
+   surface two frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
    heap allocations, GPU memory, presents, timings. The engine counts these
    itself; the tests count the Vulkan commands once more on their way into
@@ -127,16 +126,12 @@ Four levels, all in use:
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
-   same with `Engine::set_names(None)`, `Engine::set_stars(None)`, `Engine::set_relief(None)` and
-   `Engine::set_depth(false)`.
+   same with `Engine::set_names(None)`, `Engine::set_stars(None)` and `Engine::set_relief(None)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
 without land in the picture a frame is the one it always was, as one without ice, lines, names or relief
-is that of a world without any. While something moves, what is on the ground is an exception: what is out
-of sight may be in sight in the next picture, and to make another program for that takes a phone longer
-than many pictures. So one program draws all of it that is on, and the picture is the same
-([gpu](parts/gpu.md#one-program-for-a-whole-flight)).
+is that of a world without any.
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
 its own, as the land is, could have a cargo feature in `atlas_engine` for that.

@@ -2,7 +2,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test today a_view_at_rest
 --- find
-let tier = if rest.is_none() { quality.tier() } else { MAX_TIER };
+let tier = if seen.moving { quality.tier() } else { MAX_TIER };
 --- replace
 let tier = quality.tier();
 --- end

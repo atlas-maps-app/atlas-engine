@@ -317,8 +317,6 @@ const SHADERS: &[Shader] = &[
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
-    ("wall.vert", "WALL_VERT", "tests/e2e/src/probe_gen.rs", &[]),
-    ("wall.frag", "WALL_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.

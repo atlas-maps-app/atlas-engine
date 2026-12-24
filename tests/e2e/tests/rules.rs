@@ -10,7 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1775,7 +1775,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 13] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1787,8 +1787,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("name.frag", &NAME_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
-        ("wall.vert", &WALL_VERT, 0),
-        ("wall.frag", &WALL_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1862,11 +1860,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
-/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
-/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -1931,7 +1927,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 111, 0),
+    (Features::PLANETS, 109, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1942,7 +1938,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1229,
+        1224,
         7,
     ),
     (
@@ -1956,7 +1952,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1338,
+        1333,
         7,
     ),
 ];

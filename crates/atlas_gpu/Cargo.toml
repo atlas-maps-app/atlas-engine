@@ -16,7 +16,6 @@ atlas_sys.workspace = true
 atlas_vk.workspace = true
 
 [dev-dependencies]
-atlas_frame.workspace = true
 atlas_math.workspace = true
 e2e.workspace = true
 

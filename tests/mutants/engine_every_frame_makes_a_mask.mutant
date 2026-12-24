@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_without_land_a_frame_is_what_it_was
 --- find
-let land = self.land.as_ref().filter(|_| frame.draws_ground());
+.filter(|_| frame.has_ground());
 --- replace
-let land = self.land.as_ref().filter(|_| frame.target == frame.target);
+.filter(|_| frame.target == frame.target);
 --- end

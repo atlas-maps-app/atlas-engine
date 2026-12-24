@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test relief e2e_relief_does_not_change_with_the_hour
 --- find
-v_upper_left = sqrt(0.5) * TO_ECEF * (u * (up / wide.y) + r * (aside / wide.x));
+v_upper_left = sqrt(0.5) * (above * (up / half_a_screen.y) + right * (aside / half_a_screen.x));
 --- replace
 v_upper_left = pc.sun.xyz;
 --- end

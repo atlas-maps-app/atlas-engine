@@ -1,9 +1,0 @@
-# In motion, too, each picture is drawn by a program for exactly what is in it. A phone stops for a moment
-# whenever the first ice or the last river comes and goes.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test in_motion e2e_in_motion_one_program
---- find
-if scene.in_motion && (in_sight
---- replace
-if !scene.in_motion && (in_sight
---- end

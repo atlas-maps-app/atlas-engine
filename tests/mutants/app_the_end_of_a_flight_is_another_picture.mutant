@@ -1,9 +1,0 @@
-# When a flight ends what is on show is drawn once more, by the program for exactly what is there. It is the
-# same picture, and a phone would have worked for nothing.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --lib a_picture_is_drawn_once
---- find
-Scene { time: 0.0, sky: 0.0, in_motion: false, ..*s }
---- replace
-Scene { time: 0.0, sky: 0.0, ..*s }
---- end

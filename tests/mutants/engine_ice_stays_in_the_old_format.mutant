@@ -4,23 +4,58 @@ file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_another_format
 --- find
         self.release_passes(gpu);
+        let layout = self.bindings.layout;
+        let land_vert = packed::whole(&packed::LAND_VERT)?;
+        let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
+        let mut room = [0; COVER_FRAG.len()];
         for (it, lines) in self.passes.iter_mut().zip([false, true]) {
             if lines && !self.has_lines {
                 break;
             }
-            it.make(gpu, Made { format, end, lines, deep: false, ice: self.has_ice }, self.bindings.layout)?;
-        }
+            it.pass = gpu.create_masked_render_pass(format, end, lines)?;
+            let pass = it.pass;
+            // SAFETY: the pass was just made, the layout is this layer's own. The
+            // programs are what `glslc` produced from this repository's shaders for
+            // Vulkan 1.1, and the device is no older; with any paint they are valid
+            // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
+            // use of the layout the push constants and the buffer at binding 0. What
+            // covers writes one number, and what draws lines two, in a pass with lines.
+            unsafe {
+                it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
+                let mut cover = |paint: f32, again| {
+                    let frag = atlas_spirv::cut(&cover_frag, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
+                    gpu.create_cover_pipeline(&cover_vert, frag, layout, pass, again)
+                };
+                it.covering = cover(paint::LAND_ALONE, false)?;
+                if self.has_ice {
 --- replace
         let kept = self.passes.each_mut().map(|it| [&mut it.covering_first, &mut it.icing].map(|p| core::mem::replace(p, VkPipeline::NULL)));
         self.release_passes(gpu);
-        for ((it, lines), kept) in self.passes.iter_mut().zip([false, true]).zip(kept) {
+        for (it, kept) in self.passes.iter_mut().zip(kept) {
+            [it.covering_first, it.icing] = kept;
+        }
+        let layout = self.bindings.layout;
+        let land_vert = packed::whole(&packed::LAND_VERT)?;
+        let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
+        let mut room = [0; COVER_FRAG.len()];
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
             if lines && !self.has_lines {
                 break;
             }
-            let is_kept = !kept[1].is_null();
-            it.make(gpu, Made { format, end, lines, deep: false, ice: self.has_ice && !is_kept }, self.bindings.layout)?;
-            if is_kept {
-                [it.covering_first, it.icing] = kept;
-            }
-        }
+            it.pass = gpu.create_masked_render_pass(format, end, lines)?;
+            let pass = it.pass;
+            // SAFETY: the pass was just made, the layout is this layer's own. The
+            // programs are what `glslc` produced from this repository's shaders for
+            // Vulkan 1.1, and the device is no older; with any paint they are valid
+            // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
+            // use of the layout the push constants and the buffer at binding 0. What
+            // covers writes one number, and what draws lines two, in a pass with lines.
+            unsafe {
+                it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
+                let mut cover = |paint: f32, again| {
+                    let frag = atlas_spirv::cut(&cover_frag, &[paint.to_bits()], &mut room).map_err(GpuError::InvalidArgument)?;
+                    gpu.create_cover_pipeline(&cover_vert, frag, layout, pass, again)
+                };
+                it.covering = cover(paint::LAND_ALONE, false)?;
+                if self.has_ice && it.icing.is_null() {
 --- end

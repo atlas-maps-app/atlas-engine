@@ -1,8 +1,0 @@
-# The model draws the best picture as soon as nothing moves. The program waits for a moment first.
-file: tests/pace/src/today.rs
-killed-by: -p pace --test today a_view_at_rest
---- find
-rest.unwrap_or((now + MOMENT, moves))
---- replace
-rest.unwrap_or((now, moves))
---- end

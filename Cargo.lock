@@ -130,7 +130,6 @@ dependencies = [
 name = "atlas_gpu"
 version = "0.1.0"
 dependencies = [
- "atlas_frame",
  "atlas_math",
  "atlas_sys",
  "atlas_vk",

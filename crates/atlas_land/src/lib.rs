@@ -302,13 +302,6 @@ impl Land {
         self.parts & bit(layer) != 0
     }
 
-    /// These parts, less those on the ground that there are no data for.
-    pub fn less_what_is_missing(&self, features: Features) -> Features {
-        let areas = Layer::ALL.into_iter().filter(|layer| !self.has(*layer)).map(Layer::feature);
-        let lines = Line::ALL.into_iter().filter(|line| !self.has_line(*line)).map(Line::feature);
-        areas.chain(lines).fold(features, Features::without)
-    }
-
     /// Whether there are data for a kind of line.
     pub fn has_line(&self, line: Line) -> bool {
         self.parts & line_bit(line) != 0

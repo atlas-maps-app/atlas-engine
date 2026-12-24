@@ -1,9 +1,0 @@
-# Whether the Moon's glare reaches the picture is asked for where the Moon is, and not for where it is drawn when it is hardly ahead of
-# the viewer any more: through a very wide lens the glare goes out while the Moon is still ahead.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test glare e2e_the_moon_passes_beside_the_viewer_without_a_flash
---- find
-(aside / depth).abs()
---- replace
-(aside / ahead).abs()
---- end

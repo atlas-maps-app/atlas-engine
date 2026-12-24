@@ -144,7 +144,6 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
         planets: &planets(0.0),
         stars: Some((&a_star(), DQuat::IDENTITY)),
         relief: atlas_relief::side(few_hills().levels()),
-        in_motion: false,
     };
     let mut frame = Frame::new();
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
