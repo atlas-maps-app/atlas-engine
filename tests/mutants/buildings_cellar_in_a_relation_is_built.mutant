@@ -1,0 +1,8 @@
+# The parts that a relation puts to a building in the ground stand on it.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_parts_of_a_cellar
+--- find
+if is_in_the_ground {
+--- replace
+if is_in_the_ground && is_part && own == usize::MAX {
+--- end

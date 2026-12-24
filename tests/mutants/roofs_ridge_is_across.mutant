@@ -1,0 +1,8 @@
+# Whoever says nothing gets a ridge across the building.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_lie
+--- find
+let own = if self.across == Some(true) { along } else { across };
+--- replace
+let own = if self.across == Some(false) { across } else { along };
+--- end

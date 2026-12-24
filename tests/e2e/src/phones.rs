@@ -138,85 +138,6 @@ fn cover(paint: f32) -> Vec<u32> {
     cut(&COVER_FRAG, &[paint.to_bits()])
 }
 
-/// TRIAL ONLY, never to be landed.
-struct Try {
-    name: String,
-    /// The program for corners, if it is not the engine's own.
-    vert: Option<Vec<u32>>,
-    words: Vec<u32>,
-    /// It fills the table of the air, in a pass of its own.
-    fills: bool,
-}
-
-/// TRIAL ONLY: programs for corners.
-const R3_VERT: &[u8] = include_bytes!("trial/r3.vert.spv");
-const F2_VERT: &[u8] = include_bytes!("trial/f2.vert.spv");
-
-fn program_words(bytes: &[u8]) -> Vec<u32> {
-    bytes.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
-}
-
-/// TRIAL ONLY.
-fn trials() -> Vec<Try> {
-    macro_rules! program {
-        ($name:literal) => {
-            program_words(include_bytes!(concat!("trial/", $name, ".spv")))
-        };
-    }
-    let night = BY_DAY.with(Features::AURORA);
-    let globe = |name: &str, vert: Option<Vec<u32>>, all: &[u32], features, tier: u8, formula: bool| {
-        let key = pipeline_key(features, tier, SDR);
-        let mut settings = key.spec[..key.spec_len as usize].to_vec();
-        if formula {
-            // One step towards the sun stands for the formula.
-            settings[3] = 1;
-        }
-        Try { name: format!("trial: {name}"), vert, words: cut(all, &settings), fills: false }
-    };
-    // (These are cut already: with their steps written out they are too long for `atlas_spirv`.)
-    let ready = |name: &str, words| Try { name: format!("trial: {name}"), vert: None, words, fills: false };
-    let corners = || Some(program_words(R3_VERT));
-    vec![
-        Try {
-            name: "trial: fills the table, numbers pushed".into(),
-            vert: Some(COVER_VERT.to_vec()),
-            words: program!("f1.frag"),
-            fills: true,
-        },
-        Try {
-            name: "trial: fills the table, numbers from its corners".into(),
-            vert: Some(program_words(F2_VERT)),
-            words: program!("f2.frag"),
-            fills: true,
-        },
-        globe("day, table, 12 single numbers read (as before)", None, &program!("r0.frag"), BY_DAY, 0, true),
-        globe("day, table, 4 whole vec4s read", None, &program!("r1.frag"), BY_DAY, 0, true),
-        globe("day, table, 3 vec4s in the order of use", None, &program!("r2.frag"), BY_DAY, 0, true),
-        globe("day, table, the 3 from the corners, flat", corners(), &program!("r3.frag"), BY_DAY, 0, true),
-        globe("night, table, 3 vec4s in the order of use", None, &program!("r2.frag"), night, 0, true),
-        globe("night, table, the 3 from the corners, flat", corners(), &program!("r3.frag"), night, 0, true),
-        globe("day, march by formula, its loop counted once", None, &program!("march.frag"), BY_DAY, 0, true),
-        ready("day, march by formula, tier 0, its 6 steps written out", program!("m6.frag")),
-        ready("day, march by formula, tier 1, its 10 steps written out", program!("m10.frag")),
-        ready("day, march of today, tier 0, its 6 steps written out", program!("t6.frag")),
-        ready("day, march of today, tier 1, its 10 steps written out", program!("t10.frag")),
-    ]
-}
-
-/// TRIAL ONLY: hands over those of them that are wanted. They are made beside the globe's program by day at tier 0.
-fn try_out(work: &Work) {
-    let key = pictures()[0].key();
-    let beside = cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize]);
-    let wanted = |words: &[u32]| work.programs.iter().any(|known| known.wanted && known.words == words);
-    let trials = trials().into_iter().filter(|t| wanted(&t.words)).map(|t| costs::Trial {
-        beside: beside.clone(),
-        vert: t.vert,
-        words: t.words,
-        fills: t.fills,
-    });
-    *lock(&costs::TRIALS) = trials.collect();
-}
-
 /// All programs that are to be in the table, in its order.
 fn programs() -> Vec<Known> {
     const VERTEX: u32 = VK_SHADER_STAGE_VERTEX_BIT;
@@ -239,13 +160,6 @@ fn programs() -> Vec<Known> {
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
     ]);
-    // (The trials are made beside it, on a second try too.)
-    all[1].shared = true;
-    all.extend(trials().into_iter().map(|t| program(&t.name, FRAGMENT, t.words, false)));
-    // (Those programs for corners that are not the engine's own.)
-    let corners =
-        [("trial: corners, the 3 numbers flat", program_words(R3_VERT)), ("trial: corners, for the filling", program_words(F2_VERT))];
-    all.extend(corners.into_iter().map(|(name, words)| program(name, VERTEX, words, true)));
     all
 }
 
@@ -359,7 +273,6 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 /// that it finds, whose name has to have `gpu` in it. For the rest see [`Work::new`].
 fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> {
     let work = Arc::new(Mutex::new(Work::new(pipelines, second)));
-    try_out(&lock(&work));
     let (programs, news) = (work.clone(), work.clone());
     let _another = change_programs(move |words| lock(&programs).instead_of(words));
     let _asking = costs::ask(move |what| lock(&news).hear(what));
@@ -388,7 +301,7 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         if !device.contains(gpu) {
             return Err(format!("this is not {gpu}, but {device}"));
         }
-        if let Some(missing) = lock(&work).silent.filter(|_| std::env::var_os("ATLAS_TRIAL").is_none()) {
+        if let Some(missing) = lock(&work).silent {
             return Err(format!("{device} does not say what programs cost: it has no {missing}"));
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;

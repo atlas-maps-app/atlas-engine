@@ -1,0 +1,8 @@
+# Corners at which a wall goes straight on stay: more to ship and to draw, and nothing to see.
+file: assembler/src/buildings/outline.rs
+killed-by: -p atlas_assembler --lib buildings::outline
+--- find
+side(walk[(i + n - 1) % n], walk[*i], walk[(i + 1) % n]) != 0;
+--- replace
+walk[(i + n - 1) % n] != walk[(i + 1) % n] || *i > n;
+--- end

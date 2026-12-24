@@ -1,0 +1,8 @@
+# Each part of a building stands as high as the ellipsoid is at its first corner.
+file: xtask/src/buildings.rs
+killed-by: -p xtask what_is_held_up
+--- find
+if !next.joined {
+--- replace
+if !next.joined || solid.bottom > 0 {
+--- end

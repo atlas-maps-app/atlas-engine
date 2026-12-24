@@ -1,0 +1,8 @@
+# A curved face looks the same way everywhere, as a flat one does.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_a_dome_looks
+--- find
+if self.looks.is_empty() {
+--- replace
+if self.looks.len() < 1000 {
+--- end

@@ -1,0 +1,10 @@
+# If the walls before and after the last corner are parallel, it is guessed at the first corner.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
+--- find
+        0 => d,
+
+--- replace
+        0 => a,
+
+--- end

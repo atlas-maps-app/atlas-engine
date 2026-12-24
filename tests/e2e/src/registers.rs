@@ -1,9 +1,9 @@
 //! How many numbers of 32 bits a program of the GPU has to keep at a time, counted on its SPIR-V. That
 //! takes neither a driver nor a GPU.
 //!
-//! A GPU keeps them in registers, and it has few: Arm's have 64 for each pixel or corner, and work on two of
-//! these side by side if 32 are enough. What does not fit goes to memory and comes back, and that takes far
-//! longer than to calculate (docs/PHONES.md).
+//! A GPU keeps them in registers, and it has few: Arm's have 64 for a pixel or a corner, or 32 for each of two
+//! that they work on side by side. What does not fit goes to memory and comes back, and that takes far longer
+//! than to calculate (docs/PHONES.md).
 //!
 //! The instructions are taken in the order in which they stand. A number is alive from where it is made to
 //! where it is needed for the last time, and what counts is the place where most of them are:
@@ -19,7 +19,9 @@
 //!
 //! It is an estimate. A compiler can do better, by putting instructions into another order, or by working
 //! something out twice instead of keeping it. And it can do worse: numbers that are written or read together
-//! have to be side by side, and copies are made for that.
+//! have to be side by side, and copies are made for that. So with 32 or fewer there can be two at work side by
+//! side, but nothing promises it: with 23 to 27 Mesa's compiler for two of Arm's GPUs found room for two in some
+//! forms of one program and not in others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -538,7 +540,7 @@ pub fn most_alive(program: &[u32]) -> Result<usize, String> {
 /// which corner of what this is, or which pixel. (With 58 a program kept all in registers, with 74 it did not, by
 /// Mesa's compiler for two of these GPUs.)
 pub const ROOM: usize = 60;
-/// With so many or fewer they work on two pixels or corners side by side in each place.
+/// The most that each of two could have if they are to be worked on side by side. It is no promise (see above).
 pub const ROOM_FOR_TWO: usize = 32;
 
 /// What is wrong with programs that keep so much. One for corners has [`ROOM`], one for pixels [`ROOM_FOR_TWO`]. If it

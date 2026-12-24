@@ -1,0 +1,8 @@
+# A round roof across a house is as high as one along it.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin_and_end
+--- find
+Kind::Round => USUAL * 0.5 * across(),
+--- replace
+Kind::Round => USUAL * 0.5 * short(),
+--- end

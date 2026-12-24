@@ -1,0 +1,9 @@
+# A building in the yard of another one is taken for the other one, said a second time, and
+# vanishes.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_nothing_is_left_out
+--- find
+(id, role != "inner")
+--- replace
+(id, !role.is_empty())
+--- end

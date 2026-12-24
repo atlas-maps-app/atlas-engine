@@ -1,0 +1,8 @@
+# Where a tower stands on a building there is no building any more: the tower hangs in the air.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_parts_say_what
+--- find
+building.said.is_silent() || within(self.span(), building.span()) || within(building.span(), self.span())
+--- replace
+building.said.is_silent() || self.span()[1] > 0
+--- end

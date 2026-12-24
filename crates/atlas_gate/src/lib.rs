@@ -19,6 +19,7 @@
 
 extern crate alloc;
 
+pub mod buildings;
 mod heights;
 mod inflate;
 mod letters;

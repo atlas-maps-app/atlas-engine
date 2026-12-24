@@ -202,7 +202,7 @@ What it is worth:
 
 ## How many numbers a program keeps
 
-A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 if it is to work on two of them side by side. What does not fit goes to memory and comes
+A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 for each of two that it works on side by side. What does not fit goes to memory and comes
 back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
 alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
 
@@ -220,15 +220,17 @@ alive where most of them are, each from where it is made to where it is needed f
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
 
-A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
-named in the test with its number, and the test fails when that number changes, whether it goes up or down.
+A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32: the most that each of two could have, and no
+promise that there will be two (see below). What keeps more is named in the test with its number, and the test fails when that number changes, whether it goes
+up or down.
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
 They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
-the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
-`line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
-of them go into a register. No program has such numbers yet.
+the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says little. Of ten forms of
+`globe.frag` without air that were tried, with 23 to 27 numbers, Mesa's compiler found room for two threads in five on the G52 and in one on the G610, and
+fewer numbers did not decide it: 25 and 24 had one where 27 had two. `line.frag` has two on both, with 38. A number that need not be exact (`mediump`) counts
+as half of one, as two of them go into a register. No program has such numbers yet.
 
 ## Memory on the chip, and what would silently break its use
 

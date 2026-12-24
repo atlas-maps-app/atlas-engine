@@ -1,0 +1,8 @@
+# A roof is as high as its levels, though somebody has measured its angle.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin
+--- find
+*levels > 0.0 && angle.is_none()
+--- replace
+*levels > 0.0
+--- end

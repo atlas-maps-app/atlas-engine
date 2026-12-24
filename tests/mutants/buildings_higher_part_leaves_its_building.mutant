@@ -1,0 +1,9 @@
+# A part that is higher than its building does not count when it is asked whether all of the
+# building is covered.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_parts_say_what
+--- find
+building.said.is_silent() || within(self.span(), building.span()) || within(building.span(), self.span())
+--- replace
+building.said.is_silent() || within(self.span(), building.span())
+--- end

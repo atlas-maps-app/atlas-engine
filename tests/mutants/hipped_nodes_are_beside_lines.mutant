@@ -1,0 +1,9 @@
+# A corner of a face that nearly lies on one of its lines stays beside it, and rounding takes it
+# to the other side.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_any_outline
+--- find
+let Some((node, line)) = self.beside_a_line(|node| rank[node] > 0) else { return };
+--- replace
+let Some((node, line)) = self.beside_a_line(|node| rank[node] > 0).filter(|_| near < 0.0) else { return };
+--- end

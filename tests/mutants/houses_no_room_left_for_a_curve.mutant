@@ -1,0 +1,8 @@
+# Where there is no room for a curved roof any more, its triangles are put before the beginning.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test roofs whoever_wants_the_first
+--- find
+if free < 3 {
+--- replace
+if free < 3 && !curved {
+--- end

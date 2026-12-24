@@ -1,0 +1,9 @@
+# Where two pieces touch in a corner the outline goes on round the other one: a mesh that is open
+# or crosses itself.
+file: assembler/src/buildings/outline.rs
+killed-by: -p e2e --test buildings e2e_whatever_is_mapped
+--- find
+half(a).cmp(&half(b)).then(0.cmp(&side(at, b, a)))
+--- replace
+half(b).cmp(&half(a)).then(side(at, b, a).cmp(&0))
+--- end

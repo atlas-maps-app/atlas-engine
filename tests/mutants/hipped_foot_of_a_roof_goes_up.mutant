@@ -1,0 +1,8 @@
+# If a short line goes from a wall to the roof, the wall goes up to its end.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_any_outline
+--- find
+false if one.far == 0.0 => one,
+--- replace
+false if one.far < 0.0 => one,
+--- end

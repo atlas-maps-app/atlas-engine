@@ -1,0 +1,8 @@
+# Nobody hears that a relation names a way twice.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_says_the_same
+--- find
+repeated += (named - ways.len()) as u32;
+--- replace
+repeated += (named - ways.len()) as u32 / 2;
+--- end

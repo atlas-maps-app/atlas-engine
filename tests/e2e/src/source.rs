@@ -211,9 +211,14 @@ pub fn root() -> PathBuf {
 
 /// Where a test may leave files: inside the checkout's build output.
 pub fn artefacts(directory: &str) -> PathBuf {
-    let dir = root().join("target/e2e-artifacts").join(directory);
+    let dir = place(directory, std::env::var_os("ATLAS_PROGRAMS").is_some());
     std::fs::create_dir_all(&dir).expect("make a directory for artefacts");
     dir
+}
+
+/// The same tests look at what ships and at what cargo has built for them, and both may run at the same time.
+pub fn place(directory: &str, ships: bool) -> PathBuf {
+    root().join("target/e2e-artifacts").join(if ships { "ships" } else { "" }).join(directory)
 }
 
 /// Every file of the working tree whose path satisfies `keep`, as sorted paths

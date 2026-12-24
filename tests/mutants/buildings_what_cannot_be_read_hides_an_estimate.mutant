@@ -1,0 +1,8 @@
+# Only the first of two tags that say the height is looked at, whatever is in it.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+keys.iter().filter_map(|key| tag(key)).find_map(|text| {
+--- replace
+keys.iter().filter_map(|key| tag(key)).take(1).find_map(|text| {
+--- end

@@ -1,0 +1,8 @@
+# A file says how much memory is taken, and not whoever reads it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_memory_for_buildings
+--- find
+if size.bytes() > limit {
+--- replace
+if size.bytes() > limit.max(1 << 30) {
+--- end

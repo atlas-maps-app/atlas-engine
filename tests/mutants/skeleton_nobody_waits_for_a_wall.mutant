@@ -1,0 +1,8 @@
+# Nothing happens when a wall begins to move, but only when the wave meets itself next.
+file: assembler/src/buildings/skeleton.rs
+killed-by: -p e2e --test skeleton walls_that_stand_still
+--- find
+let mut next = begins.fold(f64::INFINITY, f64::min);
+--- replace
+let mut next = begins.fold(f64::INFINITY, f64::min) + f64::INFINITY;
+--- end

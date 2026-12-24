@@ -1,0 +1,8 @@
+# A relation names the way round a house twice. So it is round nothing, and the yard is the house.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_says_the_same
+--- find
+ways.retain(|(id, _)| seen.insert(*id));
+--- replace
+ways.retain(|(id, _)| seen.insert(*id) || true);
+--- end

@@ -1,0 +1,8 @@
+# A file that measures how long frames take is not in the list of what runs alone.
+file: xtask/src/beside.rs
+killed-by: -p e2e --test rules e2e_what_measures_time_runs_alone
+--- find
+    "tests/e2e/tests/timing.rs",
+--- replace
+    "tests/e2e/tests/budget.rs",
+--- end

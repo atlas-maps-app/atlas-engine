@@ -1,0 +1,9 @@
+# The walls of a mesh begin where they should, but end as if the building stood in the plane of
+# its tile.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p e2e --test eye e2e_a_mesh_is_where
+--- find
+(up(ground, bottom)?, up(ground, top)?)
+--- replace
+(up(ground, bottom)?, top)
+--- end

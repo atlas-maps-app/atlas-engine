@@ -1,0 +1,8 @@
+# What stands behind the end of a tile is not looked at.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if self.bits.at > end || end - self.bits.at > 7 || self.bits.next() != 0 {
+--- replace
+if self.bits.at > end {
+--- end

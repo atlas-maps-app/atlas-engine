@@ -1,0 +1,9 @@
+# Of buildings that are parts as well the smallest is asked first where it belongs. The one around
+# it is not there yet, so it is a building by itself.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_a_part_belongs
+--- find
+(0, -(size(*i) as i64))
+--- replace
+(0, size(*i) as i64)
+--- end
