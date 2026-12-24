@@ -1,9 +1,0 @@
-# Rays that pass above the layer are done with at once, also those whose pixel is so tall that
-# it reaches down into it: from far away there is too little light above the edge of the Earth.
-file: shaders/globe.frag
-killed-by: -p e2e --test aurora e2e_aurora_is_as_tall_from_far_away
---- find
-const float AURORA_TOP = AURORA_HI + AURORA_TALL * KM;
---- replace
-const float AURORA_TOP = AURORA_HI;
---- end

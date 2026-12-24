@@ -1,8 +1,0 @@
-# A layer that nobody here can read says how much room there has to be.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_a_layer_that_nobody_knows_stays_away
---- find
-layers.iter().filter(|layer| layer.is_known())
---- replace
-layers.iter()
---- end

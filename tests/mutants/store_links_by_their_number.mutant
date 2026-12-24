@@ -1,8 +1,0 @@
-# The first of the blocks below is said to be below every piece that has none here.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-.map_or(0, |(_, below)| below)
---- replace
-.map_or(0, |(_, below)| below.min(BELOW + 1))
---- end

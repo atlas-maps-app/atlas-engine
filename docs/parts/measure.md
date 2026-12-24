@@ -34,24 +34,16 @@ frame and fills `FrameStats::gpu_ns`: how long the GPU worked on the newest
 frame known to be finished (offscreen this one, on a surface the one two
 frames back). The first timestamp is taken at the stage where rendering waits
 for the swapchain image, so waiting for the display is not counted; time spent
-finishing the frame before is not counted either. A time of 0 is none: there are
-phones that say so, and it means that they do not know ([drivers](../DRIVERS.md#known-of-phones-drivers)).
-Off, which is the default,
+finishing the frame before is not counted either. Off, which is the default,
 nothing of it exists: no query pool, no command, not even the functions are
 loaded. This is the number the adaptive controller needs: with vsync the
 interval between frames never shows that there is headroom.
 
-`atlas --measure` prints all of it, and how many programs had to be made for the GPU on the way, how
-long that took, and how long the longest picture did. With `--present` it measures the swapchain path
-on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
+`atlas --measure` prints all of it; with `--present` it measures the swapchain path on a
+headless surface (frame interval, time blocked, presents). The allocator is behind the app's
 `measure` cargo feature (on by default); without it the app uses the system allocator untouched.
 What it writes down at each allocation is in the program once, as a function: copied into every
 place that allocates it took 20 KB.
-
-On a phone `--measure` is something else: the program flies by itself over four places and writes
-what pictures cost there into the log ([android](android.md#the-first-run-on-a-phone)). It does so
-once with the display and once without waiting for it. Then the time from one picture to the next
-is a second opinion on what the GPU says about itself.
 
 ## Known flaws
 
@@ -68,6 +60,6 @@ is a second opinion on what the GPU says about itself.
 - On a surface the work on vertices may begin before the swapchain's image is there, and
   so before the first timestamp. That was next to nothing, but land and what is on it have up to
   84 000 triangles in a frame: on a tile-based GPU a part of their time may be missing.
-- `upload_bytes` is always 0: no frame uploads anything but push constants, and
-  those are counted as `push_constant_bytes`. The corners of the land are copied once,
-  when the engine is given them, and show in the GPU memory only.
+- `upload_bytes` counts what frames bring into images: tiles of light and shadow on the ground, until all of them are
+  there ([relief.md](relief.md)). Push constants are counted as `push_constant_bytes`. The corners of the land and
+  the letters of names are copied once, when the engine is given them, and show in the GPU memory only.

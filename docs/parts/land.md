@@ -194,16 +194,13 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
 - The globe's program has 14 instructions more for land: 74 instead of 60 for the bare globe,
-  974 instead of 960 with everything. Where there is ice in the picture it has 10 more: 84 and
-  984. A picture without ice is drawn as if there were none anywhere.
+  955 instead of 941 with everything. Where there is ice in the picture it has 10 more: 84 and
+  965. A picture without ice is drawn as if there were none anywhere.
 - `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
   would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
   are 12 KB of code, and the file is as large as before: the window's crate, built for size as
   well, is 6 KB smaller. A frame takes the same time to build as before.
-- What a tile has of the corners can be asked for by itself (`size::Words`): for each layer as much
-  as is really made (asserted). Whoever puts [the Earth into one file](store.md) goes by that, so that every
-  block of it fits into the same place in the GPU's memory.
 
 ## Measured
 

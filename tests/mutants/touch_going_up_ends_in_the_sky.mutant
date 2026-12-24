@@ -1,9 +1,0 @@
-# Going up, the view stays as far raised as it was near the ground, and at the end there
-# is only sky in the picture.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch from_a_valley_to_the_whole_earth
---- find
-let most = if height > self.height { highest_view(height) + beyond } else { PI };
---- replace
-let most = if height > self.height { PI + beyond } else { PI };
---- end

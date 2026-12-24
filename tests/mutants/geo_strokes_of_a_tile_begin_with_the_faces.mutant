@@ -1,8 +1,0 @@
-# Strokes of one tile begin with the faces of the globe, not with its quarters.
-file: crates/atlas_geo/src/strokes.rs
-killed-by: -p atlas_geo --lib strokes::tests::what_is_in_one_tile_are_strokes_of_their_own
---- find
-Some(tile) => self.announce(&quarters(tile)),
---- replace
-Some(_) => self.announce(&WHOLE),
---- end

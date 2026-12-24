@@ -1,8 +1,0 @@
-# One byte more behind the end is let in.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_nothing_is_left_over_behind_a_block
---- find
-self.b.used().div_ceil(8) + 8 == input.len();
---- replace
-self.b.used().div_ceil(8) + 8 <= input.len();
---- end

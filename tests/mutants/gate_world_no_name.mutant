@@ -1,8 +1,0 @@
-# A layer without a name is let in.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_the_head_is_named
---- find
-if letters == 0 || name[letters..].iter().any(|c| *c != 0) {
---- replace
-if name[letters..].iter().any(|c| *c != 0) {
---- end

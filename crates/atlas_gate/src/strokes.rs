@@ -24,7 +24,7 @@ use crate::{Refused, Why, sums};
 use atlas_geo::strokes::{Builder, Size, Strokes};
 
 /// How much higher the number of a dash is than its rank.
-pub const DASH: u8 = 64;
+const DASH: u8 = 64;
 
 /// Reads lines in tiles. What [`Strokes`] promise has been checked, and there is one way only to
 /// write each of them.

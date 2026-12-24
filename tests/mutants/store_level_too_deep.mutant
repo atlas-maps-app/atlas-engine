@@ -1,8 +1,0 @@
-# A tile finer than any that can be is taken for one that is there.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
---- find
-tile.level < MAX_LEVELS && (tile.x
---- replace
-tile.level <= MAX_LEVELS && (tile.x
---- end

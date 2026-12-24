@@ -1,9 +1,0 @@
-# Under "9 in 10" is what half of the pictures are not above. The log of a phone that is late
-# now and then would not say so.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_app --lib a_line_says_what_the_words_above_it_say
---- find
-up_to(0.9, &mut self.gpu)
---- replace
-up_to(0.5, &mut self.gpu)
---- end

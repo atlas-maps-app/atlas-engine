@@ -1,8 +1,0 @@
-# Whether there is room for a letter in a line of the log is decided as if it had one byte.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features stand-in --test android a_long_line_goes_on_in_the_next
---- find
-self.length + c.len_utf8() >= self.text.len()
---- replace
-self.length + 1 >= self.text.len()
---- end

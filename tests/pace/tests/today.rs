@@ -122,7 +122,7 @@ fn the_published_governor_hides_what_fits_as_well() {
     // best tier, how many there are, and the most without another in between.
     let best = |refreshes: f64| {
         let governor = Governor { period: refreshes / 60.0, up: 90, down: 5 };
-        let phone = Phone { governor, clocks: PHONES[1].clocks, first_tier: 2, ..Phone::plain(FITS.map(|part| part * T)) };
+        let phone = Phone { governor, clocks: PHONES[1].clocks, ..Phone::plain(FITS.map(|part| part * T)) };
         let pictures = fly(&ground(3_000), &phone, 1).pictures;
         let runs = pictures.split(|picture| picture.tier < MAX_TIER).map(<[Picture]>::len);
         (pictures.iter().position(|picture| picture.tier == MAX_TIER), runs.clone().sum::<usize>(), runs.max())
@@ -191,32 +191,25 @@ fn a_movement_is_answered_when_the_gpu_is_done_with_the_picture_at_rest() {
 }
 
 #[test]
-fn a_gpu_that_says_no_times_keeps_the_first_tier() {
-    // Nobody knows then what a picture takes. A better tier may be too much for it.
-    for first_tier in 0..=MAX_TIER {
-        let phone = Phone { first_tier, says: 0.0, ..PHONES[2] };
-        let pictures = fly(&ground(60), &phone, 1).pictures;
-        assert!(pictures.len() > 100 && pictures.iter().all(|picture| picture.tier == first_tier), "from tier {first_tier}");
-    }
-}
-
-#[test]
 fn the_program_still_does_what_the_model_does() {
     let has = |file: &str, text: &str, lines: &[&str]| {
         for line in lines {
             assert!(text.contains(line), "{file} no longer says `{line}`: tests/pace/src/today.rs has to follow it");
         }
     };
+    // (Read when it runs, for this may move to another file of the program.)
+    let first = format!("        tier: {},\n        tier_given: false,", PHONES[1].first_tier);
+    let program = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/atlas_app/src")).unwrap();
+    let files = program.map(|file| file.unwrap().path()).filter(|file| file.extension().is_some_and(|ending| ending == "rs"));
+    has("the program", &files.map(|file| std::fs::read_to_string(file).unwrap()).collect::<String>(), &[&first]);
     let share = format!("const GPU_SHARE: (f64, f64) = ({GPU_SHARE},");
-    let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
     has(
         "fly.rs",
         include_str!("../../../crates/atlas_app/src/fly.rs"),
         &[
             &share,
             "let seconds = if flying { GPU_SHARE.0 * refresh_interval }",
-            &first,
-            "Adaptive::new(first, MAX_TIER)",
+            "Adaptive::new(app.args.tier.min(MAX_TIER), MAX_TIER)",
             "if moving { quality[pace].tier() } else { MAX_TIER }",
             "quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));",
             "let work = stats.gpu_ns?.max(stats.cpu_build_ns + stats.cpu_record_ns);",
@@ -224,8 +217,7 @@ fn the_program_still_does_what_the_model_does() {
         ],
     );
     let engine = include_str!("../../../crates/atlas_engine/src/lib.rs");
-    let in_flight = format!("pub const FRAMES_IN_FLIGHT: usize = {FRAMES_IN_FLIGHT};");
-    has("lib.rs", engine, &[&in_flight, "t.newest_ns = (ns > 0).then_some(ns);"]);
+    has("lib.rs", engine, &[&format!("pub const FRAMES_IN_FLIGHT: usize = {FRAMES_IN_FLIGHT};")]);
     // The waits of a picture on a display, in this order.
     let waits = engine.split("fn render_surface").nth(1).unwrap();
     let places =

@@ -1,6 +1,5 @@
 //! `atlas`: renders the globe, into a PNG or into a window to fly in, and
-//! prints exactly what a frame cost. ([`main`] is the program for a terminal,
-//! `activity` the one for Android.)
+//! prints exactly what a frame cost. ([`main`] is the program for a terminal.)
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -19,8 +18,6 @@ use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, println};
-use core::fmt::Arguments;
-use core::time::Duration;
 
 const USAGE: &str = "\
 atlas - globe renderer
@@ -136,11 +133,7 @@ impl Args {
 
 /// Unix time now, seconds.
 fn now() -> f64 {
-    let now = atlas_sys::unix_time();
-    // (A phone that is only played can sleep all the same.)
-    #[cfg(feature = "stand-in")]
-    let now = now + atlas_window::android::stand_in::slept();
-    now
+    atlas_sys::unix_time()
 }
 
 fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_time: f64, exposure: f32) -> View {
@@ -345,28 +338,6 @@ fn median(values: &mut [u64]) -> u64 {
     values[values.len() / 2]
 }
 
-/// The programs that had to be made for the GPU on the way, and what people saw of that.
-#[derive(Clone, Copy, Default)]
-struct Made {
-    programs: u32,
-    /// How long that took, in nanoseconds.
-    time: u64,
-    /// How long the longest picture was there, in nanoseconds.
-    longest: u64,
-}
-
-impl Made {
-    /// One more picture, and how long it took to come. If programs had to be made for it, that is most of
-    /// what the processor did in the engine.
-    fn count(&mut self, stats: &FrameStats, took: Duration) {
-        if stats.pipelines_created > 0 {
-            self.programs += stats.pipelines_created;
-            self.time += stats.cpu_record_ns;
-        }
-        self.longest = self.longest.max(took.as_nanos() as u64);
-    }
-}
-
 fn run(a: &Args) -> Result<(), String> {
     let config = EngineConfig {
         surface: a.present.then_some(SurfaceSource::HEADLESS),
@@ -385,7 +356,7 @@ fn run(a: &Args) -> Result<(), String> {
     let names = names::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref(), relief: 0 };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -397,7 +368,6 @@ fn run(a: &Args) -> Result<(), String> {
     let mut steady_allocs = 0u64;
     let mut presents = 0u32;
     let mut interval_ns = Vec::with_capacity(a.frames as usize);
-    let mut made = Made::default();
     for i in 0..a.frames {
         if a.out.is_some() && i + 1 == a.frames && !engine.capture_next_frame() {
             return Err("this surface cannot be read back, so --out has nothing to store".into());
@@ -418,9 +388,7 @@ fn run(a: &Args) -> Result<(), String> {
         gpu_ns.push(stats.gpu_wait_ns);
         build_ns.push(stats.cpu_build_ns);
         record_ns.push(stats.cpu_record_ns);
-        let took = t.elapsed();
-        interval_ns.push(took.as_nanos() as u64);
-        made.count(&stats, took);
+        interval_ns.push(t.elapsed().as_nanos() as u64);
         presents += stats.presents;
     }
 
@@ -476,7 +444,6 @@ fn run(a: &Args) -> Result<(), String> {
         println!("vertices         {}", last.vertices);
         println!("pipeline binds   {}", last.pipeline_binds);
         println!("pipelines built  first frame {}, last frame {}", first.pipelines_created, last.pipelines_created);
-        println!("programs made    {} in {} ns, longest picture {} ns", made.programs, made.time, made.longest);
         println!("push constants   {} bytes", last.push_constant_bytes);
         println!("uploads          {} bytes", last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
@@ -500,39 +467,13 @@ fn run(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Says something to whoever started the program: in the terminal, or in the system's log where
-/// there is none.
-fn say(what: Arguments<'_>) {
-    if !atlas_window::log(what) {
-        println!("{what}");
-    }
-}
-
 /// Says what went wrong. A file's name or a line of a script may be in it, which somebody else
 /// may have thought up: what would command the terminal, or turn the direction of writing
 /// around so that a line reads as another, is left out, and seen to be.
 fn complain(what: &str, why: &str) {
     let turns = |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let text: String = why.chars().map(|c| if c.is_control() || turns(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
-    if !atlas_window::log(format_args!("{what}: {text}")) {
-        eprintln!("{what}: {text}");
-    }
-}
-
-/// The program on Android: always in a window. `options` are what somebody gave it from outside
-/// (docs/parts/android.md).
-#[cfg(any(target_os = "android", feature = "stand-in"))]
-pub fn activity(options: &str) {
-    /// The angle of view is that of the shorter side there. From this height the globe takes as
-    /// much of it as it does on a desk.
-    const USUAL: &str = "--window --fov 35 --alt 17000000";
-    /// (On a desk that is for pictures without a window.)
-    const MEASURE: &str = "--measure";
-    let measure = options.split_whitespace().any(|option| option == MEASURE);
-    let given = USUAL.split(' ').chain(options.split_whitespace().filter(|option| *option != MEASURE)).map(String::from);
-    if let Err(why) = parse_args(given, false).and_then(|args| fly::run(&Args { measure, ..args })) {
-        complain("error", &why);
-    }
+    eprintln!("{what}: {text}");
 }
 
 /// The program for a terminal.

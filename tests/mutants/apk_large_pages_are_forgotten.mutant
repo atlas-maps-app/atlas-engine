@@ -1,8 +1,0 @@
-# 4 KB are taken for the largest page of memory there is.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-const PAGE: u64 = 0x4000;
---- replace
-const PAGE: u64 = 0x1000;
---- end

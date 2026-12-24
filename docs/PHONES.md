@@ -29,16 +29,10 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 - The picture is put together the way these GPUs want it. Most of what their makers ask for is there.
 - The air is what keeps a cheap phone from 60 pictures a second: at 1080 x 2400 even tier 0 takes 3 to 5 times the budget. Findings 1 and 2 matter most.
 - The parts of the pass are hardly merged anywhere. That is 6 bytes more per pixel and picture: worth measuring, but no disaster.
-- On Mali one program needs more numbers at a time than there are registers: lines. That makes it 10 to 45 times as dear as it need be, by
-  [Mesa's compilers](#what-compilers-say). Being mended. With northern lights the globe's did, too, and does not any more.
+- On Mali two programs need more numbers at a time than there are registers: lines, and the globe with northern lights. That makes them 3 to 45 times as
+  dear as they need be, by [Mesa's compilers](#what-compilers-say). Being mended.
 - What is known least is how good the drivers of cheap phones are (3, 12, and the table of driver bugs).
 - On the first phone, in this order: the two tests named in 12, the pictures of all other tests, GPU times (4), tiers (1), then the rest.
-
-## What has come of this page
-
-| when | what | before | now |
-|---|---|---|---|
-| 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
 
 ## Findings, the most important first
 
@@ -73,14 +67,12 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      [Qualcomm][qualcomm] wants them inside.
    - **Remedy:** a second sign that can only lower the tier: in motion, three pictures in a row more than 1.5 refreshes apart. Throw away times of 0. Start
      phones at tier 0. **Measure:** `timestampValidBits`, `timestampPeriod` and `gpu_ns` beside the profiler of the GPU's maker.
-   - **Since:** times of 0 are thrown away, and phones start at tier 0. The second sign is not there. ([android](parts/android.md))
 5. **Programs are compiled in the middle of a flight, and not kept.** Medium to large: stutter.
    - **Where, why:** each tier is a program of its own, compiled when it is first drawn (`resolve_pipelines` in `lib.rs`): 50 to 300 ms (r). `create_pipeline`
      in `crates/atlas_gpu/src/lib.rs` uses no cache. With one, 50 ms became 24 on a Mali-G76 ([Khronos][khronos], "Pipeline cache"). Android keeps none for
      Vulkan by itself, and nothing should be created while somebody interacts ([Arm][arm], "Pipeline creation in Vulkan").
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
-   - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). No more yet.
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -88,7 +80,6 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** `preTransform = currentTransform`, width and height swapped, the camera's right and up turned. Names (`name.vert`, `name.frag`) and the
      pointer must learn which way is up; globe, land and lines take any turn. A Redmi 9A reports the new turn with the old size ([PPSSPP][ppsspp],
      `VulkanContext.cpp`). **Measure:** the same view with and without. `dumpsys SurfaceFlinger` says who turns it.
-   - **Since:** done, for names and fingers too. Another size is another surface, so that the old one does no harm. ([android](parts/android.md))
 7. **The parts of the pass are hardly merged anywhere.** Medium.
    - **Where:** `create_masked_render_pass` in `layer.rs`. What becomes of it (files: [Mesa](https://github.com/chaotic-cx/mesa-mirror/tree/main/src)):
      - Mali: the mask's part stays alone, for its 4 samples and a stencil that no other part has ([Arm][arm], "Multipass rendering"). The others may merge.
@@ -113,7 +104,6 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      all and writes a warning each time. **Remedy:** always the same one, and on Android 10 none.
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
-   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 warns all the same.
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -141,22 +131,22 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 
 No phone has said anything yet, but compilers have. [Mesa](https://docs.mesa3d.org/drivers/panfrost.html) has drivers of its own for Mali (PanVK) and for
 Adreno (Turnip), and they say what they make of a program. `cargo run -p xtask -- phones` has the engine make its pipelines on them, for GPUs that are only
-played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they are in the commit that changed this table last:
+played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they were in the commit that brought this section:
 
 | program | Mali-G52 | Mali-G610 | Adreno 618 | Adreno 660 | Adreno 730 to 750 |
 |---|---:|---:|---:|---:|---:|
 | `globe.frag` by day, tier 0 | 24.5; 1 | 7.1; 1 | 933; 12 | 930; 12 | 815; 12 |
 | `globe.frag` by day, tier 3 | 35.1; 1 | 10.9; 1 | 1,146; 16 | 1,162; 16 | 1,060; 16 |
 | `globe.frag` by day, without air | 12.4; 2 | 3.6; 1 | 550; 6 | 520; 6 | 451; 6 |
-| `globe.frag` at night, tier 0 | 49.3; 1 | 15.2; 1 | 2,017; 16 | 2,024; 16 | 1,774; 16 |
+| `globe.frag` at night, tier 0 | **148** (50); 1 | **186** (15); 1 | 1,991; 19 | 1,987; 21 | 1,774; 19 |
 | `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
 | `line.vert` | **359** (37); 1 | **365** (8); 1 | 1,042 + 1,640; 24 | 1,049 + 1,664; 32 | 952 + 1,470; 24 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
-- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory. For lines (bold) the
-  registers are full, and numbers are written to memory and read again.
+- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory. At night and for lines
+  (bold) the registers are full, and numbers are written to memory and read again.
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 one instruction more at times.
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
@@ -167,9 +157,8 @@ of it:
 
 1. **Lines on Mali.** `line.vert` needs more numbers at a time than there are registers. 22 are in arrays that it reads by a changing index. On a G52 it writes
    89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
-2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
-   else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
-   ([aurora](parts/aurora.md#measured)).
+2. **The night on Mali.** The same with northern lights: 62 written and 88 read on a G52, 84 and 104 on a G610. Memory then takes 3 times as long as all else
+   on the one, and 12 times on the other. Being mended.
 3. **Mesa's compiler for Mali goes down** with the first half of `line.vert`, why is not known. The numbers above are of the whole program
    (`BIFROST_MESA_DEBUG=noidvs`). It says nothing about phones, which have Arm's compiler, but some small computers with a Mali have Mesa's. To be tried again
    when lines are mended.
@@ -178,8 +167,7 @@ of it:
 5. **A third of what an Adreno 618 has to do by day is to wait:** 331 of 933 instructions are `nop`. (On a 730 it is a quarter.) Three others have to come
    between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the polynomial in `angle`, there is
    nothing else to do. Left as it is until a phone shows that it counts.
-6. **No Adreno writes numbers to memory,** and none did at night. But the fewer registers a program takes, the more waves of pixels are at work side by
-   side: since 2 is mended there are 12 of them at night instead of 10, on a 660 8 instead of 6, for up to 2% more instructions.
+6. **No Adreno writes numbers to memory,** not even at night.
 7. **The table at the top holds,** as far as it can be compared: without air it says 7 to 12 cycles for a Mali-G57. A core of a G610 has twice the units, and
    takes 3.6.
 
@@ -204,38 +192,6 @@ What it is worth:
 - **What it is good for:** to compare two versions of a program, to see which unit has the most to do, and whether the registers are enough. How many of those
   there are does not depend on the compiler.
 
-## How many numbers a program keeps
-
-A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 if it is to work on two of them side by side. What does not fit goes to memory and comes
-back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
-alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
-
-| program | at a time | what for |
-|---|---:|---|
-| `globe.vert` | 8 | |
-| `globe.frag` | 23 | whatever is on, but for air and northern lights |
-| `globe.frag` with air | 53 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
-| `globe.frag` with northern lights | 55 | the same, and the light in front of the air, two numbers; on the way through the northern lights, before that, 54 |
-| `land.vert` | 32 | |
-| `cover.vert` | 2 | |
-| `cover.frag` | 0 | |
-| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
-| `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
-| `name.vert` | 17 | |
-| `name.frag` | 10 | |
-| `name.turned.vert` | 17 | `name.vert` for a display that is turned, on Android |
-| `name.turned.frag` | 10 | `name.frag` for the same |
-
-A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
-named in the test with its number, and the test fails when that number changes, whether it goes up or down.
-
-This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
-and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
-the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
-`line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
-of them go into a register. No program has such numbers yet.
-
 ## Memory on the chip, and what would silently break its use
 
 These GPUs draw in small tiles that stay on the chip. What leaves it costs bandwidth and power. That is 4 bytes per pixel for the picture (0.62 GB/s at 1080 x
@@ -252,7 +208,7 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 
 | GPU, driver | bug | here |
 |---|---|---|
-| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | 720 and 1080 are none. Since: rounded down, the height with it ([drivers](DRIVERS.md#known-of-phones-drivers)) |
+| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | **720 and 1080 are none.** Round down, after the swap in 6 |
 | Adreno | a pass in which nothing is drawn does not resolve (D) | Possible: lines in sight, but no land. Paint the mask then, too |
 | Adreno | `pow()` can crash the compiler (D) | Five in `globe.frag`. `exp2(y * log2(x))` with x above 0 costs the same |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | Possible: `land.vert`, `line.vert`. Write `x < 1u` |

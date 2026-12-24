@@ -12,7 +12,7 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::above;
+use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
@@ -48,7 +48,8 @@ const BY_DAY: Features = Features::ALL
     .with(Features::ICE)
     .with(Features::RIVERS)
     .with(Features::BORDERS)
-    .with(Features::NAMES);
+    .with(Features::NAMES)
+    .with(Features::RELIEF);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -56,6 +57,8 @@ struct Picture {
     features: Features,
     tier: u8,
     output: OutputMode,
+    /// A trial: which form of light and shadow (globe.frag).
+    form: u32,
 }
 
 /// The globe has another program for every set of parts, tier and output, thousands of them. These say most:
@@ -66,7 +69,7 @@ struct Picture {
 ///   difference is what that part costs.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 fn pictures() -> Vec<Picture> {
-    let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
+    let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output, form: 0 };
     let mut all = Vec::new();
     all.extend((0..=MAX_TIER).map(|tier| picture(format!("by day, tier {tier}"), BY_DAY, tier, SDR)));
     all.extend((0..=MAX_TIER).map(|tier| picture(format!("at night, tier {tier}"), BY_DAY.with(Features::AURORA), tier, SDR)));
@@ -80,8 +83,17 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
+        ("light and shadow", Features::RELIEF),
     ] {
         all.push(picture(format!("by day, tier 0, without {what}"), BY_DAY.without(parts), 0, SDR));
+    }
+    for form in 0..9 {
+        for (what, parts) in [("", Features::NONE), (", without air", Features::ATMOSPHERE), (", bare", BY_DAY.without(Features::RELIEF))] {
+            if form == 0 && what != ", bare" {
+                continue; // it is there already
+            }
+            all.push(Picture { form, ..picture(format!("by day, tier 0{what}, form {form}"), BY_DAY.without(parts), 0, SDR) });
+        }
     }
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, OutputMode::Hdr10Pq));
@@ -90,7 +102,11 @@ fn pictures() -> Vec<Picture> {
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        pipeline_key(self.features, self.tier, self.output)
+        let mut key = in_the_frame(pipeline_key(self.features, self.tier, self.output));
+        if atlas_globe::reads_relief(&key) {
+            key.spec[15] = (f32::from_bits(key.spec[15]) + self.form as f32).to_bits();
+        }
+        key
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
@@ -102,6 +118,7 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
+            relief: atlas_relief::side(few_hills().levels()) + 2 * self.form,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -111,6 +128,16 @@ impl Picture {
         }
         Ok(frame)
     }
+}
+
+/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
+/// the image is that it reads, too, or half of it.)
+pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
+    if atlas_globe::reads_relief(&key) {
+        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
+        key.spec[key.spec_len as usize - 1] = half.to_bits();
+    }
+    key
 }
 
 /// One of the engine's programs.
@@ -306,6 +333,7 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
+        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named)?).map_err(|e| e.to_string())?;
         }

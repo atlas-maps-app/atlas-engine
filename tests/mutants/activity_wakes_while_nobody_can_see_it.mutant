@@ -1,8 +1,0 @@
-# In the background the program goes on looking up as often as in front of people.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android sleeps_while_it_cannot_be_seen
---- find
-            if state.started {
---- replace
-            if state.started || !state.leaving {
---- end

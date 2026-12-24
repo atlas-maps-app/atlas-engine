@@ -30,13 +30,6 @@ const uint NONE = 0xffffffffu; // before the first letter of a name and behind i
 layout(location = 0) flat out vec4 v_first;  // the first sample of both images: where in the picture,
 layout(location = 1) flat out uvec4 v_image; // and where in the words, in bytes, and their sizes
 
-#ifdef TURNED
-// On a display that is turned the picture lies in the image turned clockwise by so many quarters, and
-// names stand upright in the picture. So all numbers are about that, up to the end of `main`, and in
-// shaders/name.frag as well.
-layout(constant_id = 0) const uint QUARTERS = 1u;
-#endif
-
 // Where in the line the first sample of a letter's image is and where the last one, across and up.
 vec4 ends(uint letter) {
     uint box = word[2u * (letter & 0xffffu) + 1u];
@@ -88,14 +81,4 @@ void main() {
     vec3 leans = pc.lean * vec3(a.y, b.y, up);
     v_first = pc.at.xyxy + vec4(a.x + leans.x, a.y, b.x + leans.y, b.y) * step.xyxy;
     gl_Position = vec4((pc.at + vec2(across + leans.z, up) * step) * pc.pixel - 1.0, 0.0, 1.0);
-
-#ifdef TURNED
-    if (QUARTERS == 1u) {
-        gl_Position.xy = vec2(-gl_Position.y, gl_Position.x);
-    } else if (QUARTERS == 2u) {
-        gl_Position.xy = -gl_Position.xy;
-    } else {
-        gl_Position.xy = vec2(gl_Position.y, -gl_Position.x);
-    }
-#endif
 }

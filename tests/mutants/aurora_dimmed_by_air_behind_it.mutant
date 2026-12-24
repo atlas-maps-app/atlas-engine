@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_shines_through_the_air
 --- find
-radiance += front.x * KR_CURTAIN + front.y * KR_RED;
+(part == 0 ? vec3(1.0) : air)
 --- replace
-radiance += (front.x * KR_CURTAIN + front.y * KR_RED) * air;
+air
 --- end

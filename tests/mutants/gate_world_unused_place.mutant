@@ -1,8 +1,0 @@
-# The place of a block is let in, though no piece has its quarters there.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_nothing_is_left_over_behind_a_block
---- find
-let whole = PLACE * self.below.places.len() == places.len() && self.b
---- replace
-let whole = self.b
---- end

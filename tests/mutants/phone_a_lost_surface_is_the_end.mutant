@@ -1,9 +1,0 @@
-# A surface that is lost ends the program, as it does on a desk, where it means that
-# something is broken. On a phone it means that something else came to the front.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_lost_surface_comes_back
---- find
-            Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
---- replace
-            Err(why @ GpuError::SurfaceLost) if !self.window.is_handheld() => {
---- end

@@ -1,8 +1,0 @@
-# Fingers that go up lower the view.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch two_fingers_raise_the_view
---- find
-(self.y - between(places).y) * RAISE
---- replace
-(between(places).y - self.y) * RAISE
---- end

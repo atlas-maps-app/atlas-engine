@@ -1,8 +1,0 @@
-# How much of the picture a tile is does not matter.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-saturating_add(weight.into())
---- replace
-saturating_add(weight.min(1).into())
---- end

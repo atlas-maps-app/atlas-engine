@@ -1,9 +1,0 @@
-# The first block takes in all that is left, however much that is.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_what_ships_comes_out_corner_for_corner
---- find
-        fit(0..6, &below);
-        cut
---- replace
-        cut
---- end

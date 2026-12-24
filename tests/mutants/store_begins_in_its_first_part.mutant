@@ -1,8 +1,0 @@
-# Words that begin in a later part of a list are looked for in the first one.
-file: crates/atlas_store/src/parts.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-for _ in 0..range.start / PART {
---- replace
-for _ in 0..range.start / PART / 2 {
---- end

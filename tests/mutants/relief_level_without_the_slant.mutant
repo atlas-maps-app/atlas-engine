@@ -1,0 +1,9 @@
+# From the side a pixel is longer on the ground than it is wide. It reads cells that are too small,
+# and leaves some out.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_a_pixel_reads_cells_of_its_own_size
+--- find
+float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+--- replace
+float texels = RELIEF_HALF * wide;
+--- end

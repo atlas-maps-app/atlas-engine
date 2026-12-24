@@ -1,7 +1,8 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// land, optional graticule, optional atmosphere, optional aurora, optional sun,
-// the output transform, and optional dithering.
+// land, optional light and shadow on the ground, optional graticule, optional
+// atmosphere, optional aurora, optional sun, the output transform, and optional
+// dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -15,6 +16,10 @@
 // direction u in ECEF is S u (normalised) in unit space, and a length t along a
 // unit-space unit vector d is t |S^-1 d| in ECEF: the factor lies between b and
 // a and belongs to the ray, so view and sun rays each carry their own.
+
+// Numbers have 32 bits, but for what is said to do with 16 (mediump).
+precision highp float;
+precision highp int;
 
 layout(constant_id = 0) const bool F_ATMOSPHERE = true;
 layout(constant_id = 1) const bool F_GRATICULE = true;
@@ -31,6 +36,10 @@ layout(constant_id = 10) const bool F_LAND = true; // and what is on it
 layout(constant_id = 11) const bool F_ICE = true;
 layout(constant_id = 12) const bool F_RIVERS = true;
 layout(constant_id = 13) const bool F_BORDERS = true;
+layout(constant_id = 14) const bool F_RELIEF = true;
+layout(constant_id = 15) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
+
+layout(location = 1) flat in vec3 v_light; // where relief has its light from
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -48,6 +57,9 @@ layout(push_constant, std430) uniform Push {
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 // How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
+// How much the ground rises to the east and to the north on the way there: of both the root, by the
+// root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
+layout(set = 1, binding = 0) uniform mediump samplerCube u_relief;
 
 layout(location = 0) in vec3 v_aside;
 layout(location = 0) out vec4 o_color;
@@ -67,6 +79,10 @@ const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
 const float GRATICULE_MAX_LAT = 1.48352986; // 85 degrees: meridians stop here
+
+// Light and shadow on the ground (docs/parts/relief.md).
+const float RELIEF_MOST = 0.5; // (keep in sync with atlas_relief)
+const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of ground are shown as steep as they are
 
 // |o|^2 - 1 of a viewer who is far away: from 1.41 radii on, 2 600 km up. There both ways
 // to find the globe's edge are about as exact (docs/parts/globe.md).
@@ -94,14 +110,11 @@ const float MIE_G = 0.8;
 const vec3 KR_CURTAIN = vec3(1.2240e-9, 6.0757e-9, -7.6425e-10) + 0.2 * vec3(1.1406e-9, -1.0483e-9, 7.8265e-9);
 const vec3 KR_RED = vec3(6.7625e-9, -5.0694e-10, -7.4000e-11);
 const vec3 DIPOLE = vec3(0.047278, -0.152731, 0.987136); // geomagnetic north, 80.8 N 72.8 W (2025)
-const vec3 EQUATOR_X = normalize(vec3(DIPOLE.z, 0.0, -DIPOLE.x)); // two directions in the plane of the magnetic
-const vec3 EQUATOR_Y = cross(DIPOLE, EQUATOR_X);                  // equator, a quarter of a turn apart
 const float KM = 1000.0 / WGS84_A;
 const float AURORA_LO = 1.0 + 80.0 * KM;
 const float AURORA_HI = 1.0 + 330.0 * KM;
 const float AURORA_FOOT = 1.0 + 114.0 * KM; // the curtains are brightest here
 const float AURORA_TALL = 300.0; // half of the most that a pixel counts as high, km
-const float AURORA_TOP = AURORA_HI + AURORA_TALL * KM; // what passes above this sees none of it
 
 // The disc of the sun, in radians: 695 700 km at a distance of one astronomical
 // unit (docs/parts/sun.md).
@@ -171,20 +184,6 @@ vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
     return acc * (t1 * k);
 }
 
-// The aurora needs many numbers, and a GPU has few registers: a Mali 64 for a pixel. What does not
-// fit goes to memory and comes back, which took three to twelve times as long there as all the rest
-// (docs/PHONES.md). So this keeps little on its way along the ray. What takes a step or two to
-// work out is worked out again wherever it is needed, and a factor goes into the product at once.
-// `e2e_no_program_keeps_more_than_a_phone_has_room_for` counts what it keeps.
-
-// The activity, Kp, and the time in units of 1024 s (atlas_globe::pack_sky).
-float aurora_kp() {
-    return floor(pc.cam_f.w / 1024.0) * 0.1;
-}
-float aurora_time() {
-    return fract(pc.cam_f.w / 1024.0);
-}
-
 // The edges of the oval at 114 km, degrees from the magnetic pole: where it
 // reaches furthest, at midnight, and where it comes nearest, at noon.
 float aurora_reach(float kp) {
@@ -229,6 +228,7 @@ struct Widths {
     float sharp; // 1: curtains are told apart, 0: they blur into their average
     float ray;   // variance of the angle around the pole within the pixel
     float tall;  // half of what the pixel is high, km
+    vec4 folds;  // how deep the four folds are, of the distance between two curtains
 };
 
 // `pixel` is its size in km at the aurora, `rise` the share of it that is height.
@@ -238,24 +238,21 @@ Widths widths(float pixel, float rise) {
     float across = 1.2 * pixel / 244.0;
     float around = pixel * pixel / (12.0 * 2500.0 * 2500.0);
     // Variances add: a pixel is a box, a curtain across is (1 - x^2)^2.
-    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), around,
-        clamp(0.5 * pixel * rise, 0.125, AURORA_TALL));
+    return Widths(min(sqrt(0.09 * 0.09 + 0.583 * across * across), 0.5), 1.0 - smoothstep(0.5, 1.0, across), around, clamp(0.5 * pixel * rise, 0.125, AURORA_TALL),
+        vec4(0.60, 0.30, 0.10, 0.03) * exp(-0.5 * around * vec4(7.0 * 7.0, 19.0 * 19.0, 67.0 * 67.0, 251.0 * 251.0)));
 }
 
 // What the aurora is like at p. x: its strength, 1 on average along the middle
 // of the oval at midnight, and negative outside, where nothing else is known.
 // y: counts curtains, sheets that stand 2.2 degrees apart, folded and
 // drifting; whole numbers lie between two of them. z: the angle around the
-// pole from magnetic midnight, in turns. w: height in km. `midnight` is the
-// direction of magnetic midnight in the plane of the magnetic equator.
+// pole from magnetic midnight, in turns. w: height in km. `night` and `east`
+// span the plane of the magnetic equator, `night` towards magnetic midnight.
 // Every frequency around the pole and in time is whole, so nothing jumps.
-vec4 aurora_at(vec3 p, vec2 midnight, Widths w) {
-    float kp = aurora_kp();
-    float time = aurora_time();
+vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time, Widths w) {
     vec3 q = normalize(p * vec3(1.0, 1.0, B_OVER_A));
     float h = altitude(p) / KM;
-    vec2 a = vec2(dot(q, EQUATOR_X), dot(q, EQUATOR_Y));
-    a = vec2(dot(a, midnight), a.y * midnight.x - a.x * midnight.y); // towards midnight, and a quarter of a turn from there
+    vec2 a = vec2(dot(q, night), dot(q, east));
     float off = length(a); // the sine of the distance to the pole
     // Curtains and their rays stand along the magnetic field. A field line of
     // a dipole climbs as the square of that sine: what counts is the place
@@ -276,9 +273,7 @@ vec4 aurora_at(vec3 p, vec2 midnight, Widths w) {
     vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
     // Some stretches are active, others faint.
     vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
-    // How deep they are, of the distance between two curtains. A pixel leaves less of the finer ones.
-    vec4 deep = vec4(0.60, 0.30, 0.10, 0.03) * exp(w.ray * vec4(-0.5 * 7.0 * 7.0, -0.5 * 19.0 * 19.0, -0.5 * 67.0 * 67.0, -0.5 * 251.0 * 251.0));
-    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, deep), phi, h);
+    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, w.folds), phi, h);
 }
 
 // The next three are integrals, so that the mean over any stretch, short or
@@ -300,24 +295,20 @@ float curtain_below(float h) {
     return exp(-exp((114.0 - h) / 14.0));
 }
 
-// Mean light between two points of the ray, per kilometre of path and per
-// kilorayleigh of activity. First the red glow above the curtains.
-float red_light(vec4 a, vec4 b, Widths w) {
-    float dh = b.w - a.w;
-    float h = a.w + 0.5 * dh;
-    float up = sqrt(0.25 * dh * dh + w.tall * w.tall);
-    float red = (bump_below((h + up - 230.0) / 100.0) - bump_below((h - up - 230.0) / 100.0)) / (2.0 * up);
-    return 0.5 * (max(a.x, 0.0) + max(b.x, 0.0)) * red;
-}
-
-// And the curtains. The two points are `way` km apart.
-float curtain_light(vec4 a, vec4 b, float way, Widths w) {
+// Mean light between two points of the ray that are `way` km apart, per
+// kilometre of path and per kilorayleigh of activity.
+vec3 aurora_light(vec4 a, vec4 b, float way, float kp, float time, Widths w) {
+    if (max(a.x, b.x) <= 0.0) {
+        return vec3(0.0);
+    }
     a.yz = a.x < 0.0 ? b.yz : a.yz;
     b.yz = b.x < 0.0 ? a.yz : b.yz;
+    a.x = max(a.x, 0.0);
+    b.x = max(b.x, 0.0);
     float ds = b.y - a.y;
     float mid = a.y + 0.5 * ds;
     float reach = max(0.5 * abs(ds), 0.002);
-    float light = mix(1.0, (curtains(mid + reach, w.sheet) - curtains(mid - reach, w.sheet)) / (2.0 * reach), w.sharp);
+    float sheets = mix(1.0, (curtains(mid + reach, w.sheet) - curtains(mid - reach, w.sheet)) / (2.0 * reach), w.sharp);
     // Where on the way, 0 to 1, the line of sight is inside the nearest
     // curtain. The light comes from there: from this height and, for the rays
     // that stand in the curtain, this place around the pole. So both stay
@@ -330,14 +321,20 @@ float curtain_light(vec4 a, vec4 b, float way, Widths w) {
     float x0 = max(meet - half_way, 0.0);
     float x1 = min(meet + half_way, 1.0);
     float at = 0.5 * (x0 + x1);
-    light *= mix(max(a.x, 0.0), max(b.x, 0.0), at);
-    // How bright the curtain is in the middle of each half of that stretch.
-    vec2 ends = (x1 - x0) * vec2(-0.5, 0.5);
-    vec2 aside = (ds * (at + 0.5 * ends) - middle) / w.sheet;
-    aside = max(1.0 - aside * aside, 0.03);
+    float turn = b.z - a.z;
+    turn -= round(turn);
+    float phi = a.z + turn * at;
+    // Two sets of rays, 38 and 8 km apart on average, that bunch up and spread
+    // out. Each fades by itself where the way, or a pixel, passes over several.
+    float bunch = 173.0 * phi + 31.0 * time;
+    bunch -= round(bunch);
+    vec2 often = vec2(414.0, 1988.0) + 692.0 * (1.0 - 4.0 * abs(bunch)); // rays around the pole, if all were as dense
+    vec2 at_ray = vec2(414.0, 1988.0) * phi + bunch * (4.0 - 8.0 * abs(bunch)) + vec2(23.0, -23.0) * time;
+    vec2 clear = exp(-0.5 * (1.41 * turn * turn + w.ray) * often * often);
+    float rays = 1.0 + 0.35 * dot(wave(vec4(at_ray, 0.0, 0.0)).xy, vec2(clear.x, -clear.y));
+    float dh = b.w - a.w;
     // The way is straight and the Earth is not: in between it is lower than on
     // a line from end to end, by a kilometre in 220 and by 78 in 2000.
-    float dh = b.w - a.w;
     float sag = way * way / (2.0 * 6400.0);
     // How bright the curtain is at the heights the way leads through, on average
     // over each half of it. Low over the horizon the lower half is much longer
@@ -345,24 +342,20 @@ float curtain_light(vec4 a, vec4 b, float way, Widths w) {
     // half has more of its light. The pixel sees further up and down than the ray in
     // its middle, but of that no more on one half than on the other.
     float h = a.w + at * (dh - sag * (1.0 - at));
+    vec2 ends = (x1 - x0) * vec2(-0.5, 0.5);
     vec2 rise = ends * (dh - sag * (1.0 - 2.0 * at - ends)); // from there to both ends
     vec2 tall = sqrt(rise * rise + w.tall * w.tall);
-    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many) * (abs(rise) / tall));
+    vec2 own = abs(rise) / tall;
     rise = dh < 0.0 ? vec2(tall.x, -tall.y) : vec2(-tall.x, tall.y);
     vec2 halves = (vec2(curtain_below(h + rise.x), curtain_below(h + rise.y)) - curtain_below(h)) / rise;
-    light *= dot(halves, share) / (share.x + share.y);
-    // Two sets of rays, 38 and 8 km apart on average, that bunch up and spread
-    // out. Each fades by itself where the way, or a pixel, passes over several.
-    float turn = b.z - a.z;
-    turn -= round(turn);
-    float phi = a.z + turn * at;
-    float time = aurora_time();
-    float bunch = 173.0 * phi + 31.0 * time;
-    bunch -= round(bunch);
-    vec2 often = vec2(414.0, 1988.0) + 692.0 * (1.0 - 4.0 * abs(bunch)); // rays around the pole, if all were as dense
-    vec2 at_ray = vec2(414.0, 1988.0) * phi + bunch * (4.0 - 8.0 * abs(bunch)) + vec2(23.0, -23.0) * time;
-    vec2 clear = exp(-0.5 * (1.41 * turn * turn + w.ray) * often * often);
-    return light * (1.0 + 0.35 * dot(wave(vec4(at_ray, 0.0, 0.0)).xy, vec2(clear.x, -clear.y)));
+    vec2 aside = (ds * (at + 0.5 * ends) - middle) / w.sheet;
+    aside = max(1.0 - aside * aside, 0.03);
+    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many) * own);
+    float glow = dot(halves, share) / (share.x + share.y);
+    h = a.w + 0.5 * dh;
+    float up = sqrt(0.25 * dh * dh + w.tall * w.tall);
+    float red = (0.02 + 0.015 * kp) * (bump_below((h + up - 230.0) / 100.0) - bump_below((h - up - 230.0) / 100.0)) / (2.0 * up);
+    return mix(a.x, b.x, at) * sheets * rays * glow * KR_CURTAIN + 0.5 * (a.x + b.x) * red * KR_RED;
 }
 
 vec3 tonemap_aces(vec3 x) {
@@ -428,92 +421,8 @@ void main() {
     b = is_far ? 0.0 : b;
     float disc = b * b - c;
     bool hit = disc > 0.0 && down;
-    vec2 front = vec2(0.0); // light of the aurora in front of the air: of the curtains, and red
-    vec3 ground = vec3(0.0); // light from behind the air: from the ground, or else of the aurora
-    if (F_AURORA) {
-        // It comes first, as nothing of the ground and the air has to be kept then on its way. Only
-        // its light has to wait for them. (Most rays into space are done with at once.)
-        if (disc > 1.0 - AURORA_TOP * AURORA_TOP) {
-            vec2 midnight = -normalize(vec2(dot(l, EQUATOR_X), dot(l, EQUATOR_Y)));
-            // Every pixel takes its samples a little earlier or later than its
-            // neighbours do, by up to half a step. What few samples get wrong
-            // then is fine grain instead of stripes across the picture.
-            float shift = grain(gl_FragCoord.xy) - 0.5;
-            vec2 light = vec2(0.0);
-            // The ray's way through the layer, from its lowest point up on both sides: first
-            // towards the viewer, then away. Where that point lies below the layer the two do
-            // not meet.
-            for (float side = -1.0; side < 2.0; side += 2.0) {
-                // Where the ray is lowest, or where the ground ends it. The pixel sees half its
-                // height further up and down than this ray: from far away also a ray that
-                // passes above or below the layer stands for light from there.
-                float stop = hit ? c / (-b + sqrt(disc)) : -b;
-                float turn = max(stop, eye);
-                vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
-                shell = disc + (shell * shell - 1.0);
-                float far = sqrt(max(shell.y, 0.0));
-                float end = hit ? stop : -b + far;
-                float highest = side < 0.0 ? max(-b - far, eye) : end;
-                float lowest = turn;
-                if (shell.x > 0.0) {
-                    float near = -b + side * sqrt(shell.x);
-                    lowest = side < 0.0 ? min(near, end) : max(near, eye);
-                }
-                float len = (highest - lowest) * side;
-                // The first part lies in front of the air, the second behind.
-                front = light;
-                light = vec2(0.0);
-                if (len > 0.0 && aurora_between(o + d * lowest, o + d * highest, aurora_kp())) {
-                    // How high its lowest point is, and how steeply the ray climbs away from it.
-                    vec3 low = o + d * lowest;
-                    float r = length(low);
-                    float h = (r - 1.0) / KM;
-                    float climb = abs(dot(d, low));
-                    float km = (1.0 - HALF_E2 * d.z * d.z) / KM; // per unit along the ray, to 6e-6
-                    Widths w = widths(km * (lowest - eye) * pc.cam_u.w / dir_len, sqrt(max(1.0 - climb * climb / (r * r), 0.0)));
-                    // The samples lie where the light is. They begin where a curtain
-                    // does, with a hundredth of its light below, and half of them
-                    // cover the next six tenths (or six tenths of what is left, if
-                    // the ray never comes down that far). The others lie further
-                    // and further apart. From a height follows how far along the
-                    // ray it is. The dark part below belongs to the first step.
-                    // A pixel that is taller than a curtain sees light from further down.
-                    float more = w.tall / (1.0 + 225.0 / (w.tall * w.tall));
-                    vec2 high = vec2(92.6 - more, max(123.4, h + 12.9) + 0.4 * more);
-                    vec2 q = max((high - h) * KM * (2.0 + (high + h) * KM), 0.0);
-                    vec2 at = min(q / (climb + sqrt(climb * climb + q) + 1e-9), vec2(0.45, 0.9) * len);
-                    float rest = len - at.x;
-                    float middle = clamp((at.y - at.x) / rest, 0.01, 0.45);
-                    // (How that is done: docs/parts/aurora.md, "How it is drawn", 2.)
-                    float k = middle / (1.0 - 2.0 * middle);
-                    float start = lowest + side * at.x;
-                    float stretch = side * rest * k;
-                    float bend = 1.0 + k;
-                    vec4 last;
-                    float from = lowest;
-                    for (int i = 0; i <= AURORA_STEPS; ++i) {
-                        float s = (float(i) + (i < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
-                        float to = i > 0 ? start + stretch * s / (bend - s) : from;
-                        vec4 next = aurora_at(o + d * to, midnight, w);
-                        if (i > 0 && max(last.x, next.x) > 0.0) {
-                            float way = abs(to - from) * km;
-                            light.y += red_light(last, next, w) * way;
-                            light.x += curtain_light(last, next, way, w) * way;
-                        }
-                        last = next;
-                        from = to;
-                    }
-                }
-                // Kilorayleighs straight up under an average stretch of the oval,
-                // relative to the sun like everything else.
-                float kp = aurora_kp();
-                light *= 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
-                light.y *= 0.02 + 0.015 * kp;
-            }
-            ground = light.x * KR_CURTAIN + light.y * KR_RED;
-        }
-    }
     float t_ground = 0.0;
+    vec3 ground = vec3(0.0);
     vec3 s = vec3(0.0);
     if (hit) {
         t_ground = c / (-b + sqrt(disc));
@@ -521,8 +430,56 @@ void main() {
         // Geodetic normal: gradient of the ellipsoid, back in ECEF.
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
+        float land = 0.0;
+        if (F_RELIEF && RELIEF_HALF == 71.0) {
+        float ice = 0.0;
         if (F_LAND) {
-            float land = subpassLoad(u_ground).x;
+            land = subpassLoad(u_ground).x;
+            if (F_ICE) {
+                float samples = floor(21.25 * land + 0.5);
+                ice = floor(0.2 * samples);
+                samples -= 4.0 * ice;
+                land = 0.25 * samples;
+                ice /= max(samples, 1.0);
+            }
+            float below = -(b + eye) / pc.cam_u.w;
+            if (below < 1.42) {
+                land = step(below < 0.1 ? 0.125 : 0.375, land);
+            }
+        }
+            float shade = 1.0;
+            if (dot(n, l) > 0.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = pc.cam_r.yzx;
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            shade = max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            if (F_LAND) {
+                vec3 its_albedo = LAND_ALBEDO;
+                if (F_RIVERS) {
+                    its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
+                }
+                if (F_ICE) {
+                    its_albedo = mix(its_albedo, ICE_ALBEDO, ice);
+                }
+                albedo = mix(albedo, its_albedo, land);
+            }
+            albedo *= shade;
+        } else {
+        if (F_LAND) {
+            land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
             if (F_RIVERS) {
                 its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
@@ -551,13 +508,166 @@ void main() {
             }
             albedo = mix(albedo, its_albedo, land);
         }
+        }
+        if (F_RELIEF) {
+            if (RELIEF_HALF == 64.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            else if (RELIEF_HALF == 65.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = pc.cam_r.yzx;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            else if (RELIEF_HALF == 66.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = v_light;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            else if (RELIEF_HALF == 67.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = pc.cam_r.yzx;
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            else if (RELIEF_HALF == 68.0) {
+            if (dot(n, l) > 0.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            }
+            else if (RELIEF_HALF == 69.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            mediump vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
+            mediump float strong = RELIEF_MOST * steeper * (0.5 + 0.5 * land);
+            mediump vec2 at_half = at;
+            mediump vec2 slope = root * abs(root) * strong;
+            mediump float factor = max(1.0 - dot(slope, at_half), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            albedo *= factor;
+            }
+            else if (RELIEF_HALF == 70.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = pc.cam_r.yzx;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+            else if (RELIEF_HALF == 72.0) {
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = v_light;
+            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
+            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
+            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
+            }
+        }
         if (F_GRATICULE) {
             float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
             float lon = angle(s.y, s.x);
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
-            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            bool joined = F_RELIEF && (RELIEF_HALF == 70.0 || RELIEF_HALF == 71.0 || RELIEF_HALF == 72.0);
+            float w = max(joined ? (t_ground - eye) * pc.cam_u.w / dir_len / cos_i : (t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
             float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
@@ -622,7 +732,83 @@ void main() {
         }
     }
     if (F_AURORA) {
-        radiance += front.x * KR_CURTAIN + front.y * KR_RED;
+        float kp = floor(pc.cam_f.w / 1024.0) * 0.1;
+        float time = fract(pc.cam_f.w / 1024.0);
+        // Where the ray is lowest, or the ground ends it. The pixel sees half its
+        // height further up and down than this ray: from far away also a ray that
+        // passes above or below the layer stands for light from there.
+        float turn = max(hit ? t_ground : -b, eye);
+        vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
+        float disc_hi = disc + (shell.y * shell.y - 1.0);
+        if (disc_hi > 0.0) {
+            vec3 night = normalize(DIPOLE * dot(l, DIPOLE) - l);
+            vec3 east = cross(DIPOLE, night);
+            // The ray's way through the layer, on both sides of its lowest
+            // point. Where that lies below the layer the two do not meet. The
+            // ground ends the way.
+            float far = sqrt(disc_hi);
+            float end = hit ? t_ground : -b + far;
+            vec4 span = vec4(max(-b - far, eye), turn, turn, end);
+            float disc_lo = disc + (shell.x * shell.x - 1.0);
+            if (disc_lo > 0.0) {
+                float near = sqrt(disc_lo);
+                span.y = min(-b - near, end);
+                span.z = max(-b + near, eye);
+            }
+            float km = length(d * vec3(1.0, 1.0, B_OVER_A)) / KM; // per unit along the ray
+            // Kilorayleighs straight up under an average stretch of the oval,
+            // relative to the sun like everything else.
+            float brightness = 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
+            // Every pixel takes its samples a little earlier or later than its
+            // neighbours do, by up to half a step. What few samples get wrong
+            // then is fine grain instead of stripes across the picture.
+            float shift = grain(gl_FragCoord.xy) - 0.5;
+            for (int part = 0; part < 2; ++part) {
+                vec2 t = part == 0 ? span.xy : span.zw;
+                if (t.y <= t.x || !aurora_between(o + d * t.x, o + d * t.y, kp)) {
+                    continue;
+                }
+                // Its lowest point is one of its ends: how high that is, and how
+                // steeply the ray climbs away from it.
+                float lowest = part == 0 ? t.y : t.x;
+                vec3 low = o + d * lowest;
+                float r = length(low);
+                float h = (r - 1.0) / KM;
+                float climb = abs(dot(d, low));
+                Widths w = widths(km * (lowest - eye) * pc.cam_u.w / dir_len, sqrt(max(1.0 - climb * climb / (r * r), 0.0)));
+                // The samples lie where the light is. They begin where a curtain
+                // does, with a hundredth of its light below, and half of them
+                // cover the next six tenths (or six tenths of what is left, if
+                // the ray never comes down that far). The others lie further
+                // and further apart. From a height follows how far along the
+                // ray it is. The dark part below belongs to the first step.
+                // A pixel that is taller than a curtain sees light from further down.
+                float more = w.tall / (1.0 + 225.0 / (w.tall * w.tall));
+                vec2 high = vec2(92.6 - more, max(123.4, h + 12.9) + 0.4 * more);
+                vec2 q = max((high - h) * KM * (2.0 + (high + h) * KM), 0.0);
+                vec2 at = min(q / (climb + sqrt(climb * climb + q) + 1e-9), vec2(0.45, 0.9) * (t.y - t.x));
+                float rest = t.y - t.x - at.x;
+                float middle = clamp((at.y - at.x) / rest, 0.01, 0.45);
+                float bend = middle / (1.0 - 2.0 * middle);
+                vec4 last;
+                float from;
+                vec3 light = vec3(0.0);
+                for (int i = 0; i <= AURORA_STEPS; ++i) {
+                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+                    float s = (float(up) + (up > 0 && up < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
+                    float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
+                    float to = part == 0 ? t.y - x : t.x + x;
+                    vec4 next = aurora_at(o + d * to, night, east, kp, time, w);
+                    if (i > 0) {
+                        light += aurora_light(last, next, (to - from) * km, kp, time, w) * (to - from);
+                    }
+                    last = next;
+                    from = to;
+                }
+                // The first part lies in front of the air, the second behind.
+                radiance += light * (part == 0 ? vec3(1.0) : air) * (km * brightness);
+            }
+        }
         if (OUTPUT_MODE == 1) {
             radiance = max(radiance, vec3(0.0)); // sRGB cannot show a spectral red
         }

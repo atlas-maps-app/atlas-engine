@@ -1,0 +1,9 @@
+# The device is asked what it can do with flat images, and a cube is made. It may allow less for
+# those.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_gpu --test cube e2e_what_no_cube_can_be_is_refused
+--- find
+                kind.flags(),
+--- replace
+                0,
+--- end

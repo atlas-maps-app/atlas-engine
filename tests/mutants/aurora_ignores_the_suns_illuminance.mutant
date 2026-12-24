@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test light e2e_an_aurora_is_proportional_to_the_sun_too
 --- find
-light *= 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
+            float brightness = 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
 --- replace
-light *= 0.5 * pow(10.0, 0.25 * kp);
+            float brightness = 0.5 * pow(10.0, 0.25 * kp);
 --- end

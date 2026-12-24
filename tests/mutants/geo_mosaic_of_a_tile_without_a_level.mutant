@@ -1,8 +1,0 @@
-# A mosaic of one tile whose quarters are on a level that it does not have.
-file: crates/atlas_geo/src/mosaic.rs
-killed-by: -p atlas_geo --lib mosaic::tests::a_mosaic_of_one_tile_needs_a_level_below_it
---- find
-Some(tile) => (tile.level + 1, 4,
---- replace
-Some(tile) => (tile.level, 4,
---- end

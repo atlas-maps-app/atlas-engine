@@ -12,7 +12,6 @@ use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
-use std::time::Instant;
 
 const SIZE: (u32, u32) = (160, 100);
 
@@ -97,25 +96,6 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())
-}
-
-/// What it says of programs for the GPU: how many had to be made, how long that took, and how long the
-/// longest picture did. Here it is one, for the first picture, and the others are so small that they take
-/// next to no time.
-#[test]
-fn e2e_measuring_says_what_programs_cost() {
-    let _gpu = gpu_lock();
-    let since = Instant::now();
-    let (_, said) = run(&DAY, &["--no-land", "--no-atmosphere", "--tier", "0", "--size", "32x20", "--frames", "5"]);
-    let whole = since.elapsed().as_nanos() as u64;
-    let numbers = |what: &str| -> Vec<u64> {
-        let line = said.lines().find_map(|line| line.strip_prefix(what)).unwrap_or_else(|| panic!("no {what:?} in {said}"));
-        line.split([' ', ',']).filter_map(|word| word.parse().ok()).collect()
-    };
-    let [programs, making, longest] = numbers("programs made ")[..] else { panic!("{said}") };
-    assert_eq!((programs, numbers("pipelines built ")), (1, vec![1, 0]));
-    let median = numbers("frame interval ")[0];
-    assert!(0 < making && making.max(median) <= longest && longest <= whole, "{making} and {median} ns of {longest}, in {whole}");
 }
 
 #[test]

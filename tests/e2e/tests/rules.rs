@@ -10,6 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,15 +24,8 @@ fn read(root: &Path, file: &str) -> String {
 
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
-const UNSAFE_PACKAGES: &[&str] = &[
-    "crates/atlas_sys",
-    "crates/atlas_vk",
-    "crates/atlas_gpu",
-    "crates/atlas_engine",
-    "crates/atlas_measure",
-    "crates/atlas_window",
-    "crates/atlas_android",
-];
+const UNSAFE_PACKAGES: &[&str] =
+    &["crates/atlas_sys", "crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
 
 /// Files of other packages that contain it, and how often. The system starts a program by a function
 /// with C's name and C's types: that is where the program begins, and nothing else is in there. (The
@@ -169,17 +163,14 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
-    // Where Android begins it: two names that Rust's own libraries want to be there, and that are not to
-    // be seen from outside. (Debug builds have the standard library here, too.)
-    ("crates/atlas_android/src/lib.rs", &[("global_asm!", 1), ("std", 1)]),
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
     // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
     // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.) Where the program comes in a package, that has them.
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
+    // there is asked of the program's own only.)
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
     // (`--out`).
     (
@@ -207,36 +198,19 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("link(name=\"m\")", 1),
             ("link_name=\"__error\"", 1),
             ("link_name=\"pthread_cond_timedwait_relative_np\"", 1),
-            ("malloc", 1),
         ],
     ),
     // Where that question is answered.
     ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
-    // Where all memory comes from. (That `malloc` is looked for outside of the file above is for what one
-    // activity leaves to the next, below.)
-    ("crates/atlas_sys/src/memory.rs", &[("malloc", 1)]),
     ("crates/atlas_vk/src/lib.rs", &[("std", 1)]),
     // Declared and used once each, like most functions below.
     ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
-    ("crates/atlas_vk/src/trace/android.rs", &[("std", 3)]),
     // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
     ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
-    // On Android: what is in the package...
-    ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
-    // ...fingers and keys, as they come...
-    ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
-    // ...and the activity, its window, its density, the log, the one property of the system that has
-    // the options of the program, and memory for what one activity leaves to the next: Android gives
-    // that back itself, so it has to be from there.
-    ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
-    // All of the same once more, played for tests. (No other build has it, and none has the standard
-    // library.)
-    ("crates/atlas_window/src/android/stand_in.rs", STAND_IN),
-    ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -272,52 +246,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("sel_registerName", 2),
         ],
     ),
-    // What there is of Android for the program, declared once each.
-    ("crates/atlas_window/src/ndk.rs", NDK),
-];
-
-#[rustfmt::skip]
-const INPUT_OF_ANDROID: &[(&str, usize)] = &[
-    ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1),
-];
-
-#[rustfmt::skip]
-const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
-    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
-    ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
-];
-
-#[rustfmt::skip]
-const STAND_IN: &[(&str, usize)] = &[
-    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
-    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
-    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 11), ("std::env", 1),
-];
-
-/// (The field `env` of an activity is Java's, not the environment.)
-#[rustfmt::skip]
-const NDK: &[(&str, usize)] = &[
-    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
-    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
-    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std::env", 1),
 ];
 
 /// The packages that may ask the system: for everything in general, for Vulkan's driver, for a window.
@@ -406,9 +334,6 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
-        } else if name == "Shipped" && after(3).is_some_and(|t| t.is("open")) {
-            // `atlas_window::Shipped::open`
-            add("a file of the package".to_string());
         } else if name == "atlas_sys" {
             // `atlas_sys::name`, or `atlas_sys::{one, another}` where they are imported.
             let is_path = after(1).is_some_and(|t| t.is(":")) && after(2).is_some_and(|t| t.is(":"));
@@ -983,45 +908,6 @@ fn e2e_every_manifest_entry_is_a_path_dependency() {
     assert!(problems.is_empty(), "CLAUDE.md rule 1:\n  {}", problems.join("\n  "));
 }
 
-/// With `stand-in` the Android side of `atlas_window` runs on any machine, and Android's functions
-/// are played by functions of the tests. Nothing that ships may have that in it.
-#[test]
-fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
-    /// What switches it on, but for tests and the features that only hand it on under this name.
-    fn switches(manifest: &Table) -> Vec<String> {
-        let asks = |names: &Toml| matches!(names, Toml::Array(all) if format!("{all:?}").contains("stand-in"));
-        let dependencies = dependencies(manifest).into_iter().filter(|(section, _, value)| {
-            !section.contains("dev") && matches!(value, Toml::Table(entry) if entry.get("features").is_some_and(asks))
-        });
-        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
-        if let Some(Toml::Table(features)) = manifest.get("features") {
-            out.extend(features.iter().filter(|(name, on)| *name != "stand-in" && asks(on)).map(|(name, _)| format!("[features] {name}")));
-        }
-        out
-    }
-    // The check itself first.
-    let found = |text: &str| switches(&parse_toml(text).unwrap());
-    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"), ["[dependencies] a"]);
-    assert_eq!(
-        found("[target.'cfg(unix)'.dependencies.a]\npath = \"a\"\nfeatures = [\"stand-in\"]"),
-        ["[target.cfg(unix).dependencies] a"]
-    );
-    assert_eq!(found("[features]\ndefault = [\"b\", \"stand-in\"]\nb = [\"a/stand-in\"]"), ["[features] b", "[features] default"]);
-    assert_eq!(
-        found("[features]\nstand-in = [\"a/stand-in\"]\n[dev-dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"),
-        [""; 0]
-    );
-
-    let root = root();
-    let mut offers = 0;
-    for file in files(&root, &|f| f.ends_with("Cargo.toml")) {
-        let manifest = parse_toml(&read(&root, &file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-        assert_eq!(switches(&manifest), [""; 0], "{file}");
-        offers += usize::from(matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("stand-in")));
-    }
-    assert!(offers >= 1, "it has another name by now, and nobody looks for that");
-}
-
 #[test]
 fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
@@ -1405,6 +1291,18 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
+    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
+    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "relief",
+        feature: Features::RELIEF,
+        switch: 14,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[15],
+    },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -1507,7 +1405,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// half a degree to spare on either side.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 9] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1517,6 +1415,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("probe.vert", &PROBE_VERT, 0),
+        ("probe.frag", &PROBE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1577,25 +1477,23 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
 ///
-/// 19 more in the aurora are what it works out again, where before it was kept in registers. A
-/// phone's GPU has too few for all that was in them, and wrote 62 to 85 numbers to memory for every
-/// pixel. By a compiler for such GPUs a pixel at night takes 49 cycles of a Mali-G52 now and took 148,
-/// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
-/// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
-/// as long as before (0.6% more, which is as much as measurements differ).
-const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
+/// Light and shadow on the ground add 79, for every pixel of ground, whatever else is on it, and no loop:
+/// which way east and north are and where the light comes from as seen from there, how large the
+/// pixel is on the ground and which of the smaller copies of the image that is, and what a slope makes of
+/// the light (`docs/parts/relief.md`).
+const PROGRAM_BUDGET: [(Features, usize, usize); 17] = [
     (Features::NONE, 60, 0),
     (Features::GRATICULE, 154, 0),
     (Features::ATMOSPHERE, 261, 3),
     (Features::ALL, 355, 3),
-    (Features::AURORA, 622, 2),
-    (Features::ALL.with(Features::AURORA), 917, 5),
+    (Features::AURORA, 603, 2),
+    (Features::ALL.with(Features::AURORA), 898, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 960, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 974, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 984, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1606,7 +1504,20 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        994,
+        975,
+        5,
+    ),
+    (Features::RELIEF, 139, 0),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1054,
         5,
     ),
 ];
@@ -1626,6 +1537,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
+        (14, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

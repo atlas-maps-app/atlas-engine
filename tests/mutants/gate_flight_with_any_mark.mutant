@@ -1,9 +1,0 @@
-# Whatever has the right length is taken for a flight, also what another program has
-# written.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-    if r.bytes(7)? != &MARK[..7] {
---- replace
-    if r.bytes(7)?.is_empty() {
---- end

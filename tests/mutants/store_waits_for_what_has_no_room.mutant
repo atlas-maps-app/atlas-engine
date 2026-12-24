@@ -1,8 +1,0 @@
-# What is wanted and has no room is said to be still to come.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-NONE if self.could_come(link, least) => counts.waiting += 1
---- replace
-NONE if self.could_come(link, least) || self.free == 0 => counts.waiting += 1
---- end

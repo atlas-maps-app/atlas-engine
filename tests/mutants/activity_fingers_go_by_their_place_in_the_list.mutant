@@ -1,9 +1,0 @@
-# A finger is known by its index. When another one leaves, it takes that one's number,
-# and the picture leaps.
-file: crates/atlas_window/src/android/input.rs
-killed-by: -p atlas_window --test android hands_fingers_over
---- find
-                    AMotionEvent_getPointerId(event, k),
---- replace
-                    k as i32 + 0 * AMotionEvent_getPointerId(event, k),
---- end

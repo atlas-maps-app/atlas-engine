@@ -1,9 +1,0 @@
-# The first pictures of a place count too, with the times that the GPU took for the last
-# ones of the place before.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-const FIRST: u32 = 3;
---- replace
-const FIRST: u32 = 1;
---- end

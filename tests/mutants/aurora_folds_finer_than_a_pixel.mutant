@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_from_far_away
 --- find
-* exp(w.ray * vec4(
+* exp(-0.5 * around * vec4(
 --- replace
-* exp(0.0 * w.ray * vec4(
+* exp(-0.0 * around * vec4(
 --- end

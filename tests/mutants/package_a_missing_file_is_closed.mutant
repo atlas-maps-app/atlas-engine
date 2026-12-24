@@ -1,9 +1,0 @@
-# A file that is not there is closed all the same. Android's function looks into what it
-# is given, and there is nothing: the program would crash.
-file: crates/atlas_window/src/android/files.rs
-killed-by: -p atlas_window --test android reads_the_files_of_its_package
---- find
-        (!file.is_null()).then(|| Self(file))
---- replace
-        (!file.is_null()).then_some(Self(file))
---- end

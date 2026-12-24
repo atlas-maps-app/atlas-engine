@@ -1,9 +1,0 @@
-# Whether there is anybody who says how often the display shows a picture is not looked
-# at.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android knows_the_refresh_rate
---- find
-    if choreographer.is_null() || register.is_null() || unregister.is_null() {
---- replace
-    if register.is_null() || unregister.is_null() {
---- end
