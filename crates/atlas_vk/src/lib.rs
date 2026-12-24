@@ -214,6 +214,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(SwapchainFns::signatures());
     raw.extend(TimingFns::signatures());
     raw.extend(LayerFns::signatures());
+    raw.extend(SamplerFns::signatures());
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
@@ -289,6 +290,7 @@ vk_consts! {
     VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO: u32 = 27;
     VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO: u32 = 28;
     VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO: u32 = 30;
+    VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO: u32 = 31;
     VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO: u32 = 32;
     VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO: u32 = 33;
     VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO: u32 = 34;
@@ -327,6 +329,7 @@ vk_consts! {
     VK_FORMAT_UNDEFINED: u32 = 0;
     VK_FORMAT_R8_UNORM: u32 = 9;
     VK_FORMAT_R8G8_UNORM: u32 = 16;
+    VK_FORMAT_R8G8_SNORM: u32 = 17;
     VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
     VK_FORMAT_R8G8B8A8_SRGB: u32 = 43;
     VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
@@ -340,12 +343,17 @@ vk_consts! {
     VK_FORMAT_D24_UNORM_S8_UINT: u32 = 129;
     VK_FORMAT_D32_SFLOAT_S8_UINT: u32 = 130;
 
+    VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT: u32 = 0x1;
     VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT: u32 = 0x80;
     VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT: u32 = 0x100;
     VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT: u32 = 0x200;
+    VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT: u32 = 0x1000;
+    VK_FORMAT_FEATURE_TRANSFER_DST_BIT: u32 = 0x8000;
 
+    VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: u32 = 0x10;
     VK_IMAGE_TYPE_2D: u32 = 1;
     VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
+    VK_IMAGE_VIEW_TYPE_CUBE: u32 = 3;
     VK_SAMPLE_COUNT_1_BIT: u32 = 0x1;
     VK_SAMPLE_COUNT_4_BIT: u32 = 0x4;
     VK_IMAGE_TILING_OPTIMAL: u32 = 0;
@@ -409,6 +417,7 @@ vk_consts! {
     VK_PIPELINE_STAGE_HOST_BIT: u32 = 0x4000;
 
     VK_ACCESS_INPUT_ATTACHMENT_READ_BIT: u32 = 0x10;
+    VK_ACCESS_SHADER_READ_BIT: u32 = 0x20;
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT: u32 = 0x80;
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
     VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT: u32 = 0x200;
@@ -456,6 +465,11 @@ vk_consts! {
     VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 0x40;
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT: u32 = 0x80;
 
+    VK_FILTER_LINEAR: u32 = 1;
+    VK_SAMPLER_MIPMAP_MODE_LINEAR: u32 = 1;
+    VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: u32 = 2;
+
+    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER: u32 = 7;
     VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT: u32 = 10;
 
@@ -565,6 +579,12 @@ vk_structs! {
     struct VkImageViewCreateInfo = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, image: VkImage, viewType: u32, format: u32,
         components: VkComponentMapping, subresourceRange: VkImageSubresourceRange,
+    }
+    struct VkSamplerCreateInfo = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags, magFilter: u32, minFilter: u32, mipmapMode: u32,
+        addressModeU: u32, addressModeV: u32, addressModeW: u32, mipLodBias: f32, anisotropyEnable: VkBool32,
+        maxAnisotropy: f32, compareEnable: VkBool32, compareOp: u32, minLod: f32, maxLod: f32, borderColor: u32,
+        unnormalizedCoordinates: VkBool32,
     }
     struct VkBufferCreateInfo = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, size: VkDeviceSize, usage: VkFlags, sharingMode: u32,
@@ -950,6 +970,16 @@ vk_fns! {
         vkUpdateDescriptorSets: fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet);
         vkCmdBindDescriptorSets: fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32);
         vkCmdNextSubpass: fn(VkCommandBuffer, u32);
+    }
+}
+
+vk_fns! {
+    /// What images need that shaders read between their texels (device-level). Loaded with the
+    /// first one.
+    SamplerFns {
+        vkCreateSampler: fn(VkDevice, *const VkSamplerCreateInfo, Alloc, *mut VkSampler) -> VkResult;
+        vkDestroySampler: fn(VkDevice, VkSampler, Alloc);
+        vkCmdCopyBufferToImage: fn(VkCommandBuffer, VkBuffer, VkImage, u32, u32, *const VkBufferImageCopy);
     }
 }
 

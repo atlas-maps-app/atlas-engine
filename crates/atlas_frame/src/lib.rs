@@ -427,9 +427,8 @@ impl Frame {
     }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
-        // (What all tiles share is sent once for the areas, and once for the lines.)
-        let kinds = [self.tile_count(), self.line_count()].into_iter().filter(|tiles| *tiles > 0);
-        let land = kinds.map(|tiles| 4 * (LAND_WORDS + tiles * TILE_WORDS)).sum::<usize>();
+        let tiles = self.tile_count() + self.line_count();
+        let land = if tiles == 0 { 0 } else { 4 * (LAND_WORDS + tiles * TILE_WORDS) };
         let names = if self.drawn_len == 0 { 0 } else { 4 * (NAMES_WORDS + self.drawn_len * NAME_WORDS) };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names) as u32
     }
@@ -528,10 +527,7 @@ mod tests {
         }
         let lines = f.push_bytes();
         f.push_tile(TileDraw::EMPTY).unwrap();
-        // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
-        // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
-        let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (4 * TILE_WORDS as u32, 2 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();

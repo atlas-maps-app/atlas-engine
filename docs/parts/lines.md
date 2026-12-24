@@ -131,7 +131,7 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | passes | 1, in three parts | 1, in two |
 | draws | one more for each tile with rivers, and for each with borders, those for dashes alone among them (at most 128 each) | see [land](land.md) |
 | pipeline binds | one more | |
-| push constants | 104 bytes more, and 20 for each of those tiles | |
+| push constants | 20 bytes more for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
 | only while the engine has a land with lines | |
@@ -322,31 +322,31 @@ beside the picture, as it was published at first:
 
 | | pictures | off by | | covered | | before | |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| made-up lines that are the same on every level, from 1 km to 30,000 km, on ordinary screens and on finer ones | 300 | 0.0262 | 0.0276 | 99.95% | 99.93% | 0.0284 | 0.0290 |
-| those that ship, from 300 m to 60 km, as the last level has them, dashes and all | 131 | 0.0167 | 0.0158 | 100.10% | 100.12% | 0.0225 | 0.0191 |
+| made-up lines that are the same on every level, from 1 km to 30,000 km, on ordinary screens and on finer ones | 300 | 0.0262 | 0.0276 | 99.95% | 99.90% | 0.0284 | 0.0290 |
+| those that ship, from 300 m to 60 km, as the last level has them, dashes and all | 131 | 0.0167 | 0.0158 | 100.11% | 100.11% | 0.0225 | 0.0191 |
 | from 100 km to 30,000 km, where coarser tiles are drawn, against the last level | 120 | 0.0641 | 0.0755 | 99.58% | 98.17% | 0.0652 | 0.0765 |
 | lines of a map that nobody has drawn, through the assembler, against the map | 160 | 0.0567 | 0.0615 | 99.67% | 99.67% | 0.0571 | 0.0626 |
-| from close by, 1.6 m to 1 km | 200 | 0.0150 | 0.0173 | 99.98% | 99.92% | 0.4000 | 0.3527 |
-| standing on a line, looking along it through a lens of 100 to 170 degrees | 60 | 0.0060 | 0.0071 | 100.00% | 100.00% | 0.1192 | 0.0115 |
-| and in any direction, in pictures of 640 x 480 and 2560 x 100 | 160 | 0.0080 | 0.0073 | 100.01% | 100.00% | 0.5139 | 0.5413 |
-| standing on a line, 1.6 to 2.5 m up, looking back to where it comes from, up to the horizon | 40 | 0.0054 | 0.0065 | 100.01% | 100.00% | 0.0092 | 0.0097 |
-| the same on a screen with three pixels for one | 40 | 0.0035 | 0.0043 | 100.00% | 100.00% | 0.0072 | 0.0077 |
-| through a lens of 120 to 165 degrees | 40 | 0.0047 | 0.0051 | 100.01% | 100.01% | 0.0202 | 0.0088 |
-| and from 10 to 20 cm up | 40 | 0.0243 | 0.0275 | 100.08% | 100.11% | 0.4066 | 0.3688 |
-| from 10 m to 300 km, up to the horizon | 200 | 0.0255 | 0.0278 | 99.81% | 99.57% | 0.1514 | 0.0900 |
-| through a lens of 100 to 170 degrees, 1280 x 960 | 30 | 0.0215 | 0.0250 | 100.03% | 99.99% | 0.2472 | 0.1509 |
-| through one of 100 to 140 degrees, 640 x 480 | 40 | 0.0231 | 0.0283 | 99.98% | 100.08% | 0.0543 | 0.1165 |
-| in a picture of 2560 x 100 | 40 | 0.0286 | 0.0258 | 99.82% | 99.90% | 0.0566 | 0.0499 |
-| in one of 8192 x 16, which shows 149 to 176 degrees | 150 | 0.0273 | 0.0246 | 99.84% | 99.82% | 0.2381 | 0.1684 |
-| and through lenses of 20 to 60 degrees, too wide to show all of every line | 150 | 0.0087 | 0.0275 | 100.01% | 99.68% | 0.0126 | 0.0285 |
-| on screens with 1 to 8 pixels for one | 120 | 0.0132 | 0.0262 | 100.01% | 99.93% | 0.0373 | 0.0360 |
-| the same through the widest lenses that show them whole, in pictures of five shapes | 200 | 0.0133 | 0.0231 | 99.98% | 100.07% | 0.1526 | 0.0792 |
-| and sharp bends from right above, 320 x 240 | 80 | 0.0090 | 0.0078 | 100.02% | 100.00% | 0.1665 | 0.1641 |
-| lines beside the picture that reach into it, in pictures of four shapes, through ordinary lenses and the widest, with 1 to 8 pixels for one (the worst of twelve sets) | 432 | 0.0026 | 0.0032 | 100.00% | 100.00% | 0.3166 | 0.0157 |
-| exactly level or upright in the picture, from 2 m to 10,000 km | 120 | 0.0038 | 0.0053 | 100.00% | 99.99% | 0.0100 | 0.0106 |
-| the finest lines there can be, from where they begin | 200 | 0.0152 | 0.0135 | 99.98% | 99.99% | 0.0431 | 0.0708 |
-| along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
-| long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
+| from close by, 1.6 m to 1 km | 200 | 0.0150 | 0.0173 | 99.99% | 99.91% | 0.4000 | 0.3527 |
+| standing on a line, looking along it through a lens of 100 to 170 degrees | 60 | 0.0060 | 0.0071 | 100.01% | 99.96% | 0.1192 | 0.0115 |
+| and in any direction, in pictures of 640 x 480 and 2560 x 100 | 160 | 0.0080 | 0.0073 | 100.02% | 99.94% | 0.5139 | 0.5413 |
+| standing on a line, 1.6 to 2.5 m up, looking back to where it comes from, up to the horizon | 40 | 0.0054 | 0.0065 | 100.02% | 99.96% | 0.0092 | 0.0097 |
+| the same on a screen with three pixels for one | 40 | 0.0035 | 0.0043 | 100.01% | 99.94% | 0.0072 | 0.0077 |
+| through a lens of 120 to 165 degrees | 40 | 0.0047 | 0.0051 | 100.01% | 99.95% | 0.0202 | 0.0088 |
+| and from 10 to 20 cm up | 40 | 0.0243 | 0.0275 | 100.09% | 100.07% | 0.4066 | 0.3688 |
+| from 10 m to 300 km, up to the horizon | 200 | 0.0255 | 0.0278 | 99.81% | 99.56% | 0.1514 | 0.0900 |
+| through a lens of 100 to 170 degrees, 1280 x 960 | 30 | 0.0215 | 0.0250 | 100.03% | 99.96% | 0.2472 | 0.1509 |
+| through one of 100 to 140 degrees, 640 x 480 | 40 | 0.0231 | 0.0282 | 99.98% | 100.06% | 0.0543 | 0.1165 |
+| in a picture of 2560 x 100 | 40 | 0.0286 | 0.0258 | 99.83% | 99.84% | 0.0566 | 0.0499 |
+| in one of 8192 x 16, which shows 149 to 176 degrees | 150 | 0.0273 | 0.0246 | 99.85% | 99.79% | 0.2381 | 0.1684 |
+| and through lenses of 20 to 60 degrees, too wide to show all of every line | 150 | 0.0087 | 0.0275 | 100.00% | 99.64% | 0.0126 | 0.0285 |
+| on screens with 1 to 8 pixels for one | 120 | 0.0132 | 0.0262 | 100.02% | 99.91% | 0.0373 | 0.0360 |
+| the same through the widest lenses that show them whole, in pictures of five shapes | 200 | 0.0133 | 0.0231 | 99.99% | 100.02% | 0.1526 | 0.0792 |
+| and sharp bends from right above, 320 x 240 | 80 | 0.0090 | 0.0078 | 100.03% | 99.93% | 0.1665 | 0.1641 |
+| lines beside the picture that reach into it, in pictures of four shapes, through ordinary lenses and the widest, with 1 to 8 pixels for one (the worst of twelve sets) | 432 | 0.0026 | 0.0032 | 100.01% | 99.94% | 0.3166 | 0.0157 |
+| exactly level or upright in the picture, from 2 m to 10,000 km | 120 | 0.0038 | 0.0053 | 100.00% | 99.96% | 0.0100 | 0.0106 |
+| the finest lines there can be, from where they begin | 200 | 0.0152 | 0.0135 | 99.98% | 99.97% | 0.0431 | 0.0708 |
+| along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 99.98% | 0.0300 | 0.0364 |
+| long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.15% | 0.1051 | 0.1192 |
 
 What is off in the third row are lines that are simplified, and shorter for it. The fourth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of
@@ -359,12 +359,12 @@ have the last row for themselves.
 In every row it is also asked how many pixels
 
 - **show a line though none is within two pixels**: one in 96,000 between 10 m and 300 km up to
-  the horizon, one in 235,000 or fewer everywhere else, and a third of a line at most;
+  the horizon, one in 226,000 or fewer everywhere else, and a third of a line at most;
 - **show less of a line than any of their neighbours should, or more**, by a tenth of it: none
-  to one in 550, and one in 270 from afar;
-- **show nothing though a line covers 3% of them or more**: one in 3600 or fewer in most rows, one
-  in 340 from 10 to 20 cm over the ground, one in 230 against the map, one in 540 where long edges
-  are cut, and one in 120 from afar, where lines are simplified.
+  to one in 540, and one in 270 from afar;
+- **show nothing though a line covers 3% of them or more**: none from close by, one in 3600 or
+  fewer in most rows, one in 330 from 10 to 20 cm over the ground, one in 230 against the map,
+  one in 580 where long edges are cut, and one in 120 from afar, where lines are simplified.
 
 And these, one by one:
 
@@ -501,22 +501,6 @@ parallel, and did not know how far it reaches along a line: lines beside the pic
 wide for their lines one pixel in 140 showed one, until triangles ended with the picture. No test
 had asked beyond that limit. Now one does.
 
-Then **a second driver** drew it, Mesa's for the CPU, which has nothing in common with SwiftShader
-but the specification. Five tests failed with it. Its lines are the same: in the pictures of these
-tests as many pixels are beside their line, and by as much. What failed was
-
-- **the land.** It ended some pixels before the picture did ([why, and what is done about
-  it](land.md#how-it-is-drawn)). Where land is missing there is sea, and that has the colour of a
-  river.
-- **what a colour was taken for.** Light becomes a number of 16 bits. SwiftShader rounds it, and
-  Mesa's driver leaves out what does not fit. In all pictures of a test the ground was in the same
-  light, so everything that a border covers was off by the same: it seemed 0.08% narrower here,
-  and 0.05% wider there. Now each picture has an exposure of its own.
-- **what was taken for a line.** What jumps is a part of what lines cover. That had been added up
-  from all pixels, also where there is no line but only what light is rounded by. In the picture
-  with the fewest lines it was a quarter more than they cover here, and as much less there. Now
-  only pixels count that show 0.004 of a line or more.
-
 ## Known flaws
 
 - **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
@@ -544,10 +528,9 @@ tests as many pixels are beside their line, and by as much. What failed was
   it.
 - **Dashes jump where the level changes**: they are 48 steps long, which is another length on the
   ground on each level. When somebody comes closer they are drawn anew all at once, twice as many.
-  Then up to 63% of what they cover is farther than a pixel from where dashes were before, or will
-  be, and 81% in a picture that has only a few. In one of 300 x 300 pixels that is less than 1% of all
-  it shows. One level could fade into the next. That would take two draws for one, and has not been
-  tried.
+  Then up to 65% of what they cover is farther than a pixel from where dashes were before, or will
+  be. In a picture of 300 x 300 pixels that is less than 1% of all it shows. One level could fade
+  into the next. That would take two draws for one, and has not been tried.
 - Near the horizon dashes are smaller than a pixel. Then they become a line without gaps, thinner
   than others, and fainter where one looks along it.
 - **Where dashes have tiles of their own a line changes its detail where they begin**: they are
@@ -560,16 +543,11 @@ tests as many pixels are beside their line, and by as much. What failed was
   off by up to 0.9.
 - **Seen from low over the ground** a line's sharp bend or its end goes on for some pixels:
   between 10 m and 300 km up, with the horizon in the picture, one of 96,000 pixels without a
-  line near shows up to a seventh of one, and everywhere else one of 235,000 or fewer, up to a
+  line near shows up to a seventh of one, and everywhere else one of 226,000 or fewer, up to a
   third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
   to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
-- **Closer to the ground than two metres** lines get less exact. An edge may be 5 km long, 32 bits
-  know where its ends are to a quarter of a millimetre, and right before one's eyes a pixel is not
-  much more than that. How far lines are from what they should cover, looking back to where they come
-  from, is 0.01 to 0.041 from 10 to 20 cm up, and 0.02 to 0.044 from 5 to 10 cm. A test looks from 10 to
-  20 cm and allows 0.03. That holds for the places that it looks at, and not for any: with the numbers of
-  five other seeds borders are 0.0302, 0.0250, 0.0214, 0.0349 and 0.0413 off, and rivers 0.0105 to
-  0.0246. The program stays two metres over the ground, other callers need not.
+- **Closer to the ground than 10 cm** lines get less exact: 0.02 to 0.044 off from 5 to 10 cm
+  up. The program stays two metres over it, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
   the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
 - **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at
@@ -588,7 +566,7 @@ tests as many pixels are beside their line, and by as much. What failed was
   up to 0.95 of it. Beyond that, what is missing are lines that pass beside the viewer or behind
   them: around one's feet, in pictures of 2560 x 100 through lenses of 100 to 170 degrees, 27% of
   what rivers should cover and 4% of what borders should (0.51 and 0.19 off), and in 640 x 360
-  through 160 to 170 degrees, with three pixels for one, 0.9% and 0.2% (0.09 and 0.04 off). Lines
+  through 160 to 170 degrees, with three pixels for one, 0.9% and 0.3% (0.09 and 0.04 off). Lines
   before the viewer are right there, too: none is missing in pictures of 8192 x 16 through 20 to
   60 degrees. And where no line is, hardly a pixel shows one: one in a million, up to a fifth of
   it. A test asks both.

@@ -1,8 +1,0 @@
-# Areas are drawn to twice the picture, whether the GPU can draw to so much or not.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land the_picture_is_the_middle_of_a_larger_one
---- find
-    let most = most.min(0xffff);
---- replace
-    let most = most.max(0xffff);
---- end

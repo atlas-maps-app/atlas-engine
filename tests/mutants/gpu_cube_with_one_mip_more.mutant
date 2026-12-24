@@ -1,0 +1,8 @@
+# A square may go to a mip behind the last one.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+self.mip < mips(image_side)
+--- replace
+self.mip <= mips(image_side)
+--- end

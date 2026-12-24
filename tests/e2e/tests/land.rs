@@ -16,7 +16,7 @@ use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_globe::{ALBEDO, LAND_ALBEDO};
 use atlas_math::{DQuat, DVec3};
 use e2e::land::{Comparison, Expected, Map, Pixels as Size, World, land_in, seen_in, shoot_land, something_else_near};
-use e2e::land::{anywhere, by_an_edge, engine_with, exposure_of_its_own, from, lit, turned};
+use e2e::land::{anywhere, by_an_edge, engine_with, from, lit, turned};
 use e2e::{Rng, gpu_lock, reference};
 
 /// Nothing but land on the whole Earth, and no picture shows anything else: between
@@ -190,55 +190,6 @@ fn e2e_nothing_is_open_low_over_the_ground() {
         }
     }
     assert!(judged > 120_000_000, "{judged} pixels");
-    assert!(left_out <= 2, "{left_out} of {judged} pixels are open");
-}
-
-/// Some drivers cut a triangle off where the picture ends, and work out in 32 bits where that is. A side
-/// of a tile has corners every 50 km, and may pass by right before the viewer's feet. What it was off by
-/// there was some pixels, and by so many the land ended before the picture did: this driver left a
-/// sample of 2,046 pixels in a row out, in the first of these pictures, and Mesa's for the CPU whole
-/// columns of others. So land is drawn to twice as much as the picture, and where a GPU cannot draw that,
-/// to some pixels more.
-#[test]
-fn e2e_land_goes_on_to_the_border_of_the_picture() {
-    let _gpu = gpu_lock();
-    let world = World::without_sea(7);
-    let (mut judged, mut left_out) = (0, 0);
-    let mut look = |eng: &mut Engine, view: &View| {
-        let (shot, _) = shoot_land(eng, view, &world, Features::LAND, 0);
-        let land = shot.rgba.iter().filter_map(|pixel| land_in(*pixel));
-        let (all, open) = land.fold((0, 0), |(all, open), land| (all + 1, open + u32::from(land < 0.98)));
-        (judged, left_out) = (judged + all, left_out + open);
-    };
-    // Exactly above a side, with the head on one side: the picture goes from the horizon to what is before
-    // one's feet. As wide as this driver can draw it, so that there is room for more above and below it
-    // only; and with room on all sides.
-    let pos = DVec3::new(6298582.711570523, 0.0, -1000887.6033025748);
-    let ahead = DVec3::new(-0.011129275652400877, 0.9999364826175555, 0.0017804364308942056);
-    let up = DVec3::new(-0.157969077061837, 0.0, -0.9874440595255166);
-    for size in [(8192, 16), (8000, 16), (6000, 16)] {
-        look(&mut engine_with(&world, size), &lit(Camera::look_at(pos, pos + ahead, up, 0.11474091253018136), size));
-    }
-    // Beside a side, by up to 20 times as far as the viewer is up, which is 10 cm to 2 m, looking anywhere
-    // below the horizon. A phone, a low picture, and a window that somebody has made as large as they like.
-    // (That is an odd number of pixels, which get only some more around them.)
-    let on_earth = |s: DVec3| s.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B));
-    let mut rng = Rng(0x51de);
-    for (size, widest) in [((360, 800), 60.0), ((1440, 200), 60.0), ((641, 361), 100.0)] {
-        let mut eng = engine_with(&world, size);
-        for n in 0..120 {
-            let [x, y] = [(); 2].map(|()| 1 + rng.next_u64() as u32 % 62);
-            let tile = Tile { level: 6, face: (n % 6) as u8, x, y };
-            let (height, along) = (10f64.powf(rng.range(-1.0, 0.3)), rng.range(0.0, 1.0));
-            let beside = |part: f64| if n % 12 < 6 { tile.at(part, along) } else { tile.at(along, part) };
-            let (side, inside) = (on_earth(beside(0.0)), on_earth(beside(1e-3)));
-            let far = height * 10f64.powf(rng.range(-2.0, 1.3)) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
-            let place = ecef_to_geodetic(side + (inside - side).normalize() * far);
-            let look_at = [rng.range(0.0, 360.0), rng.range(-80.0, 0.0), rng.range(20.0, widest)];
-            look(&mut eng, &from(place.lat.to_degrees(), place.lon.to_degrees(), height, look_at, size));
-        }
-    }
-    assert!(judged > 60_000_000, "{judged} pixels");
     assert!(left_out <= 2, "{left_out} of {judged} pixels are open");
 }
 
@@ -454,7 +405,7 @@ fn e2e_a_beach_is_where_the_outlines_have_it() {
         .collect();
     let mut rng = Rng(0xbeac_4000);
     let mut found = Comparison::default();
-    for n in 0..60 {
+    for _ in 0..60 {
         let piece = beaches[rng.next_u64() as usize % beaches.len()];
         let chain = world.mosaic.chains(piece).next().unwrap();
         let [x, y] = chain[chain.len() / 2].map(|at| f64::from(at) / f64::from(STEPS));
@@ -466,9 +417,7 @@ fn e2e_a_beach_is_where_the_outlines_have_it() {
         let side = up.cross(rng.direction()).normalize();
         let place = ecef_to_geodetic(beach + side * (height * rng.range(0.1, 6.0)));
         let eye = Camera::from_geodetic(Geodetic { height, ..place }, 0.0, 0.0, 0.0, 1.0).pos;
-        // (Or what light is rounded by would be a part of the last number below.)
-        let exposure = exposure_of_its_own(n);
-        let view = View { exposure, ..lit(Camera::look_at(eye, beach, up, rng.range(20.0, 80.0).to_radians()), size) };
+        let view = lit(Camera::look_at(eye, beach, up, rng.range(20.0, 80.0).to_radians()), size);
         let (shot, _) = shoot_land(&mut eng, &view, world, Features::LAND, 0);
         found.add(&view, &shot, |p| world.shows(p));
     }

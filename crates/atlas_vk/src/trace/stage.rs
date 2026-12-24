@@ -41,6 +41,7 @@ pub struct Stage {
     d: DeviceFns,
     w: SwapchainFns,
     l: LayerFns,
+    r: SamplerFns,
     /// Added to the handles given, so that no two stages share one.
     base: u64,
 }
@@ -61,7 +62,7 @@ impl Stage {
         // SAFETY: every entry is replaced below or `not_played`, which never
         // returns, whatever it is called with. `traced` panics if the process
         // has another driver.
-        let (d, w, l) = unsafe {
+        let (d, w, l, r) = unsafe {
             let d = DeviceFns::load(|_| not_played as *const c_void).expect("all there");
             let l = LayerFns::load(|_| not_played as *const c_void).expect("all there");
             let d = DeviceFns {
@@ -114,9 +115,11 @@ impl Stage {
                 vkDestroyDescriptorPool: destroy,
                 ..l
             };
-            (order::device(d.traced()), order::swapchain(w.traced()), order::layers(l.traced()))
+            let r =
+                SamplerFns { vkCreateSampler: create_sampler, vkDestroySampler: destroy, vkCmdCopyBufferToImage: cmd_copy_buffer_to_image };
+            (order::device(d.traced()), order::swapchain(w.traced()), order::layers(l.traced()), order::samplers(r.traced()))
         };
-        let stage = Self { d, w, l, base: USED.fetch_add(HANDLES, Ordering::Relaxed) };
+        let stage = Self { d, w, l, r, base: USED.fetch_add(HANDLES, Ordering::Relaxed) };
         NEXT.store(stage.number(1), Ordering::Relaxed);
         let mut queue = VkQueue::NULL;
         // SAFETY (this block and all below): the commands are those above, which
@@ -319,6 +322,30 @@ impl Stage {
         unsafe { (self.l.vkUpdateDescriptorSets)(self.device(), 2, writes.as_ptr(), 0, null()) }
     }
 
+    pub fn create_sampler(&self, sampler: u64) -> VkResult {
+        NEXT.store(self.number(sampler), Ordering::Relaxed);
+        let (info, mut out) = (VkSamplerCreateInfo::new(), VkSampler::NULL);
+        unsafe { (self.r.vkCreateSampler)(self.device(), &info, null(), &mut out) }
+    }
+
+    /// Binding 2 of `set` leads to `view`, which is read with `sampler`.
+    pub fn describe_with_a_sampler(&self, set: u64, view: u64, sampler: u64) {
+        let read = VkDescriptorImageInfo {
+            sampler: VkSampler(self.number(sampler)),
+            imageView: VkImageView(self.number(view)),
+            imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        };
+        let write = VkWriteDescriptorSet {
+            dstSet: VkDescriptorSet(self.number(set)),
+            dstBinding: 2,
+            descriptorCount: 1,
+            descriptorType: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            pImageInfo: &read,
+            ..VkWriteDescriptorSet::new()
+        };
+        unsafe { (self.l.vkUpdateDescriptorSets)(self.device(), 1, &write, 0, null()) }
+    }
+
     pub fn bind_set(&self, command: u64, set: u64) {
         let (command, set) = (VkCommandBuffer(self.pointer(command)), VkDescriptorSet(self.number(set)));
         let (point, layout) = (VK_PIPELINE_BIND_POINT_GRAPHICS, VkPipelineLayout::NULL);
@@ -366,6 +393,20 @@ impl Stage {
         let (image, buffer) = (VkImage(self.number(image)), VkBuffer(self.number(buffer)));
         let command = VkCommandBuffer(self.pointer(command));
         unsafe { (self.d.vkCmdCopyImageToBuffer)(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 0, null()) }
+    }
+
+    /// Into each of these places of `image`: a mip, a corner and a size.
+    pub fn copy_to_image(&self, command: u64, buffer: u64, image: u64, places: &[(u32, [i32; 2], [u32; 2])]) {
+        let of = |&(mipLevel, [x, y], [width, height]): &(u32, [i32; 2], [u32; 2])| VkBufferImageCopy {
+            imageSubresource: VkImageSubresourceLayers { mipLevel, ..VkImageSubresourceLayers::zeroed() },
+            imageOffset: VkOffset3D { x, y, z: 0 },
+            imageExtent: VkExtent3D { width, height, depth: 1 },
+            ..VkBufferImageCopy::zeroed()
+        };
+        let regions: Vec<VkBufferImageCopy> = places.iter().map(of).collect();
+        let (command, layout) = (VkCommandBuffer(self.pointer(command)), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        let (buffer, image) = (VkBuffer(self.number(buffer)), VkImage(self.number(image)));
+        unsafe { (self.r.vkCmdCopyBufferToImage)(command, buffer, image, layout, regions.len() as u32, regions.as_ptr()) }
     }
 
     /// One command buffer that waits for the semaphore `wait` and signals
@@ -444,6 +485,9 @@ impl Stage {
     pub fn destroy_image_view(&self, view: u64) {
         unsafe { (self.d.vkDestroyImageView)(self.device(), VkImageView(self.number(view)), null()) }
     }
+    pub fn destroy_sampler(&self, sampler: u64) {
+        unsafe { (self.r.vkDestroySampler)(self.device(), VkSampler(self.number(sampler)), null()) }
+    }
     pub fn destroy_descriptor_pool(&self, pool: u64) {
         unsafe { (self.l.vkDestroyDescriptorPool)(self.device(), VkDescriptorPool(self.number(pool)), null()) }
     }
@@ -505,6 +549,7 @@ creators! {
     create_descriptor_pool(VkDescriptorPoolCreateInfo) -> VkDescriptorPool;
     create_swapchain(VkSwapchainCreateInfoKHR) -> VkSwapchainKHR;
     allocate_memory(VkMemoryAllocateInfo) -> VkDeviceMemory;
+    create_sampler(VkSamplerCreateInfo) -> VkSampler;
 }
 
 /// (`out` is valid for `count` values.)
@@ -581,6 +626,15 @@ unsafe extern "system" fn cmd_copy_image_to_buffer(
     _: VkImage,
     _: u32,
     _: VkBuffer,
+    _: u32,
+    _: *const VkBufferImageCopy,
+) {
+}
+unsafe extern "system" fn cmd_copy_buffer_to_image(
+    _: VkCommandBuffer,
+    _: VkBuffer,
+    _: VkImage,
+    _: u32,
     _: u32,
     _: *const VkBufferImageCopy,
 ) {

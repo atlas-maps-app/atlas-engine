@@ -1,0 +1,9 @@
+# No way goes east from a pole, and what comes of that counts as a wall. The whole of a face around
+# a pole has that slope when it is far away.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
+--- find
+.max(1e-30);
+--- replace
+;
+--- end

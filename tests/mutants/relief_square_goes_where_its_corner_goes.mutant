@@ -1,0 +1,9 @@
+# A square is put where its lower left cell goes. In the image another cell of it is in the upper
+# left.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes layers_are_the_faces_in_another_order
+--- find
+(side - size - x, side - size - y)
+--- replace
+(side - 1 - x, side - 1 - y)
+--- end

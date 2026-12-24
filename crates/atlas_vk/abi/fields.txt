@@ -134,6 +134,24 @@ field VkImageViewCreateInfo.viewType u32
 field VkImageViewCreateInfo.format u32
 field VkImageViewCreateInfo.components VkComponentMapping
 field VkImageViewCreateInfo.subresourceRange VkImageSubresourceRange
+field VkSamplerCreateInfo.sType u32
+field VkSamplerCreateInfo.pNext *const c_void
+field VkSamplerCreateInfo.flags VkFlags
+field VkSamplerCreateInfo.magFilter u32
+field VkSamplerCreateInfo.minFilter u32
+field VkSamplerCreateInfo.mipmapMode u32
+field VkSamplerCreateInfo.addressModeU u32
+field VkSamplerCreateInfo.addressModeV u32
+field VkSamplerCreateInfo.addressModeW u32
+field VkSamplerCreateInfo.mipLodBias f32
+field VkSamplerCreateInfo.anisotropyEnable VkBool32
+field VkSamplerCreateInfo.maxAnisotropy f32
+field VkSamplerCreateInfo.compareEnable VkBool32
+field VkSamplerCreateInfo.compareOp u32
+field VkSamplerCreateInfo.minLod f32
+field VkSamplerCreateInfo.maxLod f32
+field VkSamplerCreateInfo.borderColor u32
+field VkSamplerCreateInfo.unnormalizedCoordinates VkBool32
 field VkBufferCreateInfo.sType u32
 field VkBufferCreateInfo.pNext *const c_void
 field VkBufferCreateInfo.flags VkFlags
