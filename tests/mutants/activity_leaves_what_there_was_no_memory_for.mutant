@@ -1,0 +1,9 @@
+# There was no memory for what the program leaves, and the system is told that there are
+# bytes all the same. It would read them.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android leaves_what_the_program_has_kept
+--- find
+        *length = if left.is_null() { 0 } else { size };
+--- replace
+        *length = size;
+--- end

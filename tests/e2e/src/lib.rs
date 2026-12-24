@@ -8,17 +8,21 @@
 
 pub mod atmosphere_reference;
 pub mod aurora_reference;
+pub mod buildings;
+pub mod eye;
 pub mod failing;
 pub mod land;
 pub mod life;
 pub mod lines;
 pub mod names;
+pub mod osm;
 pub mod phones;
-pub mod probe_gen;
 pub mod reference;
 pub mod registers;
-pub mod relief;
+pub mod roofs;
 pub mod shim;
+pub mod sky;
+pub mod slopes;
 pub mod source;
 pub mod spirv;
 

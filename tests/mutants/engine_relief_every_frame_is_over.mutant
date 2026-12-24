@@ -1,8 +1,0 @@
-# When one frame is over, all count as over that have copied tiles.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_tiles_go_to_the_gpu_once
---- find
-reader.take_if(|reader| *reader == slot);
---- replace
-reader.take();
---- end

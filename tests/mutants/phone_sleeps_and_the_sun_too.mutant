@@ -1,0 +1,10 @@
+# The time that is shown goes on by what passes while the program runs. While a phone sleeps
+# nothing passes for it, and by the next morning the sun is where it was in the evening.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_sun_is
+--- find
+            app.time = app.args.time.unwrap_or_else(now) + app.moved;
+
+--- replace
+
+--- end

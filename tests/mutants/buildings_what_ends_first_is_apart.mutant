@@ -1,0 +1,8 @@
+# What ends farther to the west or to the south than another one has nothing in common with it.
+file: assembler/src/buildings/outline.rs
+killed-by: -p atlas_assembler --lib buildings::outline
+--- find
+to <= begin || end <= from
+--- replace
+to <= begin || end < to
+--- end

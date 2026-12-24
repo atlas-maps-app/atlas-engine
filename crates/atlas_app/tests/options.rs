@@ -6,12 +6,13 @@
 use atlas_camera::Camera;
 use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
 use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::Instant;
 
 const SIZE: (u32, u32) = (160, 100);
 
@@ -62,8 +63,8 @@ fn command(program: &Path, place: &Place, options: &[&str], path: &Path) -> Comm
     let mut atlas = Command::new(program);
     // All that is tested here lies under the names, which the program shows by itself since there are
     // some. They came later, and `names.rs` has what is to be said of their switch and their files. So it is
-    // with light and shadow on the ground, and `relief.rs`.
-    atlas.args(["--no-names", "--no-relief"]);
+    // with stars, and `stars.rs`.
+    atlas.args(["--no-names", "--no-stars"]);
     atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
     atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
     atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(path);
@@ -93,16 +94,37 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
-    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features), ..Scene::default() };
+    let (sky, land) = (Sky { kp, seconds: place.time }, World::given(&mut eng, features));
+    let moon = Some(moon_ecef(place.time));
+    let scene = Scene { sky, land, moon, planets: &planets(place.time), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())
 }
 
+/// What it says of programs for the GPU: how many had to be made, how long that took, and how long the
+/// longest picture did. Here it is one, for the first picture, and the others are so small that they take
+/// next to no time.
+#[test]
+fn e2e_measuring_says_what_programs_cost() {
+    let _gpu = gpu_lock();
+    let since = Instant::now();
+    let (_, said) = run(&DAY, &["--no-land", "--no-atmosphere", "--tier", "0", "--size", "32x20", "--frames", "5"]);
+    let whole = since.elapsed().as_nanos() as u64;
+    let numbers = |what: &str| -> Vec<u64> {
+        let line = said.lines().find_map(|line| line.strip_prefix(what)).unwrap_or_else(|| panic!("no {what:?} in {said}"));
+        line.split([' ', ',']).filter_map(|word| word.parse().ok()).collect()
+    };
+    let [programs, making, longest] = numbers("programs made ")[..] else { panic!("{said}") };
+    assert_eq!((programs, numbers("pipelines built ")), (1, vec![1, 0]));
+    let median = numbers("frame interval ")[0];
+    assert!(0 < making && making.max(median) <= longest && longest <= whole, "{making} and {median} ns of {longest}, in {whole}");
+}
+
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     let lit = usual.with(Features::AURORA);
     let cases: [(&Place, &[&str], Features, f32); 10] = [
         (&DAY, &[], usual, 3.0),
@@ -141,7 +163,8 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let features =
+        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -170,7 +193,7 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);

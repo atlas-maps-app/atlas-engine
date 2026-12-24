@@ -1,0 +1,8 @@
+# A half of which nobody has said the colour makes that of the other one paler.
+file: assembler/src/stars.rs
+killed-by: -p atlas_assembler --test stars e2e_stars_that_nobody_tells_apart_are_one
+--- find
+let share = mix(self.colored, other.colored);
+--- replace
+let share = mix(self.light, other.light);
+--- end

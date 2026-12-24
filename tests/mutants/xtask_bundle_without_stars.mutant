@@ -1,0 +1,8 @@
+# The application bundle is made without the stars.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+"open_sans.txt", "stars.lights", "stars.txt"]
+--- replace
+"open_sans.txt", "stars.txt"]
+--- end

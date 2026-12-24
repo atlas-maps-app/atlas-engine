@@ -272,6 +272,8 @@ impl Reader {
             1..=32 | 37..=50 => side_by_side(&values, count),
             // Determinant, Length, Distance
             33 | 66 | 67 => vec![values.concat()],
+            // UnpackSnorm2x16 to UnpackUnorm4x8: every number out of the same word.
+            60..=64 => vec![values.concat(); count],
             // Cross
             68 => {
                 let (a, b) = (&values[0], &values[1]);
@@ -676,6 +678,29 @@ mod tests {
             DONE,
         ];
         assert_eq!((keeps(&[], &pushed[..4]), keeps(&[], pushed)), (Ok(0), Ok(1)));
+    }
+
+    #[test]
+    fn what_is_packed_in_a_word_is_one_number_until_it_is_unpacked() {
+        // OpExtInstImport, and one of its functions: vec4 v = unpackUnorm4x8(word); out = dot(v, v); out = float(word);
+        let about: &[Op] = &[(11, &[60, 0])];
+        let body: &[Op] = &[
+            (ENTRY, &[PUSHED, 50, PUSH, ZERO]),
+            (LOAD, &[UINT, 51, 50]),
+            (128, &[UINT, 52, 51, EIGHT]),
+            (12, &[VEC4, 53, 60, 64, 52]),
+            (148, &[FLOAT, 54, 53, 53]),
+            (STORE, &[OUT, 54]),
+            (112, &[FLOAT, 55, 52]),
+            (STORE, &[OUT, 55]),
+            DONE,
+        ];
+        assert_eq!(keeps(about, body), Ok(5), "four numbers, and the word for later");
+        assert_eq!(keeps(about, &[&body[..6], &[DONE]].concat()), Ok(4));
+        assert_eq!(keeps(about, &[&body[..3], &body[6..]].concat()), Ok(1));
+        // Only the fourth, and later: the word waits for that while four others come and go.
+        let late: &[Op] = &[ARRIVES, (148, &[FLOAT, 54, 40, 40]), (STORE, &[OUT, 54]), body[3], (PART, &[FLOAT, 55, 53, 3])];
+        assert_eq!(keeps(about, &[&body[..3], late, &body[7..]].concat()), Ok(5));
     }
 
     #[test]

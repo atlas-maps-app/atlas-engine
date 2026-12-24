@@ -1,0 +1,8 @@
+# A building that is as high as its tower says how high the wall behind the nave is.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
+--- find
+if !self.said.is_silent() && !self.is_as_high_as_a_part(parts, SAME * steps) {
+--- replace
+if !self.said.is_silent() {
+--- end

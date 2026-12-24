@@ -1,0 +1,11 @@
+# Two corners may be in one place.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+            if to == last {
+                return self.malformed("a corner that is there twice");
+            }
+
+--- replace
+
+--- end

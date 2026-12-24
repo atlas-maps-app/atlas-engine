@@ -1,0 +1,12 @@
+# Something else comes to the front while a finger is down. When people come back it
+# still has hold of the ground.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_fingers_move_the_ground
+--- find
+                self.controls.release_all();
+                self.hands = Default::default();
+
+--- replace
+                self.controls.release_all();
+
+--- end

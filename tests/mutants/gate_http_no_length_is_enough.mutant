@@ -1,0 +1,9 @@
+# Everything up to the end is the content, as the RFC has it: a connection that was cut looks the
+# same.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+        None => Err(Refused { at, why: Why::Unsupported("content without a length") }),
+--- replace
+        None => whole(received, at, received.len() - at, most).and_then(answer),
+--- end

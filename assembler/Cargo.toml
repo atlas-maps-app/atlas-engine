@@ -8,12 +8,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Says how many steps a metre has, and makes the meshes that are tried out here.
+atlas_buildings.workspace = true
+# Reads OpenStreetMap.
+atlas_gate.workspace = true
 atlas_geo.workspace = true
 atlas_math.workspace = true
 atlas_text.workspace = true
 
 [dev-dependencies]
-atlas_gate.workspace = true
 atlas_measure.workspace = true
 
 [lints]

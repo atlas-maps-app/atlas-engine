@@ -1,0 +1,9 @@
+# Two images, where Android 10 allows it: a frame that takes a little longer than the
+# display shows one costs a second one.
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p atlas_engine a_phone_has_three_images_if_it_can
+--- find
+    let wanted = caps.minImageCount.max(3);
+--- replace
+    let wanted = caps.minImageCount.max(2);
+--- end

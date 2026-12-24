@@ -1,0 +1,8 @@
+# A part that is as large as its house and a wall more belongs to the house.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
+--- find
+const SAME: f64 = 0.125;
+--- replace
+const SAME: f64 = 0.5;
+--- end

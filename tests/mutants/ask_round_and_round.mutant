@@ -1,0 +1,8 @@
+# The number of a day is cut to 16 bits: a clock that is 179 years off is taken for a good one.
+file: crates/atlas_gate/src/ask.rs
+killed-by: -p atlas_gate --test every_request
+--- find
+u16::try_from(clock.div_euclid(86_400)).ok()?
+--- replace
+(clock.div_euclid(86_400) as u16)
+--- end

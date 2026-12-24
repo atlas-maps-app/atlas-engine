@@ -1,0 +1,8 @@
+# A file can say that all questions until the year 9999 are used up.
+file: crates/atlas_gate/src/kept.rs
+killed-by: -p atlas_gate --test kept
+--- find
+!(0..=DAY).contains(&used.saturating_sub(asked))
+--- replace
+used < asked
+--- end

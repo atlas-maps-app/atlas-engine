@@ -1,0 +1,8 @@
+# If nobody says how high a gabled roof is, it goes up by 45 degrees.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin
+--- find
+const USUAL: f64 = 0.577;
+--- replace
+const USUAL: f64 = 1.0;
+--- end

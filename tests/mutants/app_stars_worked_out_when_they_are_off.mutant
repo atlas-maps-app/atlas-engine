@@ -1,0 +1,8 @@
+# How the sky is turned is worked out when the stars are off.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app stars_are_nowhere_when_they_are_off
+--- find
+stars.filter(|_| features.contains(Features::STARS))
+--- replace
+stars.filter(|_| features.contains(Features::NONE))
+--- end

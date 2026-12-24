@@ -1,0 +1,8 @@
+# Whoever switches it off does not wake the thread. It stays for a quarter of an hour.
+file: crates/atlas_live/src/lib.rs
+killed-by: -p atlas_live --test live
+--- find
+        self.0.told.wake();
+--- replace
+
+--- end

@@ -1,0 +1,8 @@
+# A planet is drawn only while its middle is in the picture: beside it, it has no light in it.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test planets e2e_a_light_is_drawn_just_when_some_of_it_is_in_the_picture
+--- find
+< half + reach
+--- replace
+< half + 0.0 * reach
+--- end

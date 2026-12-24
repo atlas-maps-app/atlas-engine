@@ -23,11 +23,11 @@ const TIME: f64 = 1_700_045_000.0;
 const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 const NAMES: Features = BARE.with(Features::NAMES);
 
-/// The program over Europe, without the land that comes with it. (Nor light and shadow on the ground,
-/// which came later than all of this: `relief.rs` is about them.)
+/// The program over Europe, without the land that comes with it.
 fn atlas(program: &Path) -> Command {
     let mut atlas = Command::new(program);
-    atlas.args(["--no-relief", "--size", "320x200", "--tier", "1", "--time", &TIME.to_string(), "--exposure", "1"]);
+    // (Stars came later, and are what `stars.rs` is about. By day there are none to be seen.)
+    atlas.args(["--size", "320x200", "--tier", "1", "--time", &TIME.to_string(), "--exposure", "1", "--no-stars"]);
     atlas.args(["--lat", "47", "--lon", "9", "--alt", "2500000", "--pitch", "-90"]);
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);

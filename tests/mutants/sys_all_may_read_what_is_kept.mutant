@@ -1,0 +1,8 @@
+# What only its user should read may be read by everybody who uses the machine.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_is_replaced
+--- find
+const ITS_USER_ALONE: c_int = 0o600;
+--- replace
+const ITS_USER_ALONE: c_int = 0o644;
+--- end

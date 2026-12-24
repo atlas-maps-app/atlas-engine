@@ -1,0 +1,8 @@
+# What is off is left out once more, and measured as if that were something else.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program cannot_be_measured_is_left_out
+--- find
+everywhere.chain(without.filter(|case| case.parts != parts)).collect()
+--- replace
+everywhere.chain(without).collect()
+--- end

@@ -1,0 +1,8 @@
+# Whoever looks up at a part that others hold up sees through it.
+file: xtask/src/buildings.rs
+killed-by: -p xtask what_is_held_up
+--- find
+let mut added = mesh.add(solid, ground, solid.bottom > 0, links);
+--- replace
+let mut added = mesh.add(solid, ground, false, links);
+--- end

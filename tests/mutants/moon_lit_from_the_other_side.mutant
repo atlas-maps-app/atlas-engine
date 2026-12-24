@@ -1,0 +1,8 @@
+# The bright edge of the Moon points away from the sun.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_moon_looks_as_the_almanac_says
+--- find
+mat2x3 axes = mat2x3(side, cross(m, side)) * (1.0 / slant);
+--- replace
+mat2x3 axes = mat2x3(side, cross(m, side)) * (-1.0 / slant);
+--- end

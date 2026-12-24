@@ -1,0 +1,8 @@
+# A crate writes a request of its own, to a server whose name comes from somewhere else.
+file: crates/atlas_app/src/kp.rs
+killed-by: -p e2e --test rules e2e_nobody_else_knows_whom_to_ask
+--- find
+"there is no number in it"
+--- replace
+"GET /there/is/no/number/in/it HTTP/1.1"
+--- end

@@ -1,0 +1,8 @@
+# One of the smaller terms with the wrong sign: 28 seconds of arc.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+term([4, 0, 0, 0], 3_861, -11_650)
+--- replace
+term([4, 0, 0, 0], -3_861, -11_650)
+--- end

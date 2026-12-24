@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p atlas_globe --lib rivers_and_borders_have_switches_too
 --- find
-.chain(&on_the_ground).any(
+.chain(&others).any(
 --- replace
-.chain([&on_the_ground[0], &on_the_ground[1], &on_the_ground[3]]).any(
+.chain([&others[0], &others[1], &others[3], &others[4], &others[5]]).any(
 --- end

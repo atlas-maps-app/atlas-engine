@@ -1,0 +1,10 @@
+# Only the fragment program is cut. What the vertex program does for points of light stays in it when
+# they are off, and reads 48 bytes that nobody has sent.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_engine a_program_that_cannot_be_cut_is_an_error
+--- find
+let vert = atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+--- replace
+atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+    let vert: &'r [u32] = alloc::boxed::Box::leak(alloc::boxed::Box::new(vert));
+--- end

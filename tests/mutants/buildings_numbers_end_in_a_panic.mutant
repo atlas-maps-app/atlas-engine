@@ -1,0 +1,8 @@
+# What begins where 16 bits end has no place for a top.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_begins_where
+--- find
+bottom.checked_add(1).ok_or(Not::Huge)?
+--- replace
+bottom + 1
+--- end

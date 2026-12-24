@@ -9,7 +9,7 @@
 use atlas_camera::Camera;
 use atlas_engine::{Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
 use atlas_globe::look::{DAY_EXPOSURE, Eyes, NIGHT_EXPOSURE, brightest, exposure_for, light_in_view};
 use atlas_math::DVec3;
 use e2e::land::{World, shipped_file};
@@ -23,7 +23,8 @@ const TIME: f64 = 1_700_000_000.0;
 const SIZE: (u32, u32) = (320, 200);
 const KP: f32 = 4.0;
 /// What the program has switched on by itself, but for the aurora.
-const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+const PARTS: Features =
+    Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
 
 /// Tromso, looking north and up.
 fn camera() -> Camera {
@@ -53,9 +54,9 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    // (Names came later than all of this, and lie over it: they are what `names.rs` is about. So did light and
-    // shadow on the ground, which `relief.rs` is about.)
-    atlas.args(["--window", "--no-names", "--no-relief", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
+    // (Names came later than all of this, and lie over it: they are what `names.rs` is about. Then stars came,
+    // which `stars.rs` is about.)
+    atlas.args(["--window", "--no-names", "--no-stars", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
@@ -80,7 +81,9 @@ fn picture_of(view: &View, seconds: f64, features: Features) -> Vec<u8> {
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 1, output: OutputMode::SdrSrgb };
-    let scene = Scene { sky: Sky { kp: KP, seconds }, land: World::given(&mut eng, features), ..Scene::default() };
+    let (moon, planets) = (Some(moon_ecef(TIME)), planets(TIME));
+    let (sky, land) = (Sky { kp: KP, seconds }, World::given(&mut eng, features));
+    let scene = Scene { sky, land, moon, planets: &planets, ..Scene::default() };
     build_frame_with(&mut frame, view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     let rgb: Vec<u8> = decode_rgb8(eng.pixel_layout(), eng.pixels()).concat();

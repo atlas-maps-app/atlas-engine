@@ -6,6 +6,7 @@ use e2e::land::shipped_files;
 use e2e::lines::shipped_line_files;
 use e2e::names::shipped_name_files;
 use e2e::shim::{Shim, build};
+use e2e::sky::shipped_star_file;
 use e2e::source::{artefacts, root};
 use e2e::{gpu_lock, vulkan_library};
 use std::process::{Command, Output};
@@ -43,15 +44,14 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
     assert!(run.status.success(), "{}", text(&run));
     assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
-    let all = "land on, lakes on, ice on, rivers on, borders on, names on, relief on";
+    let all = "land on, lakes on, ice on, rivers on, borders on, names on, moon on, planets on, stars on";
     assert!(text(&run).contains(all), "{}", text(&run));
     // (Until there were lakes and ice the land was all that shipped, and all that was named here.
-    // Then came rivers and borders, then names, and then light and shadow on the ground.)
+    // Then came rivers and borders, then names, and then stars.)
     let mut same = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
-    let heights = root.join("assets/ground.heights");
-    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain([heights]);
-    for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters", "--heights"].iter().zip(files) {
+    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain([shipped_star_file()]);
+    for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters", "--stars"].iter().zip(files) {
         same.arg(option).arg(file);
     }
     let run = same.output().expect("start");
@@ -64,6 +64,10 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     // The letters are somebody's work, and go nowhere without saying whose, and what that person allows.
     let licence = std::fs::read_to_string(app.join("Contents/Resources/open_sans.txt")).expect("the licence of the letters");
     assert!(licence.contains("Copyright 2020 The Open Sans Project Authors") && licence.contains("SIL OPEN FONT LICENSE Version 1.1"));
+    // So are the stars, whose licence is that of the program, or a later one.
+    let whose = std::fs::read_to_string(app.join("Contents/Resources/stars.txt")).expect("whose the stars are");
+    assert!(whose.contains("Sky Map (Stardroid)") && whose.contains("GNU General Public License, version 3"), "{whose}");
+    assert!(whose.contains("Copyright (c) 2026 Penterakt LLC") && whose.contains("GPL-3.0-or-later"), "{whose}");
 
     // Without its land it draws the globe alone, and does not take what lies
     // next to it, or where a repository would have it.

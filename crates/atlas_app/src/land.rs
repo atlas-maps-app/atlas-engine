@@ -9,11 +9,12 @@ use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use atlas_sys::Path;
+use atlas_window::Shipped;
 
 /// The largest file that is read, twenty times the largest that ships, and the most memory that
 /// the areas in it may take. (To make corners of them for the GPU takes more for a moment: 250 MB
 /// for the worst file that was tried. `atlas_land` limits their number.)
-pub const LARGEST: usize = 64 << 20;
+const LARGEST: usize = 64 << 20;
 
 /// What there can be on the land: what it is called, and the file that comes with the program.
 const ON_THE_LAND: [(Features, &str, &str); 4] = [
@@ -80,10 +81,7 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
     if !features.contains(Features::LAND) {
         return Ok(None);
     }
-    let path = match &args.land {
-        Some(named) => Path::from(named),
-        None => own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?,
-    };
+    let path = named_file(args, &args.land, "--land", "land.mosaic")?;
     let land = read(&path, atlas_gate::mosaic)?;
     let on_it = OnTheLand { args, features, asked };
     let mut lakes = on_it.load(Features::LAKES, atlas_gate::mosaic)?;
@@ -166,21 +164,41 @@ impl OnTheLand<'_> {
     }
 }
 
-/// What is in a file, if there is nothing wrong with it.
+/// What is in a file, if there is nothing wrong with it. (Where the program comes in a package, a
+/// name without a folder is that of a file in there.)
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
-    let file = bytes(path)?;
-    reader(&file, LARGEST).map_err(|refused| format!("{path}: {refused}"))
+    reader(&bytes(path)?, LARGEST).map_err(|refused| wrong(path, &refused))
 }
 
-/// All bytes of a file.
-pub fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    atlas_sys::read_file(path, LARGEST).map_err(|why| format!("{path}: {why}"))
+fn wrong(path: &Path, why: &dyn core::fmt::Display) -> String {
+    format!("{path}: {why}")
 }
 
-/// A file that comes with the program. An application bundle has it inside. Else it is next
-/// to the program, or where the repository has it, seen from where `cargo` puts programs.
+/// All that is in it. (This is compiled once, and not for every kind of file.)
+fn bytes(path: &Path) -> Result<Vec<u8>, String> {
+    match Shipped::open(path) {
+        Some(shipped) => shipped.read(LARGEST).map_err(|why| wrong(path, &why)),
+        None => atlas_sys::read_file(path, LARGEST).map_err(|why| wrong(path, &why)),
+    }
+}
+
+/// A file that comes with the program. The package of a phone and an application bundle have it
+/// inside. Else it is next to the program, or where the repository has it, seen from where `cargo`
+/// puts programs.
 pub fn own_file(args: &Args, file: &str) -> Option<Path> {
+    let shipped = Path::from(file);
+    if Shipped::open(&shipped).is_some() {
+        return Some(shipped);
+    }
     let folder = args.program.as_ref()?.parent();
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(Path::is_file)
+}
+
+/// The file that somebody named with an option, or the one that comes with the program.
+pub fn named_file(args: &Args, named: &Option<String>, option: &str, own: &str) -> Result<Path, String> {
+    match named {
+        Some(named) => Ok(Path::from(named)),
+        None => own_file(args, own).ok_or_else(|| format!("{own} is not where it should be; {option} FILE says where it is")),
+    }
 }

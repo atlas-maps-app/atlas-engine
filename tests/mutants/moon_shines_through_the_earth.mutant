@@ -1,0 +1,10 @@
+# The Moon is drawn over the Earth that stands before it.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_moon_sets_behind_the_edge_of_the_earth
+--- find
+    if (F_MOON) { // in front of the sun
+        if (!hit) {
+--- replace
+    if (F_MOON) { // in front of the sun
+        if (pc.moon.w > 0.0) {
+--- end

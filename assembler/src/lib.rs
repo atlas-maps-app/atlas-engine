@@ -26,8 +26,14 @@
 //!
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
 //! `atlas_gate::Heights`.
+//!
+//! [`buildings()`] makes solids out of what is a building in OpenStreetMap.
+//!
+//! [`stars`] makes of what a list says about stars what eyes see of them. [`write_stars`] makes a file
+//! of that, `atlas_gate::stars` reads it.
 #![forbid(unsafe_code)]
 
+pub mod buildings;
 mod edges;
 mod faces;
 mod file;
@@ -40,6 +46,7 @@ mod pack;
 mod repair;
 mod rings;
 mod seas;
+mod stars;
 mod strokes;
 mod tiles;
 mod union;
@@ -49,8 +56,9 @@ use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
 use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
+pub use buildings::buildings;
 pub use edges::Edges;
-pub use file::{write, write_letters, write_names, write_strokes};
+pub use file::{write, write_letters, write_names, write_stars, write_strokes};
 pub use ground::Picture;
 pub use heights::{Level, heights};
 use inside::Inside;
@@ -58,6 +66,7 @@ pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
+pub use stars::stars;
 pub use strokes::{Kind, strokes};
 pub use union::union;
 pub use world::{Content, write_world, write_world_for};

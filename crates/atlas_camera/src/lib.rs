@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod controls;
+pub mod touch;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
 pub use controls::{EASING, FAST, FlyControls, Motion, SLOW, TURN_RATE, level_roll};

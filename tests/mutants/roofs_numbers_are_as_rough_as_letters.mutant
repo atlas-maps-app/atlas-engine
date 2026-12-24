@@ -1,0 +1,8 @@
+# A direction in degrees is that of the next wall, though it is far from there.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_lie_as_their_tags_say
+--- find
+[angle.rem_euclid(360.0), 10.0]
+--- replace
+[angle.rem_euclid(360.0), 30.0]
+--- end

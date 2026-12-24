@@ -1,0 +1,8 @@
+# The time of a number is taken for the end of its interval, not for the beginning.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+let all = self.thirds.iter().zip(0..)
+--- replace
+let all = self.thirds.iter().zip(-1..)
+--- end

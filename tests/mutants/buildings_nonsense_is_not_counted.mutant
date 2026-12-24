@@ -1,0 +1,8 @@
+# A height that is no number is ignored, and nobody hears of it.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+nonsense += u32::from(number.is_none());
+--- replace
+nonsense += 0 * u32::from(number.is_none());
+--- end

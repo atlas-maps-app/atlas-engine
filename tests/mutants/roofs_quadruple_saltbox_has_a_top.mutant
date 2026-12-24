@@ -1,0 +1,8 @@
+# What should be flat between its slopes goes on up to a ridge.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_ridges_end
+--- find
+Kind::QuadrupleSaltbox => ([0.0; 2], Some([0.5, 1.0])),
+--- replace
+Kind::QuadrupleSaltbox => ([0.0; 2], None),
+--- end

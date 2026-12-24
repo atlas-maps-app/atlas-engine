@@ -1,0 +1,8 @@
+# A state is missing, and with it perhaps one of the others, which is not noticed.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+ || states.is_some() && states != times {
+--- replace
+ {
+--- end

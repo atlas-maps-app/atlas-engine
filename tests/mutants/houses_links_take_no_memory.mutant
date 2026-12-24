@@ -1,0 +1,8 @@
+# The head of a file asks for more memory than the limit: what links take is not counted.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_memory_for_buildings
+--- find
+.sum::<usize>() + self.links() * size_of::<Link>()
+--- replace
+.sum::<usize>()
+--- end

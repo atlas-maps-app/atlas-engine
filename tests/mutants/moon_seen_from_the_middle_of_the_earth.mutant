@@ -1,0 +1,8 @@
+# The place of the viewer is left out: the Moon is up to a degree beside where it stands.
+file: crates/atlas_globe/src/moon.rs
+killed-by: -p e2e --test moon e2e_the_moon_looks_as_the_almanac_says
+--- find
+let way = place - view.camera.pos;
+--- replace
+let way = place;
+--- end

@@ -1,0 +1,9 @@
+# The system takes the fingers for a gesture of its own, and the program sees them let
+# go: it throws the Earth.
+file: crates/atlas_window/src/android/input.rs
+killed-by: -p atlas_window --test android hands_fingers_over
+--- find
+        AMOTION_EVENT_ACTION_CANCEL => (Phase::Cancelled, 0..count),
+--- replace
+        AMOTION_EVENT_ACTION_CANCEL => (Phase::Up, 0..count),
+--- end

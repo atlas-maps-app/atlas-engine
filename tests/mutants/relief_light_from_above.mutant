@@ -1,9 +1,0 @@
-# Light comes from 60 degrees up the sky instead of 45: relief is half as strong as it is said to
-# be.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
---- find
-vec3 light = sqrt(0.5) * (
---- replace
-vec3 light = 0.4 * (
---- end

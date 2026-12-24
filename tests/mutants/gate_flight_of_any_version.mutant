@@ -1,0 +1,8 @@
+# A later version puts its numbers elsewhere, and is read as if it were this one.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+    if r.bytes(1)? != &MARK[7..] {
+--- replace
+    if r.bytes(1)?.is_empty() {
+--- end

@@ -1,0 +1,8 @@
+# What ends where it begins is as high as its beginning is above the ground.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+if height < bottom { bottom + height }
+--- replace
+if height <= bottom { bottom + height }
+--- end

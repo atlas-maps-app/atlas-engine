@@ -1,0 +1,9 @@
+# The levels of a roof are counted among those that the height is shared by, but its own height is
+# not taken off before.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+Some(roof) => (height - roof) / levels,
+--- replace
+Some(_) => height / levels,
+--- end

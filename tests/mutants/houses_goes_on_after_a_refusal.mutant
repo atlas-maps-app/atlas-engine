@@ -1,0 +1,8 @@
+# Whoever goes on after a refusal gets solids that nobody wrote.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_whatever_is_in_a_tile
+--- find
+self.goes_on = read.map(|solid| solid.is_some());
+--- replace
+self.goes_on = Ok(!matches!(read, Ok(None)));
+--- end

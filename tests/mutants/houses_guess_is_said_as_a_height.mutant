@@ -1,0 +1,8 @@
+# Whoever writes names a height that was there, but was a guess, or none.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_every_building_comes_out
+--- find
+*other == (height, guessed)
+--- replace
+other.0 == height
+--- end

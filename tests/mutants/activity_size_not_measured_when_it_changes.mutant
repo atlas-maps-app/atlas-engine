@@ -1,0 +1,12 @@
+# `onNativeWindowResized` is not listened to.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android follows_the_size_of_its_window
+--- find
+unsafe extern "C" fn on_window_resized(activity: *mut ANativeActivity, _: *mut ANativeWindow) {
+    // SAFETY: see above.
+    unsafe { of(activity) }.shared.tell(State::measure);
+--- replace
+unsafe extern "C" fn on_window_resized(activity: *mut ANativeActivity, _: *mut ANativeWindow) {
+    // SAFETY: see above.
+    unsafe { of(activity) }.shared.tell(|_| ());
+--- end

@@ -1,0 +1,8 @@
+# Of a relation with two buildings the first way says how high both are.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+let is_one = all.all(|other| Some(other) == first);
+--- replace
+let is_one = all.all(|_| first.is_some());
+--- end

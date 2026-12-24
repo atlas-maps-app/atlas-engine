@@ -1,0 +1,8 @@
+# A wall that is there already is gone along in the same direction once more.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+let [b, a] = self.walls[(self.walled - 1 - back) % WALLS];
+--- replace
+let [a, b] = self.walls[(self.walled - 1 - back) % WALLS];
+--- end

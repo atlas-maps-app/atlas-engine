@@ -1,0 +1,8 @@
+# Of two walls that are as long the last one says the direction.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+if long(less(to, last)) > long(longest) {
+--- replace
+if long(less(to, last)) >= long(longest) {
+--- end

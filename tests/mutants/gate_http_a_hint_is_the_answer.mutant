@@ -1,0 +1,8 @@
+# What a server says before it answers is taken for its answer: that it goes on is a refusal then.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+if !matches!(head.status, 100 | 102..200) {
+--- replace
+if head.status != 100 {
+--- end

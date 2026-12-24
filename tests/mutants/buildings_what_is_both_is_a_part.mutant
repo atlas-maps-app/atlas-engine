@@ -1,0 +1,8 @@
+# What says that it is a building and a part is never a building, and its parts are alone.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_a_part_belongs
+--- find
+self.put(i, group, !self.areas[i].said.building);
+--- replace
+self.put(i, group, self.areas[i].said.part);
+--- end
