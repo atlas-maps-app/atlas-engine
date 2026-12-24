@@ -1,0 +1,8 @@
+# The program gives the GPU less of the time than the computed phone is told.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p pace --test today the_program_still_does
+--- find
+const GPU_SHARE: (f64, f64) = (0.85, 0.25);
+--- replace
+const GPU_SHARE: (f64, f64) = (0.80, 0.25);
+--- end

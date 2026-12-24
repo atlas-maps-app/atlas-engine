@@ -1,9 +1,0 @@
-# What outlines that cross make of each other is written, though it has more corners than any
-# reader lets in.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler --lib buildings::outline::tests::no_piece_has_more
---- find
-.sum::<usize>() > CORNERS) {
---- replace
-.sum::<usize>() > 2 * CORNERS) {
---- end

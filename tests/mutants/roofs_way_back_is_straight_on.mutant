@@ -1,9 +1,0 @@
-# Whoever comes along a ridge to a wall goes back the same way before he looks at all that is on
-# the other side.
-file: assembler/src/buildings/outline.rs
-killed-by: -p e2e --test roofs e2e_roofs_are_what
---- find
-if to == from { 2 } else { side(at, from, to).signum() }
---- replace
-side(at, from, to).signum()
---- end

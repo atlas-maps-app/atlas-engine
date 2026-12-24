@@ -1,8 +1,0 @@
-# A part of something large is no part if it is farther from its middle than that of a house may be.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_what_is_far_away_is_no_part
---- find
-(REACH / WGS84_A).max(2.0 * far)
---- replace
-(REACH / WGS84_A)
---- end

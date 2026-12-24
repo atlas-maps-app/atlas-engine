@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "assembler", "tests/e2e", "xtask"]
+members = ["crates/*", "assembler", "tests/e2e", "tests/pace", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,7 +26,6 @@ atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
-atlas_buildings = { path = "crates/atlas_buildings" }
 atlas_names = { path = "crates/atlas_names" }
 atlas_text = { path = "crates/atlas_text" }
 atlas_assembler = { path = "assembler" }

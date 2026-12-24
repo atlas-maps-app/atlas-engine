@@ -1,8 +1,0 @@
-# That a part says where it begins does not count if the building says so too.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test buildings e2e_parts_take_from
---- find
-if self.min_height.is_none() && self.min_level.is_none() {
---- replace
-if self.min_level.is_none() {
---- end

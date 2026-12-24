@@ -1,0 +1,8 @@
+# The loop goes on without an image to draw into: it would read the input earlier and earlier.
+file: tests/pace/src/today.rs
+killed-by: -p pace --test phone a_picture_waits_for_those_before_it
+--- find
+now = now.max(gone.saturating_sub(1) as f64 * refresh) + phone.record;
+--- replace
+now += phone.record;
+--- end

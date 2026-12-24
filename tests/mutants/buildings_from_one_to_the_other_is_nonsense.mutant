@@ -1,8 +1,0 @@
-# `10-12` is no height.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-.unwrap_or(text)).or_else(low)
---- replace
-.unwrap_or(text)).or_else(|| low().filter(|_| false))
---- end

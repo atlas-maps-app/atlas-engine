@@ -1,9 +1,0 @@
-# How high a roof is depends on a place that has been drawn together with another one, and is on
-# no face any more.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_any_outline
---- find
-self.faces.iter().flatten().map(|node| self.nodes[*node].far).fold(0.0, f64::max)
---- replace
-self.nodes.iter().map(|node| node.far).fold(0.0, f64::max)
---- end

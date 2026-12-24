@@ -1,8 +1,0 @@
-# The square that helps to find what is left of a building stays and is a building itself.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler --lib buildings::outline
---- find
-.filter(|[a, _]| !square.contains(a))
---- replace
-.filter(|[a, _]| a[0] < far || square.is_empty())
---- end

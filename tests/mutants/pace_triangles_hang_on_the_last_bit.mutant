@@ -1,0 +1,9 @@
+# A number that is whole but for its last bit is cut off, so on another machine there is one triangle
+# less.
+file: tests/pace/src/flights.rs
+killed-by: -p pace --test phone flights_do_not_hang
+--- find
+(top - bottom)).round() as u32
+--- replace
+(top - bottom)) as u32
+--- end

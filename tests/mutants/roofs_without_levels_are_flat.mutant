@@ -1,8 +1,0 @@
-# No levels in a roof mean that there is no roof.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test roofs e2e_roofs_begin
---- find
-|levels| *levels > 0.0 && angle.is_none()
---- replace
-|_| angle.is_none()
---- end

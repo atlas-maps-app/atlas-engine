@@ -1,9 +1,0 @@
-# Of the ways that make up an outline one that is mapped the other way round is joined with its
-# wrong end.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_an_outline_may_be_made
---- find
-ring.extend(ways[next].iter().rev().skip(1));
---- replace
-ring.extend(ways[next].iter().skip(1));
---- end

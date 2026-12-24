@@ -1,8 +1,0 @@
-# A hall with one level has a roof as high as its width makes it: five times as high as its walls.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-let most = if is_guess && walls > bottom {
---- replace
-let most = if is_guess && walls > bottom + 1e9 {
---- end

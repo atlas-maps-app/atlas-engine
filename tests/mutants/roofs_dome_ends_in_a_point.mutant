@@ -1,8 +1,0 @@
-# The top of a dome looks to the side, as that of a pyramid.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_light_falls
---- find
-arc[n] = Point { near: 0.0, high: 1.0, to: [-1.0, 0.0] };
---- replace
-arc[n] = Point { near: 0.0, high: 1.0, to: [-1.0, 1.0] };
---- end

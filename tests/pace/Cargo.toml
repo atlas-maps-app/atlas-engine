@@ -1,0 +1,18 @@
+[package]
+name = "pace"
+description = "A phone that is only computed, to judge what chooses the quality of pictures. Never part of the program."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_math.workspace = true
+atlas_geo.workspace = true
+atlas_camera.workspace = true
+atlas_frame.workspace = true
+atlas_globe.workspace = true
+
+[lints]
+workspace = true
