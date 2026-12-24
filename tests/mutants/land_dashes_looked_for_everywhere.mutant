@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/lib.rs
 killed-by: -p atlas_land --lib dashes_are_looked_for_where_they_are
 --- find
-            end_with_the_last(&mut parts[dashes_of(line)]);
+                end_with_the_last(&mut parts[part]);
 --- replace
-            let _ = end_with_the_last;
+                let _ = (part, end_with_the_last);
 --- end

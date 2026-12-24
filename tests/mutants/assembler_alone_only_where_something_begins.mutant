@@ -1,8 +1,0 @@
-# What only passes through a tile, and has no corner in it, is not said to be needed there.
-file: assembler/src/rim.rs
-killed-by: -p atlas_assembler --test alone
---- find
-None => grid.cut(segment, |at, _, _| cells.push(grid.tile(segment.face, at))),
---- replace
-None => cells.push(grid.tile(segment.face, segment.from.map(|at| grid.before(at.into()).min((1 << last) - 1)))),
---- end

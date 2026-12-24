@@ -63,16 +63,17 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 6] = [
-        ("land.vert", &LAND_VERT),
-        ("cover.vert", &COVER_VERT),
-        ("line.vert", &LINE_VERT),
-        ("line.frag", &LINE_FRAG),
-        ("name.vert", &NAME_VERT),
-        ("name.frag", &NAME_FRAG),
-    ];
+    let whole: [(&'static str, &[u32]); 4] =
+        [("land.vert", &LAND_VERT), ("cover.vert", &COVER_VERT), ("name.vert", &NAME_VERT), ("name.frag", &NAME_FRAG)];
     for (name, program) in whole {
         count(&mut most, name, program);
+    }
+    // For a land without roads, and for one with some.
+    for (name, program) in [("line.vert", &LINE_VERT[..]), ("line.frag", &LINE_FRAG)] {
+        let mut room = vec![0; program.len()];
+        for has_roads in [0, 1] {
+            count(&mut most, name, atlas_spirv::cut(program, &[has_roads], &mut room).unwrap());
+        }
     }
     // As long as the longest of those that are cut here.
     let mut room = vec![0; COVER_FRAG.len().max(NAME_TURNED_VERT.len()).max(NAME_TURNED_FRAG.len())];

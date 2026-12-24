@@ -1,9 +1,0 @@
-# What holds a place is told by outlines alone, and nobody asks the map at one place at least: an area that
-# holds all that is looked at holds nothing of it.
-file: assembler/src/cells.rs
-killed-by: -p atlas_assembler --test alone
---- find
-let mut number = holds(known);
---- replace
-let mut number = 0 * holds(known);
---- end

@@ -39,11 +39,12 @@ round the border of a tile, inside and outside take turns. A `Builder` checks al
 whoever makes the mosaic, so whoever draws it need not. [The assembler](assembler.md) makes
 them, [the gate](gate.md) reads them.
 
-**Lines in tiles** (`strokes`) are the same for [rivers and borders](lines.md). `Strokes` have
-the same tiles. In each are strokes: two corners or more on the same 4096 steps, and a rank,
-which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
-First come those of lines that are drawn as a whole, then dashes, and both stand in the order of
-their ranks: what is seen from farthest away first.
+**Lines in tiles** (`strokes`) are the same for [rivers and borders](lines.md). `Strokes` have the
+same tiles. In each are strokes: two corners or more on the same 4096 steps, and a rank, which says
+how much of the ground a pixel shows when the line begins to be seen (`seen_from`). First come those
+of lines that are drawn as a whole, then dashes, and both stand in the order of their ranks: what is
+seen from farthest away first. The rank of a [road](roads.md) says one thing more: the last bit is 1
+for a motorway, and the others say from where it is seen (`road_rank`, `road_seen_from`).
 
 **What is in one tile** can be a `Mosaic` or `Strokes` of its own: it begins with the four quarters
 of that tile where another begins with the six faces, and promises the same. That is how

@@ -1,9 +1,9 @@
 # The cosine of 90 degrees is 6.1e-17 for a computer: a line along that meridian is in one tile
 # here, and in the one beside it on the next level.
-file: assembler/src/sine.rs
-killed-by: -p atlas_assembler --lib rings
+file: assembler/src/rings.rs
+killed-by: -p atlas_assembler --test strokes lines_along_a_meridian_are_there_from_end_to_end
 --- find
-1 => [cosine, -sine],
+unless(lon.abs() == 90.0 * degree, s.x)
 --- replace
-1 => [cosine, 6.1e-17 - sine],
+unless(false, s.x)
 --- end

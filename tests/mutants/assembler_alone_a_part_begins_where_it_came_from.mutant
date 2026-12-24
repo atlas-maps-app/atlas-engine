@@ -1,9 +1,0 @@
-# What is drawn of an outline goes the way that it has where it comes into the tile, and begins there:
-# a ring that is known from elsewhere begins at another corner.
-file: assembler/src/ways.rs
-killed-by: -p atlas_assembler --test alone
---- find
-let least = part.iter().min_by_key(|step| step.key).expect("a part of a way");
---- replace
-let least = &part[0];
---- end

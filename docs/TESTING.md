@@ -16,16 +16,6 @@ cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # and of them the 2nd, 6th, 10th, ...
 ```
 
-## What `ci` needs
-
-Besides Rust and [a driver](#vulkan-driver-for-tests):
-
-- rustfmt and clippy, and `rustup target add aarch64-linux-android x86_64-linux-android`;
-- of the Android SDK the NDK, the build-tools (35 or later) and a platform (36 or later), and Java. The NDK's
-  `glslc` has to make the very shaders that are in the repository: that of r30 (30.0.16248370) does.
-
-On an Apple M1 Pro it takes half an hour, and all planted bugs (`mutants`) one after the other five hours.
-
 ## Edge to edge
 
 `tests/e2e` drives the engine the way an application does: a camera goes in, a
@@ -138,7 +128,7 @@ another application's bundle is loaded into the test process. Set
 
 The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs` and
 `relief.rs`, all in `crates/atlas_app/tests`)
-open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
+open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
 
@@ -158,29 +148,11 @@ not keep eight processors busy with that.
   four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
   they started took together at the most, looked at once a second.
 - **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
-  those. A file that draws is taken for the longer the more loops it has.
-- **Two long tests have a process of their own** (`LONG`), beside the rest of their file, and they begin.
-  That file took 627 s in one run, the next longest 360 s, and all of them together 3,331 s. By these times 5 at
-  a time are done in 812 s with that file in one piece, and in 700 s like this. The best there is would be 666 s,
-  and the order in which cargo names the files 1,014 s. The first whole run like this took 876 s, with all that runs
-  alone, and the two before it 1,336 and 1,540 s. (Others worked on that machine at the same time in all three.)
-- **What asks a clock runs alone,** one after the other when all others are done: what measures how long
-  something takes, and a window that has some seconds to itself (`live 2` in its script). `ALONE` lists these,
-  a file or a single test of one. `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not
-  in it.
-- **All other windows run beside the rest.** Their scripts go by numbers of pictures, and the program draws them
-  whether or not somebody sees the window. Four that covered each other were done in 9.9 s, and one alone in
-  4.1 s, with the same pictures to the last byte.
-- **The driver has as many threads as it likes.** On the CPU that is one for each processor, so 5 files at a time
-  bring 40 to eight processors. Fewer were tried. On the machine where this is written 2 for each took 3% less
-  time, which is less than two runs of the same differ. On GitHub's, with four processors, 3 to 6 files at a time
-  and 1, 2 or all threads took 854 to 1,537 s with SwiftShader and 600 to 875 s with Mesa. But the same choice,
-  tried twice, was 44% and 21% apart, and the best on either machine was the fourth of eight on the other. Whoever
-  tries it again needs a better way to measure first.
-- **None of them has cargo run a program.** Cargo puts it in its place anew every time. A Mac checks the file of a
-  program that begins, and ends the program without a word if the file is gone at that moment. The test of the
-  application bundle needs the developer tool, and it runs twice, with what ships and without it. The runner is
-  that tool, and says where it is (`ATLAS_XTASK`). Only without a runner the test asks cargo.
+  those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
+  take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
+- **What asks a clock runs alone,** one file after the other when all others are done: windows, and what
+  measures how long something takes. `ALONE` lists these, a file or a single test of one.
+  `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not in it.
 - **What fails beside others runs once more, alone, and that counts.** A driver on the CPU that has to share it
   may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
   last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same
@@ -229,8 +201,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
-own calculates, and those
+That is 80 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
 
@@ -366,8 +337,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
-  settings and has `spirv-val` check each result, so a shader that cannot be cut
-  is never checked in. `spirv-val` is itself put to the test each time: with half a
+  settings that the engine can ask for, and has `spirv-val` check each result, so a
+  shader that cannot be cut is never checked in. `spirv-val` is itself put to the test each time: with half a
   shader, which it has to refuse.
 - **Several checkouts.** With a build directory shared between checkouts,
   cargo may run a test binary built from the other one's sources. The guards
@@ -385,8 +356,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out twelve tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those twelve, have to be complete (`rules.rs`).
+  leaves out eleven tests that have the driver answer something wrong: only a build for tests can do
+  that. Its lists, of the files with such tests and of those eleven, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there
@@ -445,17 +416,17 @@ mapped) so a failure can be looked at.
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
-| Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 3,506 pictures: made-up lines and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide, and with lines beside the picture that reach into it: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; dashes with gaps between them, the same on any screen and as long in any picture; nothing appears at once when somebody comes closer, nothing but dashes jumps where tiles change, and nothing flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |
+| Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 3,306 pictures: made-up lines and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide, and with lines beside the picture that reach into it: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; dashes with gaps between them, the same on any screen and as long in any picture; nothing appears at once when somebody comes closer, nothing but dashes jumps where tiles change, and nothing flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |
+| Roads in the picture | those that no map has against 64 rays for every pixel, in 200 pictures from 1 km to 10,000 km up, motorways and others; which is over which where rivers, roads, motorways and borders cross; from where on there are any, and how wide they are from there |
 | Lines and the engine | drawn tile by tile, and what is not seen left out; come, go and are replaced, also in a window; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; one kind without the other; what is off decides nothing |
 | Relief in the picture | against slopes that are known in `f64`, from close by over all faces, edges and corners of the cube and around the poles, and as the whole globe: every pixel as light as the ground there makes it for a light from the upper left, however the picture is turned; slopes drawn as steep as the document says, from half a metre to 45 km for a pixel, with nothing that jumps; a cliff where it is, and light from the upper left, not a few degrees beside; out of cells as large as the pixel, wherever it is and from however far to the side; from close by no bends where cells meet, and no jump where faces do; the same at any hour, none at night and none on lines; half as steep under water, lakes too; flat ground as ever, on every output; finer level after level while it is filled |
 | Relief and the engine | comes, goes and is replaced, with land and without, in a window that changes, on another kind of screen; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes, while its image is filled and afterwards; every tile brought once, whatever becomes of the picture it was to go with, and none written to where one is copied from; without it a frame is what it always was, word for word; refused if it does not fit; in the program with a switch, a key and a file of its own, and in a window that is at rest once all of it is there, or goes on without if a tile has gone bad |
 | Names in the picture | against a picture in which every pixel is asked about every letter, in 27 views from the whole globe to a town, upside down, askew and towards the horizon, with up to three pixels for one, and on all four outputs; how much of every pixel is ink, against the outlines of the typeface; the dot where the town is; one GPU draw for a name shows all of its ink |
-| Which names | in 6000 views each one in sight, on its rank and in order, none closer to another than there has to be room, all there that surely have room; the documented rule followed by another program; 48,000 pairs of views next to each other, at each of six distances, in which none jumps, also in a crowd of more than there can be; cameras that are none |
+| Which names | in 6000 views each one in sight, on its rank and in order, none closer to another than there has to be room, all there that surely have room; the documented rule followed by another program; 60,000 pairs of views next to each other in which none jumps, also in a crowd of more than there can be; cameras that are none |
 | Names and the engine | come, go and are replaced, with and without land, in a window that changes, on another kind of screen; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; without names in sight a frame is what it always was; refused if they do not fit; in the program with a switch, a key and files of their own |
 | Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was; all of it again with lakes and ice, which cost what their tiles say, nothing while they are off and, for ice, nothing out of sight |
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; no tile taken for sea or land because of a cut a few centimetres wide or of small islands; the files that ship: the Earth's land area on every level, known places, agreement with a coarser map drawn apart, lakes on land and ice where it is |
 | Lines in tiles | both ways in latitude and longitude: a stroke wherever a line is, and none elsewhere, for all coasts of the Earth and for lines that wander over the edges and corners of the cube, a pole, both ends of the map and the borders of tiles; every rank from the level on at which it can be seen; dashes as long as they should be, told from other lines, across tiles and along the meridians where tiles meet; a line in pieces is the whole one, and the same whatever others there are; what would be too much is refused |
-| A tile made alone | out of what touches it and nothing else, given in any order: the same as that of the whole Earth, corner for corner, for coasts, fields side by side, blocks, cuts some centimetres wide and lines at the edges and corners of the cube, the poles and both ends of the map, on up to 16 levels, and for all coasts of the Earth; a place inside if, and only if, an area holds it, asked in whole numbers on the map; as close to the source as another program that reckons with fractions, and in how many tiles the two differ; a sine of our own, right to its last bits but one, and the same bits on every machine, as those of whole files |
 | The Earth in one file | the five files with areas and lines that ship and 200 made by chance come out of it, block by block, as they went in, corner for corner; no block larger than it should be, nor with more in it than a slot of the GPU's memory takes, none without its place, neighbours next to each other |
 | What is in memory of it | flights over the Earth that ships and 200 small worlds, against a reckoning that goes through the whole file for every question: the finest that is there of every tile, what is read next, what goes for it, how many blocks are there, underway, waiting, without room and refused; blocks that come late, damaged or not at all, orders of another store; nothing read twice while there is room, never more than there may be, never a hole where there was something; whoever stands still gets everything there is room for, and is then left in peace, also if one looks no further where nothing is finer; no picture takes memory; a thread that reads a real file from a disk that fails now and then |
 | Heights in tiles | every height on every level against averages worked out in another way in `f64`, within half a step; no cracks, also at the edges and corners of the cube and at the poles; the lowest, the highest and how far the ground is off each tile against every cell of the picture; what ships against published heights, and against the coasts of the land that ships |

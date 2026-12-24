@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
 --- find
-VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(VK_FORMAT_R8G8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ) }
+VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(lines.format(), VK_SAMPLE_COUNT_1_BIT, READ) }
 --- replace
-VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, storeOp: VK_ATTACHMENT_STORE_OP_STORE, ..passing(VK_FORMAT_R8G8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ) }
+VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, storeOp: VK_ATTACHMENT_STORE_OP_STORE, ..passing(lines.format(), VK_SAMPLE_COUNT_1_BIT, READ) }
 --- end

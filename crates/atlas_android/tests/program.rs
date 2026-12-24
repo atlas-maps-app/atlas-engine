@@ -747,9 +747,8 @@ fn e2e_on_android_names_come_out_of_the_package() {
 #[test]
 fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
     let _gpu = on_android();
-    // The Andes: mountains from one side of the picture to the other.
-    let above = |shape| start(-25.0, -68.0, 1.0e6, shape);
-    let options = format!("{STILL} --lat -25 --lon -68 --alt 1e6");
+    let above = |shape| start(46.0, 8.0, 2.0e6, shape);
+    let options = format!("{STILL} --lat 46 --lon 8 --alt 2e6");
     let (mut shaded, mut flat) = (Beside::with(Features::ALL.with(Features::RELIEF)), Beside::new());
     let mut files = shipped().split_off(5);
     files.truncate(1);
@@ -762,10 +761,9 @@ fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
         }
         let picture = shaded.picture(above(shape), shape);
         let without = flat.picture(above(shape), shape);
-        // What people see may be one step off, in a fiftieth of all pixels. This is more than that, and in ten times as many.
-        let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
+        let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= 4);
         let lit = picture.pixels.iter().zip(&without.pixels).filter(|(a, b)| differs((a, b))).count();
-        assert!(5 * lit > picture.pixels.len(), "light or shadow is on {lit} pixels");
+        assert!(10 * lit > picture.pixels.len(), "light or shadow is on {lit} pixels");
         stage.shows(&activity, &picture);
     }
     assert_eq!(stage.said("no relief"), 0, "{:#?}", stage.phone.log());
@@ -1423,7 +1421,7 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let settings = Settings { features: case.3, tier: case.2, output: OutputMode::SdrSrgb };
         build_frame_with(&mut frame, &view, &Scene { sky, land: Some(land), names, ..Scene::default() }, &settings).expect("a frame");
         let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-        let [rivers, borders] = Line::ALL.map(|line| frame.lines_of(line));
+        let [rivers, borders] = [Line::Rivers, Line::Borders].map(|line| frame.lines_of(line));
         let corners = [land, lakes, ice, rivers, borders].map(|tiles| tiles.iter().map(|tile| tile.count).sum());
         (corners, frame.drawn_names().len())
     };
@@ -1434,25 +1432,15 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let has_less = |other: &([u32; 5], usize)| sum(other.0) < sum(europe.0) && other.1 < europe.1;
         assert!([globe, finland, aurora].iter().all(has_less), "{globe:?} {europe:?} {finland:?} {aurora:?}");
         assert!(europe.0.iter().all(|corners| *corners > 0), "land, lakes, ice, rivers, borders: {europe:?}");
-        // How much of the picture is something else then, by so many steps or more. (Light and shadow on the ground make it a little
-        // lighter or darker. From here 16 steps are a slope of some 8%, which one cell in a hundred has, and 4 steps are one of
-        // 2%: docs/parts/relief.md.)
-        let missed = [
-            (7, 16, 16, 0.01),
-            (7, 17, 16, 0.01),
-            (7, 18, 16, 0.1),
-            (7, 19, 4, 0.01),
-            (11, 20, 16, 0.9),
-            (15, 21, 16, 0.1),
-            (15, 22, 16, 0.001),
-        ];
-        for (with, without, steps, at_least) in missed {
+        // How much of the picture is something else then.
+        let missed = [(7, 16, 0.01), (7, 17, 0.01), (7, 18, 0.1), (7, 19, 0.01), (11, 20, 0.9), (15, 21, 0.1), (15, 22, 0.001)];
+        for (with, without, at_least) in missed {
             let [with, without]: [&Case; 2] = [&all[with], &all[without]];
             let [a, b] = [with, without].map(|case| {
                 let (view, sky) = on(coarse, flown(case, n, held(coarse)));
                 beside.draw(&view, case.1.4, sky, case.3, case.2).pixels
             });
-            let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= steps);
+            let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= 16);
             let share = a.iter().zip(&b).filter(|(a, b)| differs((a, b))).count() as f64 / a.len() as f64;
             assert!(share > at_least && with.1 == without.1, "{} is {} in {share} of the picture", without.0, with.0);
         }

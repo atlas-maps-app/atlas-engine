@@ -24,8 +24,7 @@ floor of the sea.
 On a map light comes from the upper left, and so it does here, from half way up the sky, whichever way the
 picture is turned. It is a factor on the light that there is: how much more or less of it the ground gets
 than if it were flat. So flat ground looks as it does without, the sun makes day and night, and relief does not
-change with the hour. By the light of the Moon it is there as by day, for that is light on the ground, too. (The sun
-itself would show mountains at the edge of the night, and next to nothing at noon.)
+change with the hour. (The sun itself would show mountains at the edge of the night, and next to nothing at noon.)
 
 The upper left is that of what people see. On a phone that lies on its side the display may want its pictures
 [turned](android.md), and light comes from the same side of a mountain as before. The program for the corners works out where
@@ -188,10 +187,6 @@ left is, the program for the corners has said, once for all pixels. The numbers 
   to a corner, so reads across it take other texels on one side than on the other, and there was a line in the picture where
   light jumped, by up to 4 of a hundred in Japan and in the east of Turkey. Now the ways get shorter towards an edge and are
   0 at the edge itself, where both sides read the same four texels, and the line is gone.
-- **None of them goes all the way to an edge** either, but 99 hundredths of it at the most. Whoever changes the curve has to keep
-  this. Towards a corner of the cube all three axes are as long as each other, and which of the faces is read then is up to the
-  driver. Mesa's reads the corner that is meant. SwiftShader reads another one, at six of the eight, so light was off by up to
-  0.15 there, on a patch 0.3 of a cell wide. With Mesa no test can notice that.
 - **To the edges and corners of the cube** cells get smaller, in one direction as `m` and in the other as `m²`, where
   `m` is the largest coordinate of the place (1 in the middle of a face, 0.58 in a corner). The program takes the
   middle of the two, which is off by 0.4 of a level at the most, in a corner.
@@ -218,8 +213,8 @@ Without relief none of this exists. The globe's program does what it did, and on
 
 ## Measured
 
-**The program**: 109 instructions that do work more, whatever else is on (from 1,224 to 1,333 with everything, from 77
-to 186 for the bare globe). A pixel does 71 of them and one read, which mixes 8 texels of 2 bytes, or, from close by, 106
+**The program**: 108 instructions that do work more, whatever else is on (from 1,224 to 1,332 with everything, from 77
+to 185 for the bare globe). A pixel does 71 of them and one read, which mixes 8 texels of 2 bytes, or, from close by, 105
 and four reads of 4 texels each. The program for the corners has 15 more, which say where light comes from. No other part
 reads through a sampler.
 
@@ -230,12 +225,12 @@ the makers of these GPUs have other compilers.
 | | without relief | with it |
 |---|---:|---:|
 | Mali-G52, cycles for a pixel on one core | 40.96 | 45.96 |
-| Mali-G610, likewise | 12.48 | 13.92 |
-| Adreno 618, instructions | 1,372 | 1,518 |
-| Adreno 660, instructions | 1,390 | 1,556 |
-| Adreno 730 and 740, instructions | 1,213 | 1,364 |
+| Mali-G610, likewise | 12.48 | 13.88 |
+| Adreno 618, instructions | 1,372 | 1,522 |
+| Adreno 660, instructions | 1,390 | 1,560 |
+| Adreno 730 and 740, instructions | 1,213 | 1,365 |
 
-They count what a pixel does from afar and what it does from close by, as if each did both. None does, so these 11 to 12%
+They count what a pixel does from afar and what it does from close by, as if each did both. None does, so these 11 to 13%
 more are the upper end. On Adreno a pixel also waits for the image, for 30 cycles as the compiler reckons. By day the registers
 suffice as before: nothing is written to memory, and as many pixels are in work side by side. In two cases it is not so.
 Without air the Mali-G52 has one group of pixels at a time in work, and two if there is no relief. And with northern lights
@@ -255,14 +250,14 @@ narrower than that: from far away the same small copies are read. And it needs t
 **Four levels, not three**, though the fourth is 2.2 of the 2.9 MB of the file. Without it, on a display of 1080 x 2400
 pixels (reckoned as the program does it, for bare ground by day, in 14 views):
 
-| seen from (km) | a cell is so many pixels wide with four | with three | so many pixels are more than 4 of 255 steps apart |
+| seen from | a cell is so many pixels wide with four | with three | so many pixels are more than 4 of 255 steps apart |
 |---:|---:|---:|---:|
-| 17,000 | 1.3 | 2.5 | 1 to 3% |
-| 8,000 | 2.7 | 5.4 | 3 to 6% |
-| 4,000 | 5.4 | 10.7 | 3 to 10% |
-| 2,000 | 10.7 | 21.4 | 4 to 5% |
-| 1,000 | 21.4 | 42.8 | 0 to 4% |
-| 400 | 54 | 107 | 4% |
+| 17,000 km | 1.3 | 2.5 | 1 to 3% |
+| 8,000 km | 2.7 | 5.4 | 3 to 6% |
+| 4,000 km | 5.4 | 10.7 | 3 to 10% |
+| 2,000 km | 10.7 | 21.4 | 4 to 5% |
+| 1,000 km | 21.4 | 42.8 | 0 to 4% |
+| 400 km | 54 | 107 | 4% |
 
 **Filling it.** Compiled as in `atlas`, on one core of an Apple M1 Pro that had other work as well, the slopes of a tile take
 169 µs and those of a whole face 297 µs, after 175 and 136 µs for unpacking its heights. All 510 tiles take
@@ -271,7 +266,7 @@ Compiled for speed alone the slopes take 129 and 195 µs, and unpacking 80 and 6
 optimized once more, and that as the last of them is: for size, and without working on several numbers at a time.
 
 **`atlas`** has 23,296 bytes more of machine code: 14 KB to unpack heights and to make slopes of them, and the rest in the
-engine, for the image, and in the window. It has 3,184 more of constants, 1,359 of which are the GPU's programs, and 1,464 more of
+engine, for the image, and in the window. It has 3,168 more of constants, 1,342 of which are the GPU's programs, and 1,464 more of
 tables with addresses. The file is 33,120 bytes longer: it grows in steps of 16 KB, and these are two of them.
 
 ## Tests
@@ -300,7 +295,7 @@ texels, no levels and no GPU, only places in space, in `f64`:
 - from close by light has no bends where cells meet, and nothing jumps where faces do; and as one comes closer the curve
   sets in little by little;
 - a pixel reads cells of its own size, wherever and from however far to the side;
-- relief is the same at any hour, there is none at night without a Moon, and lines have none of their own;
+- relief is the same at any hour, there is none at night, and lines have none of their own;
 - it gets finer level after level while the image is filled;
 - the floor of the sea is drawn half as steep, lakes with it, and flat ground looks as ever on every output;
 - memory, objects, bytes and commands are the ones that this page says, and without relief those that they always were;

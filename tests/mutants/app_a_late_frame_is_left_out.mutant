@@ -1,8 +1,0 @@
-# Of the slowest frames one too few is told: the slowest of all is another one.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --lib what_a_frame_took_is_said_with_the_slowest_ones
---- find
-of_a_hundred(99), of_a_hundred(100))
---- replace
-of_a_hundred(99), of_a_hundred(99))
---- end

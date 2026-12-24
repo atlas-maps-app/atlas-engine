@@ -16,7 +16,9 @@ assembler](assembler.md#lines) and let in by [the gate](gate.md).
 A river has the colour of the sea, and is under the ice, if there is any. A border is orange and
 goes over everything on the ground. Where countries do not agree about it, or have not said
 where it is, it is dashed, and so is a river that is dry for a part of the year. Light and air
-are the same on them as on all that is on the ground.
+are the same on them as on all that is on the ground. [Roads](roads.md) are drawn in the same
+way, and have a document of their own: here is only what holds for all lines, and what rivers
+and borders cost.
 
 ## How wide, and from when on
 
@@ -88,10 +90,10 @@ then and look the same, and so have dashes and what is between them.
    most that one of them covers, which is less than the line does. (That is farther than one would
    think: seen from low, and not straight ahead, a row of the picture goes a long way along a line
    before it has crossed it.)
-4. **Of all edges the most.** The shares go into an image of their own with two bytes for a
-   pixel, one for rivers and one for borders, and what remains is the largest that any edge has
-   written (`VK_BLEND_OP_MAX`). So the edges of a line may overlap where it bends, in any order,
-   and no bend is seen.
+4. **Of all edges the most.** The shares go into an image of their own with two bytes for a pixel,
+   one for rivers and one for borders (and two more if the land has roads), and what remains is
+   the largest that any edge has written (`VK_BLEND_OP_MAX`). So the edges of a line may overlap
+   where it bends, in any order, and no bend is seen.
 5. **The globe** reads the two numbers of the pixel it draws, as an input attachment, and mixes
    the colours: rivers into the land, then ice over them, and borders last.
 
@@ -404,7 +406,6 @@ beside the picture, as it was published at first:
 | along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
 | long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
 
-All rows together are 3,506 pictures.
 The rows from "from close by" on, but for that from 2 to 20 cm, were measured with the program for
 corners as it was before it was [written anew](#room-for-64-numbers), which hardly changes anything in
 such pictures. The first four are the same with the new one, to the last digit.

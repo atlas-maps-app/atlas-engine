@@ -1,9 +1,0 @@
-# What is to have a program of its own has a name that no test has, as after a test got another one. It runs with the
-# rest of its file then, and everybody waits for it.
-file: xtask/src/beside.rs
-killed-by: -p e2e --test rules e2e_what_measures_time_runs_alone
---- find
-    "tests/e2e/tests/programs.rs::e2e_a_cut_program_draws_what_the_whole_one_draws",
---- replace
-    "tests/e2e/tests/programs.rs::e2e_a_cut_program_draws_what_a_whole_one_draws",
---- end

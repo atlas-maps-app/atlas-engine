@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// The parts, and the specialization constant that switches each of them. (Lakes have none: they
 /// take away from the land before the globe looks at it. And stars have one in the vertex shader only,
-/// [`F_STARS`]: to a pixel they are what planets are.)
+/// [`F_STARS`]: to a pixel they are what planets are. Roads have one too, [`F_ROADS`], and a test of their own.)
 const PARTS: [(Features, u32); 12] = [
     (Features::ATMOSPHERE, 0),
     (Features::GRATICULE, 1),
@@ -45,6 +45,7 @@ const PARTS: [(Features, u32); 12] = [
 const F_STARS: u32 = 17;
 const LINES: Features = Features::RIVERS.with(Features::BORDERS);
 const POINTS_AND_MOON: Features = Features::MOON.with(Features::PLANETS);
+const F_ROADS: u32 = 20;
 /// Those that are on the land, and nothing without it.
 const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
 const OUTPUT_MODE: u32 = 4;
@@ -100,7 +101,11 @@ const NORWAY: [f64; 2] = [69.6, 19.0];
 const SVALBARD: [f64; 2] = [75.0, 14.0];
 const ALASKA: [f64; 2] = [59.0, -142.5];
 
-fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
+fn frame_over(place: [f64; 2], night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
+    frame_with(World::with_lines(), place, night, features, tier, output)
+}
+
+fn frame_with(world: &World, [lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, output: OutputMode) -> Frame {
     let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, 300_000.0), 0.3, -0.35, 0.0, 1.2);
     let up = camera.pos.normalize();
     let east = DVec3::Z.cross(up).normalize();
@@ -113,7 +118,7 @@ fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, o
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    let (sky, land) = (Sky { kp: 5.0, seconds: 40.0 }, Some(&World::with_lines().land));
+    let (sky, land) = (Sky { kp: 5.0, seconds: 40.0 }, Some(&world.land));
     let stars = Some((stars(), DQuat::IDENTITY));
     let relief = atlas_relief::side(few_hills().levels());
     let scene = Scene { sky, land, moon, planets: &planets, stars, relief, ..Scene::default() };
@@ -194,7 +199,7 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             let [vert, frag] = &programs[..] else { panic!("{what}: {} programs instead of one for each stage", programs.len()) };
             let is_on = |(part, _): &(Features, u32)| if *part == Features::PLANETS { points } else { features.contains(*part) };
             let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
-            fixed.push((OUTPUT_MODE, output.encoding()));
+            fixed.extend([(OUTPUT_MODE, output.encoding()), (F_ROADS, 0)]);
             let mut fixed_vert: Vec<(u32, u32)> = of_vert.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
             fixed_vert.push((F_STARS, stars));
             *kinds.entry(fixed_vert.clone()).or_insert(0) += 1;
@@ -218,17 +223,57 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
     assert_eq!(kinds.len(), 8 * 3 * 2, "{kinds:?}");
 }
 
+/// The same with roads, where there are some: over land with every set of the other parts that are on it, and with
+/// all else that can be in a picture or without. They are read out of the image that rivers and borders are in, and
+/// with borders at once.
+#[test]
+fn e2e_the_driver_gets_roads_only_where_there_are_some() {
+    let _gpu = gpu_lock();
+    let whole = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let mut eng = e2e::engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    eng.set_land(Some(&World::with_some_roads().corners)).unwrap();
+    let mut work = |features: Features| {
+        let frame = frame_with(World::with_some_roads(), ALASKA, false, features, 0, OutputMode::SdrSrgb);
+        let roads = u32::from(features.contains(Features::ROADS));
+        assert_eq!(frame.packets()[0].key.spec[F_ROADS as usize], roads, "{features:?}: roads are not in sight");
+        let programs = handed_over(|| {
+            eng.render(&frame).unwrap();
+        });
+        let [_, frag] = &programs[..] else { panic!("{features:?}: {} programs instead of one for each stage", programs.len()) };
+        let given = Module::parse(frag).unwrap();
+        assert_eq!(given.settings(), [].into(), "{features:?}: settings that are left to the driver");
+        let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|(part, switch)| (*switch, u32::from(features.contains(*part)))).collect();
+        fixed.extend([(OUTPUT_MODE, OutputMode::SdrSrgb.encoding()), (F_ROADS, roads)]);
+        let (runs, expected) = (given.reachable(&[]).unwrap(), whole.reachable(&fixed).unwrap());
+        assert_eq!(given.blocks(), *runs.blocks(), "{features:?}: code that can never run");
+        assert_eq!(runs.blocks(), expected.blocks(), "{features:?}: not the code of the parts that are on");
+        assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{features:?}");
+        let (_, images, looks) = of_images(frag);
+        assert_eq!((images, looks), images_of(features), "{features:?}: images that nobody has given it");
+        runs.instructions()
+    };
+    let all = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::MOON).with(Features::PLANETS);
+    for (set, others) in (0..1 << ON_LAND.len()).flat_map(|set| [Features::NONE, all].map(|others| (set, others))) {
+        let on_land = ON_LAND.iter().enumerate().filter(|(n, _)| set >> n & 1 == 1).map(|(_, part)| *part);
+        let features = on_land.fold(others.with(Features::LAND), Features::with);
+        // Two colours are mixed in where there are roads. Without them there is nothing of that.
+        let (without, with) = (work(features), work(features.with(Features::ROADS)));
+        assert!(with > without && with <= without + 9, "{features:?}: {with} with roads, {without} without");
+    }
+}
+
 /// How many buffers a program asks for. There is one: that of the stars.
 fn buffers_of(program: &[u32]) -> usize {
     instructions(program).iter().filter(|i| i[0] as u16 == op::VARIABLE && i[3] == STORAGE_BUFFER).count()
 }
 
 /// How many images a program with these parts asks for, and in how many places it looks at them:
-/// the mask of the land, one image for both kinds of lines, and the slopes of the ground. (Those it reads once, or from
-/// close by four times. That is five places.)
+/// the mask of the land, one image for all kinds of lines, and the slopes of the ground. (Roads and borders are looked up
+/// at once. The slopes it reads once, or from close by four times. That is five places.)
 fn images_of(features: Features) -> (usize, usize) {
     let on = |part| usize::from(features.contains(part));
-    let (land, lines, relief) = (on(Features::LAND), on(Features::RIVERS) + on(Features::BORDERS), on(Features::RELIEF));
+    let (land, lines) = (on(Features::LAND), on(Features::RIVERS) + on(Features::BORDERS).max(on(Features::ROADS)));
+    let relief = on(Features::RELIEF);
     (land + lines.min(1) + relief, land + lines + 5 * relief)
 }
 
@@ -270,9 +315,11 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     let on_land = all.with(land).with(Features::ICE);
     let mut room = vec![0; GLOBE_FRAG.len()];
     for (parts, features) in [
-        ("all", on_land.with(LINES).with(POINTS_AND_MOON).with(Features::RELIEF)),
-        // (This was all, until there was relief.)
-        ("all but relief", on_land.with(LINES).with(POINTS_AND_MOON)),
+        ("all", on_land.with(LINES).with(Features::ROADS).with(POINTS_AND_MOON).with(Features::RELIEF)),
+        // (This was all, until there were roads.)
+        ("all but the roads", on_land.with(LINES).with(POINTS_AND_MOON).with(Features::RELIEF)),
+        // (And this, until there was relief.)
+        ("nor relief", on_land.with(LINES).with(POINTS_AND_MOON)),
         ("nor the planets", on_land.with(LINES).with(Features::MOON)),
         ("nor the Moon", on_land.with(LINES)),
         ("nor rivers and borders", on_land),
@@ -287,6 +334,7 @@ fn e2e_the_document_says_how_large_the_programs_are() {
         ("planets", Features::PLANETS),
         ("sun", Features::SUN),
         ("graticule", Features::GRATICULE),
+        ("land, rivers, borders and roads", land.with(Features::RIVERS).with(Features::BORDERS).with(Features::ROADS)),
         ("land, rivers and borders", land.with(Features::RIVERS).with(Features::BORDERS)),
         ("land and ice", land.with(Features::ICE)),
         ("land", land),
@@ -423,8 +471,9 @@ fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
     }
 }
 
-/// The programs that make the mask and draw the lines have no parts, but for what covers, which
-/// is cut to what it paints. They are kept packed, and come out as they were.
+/// The programs that make the mask have no parts, but for what covers, which is cut to what it paints. Those
+/// that draw the lines had none until there were roads: for a land that has none, all that is about them is cut
+/// out. They are kept packed, and come out as they were.
 #[test]
 fn e2e_the_driver_gets_the_programs_of_the_land_as_they_are() {
     let _gpu = gpu_lock();
@@ -440,11 +489,22 @@ fn e2e_the_driver_gets_the_programs_of_the_land_as_they_are() {
         let covers = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(cover);
         covers.into_iter().fold(vec![LAND_VERT.to_vec()], |all, frag| [all, vec![COVER_VERT.to_vec(), frag]].concat())
     };
-    let expected = [mask(), mask(), vec![LINE_VERT.to_vec(), LINE_FRAG.to_vec()]].concat();
+    let lines = |has_roads: u32| {
+        [&LINE_VERT[..], &LINE_FRAG].map(|program| {
+            let mut room = vec![0; program.len()];
+            atlas_spirv::cut(program, &[has_roads], &mut room).expect("a program that draws lines").to_vec()
+        })
+    };
+    let expected = [mask(), mask(), lines(0).to_vec()].concat();
     assert_eq!(programs.len(), expected.len());
     for (n, (given, shipped)) in programs.iter().zip(&expected).enumerate() {
         assert!(given == shipped, "program {n} is another one than the shipped one");
     }
+    // With roads it is the same with other programs for lines.
+    let programs = handed_over(|| eng.set_land(Some(&World::with_some_roads().corners)).unwrap());
+    assert!(programs == [mask(), mask(), lines(1).to_vec()].concat(), "another program than the shipped ones, for roads");
+    let sizes = [0, 1].map(|roads| lines(roads).map(|program| program.len()));
+    assert!((0..2).all(|stage| sizes[0][stage] < sizes[1][stage]), "nothing of roads is cut out: {sizes:?} words");
 }
 
 /// Nor have those that names are drawn with. The driver hears of them when the first name is to be seen.

@@ -1,8 +1,0 @@
-# Two lines are joined where a third one ends, too, if that is in another tile.
-file: assembler/src/lines.rs
-killed-by: -p atlas_assembler --test alone a_line_that_ends
---- find
-[one, other] => Some(if one == end { other } else { one }),
---- replace
-[one, other] | [one, other, _] => Some(if one == end { other } else { one }),
---- end

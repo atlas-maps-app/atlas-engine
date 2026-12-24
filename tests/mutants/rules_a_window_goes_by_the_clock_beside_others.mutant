@@ -1,8 +1,0 @@
-# A window that has a second to itself is not in the list of what runs alone.
-file: crates/atlas_app/tests/window.rs
-killed-by: -p e2e --test rules e2e_what_measures_time_runs_alone
---- find
-release w\nrelease e\nframes 4\ndrag
---- replace
-release w\nrelease e\nlive 1\ndrag
---- end

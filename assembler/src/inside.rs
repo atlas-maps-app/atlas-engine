@@ -35,13 +35,8 @@ pub struct Inside {
 
 /// The edges of all rings.
 pub fn edges(areas: &Areas) -> impl Iterator<Item = Edge> {
-    (0..areas.len()).flat_map(|area| edges_of(areas, area))
-}
-
-/// Those of one area.
-pub fn edges_of(areas: &Areas, area: usize) -> impl Iterator<Item = Edge> {
-    let edge = move |places: &[Place], i: usize| Edge { from: places[i], to: places[(i + 1) % places.len()], area: area as u32 };
-    areas.rings_of(area).flat_map(move |places| (0..places.len()).map(move |i| edge(places, i)))
+    let rings = (0..areas.len()).flat_map(|area| areas.rings_of(area).map(move |ring| (area as u32, ring)));
+    rings.flat_map(|(area, places)| (0..places.len()).map(move |i| Edge { from: places[i], to: places[(i + 1) % places.len()], area }))
 }
 
 /// The band around a latitude after so many halvings, counted through all of them.

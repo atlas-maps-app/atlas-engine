@@ -20,7 +20,7 @@ mod measure;
 
 use crate::land::{self, Asked};
 use crate::relief::{self, Relief};
-use crate::{Args, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -52,7 +52,7 @@ pub const KEYS: &str = "\
   1 2 3 4           fix the quality tier, 0 chooses by itself
   M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
-  K I V B           lakes, ice, rivers, borders on or off
+  K I V B Y         lakes, ice, rivers, borders, roads on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
   home              back to the start
@@ -260,6 +260,7 @@ impl App<'_> {
             Key::I => self.toggle_ground(Features::ICE),
             Key::V => self.toggle_ground(Features::RIVERS),
             Key::B => self.toggle_ground(Features::BORDERS),
+            Key::Y => self.toggle_ground(Features::ROADS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
             Key::X => match self.fixed_exposure.take() {
@@ -615,7 +616,7 @@ pub fn run(args: &Args) -> Result<(), String> {
             if app.window.is_handheld() {
                 introduce(&app);
             } else {
-                say(format_args!("Atlas on {}\n\n{KEYS}", harmless(app.engine.device().name())));
+                say(format_args!("Atlas on {}\n\n{KEYS}", app.engine.device().name()));
             }
             if measures {
                 measure::everything(&mut app)?;
@@ -665,7 +666,7 @@ fn introduce(app: &App) {
     let (engine, device) = (&app.engine, app.engine.device());
     let [major, minor, patch] = [device.api_version >> 22 & 0x7f, device.api_version >> 12 & 0x3ff, device.api_version & 0xfff];
     let (vendor, driver) = (device.vendor, device.driver_version);
-    say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", harmless(device.name())));
+    say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", device.name()));
     let ((width, height), made) = (engine.size(), engine.swapchain());
     say(format_args!("{width} x {height} at {} pixels to a point, {:.0} Hz, {made:?}", app.density(), app.window.refresh_rate()));
     say(format_args!("the GPU's clock has {} bits and ticks every {} ns", device.timestamp_bits, device.timestamp_period));
@@ -879,7 +880,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 39] = [
+const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -901,6 +902,7 @@ const SCRIPT_KEYS: [(&str, Key); 39] = [
     ("i", Key::I),
     ("v", Key::V),
     ("b", Key::B),
+    ("y", Key::Y),
     ("p", Key::P),
     ("j", Key::J),
     ("x", Key::X),

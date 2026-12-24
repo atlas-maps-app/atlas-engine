@@ -1,0 +1,8 @@
+# The key for roads switches borders.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_switches_roads
+--- find
+Key::Y => self.toggle_ground(Features::ROADS),
+--- replace
+Key::Y => self.toggle_ground(Features::BORDERS),
+--- end

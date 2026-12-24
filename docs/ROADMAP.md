@@ -108,10 +108,11 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      be measured again on the first GPU (`docs/parts/lines.md`).
    - 6e ✅ **Names of countries and towns**, chosen anew for every frame from the view alone: none
      in the way of another, and none that comes or goes at once (`docs/parts/names.md`).
-   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`). To
-     come: roads, more kinds of area, names of rivers and mountains, styling, a switch for each
-     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline through the
-     gate.
+   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`),
+     and roads as plain lines, out of a file that does not ship yet (`docs/parts/roads.md`). To
+     come: roads with edges, ferries, more kinds of area, names of rivers and mountains, styling, a
+     switch for each layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested
+     offline through the gate.
 7. **Text**, in steps.
    - 7a ✅ **Latin letters.** Outlines out of a TrueType file, through the gate; from them images of
      how far it is to the edge of the ink, for every size and every place between two pixels;
@@ -160,15 +161,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
     (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
-15. **World assembler.** The Earth split into independently buildable
+15. ◻ **World assembler.** The Earth split into independently buildable
     areas; each gathers all sources, reconciles them and writes container
     tiles; region-specific model sets (authored in Blender or procedural);
     surveyed photogrammetry/LiDAR cities where available and current.
-    - 15a ✅ **A tile is made of what touches it.** Areas and lines in one tile, and in all that are
-      finer there, are the same to the last corner whether they are made alone or with the whole Earth,
-      on any machine (`docs/parts/assembler.md`).
-    - 15b ◻ **The rest of it.** Things gathered by the tiles that need them, blocks for one tile in a
-      file of their own, dashes that the engine makes, areas made again when something there has changed.
 16. ◻ **Space.** Planets and moons around the same camera and precision
     scheme.
 
@@ -181,29 +177,6 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
 - macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
-
-## Not planned yet
-
-What a map is used for besides looking at it, and what a program owes the people who use it. None of this
-has a step above. It is here so that nobody takes it for forgotten, or for promised.
-
-- **Marking a place**, and coming back to it. A mark could be drawn as a name is, out of the same image of
-  letters. Where it is kept, and that it never leaves the device unasked, has to be thought about first.
-- **What is under a finger.** Which place on the Earth a pixel shows can be calculated exactly
-  (`atlas_geo::ray_ellipsoid`). What is there cannot be said yet: the tiles hold shapes without names. It
-  belongs after the layers of 6f, which have to bring them.
-- **One's own data on the map**: a track, a list of places, an area. It would come through the gate as all
-  else does, with limits. Lines and areas are cut into tiles by the assembler, which does not ship; for
-  something small the program could do without.
-- **Memory that the system wants back.** A phone asks for it all the time, and ends programs that give none. Some
-  parts can be given up whole today (`Engine::set_land(None)`), and what is in view will be read into a
-  fixed amount of memory (5c). To answer when the system asks belongs to 2e.
-- **Text for people who see badly**: letters as large as somebody has set them for the whole system, more
-  contrast, colours that can be told apart by those who see fewer of them, and a voice that reads what is in
-  view. Letters can be drawn in every size; what a picture has room for is chosen from their size as it is.
-  It belongs to 6f, where the map gets styles, and to 7b.
-- **Finding a place by its name, and a way from here to there.** The first could be done with the names
-  that are there. The second needs roads, and is a program of its own.
 
 ## The 100 GB budget
 

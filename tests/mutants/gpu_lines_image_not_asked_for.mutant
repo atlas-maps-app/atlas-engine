@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
 --- find
-for kind in [&samples, &counts, &mask].into_iter().chain(lines.then_some(&two)) {
+for kind in [&samples, &counts, &mask].into_iter().chain(lines.is_there().then_some(&line)) {
 --- replace
 for kind in [&samples, &counts, &mask] {
 --- end

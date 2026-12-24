@@ -1,8 +1,0 @@
-# What somebody waited for a frame is given as what the GPU took, as it used to be.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_a_frame_is_measured_by_the_clock_of_the_gpu_too
---- find
-        gpu_ns.extend(stats.gpu_ns);
---- replace
-        gpu_ns.push(stats.gpu_wait_ns);
---- end

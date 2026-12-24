@@ -17,6 +17,7 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
+cargo run -p xtask -- roads ne_10m_roads.zip FILE    # roads, which do not ship
 cargo run -p xtask -- stars stars.csv                # assets/stars.lights
 cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
@@ -208,6 +209,9 @@ with less (`strokes.rs`):
 They are made in 0.3 and 0.1 s on one core of an Apple M1 Pro, with 51 and 20 MB of memory at
 most.
 
+**Roads** are lines like these (`xtask/src/roads.rs`), and their table says of each from when on it
+should be seen. [There](roads.md#from-when-on) is what comes out.
+
 | level | rivers: tiles | with a line | corners | most in one tile | borders: tiles | with a line | corners | most in one tile |
 |------:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 0 | 6 | 5 | 1,868 | 608 | 6 | 6 | 4,200 | 1,326 |
@@ -217,81 +221,6 @@ most.
 | 4 | 636 | 456 | 112,125 | 906 | 456 | 282 | 31,698 | 628 |
 | 5 | 1,824 | 1,355 | 161,916 | 481 | 1,132 | 699 | 45,810 | 402 |
 | 6 | 5,420 | 3,791 | 217,082 | 406 | 2,800 | 1,551 | 62,146 | 263 |
-
-## A tile by itself
-
-All that is above needs the whole Earth before it can make any part of it. `mosaic_of` and `strokes_of`
-do not. They make what is in one tile of any level, and all that is finer there, out of the things that
-touch it and nothing else. It is the same to the last corner as what comes out for that tile when all of
-the Earth is made at once by the same rule. So parts of the Earth can be made one after the other, or on
-several machines, or once more when something there has changed, and they fit. No file that ships is made
-like that yet.
-
-1. **Whole numbers.** A face of the cube is 2^30 units wide, 11.9 mm each in its middle: an eighth of a step
-   of the finest tiles that there can be. Every place of the map goes to one of these points once
-   (`whole.rs`). From there on all is exact, or rounded in one way. The curve of an edge is worked out from
-   the smaller one of its two places to the larger one, so two fields that share an edge have the same
-   curve, whichever way each of them goes. And the sine that it begins with is of our own (`sine.rs`):
-   the functions of a system's library do not promise their last bit, and those of macOS have another one
-   than this for 48% of 200,000 angles.
-2. **Cells** are the tiles of the last level (`grid.rs`). An outline is cut where it goes from one to
-   the next. Where that is is a fraction, and is rounded once, for both of them.
-3. **What is inside is counted** (`cells.rs`). For each face that is looked at the map is asked about one place.
-   Every outline between that and the lower left corner of a cell leads out of an area or into one. So it is
-   known how many hold what is there, also where areas lie on each other, and in the middle of a town.
-4. **In each cell the areas become one**, as in `union`, out of that number and of what is in the cell. On the
-   border between two cells is an outline where it is inside on one side only.
-5. **Outlines are joined** from cell to cell and over the edges and corners of the cube (`ways.rs`), each
-   with the one that has the same part of what is outside on its right.
-6. **For every level** they are cut where they come to another tile, and simplified there as above. In which
-   order they stand, and where a ring begins, is told by the first edge of the map that is in them. For
-   that each thing has an id that is the same for everybody. In which order things were read says nothing.
-
-**What somebody needs for a tile** is one number: all that comes closer to it than a 64th of its side, or
-than one tile of the last level if that is more, and what holds all of it. The rim goes on over the edges of
-the cube (`rim.rs`). `tiles_near_areas` and `tiles_near_lines` say for each thing for which tiles it is
-needed.
-
-Why that is enough: an outline that goes round less than 19.2 square steps is left out, and how much it goes
-round only those can say who have all of it. If all of it is in the tile, whoever makes that has it. One that
-goes on in another tile is left out only if it is shorter than 64 steps, and the rim is as wide as that. So
-an outline that goes on behind the rim is drawn, whoever looks, and nobody has to see its end. (Half of that
-would do, for what is made begins with the quarters of the tile, whose steps are half as long.)
-
-**What is narrow and long is drawn where it goes from tile to tile**: a wall some metres wide, or a gap between
-two areas that do not quite touch. In a tile that it goes through it is a way there and back beside itself, and
-nobody sees anything between the two. To leave it out somebody would have to know all of it, however far away it
-ends. Where all of it is in one tile it is left out, as everything else that goes round so little. (Most gaps
-are closed before that, see [above](#areas-that-overlap-become-one). In all tiles of the land, the lakes and the
-ice there are 76,406 parts of outlines if they are made so, and 76,409 in what ships.)
-
-**Dashes cannot be made so.** They are counted from where a line begins, and that may be anywhere on the
-Earth. In a tile that is made alone such a line is there as a whole, and is marked: the file has a place for
-that. For the engine to make the dashes out of it is a step of its own. Until then rivers and borders have
-to be made for all of the Earth at once, as `strokes` does.
-
-What comes out, against the files that ship and are not made so (bytes in a [file of one layer](#one-file)):
-
-| | tiles with the same corners | corners in what ships | made so | bytes of what ships | made so |
-|---|---:|---:|---:|---:|---:|
-| land | 9,274 of 9,462 | 1,122,857 | 1,122,848 | 930,979 | 931,177 |
-| lakes | 4,519 of 4,582 | 354,873 | 354,869 | 292,608 | 292,610 |
-| ice | 1,787 of 1,874 | 419,574 | 419,559 | 345,322 | 345,325 |
-| rivers | 8,115 of 8,218 | 568,297 | 568,297 | 541,331 | 541,331 |
-| borders | 4,606 of 4,646 | 183,930 | 183,934 | 172,168 | 172,165 |
-
-In all other tiles a corner is a step beside where it was, or another one was left out: of two that are as
-far beside the line that they are simplified to, or that were so but for what is rounded.
-
-**In which order.** The one file has a tile before its quarters, and says of a coast there where it goes on
-([store.md](store.md)). That takes least if what follows each other in a tile does so in its quarters. So the
-edges of a ring count from where it comes to another face, and not from where the map begins with it: with
-that the land would be 0.2% larger. Islands and lakes whose ids say nothing about where they are take 0.5%
-more than such that are numbered from south to north. A line that is one out of several pieces cannot be
-numbered along its way by somebody who makes one tile, for he does not know the pieces that are elsewhere.
-Made so, all rivers of the Earth take 3.4% more in the one file than now, borders 2.2%. For the picture it does
-not matter in which order lines of one kind are drawn, nor for that of areas: whoever writes such tiles to a
-file may sort them.
 
 ## Names
 
@@ -548,31 +477,6 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
 - **A line in pieces**, in any order and some of them the other way round, is drawn as the whole
   one: 40 lines of 60 places. Three that end in one place stay three. And of 960 lines, dashed
   and not, two of which meet each time, the same is drawn whether the others are there or not.
-- **Tiles made alone are those of the whole Earth** (`tests/alone.rs`), corner for corner and in the same
-  order: more than 10,000 tiles with something in them out of 120 worlds of areas, and as many out of 200 of
-  lines, on 2 to 16 levels. These are coasts of any shape with lakes and islands, fields side by side whose
-  edges are drawn one way and the other, blocks that end on borders of tiles, cuts and walls some centimetres
-  wide, and lines in pieces, over each other and away from each other, at the edges and corners of the cube,
-  at the poles, and where maps end. Each time what is needed for a tile is asked first, and nothing else is
-  given, in another order. The same for all coasts of the Earth at 1:110 million, as areas and as lines, in every
-  tile of three levels. (Once it was done with the sources of all that ships, on the levels 0, 1, 3 and, but
-  for the land, 5: 96,740 tiles, and none is another one.)
-- **A place is inside if, and only if, an area holds it**, asked in whole numbers on the map: more than 9,500
-  places in 80 such worlds, most of them a few steps from a coast. And no corner that is drawn is farther from
-  a coast than half a step each way.
-- **Parts of an outline stand in the same order in all tiles of all levels**: stars around edges and corners
-  of the cube, with 40 points each.
-- **Nothing is drawn where two fields meet**, however their common edge is drawn. No tile is land because of an
-  island on its corner that is too small for it, nor sea because of such a lake: about 190 of each, at corners
-  of tiles, faces and maps.
-- **What is narrow is drawn only if it goes from tile to tile**: 60 walls, five centimetres wide and up to some
-  thousand kilometres long, on all levels, made with the whole Earth and tile by tile.
-- **How much is another corner than before** (`tests/fractions.rs`): against another program that does as the
-  files that ship were made, in fractions, and rounds once. Of 4,242 tiles with coasts of the Earth at 1:110
-  million on seven levels 4,122 are the same, and none has another number of outlines. In the others both are
-  within what each of them may be beside the coast.
-- **Our sine** is held against numbers of 120 bits, in 100,000 angles: no more than 3 units in the last place
-  beside them. And all bits of 200,000 numbers together make one number that has to be the same everywhere.
 - **Names** (`tests/names.rs`): 60 times four places on an island like an hourglass with a
   border through it, whose distances to coast and border are measured in another way. The name
   is at the one that has most room, and on the rank on which it fits, not the one before. 30
@@ -672,17 +576,7 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   is something finer) is not counted. It is a bit or two. Only where nearly all tiles are empty blocks
   become larger than was asked for: 131,070 of them are one block of 16 KB.
 - It is not split into regions yet that can be made apart from each other
-  (`docs/ROADMAP.md`, increment 15). [The rule for that](#a-tile-by-itself) is there, but what ships is not
-  made by it, and a file has the whole Earth or nothing.
-- **Between two areas that share a border, but not its corners, slivers are left** that are up to two units
-  wide, 2 cm: one of them has a corner in the middle of an edge of the other one, and that goes to a whole
-  unit beside it. They are too narrow to be drawn in most places, and long enough not to be left out. Areas
-  that became one in `union` before have none. Sources whose neighbours have the same corners, as OpenStreetMap
-  has, have none either.
-- **For which tiles a thing is needed** is told by the thing alone: of an area all of its outline counts, also
-  where another area hides it.
-- **A tile costs all corners of the things that it needs**, also those on the other side of a continent. Of what
-  is far away nobody needs more than whether it holds one place in the tile.
+  (`docs/ROADMAP.md`, increment 15).
 
 ## What the reviews found
 

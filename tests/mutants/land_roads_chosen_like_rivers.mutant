@@ -1,0 +1,8 @@
+# Which roads can be seen in a tile is decided as if their ranks were those of rivers.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib every_road_that_shows_is_drawn_and_few_others
+--- find
+let seen_from = if line == Line::Roads { road_seen_from } else { seen_from };
+--- replace
+let _ = (line, road_seen_from);
+--- end

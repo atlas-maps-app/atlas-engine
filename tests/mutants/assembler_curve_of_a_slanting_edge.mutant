@@ -3,7 +3,7 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-    let off = east.abs() * far[0] * (long + north * north / long) / 8.0;
+    let off = east.abs() * far.sin() * (long + north * north / long) / 8.0;
 --- replace
-    let off = east.abs() * far[0] * east.abs() * near[1] / 8.0;
+    let off = east.abs() * far.sin() * east.abs() * near.cos() / 8.0;
 --- end
