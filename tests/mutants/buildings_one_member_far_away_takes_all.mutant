@@ -1,0 +1,9 @@
+# What a relation names is a part of its building, however far away it is. Then there is no tile for
+# all of them, and nothing is built.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_what_is_far_away_is_no_part
+--- find
+const REACH: f64 = 470.0;
+--- replace
+const REACH: f64 = 1e7;
+--- end

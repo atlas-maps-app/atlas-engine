@@ -1,0 +1,14 @@
+# A single LF ends a line, too. Who looks for CR and LF sees one line there, and this reader two.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+        [b'\r', b'\n', ..] => {
+            *at = end + 2;
+--- replace
+        [b'\n', ..] => {
+            *at = end + 1;
+            Ok(begin..end)
+        }
+        [b'\r', b'\n', ..] => {
+            *at = end + 2;
+--- end

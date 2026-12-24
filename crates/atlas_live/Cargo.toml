@@ -1,0 +1,18 @@
+[package]
+name = "atlas_live"
+description = "When somebody is asked, what is kept of it, and the thread that does it. It opens no connection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_gate = { workspace = true }
+atlas_sys = { workspace = true }
+
+[dev-dependencies]
+atlas_measure = { workspace = true }
+
+[lints]
+workspace = true

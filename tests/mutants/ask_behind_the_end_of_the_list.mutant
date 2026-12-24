@@ -1,0 +1,8 @@
+# A number that is behind the end of the list has a text of its own, which is not in the list.
+file: crates/atlas_gate/src/ask.rs
+killed-by: -p atlas_gate --lib whatever_is_in_an_ask
+--- find
+Date(FIRST + self.0.min(COUNT - 1))
+--- replace
+Date(FIRST.saturating_add(self.0))
+--- end

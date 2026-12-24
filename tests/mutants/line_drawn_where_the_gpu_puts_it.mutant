@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
 --- find
-vec2 drawn = round((ends[closer].at + p) * turn * GRID) / GRID;
+vec2 corner_at = round(vec2(dir.x * c.x - dir.y * c.y, dir.y * c.x + dir.x * c.y) * GRID) / GRID;
 --- replace
-vec2 drawn = (ends[closer].at + p) * turn;
+vec2 corner_at = vec2(dir.x * c.x - dir.y * c.y, dir.y * c.x + dir.x * c.y);
 --- end

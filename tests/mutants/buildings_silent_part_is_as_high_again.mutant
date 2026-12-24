@@ -1,0 +1,12 @@
+# A part begins at level 10 of 10, and has 10 more.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test buildings e2e_parts_take_from
+--- find
+            } else if self.inherited {
+                level
+
+--- replace
+            } else if self.inherited {
+                walls
+
+--- end

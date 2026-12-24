@@ -686,7 +686,7 @@ fn e2e_a_light_that_nobody_sees_takes_no_pixel() {
             [(0.0, 2.0, 1.0), (52.0, 9_000.0, -3.0), (-35.0, 300_000.0, -18.0), (10.0, 300_000.0, -90.0), (80.0, 2.0e7, -80.0)]
         {
             let v = view(from(lat, alt, up, 40.0), SIZE, DVec3::X);
-            for point in lights_at_every_limit(&mut rng, &v, output, 72) {
+            for point in lights_at_every_limit(&mut rng, &v, output, 144) {
                 let fate = point.fate(&v, air);
                 let takes = pixels_for_lights(&mut eng, &frame(&v, &[point.light], features, 1, output));
                 let (at, most) = (point.at, point.most);
@@ -702,7 +702,7 @@ fn e2e_a_light_that_nobody_sees_takes_no_pixel() {
         }
         println!("{output:?}, {features:?}: {fates:?} are seen, faint, beside the picture, dimmed, behind the Earth, and close to that");
         // (Without air nothing is dimmed, and the pixels find out what the Earth covers.)
-        assert!(fates[..3].iter().all(|n| *n > 10) && (!air || fates[3] >= 3 && fates[4] > 30), "{output:?}: {fates:?}");
+        assert!(fates[..3].iter().all(|n| *n > 50) && (!air || fates[3] > 3 && fates[4] > 100), "{output:?}: {fates:?}");
     }
 }
 
@@ -861,37 +861,43 @@ fn e2e_planets_come_into_the_picture_without_a_hitch() {
     let mut frame = Frame::new();
     // (An aurora that comes into view is another program, with planets or without.)
     let settings = Settings { features: ALL.without(Features::AURORA).with(ALONE), tier: 1, output: SDR };
-    let mut draws = [0; 6];
-    for n in 0..60 {
-        let time = 1_737_828_000.0 + n as f64;
-        let camera = Camera::from_geodetic(Geodetic::from_degrees(40.0, 0.0, 100.0), n as f64 * 0.105, 0.5, 0.0, 1.0);
-        let v = View { exposure: NIGHT_EXPOSURE, ..view(camera, SIZE, sun_direction_ecef(time)) };
-        let scope = AllocScope::begin();
-        let all = planets(time);
-        build_frame_with(&mut frame, &v, &Scene { planets: &all, ..Scene::default() }, &settings).unwrap();
-        let s = eng.render(&frame).unwrap();
-        // (Without the Moon there are 80 bytes for the globe. All of them have the same 128.)
-        let seen = frame.packets().len() as u32 - 1;
-        assert_eq!((s.passes, s.draw_calls, s.vertices, s.pipeline_binds), (1, 1 + seen, 3 + 3 * seen, 1), "frame {n}");
-        assert_eq!((s.push_constant_bytes, s.upload_bytes), (128 * (1 + seen), 0), "frame {n}");
-        if n > 0 {
-            assert_eq!((s.pipelines_created, s.heap_allocs, scope.allocs()), (0, 0, 0), "frame {n}");
-        }
-        // What is in the picture is drawn, and what is beside it no further than its light reaches, which is
-        // less than 6 pixels, and with the widest glare 68 of an ordinary screen. What is further away than
-        // that is not.
-        let within = |far: f64| {
-            let inside = |light: &&Light| {
-                let place = project(&v, camera.pos + light.direction * 1.0e12);
-                place.is_some_and(|(x, y)| x > -far && y > -far && x < SIZE.0 as f64 + far && y < SIZE.1 as f64 + far)
+    // All of them, and Venus alone. On that evening Mars stands opposite to the sun, with Mercury beside it: so
+    // whoever turns around never has all of them behind him, and with Venus alone he has.
+    for given in [0..5, 1..2] {
+        let (mut draws, mut behind) = ([0; 6], 0);
+        for n in 0..60 {
+            let time = 1_737_828_000.0 + n as f64;
+            let camera = Camera::from_geodetic(Geodetic::from_degrees(40.0, 0.0, 100.0), n as f64 * 0.105, 0.5, 0.0, 1.0);
+            let v = View { exposure: NIGHT_EXPOSURE, ..view(camera, SIZE, sun_direction_ecef(time)) };
+            let scope = AllocScope::begin();
+            let all = &planets(time)[given.clone()];
+            build_frame_with(&mut frame, &v, &Scene { planets: all, ..Scene::default() }, &settings).unwrap();
+            let s = eng.render(&frame).unwrap();
+            // (Without the Moon there are 80 bytes for the globe. All of them have the same 128.)
+            let seen = frame.packets().len() as u32 - 1;
+            assert_eq!((s.passes, s.draw_calls, s.vertices, s.pipeline_binds), (1, 1 + seen, 3 + 3 * seen, 1), "frame {n}");
+            assert_eq!((s.push_constant_bytes, s.upload_bytes), (128 * (1 + seen), 0), "frame {n}");
+            if n > 0 || given.len() == 1 {
+                assert_eq!((s.pipelines_created, s.heap_allocs, scope.allocs()), (0, 0, 0), "frame {n}");
+            }
+            // What is in the picture is drawn, and what is beside it no further than its light reaches, which is
+            // less than 6 pixels, and with the widest glare 68 of an ordinary screen. What is further away than
+            // that is not.
+            let within = |far: f64| {
+                let inside = |light: &&Light| {
+                    let place = project(&v, camera.pos + light.direction * 1.0e12);
+                    place.is_some_and(|(x, y)| x > -far && y > -far && x < SIZE.0 as f64 + far && y < SIZE.1 as f64 + far)
+                };
+                all.iter().filter(inside).count() as u32
             };
-            all.iter().filter(inside).count() as u32
-        };
-        let (least, most) = (within(0.0), within(1.4 * 68.0 + 0.1));
-        assert!((least..=most).contains(&seen), "frame {n}: {least} to {most} in the picture, {seen} drawn");
-        draws[seen as usize] += 1;
+            let (least, most) = (within(0.0), within(1.4 * 68.0 + 0.1));
+            assert!((least..=most).contains(&seen), "frame {n}: {least} to {most} in the picture, {seen} drawn");
+            draws[seen as usize] += 1;
+            behind += u32::from(all.iter().all(|light| light.direction.dot(camera.forward()) < 0.0));
+        }
+        assert!(draws[0] > 5 && draws[1] > 5, "{draws:?} frames with so many of them");
+        assert_eq!(behind > 10, given.len() == 1, "{behind} frames with all of them behind the viewer");
     }
-    assert!(draws[0] > 5 && draws[1] > 5, "{draws:?} frames with so many of them");
 }
 
 /// There is room for some, and whoever gives more hears so. What is no light at all is none.

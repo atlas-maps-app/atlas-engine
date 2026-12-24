@@ -1,0 +1,8 @@
+# A page that says that there is nothing is taken for the answer.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+    if status != 200 {
+--- replace
+    if status == 0 {
+--- end

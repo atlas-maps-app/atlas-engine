@@ -17,7 +17,8 @@ from the inside. `atlas --help` lists what can be said to it.
 - **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
   ([window](window.md)).
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
-  its own and no other ([drivers](../DRIVERS.md)).
+  its own and no other ([drivers](../DRIVERS.md)). [Where a library is looked for](vk.md#loader)
+  is never the current folder. Nor is it for any of the files above, unless somebody names one so.
 
 What goes wrong is said in one line (and what can be said to it follows if an option was wrong). A
 file's name may be in it, or a line of a script, which somebody else may have thought up: characters
@@ -27,8 +28,8 @@ be.
 ## How large it is
 
 **The limit is 370,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 351,440. The file grows in steps of 16 KB, and there is room
-for 9 KB more of code and constants before the next one. A part that needs more than the limit raises
+(`xtask ci` checks it). It has 351,472. The file grows in steps of 16 KB, and there is room
+for 1.5 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
 [stars](stars.md) came, which take 17 KB.
 
@@ -46,6 +47,8 @@ What its machine code consists of, in bytes:
 | pieces that the compiler found in several of these, and wrote down once | 5,200 |
 | [what is asked of the system](sys.md) | 4,700 |
 | together | 225,900 |
+
+(That was counted before [the requests](ask.md#what-it-costs), which have added 6,600.)
 
 There are 67 KB of constants besides (35 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.

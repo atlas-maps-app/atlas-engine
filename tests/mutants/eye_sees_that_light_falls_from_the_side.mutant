@@ -1,0 +1,8 @@
+# The normal of a sloped face has its east and north changed over.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p e2e --test eye e2e_a_mesh_is_where
+--- find
+let (looks, mut copy, curved) = (normal(looks),
+--- replace
+let (looks, mut copy, curved) = (normal([looks[1], looks[0], looks[2]]),
+--- end

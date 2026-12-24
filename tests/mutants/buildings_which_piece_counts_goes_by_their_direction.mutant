@@ -1,0 +1,9 @@
+# Of two pieces of an outline that say how high it is that one counts which comes first on the way round.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_says_the_same
+--- find
+        from.sort_unstable();
+
+--- replace
+
+--- end

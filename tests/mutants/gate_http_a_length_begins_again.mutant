@@ -1,0 +1,8 @@
+# A length that does not fit into the type becomes a small one.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+Some(n.saturating_mul(base as usize).saturating_add(digit as usize))
+--- replace
+Some(n.wrapping_mul(base as usize).wrapping_add(digit as usize))
+--- end

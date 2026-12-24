@@ -1,0 +1,8 @@
+# As astronomers count: from noon to midnight the day before is asked for.
+file: crates/atlas_gate/src/ask.rs
+killed-by: -p atlas_gate --test every_request
+--- find
+clock.div_euclid(86_400)
+--- replace
+(clock - 43_200).div_euclid(86_400)
+--- end

@@ -1,0 +1,8 @@
+# A gambrel roof bends at three tenths of the way from wall to wall, and not of that to the ridge.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_that_are_bent
+--- find
+&[[0.0, 0.0], [0.5 * at, up], [0.5, 1.0], [1.0 - 0.5 * at, up], [1.0, 0.0]]
+--- replace
+&[[0.0, 0.0], [at, up], [0.5, 1.0], [1.0 - at, up], [1.0, 0.0]]
+--- end

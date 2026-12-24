@@ -1,0 +1,8 @@
+# A file is looked at before it leaves, and leaves whatever is found.
+file: xtask/src/buildings.rs
+killed-by: -p xtask a_wrong_file_does_not_leave
+--- find
+check(written, &built.tiles).map_err(|why| format!("buildings: what is written is not what is meant: {why}"))?;
+--- replace
+let _ = check(written, &built.tiles);
+--- end

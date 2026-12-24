@@ -21,6 +21,8 @@
 //!   cargo run -p xtask -- stars stars.csv        and assets/stars.lights out of the list of Sky Map
 //!   cargo run -p xtask -- world FILE             put all areas and lines into one file, in blocks
 //!   cargo run -p xtask -- world --check FILE     prove that it was made of them
+//!   cargo run -p xtask -- buildings FILE.osm.pbf [TO.houses NOTICE]   what would be drawn of the
+//!                                            buildings in it, and a file with them for the engine
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -29,6 +31,7 @@
 
 mod areas;
 mod beside;
+mod buildings;
 mod bundle;
 mod claims;
 mod heights;
@@ -76,9 +79,10 @@ fn main() {
         ["names", ref options @ ..] => names::command(&root, options),
         ["stars", ref options @ ..] => stars::command(&root, options),
         ["world", ref options @ ..] => world::command(&root, options),
+        ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }
@@ -253,8 +257,7 @@ const SHADERS: &[Shader] = &[
         ],
     ),
     // The parts and the output in every combination. Numbers of steps decide
-    // nothing, so one of each will do. But one step towards the sun is a formula
-    // (atlas_globe::ATMOSPHERE_TIERS), and nothing else is handed over.
+    // nothing, so one of each will do.
     (
         "globe.frag",
         "GLOBE_FRAG",
@@ -263,7 +266,7 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 1],
             &[16],
-            &[1],
+            &[4],
             &[0, 1, 2],
             &[0, 1],
             &[24],
@@ -801,13 +804,14 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 9] = [
+const STARTING: [&str; 10] = [
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs",
     "crates/atlas_app/tests/planets.rs",
+    "crates/atlas_app/tests/requests.rs",
     "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
     "tests/ends/tests/ends.rs",
@@ -1314,9 +1318,16 @@ mod mutants {
 
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
-    /// and cosines, which other systems calculate alike whether one asks for both at once or not.
-    const OF_A_MAC: [&str; 5] =
-        ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else", "a_sine_and_its_cosine_are_stds_pair"];
+    /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
+    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other.
+    const OF_A_MAC: [&str; 6] = [
+        "window",
+        "night",
+        "bundle",
+        "e2e_a_program_in_a_bundle_looks_nowhere_else",
+        "a_sine_and_its_cosine_are_stds_pair",
+        "e2e_nothing_is_taken_from_the_folder_it_is_started_in",
+    ];
 
     /// Those that this machine can judge, and the others with the reason. What is only on a Mac is not even
     /// compiled elsewhere, or [not looked at](OF_A_MAC). And where the shaders are compiled to other words
@@ -2111,7 +2122,7 @@ mod tests {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
         // Of the globe there are four times as many as before there were rivers and borders, with the
         // Moon twice as many again, and once more with planets.
-        let everything = vec![1, 1, 16, 1, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0];
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0];
         for (name, program, count, some) in [
             ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 6144, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),

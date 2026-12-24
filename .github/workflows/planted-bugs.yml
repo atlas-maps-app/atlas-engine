@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: air_formula_in_the_converged_picture,air_haze_as_deep_as_air,air_ozone_without_its_middle,air_way_below_the_level_counted_once,air_way_heights_to_first_order,atmosphere_altitude_not_corrected,atmosphere_begins_in_the_middle_of_the_ray,atmosphere_ground_sunlight_not_extinguished,atmosphere_haze_asymmetry_in_reference,atmosphere_haze_scatters_by_the_first_power,atmosphere_inscatter_too_bright,atmosphere_length_factor_constant,atmosphere_mie_phase_reversed,atmosphere_mie_scattering_tripled,atmosphere_no_extinction_toward_the_camera,atmosphere_no_ozone,atmosphere_no_planet_shadow,atmosphere_ozone_green_in_reference,atmosphere_ozone_green_in_shader,atmosphere_ozone_layer_in_reference,atmosphere_rayleigh_phase_isotropic,atmosphere_rayleigh_scale_height,atmosphere_rayleigh_scale_height_in_reference,atmosphere_scattering_angle_in_unit_space,atmosphere_scattering_angle_mixes_spaces,atmosphere_sky_ignores_the_suns_illuminance,atmosphere_sun_not_mapped_to_unit_space,aurora_behind_the_limb_without_its_air,aurora_not_dimmed_by_the_air,globe_tier_1_costs_half_as_much_again,moonlight_begins_with_a_leap,moonlight_by_day_too,moonlight_from_a_mean_distance,moonlight_from_the_middle_of_the_earth,moonlight_from_where_the_sun_sets,moonlight_in_the_air_only,moonlight_looked_for_by_day,moonlight_lost_on_its_way_down,moonlight_never_wanes,moonlight_on_the_ground_from_eleven_degrees_on,moonlight_on_the_ground_from_five_degrees_on,moonlight_on_the_ground_only,moonlight_scaled_twice,moonlight_scattered_like_the_suns,moonlight_through_the_earth,registers_a_name_from_one_side_is_a_new_number,rules_atmosphere_decided_at_run_time,rules_atmosphere_set_up_runs_always,rules_moonlight_can_run_when_it_is_off,shader_blocked_sun_paths_are_marched
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

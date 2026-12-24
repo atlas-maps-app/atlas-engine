@@ -1,0 +1,8 @@
+# The rectangle around a building lies on the first side of its hull.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_are_what
+--- find
+if long * short < 0.999_999 * best.0 {
+--- replace
+if best.0 == f64::INFINITY {
+--- end

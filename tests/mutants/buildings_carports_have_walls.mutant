@@ -1,0 +1,8 @@
+# A carport is a box.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+["roof", "carport"].contains(
+--- replace
+["roof", "roof"].contains(
+--- end

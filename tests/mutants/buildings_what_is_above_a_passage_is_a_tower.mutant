@@ -1,0 +1,8 @@
+# What is above a passage counts as the tower of its house, which sinks to the height of a hut.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
+--- find
+let stands = |part: &Self| part.heights[0] <= bottom || is_above(part);
+--- replace
+let stands = |part: &Self| part.heights[0] >= 0 || is_above(part);
+--- end

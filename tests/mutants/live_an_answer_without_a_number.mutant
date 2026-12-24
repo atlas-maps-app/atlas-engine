@@ -1,0 +1,9 @@
+# An answer without a number takes the place of one that has some, and the aurora goes out.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_an_answer_to_something_else_changes_nothing
+--- find
+Ok(index) if index.next().is_none() => Outcome::Failed("there is no number in the answer".to_string(), 0),
+
+--- replace
+
+--- end

@@ -1,0 +1,10 @@
+# What a ray has come into it never leaves: there are no yards, and nothing behind a wing.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_an_eye_sees
+--- find
+                is_inside = !is_inside;
+
+--- replace
+                is_inside = true;
+
+--- end

@@ -1,0 +1,8 @@
+# What comes of rounding, and is not wider than that, is built as if it were a house.
+file: assembler/src/buildings/outline.rs
+killed-by: -p atlas_assembler --lib buildings::outline
+--- find
+const THIN: f64 = 2.0;
+--- replace
+const THIN: f64 = 0.0;
+--- end

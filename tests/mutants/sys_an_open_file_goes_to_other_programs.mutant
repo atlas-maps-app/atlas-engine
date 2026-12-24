@@ -2,7 +2,7 @@
 file: crates/atlas_sys/src/file.rs
 killed-by: -p atlas_sys --test files an_open_file_stays_in_this_program
 --- find
-how | c::O_CLOEXEC, ALL_MAY_READ_AND_WRITE
+how | c::O_CLOEXEC, who
 --- replace
-how, ALL_MAY_READ_AND_WRITE
+how, who
 --- end

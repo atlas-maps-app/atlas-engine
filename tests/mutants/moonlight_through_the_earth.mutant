@@ -2,7 +2,10 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
 --- find
-                    if (!dark(over)) {
+                    vec3 to_sun = sun_depth(p, from, k.y, lit);
 --- replace
-                    if (!dark(over) || (F_MOON && pc.moonlight.w > 0.0)) {
+                    vec3 to_sun = sun_depth(p, from, k.y, lit);
+                    if (F_MOON) {
+                        lit = lit || pc.moonlight.w > 0.0;
+                    }
 --- end
