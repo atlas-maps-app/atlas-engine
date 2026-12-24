@@ -87,8 +87,8 @@ cut off, and it was left out. Three things in the shader prevent that:
   nor behind them, can be, and that is more than a GPU counts to.
 
 **Cut off beside the picture.** Land goes on where the picture ends. A driver may cut every
-triangle off right there. SwiftShader and Mesa's llvmpipe do, and work out the new corners in 32 bits
-([Mesa](https://github.com/chaotic-cx/mesa-mirror/blob/main/src/gallium/auxiliary/draw/draw_pipe_clip.c),
+triangle off right there. SwiftShader and Mesa's llvmpipe do, and work out the new corners in
+32 bits ([Mesa](https://github.com/chaotic-cx/mesa-mirror/blob/main/src/gallium/auxiliary/draw/draw_pipe_clip.c),
 in a mirror of its source). What two triangles share is cut to the same numbers from both sides,
 so nothing opens between them. But the side of a tile has corners only every 50 km. Where it
 passes by right before somebody's feet a new corner is some millimetres beside its place, which
@@ -130,7 +130,11 @@ picture alone. (What a line is drawn with depends on how large the picture is, a
 end close behind the picture's sides. So they are cut where they should be, and only have to be
 told the size for themselves: 104 bytes more in a picture with lines.) Triangles that are up to
 half a picture beside this one are no longer left out by the driver before it looks for their
-pixels. @@TIME@@
+pixels. SwiftShader, which draws on the CPU, took as long as before for that, as far as a busy
+machine can tell: 1,057 ms on all threads together for a frame of each of seven views (five at
+1280 x 720, two at 1080 x 2400), and 1,061 this way, the least of three each. (Single ones were up
+to 12% slower or 22% faster, which is what else the machine did.) A GPU with a guard band lets them
+through anyway.
 
 (Tried as well: a fan that begins right under the viewer, and no longer up to 32 times as far
 behind that place as they are up. That cuts the sides better that meet there, but not the one that
@@ -450,14 +454,17 @@ The land, in whole pictures, up to their border and to the edge of the globe
 (`tests/e2e/tests/land.rs`):
 
 - **A world without sea**: 848 views from 2 m to 50,000 km, 78.9 million pixels, tiles of 2 to
-  16 levels. Nothing is open in the middle of a picture, and elsewhere two single samples
-  (below, known flaws). Before the rules above were found something was in one view of thirty.
+  16 levels. Nothing is open. Before the rules above were found something was in one view of
+  thirty.
 - **The horizon through a telescope**: 1000 views across the border of a tile, down to a third
-  of a degree high. Of 318,720 pixels at the horizon none is open but for a single sample in
-  two.
+  of a degree high. None of 318,720 pixels at the horizon is open.
 - **Low over the ground**: 1661 views from half a metre to 10 km, through coarse pixels and fine
   ones, with the head in any position, along the sides of tiles, and eleven that something was
   open in once. Of 168 million pixels none is open.
+- **Up to the border of the picture**: 360 views from 10 cm to 2 m up, beside the side of a tile
+  by up to 20 times as much, on a phone, in a low picture and in one with odd numbers of pixels,
+  and three that are 16 rows high, one of them as wide as this driver draws. Of 88.9 million
+  pixels none is open. If land ends where the picture does 6,395 are.
 - **From far away**: 2600 views of an Earth without sea, 1 to 30 pixels wide, and 400 from 60 to
   4500 radii away through long lenses, where it is up to 6000 pixels wide. Nothing is open.
   In 240 of the real one, against the map (next line), 32,283 pixels are off by 0.034 on
@@ -470,7 +477,7 @@ The land, in whole pictures, up to their border and to the edge of the globe
 - **Land and sea exchanged**: in 12.4 million pixels every sample is land in one of the two
   pictures.
 - **Beaches** from 30 m to 100 km away, 60 views, against the outlines in the tiles: 3.7 million
-  pixels right, and 91,063 on a coast off by 0.008 on average. (140,649 more show places so
+  pixels right, and 91,062 on a coast off by 0.008 on average. (140,650 more show places so
   close to a cut edge that the outlines do not say on which side they are. They are not judged.)
 - **From afar**, 100 km to 30,000 km, where coarser tiles are drawn, through anything from a
   wide lens to a telescope: 100 views against the outlines of the last level. 6.0 million pixels
@@ -596,7 +603,7 @@ layer that is off and still asks for finer tiles.
   millionths of a radian (a lens of 0.02 degrees from 1.1 km up), for which
   [the globe](globe.md#known-flaws) is not made either.
 - Where the horizon runs in the last row of a picture a sample is open more often than
-  elsewhere: in 2 of 146,911 pixels.
+  elsewhere: in one of 981,215 such pixels, in 8,800 pictures.
 - **More than 128 tiles** would be needed for some pictures (table above), most often for large
   ones: at 7680 x 4320 for up to 16 of 100 views towards the horizon, with tiles that stay up to
   4.6 times too large. That is with the seven levels there are. **With more of them it is common
@@ -610,15 +617,16 @@ layer that is off and still asks for finer tiles.
   there is land, and what is counted -1 is sea. (A lake would not show on land that is counted
   twice.) A stencil counts to 255, and it begins with 127: at a place that outlines go round
   more than 128 times there would be a hole.
-- **This driver leaves out a sample now and then**: one of the four of a pixel, in one pixel of
-  some 40 million. That is the rest of what is said above of thin triangles: it takes which way
-  round they go from their three corners
+- **This driver leaves out a sample now and then**, one of the four of a pixel. That is the rest
+  of what is said above of thin triangles: it takes which way round they go from their three
+  corners
   ([source](https://github.com/google/swiftshader/blob/master/src/Pipeline/SetupRoutine.cpp))
   before it cuts them off
-  ([source](https://github.com/google/swiftshader/blob/master/src/Device/Clipper.cpp)). In 403
-  million pixels of 15,000 pictures of every shape, at angles of up to 150 degrees and with the
-  head in any position, it was ten single samples. The tests allow for two to four, and say so
-  where they do. What GPUs do there is not known.
+  ([source](https://github.com/google/swiftshader/blob/master/src/Device/Clipper.cpp)). When areas
+  were drawn to the picture alone it was ten in 403 million pixels of 15,000 pictures of every
+  shape, at angles of up to 150 degrees and with the head in any position. Now it is none in the
+  349 million that the tests look at, and one where the horizon runs in the last row (above). The
+  tests allow for two to four, and say so where they do. What GPUs do there is not known.
 - **A picture as wide as the GPU can draw** has nothing around it on its left and right, and one as
   high nothing above and below ([why there should be](#how-it-is-drawn)). A column or a row at such a
   border may be open where a driver cuts triangles off there. In the model of Mesa's that is so in 12

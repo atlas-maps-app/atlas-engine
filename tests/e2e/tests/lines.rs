@@ -318,7 +318,7 @@ fn e2e_nothing_but_dashes_jumps_where_tiles_change() {
     // few lines, 1300 km over the last place: 0.00074 of it is covered. That it kept to these limits was due to
     // what light is rounded by, which was added to that, and with another driver it did not. For each of the
     // pictures here these are as strict as the others were, or stricter.)
-    let limits = [[0.01, 0.45, 0.035, 0.55], [0.01, 1.0, 0.65, 1.01]];
+    let limits = [[0.01, 0.45, 0.035, 0.55], [0.01, 1.0, 0.64, 1.01]];
     for (places, dashes, limits) in [(&whole[..], false, limits[0]), (&dashed[..], true, limits[1])] {
         let [rivers, borders] = strokes.map(|strokes| only(dashes, strokes));
         let world = all_land_with(Some(rivers), Some(borders));

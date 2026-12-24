@@ -510,7 +510,7 @@ const AROUND: u32 = 4;
 ///
 /// It is twice the picture because half of a number is exact. The shader rounds as it does for the
 /// picture alone, and every corner stays where it was, to the last bit. A picture that is too wide for
-/// that, or too high, gets [`AROUND`] pixels there, or as many as there are, and is rounded once more. So
+/// that, or too high, gets four pixels more there, or as many as there are, and is rounded once more. So
 /// is one with an odd number of pixels: twice as many would begin in the middle of a pixel, and a GPU may
 /// round where a viewport begins to a whole one (`viewportSubPixelBits`).
 pub fn with_pixels_around(land: &LandDraw, most: u32) -> ([u32; LAND_WORDS], [u32; 2]) {
