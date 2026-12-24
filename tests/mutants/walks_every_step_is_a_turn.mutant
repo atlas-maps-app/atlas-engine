@@ -1,0 +1,9 @@
+# A flight ends at its first step, as if the air were everywhere as dense as at the densest
+# place of the way.
+file: tests/e2e/src/walks.rs
+killed-by: -p e2e --test walks e2e_walks_see_the_first_turn_as_the_other_reference_does
+--- find
+|share, rng| rng.unit() < share
+--- replace
+|_, _| true
+--- end

@@ -1,0 +1,12 @@
+# Over one file the program counts the time by itself and does not ask the clock: after a night the sun
+# is where it was in the evening.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test world e2e_window_over_one_file_wakes
+--- find
+        app.time = app.args.time.unwrap_or_else(|| now() + app.leapt) + app.moved;
+--- replace
+        app.time = match app.args.time {
+            None if matches!(app.earth, Some(Earth::World(_))) => app.time + passed,
+            time => time.unwrap_or_else(|| now() + app.leapt) + app.moved,
+        };
+--- end

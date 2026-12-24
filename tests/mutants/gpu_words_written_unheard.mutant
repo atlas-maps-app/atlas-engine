@@ -1,0 +1,8 @@
+# Nobody tells the order watch what the CPU writes to a buffer that shaders read.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test blocks e2e_nobody_writes_where_a_picture_in_flight_reads
+--- find
+        atlas_vk::trace::order::written(buffer.buffer, from, words.len());
+--- replace
+        let _ = buffer.buffer;
+--- end

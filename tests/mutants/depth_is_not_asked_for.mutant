@@ -1,8 +1,0 @@
-# Nobody asks whether the device can draw to such a depth buffer.
-file: crates/atlas_gpu/src/depth.rs
-killed-by: -p e2e --test depth e2e_a_device_without_such_a_depth_buffer_says_so
---- find
-if able { Ok(()) }
---- replace
-if able || FORMAT != 0 { Ok(()) }
---- end

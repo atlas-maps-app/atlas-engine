@@ -38,8 +38,14 @@ read back and judged. Four kinds of judgement, in order of preference:
      ray, limb sizes from closed forms, graticule lines from the forward
      projection of geodetic positions.
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
-     The converged shader matches it within 0.14%, tier 3 within 2% to 18%
+     The converged shader matches it within 0.14%, tier 3 within 1% to 12%
      depending on the regime.
+   - `walks.rs`: light that turns any number of times, by random walks from the eye to the sun.
+     Each answer comes with its error. They are held against published numbers for layers of air
+     and haze, against an integral for the second turn in a layer of both, against the light that an
+     all white Earth may not lose, and for the first turn against the reference above. What they will
+     judge is not in the engine yet
+     ([atmosphere](parts/atmosphere.md#light-that-turns-more-than-once)).
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
@@ -64,10 +70,7 @@ read back and judged. Four kinds of judgement, in order of preference:
      distances measured in squares, and the lowest of slabs on walls and tracks.
    - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
      ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it.
-   - `street.rs`: what light comes from there, through the air of `atmosphere_reference.rs`, and so what
-     each of the four samples of a pixel may show, between a least and a most. The engine's pictures
-     are held against it.
+     against it, and the engine's pictures can be as soon as there are any.
    - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
      asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
@@ -89,7 +92,7 @@ read back and judged. Four kinds of judgement, in order of preference:
    a semaphore, a fence, a command buffer or a destroyed object was used out of
    order, or something was drawn beyond the end of an image, in another part of
    a pass than its pipeline was made for, or without a framebuffer that was made
-   for the pass (order watch). What a
+   for the pass, or the CPU wrote to where a picture in flight reads (order watch). What a
    driver rarely says (out of date, surface lost, out of memory) is said in its place
    (answers): `failing.rs` lets every call that something consists of fail in turn and
    requires that nothing is left behind. In a program that a test starts, the
@@ -140,8 +143,8 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs` and
-`relief.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs`,
+`relief.rs` and `world.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -205,7 +208,7 @@ where all this is written: Linux on Intel and Linux on ARM, four processors each
 Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. (22 of them, of windows and of a Mac's bundle, see there
+one has to have run and passed there as well. (34 of them, of windows and of a Mac's bundle, see there
 no more than that the program says it has none.) The program is linked as it ships, too, without Rust's
 standard library, and the tests that start it run a second time with that: nothing else shows whether Linux
 has all that it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
@@ -233,7 +236,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 78 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+That is 82 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
 own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
@@ -252,7 +255,8 @@ A run may do nothing to the repository and is told no secrets. It takes nothing 
 Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There is one more workflow,
+which tests nothing: it publishes [releases](RELEASES.md), and has rules of its own.)
 
 ## The validation layer
 
@@ -367,7 +371,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
   them each, and so has one in four of those with planets or stars.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
-  compiler makes of the checked-in words. Four tests in `programs.rs` look at all eleven on their
+  compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings and has `spirv-val` check each result, so a shader that cannot be cut
@@ -389,15 +393,15 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out thirteen tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those thirteen, have to be complete (`rules.rs`).
+  leaves out twelve tests that have the driver answer something wrong: only a build for tests can do
+  that. Its lists, of the files with such tests and of those twelve, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 386 KB fails. The numbers
+  verified, how large the program is. A program over 437 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
   `docs/parts/pace.md` against them.
@@ -421,7 +425,7 @@ mapped) so a failure can be looked at.
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
-| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
+| Atmosphere | `f64` reference (the model, and every tier by regime), the formula for the way to the sun against 128 steps, forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; without points of light in the sky it changes no pixel but its own; absent when off |
@@ -461,7 +465,9 @@ mapped) so a failure can be looked at.
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; no tile taken for sea or land because of a cut a few centimetres wide or of small islands; the files that ship: the Earth's land area on every level, known places, agreement with a coarser map drawn apart, lakes on land and ice where it is |
 | Lines in tiles | both ways in latitude and longitude: a stroke wherever a line is, and none elsewhere, for all coasts of the Earth and for lines that wander over the edges and corners of the cube, a pole, both ends of the map and the borders of tiles; every rank from the level on at which it can be seen; dashes as long as they should be, told from other lines, across tiles and along the meridians where tiles meet; a line in pieces is the whole one, and the same whatever others there are; what would be too much is refused |
 | The Earth in one file | the five files with areas and lines that ship and 200 made by chance come out of it, block by block, as they went in, corner for corner; no block larger than it should be, nor with more in it than a slot of the GPU's memory takes, none without its place, neighbours next to each other |
-| What is in memory of it | flights over the Earth that ships and 200 small worlds, against a reckoning that goes through the whole file for every question: the finest that is there of every tile, what is read next, what goes for it, how many blocks are there, underway, waiting, without room and refused; blocks that come late, damaged or not at all, orders of another store; nothing read twice while there is room, never more than there may be, never a hole where there was something; whoever stands still gets everything there is room for, and is then left in peace, also if one looks no further where nothing is finer; no picture takes memory; a thread that reads a real file from a disk that fails now and then |
+| What is in memory of it | flights over the Earth that ships and 200 small worlds, against a reckoning that goes through the whole file for every question: the finest that is there of every tile, what is read next, what goes for it, how many blocks are there, underway, waiting, without room and refused; blocks that come late, damaged or not at all, orders of another store; nothing read twice while there is room, never more than there may be, never a hole where there was something; whoever stands still gets everything there is room for, and is then left in peace, also if one looks no further where nothing is finer, and whatever is said to matter; no picture takes memory; a thread that reads a real file from a disk that fails now and then |
+| Drawn from blocks | the same tiles and corners as from land that is there as a whole, in 400 views, and the same picture on the GPU; whatever is missing no place twice, neighbours that fit together, and what the finest says that is there; in a world full of everything just the tiles that are expected; nothing coarser for whoever stands still; in however little room no block read twice for that, nor over and over for whoever hardly moves; what most of the picture waits for first; nothing open in a world without sea; corners for a slot that a picture in flight reads, or that do not fit, refused; no memory once it has begun |
+| The Earth out of one file in the program | the same pictures as with the five files, still and in flight, while parts go and come back; the first one waits, whoever flies does not, and nobody in a window for longer than a second if the disk does not answer; a window comes to rest, looks seldom if a disk takes long and not at all while it is hidden, and after a night that the machine slept through it shows the light of the hour, and reads nothing for it; what is no such file, ends too early or is damaged is refused by name; one that goes bad in the middle is said once, however long the window is hidden, shown as coarse every time, and sharp when it is good again |
 | Heights in tiles | every height on every level against averages worked out in another way in `f64`, within half a step; no cracks, also at the edges and corners of the cube and at the poles; the lowest, the highest and how far the ground is off each tile against every cell of the picture; what ships against published heights, and against the coasts of the land that ships |
 | Slopes in an image | every texel of three levels against ground whose slopes are known in `f64`, where the specification says that the texel is; for any heights, and for all that ship, against how the place on the ellipsoid moves across the cell, to the last step of a byte, smaller copies too; read back from the GPU in every direction, across edges and corners, in every mip and between them, also while it is filled |
 | Areas made one | against a count in whole numbers, where edges cross, touch and lie on each other all the time; nothing moved by more than half a step each way, however often outlines all but touch; gaps closed with what lies in them, and no others; what a file can cost, in memory and in time, and that what would cost more is refused; areas that overlap refused, and those that touch taken |

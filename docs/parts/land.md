@@ -31,7 +31,8 @@ document of their own. All that is said here is without them.
    times, and up to 4 pixels.) Left out are tiles behind the horizon, beside the picture and
    with nothing in them. The choice depends on the picture alone, not on the frame before. It is
    one for all layers and for lines, but for the dashes of these [on some
-   screens](lines.md#how-it-is-drawn): one tree says for every tile what each of them has in it.
+   screens](lines.md#how-it-is-drawn). Every layer has a list of what is in its pieces, and all of
+   them are gone down side by side (`pieces.rs`).
 2. **Which of their contents.** Most tiles reach beyond the picture. What a layer has in one is
    drawn if the box around its corners is in the picture, too, and land and lakes only where
    not all of the tile is ice.
@@ -211,21 +212,26 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 | corners of all seven levels | 12,068,100 bytes: land 7,709,580, lakes 2,109,504, ice 2,249,016 |
 | images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
-| the tree, for the CPU | 289 KB: 12,018 tiles of 12 bytes, and 16 for each of the 9,059 times that a layer has an outline in one |
+| the lists, for the CPU | 336 KB: 12 bytes for each of the 15,918 pieces of the three layers, and 16 for each of the 9,059 that have an outline (they have room for 490 KB) |
 
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
-- That is so at rest. In motion a picture has the program and the pass for all that is on, whether it
-  is in sight or not: there may be ice in the next one ([gpu](gpu.md#one-program-for-a-whole-flight)).
+- That is so at rest. In motion, and on a phone always, a picture has the program and the pass for all
+  that is on, whether it is in sight or not: there may be ice in the next one
+  ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - The globe's program has 14 instructions more for land: 91 instead of 77 for the bare globe,
-  995 instead of 981 with everything. Where there is ice in the picture it has 10 more: 101 and
-  1,005. A picture without ice is drawn as if there were none anywhere.
+  1,046 instead of 1,032 with everything. Where there is ice in the picture it has 10 more: 101 and
+  1,056. A picture without ice is drawn as if there were none anywhere.
 - `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
   would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
   are 12 KB of code, and the file is as large as before: the window's crate, built for size as
   well, is 6 KB smaller. A frame takes the same time to build as before.
+- Land may come [in blocks of one file](store.md#what-is-in-view) as well, of which only what is in view is
+  there (`atlas_land::blocks`). The tiles, the draws and the picture are the same. Then corners are uploaded
+  when a block has come: 73 KB on average, 128 at most, and four blocks at most for one picture. The
+  buffer has 128 KB for each block that may be there, 8.4 MB for 64 of them.
 - What a tile has of the corners can be asked for by itself (`size::Words`): for each layer as much
   as is really made (asserted). Whoever puts [the Earth into one file](store.md) goes by that, so that every
   block of it fits into the same place in the GPU's memory.
@@ -233,18 +239,19 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 ## Measured
 
 **Choosing the tiles**, 4000 random views of the real Earth, one core of an Apple M1 Pro. The
-second line for each picture is with lakes and ice; tiles are those of all layers:
+second line for each picture is with lakes and ice; tiles are those of all layers. (The least of five
+times for each view.)
 
 | picture | half of the views | 99% | longest | tiles, 99% | most |
 |---|---:|---:|---:|---:|---:|
-| 1280 x 720 | 1.8 µs | 8.5 µs | 11.4 µs | 32 | 47 |
-| | 1.8 µs | 9.4 µs | 13.8 µs | 50 | 82 |
-| 1080 x 2400 | 1.8 µs | 9.7 µs | 18.5 µs | 34 | 53 |
-| | 1.8 µs | 11.4 µs | 17.6 µs | 51 | 74 |
-| 2560 x 1440 | 1.8 µs | 11.6 µs | 24.5 µs | 44 | 80 |
-| | 1.9 µs | 13.8 µs | 25.0 µs | 71 | 120 |
-| 3840 x 2160 | 1.9 µs | 18.2 µs | 38.5 µs | 67 | 126 |
-| | 1.9 µs | 21.3 µs | 40.8 µs | 103 | 170 |
+| 1280 x 720 | 2.8 µs | 11.1 µs | 17.2 µs | 33 | 53 |
+| | 2.9 µs | 12.2 µs | 18.9 µs | 48 | 88 |
+| 1080 x 2400 | 2.8 µs | 13.0 µs | 23.8 µs | 34 | 59 |
+| | 2.9 µs | 14.3 µs | 23.0 µs | 50 | 81 |
+| 2560 x 1440 | 2.8 µs | 15.9 µs | 33.7 µs | 46 | 85 |
+| | 3.0 µs | 17.9 µs | 28.2 µs | 67 | 97 |
+| 3840 x 2160 | 3.0 µs | 25.4 µs | 42.4 µs | 74 | 127 |
+| | 3.1 µs | 28.6 µs | 48.2 µs | 101 | 151 |
 
 There is room for 128 on every layer, and it is the land that needs them. The most are needed
 towards the horizon, through a long lens, by a picture that is wide. 100,000 such views for
@@ -419,8 +426,13 @@ pass for Mali.
 
 ## Tried and rejected
 
-- **A tree for each layer**, all gone through side by side: the same tiles in 15.0 µs instead of
-  8.8 in 99% of the views (1280 x 720, all three layers).
+- **One tree for all layers**, which says for every tile what each of them has in it. It was here
+  until land could come [in blocks](store.md), which each layer has of its own, and it was faster:
+  with a list for each layer, all gone down side by side, the same tiles take 42% longer, 7.9 µs instead
+  of 5.6 on average (6,000 views in eight sizes, with lines). But blocks need these lists, and with both
+  ways in it the program would be 33 KB larger.
+- **Compiling this crate to be small** (`opt-level = "s"`) takes 7.7 KB off the program, and choosing tiles
+  takes 37% longer, 10.9 µs instead of 7.9 on average. Out of blocks it is 48%, 17.2 instead of 11.6.
 - **Setting the counts back after a coat that is the last**: 2 to 3% more time for a picture of
   land alone. So that coat has a program of its own.
 - **Telling samples of ice apart in every picture** with land: 10 instructions more, for nothing
@@ -550,7 +562,7 @@ What is on the land (`lakes_and_ice.rs`):
 - 39 places that everybody can look up: lakes, islands in lakes, glaciers and ice shelves.
 - The colour of ice under light and air (585,912 pixels).
 
-In the crate itself: the one tree has on every level what each of the mosaics has there; nothing
+In the crate itself: on every level a tile has what each of the mosaics has there; nothing
 that is in a picture is left out of it, of any layer. (4000 views of islands anywhere in their
 tiles. 34,187 of them were seen, 46,408 left out, and 5,841 drawn for nothing.)
 
@@ -683,7 +695,7 @@ layer that is off and still asks for finer tiles.
   the program takes up to 250 MB. If there are more, that part on the land which has the most of
   them is left out, and its file named.
 - At rest the first frame without land, the first with land and the first with ice each have a program
-  compiled, 140 ms on this driver. In motion they have one together.
+  compiled, 140 ms on this driver. In motion they have one together, and on a phone always.
 - Switching land, lakes, ice, rivers or borders on or off takes up to 150 ms (more on a
   phone), in which the window stands still. All files are read again each time, and all corners
   made again.

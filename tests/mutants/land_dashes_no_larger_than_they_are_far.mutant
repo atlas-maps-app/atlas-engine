@@ -1,9 +1,9 @@
-# A tile with dashes is no larger than it is far away, as one of the land. In a picture of few rows, on a
-# phone on its side, and through a wide lens dashes get half as long then, and gaps close.
+# A tile with dashes is no larger than it is far away, as one of the land. In a picture of few rows, on
+# a phone on its side, and through a wide lens dashes get half as long then, and gaps close.
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test lines_dashed e2e_dashes_are_as_long_in_every_picture
 --- find
-(eye.parts, eye.largest) = (dashes, largest);
+let of_others = |parts: u8| Eye { parts, largest, ..*eye };
 --- replace
-(eye.parts, eye.largest) = (dashes, largest.min(1.0));
+let of_others = |parts: u8| Eye { parts, largest: largest.min(1.0), ..*eye };
 --- end

@@ -10,6 +10,7 @@ use crate::light_of;
 use crate::lines::shipped_strokes;
 use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
+use atlas_assembler::{Content, write_world_for};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
@@ -17,6 +18,7 @@ use atlas_geo::mosaic::{Builder, Cover, Mosaic, STEPS, Size};
 use atlas_geo::strokes::Strokes;
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO};
+use atlas_land::size::{SLOT, Words};
 use atlas_land::{Corners, Ground, Land, Lines};
 use atlas_math::DVec3;
 use std::f64::consts::TAU;
@@ -110,6 +112,20 @@ impl World {
         let world = features.contains(Features::LAND).then_some(self)?;
         engine.set_land(Some(&world.corners)).expect("land for the engine");
         Some(&world.land)
+    }
+
+    /// The same as one file, in blocks of about so many bytes (`xtask world` makes such a one).
+    pub fn in_one_file(&self, bytes: usize) -> Vec<u8> {
+        let areas = [("land", Some(&self.mosaic)), ("lakes", self.lakes.as_ref()), ("ice", self.ice.as_ref())];
+        let areas = areas.into_iter().filter_map(|(name, all)| Some((name, Content::Areas(all?))));
+        let lines = [("rivers", self.rivers.as_ref()), ("borders", self.borders.as_ref())];
+        let lines = lines.into_iter().filter_map(|(name, all)| Some((name, Content::Lines(all?))));
+        let mut words = Words::default();
+        let takes = |content: Content, i: usize| match content {
+            Content::Areas(mosaic) => words.of_area(mosaic, i),
+            Content::Lines(strokes) => words.of_lines(strokes, i),
+        };
+        write_world_for(&areas.chain(lines).collect::<Vec<_>>(), bytes, SLOT, takes).expect("a file")
     }
 
     /// Natural Earth's land for maps at 1:110 million, the same that [`Map::coarse`]

@@ -1,0 +1,8 @@
+# The judge's light is turned by air wherever there is more of it than of haze, and never by haze there.
+file: tests/e2e/src/walks.rs
+killed-by: -p e2e --test walks e2e_walks_tell_air_from_haze_at_every_turn
+--- find
+let is_air = rng.unit() * scattered < by_air;
+--- replace
+let is_air = by_air >= by_haze;
+--- end

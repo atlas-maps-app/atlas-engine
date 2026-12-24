@@ -1,0 +1,8 @@
+# What takes longer than the pause until it cannot be read is tried again later each time than the document says.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib a_pause_begins_when_the_disk_has_said_no
+--- find
+Some((_, after)) if why.is_some() => self.again = Some((Instant::now(), after)),
+--- replace
+Some((_, after)) if why.is_some() => self.again = Some((Instant::now(), 2 * after)),
+--- end

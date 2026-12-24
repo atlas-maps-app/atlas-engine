@@ -1,8 +1,0 @@
-# Houses in a frame that has no depth are drawn all the same.
-file: crates/atlas_engine/src/houses.rs
-killed-by: -p e2e --test houses_life e2e_a_frame_with_other_buildings_is_refused
---- find
-if !frame.deep {
---- replace
-if !frame.deep && self.id == 0 {
---- end

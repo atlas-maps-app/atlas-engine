@@ -1,8 +1,0 @@
-# The program is told what the Earth hides, and draws houses down to their feet.
-file: shaders/house.vert
-killed-by: -p e2e --test street e2e_what_stands_behind_the_horizon_is_hidden
---- find
-    way.z = max(way.z, dot(vec2(pc.across.w, pc.down.w), way.xy) + pc.ahead.w);
-
---- replace
---- end

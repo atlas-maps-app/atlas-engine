@@ -1,8 +1,0 @@
-# The programs that were made for the pass with depth stay when it goes.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_depth_that_is_off_is_not_there
---- find
-self.forget_programs(|c| c.deep);
---- replace
-self.forget_programs(|c| c.deep && c.last_used == 0);
---- end

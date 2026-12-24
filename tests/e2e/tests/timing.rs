@@ -159,8 +159,16 @@ fn e2e_gpu_time_measures_the_work_of_the_frame() {
 }
 
 /// On the night side the planet blocks every sun ray low down, and a blocked
-/// ray is not marched: it brings no light. Most of the work of a tier is
-/// marching towards the sun, so a frame at night costs well under a day's.
+/// ray is not marched: it brings no light. Most of the work of a tier was
+/// marching towards the sun, so a frame at night cost well under a day's.
+///
+/// No tier marches that way any more. How deep the air is there a formula says at once
+/// (`docs/parts/atmosphere.md`), so what this test said of the tiers is no longer true: their day has come
+/// down to the night. In processor time these two pictures took 785 and 266 ms at tier 3, and now
+/// take 267 and 266. The march is still in the program, for the formula to be held against it, behind the
+/// same question whether the planet is in the way. So that is asked with it now, with the 8 steps that tier 3 had
+/// and the limit that there was. With the formula it would not show here: with SwiftShader a picture takes as long
+/// whether the formula is asked for a blocked path or not.
 #[test]
 fn e2e_a_night_frame_costs_far_less_than_a_day_frame() {
     let _gpu = gpu_lock();
@@ -173,17 +181,33 @@ fn e2e_a_night_frame_costs_far_less_than_a_day_frame() {
         (v.camera, v.sun_dir) = (orbit_view(5.0, 11.0, 2.2, 50.0, w, h, sun).camera, sun.normalize());
         globe_frame(&v, Features::ATMOSPHERE, 3, SDR)
     };
-    let frames = [from(over), from(-over)];
-    eng.render(&frames[0]).unwrap(); // compiles
-    let mut fastest = [u64::MAX; 2];
+    let marched = |shipped: &Frame| {
+        let mut packet = shipped.packets()[0];
+        assert_eq!(packet.key.spec[3], 1, "a tier goes to the sun in steps again");
+        packet.key.spec[3] = 8;
+        let mut frame = Frame::new();
+        frame.target = shipped.target;
+        frame.push(packet).expect("frame");
+        frame
+    };
+    let [day, night] = [from(over), from(-over)];
+    let frames = [marched(&day), marched(&night), day, night];
+    let mut fastest = [u64::MAX; 4];
+    for f in [&frames[0], &frames[2]] {
+        eng.render(f).unwrap(); // compiles
+    }
     for _ in 0..5 {
         for (ns, f) in fastest.iter_mut().zip(&frames) {
             *ns = (*ns).min(eng.render(f).unwrap().gpu_ns.expect("timed"));
         }
     }
-    let [day, night] = fastest;
-    // Measured: 0.38 of the day's.
+    let [day, night, shipped_day, shipped_night] = fastest;
+    // Measured: 0.34 of the day's.
     assert!(10 * night < 6 * day, "day {day} ns, night {night} ns");
+    // Measured: a tier's day is 0.34 of that, too, and its night as long as its day. (Up to 0.6 and 1.2 may
+    // be: machines have other things to do.)
+    assert!(10 * shipped_day < 6 * day, "day {shipped_day} ns, and in steps {day} ns");
+    assert!(10 * shipped_night < 12 * shipped_day, "day {shipped_day} ns, night {shipped_night} ns");
 }
 
 /// On a surface the engine does not wait for the frame it has just handed

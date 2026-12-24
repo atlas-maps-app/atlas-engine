@@ -175,7 +175,7 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
   neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  637 alone, 1,229 with everything else on (669 without it).
+  637 alone, 1,273 with everything else on (713 without it).
 - Numbers that it keeps at a time, per `e2e_no_program_keeps_more_than_a_phone_has_room_for`:
   54 alone, 56 with everything else on.
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).

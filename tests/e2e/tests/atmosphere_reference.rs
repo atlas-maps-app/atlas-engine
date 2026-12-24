@@ -8,10 +8,10 @@
 //!   With very many march steps its quadrature error vanishes and what is
 //!   left is the model: `e2e_atmosphere_shader_converges_to_the_f64_reference`.
 //! - How far from the truth is each *tier* with its few steps? The numbers in
-//!   the tables below are measurements (SwiftShader), and a test fails beyond
-//!   `MARGIN` times the measurement. `docs/parts/atmosphere.md` has the same
-//!   tables; `cargo test -p e2e --test atmosphere_reference -- --nocapture`
-//!   prints them.
+//!   the tables below are measurements (SwiftShader; Mesa's are within 0.04% of
+//!   them), and a test fails beyond `MARGIN` times the measurement.
+//!   `docs/parts/atmosphere.md` has the same tables;
+//!   `cargo test -p e2e --test atmosphere_reference -- --nocapture` prints them.
 //!
 //! Errors are relative to the reference, worst of the three channels, with
 //! the denominator floored at `FLOOR`.
@@ -21,7 +21,7 @@
 use atlas_camera::Camera;
 use atlas_engine::Engine;
 use atlas_frame::{Features, OutputMode, View};
-use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
+use atlas_geo::{Geodetic, WGS84_A, WGS84_E2, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
 use atlas_math::DVec3;
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature, Ray};
 use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, light_of, shoot};
@@ -83,7 +83,8 @@ fn at(lat: f64, lon: f64, height: f64, heading: f64, pitch: f64, fov: f64, sun: 
 struct Scene {
     name: &'static str,
     view: View,
-    /// Largest error of tier 3 at any judged pixel, measured, percent.
+    /// Largest error of tier 3 at any judged pixel, measured, percent. (With a driver that cuts light to 16 bits and
+    /// does not round it they are up to 0.04 more. So those below 0.5 have a little more here.)
     tier3: f64,
 }
 
@@ -95,27 +96,28 @@ fn scenes() -> Vec<Scene> {
     const JUNE: f64 = 23.44;
     let s = |name, tier3, view| Scene { name, view, tier3 };
     vec![
-        s("orbit_day_midlat", 0.84, orbit(35.0, 20.0, 3.0, 40.0, sun_at(35.0, 20.0, 55.0, 160.0))),
-        s("orbit_day_equator", 0.79, orbit(0.0, 0.0, 4.0, 30.0, sun_at(0.0, 0.0, 70.0, 90.0))),
-        s("orbit_terminator_midlat", 2.49, orbit(45.0, -30.0, 2.5, 50.0, sun_at(45.0, -30.0, 2.0, 60.0))),
-        s("orbit_terminator_june", 2.69, orbit(20.0, -80.0, 3.0, 45.0, sun_over(JUNE, 10.0))),
-        s("orbit_polar", 2.45, orbit(82.0, 0.0, 2.0, 60.0, sun_at(82.0, 0.0, 20.0, 180.0))),
-        s("orbit_polar_night", 2.56, orbit(-75.0, 40.0, 2.2, 55.0, sun_over(JUNE, 40.0))),
-        s("limb_day_midlat", 1.78, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, 25.0, 70.0))),
-        s("limb_twilight_midlat", 1.73, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, -2.0, 70.0))),
+        s("orbit_day_midlat", 0.30, orbit(35.0, 20.0, 3.0, 40.0, sun_at(35.0, 20.0, 55.0, 160.0))),
+        s("orbit_day_equator", 0.30, orbit(0.0, 0.0, 4.0, 30.0, sun_at(0.0, 0.0, 70.0, 90.0))),
+        s("orbit_terminator_midlat", 1.27, orbit(45.0, -30.0, 2.5, 50.0, sun_at(45.0, -30.0, 2.0, 60.0))),
+        s("orbit_terminator_june", 1.40, orbit(20.0, -80.0, 3.0, 45.0, sun_over(JUNE, 10.0))),
+        s("orbit_polar", 1.18, orbit(82.0, 0.0, 2.0, 60.0, sun_at(82.0, 0.0, 20.0, 180.0))),
+        s("orbit_polar_night", 2.01, orbit(-75.0, 40.0, 2.2, 55.0, sun_over(JUNE, 40.0))),
+        s("limb_day_midlat", 1.09, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, 25.0, 70.0))),
+        s("limb_twilight_midlat", 0.46, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, -2.0, 70.0))),
         s("limb_night_equator", 0.00, at(0.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_over(-JUNE, 200.0))),
-        s("limb_day_polar", 2.02, at(70.0, 0.0, 4.0e5, 0.0, -19.0, 12.0, sun_at(85.0, 0.0, 30.0, 0.0))),
-        s("limb_toward_sun_midlat", 4.80, limb_and_sun(13.0)),
-        s("aircraft_midlat", 0.75, at(60.0, 30.0, 1.0e4, 0.0, -15.0, 60.0, sun_at(60.0, 30.0, 35.0, 120.0))),
-        s("aircraft_down_polar", 1.42, at(-75.0, 0.0, 1.0e4, 90.0, -50.0, 60.0, sun_at(-75.0, 0.0, 12.0, 0.0))),
-        s("aircraft_horizon_equator", 1.27, at(0.0, 30.0, 1.0e4, 45.0, 0.0, 60.0, sun_at(0.0, 30.0, 50.0, 180.0))),
-        s("ground_sky_midlat", 3.47, at(45.0, 10.0, 2.0, 90.0, 20.0, 60.0, sun_at(45.0, 10.0, 25.0, 200.0))),
-        s("ground_zenith_equator", 17.56, at(1.0, -60.0, 2.0, 0.0, 70.0, 50.0, sun_at(1.0, -60.0, 60.0, 90.0))),
-        s("ground_polar", 14.98, at(85.0, 0.0, 2.0, 0.0, 15.0, 60.0, sun_at(85.0, 0.0, 15.0, 30.0))),
-        s("ground_low_sun_midlat", 9.84, at(50.0, 10.0, 2.0, 300.0, 5.0, 50.0, sun_at(50.0, 10.0, 4.0, 315.0))),
-        s("ground_sunset_equator", 5.36, at(-3.0, 100.0, 2.0, 270.0, 10.0, 60.0, sun_at(-3.0, 100.0, 1.0, 260.0))),
-        s("ground_twilight_midlat", 6.95, at(48.0, 0.0, 2.0, 135.0, 8.0, 60.0, sun_at(48.0, 0.0, -2.0, 315.0))),
-        s("ground_dusk_midlat", 2.55, at(-40.0, 150.0, 2.0, 250.0, 15.0, 60.0, sun_at(-40.0, 150.0, -6.0, 240.0))),
+        s("limb_day_polar", 1.25, at(70.0, 0.0, 4.0e5, 0.0, -19.0, 12.0, sun_at(85.0, 0.0, 30.0, 0.0))),
+        s("limb_toward_sun_midlat", 2.45, limb_and_sun(13.0)),
+        s("aircraft_midlat", 0.35, at(60.0, 30.0, 1.0e4, 0.0, -15.0, 60.0, sun_at(60.0, 30.0, 35.0, 120.0))),
+        s("aircraft_down_polar", 0.30, at(-75.0, 0.0, 1.0e4, 90.0, -50.0, 60.0, sun_at(-75.0, 0.0, 12.0, 0.0))),
+        s("aircraft_horizon_equator", 0.65, at(0.0, 30.0, 1.0e4, 45.0, 0.0, 60.0, sun_at(0.0, 30.0, 50.0, 180.0))),
+        s("aircraft_dusk_polar", 5.38, at(80.0, 0.0, 1.0e4, 0.0, 5.0, 60.0, sun_at(80.0, 0.0, -2.0, 180.0))),
+        s("ground_sky_midlat", 1.59, at(45.0, 10.0, 2.0, 90.0, 20.0, 60.0, sun_at(45.0, 10.0, 25.0, 200.0))),
+        s("ground_zenith_equator", 11.91, at(1.0, -60.0, 2.0, 0.0, 70.0, 50.0, sun_at(1.0, -60.0, 60.0, 90.0))),
+        s("ground_polar", 9.98, at(85.0, 0.0, 2.0, 0.0, 15.0, 60.0, sun_at(85.0, 0.0, 15.0, 30.0))),
+        s("ground_low_sun_midlat", 6.07, at(50.0, 10.0, 2.0, 300.0, 5.0, 50.0, sun_at(50.0, 10.0, 4.0, 315.0))),
+        s("ground_sunset_equator", 2.72, at(-3.0, 100.0, 2.0, 270.0, 10.0, 60.0, sun_at(-3.0, 100.0, 1.0, 260.0))),
+        s("ground_twilight_midlat", 2.77, at(48.0, 0.0, 2.0, 135.0, 8.0, 60.0, sun_at(48.0, 0.0, -2.0, 315.0))),
+        s("ground_dusk_midlat", 0.98, at(-40.0, 150.0, 2.0, 250.0, 15.0, 60.0, sun_at(-40.0, 150.0, -6.0, 240.0))),
     ]
 }
 
@@ -143,6 +145,8 @@ enum Regime {
     SpaceLowSun,
     /// From 10 km by day.
     Aircraft,
+    /// From 10 km, sun below what is level there.
+    AircraftTwilight,
     /// From 2 m, sun up, more than 30° away from the ray.
     GroundAwayFromSun,
     /// From 2 m, sun up, within 30° of the ray.
@@ -151,18 +155,25 @@ enum Regime {
     GroundTwilight,
 }
 
-const REGIMES: [Regime; 6] =
-    [Regime::SpaceDay, Regime::SpaceLowSun, Regime::Aircraft, Regime::GroundAwayFromSun, Regime::GroundTowardSun, Regime::GroundTwilight];
+const REGIMES: [Regime; 7] = [
+    Regime::SpaceDay,
+    Regime::SpaceLowSun,
+    Regime::Aircraft,
+    Regime::AircraftTwilight,
+    Regime::GroundAwayFromSun,
+    Regime::GroundTowardSun,
+    Regime::GroundTwilight,
+];
 
 fn regime(v: &View, x: u32, y: u32, r: &Ray) -> Regime {
     let cam = ecef_to_geodetic(v.camera.pos);
     if cam.height > EARTH.top {
         return if r.lowest_sun_elevation >= 10.0 { Regime::SpaceDay } else { Regime::SpaceLowSun };
     }
-    if cam.height > 5_000.0 {
-        return Regime::Aircraft;
-    }
     let sun_is_up = enu_basis(cam.lat, cam.lon).2.dot(v.sun_dir) > 0.0;
+    if cam.height > 5_000.0 {
+        return if sun_is_up { Regime::Aircraft } else { Regime::AircraftTwilight };
+    }
     match (sun_is_up, sun_angle(v, x, y) < 30.0) {
         (false, _) => Regime::GroundTwilight,
         (true, true) => Regime::GroundTowardSun,
@@ -301,6 +312,90 @@ fn e2e_atmosphere_shader_converges_to_the_f64_reference() {
     assert!(failures.is_empty(), "the shader's model is not the documented one (limit {}):\n  {}", percent(LIMIT), failures.join("\n  "));
 }
 
+/// No tier goes to the sun in steps: a formula says how deep the air is on the whole way
+/// (`depth_to_space` in shaders/globe.frag). Here it is held against 128 steps in its place. The
+/// pictures are the same otherwise, so it cannot hide behind the few samples along the view ray.
+#[test]
+fn e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps() {
+    // Measured, percent.
+    const LARGEST: f64 = 0.65;
+    const MEAN: f64 = 0.10;
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let (mut max, mut sum, mut n) = ((0.0, ""), 0.0, 0);
+    for (scene, samples) in samples() {
+        let [formula, steps] = [1, 128].map(|sun_steps| shoot_converged(&mut eng, &scene.view, (64, sun_steps)));
+        let errors = samples.iter().map(|s| {
+            let (f, t) = (pixel(&formula, s.x, s.y), pixel(&steps, s.x, s.y));
+            (0..3).map(|c| f64::from((f[c] - t[c]).abs()) / f64::from(t[c]).max(FLOOR)).fold(0.0, f64::max)
+        });
+        let errors: Vec<f64> = errors.collect();
+        let (most, all) = (errors.iter().copied().fold(0.0, f64::max), errors.iter().sum::<f64>());
+        println!("formula to the sun  {:26} max {:>6}  mean {:>6}", scene.name, percent(most), percent(all / errors.len() as f64));
+        if most > max.0 {
+            max = (most, scene.name);
+        }
+        (sum, n) = (sum + all, n + errors.len());
+    }
+    let mean = sum / f64::from(n as u32);
+    println!("formula to the sun  {n} px  max {} ({})  mean {:.3}%", percent(max.0), max.1, mean * 100.0);
+    assert!(n > 5_000, "only {n} pixels");
+    assert!(
+        max.0 * 100.0 < LARGEST * MARGIN && mean * 100.0 < MEAN * MARGIN,
+        "up to {} off in {}, {} on average",
+        percent(max.0),
+        max.1,
+        percent(mean)
+    );
+}
+
+/// Where light comes in level the formula goes over from one side of a bell curve to both. All such places lie on
+/// a plane through the Earth's centre, and who is on it sees it as a line that goes straight up, at a right angle
+/// to the sun. There must be nothing to see. (A review found a step there, of 0.2% at the equator and of up
+/// to 1.9% near a pole: the curve did not know how flat the Earth is, and one side of it was wider than the other.)
+#[test]
+fn e2e_atmosphere_has_no_edge_where_light_is_level() {
+    // By how much more light changes across the line than beside it, percent. Measured: 0.055.
+    const MOST: f64 = 0.1;
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let mut max = (0.0, String::new());
+    for lat in [0.0, 45.0, 80.0] {
+        // From the ground, from 10 km up and down, and from space.
+        for (height, pitch) in [(2.0, 5.0), (1.0e4, 2.0), (1.0e4, -20.0), (4.0e5, -45.0)] {
+            let eye = geodetic_to_ecef(Geodetic::from_degrees(lat, 20.0, height));
+            let (east, north, up) = enu_basis(lat.to_radians(), 20f64.to_radians());
+            let (sin, cos) = f64::to_radians(pitch).sin_cos();
+            let ahead = (north * 0.8 + east * 0.6) * cos + up * sin;
+            // The plane goes down the middle of the picture, between two columns. On the ellipsoid light is level
+            // all over it if it comes from here.
+            let camera = Camera::look_at(eye, eye + ahead * WGS84_A, eye, 1.5f64.to_radians());
+            let aside = ahead.cross(eye).normalize();
+            let sun = DVec3::new(aside.x, aside.y, aside.z * (1.0 - WGS84_E2)).normalize();
+            for tier in [0, atlas_globe::MAX_TIER] {
+                let shot = shoot(&mut eng, &view(camera, sun), Features::ATMOSPHERE, tier);
+                for (c, colour) in ["red", "green", "blue"].into_iter().enumerate() {
+                    // From a column to the next, over all rows: that is finer than a half float.
+                    let grows = |x: u32| {
+                        let light = |x, y| f64::from(shot.at(x, y)[c]);
+                        (0..H).map(|y| light(x + 1, y) / light(x, y) - 1.0).sum::<f64>() / f64::from(H)
+                    };
+                    let line = W / 2 - 1;
+                    let beside = (1..=6).map(|n| grows(line - n) + grows(line + n)).sum::<f64>() / 12.0;
+                    let edge = 100.0 * (grows(line) - beside);
+                    let place = format!("{lat} degrees north, {height} m, {pitch} degrees up, tier {tier}, {colour}");
+                    println!("level light  {place}: {edge:+.3}% across the line, {:+.3}% beside it", 100.0 * beside);
+                    if edge.abs() > max.0 {
+                        max = (edge.abs(), place);
+                    }
+                }
+            }
+        }
+    }
+    println!("level light  an edge of {:.3}% at most ({})", max.0, max.1);
+    assert!(max.0 < MOST, "an edge of {:.3}% ({})", max.0, max.1);
+}
+
 /// The best tier, scene by scene.
 #[test]
 fn e2e_atmosphere_tier3_matches_the_f64_reference() {
@@ -325,14 +420,16 @@ fn e2e_atmosphere_tier3_matches_the_f64_reference() {
 /// an error they share): largest and mean error per regime.
 #[test]
 fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
-    // Measured (largest, mean) error of tiers 0 to 3, percent.
+    // Measured (largest, mean) error of tiers 0 to 3, percent. (Where an older one was a little smaller it stands: no
+    // limit goes up. So 5.85 is written as 5.72 here.)
     let measured = |r: Regime| match r {
-        Regime::SpaceDay => [(17.25, 11.92), (12.73, 7.50), (5.72, 2.69), (2.02, 0.80)],
-        Regime::SpaceLowSun => [(76.95, 29.22), (49.37, 16.24), (18.74, 6.57), (4.80, 1.56)],
-        Regime::Aircraft => [(32.77, 16.72), (13.62, 7.79), (5.76, 3.20), (1.42, 0.74)],
-        Regime::GroundAwayFromSun => [(60.96, 24.12), (25.60, 10.93), (17.96, 5.75), (4.52, 1.59)],
-        Regime::GroundTowardSun => [(77.54, 43.69), (66.65, 27.35), (45.98, 17.99), (17.56, 5.70)],
-        Regime::GroundTwilight => [(245.64, 69.61), (48.48, 33.26), (36.33, 10.45), (6.69, 2.67)],
+        Regime::SpaceDay => [(16.83, 9.61), (10.12, 4.48), (5.72, 2.13), (1.25, 0.42)],
+        Regime::SpaceLowSun => [(47.22, 12.13), (29.45, 6.29), (13.97, 2.64), (2.45, 0.54)],
+        Regime::Aircraft => [(28.83, 3.15), (10.66, 1.23), (4.17, 0.55), (0.65, 0.18)],
+        Regime::AircraftTwilight => [(93.11, 10.75), (50.38, 4.95), (21.48, 2.01), (5.38, 0.52)],
+        Regime::GroundAwayFromSun => [(58.68, 16.07), (20.05, 7.50), (12.32, 3.88), (2.99, 0.88)],
+        Regime::GroundTowardSun => [(77.50, 31.92), (66.36, 22.15), (45.98, 13.68), (11.91, 3.18)],
+        Regime::GroundTwilight => [(45.23, 21.65), (13.69, 7.54), (5.44, 3.28), (2.04, 0.77)],
     };
     let _gpu = gpu_lock();
     let mut eng = engine(W, H, OutputMode::LinearHdr);
@@ -385,7 +482,7 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
 fn e2e_atmosphere_is_as_exact_from_far_away() {
     // Measured: the largest error of tier 3, and the largest and mean one with many steps, percent. (On
     // a driver that rounds light and on one that cuts it, whichever is more.)
-    let measured = [(3.0, 1.22, 0.08, 0.030), (60.0, 1.30, 0.09, 0.031), (157.0, 1.31, 0.09, 0.032), (600.0, 0.77, 0.08, 0.027)];
+    let measured = [(3.0, 0.71, 0.08, 0.030), (60.0, 0.70, 0.09, 0.031), (157.0, 0.70, 0.09, 0.031), (600.0, 0.29, 0.08, 0.027)];
     let _gpu = gpu_lock();
     let mut eng = engine(W, H, OutputMode::LinearHdr);
     let mut failures = Vec::new();
@@ -474,7 +571,7 @@ fn e2e_atmosphere_forward_scattering_peak_toward_the_sun() {
     let mut failures = Vec::new();
     // The sun this far below the camera's horizontal, ahead of it; measured
     // largest error, percent.
-    for (depression, measured) in [(13.0, 2.16), (15.0, 2.15), (17.0, 2.71)] {
+    for (depression, measured) in [(13.0, 0.92), (15.0, 0.80), (17.0, 0.68)] {
         let limit = measured / 100.0 * MARGIN;
         let toward = limb_and_sun(depression);
         // The sun mirrored about the vertical where the view axis grazes the
@@ -535,14 +632,14 @@ fn e2e_atmosphere_ground_radiance_follows_beer_lambert() {
     // reference, percent. The closed form itself is good to 0.03% down to 20°
     // and to 0.3% at 10°; below that only the reference can judge.
     for (elevation, to_closed_form, to_reference) in [
-        (90.0, Some(0.49), 0.50),
-        (60.0, Some(0.57), 0.58),
-        (45.0, Some(0.68), 0.69),
-        (30.0, Some(1.02), 1.03),
-        (20.0, Some(1.44), 1.46),
-        (10.0, Some(2.71), 2.48),
-        (5.0, None, 3.58),
-        (2.0, None, 2.68),
+        (90.0, Some(0.14), 0.13),
+        (60.0, Some(0.16), 0.15),
+        (45.0, Some(0.23), 0.22),
+        (30.0, Some(0.29), 0.28),
+        (20.0, Some(0.37), 0.37),
+        (10.0, Some(0.40), 0.66),
+        (5.0, None, 1.12),
+        (2.0, None, 0.63),
     ] {
         let closed_limit = to_closed_form.map_or(f64::INFINITY, |e: f64| e / 100.0 * MARGIN);
         let limit = to_reference / 100.0 * MARGIN;
@@ -588,6 +685,14 @@ fn e2e_atmosphere_ground_radiance_follows_beer_lambert() {
 
 /// After sunset the planet's shadow climbs the sky opposite the sun. A ray
 /// that stays below its edge meets no sunlight at all: exactly black.
+///
+/// These pictures have to show the edge, or black would say nothing: there is light above it. That is
+/// counted in red. It was counted in blue at first, more than 300 pixels in the four tiers together,
+/// and no picture can hold any there. All the sunlight that comes here has crossed the air close to
+/// the ground, and the brightest blue of all 756 pixels above the edge is 2.0e-8, a third of the
+/// smallest number that a half float has. With 1024 x 128 samples the shader shows blue in none of them
+/// either. The 504 that were counted were false light of tiers 0 and 1, whose steps are too long to
+/// meet the densest air on the way to the sun. Red there is, in 693 of the 756.
 #[test]
 fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
     let _gpu = gpu_lock();
@@ -609,12 +714,13 @@ fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
                         assert_eq!(g[..3], [0.0; 3], "tier {tier}: light in the shadow at ({x}, {y}), sun {depression}° down at {lat}°N");
                         dark += 1;
                     } else if !r.ground {
-                        lit += (g[2] > 0.0) as u32;
+                        lit += (g[0] > 0.0) as u32;
                     }
                 }
             }
         }
     }
     println!("shadow: {dark} sky pixels exactly black, {lit} lit ones above its edge");
-    assert!(dark > 5_000 && lit > 300, "{dark} pixels in the shadow, {lit} above it");
+    // Measured: 2782, and 2835 as long as the tiers went to the sun in steps.
+    assert!(dark > 5_000 && lit > 2_500, "{dark} pixels in the shadow, {lit} lit ones above it");
 }

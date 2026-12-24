@@ -6,7 +6,7 @@ use atlas_frame::adaptive::Adaptive;
 use atlas_geo::sun::sun_direction_ecef;
 use atlas_globe::MAX_TIER;
 use pace::flights::{ALL_RAYS, Flight, Moment, flights};
-use pace::phone::{Governor, PHONES, Phone};
+use pace::phone::{Governor, PHONES, Phone, Prices};
 use pace::score::Score;
 use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, MOMENT, Picture, SUN_MOVED, fly};
 
@@ -53,11 +53,14 @@ fn a_tier_is_tried_as_soon_as_promised() {
 #[test]
 fn tiers_change_as_rarely_as_promised_on_any_phone() {
     // Real flights, chance, and a governor in between; from a phone for which nothing fits to one for
-    // which all does.
+    // which all does. The farther a tier is from the next, the more it is tried in vain: today's take 1.4 to 2.2
+    // times what the one below takes, and one is crossed 28 times in ten minutes at the most. As long as they went
+    // to the sun in steps it was up to 2.9 times, and 38 times. So that is flown, too.
+    let in_steps = Prices { air: [1_356.0, 2_570.0, 4_664.0, 14_560.0], ..PHONES[1].prices };
     let flights = flights();
     let mut most = 0;
-    for step in 0..16 {
-        let phone = Phone { speed: 40.0e9 * f64::from(1u32 << (step / 2)) * [1.0, 1.4][step as usize % 2], ..PHONES[1] };
+    for (step, prices) in (0..16).flat_map(|step| [(step, PHONES[1].prices), (step, in_steps)]) {
+        let phone = Phone { speed: 40.0e9 * f64::from(1u32 << (step / 2)) * [1.0, 1.4][step as usize % 2], prices, ..PHONES[1] };
         for flight in &flights {
             let pictures = fly(flight, &phone, 7).pictures;
             let tiers: Vec<u8> = pictures.iter().filter(|picture| picture.moving).map(|picture| picture.tier).collect();
@@ -215,6 +218,8 @@ fn the_program_still_does_what_the_model_does() {
         }
     };
     let share = format!("const GPU_SHARE: (f64, f64) = ({GPU_SHARE},");
+    // (Until 2026-12-24 the best picture came as soon as nothing moved: `if moving` stood where `if left > 0.0`
+    // stands now. A phone made programs for what was in sight, too, of which these phones knew nothing.)
     let moment = format!("const MOMENT: f64 = {MOMENT};");
     let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
     has(
@@ -227,6 +232,8 @@ fn the_program_still_does_what_the_model_does() {
             &first,
             "Adaptive::new(first, MAX_TIER)",
             "if left > 0.0 { quality[pace].tier() } else { MAX_TIER }",
+            "_ if better_follows => left,",
+            "in_motion: scene.in_motion || self.window.is_handheld(),",
             "quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));",
             "let work = stats.gpu_ns?.max(stats.cpu_build_ns + stats.cpu_record_ns);",
             "(stats.pipelines_created == 0).then_some((timed_tier?, work))",

@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_is_these_commands_in_this_order
 --- find
-Some(land) => land.pass(frame.draws_lines(), frame.deep),
+land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)))
 --- replace
-Some(land) => land.pass(false, frame.deep),
+land.pass(false)
 --- end

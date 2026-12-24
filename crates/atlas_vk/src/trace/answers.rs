@@ -14,6 +14,9 @@
 //! [`change_programs`] goes the other way: it shows the programs the engine hands
 //! over, and can hand over others.
 //!
+//! [`hold`] has the driver take longer for a command: what comes of a wait can be asked then without a guess
+//! how fast a machine is.
+//!
 //! A test cannot call [`answer`] in a program that it starts. It says so in the
 //! environment instead: `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` are the command,
 //! `after`, `times` and `result` of one [`Answer`] that is not `done`.
@@ -21,6 +24,7 @@
 use super::super::*;
 use alloc::{boxed::Box, vec, vec::Vec};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::time::Duration;
 use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 
 /// What to answer, to which call.
@@ -90,10 +94,33 @@ fn answer_from_outside() {
     ANY.store(true, Ordering::Release);
 }
 
+static HELD: Mutex<Option<(&'static str, Duration)>> = Mutex::new(None);
+
+/// Every call of this command takes so much longer, until the returned value is dropped: as if the GPU had
+/// so much more to do, for a wait.
+#[must_use]
+pub fn hold(command: &'static str, time: Duration) -> Holding {
+    *lock(&HELD) = Some((command, time));
+    Holding(())
+}
+
+/// See [`hold`].
+pub struct Holding(());
+
+impl Drop for Holding {
+    fn drop(&mut self) {
+        *lock(&HELD) = None;
+    }
+}
+
 /// The answer for this call of `command`, if one is due.
 pub(super) fn due(command: &str) -> Option<Answer> {
     static ASKED: Once = Once::new();
     ASKED.call_once(answer_from_outside);
+    let held = *lock(&HELD);
+    if let Some((_, time)) = held.filter(|(held, _)| *held == command) {
+        std::thread::sleep(time);
+    }
     if !ANY.load(Ordering::Acquire) {
         return None;
     }

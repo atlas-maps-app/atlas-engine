@@ -125,7 +125,7 @@ fn e2e_in_motion_the_picture_is_the_same() {
     let mut most = 0;
     for (ground, views) in &places {
         for (n, view) in views.iter().enumerate() {
-            let (tier, relief) = ([0, 3][n % 2], n % 4 < 2);
+            let (tier, relief) = ([0, 3, 0, 3, 1, 2][n], n % 4 < 2);
             let [exact, moving] = drawn(&mut engine, &mut frame, view, tier, relief);
             let steps = exact.iter().zip(&moving).map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0));
             let (largest, pixels) = steps.fold((0, 0), |(largest, pixels), step| (step.max(largest), pixels + usize::from(step > 0)));
@@ -166,4 +166,39 @@ fn e2e_in_motion_nothing_is_drawn_that_there_are_no_data_for() {
     )
     .expect("a frame");
     assert_eq!(ground_of(&frame), [false; 4]);
+}
+
+/// What somebody has switched off does not come into sight either, though there are data for it. (The frame says
+/// what its program draws, and the engine refuses one that says something else. In a flight that would be its end.)
+#[test]
+fn e2e_in_motion_what_is_off_stays_off() {
+    let _gpu = gpu_lock();
+    let (size, mut frame) = ((320, 200), Frame::new());
+    let mut engine = engine(size.0, size.1, OutputMode::SdrSrgb);
+    let world = World::with_lines();
+    engine.set_land(Some(&world.corners)).expect("land");
+    // The coast of Norway below, with its ice and rivers, and the border to Sweden.
+    let view = above(66.6, 14.2, 90_000.0, -1.1, size);
+    let mut picture = |features: Features, in_motion: bool| {
+        let scene = Scene { land: Some(&world.land), in_motion, ..Scene::default() };
+        build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 0, output: OutputMode::SdrSrgb }).expect("a frame");
+        engine.render(&frame).expect("a picture");
+        (ground_of(&frame), decode_rgb8(engine.pixel_layout(), engine.pixels()))
+    };
+    // So many pixels are another colour, and not only rounded the other way.
+    let others = |a: &[[u8; 3]], b: &[[u8; 3]]| {
+        let another = |(a, b): &(&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
+        a.iter().zip(b).filter(another).count()
+    };
+    let (ground, all) = picture(ALL, true);
+    assert_eq!(ground, [true; 4]);
+    for (n, part) in [Features::LAND, Features::ICE, Features::RIVERS, Features::BORDERS].into_iter().enumerate() {
+        let [(ground, without), (_, at_rest)] = [true, false].map(|in_motion| picture(ALL.without(part), in_motion));
+        // (Without land there is nothing for the others to be on.)
+        assert_eq!(ground, [0, 1, 2, 3].map(|other| n > 0 && other != n), "{part:?} is off");
+        assert_eq!(others(&without, &at_rest), 0, "{part:?} is off, and a flight has another picture");
+        let shows = others(&without, &all);
+        println!("{part:?} is in {shows} pixels of 64,000");
+        assert!(shows > 50, "{part:?} is in {shows} pixels of 64,000 only, and this shows nothing");
+    }
 }

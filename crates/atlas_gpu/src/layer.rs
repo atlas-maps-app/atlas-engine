@@ -88,7 +88,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color | Paints::Most | Paints::Brightest | Paints::Over | Paints::Stands => return None,
+        Paints::Color | Paints::Most | Paints::Brightest | Paints::Over => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -124,31 +124,43 @@ impl Gpu {
         self.l.as_ref()
     }
 
-    /// A buffer with a copy of `words`, for shaders to read. In the
-    /// GPU's own memory where the CPU can write to that.
+    /// A buffer with a copy of `words`, for shaders to read.
     pub fn create_word_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
-        self.make_word_buffer(words, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
+        let buffer = self.create_word_room(words.len())?;
+        // SAFETY: it was just made, and nobody else knows of it yet. They fit.
+        unsafe { self.write_words(&buffer, 0, words)? };
+        Ok(buffer)
     }
 
-    /// The same for words among which there are numbers of corners that triangles are made of.
-    pub fn create_mesh_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
-        self.make_word_buffer(words, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)
-    }
-
-    fn make_word_buffer(&mut self, words: &[u32], usage: u32) -> Result<HostBuffer, GpuError> {
-        let size = size_of_val(words) as u64;
+    /// A buffer with room for so many words that shaders are to read. In the GPU's own memory where the CPU
+    /// can write to that. What is in it before somebody writes there is not known.
+    pub fn create_word_room(&mut self, count: usize) -> Result<HostBuffer, GpuError> {
+        let size = (count as u64).saturating_mul(4);
         if size == 0 {
             return Err(GpuError::InvalidArgument("a buffer must not be empty"));
         }
         if size > self.info.max_storage_buffer as u64 {
             return Err(GpuError::InvalidArgument("a buffer larger than shaders can read"));
         }
-        let buffer = self.make_buffer(size, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)?;
-        // SAFETY: `mapped` points to `size` writable bytes that nobody else
-        // knows of yet, aligned for any use; a submission makes what the host
-        // wrote before it visible to the GPU.
-        unsafe { core::ptr::copy_nonoverlapping(words.as_ptr(), buffer.mapped.cast::<u32>(), words.len()) };
-        Ok(buffer)
+        self.make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
+    }
+
+    /// Copies `words` into a buffer, behind `from` others. If there is no room for them it copies none.
+    ///
+    /// # Safety
+    /// The buffer is a live one of [`create_word_room`](Self::create_word_room) or
+    /// [`create_word_buffer`](Self::create_word_buffer), and no pending command buffer reads what is there.
+    pub unsafe fn write_words(&mut self, buffer: &HostBuffer, from: usize, words: &[u32]) -> Result<(), GpuError> {
+        if from.checked_add(words.len()).is_none_or(|end| end as u64 > buffer.size / 4) {
+            return Err(GpuError::InvalidArgument("words beyond the end of their buffer"));
+        }
+        #[cfg(feature = "trace")]
+        atlas_vk::trace::order::written(buffer.buffer, from, words.len());
+        // SAFETY: `mapped` points to `size` writable bytes, aligned for any use, and these end inside of them.
+        // Nobody reads them, per the contract above, and they are not part of `words`: those are the caller's.
+        // A submission makes what the host wrote before it visible to the GPU.
+        unsafe { core::ptr::copy_nonoverlapping(words.as_ptr(), buffer.mapped.cast::<u32>().add(from), words.len()) };
+        Ok(())
     }
 
     /// The smallest format with a stencil that can be drawn to. Vulkan
@@ -220,12 +232,7 @@ impl Gpu {
     /// does, and reads the mask and the lines. Attachments: the target, then the images
     /// of a [`MaskImages`] in the order of its fields. All but the mask are cleared.
     pub fn create_masked_render_pass(&mut self, format: u32, end: PassEnd, lines: bool) -> Result<VkRenderPass, GpuError> {
-        self.make_masked_pass(format, end, lines, false)
-    }
-
-    /// `deep`: its last part has depth ([`create_deep_masked_render_pass`](Self::create_deep_masked_render_pass)).
-    pub(super) fn make_masked_pass(&mut self, format: u32, end: PassEnd, lines: bool, deep: bool) -> Result<VkRenderPass, GpuError> {
-        let target = self.target_attachment(format, end, deep)?;
+        let target = self.target_attachment(format, end)?;
         // Cleared, and forgotten at the end of the pass.
         let passing = |format, samples, layout| VkAttachmentDescription {
             format,
@@ -241,21 +248,15 @@ impl Gpu {
         const PAINTED: u32 = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         const COUNTED: u32 = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         const READ: u32 = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        let [color, depth] = depth::attachments(format);
-        let mut attachments = [
+        let attachments = [
             target,
             VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(VK_FORMAT_R8_UNORM, SAMPLES, PAINTED) },
             VkAttachmentDescription { stencilLoadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(self.stencil_format()?, SAMPLES, COUNTED) },
             passing(VK_FORMAT_R8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ),
             VkAttachmentDescription { loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR, ..passing(VK_FORMAT_R8G8_UNORM, VK_SAMPLE_COUNT_1_BIT, READ) },
-            color,
-            depth,
         ];
-        let flat = 4 + lines as usize;
-        attachments[flat..flat + 2].copy_from_slice(&[color, depth]);
         let used = |attachment, layout| VkAttachmentReference { attachment, layout };
-        let (samples, counts) = (used(1, PAINTED), used(2, COUNTED));
-        let drawn = depth::Drawn::new(deep.then_some(flat as u32));
+        let (drawn, samples, counts) = (used(0, PAINTED), used(1, PAINTED), used(2, COUNTED));
         let (mask, line, read) = (used(3, PAINTED), used(4, PAINTED), [used(3, READ), used(4, READ)]);
         // The mask is kept while lines are drawn.
         let kept = 3;
@@ -276,12 +277,19 @@ impl Gpu {
                 pPreserveAttachments: &kept,
                 ..VkSubpassDescription::zeroed()
             },
-            VkSubpassDescription { inputAttachmentCount: 1 + lines as u32, pInputAttachments: read.as_ptr(), ..drawn.part() },
+            VkSubpassDescription {
+                pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
+                inputAttachmentCount: 1 + lines as u32,
+                pInputAttachments: read.as_ptr(),
+                colorAttachmentCount: 1,
+                pColorAttachments: &drawn,
+                ..VkSubpassDescription::zeroed()
+            },
         ];
         let without = [all[0], all[2]];
         let subpasses = if lines { &all[..] } else { &without };
         let last = subpasses.len() as u32 - 1;
-        let [after_the_copy, before_the_copy] = target_dependencies(last, deep);
+        let [after_the_copy, before_the_copy] = target_dependencies(last);
         const COUNTING: u32 = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         const COUNTS: u32 = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         let given_to_the_last = |part| VkSubpassDependency {
@@ -340,7 +348,7 @@ impl Gpu {
         ];
         let without_lines = dependencies.len() - 3;
         let ci = VkRenderPassCreateInfo {
-            attachmentCount: (flat + if deep { 2 } else { 0 }) as u32,
+            attachmentCount: 4 + lines as u32,
             pAttachments: attachments.as_ptr(),
             subpassCount: subpasses.len() as u32,
             pSubpasses: subpasses.as_ptr(),
@@ -516,7 +524,7 @@ impl Gpu {
         layout: VkPipelineLayout,
         pass: VkRenderPass,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { vert, frag: &[], layout, render_pass: pass, subpass: 0, deep: false };
+        let desc = ScreenPipelineDesc { vert, frag: &[], layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
         unsafe { self.make_pipeline(&desc, Paints::Counts) }
     }
@@ -537,7 +545,7 @@ impl Gpu {
         pass: VkRenderPass,
         again: bool,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 0, deep: false };
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
         unsafe { self.make_pipeline(&desc, Paints::Counted { again }) }
     }
@@ -555,7 +563,7 @@ impl Gpu {
         layout: VkPipelineLayout,
         pass: VkRenderPass,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 1, deep: false };
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 1 };
         // SAFETY: per the contract above.
         unsafe { self.make_pipeline(&desc, Paints::Most) }
     }

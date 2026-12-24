@@ -1,0 +1,8 @@
+# Corners are copied, and the numbers of the picture do not say so.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test blocks e2e_land_out_of_one_file_is_the_same_picture
+--- find
+self.uploaded += if is_there { size_of_val(words) as u64 } else { 0 };
+--- replace
+self.uploaded += 0;
+--- end

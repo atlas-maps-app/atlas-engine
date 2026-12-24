@@ -1,0 +1,9 @@
+# Two tiles of different levels meet at a side that goes past the viewer. Where that is depends on how two corners are
+# rounded, and the finer tile has others in between.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_beside_the_viewer_no_two_levels_meet
+--- find
+let is_past = levels[one] != levels[other] && 
+--- replace
+let is_past = false && levels[one] != levels[other] && 
+--- end

@@ -137,6 +137,12 @@ impl Tile {
         (Self { level, face, x: x.0, y: y.0 }, [x.1, y.1])
     }
 
+    /// The tile of a level that has this one in it. It is not finer than this one.
+    pub const fn above(self, level: u8) -> Self {
+        let finer = self.level - level;
+        Self { level, face: self.face, x: self.x >> finer, y: self.y >> finer }
+    }
+
     /// The tile of the same level on the other side of a side, and which of its own
     /// sides that is. Beyond the edge of a face the next face goes on.
     pub fn beside(self, side: u8) -> (Self, u8) {
@@ -236,6 +242,21 @@ mod tests {
             }
             // Ten metres across by now.
             assert!((tile.at(0.5, 0.5) - s).length() * WGS84_A < 20.0);
+        }
+    }
+
+    /// Above a tile are all those that it is a quarter of, or a quarter of a quarter, and so on.
+    #[test]
+    fn above_a_tile_is_what_has_it_in_it() {
+        for s in directions() {
+            let face = face_of(s);
+            let mut way = vec![Tile::whole(face)];
+            for level in 0..20 {
+                // Now one of its quarters and now another.
+                way.push(way[level].quarter((s.x.abs() * 4e9) as u32 >> level & 3));
+                let above: Vec<Tile> = (0..way.len()).map(|to| way[level + 1].above(to as u8)).collect();
+                assert_eq!(above, way);
+            }
         }
     }
 
