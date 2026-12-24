@@ -229,7 +229,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+That is 78 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
 own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.

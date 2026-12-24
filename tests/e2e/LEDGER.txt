@@ -2310,3 +2310,5 @@ tests/e2e/tests/relief.rs::<helpers> @ e5d7d0e023206ed8
 tests/e2e/tests/relief_life.rs::<helpers> @ bc7995385fd2c8fd
 tests/e2e/tests/rules.rs::<helpers> @ 1e734f7253bb528d
 tests/e2e/tests/turned.rs::<helpers> @ 4c491cb04c6dd19c
+crates/atlas_app/src/relief.rs::the_first_picture_has_light_and_shadow @ 7810456ae76c56fa
+tests/e2e/tests/land.rs::e2e_a_coast_right_below_the_viewer_is_a_line @ 289d37a35b5d58e8
