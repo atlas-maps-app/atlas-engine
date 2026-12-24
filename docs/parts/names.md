@@ -9,8 +9,8 @@ of the Earth down to the street.
 
 It is not one of `Features::ALL`. The program has it on. Names do not need [the land](land.md): they
 stand over the bare globe as well. The files are made by [the assembler](assembler.md#names) and let
-in by [the gate](gate.md). There are 7,341 towns in them, 260 countries and other parts of the Earth
-with a name of their own, and 294 oceans, seas, bays and straits.
+in by [the gate](gate.md). There are 7,341 towns, 260 countries and other parts of the Earth with a
+name of their own, and 294 oceans, seas, bays and straits.
 
 A country's name is `#ffe7b3` and has its middle at its place. So has that of a sea, which is
 `#a9d3ff` and leans to the right, by a fifth of how high it is. A town is a white dot with its name

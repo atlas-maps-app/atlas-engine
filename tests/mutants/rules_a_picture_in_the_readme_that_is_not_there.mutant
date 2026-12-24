@@ -1,8 +1,0 @@
-# README shows a picture that is not in the repository.
-file: README.md
-killed-by: -p e2e --test rules e2e_documents_lead_to_what_is_there
---- find
-(docs/images/lines_himalaya.png)
---- replace
-(docs/images/lines_himalayas.png)
---- end

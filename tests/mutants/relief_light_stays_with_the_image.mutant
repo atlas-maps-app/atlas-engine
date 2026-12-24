@@ -1,0 +1,9 @@
+# Light comes from the upper left of the image, however the display is turned: on a phone
+# that lies on its side it comes from below.
+file: shaders/globe.vert
+killed-by: -p e2e --test turned e2e_a_turned_display_has_light_from_the_same_side
+--- find
+int quarters = gl_InstanceIndex;
+--- replace
+int quarters = 0;
+--- end

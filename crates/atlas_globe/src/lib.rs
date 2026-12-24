@@ -28,13 +28,11 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15 in globe.frag, 0, 8 and 14 to 17 in globe.vert).
-pub const SPEC_WORDS: usize = 18;
+/// Number of specialization constants (`constant_id` 0 to 15, 18 and 19 in globe.frag, 0, 8 and 14 to 18 in globe.vert).
+pub const SPEC_WORDS: usize = 20;
 
 // Surface look until real data layers exist. Mirrors the constants in
-// shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
-// (tests/e2e/src/atmosphere_reference.rs). If they drift apart the tests of pictures fail, and one in
-// tests/e2e/tests/rules.rs says which of them differ.
+// shaders/globe.frag; the reference-render tests fail if they drift apart.
 pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
 pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];
@@ -103,6 +101,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
         spec[FAINTEST_WORD] = (look::unseen(output) as f32).to_bits();
         spec[STARS_WORD] = stars as u32;
     }
+    spec[RELIEF_WORD] = features.contains(Features::RELIEF) as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -128,11 +127,11 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes eighteen specialization constants");
+        return Err("the globe program takes twenty specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ .., faintest, stars] =
-        packet.key.spec;
-    if [atmosphere, graticule, aurora, dither, sun, stars].iter().chain(&others).any(|switch| *switch > 1) {
+    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
+    let [others @ .., faintest, stars, relief, _] = others;
+    if [atmosphere, graticule, aurora, dither, sun, stars, relief].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -178,6 +177,10 @@ const POINTS_WORD: usize = 15;
 /// Where such a point ends: the light that this output does not show ([`look::unseen`]), as an `f32`.
 const FAINTEST_WORD: usize = 16;
 const STARS_WORD: usize = 17;
+/// The switch for light and shadow on the ground, and half the number of texels along a face of the image
+/// that they come from, as an `f32`.
+const RELIEF_WORD: usize = 18;
+const RELIEF_HALF_WORD: usize = 19;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
@@ -210,6 +213,22 @@ pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
         Line::Borders => BORDERS_WORD,
     };
     key.shader == SHADER_ID && key.spec[word] == 1
+}
+
+/// Whether it shows light and shadow on the ground, out of an image that the engine has to have.
+pub fn reads_relief(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[RELIEF_WORD] == 1
+}
+
+/// Whether it shows light and shadow on the ground out of an image that is so many cells wide
+/// ([`Frame::relief`]), and with 0, whether it shows none.
+pub fn has_relief_of(key: &PipelineKey, cells: u32) -> bool {
+    let words = if key.shader == SHADER_ID { [key.spec[RELIEF_WORD], key.spec[RELIEF_HALF_WORD]] } else { [0; 2] };
+    words == relief_words(cells)
+}
+
+fn relief_words(cells: u32) -> [u32; 2] {
+    [(cells > 0) as u32, (0.5 * cells as f32).to_bits()]
 }
 
 /// `|o|² − 1` of a viewer who is far away from the Earth, `o` in units of its radius.
@@ -292,7 +311,8 @@ pub fn emit(frame: &mut Frame, view: &View, features: Features, tier: u8, output
     emit_under(frame, view, &Sky::default(), features, tier, output)
 }
 
-/// [`emit`] under a given sky.
+/// [`emit`] under a given sky. Light and shadow on the ground are shown if the frame says out of which image
+/// ([`Frame::relief`]).
 pub fn emit_under(frame: &mut Frame, view: &View, sky: &Sky, features: Features, tier: u8, output: OutputMode) -> Result<(), FrameFull> {
     emit_with(frame, view, sky, None, features, tier, output)
 }
@@ -311,6 +331,8 @@ pub fn emit_with(
     let moon = moon.filter(|_| features.contains(Features::MOON)).and_then(|place| Some((Moon::seen(view, place)?, place)));
     let mut packet = DrawPacket::EMPTY;
     packet.key = pipeline_key(if moon.is_some() { features } else { features.without(Features::MOON) }, tier, output);
+    let relief = relief_words(if features.contains(Features::RELIEF) { frame.relief } else { 0 });
+    [packet.key.spec[RELIEF_WORD], packet.key.spec[RELIEF_HALF_WORD]] = relief;
     packet.vertex_count = 3;
     let mut push = pack_push(view);
     if features.contains(Features::AURORA) {
@@ -490,6 +512,38 @@ mod tests {
                 let mut packet = packet;
                 packet.key.spec[word] = neither;
                 assert!(check_packet(&packet).is_err(), "constant {word} is {neither}");
+            }
+        }
+    }
+
+    #[test]
+    fn relief_has_a_switch_and_the_width_of_its_image() {
+        for features in [Features::NONE, Features::ALL.with(Features::LAND).with(Features::ICE)] {
+            let packet = |cells: u32, features: Features| {
+                let mut frame = Frame::new();
+                frame.relief = cells;
+                emit(&mut frame, &view(), features, 2, OutputMode::SdrSrgb).unwrap();
+                frame.packets()[0]
+            };
+            let without = packet(0, features);
+            assert_eq!(without.key.spec[RELIEF_WORD..], [0, 0]);
+            // Off, or without an image, it leaves nothing behind.
+            assert_eq!([packet(1024, features), packet(0, features.with(Features::RELIEF))], [without; 2]);
+            assert!(!reads_relief(&without.key) && has_relief_of(&without.key, 0) && !has_relief_of(&without.key, 128));
+            for (cells, half) in [(128, 64.0f32), (1024, 512.0), (4096, 2048.0)] {
+                let with = packet(cells, features.with(Features::RELIEF));
+                assert_eq!(with.key.spec[RELIEF_WORD..], [1, half.to_bits()]);
+                let others = |packet: &DrawPacket| (packet.key.spec[..RELIEF_WORD].to_vec(), packet.push);
+                assert_eq!(others(&with), others(&without), "it changes nothing of the others");
+                assert!(reads_relief(&with.key) && has_relief_of(&with.key, cells) && check_packet(&with) == Ok(()));
+                assert!([0, cells / 2, cells - 1, 2 * cells].iter().all(|other| !has_relief_of(&with.key, *other)));
+                let another = PipelineKey { shader: SHADER_ID + 1, ..with.key };
+                assert!(!reads_relief(&another) && has_relief_of(&another, 0), "constants of another program");
+                for neither in [2, u32::MAX] {
+                    let mut packet = with;
+                    packet.key.spec[RELIEF_WORD] = neither;
+                    assert!(check_packet(&packet).is_err() && !has_relief_of(&packet.key, cells), "a switch is {neither}");
+                }
             }
         }
     }

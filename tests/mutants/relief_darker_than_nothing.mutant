@@ -1,0 +1,8 @@
+# Ground that leans away from the light by more than 45 degrees gets less than none.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
+--- find
+max(1.0 - dot(slope, at), 0.0)
+--- replace
+(1.0 - dot(slope, at))
+--- end

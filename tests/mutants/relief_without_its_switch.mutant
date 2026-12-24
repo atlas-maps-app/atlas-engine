@@ -1,0 +1,8 @@
+# The image is read although the part is off.
+file: shaders/globe.frag
+killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
+--- find
+        if (F_RELIEF) {
+--- replace
+        if (F_RELIEF || pc.cam_f.w > 0.5) {
+--- end

@@ -1,0 +1,9 @@
+# From far away ways along a ray begin near the Earth. The way to the viewer is forgotten, and
+# pixels are taken for tiny.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
+--- find
+float along = max((t_ground - eye) * pc.cam_u.w / (dir_len * slant), 1e-9);
+--- replace
+float along = max(max(t_ground, 0.0001) * pc.cam_u.w / (dir_len * slant), 1e-9);
+--- end

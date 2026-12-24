@@ -1,0 +1,8 @@
+# The file of the heights is read though light and shadow are switched off.
+file: crates/atlas_app/src/relief.rs
+killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
+--- find
+    if !features.contains(Features::RELIEF) {
+--- replace
+    if !features.contains(Features::RELIEF) && args.heights.is_none() {
+--- end

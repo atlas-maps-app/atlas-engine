@@ -1,0 +1,7 @@
+# There can be descriptor sets for mips that the image does not have.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_what_no_cube_can_be_is_refused
+--- find
+ || sets > mips(side) as usize
+--- replace
+--- end

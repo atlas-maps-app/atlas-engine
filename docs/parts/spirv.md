@@ -35,7 +35,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (6,144 for the globe) and has `spirv-val` check each
+combination of its settings (12,288 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 105,076 bytes. In the application they take 34,663 (`pack.rs`). A word
+The nine programs have 108,700 bytes. In the application they take 36,022 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -135,33 +135,35 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 10,571 | |
-| all | 9,886 | 1,224 |
-| all but the planets | 9,638 | 1,192 |
-| without the Moon either | 8,453 | 1,015 |
-| nor rivers and borders | 8,373 | 1,005 |
-| nor ice | 8,305 | 995 |
-| nor any land | 8,154 | 981 |
-| nor the sun | 7,847 | 938 |
-| aurora | 5,747 | 637 |
-| atmosphere and graticule | 4,186 | 378 |
-| atmosphere | 3,599 | 284 |
-| Moon | 3,002 | 217 |
-| planets | 2,334 | 109 |
-| sun | 2,393 | 120 |
-| graticule | 2,673 | 171 |
-| land, rivers and borders | 2,317 | 101 |
-| land and ice | 2,305 | 101 |
-| land | 2,237 | 91 |
-| none | 2,086 | 77 |
+| the whole shader | 11,362 | |
+| all | 10,660 | 1,333 |
+| all but relief | 9,947 | 1,224 |
+| nor the planets | 9,699 | 1,192 |
+| nor the Moon | 8,514 | 1,015 |
+| nor rivers and borders | 8,434 | 1,005 |
+| nor ice | 8,366 | 995 |
+| nor any land | 8,215 | 981 |
+| nor the sun | 7,908 | 938 |
+| aurora | 5,808 | 637 |
+| atmosphere and graticule | 4,247 | 378 |
+| atmosphere | 3,660 | 284 |
+| relief | 2,860 | 186 |
+| Moon | 3,063 | 217 |
+| planets | 2,395 | 109 |
+| sun | 2,454 | 120 |
+| graticule | 2,734 | 171 |
+| land, rivers and borders | 2,378 | 101 |
+| land and ice | 2,366 | 101 |
+| land | 2,298 | 91 |
+| none | 2,147 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, and 28 for the planets. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, 28 for the planets and 61 for relief. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 718 words and 45 instructions that do work without points of light, 1,694 and 186
-with planets, and 1,992 and 226 with stars, with planets or without.
+triangles: it has 729 words and 45 instructions that do work without points of light, 1,726 and 191
+with planets, and 2,013 and 229 with stars, with planets or without. Relief takes 95 and 15 more there.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
 the same as before its light did, and 48 without planets the same as before they came. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
@@ -184,10 +186,10 @@ the two sizes above against the programs (`e2e_the_document_says_how_large_the_p
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 576
-sets of parts without planets that there can be (the 96 without lines or the Moon with all 4 outputs,
-the others with one of them, in turn) and for one in four of those with planets, stars or both: it is exactly
-the code of which the tests' own reader of SPIR-V says that it can run, in both stages. For all 1,152 of them, with
-every output and every tier, 18,432 programs, it is made sure
+sets of parts without planets and relief that there can be (the 96 without lines or the Moon with all 4 outputs,
+the others with one of them, in turn), for one in four of those with planets, stars or both, and for one in five
+of the 1,152 with relief: it is exactly the code of which the tests' own reader of SPIR-V says that it can
+run, in both stages. For all 2,304 of them, with every output and every tier, 36,864 programs, it is made sure
 that none asks for an image that it does not look at. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.07% of the
 numbers of a picture differ, almost all by the last bit). The unit tests hold every rule, and
@@ -222,7 +224,7 @@ programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1,986 words instead of some 810. They cost no
+  are still declared: with nothing on 2,143 words instead of some 970. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

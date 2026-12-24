@@ -1,0 +1,8 @@
+# The program does not say in which file there is something wrong.
+file: crates/atlas_app/src/relief.rs
+killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
+--- find
+            let ground = self.way.to(tile).map_err(|refused| wrong(&self.path, &refused))?;
+--- replace
+            let ground = self.way.to(tile).map_err(|refused| refused.to_string())?;
+--- end

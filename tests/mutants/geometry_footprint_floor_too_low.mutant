@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test graticule e2e_lines_across_the_view_keep_their_width_down_to_the_footprint_floor
 --- find
-max(-dot(d, s), 0.05)
+            float cos_i = max(-dot(d, s), 0.05);
 --- replace
-max(-dot(d, s), 0.01)
+            float cos_i = max(-dot(d, s), 0.01);
 --- end

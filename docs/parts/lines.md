@@ -404,7 +404,6 @@ beside the picture, as it was published at first:
 | along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
 | long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
 
-All rows together are 3,506 pictures.
 The rows from "from close by" on, but for that from 2 to 20 cm, were measured with the program for
 corners as it was before it was [written anew](#room-for-64-numbers), which hardly changes anything in
 such pictures. The first four are the same with the new one, to the last digit.

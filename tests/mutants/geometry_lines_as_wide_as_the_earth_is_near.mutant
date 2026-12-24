@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test globe_geometry e2e_globe_from_far_away_matches_the_reference
 --- find
-max((t_ground - eye) * pc.cam_u.w
+float w = max((t_ground - eye) * pc.cam_u.w
 --- replace
-max(t_ground * pc.cam_u.w
+float w = max(t_ground * pc.cam_u.w
 --- end

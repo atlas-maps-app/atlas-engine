@@ -1,8 +1,0 @@
-# A picture that nobody has committed is a hole in README, and nobody hears of it.
-file: tests/e2e/tests/rules.rs
-killed-by: -p e2e --test rules e2e_link_check_knows_what_leads_nowhere
---- find
-        if outside || !there(&to) {
---- replace
-        if outside || !(there(&to) || to.ends_with(".png")) {
---- end

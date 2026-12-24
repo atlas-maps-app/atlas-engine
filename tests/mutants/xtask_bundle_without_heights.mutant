@@ -1,0 +1,8 @@
+# The application bundle is made without the heights of the ground.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+"borders.strokes", "ground.heights"]
+--- replace
+"borders.strokes"]
+--- end

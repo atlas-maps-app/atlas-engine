@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_a_clock_that_says_nothing_is_a_late_one,app_a_device_commands_the_terminal,app_a_late_frame_is_left_out,app_a_picture_for_nobody,app_a_script_is_done_as_far_as_it_is_understood,app_a_script_of_any_length,app_a_script_with_letters_that_are_none,app_any_tier,app_no_clock_is_a_late_one,app_the_current_folder_is_its_own,app_the_first_frame_is_the_slowest,app_the_gpus_clock_is_not_asked,app_the_help_is_a_complaint,app_waiting_is_called_the_gpus_work,globe_a_colour_is_another_in_the_engine,globe_the_sea_is_another_in_the_model,harness_a_number_ends_at_its_comma,harness_a_repeated_number_not_compared,harness_a_test_left_out_of_what_ships,rules_a_picture_in_the_readme_that_is_not_there,rules_links_to_headings_not_looked_at,rules_links_to_pictures_not_looked_at
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
