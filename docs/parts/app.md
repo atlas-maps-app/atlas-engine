@@ -11,8 +11,7 @@ from the inside. `atlas --help` lists what can be said to it.
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
-  FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
-  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+  FILE`), nothing else is shown in its place.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
 - **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
@@ -29,16 +28,11 @@ be.
 
 ## How large it is
 
-**The limit is 403,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 402,432. The file grows in steps of 16 KB, and there is room
-for 10.8 KB more of code and constants before the next one. A part that needs more than the limit raises
-it, and says here what for.
-
-It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB,
-and 370,000 before the program could read [the Earth out of one file](store.md). That takes 39,200 bytes, mostly of
-machine code: 9,800 for lists, boxes and corners of whatever pieces come, 6,800 for the thread that reads blocks,
-unpacks them and makes corners, 3,800 for the rest of their reader, 4,000 for what is drawn of them, 2,500 for what
-says which to read, 6,300 for the application, and 6,000 in many small places.
+**The limit is 370,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 351,472. The file grows in steps of 16 KB, and there is room
+for 0.6 KB more of code and constants before the next one. A part that needs more than the limit raises
+it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
+[stars](stars.md) came, which take 17 KB.
 
 What its machine code consists of, in bytes:
 
@@ -93,8 +87,8 @@ and a picture 27.
 
 ## Known flaws
 
-- Every file is read as a whole before the first picture, but for one that is named with `--world`
-  (which is [meant to ship](../ROADMAP.md) in place of the five).
+- Every file is read as a whole before the first picture ([the Earth in one file](../ROADMAP.md) is
+  meant to end that).
 - An option that is given twice counts as the last one says.
 - Numbers with more than 15 digits, or with a last digit that is farther than 22 places from the
   point, are up to one part in 10^15 off.

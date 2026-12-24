@@ -316,11 +316,6 @@ A file that is not in the package is not shown, one that cannot be read is said 
 (`no lakes: ...`), and the rest is drawn. With an option a file from elsewhere can be named, by its
 path; a name without a folder is that of a file in the package.
 
-The land and all that is on it may be one file as well (`--world FILE`), of which only what is in view is in memory
-([store](store.md#in-the-program)). Out of the package that is all of it, since the system hands out a file from its
-beginning to its end, and so it may not have more than 64 MB there. A thread of its own unpacks it. That one has
-nothing to do with Android, and is not waited for when the program ends.
-
 The files are in the package as they are. Compressed they would take 15 % less, and Android would
 have to unpack them with every start instead of mapping them.
 
@@ -494,7 +489,6 @@ display at all:
   goes on from there;
 - with what keys have changed, and with the sun where it should be after half a day of sleep;
 - with the land, all that is on it and the stars out of the package, and with one of its files damaged;
-- with the land and what is on it as one file, also if the GPU is late for it, and with one that is too large;
 - with names, held in all four ways, and with the file of their letters damaged;
 - while it measures itself, from one picture to the next: a line of the table is about the place,
   the quality and the parts that it names. The GPU's clock is played then, so what the line has to say

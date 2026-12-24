@@ -2,14 +2,7 @@
 file: crates/atlas_land/src/size.rs
 killed-by: -p atlas_land --test size e2e_words_are_counted_as_they_are_made
 --- find
-outline(&mut self.fans, mosaic, i, MAX_CORNERS, &mut self.words)
+let shift = STEPS.ilog2() - squares(level);
 --- replace
-self.fans.outline(
-            mosaic,
-            i,
-            atlas_geo::mosaic::STEPS.ilog2() - crate::squares(0),
-            if mosaic.pieces()[i].tile.level + 1 == mosaic.levels() { crate::LONGEST } else { f64::INFINITY },
-            MAX_CORNERS,
-            &mut self.words,
-        )
+let shift = STEPS.ilog2() - squares(0);
 --- end

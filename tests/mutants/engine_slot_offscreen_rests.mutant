@@ -1,8 +1,0 @@
-# Offscreen, where nothing is in flight, slots rest as well.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test blocks e2e_corners_that_do_not_fit_are_refused
---- find
-} else { u64::MAX };
---- replace
-} else { self.frame_index };
---- end

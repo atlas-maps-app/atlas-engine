@@ -1,8 +1,0 @@
-# A quarter is said to be as large as the tile.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_a_quarter_is_found_from_the_tile
---- find
-Found { slot, piece, level: found.level + 1, finer
---- replace
-Found { slot, piece, level: found.level, finer
---- end

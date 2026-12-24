@@ -134,7 +134,7 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
   through 8. With an atmosphere there are 37 more, half of them once for every step along the ray: 1,192
   instead of 1,015 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
-  without it (56), by day 53 instead of 51, without air 30 instead of 25.
+  without it (56), by day 53 instead of 49, without air 27 instead of 25.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
   nobody works out where it is.
 - The program is 3,600 bytes larger than before there was a Moon: 1,812 are in the shader (packed), 471 of

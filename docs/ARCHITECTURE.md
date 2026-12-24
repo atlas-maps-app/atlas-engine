@@ -195,12 +195,11 @@ cuts them into tiles and simplifies them for each level of detail → a file of 
 and `atlas_names` draw it (`docs/parts/land.md`, `docs/parts/lines.md`, `docs/parts/names.md`).
 These files are read whole. One that has all layers of areas and lines, and of which only what is in
 view has to be read, exists as well, and so does what says for every picture which of its blocks to
-read and which to forget (`atlas_store`). `atlas_land` and the engine draw what is there of it, and
-`atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground
-go the same way, but tile by tile: the file may be larger than memory, and nothing draws them yet
-(`docs/parts/heights.md`). Buildings go it as well, out of OpenStreetMap, into a file with outlines
-and heights. `atlas_buildings` makes meshes of them when a tile is loaded, and what draws these is
-not there yet (`docs/parts/buildings.md`).
+read and which to forget (`atlas_store`). The program uses neither yet (`docs/parts/store.md`). The
+heights of the ground go the same way, but tile by tile: the file may be larger than memory, and
+nothing draws them yet (`docs/parts/heights.md`). Buildings go it as well, out of OpenStreetMap,
+into a file with outlines and heights. `atlas_buildings` makes meshes of them when a tile is loaded,
+and what draws these is not there yet (`docs/parts/buildings.md`).
 
 Which files of the program reach outside at all, for what and how often, is a list in
 `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system function, a system library or

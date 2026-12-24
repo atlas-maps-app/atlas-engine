@@ -1,8 +1,0 @@
-# How much of the picture a tile is does not matter for what is read first.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_most_of_the_picture_waits_for_is_read_first
---- find
-self.want(*tile, *parts, eye.pixels(*tile));
---- replace
-self.want(*tile, *parts, eye.pixels(*tile).min(1));
---- end

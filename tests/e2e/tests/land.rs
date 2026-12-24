@@ -96,7 +96,9 @@ fn e2e_the_horizon_is_closed_through_a_telescope() {
 /// from there up to the viewer's own height: a tile's triangles were no more than lines, and
 /// all land was sea in 121 of 200 views (64 x 64 pixels, 120 degrees, from half a metre). With
 /// fine ones, 0.1 mm to 1 mm of the ground, a row or a column of them was open at the border of
-/// the picture in up to 20 of 60 views.
+/// the picture in up to 20 of 60 views. (Triangles began close to the viewer then, against both. They
+/// begin in the middle of their square again: that is as good as any other place as long as every corner
+/// stays below the viewer, and what is cut off beside the picture is not seen.)
 #[test]
 fn e2e_nothing_is_open_low_over_the_ground() {
     let _gpu = gpu_lock();
@@ -112,8 +114,9 @@ fn e2e_nothing_is_open_low_over_the_ground() {
         }
     };
 
-    // What it takes to close them, each with views that nothing else closes: they were found
-    // among some hundred thousand. The triangles of a square begin close by, not in its middle.
+    // What it took to close them, each with views that nothing else closed: they were found among some
+    // hundred thousand. For these three it was that the triangles of a square began close by, and not in
+    // its middle.
     let recorded = [
         from(-19.9967, 163.6183, 2.0, [6.6133, -7.5008, 120.0], (64, 64)),
         from(49.7057, 47.6191, 2.0, [231.3871, -69.4655, 60.0], (1080, 2400)),

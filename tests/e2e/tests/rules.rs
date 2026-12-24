@@ -188,8 +188,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
-    // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),

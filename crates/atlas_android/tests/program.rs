@@ -699,60 +699,6 @@ fn e2e_on_android_the_land_comes_out_of_the_package() {
     }
 }
 
-/// The land and what is on it may also be one file (`--world`), of which elsewhere no more than what is in view is in
-/// memory. The system hands out a file of the package from its beginning to its end, so here all of it is, and one that
-/// is too large for that is refused. What people see is the same, from the first picture with land on, also if the GPU
-/// is late for the corners.
-#[test]
-fn e2e_on_android_the_land_may_be_one_file() {
-    let _gpu = on_android();
-    let on_the_ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
-    let ground = on_the_ground.into_iter().fold(Features::ALL, Features::with);
-    let pack = |bytes: Vec<u8>| vec![Packed { name: "w", bytes: bytes.into(), breaks_after: None }];
-    let files = pack(World::with_lines().in_one_file(16 << 10));
-    // The Alps. (Android has no room for more options.)
-    let options = "--time 1.75e9 --exposure 1 --tier 1 --no-dither --lat 46 --alt 8e5 --world w";
-    let mut beside = Beside::with(ground);
-    let mut picture = |shape: Shape, parts: Features| {
-        let view = seen_from(start(46.0, 10.0, 8.0e5, shape), shape, TIME);
-        beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), 1)
-    };
-    let stage = Stage::with(options, files.clone());
-    let activity = stage.launch();
-    let on_its_side = UPRIGHT.turned();
-    activity.open(on_its_side);
-    stage.shows(&activity, &picture(on_its_side, ground));
-    activity.reshape(UPRIGHT);
-    let [bare, whole] = [Features::ALL, ground].map(|parts| picture(UPRIGHT, parts));
-    stage.shows(&activity, &whole);
-    assert_eq!(stage.said("no land") + stage.said("coarse"), 0, "{:#?}", stage.phone.log());
-    stage.end(&activity);
-    drop(stage);
-
-    // Somebody switches it on later, and three times the GPU does not say in time that it is done with what it had.
-    let stage = Stage::with(&format!("{options} --no-land"), files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    stage.shows(&activity, &bare);
-    stage.rests();
-    let one = vulkan::ration(1);
-    let late = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 3, result: VK_TIMEOUT, done: false }]);
-    activity.input(Input::Key { code: code_from_key(Key::C), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
-    within("a picture with land", || activity.life().finishing || !bare.differs_from(&activity).is_empty());
-    assert_eq!(whole.differs_from(&activity), "", "the first one\n{:#?}", stage.phone.log());
-    assert_eq!((late.given(), stage.said("a picture is late")), (3, 3), "{:#?}", stage.phone.log());
-    drop((late, one));
-    stage.end(&activity);
-    drop(stage);
-
-    let stage = Stage::with("--world w", pack(vec![0; 64 << 20]));
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    within("it wants to end", || activity.life().finishing);
-    assert_eq!(stage.said("error: w: too large: a file of the package is in memory as a whole"), 1, "{:#?}", stage.phone.log());
-    activity.end();
-}
-
 /// So do names, which stand upright on a phone that lies on its side. Without their letters there are
 /// none, and the log says why.
 #[test]

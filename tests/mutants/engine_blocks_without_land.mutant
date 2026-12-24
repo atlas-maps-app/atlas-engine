@@ -1,8 +1,0 @@
-# With the land off its lakes and its ice are drawn all the same, if they come in blocks.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test blocks e2e_blocks_that_are_off_are_not_there
---- find
-if features.contains(Features::LAND) { features } else { Features::NONE }
---- replace
-features
---- end

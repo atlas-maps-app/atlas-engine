@@ -15,19 +15,20 @@
 mod again;
 mod measure;
 
-use crate::land::{self, Asked, Earth};
+use crate::land::{self, Asked};
 use crate::{Args, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_turned};
 use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
 use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
+use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
 use atlas_sys::{Float, Instant, Path, println};
@@ -88,8 +89,6 @@ struct Scene {
     /// Seconds, which move the aurora.
     sky: f64,
     exposure: f32,
-    /// See [`App::news`].
-    news: u64,
 }
 
 /// What a look around found.
@@ -111,9 +110,7 @@ struct App<'a> {
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
-    earth: Option<Earth>,
-    /// Changes when more of the land is there than the last picture shows.
-    news: u64,
+    land: Option<Land>,
     /// Likewise.
     names: Option<Names>,
     /// Likewise.
@@ -278,9 +275,9 @@ impl App<'_> {
             if self.drop_land().is_err() {
                 return; // the GPU does not come to an end: all stays as it is, and so do the keys
             }
-            let Some((earth, corners)) = new else { break };
+            let Some((land, corners)) = new else { break };
             let Err(why) = self.engine.set_land(Some(&corners)) else {
-                self.earth = Some(earth);
+                self.land = Some(land);
                 break;
             };
             let new_on_it = land::name(part).filter(|_| wanted.contains(part));
@@ -290,7 +287,7 @@ impl App<'_> {
             }
             wanted = wanted.without(part); // as it was, for which there was room
         }
-        self.features = land::present(wanted, self.earth.as_ref());
+        self.features = land::present(wanted, self.land.as_ref());
     }
 
     /// The names, likewise: off, nothing of them is left, and on, their files are read again.
@@ -321,7 +318,7 @@ impl App<'_> {
 
     fn drop_land(&mut self) -> Result<(), String> {
         self.engine.set_land(None).map_err(|e| e.to_string())?;
-        self.earth = None;
+        self.land = None;
         self.features = self.features.without(Features::LAND);
         Ok(())
     }
@@ -332,19 +329,6 @@ impl App<'_> {
             self.handle(self.events[i]);
         }
         self.events.clear();
-        if let Some(Earth::World(world)) = &mut self.earth {
-            self.news = world.look();
-        }
-    }
-
-    /// Whether more of the land is on its way.
-    fn is_waiting(&self) -> bool {
-        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting())
-    }
-
-    /// How long nobody has to look whether more of the land has come.
-    fn nap(&self) -> Duration {
-        if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX }
     }
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
@@ -444,28 +428,26 @@ impl App<'_> {
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
-            news: self.news,
         }
     }
 
-    /// `is_all`: not before all of the land is there that is in the picture.
-    fn draw(&mut self, scene: &Scene, is_all: bool) -> Result<FrameStats, String> {
+    fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
         let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
         let shown = atlas_engine::Scene {
             sky: Sky { kp: self.args.kp, seconds: scene.sky },
-            land: None, // it is in `earth`
+            land: self.land.as_ref(),
             names: self.names.as_ref(),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
         };
-        let ready = land::build(self.earth.as_mut(), &mut self.engine, &mut self.frame, &view, shown, &settings, is_all)?;
+        // (If the display is turned, so is what is drawn. All else goes by what people see.)
+        build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
-        // (What a phone's GPU is late for may be corners that have just come.)
-        let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
+        let mut stats = match self.engine.render(&self.frame) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
                 // The window goes, and has not said so yet, or it was taken for something else for
                 // a moment. Either way there will be another surface, but not for ever.
@@ -480,7 +462,7 @@ impl App<'_> {
                 crate::complain("a picture is late", &why.to_string());
                 return Ok(FrameStats::default());
             }
-            Err(GpuError::NoTarget) if self.earth.is_some() => {
+            Err(GpuError::NoTarget) if self.land.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
@@ -534,7 +516,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut engine = engine_for(&mut window, args)?;
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
-    let earth = land::give(args, wanted, &mut engine)?;
+    let land = land::give(args, wanted, &mut engine)?;
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let sky = args.time.unwrap_or_else(now);
@@ -553,9 +535,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         controls: FlyControls::default(),
         hands: Default::default(),
         camera,
-        features: starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()),
-        earth,
-        news: 0,
+        features: starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref()),
+        land,
         names,
         stars,
         fixed_tier,
@@ -739,7 +720,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         let scene = app.scene(tier, seen);
         if !worth_drawing(shown.as_ref(), &scene, visible) {
             if let Until::AtRestAfter(key) = until {
-                if arrived.is_some_and(|input| app.input_seen >= input) && !app.is_waiting() {
+                if arrived.is_some_and(|input| app.input_seen >= input) {
                     return Ok(ran);
                 }
                 if arrived.is_none() {
@@ -754,11 +735,11 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 Some(old) if seen.aurora => (old.sky + SKY_INTERVAL - app.sky).clamp(0.001, SKY_INTERVAL),
                 _ => 1.0,
             };
-            let nap = Duration::from_secs_f64(nap).min(app.nap());
+            let nap = Duration::from_secs_f64(nap);
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
         }
-        let stats = app.draw(&scene, false)?;
+        let stats = app.draw(&scene)?;
         if stats.presents == 0 {
             continue; // the surface changed; the next round adapts
         }
@@ -978,10 +959,6 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
             Step::Memory => {
                 let there = app.engine.gpu_stats();
                 println!("memory: {} bytes in {} allocations, {} objects", there.live_bytes, there.live_allocations, there.live_objects);
-                if let Some(Earth::World(world)) = &app.earth {
-                    let blocks = world.blocks().counts();
-                    println!("blocks: {} there, {} on their way, {} news", blocks.there, blocks.on_their_way, app.news);
-                }
             }
             Step::Clock(leap) => app.leapt += leap,
             Step::Live(until, pause) => {
@@ -1014,8 +991,7 @@ fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
     for _ in 0..10 {
         app.follow_window()?;
         let scene = app.scene(tier, seen);
-        // The same script gives the same pictures, however long a disk takes.
-        if app.draw(&scene, true)?.presents == 1 {
+        if app.draw(&scene)?.presents == 1 {
             return Ok(());
         }
     }
@@ -1031,7 +1007,7 @@ mod tests {
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
-        Scene { camera, size: (640, 400), density: 1.0, features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0, news: 0 }
+        Scene { camera, size: (640, 400), density: 1.0, features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0 }
     }
 
     #[test]

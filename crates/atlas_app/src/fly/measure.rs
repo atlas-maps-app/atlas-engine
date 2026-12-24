@@ -206,8 +206,7 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
             app.window.wants_picture();
             let seconds = if counted { f64::from(pictures) / 60.0 } else { begin.elapsed().as_secs_f64() };
             let scene = scene(app, case, seconds);
-            // (In flight nobody would wait for what is missing of the land. But a coarser one would cost less.)
-            let stats = app.draw(&scene, true)?;
+            let stats = app.draw(&scene)?;
             if stats.presents == 0 {
                 // (Nobody saw it: the one before is still there. But programs may have been made for it.)
                 costs.made.count(&stats, Duration::ZERO);

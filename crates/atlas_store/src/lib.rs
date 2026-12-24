@@ -224,11 +224,6 @@ impl Store {
         })
     }
 
-    /// Which one it is: no other has the same number.
-    pub fn number(&self) -> u64 {
-        self.number
-    }
-
     /// The block in a slot, if it is there.
     fn there(&self, slot: u32) -> Option<&Held> {
         self.slots.get(slot as usize)?.as_ref().filter(|held| held.order == HERE)
@@ -316,30 +311,6 @@ impl Store {
     /// until another block has arrived there.
     pub fn find(&self, layer: usize, tile: Tile) -> Result<Found, Finer> {
         self.go_down(layer, tile, &mut Way::default()).1
-    }
-
-    /// What is there of a quarter of a tile (as in [`Tile::quarter`]), if this was found of the tile itself. It is
-    /// the same as [`Store::find`] says, in one step. If nothing finer is there it is what was found.
-    pub fn quarter(&self, found: Found, i: u32) -> Found {
-        if found.finer != Finer::Here {
-            return found;
-        }
-        let quarters = self.tree[found.slot as usize * self.largest.pieces as usize + found.piece as usize];
-        let (slot, first) = match quarters {
-            BELOW.. => (self.links[self.below(found.slot) + (quarters & !BELOW) as usize].slot, 0),
-            _ => (found.slot, quarters),
-        };
-        let piece = first + i;
-        Found { slot, piece, level: found.level + 1, finer: self.finer_than(slot, piece) }
-    }
-
-    /// Whether there are quarters of a piece of a block that is there.
-    fn finer_than(&self, slot: u32, piece: u32) -> Finer {
-        match self.tree[slot as usize * self.largest.pieces as usize + piece as usize] {
-            0 => Finer::Nothing,
-            quarters @ BELOW.. => self.finer(self.below(slot) + (quarters & !BELOW) as usize),
-            _ => Finer::Here,
-        }
     }
 
     /// Another view: nobody wants anything yet.
@@ -459,12 +430,6 @@ impl Store {
         if let Some(above) = self.above(gone.link).and_then(|slot| self.slots[slot].as_mut()) {
             above.below -= 1;
         }
-    }
-
-    /// Whether the block of an order that comes back unpacked still has its slot: [`Store::arrived`] would say so.
-    pub fn expects(&self, order: &Order) -> bool {
-        let held = || self.slots[order.slot as usize].is_some_and(|held| held.order == order.number);
-        order.store == self.number && order.state == State::Unpacked && held()
     }
 
     /// An order comes back from where it was unpacked. If its block is there now, this says in which slot.
@@ -616,11 +581,6 @@ impl Order {
         self.words.clone_from(&below.words);
         self.state = State::Unpacked;
         Ok(content)
-    }
-
-    /// Of every piece of what was unpacked: 0 if it has no quarters, neither in this block nor in one below it.
-    pub fn quarters(&self) -> &[u32] {
-        &self.tree
     }
 
     /// It cannot be had: its bytes could not be read, or what is in it does not fit where it should go.

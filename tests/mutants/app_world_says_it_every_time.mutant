@@ -1,8 +1,0 @@
-# What cannot be read is tried again, and while it is on its way all seems to be well: it is said each time.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_app --lib what_cannot_be_read_is_said_once
---- find
-if counts.on_their_way == 0 {
---- replace
-if true {
---- end

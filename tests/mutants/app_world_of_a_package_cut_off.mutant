@@ -1,8 +1,0 @@
-# A file of a phone's package that is too large is cut off, and nobody is told that this is what is wrong with it.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
---- find
-if all.len() == land::LARGEST {
---- replace
-if all.len() > land::LARGEST {
---- end

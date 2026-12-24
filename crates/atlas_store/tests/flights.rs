@@ -641,8 +641,6 @@ impl<'a> Flight<'a> {
             if let Ok(content) = what {
                 let is_areas = matches!(content, Content::Areas(_));
                 assert_eq!((is_areas, tiles_in(content)), (self.earth.layers[*layer].kind == Layer::AREAS, tiles.clone()));
-                let has_finer = |tile: &Tile| self.earth.pieces.contains_key(&(*layer, tile.quarter(0)));
-                assert!(tiles.iter().map(has_finer).eq(order.quarters().iter().map(|quarters| *quarters != 0)));
             }
         }
         if refused.is_some_and(|why| why != 1) {
@@ -652,11 +650,9 @@ impl<'a> Flight<'a> {
         let (slot, is_good) = (order.slot() as usize, !unread && refused.is_none());
         let has_slot = self.should.slots[slot] == Some((block, Some(order.number())));
         let there = has_slot && is_good;
-        assert_eq!(quiet(|| self.store.expects(&order)), there);
         // (Whoever knows that nothing has arrived need not ask.)
         if is_good || r.one_in(2) {
             assert_eq!(quiet(|| self.store.arrived(&mut order)), there.then_some(slot as u32));
-            assert!(!self.store.expects(&order));
             assert_eq!(quiet(|| self.store.arrived(&mut order)), None, "only once");
         }
         self.flown.late += usize::from(!has_slot && self.should.slots[slot].is_some());
@@ -907,45 +903,6 @@ fn e2e_in_small_worlds_it_does_what_it_says_whatever_happens() {
     assert!(all.lost > 0 && all.given_up > 100 && all.wanted > 10 && all.underway > 10 && all.late > 0 && all.again > 0, "{all:?}");
 }
 
-/// Whoever goes down from the faces, from what was found of a tile to what there is of its quarters, finds the same
-/// as one who looks for each tile from the beginning. That is so wherever blocks are missing, on their way or refused.
-#[test]
-fn e2e_a_quarter_is_found_from_the_tile() {
-    let (mut here, mut others) = (0, [0; 3]);
-    for seed in 0..60 {
-        let r = &mut Random(7000 + seed);
-        let (earth, places) = Earth::made_up(r);
-        let Limits { blocks, words, .. } = earth.plenty();
-        let limits = Limits { blocks: blocks.div_ceil(2) + 1, words, orders: 2, memory: usize::MAX };
-        let mut flight = Flight::new(&earth, &limits, Mishaps { unread: 0, refused: 6, lost: 0 });
-        for wanted in small_flight(r, &places, 12) {
-            flight.picture(&wanted, r);
-            let faces = (0..FACES).flat_map(|face| (0..earth.layers.len()).map(move |layer| (layer, Tile::whole(face))));
-            let mut open: Vec<_> = faces.filter_map(|(layer, tile)| Some((layer, tile, flight.store.find(layer, tile).ok()?))).collect();
-            while let Some((layer, tile, found)) = open.pop() {
-                let which = match found.finer {
-                    Finer::Here => None,
-                    Finer::Nothing => Some(0),
-                    Finer::Missing => Some(1),
-                    Finer::Refused => Some(2),
-                };
-                // (Down to two levels below what is there.)
-                if tile.level > (found.level + 1).min(14) {
-                    which.iter().for_each(|which| others[*which] += 1);
-                    continue;
-                }
-                here += usize::from(which.is_none());
-                for (i, quarter) in (0..4).map(|i| (i, tile.quarter(i))) {
-                    let found = quiet(|| flight.store.quarter(found, i));
-                    assert_eq!(Ok(found), flight.store.find(layer, quarter), "world {seed}, layer {layer}, {quarter:?}");
-                    open.push((layer, quarter, found));
-                }
-            }
-        }
-    }
-    assert!(here > 500 && others.iter().all(|n| *n > 200), "{here}, {others:?}");
-}
-
 /// Tiles that there cannot be, near one that there is.
 fn cannot_be(tile: Tile) -> [Tile; 7] {
     [
@@ -1117,7 +1074,6 @@ fn e2e_an_order_of_another_store_goes_nowhere() {
     assert_eq!((land.slot(), land.number()), (borders.slot(), borders.number()));
     read(&EARTH, &mut land, 0);
     assert!(land.unpack(&mut room).is_ok());
-    assert!(one.number() != other.number() && one.expects(&land) && !other.expects(&land));
     assert_eq!(quiet(|| other.arrived(&mut land)), None);
     assert_eq!(other.find(0, tile), Err(Finer::Missing));
     other.give_back(land);

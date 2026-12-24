@@ -1,8 +1,0 @@
-# Only what is right beside a coarser tile is made to fit to it, and not what is beside that.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_in_place_of_what_is_missing_the_finest_is_drawn_that_is_there
---- find
-while meet && levels != before {
---- replace
-if meet && levels != before {
---- end
