@@ -18,6 +18,7 @@ dependencies = [
  "atlas_measure",
  "atlas_names",
  "atlas_png",
+ "atlas_relief",
  "atlas_sys",
  "atlas_text",
  "atlas_window",
@@ -28,19 +29,11 @@ dependencies = [
 name = "atlas_assembler"
 version = "0.1.0"
 dependencies = [
- "atlas_buildings",
  "atlas_gate",
  "atlas_geo",
  "atlas_math",
  "atlas_measure",
  "atlas_text",
-]
-
-[[package]]
-name = "atlas_buildings"
-version = "0.1.0"
-dependencies = [
- "atlas_measure",
 ]
 
 [[package]]
@@ -56,12 +49,13 @@ name = "atlas_engine"
 version = "0.1.0"
 dependencies = [
  "atlas_frame",
+ "atlas_geo",
  "atlas_globe",
  "atlas_gpu",
  "atlas_land",
- "atlas_math",
  "atlas_measure",
  "atlas_names",
+ "atlas_relief",
  "atlas_spirv",
  "atlas_sys",
  "atlas_vk",
@@ -79,7 +73,6 @@ dependencies = [
 name = "atlas_gate"
 version = "0.1.0"
 dependencies = [
- "atlas_buildings",
  "atlas_geo",
  "atlas_math",
  "atlas_measure",
@@ -107,8 +100,10 @@ dependencies = [
 name = "atlas_gpu"
 version = "0.1.0"
 dependencies = [
+ "atlas_math",
  "atlas_sys",
  "atlas_vk",
+ "e2e",
 ]
 
 [[package]]
@@ -120,15 +115,6 @@ dependencies = [
  "atlas_gate",
  "atlas_geo",
  "atlas_math",
-]
-
-[[package]]
-name = "atlas_live"
-version = "0.1.0"
-dependencies = [
- "atlas_gate",
- "atlas_measure",
- "atlas_sys",
 ]
 
 [[package]]
@@ -159,6 +145,16 @@ dependencies = [
 [[package]]
 name = "atlas_png"
 version = "0.1.0"
+
+[[package]]
+name = "atlas_relief"
+version = "0.1.0"
+dependencies = [
+ "atlas_gate",
+ "atlas_geo",
+ "atlas_math",
+ "atlas_measure",
+]
 
 [[package]]
 name = "atlas_spirv"
@@ -204,7 +200,6 @@ name = "e2e"
 version = "0.1.0"
 dependencies = [
  "atlas_assembler",
- "atlas_buildings",
  "atlas_camera",
  "atlas_engine",
  "atlas_frame",
@@ -217,6 +212,7 @@ dependencies = [
  "atlas_measure",
  "atlas_names",
  "atlas_png",
+ "atlas_relief",
  "atlas_spirv",
  "atlas_text",
  "atlas_vk",
@@ -245,12 +241,10 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "atlas_assembler",
- "atlas_buildings",
  "atlas_gate",
  "atlas_geo",
  "atlas_globe",
  "atlas_land",
  "atlas_spirv",
  "atlas_vk",
- "e2e",
 ]

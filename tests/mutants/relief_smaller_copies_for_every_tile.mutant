@@ -1,0 +1,8 @@
+# Every tile brings the smaller copies of the last whole face along.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
+--- find
+if self.tile.level == 0 { &self.bytes } else { &self.bytes[..TILE] }
+--- replace
+&self.bytes
+--- end

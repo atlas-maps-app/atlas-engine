@@ -1,9 +1,0 @@
-# A star has as much green as sunlight, whatever it has of red and blue: a red one is brighter than its
-# magnitude says.
-file: crates/atlas_gate/src/stars.rs
-killed-by: -p atlas_gate --test stars e2e_stars_come_out_as_they_went_in
---- find
-let green = (1_000_000 - 2126 * red - 722 * blue) / 7152;
---- replace
-let green = 100;
---- end

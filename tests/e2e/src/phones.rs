@@ -12,23 +12,19 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::above;
+use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
-use crate::sky::stars_of;
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
 use atlas_engine::vulkan_trace::costs::{self, News, Number, Part, Program, Value};
 use atlas_engine::{Engine, EngineConfig, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, PipelineKey, Sky, View};
 use atlas_geo::names::Kind;
-use atlas_geo::planets::Light;
-use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
-use atlas_math::{DQuat, DVec3};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
 use atlas_vk::*;
 use std::process::{Command, ExitCode};
@@ -43,11 +39,6 @@ const SIZE: (u32, u32) = (192, 128);
 const PLACE: [f64; 2] = [59.0, -142.5];
 
 const SDR: OutputMode = OutputMode::SdrSrgb;
-const HDR: OutputMode = OutputMode::Hdr10Pq;
-/// Points of light. They are in the programs by day as well, when no star can be seen. (For a pixel a star is what
-/// a planet is.)
-const POINTS: Features = Features::PLANETS.with(Features::STARS);
-const SKY: Features = Features::MOON.with(POINTS);
 /// All that can be in a picture by day.
 const BY_DAY: Features = Features::ALL
     .with(Features::SUN)
@@ -58,7 +49,7 @@ const BY_DAY: Features = Features::ALL
     .with(Features::RIVERS)
     .with(Features::BORDERS)
     .with(Features::NAMES)
-    .with(SKY);
+    .with(Features::RELIEF);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -74,7 +65,6 @@ struct Picture {
 ///   while somebody flies, and draws one of them most of the time.
 /// - By day at tier 0, which is for the cheapest phones, without one part after the other. The
 ///   difference is what that part costs.
-/// - At night, when a program has the most to do, without what else is in the sky.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 fn pictures() -> Vec<Picture> {
     let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
@@ -91,45 +81,22 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
-        ("the Moon", Features::MOON),
-        ("planets and stars", POINTS),
-        ("Moon, planets and stars", SKY),
-        ("air, Moon, planets and stars", SKY.with(Features::ATMOSPHERE)),
+        ("light and shadow", Features::RELIEF),
     ] {
         all.push(picture(format!("by day, tier 0, without {what}"), BY_DAY.without(parts), 0, SDR));
     }
-    for (what, parts) in [("the Moon", Features::MOON), ("planets and stars", POINTS), ("Moon, planets and stars", SKY)] {
-        all.push(picture(format!("at night, tier 0, without {what}"), BY_DAY.with(Features::AURORA).without(parts), 0, SDR));
-    }
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
-    all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
+    all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, OutputMode::Hdr10Pq));
     all
-}
-
-/// What is above the horizon: the Moon, and beside it a light that is a planet and a star at once. (It is as bright as
-/// it takes to be seen by day.)
-struct Above {
-    moon: DVec3,
-    light: [Light; 1],
-    stars: Stars,
-}
-
-impl Above {
-    fn new() -> Self {
-        let camera = above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE).camera;
-        let there = |aside: f64| (camera.forward() + camera.up() * 0.5 + camera.right() * aside).normalize();
-        let light = [Light { direction: there(0.2), light: 1.0e-3, color: [100; 3] }];
-        Self { moon: camera.pos + there(-0.2) * 384_400.0e3, stars: stars_of(&light), light }
-    }
 }
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        pipeline_key(self.features, self.tier, self.output)
+        in_the_frame(pipeline_key(self.features, self.tier, self.output))
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
-    fn frame(&self, named: &Named, sky: &Above) -> Result<Frame, String> {
+    fn frame(&self, named: &Named) -> Result<Frame, String> {
         let day = above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE);
         let night = self.features.contains(Features::AURORA);
         let view = if night { View { sun_dir: day.sun_dir * -1.0, exposure: NIGHT_EXPOSURE, ..day } } else { day };
@@ -137,20 +104,26 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
-            moon: Some(sky.moon),
-            planets: &sky.light,
-            stars: Some((&sky.stars, DQuat::IDENTITY)),
+            relief: atlas_relief::side(few_hills().levels()),
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
         build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| format!("{}: too much for a frame", self.name))?;
-        // The globe, and once more for planets and for stars, by the same program.
-        let draws = 1 + [Features::PLANETS, Features::STARS].iter().filter(|points| self.features.contains(**points)).count();
-        if frame.packets().len() != draws || frame.packets().iter().any(|packet| packet.key != self.key()) {
+        if frame.packets().len() != 1 || frame.packets()[0].key != self.key() {
             return Err(format!("{}: not all of it is in the picture", self.name));
         }
         Ok(frame)
     }
+}
+
+/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
+/// the image is that it reads, too, or half of it.)
+pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
+    if atlas_globe::reads_relief(&key) {
+        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
+        key.spec[key.spec_len as usize - 1] = half.to_bits();
+    }
+    key
 }
 
 /// One of the engine's programs.
@@ -184,18 +157,11 @@ fn programs() -> Vec<Known> {
     const FRAGMENT: u32 = VK_SHADER_STAGE_FRAGMENT_BIT;
     let program =
         |name: &str, stage, words, shared| Known { name: name.into(), stage, words, shared, wanted: true, made: false, parts: Vec::new() };
-    let globe = |shader: &[u32], key: PipelineKey| cut(shader, &key.spec[..key.spec_len as usize]);
-    // The one for corners is cut as well. What it does about points of light hangs on what else is in the sky, and what
-    // nobody sees of them on the output. (And of a part that is gone it still says that it is off, which costs nothing.)
-    let mut all: Vec<Known> = Vec::new();
+    let mut all = vec![program("globe.vert", VERTEX, GLOBE_VERT.to_vec(), true)];
     for picture in pictures() {
-        let words = globe(&GLOBE_VERT, picture.key());
-        match all.iter_mut().find(|known| known.words == words) {
-            Some(known) => known.shared = true,
-            None => all.push(program(&picture.name.replace(".frag", ".vert").replace(", by day, tier 0", ""), VERTEX, words, false)),
-        }
+        let key = picture.key();
+        all.push(program(&picture.name, FRAGMENT, cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize]), false));
     }
-    all.extend(pictures().iter().map(|picture| program(&picture.name, FRAGMENT, globe(&GLOBE_FRAG, picture.key()), false)));
     all.extend([
         program("land.vert", VERTEX, LAND_VERT.to_vec(), false),
         program("cover.vert", VERTEX, COVER_VERT.to_vec(), true),
@@ -340,9 +306,8 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
     let library = vulkan_library();
     // (There is no town here with a name that ships.)
     let named = made_up(&[(Kind::Country, 10, [62.0, -141.0], "Here"), (Kind::Country, 10, [66.0, -138.0], "There")]);
-    let sky = Above::new();
     let mut device = String::new();
-    for output in [SDR, HDR] {
+    for output in [SDR, OutputMode::Hdr10Pq] {
         let settings = EngineConfig::offscreen(SIZE.0, SIZE.1, output, library.as_deref());
         let mut engine = Engine::new(&settings).map_err(|e| e.to_string())?;
         device = engine.device().name().to_string();
@@ -354,9 +319,9 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
-        engine.set_stars(Some(&sky.stars)).map_err(|e| e.to_string())?;
+        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
-            engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
+            engine.render(&picture.frame(&named)?).map_err(|e| e.to_string())?;
         }
     }
     let version = lock(&versions).iter().find(|(name, _)| *name == device).map_or(0, |(_, version)| *version);

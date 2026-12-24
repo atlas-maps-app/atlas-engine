@@ -1,0 +1,9 @@
+# The order watch sees a copy that goes beyond the right edge of an image, and none that goes below
+# it.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_copies_into_an_image_are_watched
+--- find
+if end[0] > room[0] || end[1] > room[1] {
+--- replace
+if end[0] > room[0] {
+--- end

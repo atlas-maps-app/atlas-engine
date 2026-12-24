@@ -16,9 +16,8 @@ run:
 - a value chosen by where control came from (`OpPhi`) forgets the ways that are
   gone;
 - a variable that only code that is gone has mentioned goes: a program without land does
-  not ask for the image that says where land is. What the vertex stage works out for a part goes
-  from both programs with that part, and from the list where a program begins. (What no code at
-  all mentions stays there.) Not every number in what is left is an id: which part of a vector is
+  not ask for the image that says where land is. (What connects one stage with the next
+  stays, used or not.) Not every number in what is left is an id: which part of a vector is
   meant, or which function of GLSL, is as small a number, and no mention;
 - what is said at the beginning about a value that is gone goes with it: its name,
   and that it need not be exact (`mediump`) or has to be (`precise`).
@@ -35,7 +34,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (6,144 for the globe) and has `spirv-val` check each
+combination of its settings (3,072 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -43,11 +42,12 @@ If a program could not be cut on a device after all, `render` would say why. The
 driver never gets a whole one.
 
 It is handed nothing from outside: the only programs are those in the binary. One in
-SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
+SPIR-V newer than 1.3 is refused: from 1.4 on a program lists its variables at the
+beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 105,076 bytes. In the application they take 34,663 (`pack.rs`). A word
+The nine programs have 93,160 bytes. In the application they take 30,788 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -68,12 +68,12 @@ The seven programs that there were before names, in other ways:
 
 | | bytes |
 |---|---:|
-| as they are | 81,828 |
-| groups of seven bits, nothing else | 38,408 |
-| and the first word of an instruction turned | 34,042 |
-| **and ids by how new they are** | **27,137** |
-| DEFLATE, as the gate undoes it, each program by itself | 27,889 |
-| DEFLATE, after ids were numbered anew | 26,847 |
+| as they are | 74,156 |
+| groups of seven bits, nothing else | 34,850 |
+| and the first word of an instruction turned | 30,884 |
+| **and ids by how new they are** | **24,615** |
+| DEFLATE, as the gate undoes it, each program by itself | 25,355 |
+| DEFLATE, after ids were numbered anew | 24,345 |
 
 A general compression would be no better, and the gate's decompressor is for what comes from
 outside. Without this the lines would have made the application larger than its budget: 635,248
@@ -81,12 +81,12 @@ bytes instead of 585,712.
 
 ## Budget
 
-- It runs when a pipeline is made, which a steady frame never does: 17 µs to unpack the
-  globe's two programs and 123 to 140 µs to cut them, a thousandth of what the driver then takes to
-  compile them. With all of it in `mediump`, which makes 840 names and decorations of 14, it took
+- It runs when a pipeline is made, which a steady frame never does: 13 µs to unpack the
+  globe's program and 74 to 94 µs to cut it, a thousandth of what the driver then takes to
+  compile it. With all of it in `mediump`, which makes 840 names and decorations of 14, it took
   0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 40 KB of stack for the unpacked programs and as much for the result, 10 KB for up
+  asserts it): 32 KB of stack for the unpacked program and as much for the result, 10 KB for up
   to 256 blocks, 2 KB for two sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
@@ -133,35 +133,27 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 10,571 | |
-| all | 9,886 | 1,224 |
-| all but the planets | 9,638 | 1,192 |
-| without the Moon either | 8,453 | 1,015 |
-| nor rivers and borders | 8,373 | 1,005 |
-| nor ice | 8,305 | 995 |
-| nor any land | 8,154 | 981 |
-| nor the sun | 7,847 | 938 |
-| aurora | 5,747 | 637 |
-| atmosphere and graticule | 4,186 | 378 |
-| atmosphere | 3,599 | 284 |
-| Moon | 3,002 | 217 |
-| planets | 2,334 | 109 |
-| sun | 2,393 | 120 |
-| graticule | 2,673 | 171 |
-| land, rivers and borders | 2,317 | 101 |
-| land and ice | 2,305 | 101 |
-| land | 2,237 | 91 |
-| none | 2,086 | 77 |
+| the whole shader | 9,277 | |
+| all | 8,753 | 1,075 |
+| all but relief | 8,278 | 994 |
+| nor rivers and borders | 8,198 | 984 |
+| nor ice | 8,130 | 974 |
+| nor any land | 7,979 | 960 |
+| nor the sun | 7,672 | 917 |
+| aurora | 5,633 | 622 |
+| atmosphere and graticule | 3,999 | 355 |
+| atmosphere | 3,412 | 261 |
+| relief | 2,435 | 141 |
+| sun | 2,267 | 103 |
+| graticule | 2,547 | 154 |
+| land, rivers and borders | 2,191 | 84 |
+| land and ice | 2,179 | 84 |
+| land | 2,111 | 74 |
+| none | 1,960 | 60 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
-declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
-borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, and 28 for the planets. To a pixel a star is what a
-planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 718 words and 45 instructions that do work without points of light, 1,694 and 186
-with planets, and 1,992 and 226 with stars, with planets or without.
-24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
-the same as before its light did, and 48 without planets the same as before they came. (Lakes
+declare constants: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
+borders and 49 for relief, and 48 more for northern lights since they [keep fewer numbers](aurora.md#measured). 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
 the two sizes above against the programs (`e2e_the_document_says_how_large_the_programs_are`).
 
@@ -181,13 +173,13 @@ the two sizes above against the programs (`e2e_the_document_says_how_large_the_p
 
 ## Tests
 
-`tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 576
-sets of parts without planets that there can be (the 96 without lines or the Moon with all 4 outputs,
-the others with one of them, in turn) and for one in four of those with planets, stars or both: it is exactly
-the code of which the tests' own reader of SPIR-V says that it can run, in both stages. For all 1,152 of them, with
-every output and every tier, 18,432 programs, it is made sure
+`tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 288
+sets of parts that there can be without relief (the 96 without lines with all 4 outputs, the 192 with
+some with one of them, in turn), and for 106 of the 288 with it, in which any two parts but the land are on and
+off in all four ways, with every output: it is exactly the code of which the tests' own reader of SPIR-V says
+that it can run. For all 576, with every output and every tier, 9,216 programs, it is made sure
 that none asks for an image that it does not look at. The pictures are those of the whole
-program, whose settings the driver works out by itself, up to rounding (at most 0.07% of the
+program, whose settings the driver works out by itself, up to rounding (at most 0.14% of the
 numbers of a picture differ, almost all by the last bit). The unit tests hold every rule, and
 everything that must be refused, on small programs written out by hand.
 
@@ -211,16 +203,10 @@ less than 1 now, as Dawn does, and a test looks at all nine programs
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
 
-No program for corners has a way out (`return`) before its end. glslc puts all of a program that has
-one into a `switch` with nothing but a default case, and if a loop comes after the way out Mesa's
-compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
-program for lines had four of them. They are ifs around the rest now, and a test looks at all five
-programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
-
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 1,986 words instead of some 810. They cost no
+  are still declared: with nothing on 1,912 words instead of some 810. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

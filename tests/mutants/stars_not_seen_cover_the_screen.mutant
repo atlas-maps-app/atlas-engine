@@ -1,8 +1,0 @@
-# The same for a star behind the viewer: it has no light, and so it is taken for the globe itself.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_that_nobody_sees_take_no_pixel
---- find
-        if (gl_VertexIndex > 2 || most > 0.0) {
---- replace
-        if (most > 0.0) {
---- end

@@ -1,8 +1,0 @@
-# A server that wants to have a year is given a year.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_who_does_not_answer_is_asked_less_and_less
---- find
-after(wait.max(pause.min(DAY)))
---- replace
-after(wait.max(pause.min(LONGEST)))
---- end

@@ -1,8 +1,0 @@
-# It is not asked whether a roof folds over itself.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-is_closed && volume > 0 && (!up || above == walks.sum::<i64>())
---- replace
-is_closed && volume > 0 && (!up || above >= walks.sum::<i64>().min(0))
---- end

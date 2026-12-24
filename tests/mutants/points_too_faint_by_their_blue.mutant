@@ -1,8 +1,0 @@
-# What nobody sees is judged by the blue that the air leaves: a faint light goes out near the horizon while it is red.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_lights_are_dimmed_and_reddened_by_the_air
---- find
-if (most * comes.x > FAINTEST) {
---- replace
-if (most * comes.z > FAINTEST) {
---- end

@@ -1,8 +1,0 @@
-# Buildings on a lower level have the steps of level 14, and with that another size.
-file: crates/atlas_buildings/src/lib.rs
-killed-by: -p atlas_buildings --test prisms a_metre_has_32_steps
---- find
-(1023 - 9 + u64::from(level))
---- replace
-(1023 - 9 + u64::from(level.max(14)))
---- end

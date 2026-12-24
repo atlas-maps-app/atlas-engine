@@ -1,12 +1,8 @@
-# Geodesy, sun, Moon, planets and stars (`atlas_geo`)
+# Geodesy and Sun (`atlas_geo`)
 
 WGS84 constants, geodetic <-> ECEF, surface normal, ENU basis, a numerically
-stable ray/ellipsoid intersection, a low-precision solar ephemeris
-(Astronomical Almanac formulas) giving the Sun's direction in ECEF,
-[where the Moon is](moon.md#where-it-is), as a place in ECEF, and
-[where the planets are](planets.md#where-they-are), as directions with the light that comes from
-there, and [how the sky of the stars is turned](stars.md#where-they-come-from), with what is held in memory
-of each.
+stable ray/ellipsoid intersection, and a low-precision solar ephemeris
+(Astronomical Almanac formulas) giving the Sun's direction in ECEF.
 
 **Places and areas** are how map data is held in memory, whatever format it came
 from. A `Place` is a latitude and a longitude in whole steps of 1e-7 degrees, 8
@@ -26,11 +22,6 @@ fifth of what the largest does. Level 6 has 24,576 tiles of 156 km. A tile knows
 quarter of (`within`) and its place in a list of all of its level (`number`: quarter by quarter, so
 that what is near on the ground is mostly near in the list), and `Tile::seen` says in which one a place
 is, and where.
-
-**Metres around a tile** (`Plane`). The plane that touches the ellipsoid in the middle of a tile,
-with the ways to the east, to the north and up as its axes. What stands on the ground there,
-[buildings](buildings.md) for a start, is counted in it: small numbers, and true lengths. Beside
-that place the ground is lower than the plane, by 8 cm at 1 km; `ground` says by how much.
 
 **Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once
 for each level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
@@ -103,3 +94,4 @@ The slips these tests must notice are in `tests/mutants/geo_*.mutant`.
 - Heights are ellipsoidal, but those of the ground ([heights.md](heights.md)) are over the geoid
   EGM2008. Up to 106 m are between them, and nothing here turns one into the other yet. So "sea
   level" is not available.
+- No Moon, planets or stars yet (planned port of the stardroid catalogue).

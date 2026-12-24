@@ -1,9 +1,0 @@
-# The Moon is mixed into a pixel as light, before the output's curve: its edges are jagged where
-# it is brighter than white.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_edges_of_the_moon_are_smooth_on_every_display
---- find
-color = color * (1.0 - part) + shown(radiance + arrives * (i == 0 ? earthshine : light)) * part;
---- replace
-color = shown(radiance + arrives * (earthshine * disc + light * bright));
---- end

@@ -1,8 +1,0 @@
-# What is packed is handed on as if it were not.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-} else if is("content-encoding") && !same(value, b"identity") {
---- replace
-} else if is("content-encoding") && value.is_empty() {
---- end

@@ -1,8 +1,0 @@
-# A planet that rises is as bright as one overhead: its light does not come through the air.
-file: shaders/globe.frag
-killed-by: -p e2e --test planets e2e_lights_are_dimmed_and_reddened_by_the_air
---- find
-with_point += air * v_light.xyz
---- replace
-with_point += v_light.xyz
---- end

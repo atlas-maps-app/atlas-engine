@@ -1,0 +1,9 @@
+# The last tiles are copied like all others: the image stays in the layout for filling it, and the set for all of it names
+# another one.
+file: crates/atlas_engine/src/relief.rs
+killed-by: -p e2e --test relief_life e2e_relief_is_in_the_layout_that_is_named
+--- find
+self.there + self.waiting == tiles(self.size.levels)];
+--- replace
+false];
+--- end

@@ -1,8 +1,8 @@
 # Heights of the ground (`atlas_geo::heights`, `atlas_gate::Heights`)
 
 How high the ground is everywhere on Earth, on land and under the sea: from a picture that somebody
-else has made to tiles that the engine can ask for. Nothing draws them yet and no program reads
-them, so `atlas` is as large as it was.
+else has made to tiles that the engine can ask for. So far [light and shadow on the ground](relief.md)
+are made of them, and the ground itself is flat.
 
 | | |
 |---|---|
@@ -433,10 +433,10 @@ ellipsoid can never be taken for these.
 
 ## Budget
 
-- **The program** is as large as before: nothing in it asks for heights yet. (16 bytes more, but 320 bytes
-  less of machine code, when it still had Rust's standard library.) The file has 2.88 MB.
+- **The file** has 2.88 MB. What reads it, and makes [slopes](relief.md) of what it reads, is 14 KB of the program.
 - **Time.** A tile takes 54 to 62 µs on one core of an Apple M1 Pro, 3.2 to 3.7 ns for a height, with
-  its checksum and its bounds. On a small ARM core nothing has been measured yet.
+  its checksum and its bounds. In `atlas` it is [about twice that](relief.md#measured): nothing there works on several
+  numbers at a time. On a small ARM core nothing has been measured yet.
 - **Memory** is taken once, when a file is opened: 75 KB for the file that ships and 0.66 MB for the one
   with all detail, which is 66 KB for the chances and 18 bytes for each tile that there is. More than the
   caller allows is refused before any is taken. Whoever asks for tiles holds them, 67 KB each as they come
@@ -515,7 +515,7 @@ while it turns (a tile has 32,768).
 
 ## Known flaws
 
-- **Nobody uses them yet.** What is said above about drawing is a plan.
+- **Only slopes are made of them yet.** What is said above about drawing the ground itself is a plan.
 - Heights are over the geoid, the rest of the engine is over the ellipsoid.
 - **Peaks are cut**, on every level, and by the picture itself. The file knows how much only for a tile
   as a whole, by its bounds.

@@ -1,8 +1,0 @@
-# A quotation mark is let in. What is between two of them may have commas of its own in other lists.
-file: crates/atlas_gate/src/star_list.rs
-killed-by: -p atlas_gate --test star_list e2e_every_broken_rule_of_the_list_is_named
---- find
-!matches!(byte, b' '..=b'~') || *byte == b'"'
---- replace
-!matches!(byte, b' '..=b'~')
---- end

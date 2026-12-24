@@ -1,8 +1,0 @@
-# Of codes that are as long as each other the first symbol gets the last one.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_solids_come_out
---- find
-for symbol in (0..symbols).filter(|symbol|
---- replace
-for symbol in (0..symbols).rev().filter(|symbol|
---- end

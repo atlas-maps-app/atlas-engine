@@ -4,16 +4,21 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
-land of the Earth, its coasts, lakes, ice, rivers and borders, the names of countries, seas and
-towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the Moon, the
-planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can
-fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
-every picture and number here comes from a CPU implementation of Vulkan. What comes next is in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+land of the Earth, its coasts, lakes, ice, rivers and borders, light and shadow on the ground, the
+names of countries, seas and towns, a graticule, a physically based atmosphere, northern lights and
+the disc of the sun, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a
+Mac you can fly around it in a window. There are no roads yet and no 3D world, and it has not run on
+a real GPU: every picture and number here comes from a CPU implementation of Vulkan. What comes next
+is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
+
+![Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500
+km](docs/images/relief_himalaya.png)
+
+![The floor of the North Atlantic from 7000 km](docs/images/relief_atlantic.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
 
@@ -40,8 +45,8 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 872 layouts and constants, 500 field types, 92
-  function signatures. The release binary has about 351 KB on a Mac (`ci`
+  real `vulkan_core.h`: 904 layouts and constants, 518 field types, 95
+  function signatures. The release binary has about 368 KB on a Mac (`ci`
   refuses one over 370 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
@@ -68,6 +73,13 @@ dashed](docs/images/lines_himalaya.png)
   to 100% of what they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens
   can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
   5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
+- **Light and shadow on the ground**, on land and on the floor of the sea, as maps have it: from the
+  upper left, whatever the hour. The slopes of the whole Earth are one image on the faces of a cube, 16.8
+  MB with its smaller copies, in bytes that have the root of a slope. A pixel reads it once and does 81
+  instructions more. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
+  first, and costs nothing after that but this. Slopes are shown steeper than they are, or nothing would be
+  seen of them from space, and the document says by how much
+  ([docs/parts/relief.md](docs/parts/relief.md)).
 - **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
   every frame those are chosen that there is room for, from the view alone, mostly in less than 10
   µs: none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views
@@ -92,18 +104,6 @@ dashed](docs/images/lines_himalaya.png)
   times as bright as a white surface in its light, dimmed and reddened by the air.
   Its edge is smooth on every output, and whoever looks into it is blinded
   ([docs/parts/sun.md](docs/parts/sun.md)).
-- **The Moon**, from 1950 to 2050 within 23 seconds of arc of where it is (8 in the root mean
-  square), as large and as bright as published, with its phases, reddened by the air, and before the
-  sun in an eclipse. The light of the Earth is on its dark side, and its own is on the ground and in
-  the air of the night, within 0.9% of an `f64` reference ([docs/parts/moon.md](docs/parts/moon.md)).
-- **The planets**, Mercury to Saturn, as points of light. From 1950 to 2050 the first three are within
-  200 seconds of arc of where they are (34 in the root mean square) and the other two within 640
-  (340). They are as bright as published and in their colours. A point is a few pixels of the globe's
-  own program once more, and behind the air like all else. What is brighter than white has the glare that
-  eyes see around it ([docs/parts/planets.md](docs/parts/planets.md)).
-- **The stars**, all 5,945 that eyes can see from a dark place, as bright as they are, in their colours, and
-  drawn at once. They come out at dusk and go behind the Moon when they do in reality. By day they cost nothing
-  ([docs/parts/stars.md](docs/parts/stars.md)).
 - **HDR.** Scene-linear pipeline; HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or
   10 bit) outputs verified numerically. A fine pattern hides the steps of each:
   over 8 x 8 pixels, slow gradients are about ten times as exact as without it
@@ -122,27 +122,21 @@ dashed](docs/images/lines_himalaya.png)
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
-  Natural Earth's land, rivers, towns and seas come, heights of the ground out of GeoTIFF, the
-  outlines of letters out of typefaces, and a list of stars. Its decompressor says the same as the
-  original zlib about 23,000 damaged streams ([docs/parts/gate.md](docs/parts/gate.md)).
-- **An assembler** that makes the world's files. So far those are nine. Seven are land, lakes, ice,
+  Natural Earth's land, rivers, towns and seas come, heights of the ground out of GeoTIFF, and the
+  outlines of letters out of typefaces. Its decompressor says the same as the original zlib about
+  23,000 damaged streams ([docs/parts/gate.md](docs/parts/gate.md)).
+- **An assembler** that makes the world's files. So far those are eight. Seven are land, lakes, ice,
   rivers and borders, 6.2 MB for seven levels of detail, names, and letters for them, 0.4 MB, made
   from [Natural Earth](https://www.naturalearthdata.com/) (public domain) and the typeface
-  [Open Sans](https://github.com/googlefonts/opensans), and stars, 48 KB, from the list of
-  [Sky Map](https://github.com/sky-map-team/stardroid). The land's area agrees
+  [Open Sans](https://github.com/googlefonts/opensans). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
 - **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
-  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
-  draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **Buildings out of OpenStreetMap**, with their parts and 16 shapes of roofs, also hipped and gabled
-  ones on any outline. What ships are no meshes but outlines, heights and the faces of roofs: 23 bytes
-  for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
-  tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
-  ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1299 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2690 deliberate defects** that the tests are required to notice. After every push GitHub runs
+  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). So far only
+  light and shadow come of them ([docs/parts/heights.md](docs/parts/heights.md)).
+- **1065 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2151 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
@@ -206,7 +200,4 @@ are made from Open Sans (Copyright 2020 The Open Sans Project Authors), and are 
 Font License 1.1, which is beside them in [assets/open_sans.txt](assets/open_sans.txt). The heights
 of the ground in `assets/` were made from ETOPO 2022, which its makers have given to the public (CC0
 1.0): NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global
-Relief Model. [DOI: 10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74). The stars in
-`assets/stars.lights` are made from the list of Sky Map (Stardroid), Copyright (c) 2026 Penterakt LLC,
-GPL-3.0-or-later, which goes back to the Yale Bright Star Catalogue:
-[assets/stars.txt](assets/stars.txt).
+Relief Model. [DOI: 10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74).

@@ -1,0 +1,9 @@
+# The program does not switch light and shadow on the ground on by itself.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
+--- find
+            Features::NAMES,
+            Features::RELIEF,
+--- replace
+            Features::NAMES,
+--- end

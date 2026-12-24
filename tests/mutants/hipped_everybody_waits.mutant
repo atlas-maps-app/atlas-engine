@@ -1,8 +1,0 @@
-# Also what has thousands of corners gets a face above every wall, however long that takes.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_what_no_skeleton
---- find
-const MOST: usize = 1000;
---- replace
-const MOST: usize = 1_000_000;
---- end

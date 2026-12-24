@@ -42,10 +42,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
      the marcher; multiple scattering; the light that the sky gives the ground.
      *Adoption rule:* it ships only on devices where it measures faster.
-   - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
-     with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
-     light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
-     (`docs/parts/stars.md`): by night they are what gives a sense of direction.
+   - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
+     (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
+     stardroid catalogues and ephemerides). By night they are what gives a sense of
+     direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
      the first use of a tier, is not a hitch.
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
@@ -63,16 +63,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one.
-     - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
-       that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
-       that somebody has fetched themselves is shown.
-     - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
-     - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
-       that are functions; nothing in the program uses it yet.
-     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
-       same machine.
-     - 4d5 ◻ **The first request**, if somebody switches it on.
+   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.
@@ -120,8 +111,9 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
      NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
      one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
-   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
-     upper left, as maps have it, and weaker on the floor of the sea than on land.
+   - 8b ✅ **Relief.** Light and shadow on the map as it is, out of one image of slopes on the faces of
+     a cube, which a pixel reads once: from the upper left, as maps have it, and weaker on the floor of
+     the sea than on land. To be measured on the first GPU (`docs/parts/relief.md`).
    - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
      to level, borders between levels that are closed exactly, the map on top of it, and depth, which
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.
@@ -134,10 +126,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests. The geometry of buildings comes first, before anything
-   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
-   roofs of all shapes that are often mapped, and a file with 23 bytes for a
-   building of Monaco and 8 for a house in a village. Drawing it comes next.
+   acceptance tests.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.

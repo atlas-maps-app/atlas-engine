@@ -1,8 +1,0 @@
-# What is left of a building has its inside on the right: it is taken for a hole.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler --lib buildings::outline
---- find
-.map(|[a, b]| [b, a]);
---- replace
-.map(|[a, b]| [a, b]);
---- end

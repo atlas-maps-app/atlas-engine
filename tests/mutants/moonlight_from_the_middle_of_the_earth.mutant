@@ -1,9 +1,0 @@
-# Moonlight comes from where the Moon stands as the middle of the Earth sees it, up to a degree
-# beside where it stands over the ground.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moonlight e2e_moonlight_is_as_bright_as_published
---- find
-    let way = place - view.camera.pos.normalize() * WGS84_A;
---- replace
-    let way = place;
---- end

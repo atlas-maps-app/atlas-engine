@@ -1,8 +1,0 @@
-# The way round a building says that it is a roof, the relation only that it is a building.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
---- find
-self.open |= other.open && self.min_height
---- replace
-self.open &= other.open || self.min_height
---- end

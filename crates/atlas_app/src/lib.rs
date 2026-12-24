@@ -6,24 +6,20 @@
 extern crate alloc;
 
 mod fly;
-mod kp;
 mod land;
 mod names;
 mod numbers;
-mod requests;
-mod stars;
+mod relief;
 
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
-use atlas_geo::planets::{Light, planets};
-use atlas_geo::stars::{Stars, to_ecef};
-use atlas_geo::{Geodetic, moon::moon_ecef, sun::sun_direction_ecef};
-use atlas_math::{DQuat, DVec3};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, println};
+use core::time::Duration;
 
 const USAGE: &str = "\
 atlas - globe renderer
@@ -42,13 +38,11 @@ atlas - globe renderer
   --pitch DEG            up from the horizon, -90 = down     [-90]
   --roll DEG             bank clockwise                      [0]
   --fov DEG              vertical field of view              [45]
-  --time UNIX_SECONDS    moment (of sun, Moon and all else in the sky) [now]
+  --time UNIX_SECONDS    moment (sun position)               [now]
   --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
-  --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
-                         fetched yourself (--requests says from where)
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
@@ -60,8 +54,10 @@ atlas - globe renderer
   --names FILE           names of countries, seas and towns  [places.names, which
                          comes with the program]
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
+  --heights FILE         the heights of the ground, for light and shadow on it
+                                                             [ground.heights, likewise]
+  --no-relief            turn light and shadow on the ground off
   --no-names             turn the names off
-  --stars FILE           the stars                           [stars.lights, likewise]
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -70,9 +66,6 @@ atlas - globe renderer
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
-  --no-moon              turn the Moon off
-  --no-planets           turn the planets off
-  --no-stars             turn the stars off
   --no-dither            turn off the fine pattern that hides the steps of
                          8 and 10 bit colours
   --frames N             frames to render                    [1]
@@ -81,8 +74,6 @@ atlas - globe renderer
                          instead of rendering offscreen; the surface sets the size
   --high-density         window: draw every pixel of a high-density display
   --script FILE          window: take the input from a file (for tests)
-  --requests             print every request that the program could ever send to
-                         somebody. So far it sends none
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
                          system's; inside an app bundle always the bundle's)
 ";
@@ -110,16 +101,10 @@ struct Args {
     features: Features,
     /// Geomagnetic activity, for the aurora.
     kp: f32,
-    /// The file that has it, if it was not given as a number.
-    kp_file: Option<String>,
-    /// Who measured it, and when.
-    kp_from: Option<String>,
     frames: u32,
     measure: bool,
     present: bool,
     window: bool,
-    /// Nothing is drawn. The program says what it could ask for.
-    requests: bool,
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
@@ -133,8 +118,8 @@ struct Args {
     /// And those with the names, and the letters for them.
     names: Option<String>,
     letters: Option<String>,
-    /// And the one with the stars.
-    stars: Option<String>,
+    /// And the one with the heights of the ground.
+    heights: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<Path>,
     bundled: bool,
@@ -171,21 +156,6 @@ fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_tim
     }
 }
 
-/// Where the Moon is at this time. What is off is not worked out.
-fn moon_at(features: Features, unix_time: f64) -> Option<DVec3> {
-    features.contains(Features::MOON).then(|| moon_ecef(unix_time))
-}
-
-/// The same for the planets: one set of them, or none.
-fn planets_at(features: Features, unix_time: f64) -> Option<[Light; 5]> {
-    features.contains(Features::PLANETS).then(|| planets(unix_time))
-}
-
-/// The same for the stars, and how the sky is turned.
-fn stars_at(features: Features, stars: Option<&Stars>, unix_time: f64) -> Option<(&Stars, DQuat)> {
-    stars.filter(|_| features.contains(Features::STARS)).map(|stars| (stars, to_ecef(unix_time)))
-}
-
 /// `alone`: nobody gave any options.
 fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args, String> {
     let program = atlas_sys::program_file();
@@ -217,20 +187,15 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             Features::RIVERS,
             Features::BORDERS,
             Features::NAMES,
-            Features::MOON,
-            Features::PLANETS,
-            Features::STARS,
+            Features::RELIEF,
         ]
         .into_iter()
         .fold(Features::ALL, Features::with),
         kp: Sky::default().kp,
-        kp_file: None,
-        kp_from: None,
         frames: 1,
         measure: false,
         present: false,
         window: false,
-        requests: false,
         high_density: false,
         script: None,
         // Inside an application bundle the bundle's own driver is the only
@@ -243,7 +208,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         borders: None,
         names: None,
         letters: None,
-        stars: None,
+        heights: None,
         program,
         bundled,
     };
@@ -296,8 +261,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
-            "--aurora" => (a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA)),
-            "--kp" => (a.kp_file, a.features) = (Some(value("--kp")?), a.features.with(Features::AURORA)),
+            "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
@@ -306,8 +270,9 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--borders" => a.borders = Some(value("--borders")?),
             "--names" => a.names = Some(value("--names")?),
             "--letters" => a.letters = Some(value("--letters")?),
+            "--heights" => a.heights = Some(value("--heights")?),
+            "--no-relief" => a.features = a.features.without(Features::RELIEF),
             "--no-names" => a.features = a.features.without(Features::NAMES),
-            "--stars" => a.stars = Some(value("--stars")?),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -316,12 +281,8 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
-            "--no-moon" => a.features = a.features.without(Features::MOON),
-            "--no-planets" => a.features = a.features.without(Features::PLANETS),
-            "--no-stars" => a.features = a.features.without(Features::STARS),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
-            "--requests" => a.requests = true,
             "--present" => a.present = true,
             "--window" => a.window = true,
             "--high-density" => a.high_density = true,
@@ -400,19 +361,16 @@ fn run(a: &Args) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err("the surface has no area".into());
     }
-    let time = a.time.unwrap_or_else(now);
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
-    let sky = Sky { kp: a.kp, seconds: time };
+    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), a.time.unwrap_or_else(now), a.exposure);
+    let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let land = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
-    let stars = stars::give(a, a.features, &mut engine)?;
+    // (The first picture brings all of it along: nobody wants to see how it gets finer.)
+    let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let features = if stars.is_some() { features } else { features.without(Features::STARS) };
-    let (moon, planets) = (moon_at(features, time), planets_at(features, time));
-    let (land, names, planets, stars) =
-        (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars };
+    let features = if relief > 0 { features } else { features.without(Features::RELIEF) };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref(), relief };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -470,7 +428,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, relief {}",
             width,
             height,
             settings.tier,
@@ -486,13 +444,8 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::LAND.with(Features::RIVERS)),
             on(Features::LAND.with(Features::BORDERS)),
             on(Features::NAMES),
-            on(Features::MOON),
-            on(Features::PLANETS),
-            on(Features::STARS),
+            on(Features::RELIEF),
         );
-        if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
-            println!("kp               {from}");
-        }
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));
         println!("cpu record       {} ns (median)", median(&mut record_ns));
@@ -507,7 +460,7 @@ fn run(a: &Args) -> Result<(), String> {
         println!("pipeline binds   {}", last.pipeline_binds);
         println!("pipelines built  first frame {}, last frame {}", first.pipelines_created, last.pipelines_created);
         println!("push constants   {} bytes", last.push_constant_bytes);
-        println!("uploads          {} bytes", last.upload_bytes);
+        println!("uploads          first frame {}, last frame {} bytes", first.upload_bytes, last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
         println!("frame interval   {} ns (median, build to return)", median(&mut interval_ns));
         if let Some(sc) = engine.swapchain() {
@@ -541,7 +494,7 @@ fn complain(what: &str, why: &str) {
 /// The program for a terminal.
 pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
-    let mut args = match given {
+    let args = match given {
         Ok(a) => a,
         Err(msg) => {
             if !msg.is_empty() {
@@ -552,12 +505,7 @@ pub fn main() -> ExitCode {
             return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
         }
     };
-    if args.requests {
-        println!("{}", requests::all());
-        return ExitCode::SUCCESS;
-    }
-    let ran = kp::give(&mut args).and_then(|()| if args.window { fly::run(&args) } else { run(&args) });
-    match ran {
+    match if args.window { fly::run(&args) } else { run(&args) } {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             complain("error", &msg);

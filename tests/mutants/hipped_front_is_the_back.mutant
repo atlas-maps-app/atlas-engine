@@ -1,8 +1,0 @@
-# The end that is other than the rest is the one that looks away from the direction that is said.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_ridges_end
---- find
-slopes.front.map_or(0.0, |front| dot(net.directions(end.wall)[1], front))
---- replace
-slopes.front.map_or(0.0, |front| -dot(net.directions(end.wall)[1], front))
---- end

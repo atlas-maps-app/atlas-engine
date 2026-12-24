@@ -1,9 +1,0 @@
-# Directions are not rounded to the nearest of 127 steps but towards 0: light on a wall is off by
-# up to a degree and more.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test prisms
---- find
-((2 * 127 * a.abs() + sum) / (2 * sum) * a.signum())
---- replace
-((127 * a.abs() / sum - i64::from(a.abs() > 0)).max(0) * a.signum())
---- end

@@ -1,8 +1,0 @@
-# A part belongs to a building however little of it lies in there.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_parts_say_what
---- find
-(inside >= SHARE * all).then_some(
---- replace
-(inside > 0.0).then_some(
---- end

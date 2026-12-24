@@ -53,7 +53,7 @@ pub struct Bindings {
     pub layout: VkPipelineLayout,
     pub set: VkDescriptorSet,
     pool: VkDescriptorPool,
-    set_layout: VkDescriptorSetLayout,
+    pub(super) set_layout: VkDescriptorSetLayout,
 }
 
 impl Bindings {
@@ -88,7 +88,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color | Paints::Most | Paints::Brightest | Paints::Over => return None,
+        Paints::Color | Paints::Most | Paints::Over => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -104,7 +104,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
 
 impl Gpu {
     /// The commands that only layers need, loaded when the first one is made.
-    fn layer_fns(&mut self) -> Result<LayerFns, GpuError> {
+    pub(super) fn layer_fns(&mut self) -> Result<LayerFns, GpuError> {
         if let Some(l) = self.l {
             return Ok(l);
         }
@@ -169,6 +169,7 @@ impl Gpu {
             usage: VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
             samples: SAMPLES,
             aspect: VK_IMAGE_ASPECT_STENCIL_BIT | depth,
+            ..COLOR_IMAGE
         };
         let mask = ImageKind { format: VK_FORMAT_R8_UNORM, usage: COLOR | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, ..COLOR_IMAGE };
         let two = ImageKind { format: VK_FORMAT_R8G8_UNORM, ..mask };
@@ -421,22 +422,6 @@ impl Gpu {
             return Err(e);
         }
         Ok(out)
-    }
-
-    /// A pipeline layout for programs that find what `first` leads to in descriptor set 0 and what
-    /// `second` leads to in set 1. What was bound for `first` alone is still bound for them.
-    ///
-    /// # Safety
-    /// Both are live bindings of this `Gpu`, with a block of `push_bytes` bytes of push constants.
-    pub unsafe fn create_joint_layout(
-        &mut self,
-        push_bytes: u32,
-        first: &Bindings,
-        second: &Bindings,
-    ) -> Result<VkPipelineLayout, GpuError> {
-        let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        // SAFETY: per the contract above.
-        unsafe { self.make_layout(stages, push_bytes, &[first.set_layout, second.set_layout]) }
     }
 
     /// Lets the programs find `words` and the mask of `images`, and its lines, as far as there are

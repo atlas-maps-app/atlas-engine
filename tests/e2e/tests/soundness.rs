@@ -511,11 +511,9 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         p
     };
 
-    /// Where the light of a point ends: at so much of white.
-    const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 36] = [
+    let broken: [(&str, DrawPacket); 22] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -526,18 +524,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("an output mode that does not exist", with(|p| p.key.spec[4] = 3)),
         ("land that is 2", with(|p| p.key.spec[10] = 2)),
         ("ice that is 2", with(|p| p.key.spec[11] = 2)),
-        ("a Moon that is 2", with(|p| (p.key.spec[14], p.push_len) = (2, 112))),
-        ("a program with the Moon, and no word of where it is", with(|p| p.key.spec[14] = 1)),
-        ("a Moon that gives no word of its light", with(|p| (p.key.spec[14], p.push_len) = (1, 96))),
-        ("a Moon for a program without one", with(|p| p.push_len = 112)),
-        ("planets that are 2", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (2, END, 128))),
-        ("a program with planets, and no word of where they are", with(|p| (p.key.spec[15], p.key.spec[16]) = (1, END))),
-        ("one that is told of the Moon only", with(|p| (p.key.spec[14], p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1, END, 112))),
-        ("a planet whose light never ends", with(|p| (p.key.spec[15], p.push_len) = (1, 128))),
-        ("one whose light ends at no number", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, f32::NAN.to_bits(), 128))),
-        ("one whose light ends before it begins", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1f32.to_bits(), 128))),
-        ("stars that are 2", with(|p| (p.key.spec[15], p.key.spec[16], p.key.spec[17], p.push_len) = (1, END, 2, 128))),
-        ("stars that are no points of light", with(|p| p.key.spec[17] = 1)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
@@ -550,10 +536,8 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("a push-constant block beyond the packet", with(|p| p.push_len = 255)),
         ("six vertices", with(|p| p.vertex_count = 6)),
         ("no vertices", with(|p| p.vertex_count = 0)),
-        ("a globe that begins where stars do", with(|p| p.first_vertex = 3)),
-        ("two stars of a program without any", with(|p| (p.first_vertex, p.vertex_count) = (3, 6))),
     ];
-    let mut refused = |what: &str, packet: DrawPacket| {
+    for (what, packet) in broken {
         // Alone, and behind a valid packet: nothing of such a frame may run.
         for behind_a_valid_one in [false, true] {
             let mut frame = Frame::new();
@@ -565,23 +549,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
             let (result, issued) = traced(|| eng.render(&frame));
             assert!(matches!(result, Err(GpuError::InvalidArgument(_))), "{what}: {result:?}");
             assert!(issued.is_empty(), "{what} reached Vulkan: {issued:?}");
-        }
-    };
-    for (what, packet) in broken {
-        refused(what, packet);
-    }
-    // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without.
-    let samples_and_the_output = [2, 3, 4, 6, 9, 16];
-    assert_eq!(base.key.spec_len, 18, "is the new constant a switch?");
-    for word in (0..18).filter(|word| !samples_and_the_output.contains(word)) {
-        for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
-            for value in [2, u32::MAX] {
-                let mut packet = base;
-                (packet.push_len, packet.key.spec[15], packet.key.spec[16]) = (bytes, points, END);
-                packet.key.spec[word] = value;
-                refused(&format!("constant {word} that is {value}, in a packet of {bytes} bytes"), packet);
-            }
         }
     }
 

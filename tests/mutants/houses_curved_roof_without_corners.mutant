@@ -1,8 +1,0 @@
-# A roof may say that it is curved without any face. Then its corners look nowhere.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-if ways == 0 && (is_curved || !has_heights) || has_none {
---- replace
-if ways == 0 && !has_heights || has_none {
---- end

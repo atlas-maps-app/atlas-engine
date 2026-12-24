@@ -29,7 +29,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 18;
+pub const MAX_SPEC_WORDS: usize = 16;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -60,12 +60,8 @@ impl Features {
     pub const BORDERS: Self = Self(1 << 9);
     /// Names of countries, seas and towns. No effect without the data (`atlas_names`).
     pub const NAMES: Self = Self(1 << 10);
-    /// The Moon. No effect if nobody says where it is.
-    pub const MOON: Self = Self(1 << 11);
-    /// The planets, as points of light. No effect if nobody says where they are.
-    pub const PLANETS: Self = Self(1 << 12);
-    /// The stars, likewise. No effect without the data (`atlas_geo::stars`).
-    pub const STARS: Self = Self(1 << 13);
+    /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
+    pub const RELIEF: Self = Self(1 << 14);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -171,8 +167,6 @@ pub struct PipelineKey {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DrawPacket {
     pub key: PipelineKey,
-    /// The number of its first vertex, which its program can ask for. (Only stars do not begin at 0.)
-    pub first_vertex: u32,
     pub vertex_count: u32,
     pub push_len: u8,
     pub push: [u8; MAX_PUSH_BYTES],
@@ -181,7 +175,6 @@ pub struct DrawPacket {
 impl DrawPacket {
     pub const EMPTY: Self = Self {
         key: PipelineKey { shader: 0, spec_len: 0, spec: [0; MAX_SPEC_WORDS] },
-        first_vertex: 0,
         vertex_count: 0,
         push_len: 0,
         push: [0; MAX_PUSH_BYTES],
@@ -190,16 +183,9 @@ impl DrawPacket {
     /// Copies `words` into the push-constant block (native endianness, as the
     /// GPU reads it).
     pub fn set_push_f32(&mut self, words: &[f32]) {
-        self.push_len = 0;
-        self.add_push_f32(words);
-    }
-
-    /// Appends `words` to it, likewise.
-    pub fn add_push_f32(&mut self, words: &[f32]) {
-        let from = self.push_len as usize;
-        let n = from + words.len() * 4;
+        let n = words.len() * 4;
         assert!(n <= MAX_PUSH_BYTES, "push constants exceed the guaranteed 128 bytes");
-        for (dst, w) in self.push[from..].chunks_exact_mut(4).zip(words) {
+        for (dst, w) in self.push.chunks_exact_mut(4).zip(words) {
             dst.copy_from_slice(&w.to_ne_bytes());
         }
         self.push_len = n as u8;
@@ -334,6 +320,9 @@ pub struct Frame {
     drawn: [NameDraw; MAX_NAMES],
     /// Of no meaning in a frame without names.
     pub names: NamesDraw,
+    /// How many cells the image has along a face that says how steep the ground is (`atlas_relief`). 0: the
+    /// frame has no light and shadow. The engine draws them only out of an image with so many.
+    pub relief: u32,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -359,6 +348,7 @@ impl Frame {
             drawn_len: 0,
             drawn: [NameDraw::EMPTY; MAX_NAMES],
             names: NamesDraw::EMPTY,
+            relief: 0,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
         }
@@ -368,6 +358,7 @@ impl Frame {
         (self.len, self.land) = (0, LandDraw::EMPTY);
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
+        self.relief = 0;
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -584,6 +575,21 @@ mod tests {
         // Its switch is that of no other part.
         let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
         assert!(others.chain([Features::ALL]).all(|part| part.0 & Features::NAMES.0 == 0));
+    }
+
+    #[test]
+    fn relief_is_gone_with_the_next_frame() {
+        let mut f = Frame::new();
+        assert_eq!(f.relief, 0);
+        f.relief = 1024;
+        // It is nothing that is drawn, and nothing that is sent.
+        assert_eq!((f.has_ground(), f.push_bytes(), f.packets().len()), (false, 0, 0));
+        f.reset();
+        assert_eq!(f.relief, 0);
+        // Its switch is that of no other part.
+        let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
+        let more = [Features::ALL, Features::AURORA, Features::DITHER, Features::SUN, Features::NAMES];
+        assert!(others.chain(more).all(|part| part.0 & Features::RELIEF.0 == 0));
     }
 
     #[test]

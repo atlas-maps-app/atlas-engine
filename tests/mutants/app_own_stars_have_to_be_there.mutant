@@ -1,8 +1,0 @@
-# Without the file that comes with it the program does not start.
-file: crates/atlas_app/src/stars.rs
-killed-by: -p atlas_app --test stars e2e_stars_have_their_switch_and_their_file
---- find
-if args.stars.is_some() {
---- replace
-if args.stars.is_none() {
---- end

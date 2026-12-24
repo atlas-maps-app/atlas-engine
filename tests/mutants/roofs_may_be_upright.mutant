@@ -1,8 +1,0 @@
-# An angle of 90 degrees counts: the roof goes up without an end.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_lie_as_their_tags_say
---- find
-(0.0..=80.0).contains(angle)
---- replace
-(0.0..=90.0).contains(angle)
---- end

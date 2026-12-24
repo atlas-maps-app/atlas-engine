@@ -5,28 +5,26 @@
 ```
 atlas_sys       asks the system: files, time, memory, threads, output, numbers
 atlas_math      f64 vectors, quaternions                      (no unsafe)
-atlas_geo       WGS84, sun, Moon, planets, stars, tiles       (no unsafe)
+atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
-atlas_globe     globe part: one draw, and one for each planet (no unsafe)
+atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
-atlas_buildings from outlines and heights to meshes           (no unsafe)
+atlas_relief    how steep the ground is, as an image          (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
-atlas_gate      strict readers for data from outside, and
-                every request that may ever leave             (no unsafe)
-atlas_live      when somebody is asked, what is kept of it    (no unsafe)
+atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
 assembler       makes the world's files; does not ship        (no unsafe)
-assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters, stars
+assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/ends      a program that fails, linked as `atlas` is    (unsafe: `main` alone)
 tests/pace      a computed phone, on which tiers are chosen   (no unsafe)
@@ -34,18 +32,18 @@ tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later roads,
-terrain, buildings, ...) never see Vulkan: they turn a `View` into what a `Frame` holds, and say
-what their programs can execute. The engine executes it. It knows the three parts by name, and they
-have little in common. The globe is one draw whose program depends on the settings, and the same
-draw again, but smaller, for each planet, and once more, with three corners for each star, for all
-stars. The land is many draws with up to five programs that never change, before the globe, in parts
-of the pass of its own. Names are many draws with one program, after the globe, over what it has
-drawn. Lakes and ice came as more tiles of the same kind (`Layer`), rivers and borders as tiles of
-another kind (`Line`) that are chosen with them. A table of parts was meant to replace the names
-when the second one arrived, and then when a third one did. With three of them there is still
-nothing that such a table would say more shortly than the engine does with one file for each of the
-two that came later (`land.rs`, `names.rs`), and one for the memory of the stars (`stars.rs`).
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
+roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
+`Frame` holds, and say what their programs can execute. The engine executes it. It
+knows the four parts by name, and they have little in common. The globe is one draw whose
+program depends on the settings. The land is many draws with up to five programs that
+never change, before the globe, in parts of the pass of its own. Names are many draws with one
+program, after the globe, over what it has drawn. Relief draws nothing by itself: it is an image that the
+globe's program reads, and that the first frames fill. Lakes and ice came as more tiles of the same kind
+(`Layer`), rivers and borders as tiles of another kind (`Line`) that are chosen with them. A table
+of parts was meant to replace the names when the second one arrived, and then when a third one
+did. With four of them there is still nothing that such a table would say more shortly than the
+engine does with one file for each of the three that came later (`land.rs`, `names.rs`, `relief.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of six does not. The program has one file
@@ -77,8 +75,9 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
 2. **Execute** (`Engine::render`): check every packet and the target (nothing of a refused frame is
    recorded), resolve keys to pipelines (the program cut to the parts that are on and compiled on
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
-   three with lines), submit. Offscreen it then waits and reads the picture back; on a surface two
-   frames are in flight (`docs/parts/present.md`).
+   three with lines), submit. Until light and shadow on the ground are all there, some tiles of them are
+   copied into their image before that pass. Offscreen it then waits and reads the picture back; on a
+   surface two frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
    heap allocations, GPU memory, presents, timings. The engine counts these
    itself; the tests count the Vulkan commands once more on their way into
@@ -121,11 +120,11 @@ Four levels, all in use:
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
-   same with `Engine::set_names(None)` and `Engine::set_stars(None)`.
+   same with `Engine::set_names(None)` and `Engine::set_relief(None)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
-without land in the picture a frame is the one it always was, as one without ice, lines or names
+without land in the picture a frame is the one it always was, as one without ice, lines, names or relief
 is that of a world without any.
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
@@ -180,34 +179,33 @@ the values of each output.
 
 ## Data in, requests out
 
-One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers, limits set by the
-caller, a strict grammar per format, conversion to engine types. It works on bytes in memory and
-opens nothing. So far it takes files out of ZIP archives, areas, lines and points out of shapefiles,
-columns out of the tables beside them, nodes, ways and relations out of OpenStreetMap's files,
-heights of the ground out of GeoTIFF, outlines of letters out of typefaces, stars out of a list, and
-the Kp index out of what GFZ Potsdam answers (`docs/parts/gate.md`).
+One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
+limits set by the caller, a strict grammar per format, conversion to engine
+types. It works on bytes in memory and opens nothing. So far it takes files out
+of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
+nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF, and
+outlines of letters out of typefaces
+(`docs/parts/gate.md`).
 
-Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the assembler, which
-cuts them into tiles and simplifies them for each level of detail → a file of the engine's own, in
-`assets` → the gate again, in the program. The first half happens on a developer's machine
-(`docs/parts/assembler.md`). What it makes is read as strictly as anything else, and `atlas_land`
-and `atlas_names` draw it (`docs/parts/land.md`, `docs/parts/lines.md`, `docs/parts/names.md`).
-These files are read whole. One that has all layers of areas and lines, and of which only what is in
-view has to be read, exists as well, and so does what says for every picture which of its blocks to
-read and which to forget (`atlas_store`). The program uses neither yet (`docs/parts/store.md`). The
-heights of the ground go the same way, but tile by tile: the file may be larger than memory, and
-nothing draws them yet (`docs/parts/heights.md`). Buildings go it as well, out of OpenStreetMap,
-into a file with outlines and heights. `atlas_buildings` makes meshes of them when a tile is loaded,
-and what draws these is not there yet (`docs/parts/buildings.md`).
+Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
+assembler, which cuts them into tiles and simplifies them for each level of detail → a
+file of the engine's own, in `assets` → the gate again, in the program. The first half
+happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
+strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
+`docs/parts/lines.md`, `docs/parts/names.md`). These files are read whole. One that has all layers of
+areas and lines, and of which only what is in view has to be read, exists as well, and so does what says
+for every picture which of its blocks to read and which to forget (`atlas_store`). The program uses
+neither yet (`docs/parts/store.md`). The heights of the ground go the same way, but tile by
+tile, for the file may be larger than memory (`docs/parts/heights.md`). `atlas_relief` makes slopes of them,
+which the engine keeps in an image (`docs/parts/relief.md`).
 
-Which files of the program reach outside at all, for what and how often, is a list in
-`tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system function, a system library or
-an Objective-C class fails `e2e_the_program_reaches_outside_in_known_places_only`, and so does a
-file that becomes part of the program or a program that runs while it is built. That keeps habit and
-convenience from making a second way in. It is a check of the text, not a wall: it does not see
-which functions are looked up by name at run time (today only Vulkan's), what a listed class can do,
-or what a macro was made to hide. Nothing in the program opens a connection. What it may ask for
-once it does is in `atlas_gate::ask`, as a list of which nothing else can be made: a test writes out
-every request there can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When it asks,
-and on which thread, is in `atlas_live`, which the program does not use yet. See `docs/ROADMAP.md`,
-increment 4.
+Which files of the program reach outside at all, for what and how often, is a
+list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system
+function, a system library or an Objective-C class fails
+`e2e_the_program_reaches_outside_in_known_places_only`, and so does a file that
+becomes part of the program or a program that runs while it is built. That keeps
+habit and convenience from making a second way in. It is a check of the text, not
+a wall: it does not see which functions are looked up by name at run time (today
+only Vulkan's), what a listed class can do, or what a macro was made to hide.
+Nothing in the program opens a connection. When something does, it will be the
+gate, from an allow-list. See `docs/ROADMAP.md`, increment 4.

@@ -1,8 +1,0 @@
-# Nothing has more than 150 levels. (The Burj Khalifa has 163.)
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-const LEVELS: f64 = 200.0;
---- replace
-const LEVELS: f64 = 150.0;
---- end

@@ -1,8 +1,0 @@
-# The dome over a square is round where its corners are.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_light_falls
---- find
-dot(a, b) > 40f64.to_radians().cos()
---- replace
-dot(a, b) > 95f64.to_radians().cos()
---- end

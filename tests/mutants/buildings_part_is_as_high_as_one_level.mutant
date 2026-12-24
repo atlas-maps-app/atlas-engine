@@ -1,8 +1,0 @@
-# A part that does not say how high it is does not ask its building either, and has one level.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test buildings e2e_parts_take_from
---- find
-(self.height, self.levels) = (other.height, other.levels);
---- replace
-(self.height, self.levels) = (self.height, self.levels);
---- end

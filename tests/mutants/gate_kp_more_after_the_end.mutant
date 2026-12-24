@@ -1,8 +1,0 @@
-# Two answers in one: the second one is not seen.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-if end != self.input.len() {
---- replace
-if end > self.input.len() {
---- end

@@ -1,8 +1,0 @@
-# A house of which a corner is missing has a ridge in each of what then are its wings.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_are_what
---- find
-const FULL: f64 = 0.85;
---- replace
-const FULL: f64 = 1.0;
---- end

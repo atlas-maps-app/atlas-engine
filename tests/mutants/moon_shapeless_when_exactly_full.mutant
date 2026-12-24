@@ -1,9 +1,0 @@
-# With the sun exactly behind the viewer there is no direction to it across the Moon, and nothing
-# takes its place: the disc has no shape.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_moon_sets_behind_the_edge_of_the_earth
---- find
-vec3 side = l + m * full + pc.cam_u.xyz * 1e-4;
---- replace
-vec3 side = l + m * full + vec3(1e-9);
---- end

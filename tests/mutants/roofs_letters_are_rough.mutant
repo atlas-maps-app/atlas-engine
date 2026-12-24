@@ -1,8 +1,0 @@
-# Three letters may be as wrong as one: a roof that goes down over a corner is turned to a wall.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_lie
---- find
-if i % 2 == 0 { 22.5 } else { 11.25 }
---- replace
-if i % 2 == 0 { 22.5 } else { 22.6 }
---- end

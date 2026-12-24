@@ -1,8 +1,0 @@
-# What stands in a yard, mapped as an outline within a hole, is a hole of its own.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler --lib buildings::outline
---- find
-(around(ring) % 2 == 0) != (area(ring) > 0)
---- replace
-(around(ring) == 0) != (area(ring) > 0)
---- end

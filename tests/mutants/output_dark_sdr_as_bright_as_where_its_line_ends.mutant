@@ -1,9 +1,0 @@
-# What goes into SDR's curve is kept above 0, too: at least at the end of the straight line with which
-# it begins. Ten times as high, dark tones above that line are all alike.
-file: shaders/globe.frag
-killed-by: -p e2e --test output e2e_sdr_output_is_tonemapped_srgb_of_linear
---- find
-log2(max(x, STRAIGHT))
---- replace
-log2(max(x, 10.0 * STRAIGHT))
---- end

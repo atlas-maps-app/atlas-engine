@@ -1,0 +1,11 @@
+# What is not there at the start never comes.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test relief e2e_window_switches_the_relief
+--- find
+    for _ in 0..10 {
+        app.follow_window()?;
+        app.feed(Duration::MAX)?; // the same pictures on every machine
+--- replace
+    for _ in 0..10 {
+        app.follow_window()?;
+--- end

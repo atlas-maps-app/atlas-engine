@@ -1,8 +1,0 @@
-# What less than a tenth is left of stays: strips of the height of the building around its parts.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_parts_say_what
---- find
-const LEFT: f64 = 0.1;
---- replace
-const LEFT: f64 = 0.0;
---- end

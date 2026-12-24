@@ -32,6 +32,7 @@ atlas_engine.workspace = true
 atlas_measure.workspace = true
 atlas_names.workspace = true
 atlas_png.workspace = true
+atlas_relief.workspace = true
 atlas_window.workspace = true
 
 [dev-dependencies]

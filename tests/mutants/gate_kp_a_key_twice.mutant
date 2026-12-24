@@ -1,8 +1,0 @@
-# The second one of two lists wins, as in most readers of JSON. Which one is right nobody knows.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-if counts[which].is_some() {
---- replace
-if counts[which] == Some(0) {
---- end

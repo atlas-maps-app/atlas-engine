@@ -1,8 +1,0 @@
-# The reader skips the bit that says whether somebody knows how high a building is.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_solids_come_out
---- find
-(from_to, self.bits.bits(1) == 1)
---- replace
-(from_to, self.bits.bits(1) == 2)
---- end

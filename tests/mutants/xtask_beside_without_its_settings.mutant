@@ -1,8 +1,0 @@
-# A test file does not get beside others what it is told alone: with what ships, which program it is.
-file: xtask/src/beside.rs
-killed-by: -p xtask who_runs_beside_others_tells_the_driver_to_start_fewer_threads
---- find
-                Some(value) => command.env(name, value),
---- replace
-                Some(_) => &mut command,
---- end

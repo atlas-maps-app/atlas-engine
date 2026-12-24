@@ -5,7 +5,7 @@
 //! So this program has functions with the names of the system's, which are found first when it is linked. They
 //! write down what they were asked for, and ask the system's. (`falling_asleep.rs` does likewise.)
 
-use atlas_sys::{Error, File, Path, Thread, read_file, replace_file, write_file};
+use atlas_sys::{Error, File, Path, Thread, read_file, write_file};
 use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::transmute;
@@ -31,11 +31,6 @@ thread_local! {
     /// The size of the last stack.
     static STACK: Cell<usize> = const { Cell::new(0) };
 }
-
-/// What was done with files, a letter for each: `s`, the disk was waited for; `r`, a name was given.
-static ORDER: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-/// What shall be wrong when the disk is waited for the next time. 0: nothing.
-static NO_DISK: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 /// The system's own function of this name.
 fn the_systems(name: &CStr) -> *mut c_void {
@@ -70,32 +65,6 @@ unsafe extern "C" fn write(file: c_int, bytes: *const c_void, count: usize) -> i
     WRITTEN.set(WRITTEN.get().max(count));
     // SAFETY: that is its type, and it gets what the caller gave.
     unsafe { transmute::<*mut c_void, Same>(the_systems(c"write"))(file, bytes, count) }
-}
-
-// SAFETY: it has the type of the system's, and does the same, whatever it says of it.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn fsync(file: c_int) -> c_int {
-    type Same = unsafe extern "C" fn(c_int) -> c_int;
-    ORDER.lock().expect("the letters").push('s');
-    // SAFETY: that is its type, and it gets what the caller gave.
-    let synced = unsafe { transmute::<*mut c_void, Same>(the_systems(c"fsync"))(file) };
-    match NO_DISK.swap(0, std::sync::atomic::Ordering::SeqCst) {
-        0 => synced,
-        why => {
-            // SAFETY: this thread's own number, which is always there.
-            unsafe { *errno() = why };
-            -1
-        }
-    }
-}
-
-// SAFETY: it has the type of the system's, and does the same.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn rename(from: *const c_char, to: *const c_char) -> c_int {
-    type Same = unsafe extern "C" fn(*const c_char, *const c_char) -> c_int;
-    ORDER.lock().expect("the letters").push('r');
-    // SAFETY: that is its type, and it gets what the caller gave.
-    unsafe { transmute::<*mut c_void, Same>(the_systems(c"rename"))(from, to) }
 }
 
 // SAFETY: as above. (A thread is an address or a number, but always as large as an address.)
@@ -152,27 +121,6 @@ fn what_goes_wrong_when_a_file_is_closed_is_said() {
         assert_eq!(write_file(&path, b"x"), said);
         assert_eq!((CLOSED.take().0, WRONG.take()), (1, 0), "{wrong}");
     }
-    std::fs::remove_file(std_path).expect("remove");
-}
-
-/// A name leads to the new file only when the disk has all of it. If the disk does not take it the old one stays.
-#[test]
-fn the_disk_has_a_file_before_it_takes_the_place_of_another_one() {
-    const EIO: c_int = 5;
-    let (std_path, path) = at("replaced");
-    let order = || std::mem::take(&mut *ORDER.lock().expect("the letters"));
-    order();
-    CLOSED.take();
-    assert_eq!(replace_file(&path, b"old"), Ok(()));
-    assert_eq!((order().as_str(), CLOSED.take().0), ("sr", 1));
-    NO_DISK.store(EIO, std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(replace_file(&path, b"new"), Err(Error::System(EIO)));
-    // Or it is said when it is closed.
-    WRONG.set(EIO);
-    assert_eq!(replace_file(&path, b"new"), Err(Error::System(EIO)));
-    assert_eq!((order().as_str(), CLOSED.take().0), ("ss", 2));
-    assert_eq!(read_file(&path, 9), Ok(b"old".to_vec()));
-    assert!(!at("replaced.new").0.exists());
     std::fs::remove_file(std_path).expect("remove");
 }
 
