@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 90,484 bytes. In the application they take 29,852 (`pack.rs`). A word
+The nine programs have 91,132 bytes. In the application they take 30,079 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,17 +133,17 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 8,608 | |
-| all | 8,110 | 975 |
-| all but rivers and borders | 8,030 | 965 |
-| all that is not on the land, and the land | 7,962 | 955 |
-| all but the land | 7,811 | 941 |
-| all but the land and the sun | 7,504 | 898 |
-| aurora | 5,465 | 603 |
-| atmosphere and graticule | 3,902 | 355 |
+| the whole shader | 8,770 | |
+| all | 8,272 | 966 |
+| all but rivers and borders | 8,192 | 956 |
+| all that is not on the land, and the land | 8,124 | 946 |
+| all but the land | 7,973 | 932 |
+| all but the land and the sun | 7,666 | 889 |
+| aurora | 5,519 | 600 |
+| atmosphere and graticule | 4,010 | 349 |
 | atmosphere | 3,315 | 261 |
 | sun | 2,170 | 103 |
-| graticule | 2,450 | 154 |
+| graticule | 2,558 | 148 |
 | land, rivers and borders | 2,094 | 84 |
 | land and ice | 2,082 | 84 |
 | land | 2,014 | 74 |

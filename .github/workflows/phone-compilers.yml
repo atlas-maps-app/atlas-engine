@@ -1,0 +1,58 @@
+# What the engine's GPU programs cost on phones, by Mesa's own compilers for Mali and Adreno. Mesa has a
+# small library that plays such a GPU to its drivers, so that they start on a machine without one.
+# Nothing starts this but somebody of the project, by hand. It is held to the same as `tests.yml`: it may do
+# nothing to the repository, and takes nothing from others but Ubuntu's packages of Mesa.
+#
+# (A trial so far. The drivers start and would tell what programs cost, but Mali's compiler falls over at
+# the one that draws rivers and borders. Where?)
+name: phone compilers
+
+on:
+  push:
+    branches: [linux]
+
+permissions: {}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Install the drivers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers mesa-drm-shim
+          dpkg-query --show mesa-vulkan-drivers mesa-drm-shim
+          rustc --version
+      - name: Build what tries them
+        run: cargo build -q -p atlas_app
+      - name: Where does Mali's compiler fall over?
+        run: |
+          set +e
+          L=/usr/lib/aarch64-linux-gnu
+          BY_LINE=$(stdbuf -oL printenv LD_PRELOAD)
+          export MESA_SHADER_CACHE_DISABLE=true
+          PICTURE="--size 256x256 --lat 59 --lon -142.5 --alt 900000 --time 1766520000 --aurora 5 --tier 1"
+          atlas() {
+            timeout 120 env _STDBUF_O=L LD_PRELOAD="$L/libpanfrost_noop_drm_shim.so:$BY_LINE" "$@" target/debug/atlas --vulkan $L/libvulkan_panfrost.so --measure $PICTURE > said 2>&1
+          }
+          for gpu in "PAN_GPU_ID=7212 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 MESA_VK_VERSION_OVERRIDE=1.1" "PAN_GPU_ID=a867"; do
+            for how in shaderdb nossara nopsched nosched inorder noidvs nopreload noopt novalidate; do
+              atlas $gpu BIFROST_MESA_DEBUG=shaderdb,$how; end=$?
+              echo; echo "==== $gpu $how: ended with $end, and $(grep -c '^MESA_SHADER' said) programs before that. The last ones:"
+              grep '^MESA_SHADER' said | tail -n 9
+            done
+            (ulimit -s unlimited; atlas $gpu BIFROST_MESA_DEBUG=shaderdb; end=$?; echo; echo "==== $gpu with all the stack it wants: ended with $end")
+            atlas $gpu BIFROST_MESA_DEBUG=shaderdb,shaders; end=$?
+            echo; echo "==== $gpu shaders: ended with $end, after $(wc -l < said) lines. What it was at, and the last ones:"
+            grep -n '^shader: \|^MESA_SHADER' said | tail -n 5
+            tail -n 150 said | cut -c1-180
+          done
+          echo; echo "==== debuggers on this machine:"
+          for d in gdb lldb lldb-18 lldb-17 lldb-16; do command -v $d; done
+          true

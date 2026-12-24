@@ -745,17 +745,15 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 
 // ------------------------------------------------ on machines of others --
 
-/// The files by which GitHub runs something on its machines (docs/TESTING.md, "On other machines"), and what
-/// begins each of them: a push to the main branch, or somebody of the project by hand. Nothing else may.
-const WORKFLOWS: [(&str, &[(&str, &str)]); 2] =
-    [("workflows/planted-bugs.yml", BY_HAND), ("workflows/tests.yml", &[("push", ""), ("branches", "[main]")])];
-const BY_HAND: &[(&str, &str)] = &[("workflow_dispatch", "")];
-
-/// All else that may stand in them, besides commands: keys, and what some of them have to say. An action of
-/// somebody else's (`uses`), a container or a secret is not among them.
-const WORKFLOW_KEYS: [(&str, Option<&str>); 18] = [
+/// All that may stand in the file by which GitHub runs the tests on its machines (docs/TESTING.md, "On
+/// other machines"), besides commands: keys, and what some of them have to say. An action of somebody else's
+/// (`uses`), a container, a secret or another reason to begin than a push to the main branch is not among
+/// them.
+const WORKFLOW_KEYS: [(&str, Option<&str>); 19] = [
     ("name", None),
     ("on", Some("")),
+    ("push", Some("")),
+    ("branches", Some("[main]")),
     // It may do nothing to the repository, not even with the password that GitHub gives every run.
     ("permissions", Some("{}")),
     ("jobs", Some("")),
@@ -766,8 +764,6 @@ const WORKFLOW_KEYS: [(&str, Option<&str>); 18] = [
     ("include", Some("")),
     ("machine", None),
     ("driver", None),
-    // Whoever leaves one out leaves out a sixteenth of the planted bugs.
-    ("share", Some("[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]")),
     ("runs-on", None),
     ("timeout-minutes", None),
     ("env", Some("")),
@@ -776,8 +772,8 @@ const WORKFLOW_KEYS: [(&str, Option<&str>); 18] = [
     ("run", None),
 ];
 
-/// The commands in them. The only thing that they fetch besides this repository is the driver.
-const WORKFLOW_COMMANDS: [&str; 9] = [
+/// The commands in it. The only thing that they fetch besides this repository is the driver.
+const WORKFLOW_COMMANDS: [&str; 8] = [
     "git init -q .",
     "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"",
     "git checkout -q FETCH_HEAD",
@@ -786,12 +782,10 @@ const WORKFLOW_COMMANDS: [&str; 9] = [
     "dpkg-query --show mesa-vulkan-drivers",
     "rustc --version",
     "cargo run -q -p xtask -- tests",
-    "cargo run -q -p xtask -- mutants ${{ matrix.share }}/16",
 ];
 
-/// What is wrong with such a file that `begins` with these. It is read line by line, and what is not known
-/// is refused.
-fn workflow_problems(text: &str, begins: &[(&str, &str)]) -> Vec<String> {
+/// What is wrong with such a file. It is read line by line, and what is not known is refused.
+fn workflow_problems(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     // The commands under a `run: |` are those that stand further in than it.
     let (mut script, mut said) = (None, BTreeSet::new());
@@ -812,10 +806,9 @@ fn workflow_problems(text: &str, begins: &[(&str, &str)]) -> Vec<String> {
             continue;
         };
         let value = value.trim();
-        let known = WORKFLOW_KEYS.iter().copied().chain(begins.iter().map(|(key, says)| (*key, Some(*says))));
-        match known.into_iter().find(|(known, _)| *known == key) {
+        match WORKFLOW_KEYS.iter().find(|(known, _)| *known == key) {
             None => out.push(format!("another key: {line}")),
-            Some((_, Some(only))) if only != value => out.push(format!("`{key}` has to say `{only}`: {line}")),
+            Some((_, Some(only))) if *only != value => out.push(format!("`{key}` has to say `{only}`: {line}")),
             Some(_) if key == "run" && value == "|" => script = Some(depth),
             Some(_) if key == "run" => out.extend(command(value)),
             Some(_) if value.split("${{").skip(1).any(|part| !part.starts_with(" matrix.")) => {
@@ -826,19 +819,16 @@ fn workflow_problems(text: &str, begins: &[(&str, &str)]) -> Vec<String> {
         said.insert(key.to_string());
     }
     // Without these GitHub takes something else than nothing.
-    let needed = begins.iter().map(|(key, _)| *key).chain(["permissions"]);
-    out.extend(needed.filter(|key| !said.contains(*key)).map(|key| format!("`{key}` is missing")));
+    out.extend(["permissions", "branches"].iter().filter(|key| !said.contains(**key)).map(|key| format!("`{key}` is missing")));
     out
 }
 
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
-    for (file, begins) in WORKFLOWS {
-        let problems = workflow_problems(&read(&theirs, file), begins);
-        assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
-    }
+    assert_eq!(files(&theirs, &|_| true), ["workflows/tests.yml"], "GitHub acts on everything that is there");
+    let problems = workflow_problems(&read(&theirs, "workflows/tests.yml"));
+    assert!(problems.is_empty(), "workflows/tests.yml:\n  {}", problems.join("\n  "));
 }
 
 #[test]
@@ -846,18 +836,7 @@ fn e2e_workflow_check_knows_what_is_foreign() {
     const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    \
                         runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
                         git init -q .\n          rustc --version\n      - run: cargo run -q -p xtask -- tests\n";
-    let push = [("push", ""), ("branches", "[main]")];
-    assert_eq!(workflow_problems(FINE, &push), [""; 0]);
-    // What somebody has to begin by hand begins with nothing else.
-    let by_hand = FINE.replace("  push:\n    branches: [main]\n", "  workflow_dispatch:\n");
-    assert_eq!(workflow_problems(&by_hand, BY_HAND), [""; 0]);
-    let otherwise = ["another key: push:", "another key: branches: [main]", "`workflow_dispatch` is missing"];
-    assert_eq!(workflow_problems(FINE, BY_HAND), otherwise);
-    let otherwise = ["another key: workflow_dispatch:", "`push` is missing", "`branches` is missing"];
-    assert_eq!(workflow_problems(&by_hand, &push), otherwise);
-    // Nor does it ask for words that would become part of a command.
-    let asks = by_hand.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      names:\n");
-    assert_eq!(workflow_problems(&asks, BY_HAND), ["another key: inputs:", "another key: names:"]);
+    assert_eq!(workflow_problems(FINE), [""; 0]);
     for (from, to, why) in [
         ("- name: One", "- uses: actions/checkout@v4", "another key: uses"),
         ("permissions: {}", "permissions: write-all", "`permissions` has to say `{}`"),
@@ -876,10 +855,9 @@ fn e2e_workflow_check_knows_what_is_foreign() {
         ("run: cargo run -q -p xtask -- tests", "run: cargo install x", "another command: cargo install"),
         ("git init -q .", "# git init -q .", "another command: #"),
         ("jobs:", "jobs", "no key: jobs"),
-        ("    steps:", "    share: [1, 2]\n    steps:", "`share` has to say `[1, 2, 3"),
     ] {
         assert_eq!(FINE.matches(from).count(), 1, "{from}");
-        let found = workflow_problems(&FINE.replace(from, to), &push);
+        let found = workflow_problems(&FINE.replace(from, to));
         assert!(found.iter().any(|problem| problem.starts_with(why)), "expected `{why}` for {to}, got {found:?}");
     }
 }
@@ -1192,17 +1170,17 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// all parts 253 instead of 255.
 const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
     (Features::NONE, 60, 0),
-    (Features::GRATICULE, 154, 0),
+    (Features::GRATICULE, 148, 0),
     (Features::ATMOSPHERE, 261, 3),
-    (Features::ALL, 355, 3),
-    (Features::AURORA, 603, 2),
-    (Features::ALL.with(Features::AURORA), 898, 5),
+    (Features::ALL, 349, 3),
+    (Features::AURORA, 600, 2),
+    (Features::ALL.with(Features::AURORA), 889, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 932, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 946, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 956, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1213,7 +1191,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        975,
+        966,
         5,
     ),
 ];
