@@ -1,0 +1,9 @@
+# A block is said to need less memory than it does: what is above others is there twice for a
+# while.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
+--- find
+out + borders as u64 + size_of::<Corner>() as u64 * both.room() + both.kept()
+--- replace
+out + borders as u64 + both.kept()
+--- end

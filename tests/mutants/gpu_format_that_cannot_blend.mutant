@@ -1,8 +1,0 @@
-# Whether a format can be blended is not asked.
-file: crates/atlas_gpu/src/lib.rs
-killed-by: -p e2e --test planets e2e_a_format_in_which_the_brightest_cannot_remain_is_refused
---- find
-props.optimalTilingFeatures & BOTH == BOTH
---- replace
-props.optimalTilingFeatures & BOTH != 0
---- end

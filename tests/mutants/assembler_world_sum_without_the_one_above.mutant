@@ -1,0 +1,8 @@
+# The sum of a block does not say what is above it.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
+--- find
+(crc32(written) ^ self.number)
+--- replace
+(crc32(written) ^ self.number.min(0))
+--- end

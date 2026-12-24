@@ -1,8 +1,0 @@
-# The Moon is as bright and as white on the horizon as in space.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_moon_is_dimmed_and_reddened_by_the_air
---- find
-vec3 arrives = air * (sine * sine / (radius * radius));
---- replace
-vec3 arrives = vec3(sine * sine / (radius * radius));
---- end

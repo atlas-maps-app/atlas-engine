@@ -6,7 +6,7 @@
 use atlas_camera::Camera;
 use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
 use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -43,7 +43,7 @@ fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
     let path = e2e::source::artefacts("options").join("picture.png");
     let land = shipped_file();
     let named = ["--land", land.to_str().expect("a path of letters")];
-    let run = start(Path::new(env!("CARGO_BIN_EXE_atlas")), place, &[&named, options].concat(), &path);
+    let run = start(&e2e::program(env!("CARGO_BIN_EXE_atlas")), place, &[&named, options].concat(), &path);
     let (out, err) = said(&run);
     assert!(run.status.success(), "{options:?}: the program failed\n{out}{err}");
     (std::fs::read(&path).expect("the picture"), out)
@@ -61,9 +61,8 @@ fn start(program: &Path, place: &Place, options: &[&str], path: &Path) -> Output
 fn command(program: &Path, place: &Place, options: &[&str], path: &Path) -> Command {
     let mut atlas = Command::new(program);
     // All that is tested here lies under the names, which the program shows by itself since there are
-    // some. They came later, and `names.rs` has what is to be said of their switch and their files. So it is
-    // with stars, and `stars.rs`.
-    atlas.args(["--no-names", "--no-stars"]);
+    // some. They came later, and `names.rs` has what is to be said of their switch and their files.
+    atlas.arg("--no-names");
     atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
     atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
     atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(path);
@@ -93,9 +92,7 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
-    let (sky, land) = (Sky { kp, seconds: place.time }, World::given(&mut eng, features));
-    let moon = Some(moon_ecef(place.time));
-    let scene = Scene { sky, land, moon, planets: &planets(place.time), ..Scene::default() };
+    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())
@@ -104,7 +101,7 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let lit = usual.with(Features::AURORA);
     let cases: [(&Place, &[&str], Features, f32); 10] = [
         (&DAY, &[], usual, 3.0),
@@ -143,8 +140,7 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features =
-        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -173,13 +169,13 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let shipped = std::fs::read(shipped_file()).expect("the land");
 
     let look = |program: &Path, options: &[&str]| {
@@ -285,7 +281,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let files = shipped_files().map(|file| file.to_str().expect("a path of letters").to_string());
     let [land, lakes, ice] = files.each_ref().map(String::as_str);
     let own = |name: &str| home.join(format!("{name}.mosaic"));
@@ -364,7 +360,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let files: Vec<_> = shipped_files().into_iter().chain(shipped_line_files()).collect();
     for file in &files {
         std::fs::copy(file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
@@ -508,7 +504,7 @@ fn e2e_no_memory_for_the_land_is_said() {
     let _gpu = gpu_lock();
     let place = e2e::source::artefacts("options_land_memory");
     let (program, out) = (place.join("atlas"), place.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     std::fs::copy(shipped_file(), place.join("land.mosaic")).expect("a copy of the land");
     // Without a window memory is asked for twice before that: for the picture, and to read it.
     let look = |options: &[&str]| {
@@ -530,7 +526,7 @@ fn e2e_no_memory_for_the_land_is_said() {
 #[test]
 fn e2e_numbers_that_make_no_sense_are_refused() {
     let refused = |option: &str, value: &str| {
-        let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args([option, value]).output().expect("start the program");
+        let run = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas"))).args([option, value]).output().expect("start the program");
         let err = String::from_utf8_lossy(&run.stderr).to_string();
         assert!(!run.status.success() && err.contains(option), "{option} {value}: {err}");
     };

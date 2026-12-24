@@ -433,8 +433,8 @@ ellipsoid can never be taken for these.
 
 ## Budget
 
-- **The program** is as large as before: nothing in it asks for heights yet. (569,728 bytes, 16 more, but
-  320 bytes less of machine code.) The file has 2.88 MB.
+- **The program** is as large as before: nothing in it asks for heights yet. (16 bytes more, but 320 bytes
+  less of machine code, when it still had Rust's standard library.) The file has 2.88 MB.
 - **Time.** A tile takes 54 to 62 µs on one core of an Apple M1 Pro, 3.2 to 3.7 ns for a height, with
   its checksum and its bounds. On a small ARM core nothing has been measured yet.
 - **Memory** is taken once, when a file is opened: 75 KB for the file that ships and 0.66 MB for the one

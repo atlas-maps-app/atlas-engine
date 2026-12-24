@@ -2,6 +2,7 @@
 
 use crate::reader::Reader;
 use crate::{Refused, Why};
+use alloc::vec::Vec;
 use atlas_text::{Curve, Typeface};
 
 /// A part of the file: where it begins, and where it ends.

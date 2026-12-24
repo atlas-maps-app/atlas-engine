@@ -1,8 +1,11 @@
 //! Lines cut into tiles of the globe, once for every level of detail: for rivers, borders and
 //! roads what [`crate::mosaic`] is for areas.
 
-use crate::cube::{FACES, Tile};
-use crate::mosaic::{Corner, MAX_LEVELS, STEPS};
+use crate::cube::Tile;
+use crate::mosaic::{Corner, STEPS, WHOLE, check, enough, quarters};
+use alloc::vec::Vec;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 use core::ops::Range;
 
 /// How many metres a pixel shows when lines of rank 0 begin to be seen: as many as at the equator
@@ -79,9 +82,13 @@ struct End {
 ///
 /// (Who makes them gives a dash as many steps on every level, so that one of a coarser level is twice as
 /// long on the ground. That is no promise: nobody asks for it.)
+///
+/// What is in one tile may be strokes of its own. They begin with the four quarters of that tile
+/// instead of the faces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Strokes {
     levels: u8,
+    tile: Option<Tile>,
     pieces: Vec<Piece>,
     ends: Vec<End>,
     corners: Vec<Corner>,
@@ -92,33 +99,40 @@ impl Strokes {
         self.levels
     }
 
+    /// The tile whose quarters the first pieces are. `None` if they are the faces.
+    pub fn tile(&self) -> Option<Tile> {
+        self.tile
+    }
+
     pub fn pieces(&self) -> &[Piece] {
         &self.pieces
     }
 
     /// The lines in piece `i`. Panics if there is no such piece.
     pub fn of(&self, i: usize) -> impl ExactSizeIterator<Item = Stroke<'_>> {
-        self.within(i).map(|n| self.stroke(n))
+        self.numbers(i).map(|n| self.stroke(n))
     }
 
     /// Line `n` of those. Panics if there is no such line.
     pub fn one_of(&self, i: usize, n: usize) -> Stroke<'_> {
-        self.stroke(self.within(i).nth(n).expect("one of those that are there"))
-    }
-
-    fn stroke(&self, n: usize) -> Stroke<'_> {
-        let begin = if n == 0 { 0 } else { self.ends[n - 1].corners as usize };
-        Stroke { rank: self.ends[n].rank, corners: &self.corners[begin..self.ends[n].corners as usize] }
+        self.stroke(self.numbers(i).nth(n).expect("one of those that are there"))
     }
 
     /// How many of them are dashes: the last so many. Panics if there is no such piece.
     pub fn dashes(&self, i: usize) -> usize {
-        self.ends[self.within(i)].iter().rev().take_while(|end| end.is_dash).count()
+        self.ends[self.numbers(i)].iter().rev().take_while(|end| end.is_dash).count()
     }
 
-    fn within(&self, i: usize) -> Range<usize> {
+    /// Which of all strokes the lines in piece `i` are. Panics if there is no such piece.
+    pub fn numbers(&self, i: usize) -> Range<usize> {
         let first = if i == 0 { 0 } else { self.pieces[i - 1].strokes as usize };
         first..self.pieces[i].strokes as usize
+    }
+
+    /// One of all strokes. Panics if there are not so many.
+    pub fn stroke(&self, n: usize) -> Stroke<'_> {
+        let begin = if n == 0 { 0 } else { self.ends[n - 1].corners as usize };
+        Stroke { rank: self.ends[n].rank, corners: &self.corners[begin..self.ends[n].corners as usize] }
     }
 
     pub fn size(&self) -> Size {
@@ -138,24 +152,68 @@ pub struct Builder {
 impl Builder {
     /// For strokes of exactly this size, whose memory is taken now.
     pub fn new(levels: u8, size: Size) -> Result<Self, &'static str> {
-        if levels == 0 || levels > MAX_LEVELS {
-            return Err("no such number of levels");
-        }
-        if size.pieces < FACES as usize {
-            return Err("fewer pieces than faces");
-        }
+        Self::of(None, levels, size)
+    }
+
+    /// The same for what is in one tile, if there is one: strokes that begin with its quarters.
+    pub fn of(tile: Option<Tile>, levels: u8, size: Size) -> Result<Self, &'static str> {
+        let mut builder = Self::with_room(Size::default());
+        builder.begin(tile, levels, size)?;
+        Ok(builder)
+    }
+
+    /// For strokes of up to this size, some after the others, in memory that is taken now. It has to
+    /// [`begin`](Self::begin) each time.
+    pub fn with_room(size: Size) -> Self {
+        let all = Strokes { levels: 0, tile: None, pieces: Vec::new(), ends: Vec::new(), corners: Vec::new() };
+        // (What has not begun lacks a piece: it is not finished.)
+        let mut builder = Self { all, size: Size { pieces: 1, strokes: 0, corners: 0 }, done: 0 };
+        builder.clear(size);
+        builder
+    }
+
+    /// Forgets what is there, and has room for so much.
+    #[inline(never)]
+    fn clear(&mut self, size: Size) {
+        let Strokes { pieces, ends, corners, .. } = &mut self.all;
+        pieces.clear();
+        pieces.reserve_exact(size.pieces);
+        ends.clear();
+        ends.reserve_exact(size.strokes);
+        corners.clear();
+        corners.reserve_exact(size.corners);
+    }
+
+    /// Forgets what is there and begins others. Memory is taken only if there has never been as much.
+    pub fn begin(&mut self, tile: Option<Tile>, levels: u8, size: Size) -> Result<(), &'static str> {
+        enough(tile, levels, size.pieces)?;
         if [size.pieces, size.strokes, size.corners].iter().any(|n| u32::try_from(*n).is_err()) {
             return Err("more than can be counted");
         }
-        let mut pieces = Vec::with_capacity(size.pieces);
-        pieces.extend((0..FACES).map(|face| Piece { tile: Tile::whole(face), quarters: 0, strokes: 0 }));
-        let all = Strokes { levels, pieces, ends: Vec::with_capacity(size.strokes), corners: Vec::with_capacity(size.corners) };
-        Ok(Self { all, size, done: 0 })
+        self.clear(size);
+        (self.all.levels, self.all.tile, self.size, self.done) = (levels, tile, size, 0);
+        match tile {
+            None => self.announce(&WHOLE),
+            Some(tile) => self.announce(&quarters(tile)),
+        }
+        Ok(())
+    }
+
+    /// The tiles of the pieces that come next.
+    #[inline(never)]
+    fn announce(&mut self, tiles: &[Tile]) {
+        self.all.pieces.extend(tiles.iter().map(|tile| Piece { tile: *tile, quarters: 0, strokes: 0 }));
     }
 
     /// The tile of the piece in work, or `None` if all are finished.
     pub fn tile(&self) -> Option<Tile> {
         self.all.pieces.get(self.done).map(|piece| piece.tile)
+    }
+
+    /// What is there already. Of the pieces that are not finished nothing is known but their
+    /// tiles.
+    pub fn so_far(&self) -> &Strokes {
+        &self.all
     }
 
     /// Corners of the stroke in work.
@@ -176,6 +234,25 @@ impl Builder {
         }
         self.all.corners.push(corner);
         Ok(())
+    }
+
+    /// All corners of a stroke, and its end. It is of a line that is drawn as a whole.
+    pub fn stroke_of(&mut self, corners: &[Corner], rank: u8) -> Result<(), &'static str> {
+        self.all_of(corners, rank, false)
+    }
+
+    /// All corners of a dash, and its end.
+    pub fn dash_of(&mut self, corners: &[Corner], rank: u8) -> Result<(), &'static str> {
+        self.all_of(corners, rank, true)
+    }
+
+    fn all_of(&mut self, corners: &[Corner], rank: u8, is_dash: bool) -> Result<(), &'static str> {
+        if !self.stroke().is_empty() {
+            return Err("a stroke without an end");
+        }
+        check(corners, self.size.corners - self.all.corners.len())?;
+        self.all.corners.extend_from_slice(corners);
+        self.end(rank, is_dash)
     }
 
     /// The stroke in work is finished. It is of a line that is drawn as a whole.
@@ -220,7 +297,7 @@ impl Builder {
             if announced + 4 > self.size.pieces {
                 return Err("more pieces than announced");
             }
-            self.all.pieces.extend([0, 1, 2, 3].map(|i| Piece { tile: tile.quarter(i), quarters: 0, strokes: 0 }));
+            self.announce(&quarters(tile));
         }
         let quarters = if finer { announced as u32 } else { 0 };
         self.all.pieces[self.done] = Piece { tile, quarters, strokes: self.all.ends.len() as u32 };
@@ -230,19 +307,26 @@ impl Builder {
 
     /// The strokes, if everything that was announced is there.
     pub fn finish(self) -> Result<Strokes, &'static str> {
+        self.finished()?;
+        Ok(self.all)
+    }
+
+    /// The same, but their memory is still here for the next.
+    pub fn finished(&self) -> Result<&Strokes, &'static str> {
         if self.done != self.size.pieces {
             return Err("fewer pieces than announced");
         }
         if self.all.size() != self.size {
             return Err("fewer strokes or corners than announced");
         }
-        Ok(self.all)
+        Ok(&self.all)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mosaic::MAX_LEVELS;
 
     const T: u16 = STEPS;
 
@@ -301,6 +385,128 @@ mod tests {
             assert_eq!(s.pieces()[6 + i].tile, Tile::whole(0).quarter(i as u32));
             assert_eq!(of(6 + i), *strokes);
         }
+    }
+
+    #[test]
+    fn what_is_in_one_tile_are_strokes_of_their_own() {
+        let none: Content = (false, &[]);
+        let second: [Content; 8] = [
+            none,
+            (false, &[(1, BEND), (1, ROUND)]),
+            (true, &[(3, ACROSS)]),
+            none,
+            none,
+            (false, &[(0, ACROSS)]),
+            (false, &[(4, ROUND), (9, BEND)]),
+            none,
+        ];
+        let mut pieces = vec![(true, [(3, ACROSS)].as_slice()), none, none, (true, &[(7, ROUND)]), none];
+        pieces.extend(second);
+        let whole = build(4, &pieces).unwrap();
+        let tile = Tile::whole(0).quarter(2);
+
+        let strokes = || second.iter().flat_map(|piece| piece.1);
+        let size = Size { pieces: 8, strokes: strokes().count(), corners: strokes().map(|(_, corners)| corners.len()).sum() };
+        let mut b = Builder::of(Some(tile), 4, size).unwrap();
+        for (i, (finer, strokes)) in second.iter().enumerate() {
+            strokes.iter().for_each(|(rank, corners)| b.stroke_of(corners, *rank).unwrap());
+            b.end_piece(*finer).unwrap();
+            // All of it can be seen at once.
+            assert_eq!(b.so_far().of(i).map(|stroke| (stroke.rank, stroke.corners)).collect::<Vec<_>>(), *strokes);
+        }
+        let part = b.finish().unwrap();
+        assert_eq!((part.tile(), part.levels(), part.size(), whole.tile()), (Some(tile), 4, size, None));
+        for (i, piece) in part.pieces().iter().enumerate() {
+            let same = whole.pieces().iter().position(|other| other.tile == piece.tile).expect("the same tile");
+            assert_eq!(piece.quarters().is_some(), whole.pieces()[same].quarters().is_some());
+            assert!(part.of(i).eq(whole.of(same)));
+        }
+        assert_eq!(part.pieces()[0].tile, tile.quarter(0));
+        assert_eq!((part.pieces()[2].quarters(), part.pieces()[4].tile), (Some(4), tile.quarter(2).quarter(0)));
+        let short = Size { pieces: 3, ..size };
+        assert_eq!(Builder::of(Some(tile), 4, short).err(), Some("fewer pieces than quarters"));
+        assert_eq!(Builder::of(Some(tile), 2, size).err(), Some("no such number of levels"));
+    }
+
+    #[test]
+    fn nothing_is_left_of_the_strokes_before() {
+        // Some that are given up after each of these.
+        type Step = fn(&mut Builder) -> Result<(), &'static str>;
+        let steps: [Step; 7] = [
+            |b| b.corner([0, 9]),
+            |b| b.corner([9, 0]),
+            |b| b.end_stroke(20),
+            |b| b.stroke_of(BEND, 21),
+            |b| b.end_piece(true),
+            |b| b.end_piece(false),
+            |b| b.stroke_of(ACROSS, 30),
+        ];
+        let next = |b: &mut Builder| {
+            b.stroke_of(ACROSS, 2)?;
+            b.stroke_of(ROUND, 3)?;
+            (0..4).try_for_each(|_| b.end_piece(false))
+        };
+        let (tile, size) = (Tile::whole(4).quarter(3), Size { pieces: 4, strokes: 2, corners: ACROSS.len() + ROUND.len() });
+        let mut alone = Builder::of(Some(tile), 5, size).unwrap();
+        next(&mut alone).unwrap();
+        let alone = alone.finish().unwrap();
+        for given_up in 0..=steps.len() {
+            let mut b = Builder::with_room(size);
+            assert_eq!((b.tile(), b.finished()), (None, Err("fewer pieces than announced")));
+            b.begin(None, 3, Size { pieces: 10, strokes: 3, corners: 20 }).unwrap();
+            steps[..given_up].iter().try_for_each(|step| step(&mut b)).unwrap();
+            b.begin(Some(tile), 5, size).unwrap();
+            next(&mut b).unwrap();
+            assert_eq!(b.finished(), Ok(&alone), "{given_up}");
+            // What cannot begin leaves everything as it is.
+            assert_eq!(b.begin(Some(tile), 2, size), Err("no such number of levels"));
+            assert_eq!(b.finish().as_ref(), Ok(&alone));
+        }
+    }
+
+    #[test]
+    fn a_whole_stroke_is_the_same_as_its_corners() {
+        let strokes: [(u8, &[Corner]); 11] = [
+            (0, ACROSS),
+            (0, BEND),
+            (4, ROUND),
+            (LAST_RANK, ACROSS),
+            (LAST_RANK + 1, ACROSS),
+            (0, &[]),
+            (0, &[[0, 5]]),
+            (0, &[[7, 5], [7, 5]]),
+            (1, &[[0, 5], [T + 1, 5]]),
+            (1, &[[0, 5], [1, u16::MAX]]),
+            (1, &[[0, 5], [1, 5], [2, 5], [3, 5], [4, 5]]),
+        ];
+        for first in strokes {
+            for second in strokes {
+                // As lines that are drawn as a whole, and as dashes.
+                for are_dashes in [[false, false], [false, true], [true, false], [true, true]] {
+                    let size = Size { pieces: 6, strokes: 2, corners: 7 };
+                    let mut at_once = Builder::new(1, size).unwrap();
+                    let mut one_by_one = Builder::new(1, size).unwrap();
+                    let both = || [first, second].into_iter().zip(are_dashes);
+                    let a = both().try_for_each(
+                        |((rank, corners), is_dash)| {
+                            if is_dash { at_once.dash_of(corners, rank) } else { at_once.stroke_of(corners, rank) }
+                        },
+                    );
+                    let b = both().try_for_each(|((rank, corners), is_dash)| {
+                        corners.iter().try_for_each(|corner| one_by_one.corner(*corner))?;
+                        if is_dash { one_by_one.end_dash(rank) } else { one_by_one.end_stroke(rank) }
+                    });
+                    assert_eq!(a, b, "{first:?} {second:?} {are_dashes:?}");
+                    if a.is_ok() {
+                        assert_eq!(at_once.so_far(), one_by_one.so_far());
+                    }
+                }
+            }
+        }
+        let mut b = Builder::new(1, Size { pieces: 6, strokes: 2, corners: 7 }).unwrap();
+        b.corner([0, 5]).unwrap();
+        assert_eq!(b.stroke_of(ACROSS, 0), Err("a stroke without an end"));
+        assert_eq!(b.dash_of(ACROSS, 0), Err("a stroke without an end"));
     }
 
     #[test]

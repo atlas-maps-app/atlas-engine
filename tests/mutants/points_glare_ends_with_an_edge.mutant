@@ -1,8 +1,0 @@
-# What nobody misses of a glare is not taken off everywhere: it ends with a step.
-file: shaders/globe.frag
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-max(near * near * near - v_glare.w, 0.0)
---- replace
-near * near * near
---- end

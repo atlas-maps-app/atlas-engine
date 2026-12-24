@@ -1,8 +1,0 @@
-# The radius of the Moon's equator, 0.7 km more than its mean radius.
-file: crates/atlas_geo/src/moon.rs
-killed-by: -p atlas_geo --test moon moon_is_seen_from_the_ground
---- find
-pub const MOON_RADIUS: f64 = 1_737_400.0;
---- replace
-pub const MOON_RADIUS: f64 = 1_738_100.0;
---- end

@@ -1,8 +1,0 @@
-# Twice as many stars are taken as there may be.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars what_is_no_star_is_refused
---- find
-if lights.len() > MAX_STARS {
---- replace
-if lights.len() > 2 * MAX_STARS {
---- end

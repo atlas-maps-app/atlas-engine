@@ -1,0 +1,8 @@
+# `phones G52` asks for a GPU that is called so and nothing else, and there is none.
+file: xtask/src/phones.rs
+killed-by: -p xtask phones_are_chosen_by_a_part_of_their_name
+--- find
+gpu.name.to_lowercase().contains(name)
+--- replace
+gpu.name.to_lowercase() == *name
+--- end

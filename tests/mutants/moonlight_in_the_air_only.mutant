@@ -1,8 +1,0 @@
-# The ground stays black under a full Moon.
-file: shaders/globe.frag
-killed-by: -p e2e --test moonlight e2e_moonlight_is_as_bright_as_published
---- find
-            falls += pc.moonlight.w * max(dot(n, pc.moonlight.xyz), 0.0);
---- replace
-            falls += 0.0 * pc.moonlight.w;
---- end

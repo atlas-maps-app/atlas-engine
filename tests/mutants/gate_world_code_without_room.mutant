@@ -1,0 +1,9 @@
+# A symbol has a code of more bits than there may be, though none is left for it.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_codes_that_do_not_fit_together_are_refused
+--- find
+                        *entries.first_mut()? = 0;
+
+--- replace
+
+--- end

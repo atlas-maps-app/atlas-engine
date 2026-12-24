@@ -1,0 +1,150 @@
+# Pace: a phone that is only computed (`tests/pace`)
+
+What chooses the quality of a picture is pure logic. So it can be judged before there is a phone: on
+one that is only computed. A flight of two minutes takes it less than a millisecond, needs no GPU
+and no window, and comes out the same on every machine.
+
+**Real** are the camera with its keys, the flights over the Earth, the eyes, and
+[the controller](frame.md#adaptive-quality-controller): they are the engine's own. **A model** is the
+phone: what a picture costs, the GPU's clock and what sets it, heat, and the display. **Nothing here
+was measured on a phone.** The model is good for comparing one controller with another on the same
+flights. It promises no number of pictures a second to anybody.
+
+It is a crate of tests. Nothing that ships depends on it: it has no byte in the program.
+
+## What today's controller does
+
+Eight flights, nearly six minutes together, each three times with other chance: over the whole globe,
+Europe, Finland and an aurora, down from 17,000 km and up again, turning at the height of an
+aeroplane, twenty strokes of a finger with rests between them, and around the Earth over both poles.
+`cargo run -q -p pace --release` prints this table, and a test holds the two against each other:
+
+| phone | pictures a second | late | longest | tier | changes a minute | delay | answer | GPU busy | on a table | the tenth minute |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| weak, small | 34.4 | 63 % | 217 ms | 0.01 | 3.0 | 82 ms | 450 ms | 91 % | 12 % | 21.7 |
+| weak | 16.9 | 94 % | 367 ms | 0.02 | 3.0 | 144 ms | 933 ms | 97 % | 24 % | 10.7 |
+| example | 26.4 | 84 % | 217 ms | 0.01 | 3.0 | 101 ms | 583 ms | 94 % | 15 % | 17.9 |
+| middle | 61.9 | 40 % | 211 ms | 0.01 | 3.0 | 49 ms | 244 ms | 81 % | 7 % | 48.8 |
+| strong | 112.8 | 5 % | 167 ms | 0.10 | 2.8 | 28 ms | 200 ms | 73 % | 3 % | 118.5 |
+| example, says 0 | 4.1 | 100 % | 817 ms | 2.82 | 1.5 | 507 ms | 1200 ms | 99 % | 15 % | 2.1 |
+
+- *Late*: at least one refresh of the display after it was due. One is due at every refresh.
+- *Longest*: that a picture stood while the camera moved. Then a program was made on the way.
+- *Tier*: 0 to 3, on average. *Changes*: the weak phones have two at the beginning of each flight,
+  from tier 2, with which it begins, to 0. After that they stay there.
+- *Delay*: from reading the input to where it is seen. *Answer*: the longest time from the beginning
+  of a movement to its first picture. The one at rest before it has tier 3 and is still being drawn.
+- *On a table*: how much of the time the GPU is busy while nothing moves. By day the picture is drawn
+  again every 3 s, for the sun has moved.
+- *The tenth minute* of a flight without a rest: pictures a second when the phone is hot.
+- *Says 0*: a phone whose GPU says that every picture took it no time.
+
+**What it says.** Tier 0 is the cheapest there is, and that is not cheap enough for the first three.
+Nothing else gives way: the pictures simply come late. The strong phone is twenty times as fast as the
+weak one and has the lowest tier all the same, for a governor hides how much room there is (see
+"Governors").
+
+## The phone
+
+Every number of the model, and where it is from. *Guess*: nobody has looked. *Reckoned*: it follows
+from something else. *Source*: somebody has published it. *Engine*: as it is in the engine.
+
+| what | number | from |
+|---|---|---|
+| pixels with ground or air | 371 instructions, and for the air 1,356 / 2,570 / 4,664 / 14,560 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
+| pixels with an aurora | 5,500 / 7,470 / 10,430 / 19,300 more | reckoned, likewise: the most that it can be |
+| pixels with neither | 150 | guess |
+| triangles of land, lakes and ice | 1,280 instructions each | reckoned: 1.5 ms for 71,836 of them on the weak phone, where a reviewer expects 1 to 2 |
+| how many there are | 0 to 71,836 by height | engine: the harder places in [land](land.md), and what lies between them |
+| what is in the picture | 720 rays, 15 times a second | engine: its camera and its Earth. For ground and air a test allows an error of 0.7 % of the picture |
+| where an aurora may glow | the oval at its widest, Kp 3 | engine: [aurora](aurora.md) |
+| the weak phone | 61 thousand million instructions a second, 60 Hz, 720 x 1600 and 1080 x 2400 | reckoned: a Mali-G57 with 2 cores of 950 MHz and 32 instructions a clock ([a multiply-add counts as two operations][ops]). May be wrong by a factor of 2 |
+| the example | 102, 60 Hz, 1080 x 2400 | reckoned: four such cores of 800 MHz |
+| the middle one and the strong one | 300 at 90 Hz, 1,200 at 120 Hz, 1080 x 2400 | guess |
+| clocks | seven, from 0.28 of the highest up | guess |
+| the part of a picture that waits for memory, and not for the clock | 15 % | guess |
+| the governor's rule | above 90 % busy the highest clock, above 85 % the same one, else the lowest that is busy for 88 % at the most | source: Linux' [`simple_ondemand`][gov] with what it has by default |
+| how often it looks | every 0.1 s | source, but seen in a search result only: [Arm's driver][arm]. Linux' own driver for these GPUs [looks every 0.05 s and has 45 and 5 %][pan] |
+| power | clock x voltage squared, the voltage from 0.6 at a clock of 0 to 1 | guess. (That it goes by the square is physics.) |
+| heat | nears 0.30 + 1.2 x power, by two thirds in 150 s, from 0.55 on. Above 1 the highest clock goes, one every half second, and below 0.96 they come back | guess. 1 is [what Android calls severe][hot] |
+| noise | up to 10 % more or less for each picture | guess |
+| something else comes in between | for 6 of 1,000 pictures, for 3 to 12 ms | guess |
+| the CPU | 0.5 ms to build a picture, 1 ms to record it | guess |
+| making a program for the GPU | 150 ms, the first time that a tier is drawn, with an aurora and without | guess. A reviewer reckons with 50 to 300 |
+| images | 3 | reckoned: the engine takes one more than the least that a display allows. That this is 2 is a guess |
+| the program goes on after a picture | when the GPU is done with the one before | source: [Android's way][ndk], unless it is told otherwise |
+| the display | takes one finished picture at a refresh, shows it from the next one on, and only then the image before it is free again | reckoned |
+| two pictures on their way, times that come two pictures late, 0.85 of the time for each, tier 2 at first and tier 3 at rest | | engine. A test looks whether they are still so |
+| a picture at rest is drawn again after | 3 s | reckoned, and tested: by then the sun has moved 0.01 degrees. That takes it 2.4 to 2.6 s, and the program sleeps for a second at a time |
+
+[ops]: https://community.arm.com/support-forums/f/graphics-gaming-and-vr-forum/55094/confusion-of-fp32-operations-per-cycle
+[gov]: https://raw.githubusercontent.com/torvalds/linux/master/drivers/devfreq/governor_simpleondemand.c
+[arm]: https://nest-open-source.googlesource.com/manifest_repos/mali-driver/+/268e43036ceb1097d004fa09786438f2319a2a0e/mali/linux/mali_devfreq.c
+[pan]: https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+[hot]: https://developer.android.com/games/optimize/adpf/thermal
+[ndk]: https://developer.android.com/ndk/reference/group/a-native-window
+
+## What holds it
+
+- **Physics.** One picture after the other: 20 ms are 50 a second, and 40 with three images, for the
+  GPU has to wait for one. In time, a picture waits for those before it: from the input to the light it
+  is one refresh more than there are images, less what the GPU takes for one (or the CPU, if that takes
+  longer). Half the clock takes twice
+  as long, but for what waits for memory. A full load makes the phone hot and then slower, a light one
+  does not, and after a rest it is as fast as before.
+- **The governor** does in 9,000 looks what the published rule says, in whole numbers and with both
+  sets of thresholds.
+- **The views** against closed forms: the disc of the Earth with its air from 17,000 km, the horizon
+  from 20 km, the ring of the aurora from inside it.
+- **The controller's promises** ([frame](frame.md#adaptive-quality-controller)) on this phone: three
+  slow pictures cost a tier. Their times come two pictures late, so that is one every five pictures. A
+  tier that may fit is tried within the promised time. On sixteen phones, from one for which nothing
+  fits to one for which all does, no boundary between two tiers is crossed more than 15 + N/480 times.
+- **The same numbers on every machine.** The sines of a flight end in whole numbers: rays that hit, and
+  triangles. After that there is nothing but `+ - * /`, rounding and comparing. A test begins every
+  flight 0.01 mm further north, and makes it a hundred thousandth brighter at every second look of the
+  eyes. That is ten thousand times and eighty times what the last bits are worth, and the numbers stay the
+  same. (It has found two that hung on the last bit: triangles that were cut off to a whole number where
+  they were one already, and a height at which there was half a triangle.) The table above was made on one
+  machine, and the test that compares it runs on all.
+- **The loop is the program's.** It is said again here, for it is private there. A test looks for the
+  lines in `fly.rs` and for the order of the waits in the engine. If one changes, the model has to follow.
+
+## Governors
+
+`simple_ondemand` takes the clock down until the GPU is busy for up to 88 % of the time. So no picture
+looks cheap, whatever it is. With tiers that take 0.10, 0.18, 0.30 and 0.55 of the time at the highest
+clock, and nothing that comes in between, the best one fits easily. From tier 2 it is tried after 18,398
+pictures, five minutes. It is then slow at the clock of the tier before, three times, and the governor has
+not looked yet: after five pictures it is gone. In fifty minutes 80 of 180,000 pictures have it. It would
+stay if the governor looked twice in every refresh. On the real flights the strong phone has tier 0.10 on average, and is busy for
+73 % of the time. With the highest clock all the time it has 1.13 and is busy for 61 %.
+([Frame](frame.md#known-flaws) says of ideal governors what they hide.)
+
+## Budget
+
+The table takes 0.3 s in a debug build, and most of that are the views of the ten flights. All tests of
+the crate together take 3 s of processor time. In the program: nothing.
+
+## What the next step has to mend
+
+- **Times of 0.** `sample_for_quality` takes the greater of the GPU's time and the CPU's. If the GPU says
+  0 that is the CPU's, 1.5 ms: there seems to be room for the best tier, whatever happens on the display.
+  The example then shows 4 pictures a second, half a second late. (The engine for Android does not hand on
+  such a time. Then nothing is heard, and the tier stays what it was at first.)
+- **The input is read before the waits**, so a picture is older by them than it has to be.
+- **Rest at tier 3.** On the weak phone such a picture takes 0.7 s. It is in the way of the next
+  movement, and on a table the GPU works for a quarter of the time.
+
+## Known flaws
+
+- It is a model. The GPU's clocks, the heat and the hiccups are guesses, and a real GPU has caches, tiles
+  and other programs. Only the log of a phone can tell how far it is off.
+- Prices are for a picture by day with land in it, on an ordinary display, and count both sides of every
+  branch. By night a pixel may take a shorter way through the program.
+- A flight goes on at its own pace, however long a picture takes. In the program no step is longer than
+  0.1 s, so there the flight itself slows down.
+- An aurora over a camera at rest, which has a controller of its own, is not in it. Nor is the time that
+  Android itself needs to bring a picture to the glass.
+- What the program does is said twice, in `fly.rs` and here. The test that compares them knows nine lines
+  and an order, not what they mean.

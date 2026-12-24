@@ -1,0 +1,8 @@
+# The room for what is above others has none for how much each has.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_keeps_what_it_has_announced
+--- find
+u64::from(self.pieces / 4) + 2 * u64::from(self.chains)
+--- replace
+1 + 2 * u64::from(self.chains)
+--- end

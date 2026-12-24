@@ -1,0 +1,8 @@
+# The head is longer than what a reader reads of it.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world a_file_without_an_order_is_refused
+--- find
+    if head > 4096 {
+--- replace
+    if head > 8192 {
+--- end

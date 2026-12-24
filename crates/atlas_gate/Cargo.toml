@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 atlas_geo = { workspace = true }
+atlas_math = { workspace = true }
 atlas_text = { workspace = true }
 
 [dev-dependencies]

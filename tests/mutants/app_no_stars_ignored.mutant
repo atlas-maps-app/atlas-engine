@@ -1,8 +1,0 @@
-# --no-stars does nothing.
-file: crates/atlas_app/src/main.rs
-killed-by: -p atlas_app --test stars e2e_stars_have_their_switch_and_their_file
---- find
-"--no-stars" => a.features = a.features.without(Features::STARS),
---- replace
-"--no-stars" => {}
---- end

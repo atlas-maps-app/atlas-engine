@@ -1,0 +1,8 @@
+# A layer of a later version is read as one of this.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_layer_of_another_kind_keeps_nobody_from_the_others
+--- find
+matches!((self.kind, self.version), (Self::AREAS | Self::LINES, 1))
+--- replace
+matches!(self.kind, Self::AREAS | Self::LINES)
+--- end

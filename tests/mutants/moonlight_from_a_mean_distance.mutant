@@ -1,8 +1,0 @@
-# A near Moon gives no more light than one far away.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moonlight e2e_moonlight_is_as_bright_as_published
---- find
-    (from, ALBEDO * light_at(full) * (MOON_RADIUS / distance).min(1.0).powi(2))
---- replace
-    (from, ALBEDO * light_at(full) * (MOON_RADIUS / 384_400.0e3_f64.max(distance * 1.0e-9)).powi(2))
---- end

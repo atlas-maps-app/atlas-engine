@@ -14,12 +14,11 @@ is a reading, not legal advice. "LE90 4 m" means that nine of ten heights are of
 | `rivers.strokes`, `borders.strokes` | 1,389,983; 479,789 | rivers and lake centrelines 5.0.0, land boundaries 5.1.0 | public domain |
 | `places.names` | 153,751 | populated places (simple) 5.1.2, label points of countries 5.1.0, marine areas 5.1.0 | public domain |
 | `open_sans.letters`, with `open_sans.txt` | 214,466 | 146 letters of [Open Sans](https://github.com/googlefonts/opensans) 3.003, "Copyright 2020 The Open Sans Project Authors" | SIL OFL 1.1 |
-| `stars.lights`, with `stars.txt` | 47,576 | the list of stars of [Sky Map (Stardroid)](https://github.com/sky-map-team/stardroid) by its contributors, as of 15 December 2026, which goes back to the Yale Bright Star Catalogue | GPL 3, as our own |
 | `ground.heights`, which nothing draws yet | 2,882,630 | [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), cells of 1 minute; those of 15 seconds are [7.2 m off on land](https://essd.copernicus.org/articles/17/1835/2025/) (rms) | [CC0 1.0](https://catalog.data.gov/dataset/etopo-2022-15-arc-second-global-relief-model) |
 
 Natural Earth [asks for nothing](https://www.naturalearthdata.com/about/terms-of-use/) and suggests "Made with Natural Earth." Our letters are a modified
-version of Open Sans: they stay under the OFL and never travel without its text. Whose the stars are goes with them,
-too. NOAA wants ETOPO to be cited (2.7). Addresses and check sums are in [the assembler's page](parts/assembler.md) and in
+version of Open Sans: they stay under the OFL and never travel without its text. NOAA wants ETOPO to be
+cited (2.7). Addresses and check sums are in [the assembler's page](parts/assembler.md) and in
 [that of the heights](parts/heights.md).
 
 ## 2. What the world is made of
@@ -145,7 +144,7 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 
 | layer | GB | what the number is |
 |---|---:|---|
-| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,149 bytes in the world's container |
+| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,284 bytes in the [world's container](parts/store.md) |
 | shapes of OSM, 14 levels (steps of 38 cm) | 23 to 39 | **scaled** from Monaco (41,911 nodes) to the planet's [11,083,243,435](https://planet.openstreetmap.org/statistics/data_stats.html) |
 | tags of OSM: names, heights, kinds | ? | **not measured** |
 | heights, 30 m, none off by more than 1 m | 15 to 25 | **scaled** from one steep degree (N43 E007) and from ETOPO; 20 to 35 with 0.5 m |

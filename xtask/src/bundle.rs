@@ -82,7 +82,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
     let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
-    for file in ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt", "stars.lights", "stars.txt"]) {
+    for file in ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt"]) {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;

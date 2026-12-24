@@ -42,10 +42,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
      the marcher; multiple scattering; the light that the sky gives the ground.
      *Adoption rule:* it ships only on devices where it measures faster.
-   - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
-     with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
-     light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
-     (`docs/parts/stars.md`): by night they are what gives a sense of direction.
+   - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
+     (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
+     stardroid catalogues and ephemerides). By night they are what gives a sense of
+     direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
      the first use of a tier, is not a hitch.
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
@@ -64,9 +64,18 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
    - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
-5. ◻ **World container.** A custom, seekable, compressed container for the tiles
+5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
-   which only what is in view is in memory.
+   which only what is in view is in memory (`docs/parts/store.md`), in steps.
+   - 5a ✅ **The file.** Layers in blocks that are read, checked and unpacked on their own, each
+     corner told from what the coarser level says already: 37% of the bytes. Its reader, its
+     writer, and a command that makes one file of the five with areas and lines, proved
+     corner for corner, and that every block fits into the same place in the GPU's memory.
+   - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
+     give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
+     of it at a time and in how much room is judged by flights that anybody can repeat.
+   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
+     the GPU, a coarser block shown until the finer one is there.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -160,5 +169,8 @@ have it would be 66 to 123 GB. So these are meant to be packages by region from 
 
 Dense LiDAR ("as fine as possible") for the whole planet does not fit in
 100 GB at any honest quality; it will be an optional, regional, streamed
-layer on top of the 100 GB base. Every number there must be replaced by a
-measurement when the container exists.
+layer on top of the 100 GB base.
+
+The [container](parts/store.md) exists, and the far map in it is measured. How the shapes of
+OpenStreetMap were scaled from one small city, and what that cannot say, is written there. Every other
+number must be replaced by a measurement as its layer is made.

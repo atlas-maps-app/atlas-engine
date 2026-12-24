@@ -1,0 +1,9 @@
+# ci tests what cargo builds for tests, and no longer what ships.
+file: xtask/src/main.rs
+killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
+--- find
+    step("what ships, as it ships", &|| {
+        ships(root);
+--- replace
+    step("what ships, as it ships", &|| {
+--- end

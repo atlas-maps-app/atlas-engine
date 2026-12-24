@@ -1,9 +1,0 @@
-# The ground of the Moon is as bright at any phase as at full Moon: a half Moon is four times too
-# bright.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moon e2e_the_moon_looks_as_the_almanac_says
---- find
-let brightness = if light < of_a_ball { light / of_a_ball } else { 1.0 };
---- replace
-let brightness = 1.0;
---- end

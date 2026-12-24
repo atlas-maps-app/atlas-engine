@@ -1,0 +1,11 @@
+[package]
+name = "atlas_sys"
+description = "What the program asks of the operating system, and the functions of numbers that come with it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

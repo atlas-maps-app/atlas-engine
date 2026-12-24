@@ -9,7 +9,10 @@ publish.workspace = true
 
 [[bin]]
 name = "atlas"
-path = "src/main.rs"
+path = "src/bin/atlas.rs"
+# There is nothing in it but the start.
+test = false
+bench = false
 
 [features]
 default = ["measure"]
@@ -17,6 +20,7 @@ default = ["measure"]
 measure = []
 
 [dependencies]
+atlas_sys.workspace = true
 atlas_math.workspace = true
 atlas_geo.workspace = true
 atlas_camera.workspace = true

@@ -1,0 +1,8 @@
+# The last of the blocks below one that is there is never ordered.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+self.links[link].place.extent().below as usize))
+--- replace
+self.links[link].place.extent().below.saturating_sub(1) as usize))
+--- end

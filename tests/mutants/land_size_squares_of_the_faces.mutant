@@ -1,0 +1,8 @@
+# Every tile is counted with as many squares as a whole face has.
+file: crates/atlas_land/src/size.rs
+killed-by: -p atlas_land --test size e2e_words_are_counted_as_they_are_made
+--- find
+let shift = STEPS.ilog2() - squares(level);
+--- replace
+let shift = STEPS.ilog2() - squares(0);
+--- end

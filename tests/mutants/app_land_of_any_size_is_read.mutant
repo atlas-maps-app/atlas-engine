@@ -1,8 +1,8 @@
 # Of a file that is larger than any it reads the program takes the beginning.
-file: crates/atlas_app/src/land.rs
+file: crates/atlas_sys/src/file.rs
 killed-by: -p atlas_app --test options e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named
 --- find
-    if about.len() > LARGEST as u64 {
+    let size = usize::try_from(file.size()?).ok().filter(|size| *size <= most).ok_or(Error::TooLarge)?;
 --- replace
-    if about.len() == u64::MAX {
+    let size = usize::try_from(file.size()?).map_err(|_| Error::TooLarge)?.min(most);
 --- end

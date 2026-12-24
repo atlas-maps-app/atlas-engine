@@ -7,5 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+atlas_sys.workspace = true
+
 [lints]
 workspace = true

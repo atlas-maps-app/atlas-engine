@@ -1,9 +1,9 @@
 # ATLAS_VK_LIB names the driver of a bundled program too: whoever sets the
 # environment decides what is loaded into it.
-file: crates/atlas_app/src/main.rs
+file: crates/atlas_app/src/lib.rs
 killed-by: -p atlas_app --test bundle
 --- find
-        vulkan: if bundled { None } else { std::env::var("ATLAS_VK_LIB").ok() },
+        vulkan: if bundled { None } else { atlas_sys::variable(c"ATLAS_VK_LIB") },
 --- replace
-        vulkan: std::env::var("ATLAS_VK_LIB").ok(),
+        vulkan: atlas_sys::variable(c"ATLAS_VK_LIB"),
 --- end

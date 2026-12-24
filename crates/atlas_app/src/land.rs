@@ -2,12 +2,13 @@
 //! borders: where their files are, and the way in, which leads through the gate (`atlas_gate`).
 
 use crate::Args;
+use alloc::format;
+use alloc::string::{String, ToString};
 use atlas_engine::Engine;
 use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use atlas_sys::Path;
 
 /// The largest file that is read, twenty times the largest that ships, and the most memory that
 /// the areas in it may take. (To make corners of them for the GPU takes more for a moment: 250 MB
@@ -79,7 +80,10 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
     if !features.contains(Features::LAND) {
         return Ok(None);
     }
-    let path = named_file(args, &args.land, "--land", "land.mosaic")?;
+    let path = match &args.land {
+        Some(named) => Path::from(named),
+        None => own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?,
+    };
     let land = read(&path, atlas_gate::mosaic)?;
     let on_it = OnTheLand { args, features, asked };
     let mut lakes = on_it.load(Features::LAKES, atlas_gate::mosaic)?;
@@ -98,10 +102,10 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
             Features::ICE => ice = None,
             Features::RIVERS => rivers = None,
             Features::BORDERS => borders = None,
-            _ => return Err(format!("{}: {why}", path.display())),
+            _ => return Err(format!("{path}: {why}")),
         }
         let file = on_it.path(part).unwrap_or_default();
-        on_it.go_without(part, format!("{}: {why}", file.display()))?;
+        on_it.go_without(part, format!("{file}: {why}"))?;
     }
 }
 
@@ -126,9 +130,9 @@ impl OnTheLand<'_> {
 
     /// Where a part is. What comes with the program is made for the land that does. So one that
     /// somebody names has only on it what they name too.
-    fn path(&self, part: Features) -> Option<PathBuf> {
+    fn path(&self, part: Features) -> Option<Path> {
         match self.files(part) {
-            (Some(named), _) => Some(PathBuf::from(named)),
+            (Some(named), _) => Some(Path::from(named)),
             (None, _) if self.args.land.is_some() => None,
             (None, own) => own_file(self.args, own),
         }
@@ -164,40 +168,14 @@ impl OnTheLand<'_> {
 
 /// What is in a file, if there is nothing wrong with it.
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
-    reader(&bytes(path)?, LARGEST).map_err(|refused| wrong(path, &refused))
-}
-
-fn wrong(path: &Path, why: &dyn std::fmt::Display) -> String {
-    format!("{}: {why}", path.display())
-}
-
-/// All that is in it. (This is compiled once, and not for every kind of file.)
-fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    let mut file = Vec::new();
-    let about = std::fs::metadata(path).map_err(|e| wrong(path, &e))?;
-    if !about.is_file() {
-        return Err(wrong(path, &"not a file")); // from a pipe one might wait for ever
-    }
-    if about.len() > LARGEST as u64 {
-        return Err(wrong(path, &"too large"));
-    }
-    // (It may grow while it is read.)
-    std::fs::File::open(path).and_then(|f| f.take(LARGEST as u64).read_to_end(&mut file)).map_err(|e| wrong(path, &e))?;
-    Ok(file)
+    let file = atlas_sys::read_file(path, LARGEST).map_err(|why| format!("{path}: {why}"))?;
+    reader(&file, LARGEST).map_err(|refused| format!("{path}: {refused}"))
 }
 
 /// A file that comes with the program. An application bundle has it inside. Else it is next
 /// to the program, or where the repository has it, seen from where `cargo` puts programs.
-pub fn own_file(args: &Args, file: &str) -> Option<PathBuf> {
-    let folder = args.program.as_deref().and_then(Path::parent)?;
+pub fn own_file(args: &Args, file: &str) -> Option<Path> {
+    let folder = args.program.as_ref()?.parent();
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
-    places.iter().map(|place| folder.join(place).join(file)).find(|path| path.is_file())
-}
-
-/// The file that somebody named with an option, or the one that comes with the program.
-pub fn named_file(args: &Args, named: &Option<String>, option: &str, own: &str) -> Result<PathBuf, String> {
-    match named {
-        Some(named) => Ok(PathBuf::from(named)),
-        None => own_file(args, own).ok_or_else(|| format!("{own} is not where it should be; {option} FILE says where it is")),
-    }
+    places.iter().map(|place| folder.join(place).join(file)).find(Path::is_file)
 }

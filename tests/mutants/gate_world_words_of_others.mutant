@@ -1,0 +1,8 @@
+# A block gets the words of all pieces so far that have one below them, not only of its own.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+place.words = (first as u32, words.len() as u32);
+--- replace
+place.words = (0, words.len() as u32);
+--- end

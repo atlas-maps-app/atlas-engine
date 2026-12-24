@@ -1,6 +1,6 @@
 # A crate root loses its fence. Nothing fails today; the next `unsafe` would go
 # unnoticed. The first review found crate roots without the attribute.
-file: crates/atlas_app/src/main.rs
+file: crates/atlas_app/src/lib.rs
 killed-by: -p e2e --test rules e2e_unsafe_is_fenced
 --- find
 #![forbid(unsafe_code)]

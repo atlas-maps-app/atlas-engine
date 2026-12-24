@@ -1,0 +1,9 @@
+# Chains find a way only by its first corner, which simplifying may have taken: far fewer follow
+# one.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_what_ships_comes_out_corner_for_corner
+--- find
+(at..at + 4)
+--- replace
+(at..at + 1)
+--- end

@@ -1,0 +1,9 @@
+# A test starts the program that was built for tests, whatever ci says, so that nobody sees what
+# ships.
+file: crates/atlas_app/tests/window.rs
+killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
+--- find
+e2e::program(env!("CARGO_BIN_EXE_atlas"))
+--- replace
+env!("CARGO_BIN_EXE_atlas")
+--- end

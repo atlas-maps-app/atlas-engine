@@ -69,7 +69,7 @@ measured on a gradient of one step in 40 pixels:
 - **This pattern, not random numbers,** which leave 8 x 8 pixels three times as
   far off.
 
-It costs 10 instructions, no texture and no memory. On the CPU driver a frame
+It costs 11 instructions, no texture and no memory. On the CPU driver a frame
 takes as long as before (within 3%). Linear light in a float target has steps
 enough: there the part changes neither the picture nor the program. HDR10 is
 dithered in steps of 10 bits also where the surface takes it in a float format

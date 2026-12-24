@@ -1,0 +1,8 @@
+# An order gets the first words of the block above, not those of the piece above.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+held.words, place.words(), &mut order.words
+--- replace
+held.words, 0..place.words().len(), &mut order.words
+--- end

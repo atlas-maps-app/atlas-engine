@@ -14,7 +14,10 @@
 //!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
 //!
 //! See `docs/parts/gate.md`.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 mod heights;
 mod inflate;
@@ -24,13 +27,12 @@ mod names;
 pub mod osm;
 mod reader;
 mod shapefile;
-mod star_list;
-mod stars;
 mod strokes;
 mod sums;
 mod table;
 pub mod tiff;
 mod typeface;
+mod world;
 mod zip;
 
 pub use heights::{Heights, Unpacked, Way};
@@ -40,11 +42,10 @@ pub use letters::letters;
 pub use mosaic::mosaic;
 pub use names::names;
 pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, shapefile_points};
-pub use star_list::star_list;
-pub use stars::stars;
 pub use strokes::strokes;
 pub use table::{Row, table, table_without_breaks};
 pub use typeface::typeface;
+pub use world::{Below, Block, Content, Extent, Layer, Place, Room, World, world};
 pub use zip::unzip;
 
 /// Input that is not let in.
@@ -86,4 +87,4 @@ impl core::fmt::Display for Refused {
     }
 }
 
-impl std::error::Error for Refused {}
+impl core::error::Error for Refused {}

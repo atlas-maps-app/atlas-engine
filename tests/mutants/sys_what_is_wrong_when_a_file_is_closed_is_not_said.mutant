@@ -1,0 +1,9 @@
+# Some systems only say when a file is closed that it could not be written. A picture is missing, and the program
+# ends as if it were there.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test unseen what_goes_wrong_when_a_file_is_closed_is_said
+--- find
+    if written.is_ok() && closed != 0 && c::last_error() != c::EINTR {
+--- replace
+    if false && closed != 0 {
+--- end

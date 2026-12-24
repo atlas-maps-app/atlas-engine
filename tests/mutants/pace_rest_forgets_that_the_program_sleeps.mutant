@@ -1,0 +1,9 @@
+# A picture at rest is drawn again as soon as the sun has moved. The program sleeps for a second at a
+# time and sees it later.
+file: tests/pace/src/today.rs
+killed-by: -p pace --test today a_view_at_rest
+--- find
+pub const SUN_MOVED: f64 = 3.0;
+--- replace
+pub const SUN_MOVED: f64 = 2.4;
+--- end

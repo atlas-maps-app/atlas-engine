@@ -1,8 +1,0 @@
-# In the window the Moon stays where it was when the program started, whatever time is shown.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test moon e2e_window_switches_the_moon_and_moves_it_with_the_time
---- find
-moon: moon_at(scene.features, scene.time),
---- replace
-moon: moon_at(scene.features, self.args.time.unwrap_or(0.0)),
---- end

@@ -1,0 +1,8 @@
+# A block may end one byte behind the file.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_is_where_one_can_be
+--- find
+at.checked_add(u64::from(extent.bytes))? <= self.end
+--- replace
+at.checked_add(u64::from(extent.bytes))? - 1 <= self.end
+--- end

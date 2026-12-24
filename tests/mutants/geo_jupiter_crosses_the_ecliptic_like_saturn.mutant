@@ -1,8 +1,0 @@
-# Where the orbit of Jupiter crosses that of the Earth moves as it does for Saturn: 24 seconds of arc, among 600 along its way.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_keep_to_their_way_across_the_ecliptic
---- find
-3_034.746_127_75, 0.212_526_68, 0.204_691_06]],
---- replace
-3_034.746_127_75, 0.212_526_68, -0.288_677_94]],
---- end

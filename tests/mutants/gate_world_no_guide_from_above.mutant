@@ -1,0 +1,8 @@
+# The first pieces of a block are read as if nothing were above them.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+let guide = if i < first { block.above } else {
+--- replace
+let guide = if i < first { None } else {
+--- end
