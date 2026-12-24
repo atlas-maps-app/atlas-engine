@@ -142,6 +142,8 @@ Compatibility"), and is worked out from what each pass is made of: the formats a
 its images, what each part does with which of them, and what waits for what. It is compared
 at every draw. A driver need not say anything if it is wrong, and the picture may be right
 all the same: here it was, with a pipeline for a pass that had one part more.
+So it is with framebuffers: each is good for passes like the one it was made for, and a pass
+that begins without any is noticed, too.
 
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU

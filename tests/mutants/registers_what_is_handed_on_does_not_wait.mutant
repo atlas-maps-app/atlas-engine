@@ -1,8 +1,0 @@
-# In the second half of a program for corners what is ready is handed on at once, and not kept until the end.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib each_half_of_a_program_for_corners_keeps_what_it_needs_itself
---- find
-                self.blocks[n].steps.push(Step { needs: kept(numbers.clone()), acts: true, ..Step::default() });
---- replace
-                self.blocks[n].steps.push(Step { needs: Vec::new(), acts: true, ..Step::default() });
---- end
