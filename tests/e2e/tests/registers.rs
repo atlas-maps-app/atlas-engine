@@ -29,12 +29,12 @@ const EXCEPTIONS: [(&str, usize); 7] = [
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.
     ("globe.frag", 28),
-    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
-    // ground's light.
-    (WITH_AIR, 53),
-    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
-    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
-    // for them, it was 74.)
+    // At every step on the way through the air it works out how deep that is towards the sun or the Moon. The ray is
+    // kept for it, what came together so far, and how the light of both turns into the ray. (Without a Moon 39. When
+    // it went to the sun in steps, too, and kept the light on the ground, it was 53.)
+    (WITH_AIR, 43),
+    // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
+    // the ground and the air had to be kept for them, it was 74.)
     (WITH_LIGHTS, 56),
     // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
     // and keeps the first while it is at the second. (There is room for two on both.)

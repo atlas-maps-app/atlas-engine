@@ -151,8 +151,8 @@ each counted once:
 | land | 579 | 599 |
 | nothing, as over an ocean | 565 | 599 |
 
-That is little beside the air, which the computed phones reckon with 1,356 instructions for a pixel at
-tier 0 and with 14,560 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
+That is little beside the air, which the computed phones reckon with 1,231 instructions for a pixel at
+tier 0 and with 7,147 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
 pixel, whatever is in sight. What is drawn is the same, too, but that the pass has the images for the land
 where there is none, and for lines as well, and that no part of it is without something to draw: one
 triangle over the whole picture where no land is in sight, and one that covers nothing

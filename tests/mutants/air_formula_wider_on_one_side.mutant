@@ -1,0 +1,9 @@
+# That heights grow by less than half of the square of a distance makes the way longer only towards a sun below
+# the horizontal. So there is an edge in the sky where light comes in level, at the equator too.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_has_no_edge_where_light_is_level
+--- find
++ 0.25 * (lowest + b * b);
+--- replace
++ (b < 0.0 ? 0.5 * (lowest + b * b) : 0.0);
+--- end

@@ -153,8 +153,10 @@ unless noted. 10 000 frames:
 | only tier 3 does, the others take 0.7 T | 0 / 3.00 | 0 / 3.00 | 5 / 2.04 |
 
 The cases that need longer runs, 100 000 frames. "Engine costs" are the
-measured 14.4 / 20.0 / 29.4 / 68.1 ms of the four tiers, scaled so that tier 2
-takes the time given; tier 2 is the best that fits.
+14.4 / 20.0 / 29.4 / 68.1 ms that were measured for the four tiers, scaled so that tier 2
+takes the time given; tier 2 is the best that fits. (That was when the air was gone through in steps [towards the
+sun](atmosphere.md#the-way-to-the-sun), too. Now tier 3 takes 2.0 times what tier 2 does, and not 2.3 times. That is
+easier: the tests of the controller have both.)
 
 | load | milestone 1 | milestone 2 | now |
 |------|---:|---:|---:|
@@ -212,7 +214,7 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
-  samples. `build_frame` never asks for more than one packet of 32 x 8.
+  samples. `build_frame` never asks for more than one packet of 32.
 - The adaptive controller steers the quality tier of `atlas --window` by GPU
   time (`docs/parts/window.md`), so far on the CPU driver only. Resolution
   scaling is not an axis yet.
@@ -221,8 +223,8 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
 - **Every tier change is a visible step in brightness.** In SDR over the day
-  side, 1 to 2 changes 66 % of the lit channels by 2 or more codes (mean +2.3,
-  at most 18), 0 to 1 changes 58 % (at most 39), 2 to 3 only 2 %. A try that
+  side, 0 to 1 changes 52 to 78 % of the lit channels by 2 or more codes (mean +1.5 to +2.0,
+  at most 38), 1 to 2 changes 1 to 5 % (at most 14), 2 to 3 hardly any. A try that
   fails is a blink of at least 3 frames, each of which also misses the target.
   Cross-fading the tiers or matching their mean brightness would hide it;
   neither exists.

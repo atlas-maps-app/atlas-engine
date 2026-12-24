@@ -1985,7 +1985,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 ///
 /// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
 /// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
+/// light. With an atmosphere there are 30 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
 /// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
@@ -2012,6 +2012,13 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
 ///
+/// 51 more, or 44 with the Moon, and two loops fewer, in sets with an atmosphere are a formula for how deep the
+/// air is on the way to the sun (`docs/parts/atmosphere.md`). Every step through the air went that way in 2, 3, 4 or
+/// 8 steps of its own. So a pixel goes through less: in the four tiers 1,403, 2,099, 3,143 and 7,319 numbers are
+/// worked out for one that shows nothing but ground and air, and were 1,577, 2,849, 5,043 and 15,411. (The best
+/// tier takes 40 steps through the air since then, and took 32.) In processor time for a picture
+/// (the mean of six views, 1280 x 720, SwiftShader) that is 101, 132, 179 and 364 ms, and was 119, 182, 292 and 752.
+///
 /// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
@@ -2019,16 +2026,16 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 284, 3),
-    (Features::ALL, 378, 3),
+    (Features::ATMOSPHERE, 335, 1),
+    (Features::ALL, 429, 1),
     (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 938, 5),
+    (Features::ALL.with(Features::AURORA), 989, 3),
     (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
     (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1046, 3),
     (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1056, 3),
     (Features::LAND.with(Features::RIVERS), 96, 0),
     (Features::LAND.with(Features::BORDERS), 96, 0),
     (
@@ -2039,11 +2046,11 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1015,
-        5,
+        1066,
+        3,
     ),
     (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
+    (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
     (Features::RELIEF, 186, 0),
     (
         Features::ALL
@@ -2054,8 +2061,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1192,
-        7,
+        1236,
+        5,
     ),
     (Features::PLANETS, 114, 0),
     (
@@ -2068,8 +2075,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1229,
-        7,
+        1273,
+        5,
     ),
     (
         Features::ALL
@@ -2082,8 +2089,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1338,
-        7,
+        1382,
+        5,
     ),
 ];
 
@@ -2091,10 +2098,13 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
+    assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
     let on = |part: Features| u32::from(features.contains(part));
     let fixed = [
         (0, on(Features::ATMOSPHERE)),
         (1, on(Features::GRATICULE)),
+        (3, 1),
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),

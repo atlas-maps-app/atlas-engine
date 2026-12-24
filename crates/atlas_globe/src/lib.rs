@@ -51,19 +51,18 @@ pub const ATMOSPHERE_HEIGHT: f64 = 100_000.0;
 pub struct AtmosphereTier {
     /// Samples along the view ray.
     pub view_steps: u8,
-    /// Samples towards the sun, per view sample.
+    /// Samples towards the sun, per view sample. 1: a formula, for the whole way at once.
     pub sun_steps: u8,
 }
 
-/// Tier 0 is the cheapest. Density evaluations per sky pixel are
-/// `view_steps * (1 + sun_steps)`: 18, 40, 80, 288. A ground pixel costs
-/// `sun_steps` more, for the sunlight that reaches the ground: 20, 43, 84,
-/// 296. How far each tier is from the truth: `docs/parts/atmosphere.md`.
+/// Tier 0 is the cheapest. In all of them a formula says how deep the air is towards the sun, once for
+/// each of the samples along the view ray and once more for the sunlight that reaches the ground. How far
+/// each tier is from the truth: `docs/parts/atmosphere.md`.
 pub const ATMOSPHERE_TIERS: [AtmosphereTier; 4] = [
-    AtmosphereTier { view_steps: 6, sun_steps: 2 },
-    AtmosphereTier { view_steps: 10, sun_steps: 3 },
-    AtmosphereTier { view_steps: 16, sun_steps: 4 },
-    AtmosphereTier { view_steps: 32, sun_steps: 8 },
+    AtmosphereTier { view_steps: 6, sun_steps: 1 },
+    AtmosphereTier { view_steps: 10, sun_steps: 1 },
+    AtmosphereTier { view_steps: 16, sun_steps: 1 },
+    AtmosphereTier { view_steps: 40, sun_steps: 1 },
 ];
 pub const MAX_TIER: u8 = (ATMOSPHERE_TIERS.len() - 1) as u8;
 
@@ -395,7 +394,8 @@ mod tests {
         let c = pipeline_key(Features::ALL, 0, OutputMode::SdrSrgb);
         let d = pipeline_key(Features::ALL, 3, OutputMode::SdrSrgb);
         assert_ne!(c, d);
-        assert_eq!(&d.spec[..5], &[1, 1, 32, 8, 1]);
+        // (40 samples along the ray in the best tier. Why it has no longer 32: tests/tiers.rs.)
+        assert_eq!(&d.spec[..5], &[1, 1, 40, 1, 1]);
         // Out-of-range tiers clamp.
         assert_eq!(pipeline_key(Features::ALL, 200, OutputMode::SdrSrgb), d);
     }

@@ -5,7 +5,9 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
 --- find
-if (F_ATMOSPHERE) {
+    if (F_ATMOSPHERE) {
+        // Segment of the ray inside the atmosphere shell.
 --- replace
-if (F_ATMOSPHERE || pc.cam_f.w > 0.5) {
+    if (F_ATMOSPHERE || pc.cam_f.w > 0.5) {
+        // Segment of the ray inside the atmosphere shell.
 --- end
