@@ -8,7 +8,7 @@ use atlas_globe::MAX_TIER;
 use pace::flights::{ALL_RAYS, Flight, Moment, flights};
 use pace::phone::{Governor, PHONES, Phone};
 use pace::score::Score;
-use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, Picture, SUN_MOVED, fly};
+use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, MOMENT, Picture, SUN_MOVED, fly};
 
 /// The controller's T on a display of 60 Hz, in seconds.
 const T: f64 = 0.85 / 60.0;
@@ -151,11 +151,16 @@ fn the_published_governor_hides_what_fits_as_well() {
 #[test]
 fn a_view_at_rest_is_drawn_when_the_sun_has_moved() {
     let flights = flights();
-    let on_a_table = &flights[flights.len() - 2];
-    let pictures = fly(on_a_table, &PHONES[1], 1).pictures;
-    let inputs: Vec<f64> = pictures.iter().map(|picture| picture.input).collect();
-    assert_eq!(inputs, (0..10).map(|n| f64::from(n) * SUN_MOVED).collect::<Vec<_>>());
-    assert!(pictures.iter().all(|picture| picture.tier == MAX_TIER && !picture.moving && picture.answers.is_none()));
+    let (on_a_table, phone) = (&flights[flights.len() - 2], &PHONES[1]);
+    let pictures = fly(on_a_table, phone, 1).pictures;
+    // The first one is as in flight, and the best one comes a moment after it has been drawn. (Until
+    // 2026-12-24 the best one was the first. It takes this phone 0.7 s, and its program had to be made.)
+    let drawn = phone.build + phone.program + phone.record;
+    let expected = [0.0].into_iter().chain((0..10).map(|n| drawn + MOMENT + f64::from(n) * SUN_MOVED));
+    assert!(pictures.iter().map(|picture| picture.input).eq(expected), "{pictures:?}");
+    assert_eq!((pictures[0].tier, phone.first_tier), (0, 0));
+    assert!(pictures[1..].iter().all(|picture| picture.tier == MAX_TIER));
+    assert!(pictures.iter().all(|picture| !picture.moving && picture.answers.is_none()));
 
     // That is after three naps of a second, in every month: the program waits until the cosine is less.
     let source = include_str!("../../../crates/atlas_app/src/fly.rs");
@@ -183,9 +188,11 @@ fn a_movement_is_answered_when_the_gpu_is_done_with_the_picture_at_rest() {
             // A stroke begins every 1.7 s, and is seen by the next moment of the flight.
             let begins = 0.3 + 1.7 * n as f64;
             assert!(first.answers.is_some_and(|began| (0.0..0.034).contains(&(began - begins))), "{n}: {first:?}");
-            // Its first picture comes after the one at rest, which has the best tier, was the only one, and
-            // may still be on its way.
-            assert!(!rest.moving && rest.tier == MAX_TIER && first.moving && first.done - first.gpu >= rest.done, "{n}: {rest:?}");
+            // Its first picture comes after the one at rest, which has the best tier and may still be on its way.
+            // (The first stroke begins so soon after the program that there is no best picture yet. Until
+            // 2026-12-24 that was the first of all.)
+            let tier = if n == 0 { phone.first_tier } else { MAX_TIER };
+            assert!(!rest.moving && rest.tier == tier && first.moving && first.done - first.gpu >= rest.done, "{n}: {rest:?}");
         }
     }
 }
@@ -208,16 +215,18 @@ fn the_program_still_does_what_the_model_does() {
         }
     };
     let share = format!("const GPU_SHARE: (f64, f64) = ({GPU_SHARE},");
+    let moment = format!("const MOMENT: f64 = {MOMENT};");
     let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
     has(
         "fly.rs",
         include_str!("../../../crates/atlas_app/src/fly.rs"),
         &[
             &share,
+            &moment,
             "let seconds = if flying { GPU_SHARE.0 * refresh_interval }",
             &first,
             "Adaptive::new(first, MAX_TIER)",
-            "if moving { quality[pace].tier() } else { MAX_TIER }",
+            "if left > 0.0 { quality[pace].tier() } else { MAX_TIER }",
             "quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));",
             "let work = stats.gpu_ns?.max(stats.cpu_build_ns + stats.cpu_record_ns);",
             "(stats.pipelines_created == 0).then_some((timed_tier?, work))",

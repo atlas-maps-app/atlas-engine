@@ -142,6 +142,9 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | push constants | 104 bytes more, and 20 for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
+(In motion a picture has the third part whenever lines are on:
+[one program for a whole flight](gpu.md#one-program-for-a-whole-flight).)
+
 Lines can be in sight without any area, but hardly ever are: in 10 of 14,071 random pictures with
 lines at 1280 x 720, and in 1 of 11,644 at 1080 x 2400. Then what paints the land runs all the same,
 one draw and one program, and has nothing to paint. If nothing were drawn in the part of the pass

@@ -216,6 +216,8 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
+- That is so at rest. In motion a picture has the program and the pass for all that is on, whether it
+  is in sight or not: there may be ice in the next one ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - The globe's program has 14 instructions more for land: 91 instead of 77 for the bare globe,
   995 instead of 981 with everything. Where there is ice in the picture it has 10 more: 101 and
   1,005. A picture without ice is drawn as if there were none anywhere.
@@ -680,9 +682,8 @@ layer that is off and still asks for finer tiles.
   25 million vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made
   the program takes up to 250 MB. If there are more, that part on the land which has the most of
   them is left out, and its file named.
-- The first frame without land, the first with land and the first with ice each have a program
-  compiled: a hitch, 140 ms on this driver, until that happens in the background
-  ([roadmap](../ROADMAP.md), 3d).
+- At rest the first frame without land, the first with land and the first with ice each have a program
+  compiled, 140 ms on this driver. In motion they have one together.
 - Switching land, lakes, ice, rivers or borders on or off takes up to 150 ms (more on a
   phone), in which the window stands still. All files are read again each time, and all corners
   made again.
