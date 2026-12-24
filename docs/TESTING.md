@@ -84,9 +84,8 @@ read back and judged. Four kinds of judgement, in order of preference:
    (journal): a barrier with the wrong mask changes neither the counts nor the
    picture a CPU driver draws. Every test that uses the GPU also fails if
    a semaphore, a fence, a command buffer or a destroyed object was used out of
-   order, or something was drawn beyond the end of an image, in another part of
-   a pass than its pipeline was made for, or without a framebuffer that was made
-   for the pass (order watch). What a
+   order, or something was drawn beyond the end of an image or in another part of
+   a pass than its pipeline was made for (order watch). What a
    driver rarely says (out of date, surface lost, out of memory) is said in its place
    (answers): `failing.rs` lets every call that something consists of fail in turn and
    requires that nothing is left behind. In a program that a test starts, the

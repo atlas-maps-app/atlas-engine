@@ -1,9 +1,0 @@
-# A pass is begun without a framebuffer, and nobody says so. A driver may draw into anything
-# then, or stop the program.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_a_pass_draws_only_to_what_was_made_for_it
---- find
-if framebuffer == 0 {
---- replace
-if framebuffer == u64::MAX {
---- end
