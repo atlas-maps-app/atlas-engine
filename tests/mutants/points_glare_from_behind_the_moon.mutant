@@ -2,6 +2,6 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_lights_go_behind_sun_and_moon
 --- find
-                comes *= step(length(pc.moon.xyz), distance(to, normalize(pc.moon.xyz)));
+                    comes *= step(sine, distance(to, pc.moon.xyz / sine));
 --- replace
 --- end
