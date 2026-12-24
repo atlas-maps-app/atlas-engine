@@ -458,6 +458,9 @@ const WHOLE: (&str, &str) = ("BIFROST_MESA_DEBUG", "noidvs");
 /// without all others.
 const FIRST_TRY: &str = "--without";
 const SECOND_TRY: &str = "--only";
+/// Before each line of what it has to tell. What else it prints is not ours: a driver, or a layer above it, may
+/// say what it likes.
+const TOLD: &str = "told: ";
 
 /// What came of such a process.
 enum Tried {
@@ -473,12 +476,13 @@ fn try_it(args: &[&str], settings: &[(&str, &str)]) -> Result<Tried, String> {
     let program = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let ran = Command::new(&program).args(args).envs(settings.iter().copied()).output();
     let ran = ran.map_err(|e| format!("{}: {e}", program.display()))?;
-    let (told, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
+    let (printed, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
+    let told: String = printed.lines().filter_map(|line| line.strip_prefix(TOLD)).flat_map(|line| [line, "\n"]).collect();
     let is_note = |line: &&str| line.starts_with(MAKING) || line.starts_with(MADE);
     // What the driver has to say.
     said.lines().filter(|line| !is_note(line)).for_each(|line| eprintln!("{line}"));
     if ran.status.success() {
-        return Ok(Tried::Told(told.into_owned()));
+        return Ok(Tried::Told(told));
     }
     let last = said.lines().rfind(is_note).unwrap_or("made nothing");
     match (last.strip_prefix(MAKING), ran.status.code()) {
@@ -539,7 +543,7 @@ pub fn command(args: &[String]) -> ExitCode {
             Ok(table) => (table, ExitCode::SUCCESS),
             Err(why) => (why, ExitCode::FAILURE),
         };
-        println!("{}", told.trim_end());
+        told.trim_end().lines().for_each(|line| println!("{TOLD}{line}"));
         return code;
     }
     let done = match args[..] {

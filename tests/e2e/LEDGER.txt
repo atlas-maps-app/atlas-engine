@@ -2193,3 +2193,9 @@ xtask/src/beside.rs::what_measures_time_is_taken_out_of_its_file @ 92372bbf2f587
 xtask/src/beside.rs::what_takes_long_has_a_program_of_its_own_and_begins @ de67747161efb918
 xtask/src/beside.rs::whoever_needs_the_developer_tool_is_told_where_it_is @ ab016c8baba39db1
 crates/atlas_app/tests/bundle.rs::<helpers> @ 2f26dfdc03ce9a5b
+tests/e2e/src/registers.rs::too_much_is_an_error_unless_it_is_named @ b80fbdd4bb07b564
+tests/e2e/src/registers.rs::what_a_part_that_is_off_leaves_of_a_choice_is_a_copy @ cdf50d959088eea1
+tests/e2e/src/phones.rs::<helpers> @ 5373330912157392
+tests/e2e/src/registers.rs::<helpers> @ c5d4481459777d8d
+tests/e2e/src/shim.rs::<helpers> @ cc243fcec68c7389
+tests/e2e/tests/registers.rs::<helpers> @ 1b440c690a7cf3c2
