@@ -1,9 +1,0 @@
-# How many pixels the half of a picture has is taken from lengths in the space in which the Earth is
-# a unit sphere: where the camera looks along the ground a point is up to 0.34% too narrow.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-vec2(length(r * TO_ECEF), length(u * TO_ECEF))
---- replace
-vec2(length(r), length(u))
---- end

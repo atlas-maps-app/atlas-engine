@@ -38,11 +38,9 @@ pub mod surface;
 
 use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
 use atlas_globe::look::aurora_in_sight;
-use atlas_globe::points::Light;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_land::{Corners, Land};
-use atlas_math::DVec3;
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
 use atlas_vk::*;
@@ -112,10 +110,6 @@ pub struct Scene<'a> {
     /// The names, if there are data. The engine has to have their letters
     /// ([`Engine::set_names`]).
     pub names: Option<&'a Names>,
-    /// Where the middle of the Moon is, in ECEF metres (`atlas_geo::moon`).
-    pub moon: Option<DVec3>,
-    /// The planets (`atlas_geo::planets`), or whatever else is a point of light.
-    pub planets: &'a [Light],
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
@@ -143,14 +137,7 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
     if let Some(names) = scene.names.filter(|_| features.contains(Features::NAMES)) {
         names.emit(frame, view, settings.output);
     }
-    if scene.planets.is_empty() {
-        features = features.without(Features::PLANETS);
-    }
-    atlas_globe::emit_with(frame, view, sky, scene.moon, features, settings.tier, settings.output)?;
-    if features.contains(Features::PLANETS) {
-        atlas_globe::points::emit(frame, view, scene.planets)?;
-    }
-    Ok(())
+    atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -929,7 +916,7 @@ impl Engine {
             c.last_used = now;
             return Ok((c.pipeline, false));
         }
-        let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
+        let mut room = [0; GLOBE_FRAG.len()];
         let (vert, frag) = programs(key, &mut room)?;
         // A free slot, else the least recently used pipeline that the current
         // frame is not using (one always exists: MAX_PIPELINES >= MAX_PACKETS).
@@ -963,9 +950,7 @@ impl Engine {
         // the lines if the key says so (then there are some, see above), and write
         // one colour. Cut in any way they are valid (`xtask shaders` asks
         // `spirv-val`), and `check_packet` accepted the settings (see above).
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass };
-        let points = atlas_globe::draws_points(key);
-        let pipeline = unsafe { if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) } }?;
+        let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert: &vert, frag, layout, render_pass, subpass })? };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
     }
@@ -1609,12 +1594,7 @@ impl Engine {
             // stencil, which is the second word of a clear value), its mask, which is
             // not cleared, and the lines.
             let counts = [0.0, f32::from_bits(atlas_gpu::NOTHING), 0.0, 0.0];
-            // Where the brightest remains of all that is drawn, a picture begins with the least that a
-            // half float holds: a channel of a float target may be less than none, where a light has a
-            // colour that BT.709 cannot show.
-            let brightest = frame.packets().first().is_some_and(|packet| atlas_globe::draws_points(&packet.key));
-            let begin = if brightest { [-65504.0; 4] } else { frame.clear_color };
-            let clear = [begin, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
+            let clear = [frame.clear_color, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
                 framebuffer,
@@ -1865,15 +1845,12 @@ impl Drop for Engine {
 /// The vertex and the fragment program that `key` asks for, for the driver. It
 /// gets the parts that are on and never hears of the others: a program that
 /// cannot be cut down to them is an error.
-fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<(&'r [u32], &'r [u32]), GpuError> {
+fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<([u32; GLOBE_VERT.len()], &'r [u32]), GpuError> {
     let (vert, frag) = match key.shader {
         atlas_globe::SHADER_ID => (packed::whole(&packed::GLOBE_VERT)?, packed::whole(&packed::GLOBE_FRAG)?),
         _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
     };
-    let (for_vert, for_frag) = room.split_at_mut(vert.len());
-    let settings = &key.spec[..key.spec_len as usize];
-    let vert = atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
-    let frag = atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 }
 
@@ -1888,9 +1865,9 @@ mod tests {
     fn a_program_that_cannot_be_cut_is_an_error() {
         let mut key =
             PipelineKey { shader: atlas_globe::SHADER_ID, spec_len: atlas_globe::SPEC_WORDS as u8, spec: [0; atlas_frame::MAX_SPEC_WORDS] };
-        let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
+        let mut room = [0; GLOBE_FRAG.len()];
         let (vert, frag) = programs(&key, &mut room).unwrap();
-        assert!(vert.len() < GLOBE_VERT.len() && frag.len() < GLOBE_FRAG.len());
+        assert!(vert == GLOBE_VERT && frag.len() < GLOBE_FRAG.len());
         assert_eq!(programs(&key, &mut room[1..]), Err(GpuError::InvalidArgument("no room for the program")));
         key.spec_len -= 1;
         assert_eq!(programs(&key, &mut room), Err(GpuError::InvalidArgument("a setting without a value")));

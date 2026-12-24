@@ -1,9 +1,0 @@
-# Eyes that open in the dark see it at once and not little by little: it begins a hundred times too
-# late.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moonlight e2e_moonlight_begins_before_it_can_be_seen
---- find
-if white > unseen(output) { (from, share) }
---- replace
-if white > 100.0 * unseen(output) { (from, share) }
---- end

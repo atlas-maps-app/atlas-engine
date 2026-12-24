@@ -1,9 +1,0 @@
-# The Moon leaves the program when it is behind the viewer: whoever turns around waits for a new
-# one.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test moon e2e_a_moon_adds_some_bytes_and_no_draw_no_program_and_no_allocation
---- find
-.and_then(|place| Some((Moon::seen(view, place)?, place)));
---- replace
-.and_then(|place| Some((Moon::seen(view, place)?, place))).filter(|(moon, _)| moon.towards.dot(view.camera.forward()) > 0.0);
---- end

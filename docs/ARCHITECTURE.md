@@ -4,10 +4,10 @@
 
 ```
 atlas_math      f64 vectors, quaternions                      (no unsafe)
-atlas_geo       WGS84, sun, Moon, planets, places, tiles      (no unsafe)
+atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
-atlas_globe     globe part: one draw, one for each planet     (no unsafe)
+atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
@@ -31,14 +31,13 @@ Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_na
 roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
 `Frame` holds, and say what their programs can execute. The engine executes it. It
 knows the three parts by name, and they have little in common. The globe is one draw whose
-program depends on the settings, and the same draw again, but smaller, for each planet. The land is
-many draws with up to five programs that never change, before the globe, in parts of the pass of its
-own. Names are many draws with one program, after the globe, over what it has drawn. Lakes and ice
-came as more tiles of the same kind (`Layer`), rivers and borders as tiles of another kind (`Line`)
-that are chosen with them. A table of parts was meant to replace the names when the second one
-arrived, and then when a third one did. With three of them there is still nothing that such a table
-would say more shortly than the engine does with one file for each of the two that came later
-(`land.rs`, `names.rs`).
+program depends on the settings. The land is many draws with up to five programs that
+never change, before the globe, in parts of the pass of its own. Names are many draws with one
+program, after the globe, over what it has drawn. Lakes and ice came as more tiles of the same kind
+(`Layer`), rivers and borders as tiles of another kind (`Line`) that are chosen with them. A table
+of parts was meant to replace the names when the second one arrived, and then when a third one
+did. With three of them there is still nothing that such a table would say more shortly than the
+engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.

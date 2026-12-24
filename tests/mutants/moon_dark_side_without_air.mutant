@@ -1,8 +1,0 @@
-# The air dims and reddens the lit side of the Moon only.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_dark_side_of_the_moon_is_dimmed_and_reddened_too
---- find
-shown(radiance + arrives * (i == 0 ? earthshine : light))
---- replace
-shown(radiance + (i == 0 ? vec3(earthshine * sine * sine / (radius * radius)) : arrives * light))
---- end

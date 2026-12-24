@@ -1,8 +1,0 @@
-# Eyes stay as wide open under a full Moon as in the darkest night: everything is white.
-file: crates/atlas_globe/src/look.rs
-killed-by: -p e2e --test moonlight e2e_a_night_by_full_moon_is_half_as_bright_as_a_day
---- find
-    match moon.filter(|_| light < NIGHT && features.contains(Features::MOON)) {
---- replace
-    match moon.filter(|_| light < 0.0 && features.contains(Features::MOON)) {
---- end

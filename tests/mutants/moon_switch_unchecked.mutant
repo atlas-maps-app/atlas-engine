@@ -1,8 +1,0 @@
-# The constant that switches the Moon is not checked for being a boolean.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p atlas_globe --lib the_moon_has_a_switch_and_bytes_of_its_own
---- find
-.chain(&others).any(|switch| *switch > 1) {
---- replace
-.chain([&others[0], &others[1], &others[2], &others[3], &others[5]]).any(|switch| *switch > 1) {
---- end

@@ -4,7 +4,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
 --- find
-vec2 phase = phases(dot(normalize(de), l));
+float mu = dot(normalize(de), l);
 --- replace
-vec2 phase = phases(dot(d, l));
+float mu = dot(d, l);
 --- end

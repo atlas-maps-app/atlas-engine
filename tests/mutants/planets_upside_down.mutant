@@ -1,8 +1,0 @@
-# Points of light are below the middle of the picture when they should be above it.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-mat3(cross(f, u), cross(f, r), cross(u, r))
---- replace
-mat3(cross(f, u), cross(r, f), cross(u, r))
---- end

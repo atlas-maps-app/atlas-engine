@@ -6,7 +6,7 @@
 use atlas_camera::Camera;
 use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
 use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -92,9 +92,7 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
-    let (sky, land) = (Sky { kp, seconds: place.time }, World::given(&mut eng, features));
-    let moon = Some(moon_ecef(place.time));
-    let scene = Scene { sky, land, moon, planets: &planets(place.time), ..Scene::default() };
+    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())
@@ -103,7 +101,7 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let lit = usual.with(Features::AURORA);
     let cases: [(&Place, &[&str], Features, f32); 10] = [
         (&DAY, &[], usual, 3.0),
@@ -142,8 +140,7 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features =
-        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -172,7 +169,7 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);

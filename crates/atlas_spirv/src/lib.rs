@@ -27,7 +27,6 @@ pub use pack::{Packed, packed_len};
 mod op {
     pub const NAME: u16 = 5;
     pub const EXT_INST: u16 = 12;
-    pub const ENTRY_POINT: u16 = 15;
     pub const TYPE_VOID: u16 = 19;
     pub const TYPE_FORWARD_POINTER: u16 = 39;
     pub const CONSTANT_TRUE: u16 = 41;
@@ -60,11 +59,11 @@ mod op {
 }
 const MAGIC: u32 = 0x0723_0203;
 /// The newest version it understands, 1.3. From 1.4 on a program's beginning lists all of its
-/// variables. One that is left out would be left out there too, but nothing newer has been tried.
+/// variables, so that one that is left out would have to go there too.
 const NEWEST: u32 = 0x0001_0300;
 const SPEC_ID: u32 = 1;
 /// Where the variables are that connect one stage with the next. The program's
-/// beginning lists these.
+/// beginning lists them.
 const INPUT: u32 = 1;
 const OUTPUT: u32 = 3;
 
@@ -100,13 +99,6 @@ pub fn cut<'r>(program: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result
             (op::NAME | op::DECORATE, [id, ..]) if gone.contains(*id) => {}
             // What only code that is gone has read: an image, say.
             (op::VARIABLE, [_, id, ..]) if gone.contains(*id) => {}
-            // The program's beginning: what it is, its function and its name, and then all that
-            // connects it with the stages before and after. A name ends with a zero.
-            (op::ENTRY_POINT, words) => {
-                let name = words.iter().skip(2).position(|letters| letters >> 24 == 0).ok_or("a program without a name")?;
-                let connects = |(n, id): &(usize, &u32)| *n < 3 + name || !gone.contains(**id);
-                out.put(op::ENTRY_POINT, words.iter().enumerate().filter(connects).map(|(_, word)| word));
-            }
             (op::SPEC_CONSTANT_TRUE..=op::SPEC_CONSTANT_OP, words) => {
                 let (op, value) = source.settled(declaration)?;
                 out.put(op, words[..2].iter().chain(value));
@@ -256,9 +248,8 @@ impl<'a> Source<'a> {
         found.map(|constant| self.settled(constant)).transpose()
     }
 
-    /// The ids of the blocks that do not run, of what is computed in them, and of the
-    /// variables that no block that runs mentions. (One that connects this stage with the
-    /// next stays if no block does at all.)
+    /// The ids of the blocks that do not run, of what is computed in them, and of
+    /// the variables that no block that runs mentions.
     fn gone(&self, blocks: &[Block]) -> Result<Ids, Reason> {
         let (mut types, mut gone) = (Ids::NONE, Ids::NONE);
         for (op, words) in Instructions(self.declarations) {
@@ -279,12 +270,8 @@ impl<'a> Source<'a> {
         }
         for declaration in Instructions(self.declarations) {
             if let (op::VARIABLE, [_, id, within, ..]) = declaration {
-                // By code that runs, or by code that is gone.
-                let mentioned =
-                    |runs| blocks.iter().any(|b| b.runs == runs && Instructions(b.words).any(|instruction| names(instruction, *id)));
-                // What connects one stage with the next stays, used or not, if it was not for a part
-                // that is off.
-                if (!matches!(*within, INPUT | OUTPUT) || mentioned(false)) && !mentioned(true) {
+                let mentioned = |b: &Block| Instructions(b.words).any(|instruction| names(instruction, *id));
+                if !matches!(*within, INPUT | OUTPUT) && !blocks.iter().any(|b| b.runs && mentioned(b)) {
                     gone.insert(*id)?;
                 }
             }
@@ -657,50 +644,6 @@ mod tests {
         assert_eq!(cut(&short, &[], &mut vec![0; short.len()]), Err("an instruction of an impossible length"));
     }
 
-    /// What one stage gives the next is in a list where the program begins. What only one part
-    /// reads goes from there with that part, and nothing else that is in the list.
-    #[test]
-    fn an_input_goes_with_the_only_part_that_reads_it() {
-        // The kind of the program, its function, its name, which ends with the first word that has a
-        // zero at its end and is no list of ids, and that list.
-        const BEGINS: Instruction = (op::ENTRY_POINT, &[4, 5, 0x6e69_616d, 30, 30, 31, 32]);
-        const WITHOUT: Instruction = (op::ENTRY_POINT, &[4, 5, 0x6e69_616d, 30, 31, 32]);
-        let declared: &[Instruction] = &[
-            (op::DECORATE, &[30, 30, 1]),
-            (op::DECORATE, &[31, 30, 2]),
-            (op::VARIABLE, &[FLOAT, 30, INPUT]),
-            (op::VARIABLE, &[FLOAT, 31, INPUT]),
-            (op::VARIABLE, &[FLOAT, 32, INPUT]),
-        ];
-        let function: &[Instruction] = &[
-            FUNCTION,
-            (op::LABEL, &[50]),
-            (op::LOAD, &[FLOAT, 60, 31]),
-            (op::SELECTION_MERGE, &[52, 0]),
-            (op::BRANCH_CONDITIONAL, &[PART, 51, 52]),
-            (op::LABEL, &[51]),
-            (op::LOAD, &[FLOAT, 61, 30]),
-            (op::LOAD, &[FLOAT, 62, 31]),
-            (op::BRANCH, &[52]),
-            (op::LABEL, &[52]),
-            DONE,
-            END,
-        ];
-        let program = words(&[&[BEGINS], DECLARATIONS, declared, function].concat());
-        for (part, begins, first) in [(1, BEGINS, 0), (0, WITHOUT, 1)] {
-            let mut room = vec![0; program.len()];
-            let cut = cut(&program, &[part, 99, 99, 0], &mut room).unwrap();
-            let whole: Vec<Instruction> = Instructions(&cut[5..]).collect();
-            assert_eq!(whole[0], begins, "with the part {part}");
-            // (The first is what is said about the one that goes, and the third is that one.)
-            let left: Vec<Instruction> = whole.into_iter().filter(|i| declared.contains(i)).collect();
-            let expected: Vec<Instruction> = (first..5).filter(|n| part == 1 || *n != 2).map(|n| declared[n]).collect();
-            assert_eq!(left, expected, "with the part {part}");
-        }
-        let nameless = words(&[&[(op::ENTRY_POINT, &[4, 5, 0x6e69_616d][..])][..], function].concat());
-        assert_eq!(cut(&nameless, &[1], &mut vec![0; nameless.len()]), Err("a program without a name"));
-    }
-
     /// Which part of a vector, or which function of GLSL: such numbers are as small as ids are. One
     /// that happens to be the id of an image does not keep that. But wherever a variable can stand
     /// it is found.
@@ -911,8 +854,8 @@ mod tests {
         let mut room = vec![0; program.len()];
         assert_eq!(cut(&program, &[], &mut room), Ok(&program[..]), "nothing to settle, nothing to cut");
         assert_eq!(cut(&program, &[], &mut room[1..]), Err("no room for the program"));
-        // From SPIR-V 1.4 on the entry point lists all variables, and more is different. Nobody has
-        // tried whether what is cut out of such a program is one.
+        // From SPIR-V 1.4 on the entry point lists all variables. One that is left out would
+        // still be in that list: no driver has to take such a program.
         let of_version = |version: u32| [&[MAGIC, version], &program[2..]].concat();
         assert!(cut(&of_version(0x0001_0300), &[], &mut room).is_ok());
         for (broken, why) in [

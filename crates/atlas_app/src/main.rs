@@ -10,9 +10,7 @@ mod numbers;
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
-use atlas_geo::planets::{Light, planets};
-use atlas_geo::{Geodetic, moon::moon_ecef, sun::sun_direction_ecef};
-use atlas_math::DVec3;
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -39,7 +37,7 @@ atlas - globe renderer
   --pitch DEG            up from the horizon, -90 = down     [-90]
   --roll DEG             bank clockwise                      [0]
   --fov DEG              vertical field of view              [45]
-  --time UNIX_SECONDS    moment (of sun, Moon and planets)  [now]
+  --time UNIX_SECONDS    moment (sun position)               [now]
   --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
@@ -64,8 +62,6 @@ atlas - globe renderer
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
-  --no-moon              turn the Moon off
-  --no-planets           turn the planets off
   --no-dither            turn off the fine pattern that hides the steps of
                          8 and 10 bit colours
   --frames N             frames to render                    [1]
@@ -154,16 +150,6 @@ fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_tim
     }
 }
 
-/// Where the Moon is at this time. What is off is not worked out.
-fn moon_at(features: Features, unix_time: f64) -> Option<DVec3> {
-    features.contains(Features::MOON).then(|| moon_ecef(unix_time))
-}
-
-/// The same for the planets: one set of them, or none.
-fn planets_at(features: Features, unix_time: f64) -> Option<[Light; 5]> {
-    features.contains(Features::PLANETS).then(|| planets(unix_time))
-}
-
 fn parse_args() -> Result<Args, String> {
     let program = std::env::current_exe().ok();
     let bundled = program.as_deref().is_some_and(atlas_engine::in_bundle);
@@ -194,8 +180,6 @@ fn parse_args() -> Result<Args, String> {
             Features::RIVERS,
             Features::BORDERS,
             Features::NAMES,
-            Features::MOON,
-            Features::PLANETS,
         ]
         .into_iter()
         .fold(Features::ALL, Features::with),
@@ -287,8 +271,6 @@ fn parse_args() -> Result<Args, String> {
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
-            "--no-moon" => a.features = a.features.without(Features::MOON),
-            "--no-planets" => a.features = a.features.without(Features::PLANETS),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
             "--present" => a.present = true,
@@ -369,15 +351,13 @@ fn run(a: &Args) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err("the surface has no area".into());
     }
-    let time = a.time.unwrap_or_else(now);
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
-    let sky = Sky { kp: a.kp, seconds: time };
+    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), a.time.unwrap_or_else(now), a.exposure);
+    let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let land = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let (moon, planets) = (moon_at(features, time), planets_at(features, time));
-    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref(), moon, planets: planets.as_slice().as_flattened() };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -435,7 +415,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}",
             width,
             height,
             settings.tier,
@@ -451,8 +431,6 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::LAND.with(Features::RIVERS)),
             on(Features::LAND.with(Features::BORDERS)),
             on(Features::NAMES),
-            on(Features::MOON),
-            on(Features::PLANETS),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

@@ -1,8 +1,0 @@
-# --no-planets does nothing.
-file: crates/atlas_app/src/main.rs
-killed-by: -p atlas_app --test planets e2e_planets_have_their_switch_on_the_command_line
---- find
-"--no-planets" => a.features = a.features.without(Features::PLANETS),
---- replace
-"--no-planets" => {}
---- end

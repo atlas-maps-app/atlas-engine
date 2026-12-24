@@ -1,8 +1,0 @@
-# The program works out where the Moon is also when the part is off.
-file: crates/atlas_app/src/main.rs
-killed-by: -p atlas_app moon_and_planets_are_nowhere_when_they_are_off
---- find
-features.contains(Features::MOON).then(
---- replace
-features.contains(Features::NONE).then(
---- end

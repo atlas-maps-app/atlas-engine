@@ -101,18 +101,6 @@ Open points:
   code from a third-party bundle. Naming the driver with `ATLAS_VK_LIB` avoids
   both.
 
-## What the programs avoid
-
-`e2e_no_program_leaves_an_angle_to_the_driver` (`tests/e2e/tests/rules.rs`) holds all of them to this:
-
-- **Angles from the driver**: `sin`, `atan` and the like may be as wrong as their makers like, or nearly. The
-  programs have [their own](parts/globe.md).
-- **`pow()`.** Qualcomm's compiler, which the drivers of Adreno GPUs have, crashes on some of them. Dawn, which is
-  Chrome's way to Vulkan, writes something else for all of its versions (**read in source**, [17]). So
-  does this engine: `exp2(y * log2(x))`, and `x * sqrt(x)` for a power of 1.5. Vulkan asks `pow(x, y)`
-  to be as exact as the first of these and no more (**read**, [18]). The logarithm of 0 is not defined, so where x can be 0
-  it is kept a little above it.
-
 ## HDR on a display
 
 Reachable from a Vulkan surface (the engine's format choice is in
@@ -184,7 +172,3 @@ here; later versions may differ.
     docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
 15. Dolby, Dolby Vision for games: professional.dolby.com (page dated 2025)
 16. Rattle: github.com/anthropics/rattle
-17. Dawn, read on 2026-12-24: github.com/google/dawn
-    (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`, `PolyfillPow`)
-18. Vulkan specification, precision of GLSL.std.450 instructions:
-    docs.vulkan.org/spec/latest/appendices/spirvenv.html

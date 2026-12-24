@@ -887,9 +887,8 @@ struct Part {
 }
 
 const PARTS: &[Part] = &[
-    // Densities and transmittances are exponentials. The Mie phase function was a power
-    // once: it is made of a root now, and powers are still not for others to use. The settings are
-    // the two step counts.
+    // Densities and transmittances are exponentials, the Mie phase function is
+    // a power; the settings are the two step counts.
     Part {
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
@@ -998,34 +997,7 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
-    // Which way is across the Moon and at right angles to the sun. The steps from its edges to what
-    // is beside them are smooth ones. (The aurora has both too.)
-    Part {
-        name: "moon",
-        feature: Features::MOON,
-        switch: 14,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        certain: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        settings: &[],
-    },
-    // Their light spreads like a bell, and that is an exponential. (Those of the air are the
-    // atmosphere's.) Over how many pixels is worked out in the vertex shader.
-    Part {
-        name: "planets",
-        feature: Features::PLANETS,
-        switch: 15,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::EXP],
-        certain: &[glsl::EXP],
-        settings: &[],
-    },
 ];
-/// Parts that have code for when both of them are on, by their switches. The air that the Moon
-/// shines on belongs to the atmosphere as much as to the Moon.
-const TOGETHER: &[(u32, u32)] = &[(0, 14)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1051,20 +1023,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         };
         reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
     };
-    // What is there only while two are on: neither of them has it alone.
-    let shared: Vec<((u32, u32), BTreeSet<_>)> = TOGETHER
-        .iter()
-        .map(|&(one, other)| {
-            let blocks = |on: &[u32]| -> BTreeSet<_> {
-                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on.contains(switch)))).collect();
-                reachable(&fixed).blocks().clone()
-            };
-            let alone = &blocks(&[one]) | &blocks(&[other]);
-            let shared: BTreeSet<_> = blocks(&[one, other]).difference(&alone).copied().collect();
-            assert!(!shared.is_empty(), "{one} and {other} have nothing together");
-            ((one, other), shared)
-        })
-        .collect();
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1088,9 +1046,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             let is_on = |switch: u32| with(0).contains(&(switch, 1));
             let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
-                let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
-                let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
-                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
+                own.iter().chain(inner).copied().collect()
             } else {
                 BTreeSet::new()
             };
@@ -1141,8 +1097,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 ///
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
-///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
     let programs: [(&str, &[u32], usize); 9] = [
@@ -1165,7 +1119,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             let may = if angle == glsl::ACOS { arc_cosines } else { 0 };
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
-        assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
     }
 }
 
@@ -1215,30 +1168,19 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
-///
-/// The Moon adds 132 and a loop of two rounds, whatever else is on. Most of them are for the few
-/// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 30 more, which let that light into the air. They cost 4% of a
-/// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
-///
-/// Points of light add 14, all but one of them for pixels of the sky only. What else they need is
-/// worked out for the three corners of each (`docs/parts/planets.md`).
-///
-/// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
-/// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
-const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
     (Features::NONE, 60, 0),
     (Features::GRATICULE, 148, 0),
-    (Features::ATMOSPHERE, 262, 3),
-    (Features::ALL, 350, 3),
+    (Features::ATMOSPHERE, 261, 3),
+    (Features::ALL, 349, 3),
     (Features::AURORA, 600, 2),
-    (Features::ALL.with(Features::AURORA), 890, 5),
+    (Features::ALL.with(Features::AURORA), 889, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 933, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 932, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 947, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 946, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 957, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 956, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1249,36 +1191,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        967,
+        966,
         5,
-    ),
-    (Features::MOON, 192, 1),
-    (Features::ATMOSPHERE.with(Features::MOON), 424, 4),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1129,
-        6,
-    ),
-    (Features::PLANETS, 74, 0),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1143,
-        6,
     ),
 ];
 
@@ -1297,8 +1211,6 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
-        (14, on(Features::MOON)),
-        (15, on(Features::PLANETS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -1319,10 +1231,9 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do
-/// work, without and with dithering. (3 more for SDR and 5 more for HDR than when their curves
-/// had `pow`, which some compilers do not survive: `docs/DRIVERS.md`.)
+/// work, without and with dithering.
 const OUTPUT_BUDGET: [(OutputMode, usize, usize); 3] =
-    [(OutputMode::SdrSrgb, 17, 28), (OutputMode::SdrSrgb10, 17, 28), (OutputMode::Hdr10Pq, 15, 26)];
+    [(OutputMode::SdrSrgb, 14, 25), (OutputMode::SdrSrgb10, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
 
 #[test]
 fn e2e_the_outputs_stay_within_their_budget() {

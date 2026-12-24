@@ -511,11 +511,9 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         p
     };
 
-    /// Where the light of a point ends: at so much of white.
-    const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 32] = [
+    let broken: [(&str, DrawPacket); 22] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -526,16 +524,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("an output mode that does not exist", with(|p| p.key.spec[4] = 3)),
         ("land that is 2", with(|p| p.key.spec[10] = 2)),
         ("ice that is 2", with(|p| p.key.spec[11] = 2)),
-        ("a Moon that is 2", with(|p| (p.key.spec[14], p.push_len) = (2, 112))),
-        ("a program with the Moon, and no word of where it is", with(|p| p.key.spec[14] = 1)),
-        ("a Moon that gives no word of its light", with(|p| (p.key.spec[14], p.push_len) = (1, 96))),
-        ("a Moon for a program without one", with(|p| p.push_len = 112)),
-        ("planets that are 2", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (2, END, 128))),
-        ("a program with planets, and no word of where they are", with(|p| (p.key.spec[15], p.key.spec[16]) = (1, END))),
-        ("one that is told of the Moon only", with(|p| (p.key.spec[14], p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1, END, 112))),
-        ("a planet whose light never ends", with(|p| (p.key.spec[15], p.push_len) = (1, 128))),
-        ("one whose light ends at no number", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, f32::NAN.to_bits(), 128))),
-        ("one whose light ends before it begins", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1f32.to_bits(), 128))),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
