@@ -10,6 +10,7 @@ use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
 use atlas_globe::look::NIGHT_EXPOSURE;
+use atlas_globe::points::Light;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
@@ -25,7 +26,7 @@ use std::sync::{Arc, Mutex};
 
 /// The parts, and the specialization constant that switches each of them. (Lakes have none: they
 /// take away from the land before the globe looks at it.)
-const PARTS: [(Features, u32); 9] = [
+const PARTS: [(Features, u32); 11] = [
     (Features::ATMOSPHERE, 0),
     (Features::GRATICULE, 1),
     (Features::AURORA, 5),
@@ -35,6 +36,8 @@ const PARTS: [(Features, u32); 9] = [
     (Features::ICE, 11),
     (Features::RIVERS, 12),
     (Features::BORDERS, 13),
+    (Features::MOON, 14),
+    (Features::PLANETS, 15),
 ];
 /// Those that are on the land, and nothing without it.
 const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
@@ -81,11 +84,17 @@ fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, o
     let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, 300_000.0), 0.3, -0.35, 0.0, 1.2);
     let up = camera.pos.normalize();
     let east = DVec3::Z.cross(up).normalize();
-    let ahead = camera.forward() + camera.up() * 0.5 + camera.right() * 0.6;
+    let over_the_horizon = camera.forward() + camera.up() * 0.5;
+    let ahead = over_the_horizon + camera.right() * 0.6;
+    // (To the left of the sun, so that both show.)
+    let moon = Some(camera.pos + (over_the_horizon - camera.right() * 0.3).normalize() * 384_400.0e3);
+    // (Between them. It is as bright as a hundredth of the sun, or nobody would see it by day.)
+    let planets = [Light { direction: (over_the_horizon + camera.right() * 0.2).normalize(), light: 0.01, color: [146, 92, 42] }];
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::with_lines().land), ..Scene::default() };
+    let (sky, land) = (Sky { kp: 5.0, seconds: 40.0 }, Some(&World::with_lines().land));
+    let scene = Scene { sky, land, moon, planets: &planets, ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
     frame
 }
@@ -111,11 +120,28 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
     let _gpu = gpu_lock();
     let whole = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     assert!(whole.settings().len() >= PARTS.len(), "the shipped program has all the switches");
+    // The vertex shader had no parts until there were points of light, and has no other one. There it is told
+    // where they end, too, which is a number for each output.
+    let whole_vert = Module::parse(&GLOBE_VERT).expect("the shipped vertex shader");
+    let of_vert = PARTS[10];
+    assert_eq!((of_vert.0, whole_vert.settings()), (Features::PLANETS, [of_vert.1, 16].into()));
+    assert!(!whole.settings().contains(&16));
     for (nth, output) in OUTPUTS.into_iter().enumerate() {
         let mut eng = engine(output);
-        // (The sets with lines are twice as many as all others. Each of them has its turn with one
-        // output, and the others with all.)
-        for (n, features) in sets().enumerate().filter(|(n, features)| !has_lines(*features) || n % OUTPUTS.len() == nth) {
+        // (The sets with lines are twice as many as all others, and those with the Moon as many as
+        // without it. Each of them has its turn with one output, and the others with all. With planets
+        // there are as many again, of which one in four has a turn: with each output every part is on
+        // and off there, and any two parts but the land are in all four ways. The same set with and
+        // without dithering has the same turn, for the reason below.)
+        let seldom = |features: &Features| has_lines(*features) || features.contains(Features::MOON);
+        let turn = |(n, features): &(usize, Features)| {
+            if features.contains(Features::PLANETS) {
+                (n / 16 * 8 + n % 8) % 15 == nth
+            } else {
+                !seldom(features) || (n + n / 288) % OUTPUTS.len() == nth
+            }
+        };
+        for (n, features) in sets().enumerate().filter(turn) {
             let what = format!("{features:?}, {output:?}");
             let frame = frame(true, features, n as u8 % (MAX_TIER + 1), output);
             let programs = handed_over(|| {
@@ -127,18 +153,18 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
                 continue;
             }
             let [vert, frag] = &programs[..] else { panic!("{what}: {} programs instead of one for each stage", programs.len()) };
-            assert!(vert[..] == GLOBE_VERT[..], "{what}: the vertex shader has no parts");
-
-            let given = Module::parse(frag).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(given.settings(), [].into(), "{what}: settings that are left to the driver");
-            let runs = given.reachable(&[]).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(given.blocks(), *runs.blocks(), "{what}: code that can never run");
-
             let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|(part, switch)| (*switch, u32::from(features.contains(*part)))).collect();
             fixed.push((OUTPUT_MODE, output.encoding()));
-            let expected = whole.reachable(&fixed).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(runs.blocks(), expected.blocks(), "{what}: not the code of the parts that are on");
-            assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
+            for (program, whole, fixed) in [(vert, &whole_vert, &fixed[10..11]), (frag, &whole, &fixed[..])] {
+                let given = Module::parse(program).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_eq!(given.settings(), [].into(), "{what}: settings that are left to the driver");
+                let runs = given.reachable(&[]).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_eq!(given.blocks(), *runs.blocks(), "{what}: code that can never run");
+
+                let expected = whole.reachable(fixed).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_eq!(runs.blocks(), expected.blocks(), "{what}: not the code of the parts that are on");
+                assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
+            }
             let (_, images, looks) = of_images(frag);
             assert_eq!((images, looks), images_of(features), "{what}: images that nobody has given it");
         }
@@ -170,7 +196,7 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
             programs += 1;
         }
     }
-    assert_eq!(programs, 288 * OUTPUTS.len() * (usize::from(MAX_TIER) + 1), "every set of parts with every output and tier");
+    assert_eq!(programs, 1152 * OUTPUTS.len() * (usize::from(MAX_TIER) + 1), "every set of parts with every output and tier");
 }
 
 /// The document says how large the programs are, and what is left of the globe's when parts are off.
@@ -191,14 +217,19 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     let on_land = all.with(land).with(Features::ICE);
     let mut room = vec![0; GLOBE_FRAG.len()];
     for (parts, features) in [
-        ("all", on_land.with(Features::RIVERS).with(Features::BORDERS)),
-        ("all but rivers and borders", on_land),
-        ("all that is not on the land, and the land", all.with(land)),
-        ("all but the land", all),
-        ("all but the land and the sun", all.without(Features::SUN)),
+        ("all", on_land.with(Features::RIVERS).with(Features::BORDERS).with(Features::MOON).with(Features::PLANETS)),
+        // (This was all, until there were planets.)
+        ("all but the planets", on_land.with(Features::RIVERS).with(Features::BORDERS).with(Features::MOON)),
+        ("without the Moon either", on_land.with(Features::RIVERS).with(Features::BORDERS)),
+        ("nor rivers and borders", on_land),
+        ("nor ice", all.with(land)),
+        ("nor any land", all),
+        ("nor the sun", all.without(Features::SUN)),
         ("aurora", Features::AURORA),
         ("atmosphere and graticule", Features::ALL),
         ("atmosphere", Features::ATMOSPHERE),
+        ("Moon", Features::MOON),
+        ("planets", Features::PLANETS),
         ("sun", Features::SUN),
         ("graticule", Features::GRATICULE),
         ("land, rivers and borders", land.with(Features::RIVERS).with(Features::BORDERS)),
@@ -308,7 +339,11 @@ fn e2e_the_driver_gets_the_programs_of_names_as_they_are() {
         eng.set_names(Some(&named.words)).unwrap();
         eng.render(&frame(Features::NONE)).unwrap();
     });
-    assert!(globe.len() == 2 && globe[0][..] == GLOBE_VERT[..], "{} programs for the globe alone", globe.len());
+    // (The globe's came as it ships until it had a part to be cut out: points of light.)
+    let key = pipeline_key(Features::NONE, 0, OutputMode::SdrSrgb);
+    let mut room = vec![0; GLOBE_VERT.len()];
+    let vert = atlas_spirv::cut(&GLOBE_VERT, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+    assert!(globe.len() == 2 && globe[0][..] == *vert, "{} programs for the globe alone", globe.len());
     let programs = handed_over(|| {
         eng.render(&frame(Features::NAMES)).unwrap();
         eng.render(&frame(Features::NAMES)).unwrap();
@@ -345,6 +380,12 @@ fn without_images(program: &[u32], first: u32) -> Vec<u32> {
         }
     }
     out
+}
+
+/// Whether a program is one for the corners of triangles, and not for pixels.
+fn is_vertex_program(program: &[u32]) -> bool {
+    const VERTEX: u32 = 0;
+    instructions(program).iter().any(|i| i[0] as u16 == op::ENTRY_POINT && i[1] == VERTEX)
 }
 
 /// The whole program with other defaults for its specialization constants. A
@@ -400,12 +441,15 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     assert_eq!((of_images(&no_image), of_images(&no_lines)), ((1, 0, 0), (1, 1, 1)));
     // Each set with one of the first three outputs. The fourth differs from the
     // second in the steps of its dithering only.
-    let (without, with): (Vec<_>, Vec<_>) = sets().enumerate().partition(|(_, features)| !has_lines(*features));
+    let (moonless, moonlit): (Vec<_>, Vec<_>) = sets().enumerate().partition(|(_, features)| !features.contains(Features::MOON));
+    let (without, with): (Vec<_>, Vec<_>) = moonless.into_iter().partition(|(_, features)| !has_lines(*features));
     let usual = without.iter().map(|(n, features)| (*n, *features, n % 3));
     let finer = without.iter().filter(|(n, features)| n % 3 == 0 && features.contains(Features::DITHER));
-    // Of those with lines, which are twice as many, every third.
+    // Of those with lines, which are twice as many, every third, and with the Moon every fifth.
     let with = with.iter().step_by(3).map(|(n, features)| (*n, *features, n / 3 % 3));
-    for (n, features, output) in usual.chain(finer.map(|(n, features)| (*n, *features, 3))).chain(with) {
+    let moonlit = moonlit.iter().step_by(5).map(|(n, features)| (*n, *features, n / 5 % 3));
+    let mut worst = 0.0f64;
+    for (n, features, output) in usual.chain(finer.map(|(n, features)| (*n, *features, 3))).chain(with).chain(moonlit) {
         let (cut, whole) = &mut engines[output];
         let output = cut.output();
         let what = format!("{features:?}, {output:?}");
@@ -429,22 +473,22 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
             true => &no_lines,
             false => &no_image,
         };
-        let program = with_defaults(program, &settings);
+        let (vert, frag) = (with_defaults(&GLOBE_VERT, &settings), with_defaults(program, &settings));
         let _watching = change_programs(move |given| {
-            (given[..] != GLOBE_VERT[..]).then(|| {
-                *count.lock().unwrap() += 1;
-                program.clone()
-            })
+            *count.lock().unwrap() += 1;
+            Some(if is_vertex_program(given) { vert.clone() } else { frag.clone() })
         });
         whole.render(&frame).unwrap();
-        assert_eq!(*replaced.lock().unwrap(), 1, "{what}");
+        assert_eq!(*replaced.lock().unwrap(), 2, "{what}: one for each stage");
 
         let (cut, whole) = (numbers(cut), numbers(whole));
         let apart: Vec<u32> = cut.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 0).collect();
         let most = if output == OutputMode::LinearHdr { 8 } else { 1 };
         assert!(apart.iter().all(|d| *d <= most), "{what}: up to {:?} steps apart", apart.iter().max());
         assert!(apart.len() <= cut.len() / 200, "{what}: {} of {} numbers differ", apart.len(), cut.len());
+        worst = worst.max(apart.len() as f64 / cut.len() as f64);
     }
+    println!("{:.2}% of the numbers of a picture differ at most", 100.0 * worst);
     // Every part shows in the view it is judged in, or this would prove less
     // than it says.
     let all = PARTS.iter().fold(Features::NONE, |all, (part, _)| all.with(*part));
@@ -461,9 +505,11 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
         };
         let (with, without) = (picture(all), picture(all.without(part)));
         let differ = with.iter().zip(&without).filter(|(a, b)| a != b).count();
-        // The sun is a few pixels, and all there is of it. A line is narrow.
+        // The sun is a few pixels, and all there is of it. The Moon is a thin crescent beside it, in
+        // more than one. A planet is no larger than the sun. A line is narrow.
         let least = match part {
-            Features::SUN => 9,
+            Features::SUN | Features::PLANETS => 9,
+            Features::MOON => 3,
             Features::RIVERS | Features::BORDERS => 200,
             _ => with.len() / 100,
         };

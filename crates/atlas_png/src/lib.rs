@@ -4,12 +4,7 @@
 //! large but the encoder is ~100 lines with nothing to get wrong. Frames of 10
 //! bits are written as 16-bit RGB, those of HDR10 with a `cICP` chunk (BT.2020
 //! primaries, PQ transfer), which HDR-aware viewers display as HDR.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
-
-extern crate alloc;
-
-use alloc::vec::Vec;
 
 fn crc32(bytes: &[u8]) -> u32 {
     // Bitwise CRC-32 (IEEE). Slow and tiny; screenshots are not a hot path.

@@ -1,0 +1,8 @@
+# The air between us and the Moon has no light of its own: by day its dark side is a black hole.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_by_day_the_sky_is_in_front_of_the_moon
+--- find
+shown(radiance + arrives * (i == 0 ? earthshine : light))
+--- replace
+shown(arrives * (i == 0 ? earthshine : light))
+--- end

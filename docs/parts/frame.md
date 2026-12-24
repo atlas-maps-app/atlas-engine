@@ -31,8 +31,8 @@ trusted:
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
-  is on it, and names, if any.
-  `build_frame` takes an ordinary night, no land and no names.
+  is on it, names, if any, the place of the Moon, and the planets, or whatever else is a point of
+  light. `build_frame` takes an ordinary night, no land, no names, no Moon and no planets.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.
@@ -52,7 +52,8 @@ trusted:
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
 [land](land.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
-[names](names.md#budget-asserted-by-tests).)
+[names](names.md#budget-asserted-by-tests). With the [Moon](moon.md#budget) 32 more. With
+[planets](planets.md#budget) 128, and as many for each that can be seen.)
 
 ## Adaptive quality controller
 

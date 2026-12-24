@@ -1,7 +1,5 @@
 //! Images of letters that say how far it is to the edge of the ink.
 
-use alloc::vec::Vec;
-
 /// So many samples are as far apart as the type is large (an em).
 pub const STEPS: i32 = 40;
 /// So many units are an em, in which distances between letters are given, and those to their edges.

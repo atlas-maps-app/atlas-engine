@@ -1,8 +1,0 @@
-# `atlas --measure | head -1` ends with an error, because `head` has read enough.
-file: crates/atlas_sys/src/output.rs
-killed-by: -p ends e2e_nobody_has_to_listen
---- find
-        Some(Error::System(why)) if why != c::EPIPE => WRONG.store(why, Relaxed),
---- replace
-        Some(Error::System(why)) => WRONG.store(why, Relaxed),
---- end

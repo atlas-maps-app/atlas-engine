@@ -1,0 +1,9 @@
+# On a screen with fine pixels a point is as many of them wide as on an ordinary one, and so it is
+# hardly there.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+(0.7071 * 255.0 / 15.0 * look.w * pc.cam_u.w)
+--- replace
+(0.7071 * pc.cam_u.w)
+--- end

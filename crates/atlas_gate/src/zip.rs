@@ -8,7 +8,6 @@
 use crate::reader::Reader;
 use crate::sums::crc32;
 use crate::{DENSEST, Inflated, Refused, Why, inflate};
-use alloc::{vec, vec::Vec};
 use core::ops::Range;
 
 const CONTRADICTION: Why = Why::Malformed("a file that contradicts the directory");

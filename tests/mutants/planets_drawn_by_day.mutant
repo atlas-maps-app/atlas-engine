@@ -1,0 +1,8 @@
+# Every planet in view is drawn, though by day nobody could see one.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test planets e2e_planets_come_out_at_night
+--- find
+(most * view.exposure as f64 / faintest).ln()
+--- replace
+(most * view.exposure as f64 / faintest).ln().max(1.0)
+--- end

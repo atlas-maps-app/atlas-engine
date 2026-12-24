@@ -53,8 +53,8 @@ much of it [rivers and borders](lines.md) cover.)
   the sea and go over the land, but not over the ice. Borders come last, over the graticule, too.
 - **Optional parts** in the same program, each with its own document:
   [land and ice](land.md), [rivers and borders](lines.md), [atmosphere](atmosphere.md),
-  [aurora](aurora.md), [sun](sun.md) and
-  [dithering](output.md#dithering). Fourteen specialization constants switch them,
+  [aurora](aurora.md), [sun](sun.md), [Moon](moon.md), [planets](planets.md) and
+  [dithering](output.md#dithering). Seventeen specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
@@ -74,7 +74,7 @@ Without land, whose budget is in [its own document](land.md#budget-asserted-by-t
 | per frame | value |
 |-----------|-------|
 | passes / draws / vertices | 1 / 1 / 3 |
-| push constants | 80 bytes |
+| push constants | 80 bytes, 112 with the Moon, 128 with planets |
 | uploads, heap allocations | 0 |
 | GPU memory of its own | 0 (only the pipeline) |
 

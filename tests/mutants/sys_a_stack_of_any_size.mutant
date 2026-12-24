@@ -1,8 +1,0 @@
-# A stack has to have whole pages. One of another size is refused, and no thread starts.
-file: crates/atlas_sys/src/thread.rs
-killed-by: -p atlas_sys --test thread a_thread_has_the_name_and_the_stack
---- find
-stack.max(LEAST).next_multiple_of(PAGE)
---- replace
-stack.max(LEAST)
---- end

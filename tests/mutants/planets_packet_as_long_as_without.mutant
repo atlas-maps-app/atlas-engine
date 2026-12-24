@@ -1,0 +1,8 @@
+# A program that draws points of light may be drawn without a word of where they are.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
+--- find
+if draws_points(&packet.key) { POINTS_BYTES } else
+--- replace
+if draws_points(&packet.key) { packet.push_len as usize } else
+--- end

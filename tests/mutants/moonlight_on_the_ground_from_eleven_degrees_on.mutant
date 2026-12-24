@@ -1,0 +1,8 @@
+# The ground gets moonlight only when the sun is eleven degrees below its horizon.
+file: shaders/globe.frag
+killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
+--- find
+if (dot(s, lu) < 0.0) {
+--- replace
+if (dot(s, lu) < -0.19) {
+--- end

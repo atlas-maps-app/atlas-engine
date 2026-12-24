@@ -104,10 +104,11 @@ Made when the first layer needs it, and only then are its commands loaded:
   descriptor set with the buffer, the mask and the lines in it.
 
 [Names](names.md) have a buffer and a descriptor set of their own, which consists of nothing else,
-and pipelines whose colours go over what is there (`create_over_pipeline`). For these every target
-has to allow blending, and one that does not is refused (`UnsupportedFormat`). The specification
-asks every device for that in all formats here but one, `A2R10G10B10`, and a window whose surface
-offers others takes one of those.
+and pipelines whose colours go over what is there (`create_over_pipeline`). Where there are
+[points of light](planets.md) the brightest of all that is drawn on a pixel remains
+(`create_brightest_pipeline`). For both every target has to allow blending, and one that does not is
+refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
+one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
 
 ## Known flaws
 

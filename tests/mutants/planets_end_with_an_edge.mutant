@@ -1,0 +1,9 @@
+# What nobody sees of a point is not taken off everywhere: at the end of its triangle its light
+# ends with a step.
+file: shaders/globe.frag
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+max(exp(-dot(v_away, v_away)) - v_light.w, 0.0)
+--- replace
+exp(-dot(v_away, v_away))
+--- end

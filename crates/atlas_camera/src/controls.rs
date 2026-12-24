@@ -8,8 +8,6 @@
 
 use crate::{Camera, FlyConfig, FlyInput};
 use atlas_geo::{ecef_to_geodetic, enu_basis};
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// What a person asks for while flying; each is held or it is not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

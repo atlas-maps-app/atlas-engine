@@ -1,0 +1,8 @@
+# By day no planet is drawn, however long the lens is.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test planets e2e_planets_by_day_are_as_faint_as_they_are
+--- find
+if ahead > 0.0 && shows(right, across) && shows(above, up) {
+--- replace
+if view.exposure > 1.0 && ahead > 0.0 && shows(right, across) && shows(above, up) {
+--- end

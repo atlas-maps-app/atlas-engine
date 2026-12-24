@@ -5,10 +5,9 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, Android
-                                # type-check, what ships as it ships
-cargo run -p xtask -- tests     # the last two steps of that alone: every test
-                                # in the ledger ran and passed, and those that
-                                # start the program passed with what ships
+                                # type-check
+cargo run -p xtask -- tests     # the last step of that alone: every test in
+                                # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -118,9 +117,7 @@ where all this is written: Linux on Intel and Linux on ARM, four processors each
 Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. Then the program is linked as it ships, without Rust's
-standard library, and the tests that start it run again: nothing else shows whether Linux has all that
-it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
+one has to have run and passed there as well. The other steps of `ci` are for whoever publishes.
 
 The first run, on 2026-12-23, was worth it at once. A line in the code that traces calls did not
 compile for Linux on ARM, and 14 of 793 tests failed, the same ones on both machines:
@@ -243,7 +240,8 @@ run. `ci` does not run the mutants.
   a contract: that catches work of any kind that slips out of a part's `if`.
   `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
   program on its way into the driver: with any set of parts it is the code that can run, all of
-  it, and no other. (With each of the four outputs. The 192 sets with lines have one of them each.)
+  it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
+  them each, and so has one in four of those with planets.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
   compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
@@ -256,22 +254,12 @@ run. `ci` does not run the mutants.
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
-  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
-  it. Whether what is inside them is sound is a matter of review.
+- **`unsafe`.** Only five crates may contain it, and none may export a macro
+  that contains it. Whether what is inside them is
+  sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
-  cannot see (`docs/ARCHITECTURE.md`). Only three crates may ask the system for anything, and the
-  standard library is named in places that tests alone build.
-- **What ships.** Cargo builds a program for tests with the standard library, to be unwound when
-  something fails, and compiles it in another way than for a release. `atlas` ships without all
-  that. So `ci` makes the release builds, and runs the tests that start a program with those as
-  well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out `night.rs`, which is about time, and five tests that have the driver say something
-  wrong: only a build for tests can do that.
-- **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
-  by their compilers, for each processor. Where the NDK is, `atlas` is also linked for Android: only
-  a linker says that every function is there (`docs/parts/sys.md`).
+  cannot see (`docs/ARCHITECTURE.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
   verified, how large the program is. A program over 600 KB fails. The numbers
@@ -293,13 +281,15 @@ mapped) so a failure can be looked at.
 | area | tests |
 |------|-------|
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
-| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 14 wrong ones rejected |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
 | Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
+| The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |
+| Moonlight | on the ground as bright as published at every phase, and from where the Moon stands; on the ground and in the air what the `f64` reference makes of a sun there with that light, by night and together with the last light of a dusk, in every tier; none by day or when the Moon has set, and no leap when it begins, on every output; a night by full Moon half as bright as a day, and eyes that open further every night after it |
+| Planets, points of light | their places, magnitudes and colours against published ones; in the picture against a bell in `f64`: where each stands, over which pixels its light goes and that none of it gets lost, through any lens and on any screen; as bright for a display wherever between the pixels it is; a draw for each that has light in the picture, and for no other; 25 of them where an almanac sees them from one place on the ground; behind the Earth, the sun and the Moon; dimmed and reddened by the air; on every output; the brighter one where two overlap; by day as faint as they are beside the sky, and none in a small picture, by night all of them; changes no pixel but its own; one program for all of them and the globe; too many, and lights that are no numbers; absent when off |
 | Exposure | fits the picture in 160 random views and in 300 of the glow from space, whose line is neither lost nor white; no leap when the camera turns, at any height; half as much under twice the sun; blinded by the sun exactly when it is in the picture, in 1500 views, and no leap when it sets; an aurora in view always noticed, in 1800 views and at 100 000 places with light; one left out as too faint would not have changed a pixel |
 | Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve and the primaries pinned to published numbers; highlights above reference white; what the encodings may cost |
 | Dithering | slow gradients within 0.022 steps over 8 x 8 pixels, grain in luminance no worse than rounding, no pixel off by more than a step; black stays black; no trace of it in a float target |
@@ -312,7 +302,7 @@ mapped) so a failure can be looked at.
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
 | Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
-| GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
+| GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets, those with lines or the Moon, with one of the four outputs each, and one in four of the 576 with planets); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |

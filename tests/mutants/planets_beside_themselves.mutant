@@ -1,0 +1,9 @@
+# The direction to a point is not turned into the space in which the Earth is a unit sphere: it
+# stands up to a fifth of a degree beside where it is.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+light.direction.mul_elem(DVec3::new(1.0, 1.0, WGS84_A / WGS84_B)).normalize()
+--- replace
+light.direction
+--- end

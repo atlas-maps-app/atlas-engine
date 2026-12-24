@@ -1,8 +1,0 @@
-# The limit that the caller gives for the size of a file is forgotten.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files
---- find
-.ok().filter(|size| *size <= most).ok_or(
---- replace
-.ok().filter(|size| *size <= most.max(1 << 30)).ok_or(
---- end

@@ -14,18 +14,11 @@
 //! the driver trusts blindly (SPIR-V), is `unsafe` and states what the caller
 //! must guarantee. Vulkan does not check handles:
 //! a stale, foreign or doubly destroyed one is undefined behaviour.
-#![cfg_attr(not(test), no_std)]
 
-extern crate alloc;
-// Tests only.
-#[cfg(feature = "trace")]
-extern crate std;
-
-use alloc::ffi::CString;
-use alloc::{vec, vec::Vec};
 use atlas_vk::*;
 use core::ffi::{CStr, c_char, c_void};
 use core::ptr::{null, null_mut};
+use std::ffi::CString;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuError {
@@ -109,7 +102,7 @@ impl core::fmt::Display for GpuError {
     }
 }
 
-impl core::error::Error for GpuError {}
+impl std::error::Error for GpuError {}
 
 #[inline]
 fn check(call: &'static str, result: VkResult) -> Result<(), GpuError> {
@@ -402,6 +395,8 @@ enum Paints {
     /// Its fragment shader writes two numbers. Of all that is written to a pixel the
     /// most remains, of each of the two.
     Most,
+    /// Its fragment shader writes their colour, and of that the most remains.
+    Brightest,
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
@@ -732,7 +727,7 @@ impl Gpu {
                 Library::open(&c)
             }
             None => {
-                let bundled = atlas_sys::program_file().is_some_and(|program| in_bundle(program.as_bytes()));
+                let bundled = std::env::current_exe().is_ok_and(|exe| in_bundle(&exe));
                 Library::open_first(default_library_candidates(bundled))
             }
         };
@@ -1414,6 +1409,15 @@ impl Gpu {
         unsafe { self.make_pipeline(desc, Paints::Color) }
     }
 
+    /// The same, but of all that it draws on a pixel the brightest remains, of each colour.
+    ///
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline).
+    pub unsafe fn create_brightest_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(desc, Paints::Brightest) }
+    }
+
     /// # Safety
     /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), except
     /// that where nothing is shaded there is no fragment shader: `frag` is
@@ -1471,7 +1475,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1495,7 +1499,7 @@ impl Gpu {
         };
         let blend_attachment = match paints {
             // (The factors are of no meaning then.)
-            Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
+            Paints::Most | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
             Paints::Color | Paints::Counts | Paints::Counted { .. } => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
@@ -1888,21 +1892,13 @@ impl Gpu {
     }
 }
 
-/// Whether a failure is on its way already. Only tests go on after one.
-fn panicking() -> bool {
-    #[cfg(any(test, feature = "trace"))]
-    return std::thread::panicking();
-    #[cfg(not(any(test, feature = "trace")))]
-    false
-}
-
 impl Drop for Gpu {
     fn drop(&mut self) {
         if self.stats.live_objects != 0 || self.stats.live_allocations != 0 {
             // Destroying a device that still has children is undefined
             // behaviour; leaking the device is merely a bug. Loud in debug
             // builds, unless a panic is already on its way.
-            if !panicking() && !self.abandoned {
+            if !std::thread::panicking() && !self.abandoned {
                 debug_assert!(false, "{} Vulkan objects and {} allocations leaked", self.stats.live_objects, self.stats.live_allocations);
             }
             return;

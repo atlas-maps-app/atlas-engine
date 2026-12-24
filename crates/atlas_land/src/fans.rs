@@ -15,10 +15,7 @@
 //! the same corners. On a sphere, where triangles are flat, the two still cancel each other
 //! exactly: the picture is that of the outline, however it was divided.
 
-use alloc::{vec, vec::Vec};
 use atlas_geo::mosaic::{Corner, Cover, Mosaic, STEPS, along, border, place_and_turn, turn_at};
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// Marks the first corner of a strip. An edge goes from every corner to the next one, but
 /// not to one with this mark.
@@ -88,7 +85,7 @@ impl Fans {
             }
         }
         // Closed along the border of the tile.
-        let mut sides = core::mem::take(&mut self.fan);
+        let mut sides = std::mem::take(&mut self.fan);
         sides.clear();
         self.turns.retain(|turn| place_and_turn(*turn).0 != 0);
         round(&mut self.turns, u32::from(corner) as i32, u32::from(STEPS), |from, to, _| sides.push((border(from), border(to))));
@@ -173,7 +170,7 @@ impl Fans {
         &mut self,
         low: Corner,
         size: u16,
-        edges: core::ops::Range<usize>,
+        edges: std::ops::Range<usize>,
         before: i32,
         most: usize,
         words: &mut Vec<u32>,

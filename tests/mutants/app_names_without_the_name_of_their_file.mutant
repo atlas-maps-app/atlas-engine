@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/names.rs
 killed-by: -p atlas_app --test names e2e_names_have_their_switch_and_their_files
 --- find
-    Names::new(&names, &letters).map_err(|why| format!("{path} with {drawn}: {why}"))
+    Names::new(&names, &letters).map_err(|why| format!("{} with {}: {why}", path.display(), drawn.display()))
 --- replace
     Names::new(&names, &letters).map_err(str::to_string)
 --- end

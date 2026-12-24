@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_as_bright
 --- find
-0.5 * pow(10.0, 0.25 * kp)
+0.5 * exp2(0.25 * 3.3219281 * kp)
 --- replace
-0.5 * pow(10.0, 0.20 * kp)
+0.5 * exp2(0.20 * 3.3219281 * kp)
 --- end

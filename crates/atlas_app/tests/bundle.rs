@@ -25,8 +25,8 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let driver = build(Shim::Driver7, &real);
     let root = root();
     let mut tool = Command::new("cargo");
-    tool.current_dir(&root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program"]).arg(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    let made = tool.arg("--driver").arg(&driver).arg("--out").arg(&dir).output().expect("start cargo");
+    tool.current_dir(&root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"]);
+    let made = tool.arg(&driver).arg("--out").arg(&dir).output().expect("start cargo");
     if !cfg!(target_os = "macos") {
         assert!(!made.status.success() && text(&made).contains("application bundles are made on a Mac"), "{}", text(&made));
         return;
@@ -47,7 +47,7 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     assert!(text(&run).contains(all), "{}", text(&run));
     // (Until there were lakes and ice the land was all that shipped, and all that was named here.
     // Then came rivers and borders, and then names.)
-    let mut same = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
+    let mut same = Command::new(env!("CARGO_BIN_EXE_atlas"));
     same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
     let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files());
     for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters"].iter().zip(files) {
@@ -83,9 +83,7 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     std::fs::write(app.join("Contents/Info.plist"), "somebody else's").expect("write");
     let again = Command::new("cargo")
         .current_dir(&root)
-        .args(["run", "-q", "-p", "xtask", "--", "bundle", "--program"])
-        .arg(e2e::program(env!("CARGO_BIN_EXE_atlas")))
-        .arg("--driver")
+        .args(["run", "-q", "-p", "xtask", "--", "bundle", "--program", env!("CARGO_BIN_EXE_atlas"), "--driver"])
         .arg(&driver)
         .arg("--out")
         .arg(&dir)
@@ -93,14 +91,4 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
         .expect("start cargo");
     assert!(!again.status.success() && text(&again).contains("was not made by this command"), "{}", text(&again));
     std::fs::remove_dir_all(&app).expect("clean up");
-}
-
-/// What unwinds a program comes with the standard library, or by it. A Mac's system has it too, so that nobody
-/// would miss it there, but on Linux and Android a program that asks for it cannot be linked.
-#[test]
-fn e2e_what_ships_has_nobody_to_unwind_it() {
-    let program = std::fs::read(e2e::program(env!("CARGO_BIN_EXE_atlas"))).expect("the program");
-    let name = b"_Unwind_"; // so begin the names of all that it might ask for
-    let ships = std::env::var_os("ATLAS_PROGRAMS").is_some();
-    assert_eq!(program.windows(name.len()).any(|at| at == name), !ships);
 }

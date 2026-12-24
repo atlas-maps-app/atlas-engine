@@ -1,0 +1,8 @@
+# It is nearest where it should be farthest.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+385_000.56 + farther
+--- replace
+385_000.56 - farther
+--- end

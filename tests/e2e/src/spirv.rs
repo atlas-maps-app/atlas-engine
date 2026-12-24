@@ -86,6 +86,8 @@ pub mod glsl {
     pub const POW: u32 = 26;
     pub const EXP: u32 = 27;
     pub const EXP2: u32 = 29;
+    pub const SMOOTH_STEP: u32 = 49;
+    pub const CROSS: u32 = 68;
 }
 
 const DECORATION_SPEC_ID: u32 = 1;
