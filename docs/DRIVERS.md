@@ -42,13 +42,6 @@ something about is listed here.
   and that it is much better outside (**read**, [18]). This engine asks outside, and takes a 0 for no answer
   (`FrameStats::gpu_ns`). Else the quality of the pictures would climb as if there were time for anything.
   What is too little but not 0 would go unnoticed.
-- **Adreno 5xx, and a set with nothing in it.** Vulkan allows a layout for descriptor sets that names nothing.
-  Between two others such a one crashes the drivers of these GPUs, whatever their version: Godot puts something
-  in there for them (**read in source**, [22]). This engine had one, for programs that read light and shadow on
-  the ground as their third set and have no land or no stars in the others, and made it at every start. Now the
-  layout of the third set stands there as well (`create_cube_layout`), as that of the stars does where there is no
-  land. Nobody has to bind anything for it, for no program reads it. A test looks at all that a whole start says
-  to the driver (`e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it`).
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 
@@ -137,9 +130,6 @@ Open points:
   does this engine: `exp2(y * log2(x))`, and `x * sqrt(x)` for a power of 1.5. Vulkan asks `pow(x, y)`
   to be as exact as the first of these and no more (**read**, [21]). The logarithm of 0 is not defined, so where x can be 0
   it is kept a little above it.
-- **Four numbers in one word.** `unpackUnorm4x8()`, which takes them out, and its three relatives go wrong with Arm's
-  drivers. Dawn does it by hand for all versions of them (**read in source**, [20]). So does this engine with the
-  colours of stars and planets: a shift and a mask.
 
 Two more things the pictures have shown, and tests of the picture look for them:
 
@@ -226,8 +216,6 @@ here; later versions may differ.
 19. Android, `NATIVE_WINDOW_SCALING_MODE_SCALE_TO_WINDOW`, read on 2026-12-24:
     `frameworks/native/libs/nativewindow/include/system/window.h`
 20. Dawn, read on 2026-12-24: github.com/google/dawn
-    (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`, `PolyfillPow`, `PolyfillPackUnpack4x8Norm`)
+    (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`, `PolyfillPow`)
 21. Vulkan specification, precision of GLSL.std.450 instructions:
     docs.vulkan.org/spec/latest/appendices/spirvenv.html
-22. Godot, read on 2026-12-24: github.com/godotengine/godot
-    (`drivers/vulkan/rendering_device_driver_vulkan.cpp`, `adreno_5xx_empty_descriptor_set_layout_workaround`)

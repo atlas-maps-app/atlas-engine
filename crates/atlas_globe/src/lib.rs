@@ -242,7 +242,7 @@ const AHEAD: f64 = 2.0;
 ///
 /// This is the single place where the globe narrows `f64` to `f32` (but for the
 /// Moon, `moon::Moon::pack` and `moon::pack_moonlight`, and for points of light,
-/// `points::pack`). The camera is expressed
+/// `points::emit`). The camera is expressed
 /// in "unit space" (ECEF scaled so the ellipsoid is the unit sphere) and the
 /// cancellation-prone term `|o|² − 1` is computed here in `f64`, so the shader's
 /// ray/ellipsoid intersection stays within a metre from the surface up to 1000 km
@@ -346,10 +346,7 @@ pub fn emit_with(
         packet.add_push_f32(&pack_moonlight(view, place, output));
     }
     if draws_points(&packet.key) {
-        // This one is the whole picture: it has no light, or that of the Moon, for its glare.
-        let glare = moon.and_then(|(moon, _)| points::pack(view, &packet, &moon.light, true));
-        packet.push_len = POINTS_BYTES as u8 - 16;
-        packet.add_push_f32(&glare.unwrap_or_default());
+        packet.push_len = POINTS_BYTES as u8; // zeros: this one is the whole picture
     }
     frame.push(packet)
 }

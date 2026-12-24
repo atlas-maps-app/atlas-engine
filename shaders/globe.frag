@@ -73,7 +73,7 @@ layout(set = 2, binding = 0) uniform mediump samplerCube u_relief;
 layout(location = 0) flat in vec4 v_picture;
 // Only with points of light: where in the picture one is, in pixels (xy), how much of its size one of
 // these is (z), its light, and its glare (shaders/globe.vert).
-layout(location = 1) flat in vec4 v_point;
+layout(location = 1) flat in vec3 v_point;
 layout(location = 2) flat in vec4 v_light;
 layout(location = 3) flat in vec4 v_glare;
 // Only with light and shadow on the ground: where they come from.
@@ -780,14 +780,11 @@ void main() {
             // At a distance of 1 a pixel gets 1/e of the light.
             vec2 away = (gl_FragCoord.xy - v_point.xy) * v_point.z;
             float off = dot(away, away);
-            // What is over white scatters in the eye, and lies over all that is in the picture: the glare of
+            // What is over white scatters in the eye, and lies over all that is around it: the glare of
             // a light at an angle of so many degrees is 1.5e5 / (1 + (angle / 0.045)^2)^1.5 per steradian
-            // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye. But a hundred
-            // times as much does not look a hundred times as bright: this is the logarithm of it, but for
-            // the first 0.002 of white, a step and a half on the screen.
-            float near = inversesqrt(max(off, v_point.w) + 8.927);
-            radiance += v_glare.xyz * max(log2(1.0 + v_glare.w * near * near * near) - 0.2885, 0.0);
-            with_point = radiance;
+            // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye.
+            float near = inversesqrt(off + 8.927);
+            with_point += v_glare.xyz * max(near * near * near - v_glare.w, 0.0);
             if (!hit) { // behind the air, and behind sun and Moon
                 with_point += air * v_light.xyz * max(exp(-off) - v_light.w, 0.0);
             }

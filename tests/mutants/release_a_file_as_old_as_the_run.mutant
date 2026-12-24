@@ -1,9 +1,0 @@
-# The files are as old as the day on which the archive is made, so every run makes another one.
-file: xtask/src/release.rs
-killed-by: -p xtask an_archive_does_not_say_who_made_it
---- find
-        put(136, &format!("{time:011o}"));
---- replace
-        let now = std::time::UNIX_EPOCH.elapsed().map_or(time, |now| now.as_secs());
-        put(136, &format!("{now:011o}"));
---- end

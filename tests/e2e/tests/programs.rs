@@ -252,7 +252,7 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
     assert_eq!(programs, 2304 * OUTPUTS.len() * (usize::from(MAX_TIER) + 1), "every set of parts with every output and tier");
 }
 
-/// The document says how large the programs are, and what is left of the globe's two when parts are off.
+/// The document says how large the programs are, and what is left of the globe's when parts are off.
 /// Whoever changes a shader does not see that this is no longer true.
 #[test]
 fn e2e_the_document_says_how_large_the_programs_are() {
@@ -269,12 +269,6 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
     let on_land = all.with(land).with(Features::ICE);
     let mut room = vec![0; GLOBE_FRAG.len()];
-    // What is left of one of them, in words and in instructions that do work.
-    let mut left = |whole: &[u32], features| {
-        let key = pipeline_key(features, MAX_TIER, OutputMode::LinearHdr);
-        let program = atlas_spirv::cut(whole, &key.spec[..key.spec_len as usize], &mut room).unwrap();
-        (program.len(), Module::parse(program).unwrap().reachable(&[]).unwrap().instructions())
-    };
     for (parts, features) in [
         ("all", on_land.with(LINES).with(POINTS_AND_MOON).with(Features::RELIEF)),
         // (This was all, until there was relief.)
@@ -298,25 +292,11 @@ fn e2e_the_document_says_how_large_the_programs_are() {
         ("land", land),
         ("none", Features::NONE),
     ] {
-        let (words, work) = left(&GLOBE_FRAG, features);
-        right.push(format!("| {parts} | {} | {} |", commas(words), commas(work)));
+        let key = pipeline_key(features, MAX_TIER, OutputMode::LinearHdr);
+        let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+        let work = Module::parse(program).unwrap().reachable(&[]).unwrap().instructions();
+        right.push(format!("| {parts} | {} | {} |", commas(program.len()), commas(work)));
     }
-    // And the one for corners, in words of its own.
-    let points = Features::PLANETS.with(Features::STARS);
-    let everything = on_land.with(LINES).with(Features::MOON).with(points);
-    let [none, planets, stars, most] = [Features::NONE, Features::PLANETS, Features::STARS, everything].map(|on| left(&GLOBE_VERT, on));
-    assert_eq!(left(&GLOBE_VERT, points), stars, "with stars it is the same with planets or without");
-    let relief = [Features::NONE, Features::PLANETS, Features::STARS, everything].map(|on| {
-        let (with, without) = (left(&GLOBE_VERT, on.with(Features::RELIEF)), left(&GLOBE_VERT, on));
-        (with.0 - without.0, with.1 - without.1)
-    });
-    assert_eq!(relief, [relief[0]; 4], "relief takes as much wherever it comes in");
-    right.extend([
-        format!("it has {} words and {} instructions that do work without points of light, ", commas(none.0), commas(none.1)),
-        format!("{} and {} with planets, and {} and {} with stars", commas(planets.0), planets.1, commas(stars.0), stars.1),
-        format!("With everything but relief on it has {} and {}: ", commas(most.0), most.1),
-        format!("Relief takes {} and {} more there.", relief[0].0, relief[0].1),
-    ]);
     right.retain(|line| !said.contains(line));
     assert!(right.is_empty(), "docs/parts/spirv.md does not say:\n{}", right.join("\n"));
 }

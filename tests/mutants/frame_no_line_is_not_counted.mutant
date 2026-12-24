@@ -1,8 +1,0 @@
-# What is drawn where a line may come and none is in sight is missing in what a frame says that it sends.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_is_these_commands_in_this_order
---- find
-let lines = self.line_count().max(usize::from(self.draws_lines()));
---- replace
-let lines = self.line_count();
---- end

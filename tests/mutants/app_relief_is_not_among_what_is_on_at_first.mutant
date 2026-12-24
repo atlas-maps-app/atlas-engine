@@ -1,7 +1,7 @@
 # What a window draws at first does not say whether there are light and shadow, and the key takes
 # away what is not there.
 file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_at_rest_shows_relief_that_comes_late
+killed-by: -p atlas_app --test relief e2e_window_at_rest_has_all_of_the_relief
 --- find
     app.features = shaded(app.features, app.relief.as_ref());
 --- replace

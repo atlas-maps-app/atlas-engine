@@ -8,7 +8,7 @@
 //! of these objects. What it has to see to is said at each of them.
 
 use super::*;
-use atlas_frame::{LAND_WORDS, TILE_WORDS, TileDraw};
+use atlas_frame::{LAND_WORDS, TILE_WORDS};
 use atlas_gpu::{Bindings, MaskImages};
 use atlas_land::shaders_gen::COVER_FRAG;
 use atlas_land::{Corners, paint};
@@ -216,17 +216,17 @@ impl LandLayer {
             corners += u64::from(tile.count);
         }
         // (Only the same ones again and again are as many.) The other vertices of a frame
-        // are three to cover land, three to cover ice, three for no line, three for each packet or as many
-        // as it has stars, and those of names.
+        // are three to cover land, three to cover ice, three for each packet or as many as it has stars,
+        // and those of names.
         let packets: u64 = frame.packets().iter().map(|packet| u64::from(packet.vertex_count)).sum();
-        if 3 * (corners + 3) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
+        if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
-        if !self.has_ice && frame.draws_ice() {
-            return Err(GpuError::InvalidArgument("ice, of a land without any"));
+        if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
+            return Err(GpuError::InvalidArgument("tiles of ice, of a land without any"));
         }
-        if !self.has_lines && frame.draws_lines() {
-            return Err(GpuError::InvalidArgument("lines, of a land without any"));
+        if !self.has_lines && frame.line_count() > 0 {
+            return Err(GpuError::InvalidArgument("tiles with lines, of a land without any"));
         }
         if self.passes[0].framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {
             return Err(GpuError::NoTarget);
@@ -263,8 +263,8 @@ impl LandLayer {
         stats: &mut FrameStats,
     ) {
         let layout = self.bindings.layout;
-        let draws_lines = frame.draws_lines();
-        let it = &self.passes[draws_lines as usize];
+        let has_lines = frame.line_count() > 0;
+        let it = &self.passes[has_lines as usize];
         let mut push = |from: usize, words: &[u32]| {
             let (from, bytes) = (4 * from as u32, size_of_val(words) as u32);
             stats.push_constant_bytes += bytes;
@@ -282,14 +282,13 @@ impl LandLayer {
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             // Lakes are counted together with the land, the other way round.
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-            let covering = if frame.draws_ice() { it.covering_first } else { it.covering };
+            let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
             let mut once = Some(shared);
-            // With no area in sight, what paints the land runs all the same, and paints nothing.
+            // With lines in sight and no area, what paints the land runs all the same, and paints nothing.
             // If nothing were drawn, this part of the pass might not hand on its samples, and the globe would
             // take anything for land: Adreno's drivers are known for that with a pass in which nothing is drawn
-            // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list). Whether they do the same to a part that
-            // only clears its image, as the one for lines, nobody has said, nor that they do not.
+            // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list).
             let nothing = frame.tile_count() == 0;
             for (areas, program, is_needed) in [([land, lakes], covering, nothing), ([ice, &[]], it.icing, false)] {
                 let is_empty = areas.iter().all(|tiles| tiles.is_empty());
@@ -320,17 +319,13 @@ impl LandLayer {
             }
             to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
-            if draws_lines {
+            if has_lines {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
                 // (What `line.vert` draws of an edge depends on how large the picture is. Its triangles end
                 // close behind the picture's sides: where they are cut off there they are off by nothing.)
                 push(0, &frame.land.push);
                 stats.pipeline_binds += 1;
-                // In motion lines may come, and none be in sight yet. Then this is drawn: from the last corner of all
-                // to the word after it, where a line would begin. That is no edge, and nothing is painted.
-                let none = [TileDraw { first: self.count - 2, count: 2, push: [0; TILE_WORDS] }];
-                let instead = none.iter().filter(|_| frame.line_count() == 0);
-                for tile in Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)).chain(instead) {
+                for tile in Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)) {
                     push(LAND_WORDS, &tile.push);
                     let vertices = 3 * (tile.count - 1);
                     (d.vkCmdDraw)(cmd, vertices, 1, 3 * tile.first, 0);

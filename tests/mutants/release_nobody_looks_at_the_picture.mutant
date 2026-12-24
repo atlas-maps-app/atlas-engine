@@ -1,8 +1,0 @@
-# The program in the archive draws something else than the one in the repository, and is published.
-file: xtask/src/release.rs
-killed-by: -p xtask an_archive_that_is_not_right_is_refused
---- find
-    if picture != right {
---- replace
-    if false {
---- end

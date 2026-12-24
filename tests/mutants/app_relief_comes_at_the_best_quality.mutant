@@ -3,7 +3,6 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test relief e2e_window_at_rest_has_all_of_the_relief
 --- find
-        let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
+        let flying = flying || app.relief.is_some();
 --- replace
-        let tier = app.fixed_tier.unwrap_or(if left > 0.0 && app.relief.is_none() { quality[pace].tier() } else { MAX_TIER });
 --- end

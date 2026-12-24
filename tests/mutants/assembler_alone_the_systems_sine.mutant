@@ -1,0 +1,9 @@
+# The sine comes out of the system's library, whose last bit is another one on another system.
+file: assembler/src/sine.rs
+killed-by: -p atlas_assembler --lib sine
+--- find
+let (mut sine, mut cosine) = (x + x * sum(&ODD), 1.0 + sum(&EVEN));
+--- replace
+let (mut sine, mut cosine) = x.sin_cos();
+    let _ = (sum(&ODD), sum(&EVEN));
+--- end

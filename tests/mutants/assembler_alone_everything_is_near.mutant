@@ -1,0 +1,9 @@
+# Every tile beside the one in which something is is said to need it: whoever makes a tile reads
+# nine times as much as there is to do.
+file: assembler/src/rim.rs
+killed-by: -p atlas_assembler --test alone a_tile_needs
+--- find
+tiles.extend(around.filter(has));
+--- replace
+tiles.extend(around);
+--- end

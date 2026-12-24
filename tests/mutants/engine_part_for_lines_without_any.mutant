@@ -1,8 +1,0 @@
-# In motion, where a line may come and none is in sight, nothing is drawn in the part of the pass for lines.
-file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_is_these_commands_in_this_order
---- find
-let instead = none.iter().filter(|_| frame.line_count() == 0);
---- replace
-let instead = none.iter().filter(|_| frame.line_count() == usize::MAX);
---- end

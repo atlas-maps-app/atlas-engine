@@ -1,9 +1,0 @@
-# In flight the program asks for pictures as if nothing moved: each has a program for what is in it, and there is
-# another one whenever ice, a river or a border comes into sight.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_no_program_is_made_for_what_comes_into_sight
---- find
-in_motion: scene.in_motion || self.window.is_handheld(),
---- replace
-in_motion: false,
---- end

@@ -106,17 +106,4 @@ mod tests {
         // Whoever has no time gets one, and who has all time gets all.
         assert_eq!([Duration::ZERO, Duration::MAX].map(|time| done(micros(5000), time)), [1, 4]);
     }
-
-    /// The six whole faces come together, however slow a machine is. Here there is no time at all.
-    #[test]
-    fn the_first_picture_has_light_and_shadow() {
-        let _gpu = e2e::gpu_lock();
-        let ships = e2e::source::root().join("assets/ground.heights").to_str().expect("a path that is text").to_string();
-        let options = ["--window".to_string(), "--heights".to_string(), ships];
-        let args = crate::parse_args(options.into_iter(), false).expect("options");
-        let mut engine = e2e::engine(16, 16, atlas_frame::OutputMode::SdrSrgb);
-        let relief = load(&args, 6, Duration::ZERO, &mut engine).expect("light and shadow");
-        assert_eq!(relief.given(), 6);
-        assert!(engine.relief() > 0, "a picture that is drawn now has nothing to read");
-    }
 }
