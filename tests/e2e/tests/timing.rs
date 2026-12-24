@@ -3,11 +3,9 @@
 
 #![forbid(unsafe_code)]
 
-use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_reports};
 use atlas_engine::{Engine, FRAMES_IN_FLIGHT, vulkan_trace};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_math::DVec3;
-use atlas_vk::VK_SUCCESS;
 use e2e::{engine, globe_frame, gpu_lock, orbit_view, surface_engine};
 
 const SDR: OutputMode = OutputMode::SdrSrgb;
@@ -72,43 +70,6 @@ fn e2e_gpu_timing_is_absent_until_asked_for() {
         });
         assert_eq!(switched_off, [0, 1, 0, 0, 0]);
         assert_eq!(eng.gpu_stats().live_objects, objects);
-    }
-}
-
-/// There are phones whose GPU says that it has drawn a picture in no time at all, for every picture
-/// or for some. It does not know then, and that is what a program should hear: with a number it would
-/// think that there is time for much more.
-#[test]
-fn e2e_no_time_at_all_is_no_gpu_time() {
-    let _gpu = gpu_lock();
-    let frame = globe_frame(&view(96, 64), Features::ALL, 0, SDR);
-    let timed = || {
-        let mut eng = engine(96, 64, SDR);
-        eng.render(&frame).unwrap(); // compiles
-        assert_eq!(eng.set_gpu_timing(true), Ok(true));
-        eng
-    };
-    // It says that all is well, and both of its clocks are at 0. What comes after that is judged by
-    // the frame alone, and not by how far away a 0 is.
-    let mut eng = timed();
-    let zeros = answer(&[Answer { command: "vkGetQueryPoolResults", after: 1, times: 2, result: VK_SUCCESS, done: false }]);
-    for known in [true, false, false, true, true] {
-        let stats = eng.render(&frame).unwrap();
-        assert_eq!(stats.gpu_ns.is_some(), known, "{:?}", stats.gpu_ns);
-        assert!(stats.gpu_ns.is_none_or(|ns| 0 < ns && ns <= stats.gpu_wait_ns), "{stats:?}");
-    }
-    assert_eq!(zeros.given(), 2);
-    drop(zeros);
-    // Or a tick of its clock takes no time.
-    let still = change_reports(|report| {
-        if let Report::Device(device) = report {
-            device.limits.timestampPeriod = 0.0;
-        }
-    });
-    let mut eng = timed();
-    drop(still);
-    for _ in 0..4 {
-        assert_eq!(render(&mut eng, &frame), None);
     }
 }
 

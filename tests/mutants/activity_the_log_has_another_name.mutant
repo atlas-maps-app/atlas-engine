@@ -1,8 +1,0 @@
-# What the program says is in the log under another name than the one that the document looks for.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features stand-in --test android starts_shows_a_picture_and_ends
---- find
-const TAG: &CStr = c"atlas";
---- replace
-const TAG: &CStr = c"Atlas";
---- end

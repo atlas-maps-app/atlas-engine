@@ -1,6 +1,6 @@
 # A picture of ten bits is written as one that is HDR10: viewers show it far too
 # bright.
-file: crates/atlas_app/src/lib.rs
+file: crates/atlas_app/src/main.rs
 killed-by: -p atlas_app --test options e2e_ten_bits_are_written_as_sixteen
 --- find
 if output == OutputMode::Hdr10Pq { atlas_png::encode_rgb16_pq } else { atlas_png::encode_rgb16 }

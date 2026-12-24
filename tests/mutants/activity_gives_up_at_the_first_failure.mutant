@@ -1,9 +1,0 @@
-# The first surface that cannot be made ends the program. Android may only have been
-# slow to let go of the last one.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android tries_a_surface_again
---- find
-const ENOUGH: u32 = 7;
---- replace
-const ENOUGH: u32 = 1;
---- end

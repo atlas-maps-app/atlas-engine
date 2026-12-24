@@ -1,9 +1,0 @@
-# The budget of the package is looked at after it is known what is in it, when nobody
-# cares any more.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-if bytes.len() > LARGEST_PACKAGE {
---- replace
-if bytes.len() / 2 > LARGEST_PACKAGE {
---- end

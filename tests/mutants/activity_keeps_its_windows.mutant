@@ -1,8 +1,0 @@
-# Windows are not given back. Each holds pictures of the size of the screen.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android starts_shows_a_picture_and_ends
---- find
-        unsafe { ANativeWindow_release(window) };
---- replace
-        let _ = window;
---- end

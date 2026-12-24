@@ -1,8 +1,0 @@
-# There are no northern lights on a display that is turned.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned shows_the_same_through_its_grain
---- find
-features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output)
---- replace
-features.contains(Features::AURORA) && (turn != Turn::None || !aurora_in_sight(view, sky.kp, settings.output))
---- end

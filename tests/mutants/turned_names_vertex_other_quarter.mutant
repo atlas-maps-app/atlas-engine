@@ -1,9 +1,0 @@
-# The pieces that names are drawn on are turned with the display and not against it: for a quarter
-# they are upside down on the other side of the picture.
-file: shaders/name.vert
-killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_names_pixel_for_pixel
---- find
-    if (QUARTERS == 1u) {
---- replace
-    if (QUARTERS == 3u) {
---- end

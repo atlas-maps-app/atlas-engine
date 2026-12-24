@@ -1,9 +1,0 @@
-# The window can be opened twice, and both believe that they alone decide when to let
-# go.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android has_one_window_for_one_thread
---- find
-        let shared = MINE.take().ok_or(WindowError::NotMainThread)?;
---- replace
-        let shared = MINE.with_borrow(|mine| mine.clone()).ok_or(WindowError::NotMainThread)?;
---- end

@@ -1,5 +1,5 @@
 # The program does not switch the names on by itself.
-file: crates/atlas_app/src/lib.rs
+file: crates/atlas_app/src/main.rs
 killed-by: -p atlas_app --test names e2e_names_have_their_switch_and_their_files
 --- find
             Features::BORDERS,

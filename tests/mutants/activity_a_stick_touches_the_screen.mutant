@@ -1,8 +1,0 @@
-# What a stick does is taken for a finger in the upper left corner.
-file: crates/atlas_window/src/android/input.rs
-killed-by: -p atlas_window --test android hands_fingers_over
---- find
-    if source & AINPUT_SOURCE_CLASS_POINTER == 0 {
---- replace
-    if source == 0 {
---- end

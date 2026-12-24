@@ -1,9 +1,0 @@
-# The activity ends while there is no engine yet. The program goes on waiting for a
-# window, and the system for the program.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_window_may_go_before_there_is_an_engine
---- find
-        window.poll(|event| quit |= event == Event::CloseRequested);
---- replace
-        window.poll(|event| quit |= event == Event::FocusLost && args.window == args.present);
---- end

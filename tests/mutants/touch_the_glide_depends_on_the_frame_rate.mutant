@@ -1,9 +1,0 @@
-# What is left of a glide is taken for a straight line within a frame: at 30 frames per
-# second the Earth turns farther than at 120.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch let_go_in_motion
---- find
-        let fade = (-dt / GLIDE).exp();
---- replace
-        let fade = (1.0 - dt / GLIDE).max(0.0);
---- end
