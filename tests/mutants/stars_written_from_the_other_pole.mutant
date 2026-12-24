@@ -1,0 +1,8 @@
+# The file has the stars' declination from the north pole on.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test stars e2e_what_is_written_of_stars_is_what_is_read
+--- find
+star.direction.z.clamp(-1.0, 1.0).asin() / PI + 0.5
+--- replace
+0.5 - star.direction.z.clamp(-1.0, 1.0).asin() / PI
+--- end

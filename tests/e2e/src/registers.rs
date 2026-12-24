@@ -1,9 +1,9 @@
 //! How many numbers of 32 bits a program of the GPU has to keep at a time, counted on its SPIR-V. That
 //! takes neither a driver nor a GPU.
 //!
-//! A GPU keeps them in registers, and it has few: Arm's have 64 for each pixel or corner, and work on two of
-//! these side by side if 32 are enough. What does not fit goes to memory and comes back, and that takes far
-//! longer than to calculate (docs/PHONES.md).
+//! A GPU keeps them in registers, and it has few: Arm's have 64 for a pixel or a corner, or 32 for each of two
+//! that they work on side by side. What does not fit goes to memory and comes back, and that takes far longer
+//! than to calculate (docs/PHONES.md).
 //!
 //! The instructions are taken in the order in which they stand. A number is alive from where it is made to
 //! where it is needed for the last time, and what counts is the place where most of them are:
@@ -19,7 +19,9 @@
 //!
 //! It is an estimate. A compiler can do better, by putting instructions into another order, or by working
 //! something out twice instead of keeping it. And it can do worse: numbers that are written or read together
-//! have to be side by side, and copies are made for that.
+//! have to be side by side, and copies are made for that. So with 32 or fewer there can be two at work side by
+//! side, but nothing promises it: with 23 to 27 Mesa's compiler for two of Arm's GPUs found room for two in some
+//! forms of one program and not in others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -270,6 +272,8 @@ impl Reader {
             1..=32 | 37..=50 => side_by_side(&values, count),
             // Determinant, Length, Distance
             33 | 66 | 67 => vec![values.concat()],
+            // UnpackSnorm2x16 to UnpackUnorm4x8: every number out of the same word.
+            60..=64 => vec![values.concat(); count],
             // Cross
             68 => {
                 let (a, b) = (&values[0], &values[1]);
@@ -538,7 +542,7 @@ pub fn most_alive(program: &[u32]) -> Result<usize, String> {
 /// which corner of what this is, or which pixel. (With 58 a program kept all in registers, with 74 it did not, by
 /// Mesa's compiler for two of these GPUs.)
 pub const ROOM: usize = 60;
-/// With so many or fewer they work on two pixels or corners side by side in each place.
+/// The most that each of two could have if they are to be worked on side by side. It is no promise (see above).
 pub const ROOM_FOR_TWO: usize = 32;
 
 /// What is wrong with programs that keep so much. One for corners has [`ROOM`], one for pixels [`ROOM_FOR_TWO`]. If it
@@ -674,6 +678,29 @@ mod tests {
             DONE,
         ];
         assert_eq!((keeps(&[], &pushed[..4]), keeps(&[], pushed)), (Ok(0), Ok(1)));
+    }
+
+    #[test]
+    fn what_is_packed_in_a_word_is_one_number_until_it_is_unpacked() {
+        // OpExtInstImport, and one of its functions: vec4 v = unpackUnorm4x8(word); out = dot(v, v); out = float(word);
+        let about: &[Op] = &[(11, &[60, 0])];
+        let body: &[Op] = &[
+            (ENTRY, &[PUSHED, 50, PUSH, ZERO]),
+            (LOAD, &[UINT, 51, 50]),
+            (128, &[UINT, 52, 51, EIGHT]),
+            (12, &[VEC4, 53, 60, 64, 52]),
+            (148, &[FLOAT, 54, 53, 53]),
+            (STORE, &[OUT, 54]),
+            (112, &[FLOAT, 55, 52]),
+            (STORE, &[OUT, 55]),
+            DONE,
+        ];
+        assert_eq!(keeps(about, body), Ok(5), "four numbers, and the word for later");
+        assert_eq!(keeps(about, &[&body[..6], &[DONE]].concat()), Ok(4));
+        assert_eq!(keeps(about, &[&body[..3], &body[6..]].concat()), Ok(1));
+        // Only the fourth, and later: the word waits for that while four others come and go.
+        let late: &[Op] = &[ARRIVES, (148, &[FLOAT, 54, 40, 40]), (STORE, &[OUT, 54]), body[3], (PART, &[FLOAT, 55, 53, 3])];
+        assert_eq!(keeps(about, &[&body[..3], late, &body[7..]].concat()), Ok(5));
     }
 
     #[test]

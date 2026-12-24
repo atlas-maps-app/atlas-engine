@@ -1,0 +1,8 @@
+# Eyes get used to moonlight as well as to daylight: the night by full Moon looks like a day.
+file: crates/atlas_globe/src/look.rs
+killed-by: -p e2e --test moonlight e2e_a_night_by_full_moon_is_half_as_bright_as_a_day
+--- find
+            light.max(2.0 * share * brightest(&View { sun_dir, ..*view }))
+--- replace
+            light.max(share * brightest(&View { sun_dir, ..*view }))
+--- end

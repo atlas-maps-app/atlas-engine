@@ -1,0 +1,9 @@
+# A program may read stars and draw no points of light: it asks for stars that nobody binds.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
+--- find
+    if reads_stars(&packet.key) && !draws_points(&packet.key) {
+        return Err("stars are points of light");
+    }
+--- replace
+--- end

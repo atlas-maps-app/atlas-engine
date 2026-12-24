@@ -1,7 +1,8 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
 // land, optional graticule, optional atmosphere, optional aurora, optional sun,
-// the output transform, and optional dithering.
+// optional Moon, optional points of light in the sky, the output transform, and
+// optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -31,6 +32,8 @@ layout(constant_id = 10) const bool F_LAND = true; // and what is on it
 layout(constant_id = 11) const bool F_ICE = true;
 layout(constant_id = 12) const bool F_RIVERS = true;
 layout(constant_id = 13) const bool F_BORDERS = true;
+layout(constant_id = 14) const bool F_MOON = true;
+layout(constant_id = 15) const bool F_POINTS = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -40,6 +43,13 @@ layout(push_constant, std430) uniform Push {
     vec4 cam_u; // xyz: up * tan(fov_y / 2)         w: angular size of one pixel
     vec4 cam_f; // xyz: forward                     w: Kp and time (see atlas_globe::pack_sky)
     vec4 sun;   // xyz: direction to the sun (ECEF) w: sun illuminance
+    // Only with the Moon. xyz: direction to it (ECEF), as long as the sine of its angular
+    // radius  w: its radiance where sun and viewer are equally high above its ground
+    vec4 moon;
+    // The light that it throws on the Earth. xyz: where that comes from (unit space)
+    // w: how much of the sun's illuminance it has. If nobody would see it, 0, and it
+    // comes from where the sun is: so there is none in the shadow of the Earth.
+    vec4 moonlight;
 } pc;
 
 // How much of the pixel is land, 0 to 1 (shaders/land.vert). If there is ice in the picture, what
@@ -49,7 +59,14 @@ layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_
 // How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
 
-layout(location = 0) in vec3 v_aside;
+// Where the middle of the picture is, in pixels (xy), and how far it is from one to the next if the
+// picture goes from -1 to 1 (zw).
+layout(location = 0) flat in vec4 v_picture;
+// Only with points of light: where in the picture one is, in pixels (xy), how much of its size one of
+// these is (z), its light, and its glare (shaders/globe.vert).
+layout(location = 1) flat in vec3 v_point;
+layout(location = 2) flat in vec4 v_light;
+layout(location = 3) flat in vec4 v_glare;
 layout(location = 0) out vec4 o_color;
 
 const float PI = 3.14159265358979;
@@ -107,6 +124,10 @@ const float AURORA_TOP = AURORA_HI + AURORA_TALL * KM; // what passes above this
 // unit (docs/parts/sun.md).
 const float SUN_RADIUS = 4.65047e-3;
 
+// What the full Earth makes of the dark side of the Moon, by illuminance of the sun
+// (docs/parts/moon.md).
+const float EARTHSHINE = 0.1218 * 1.19e-4 / PI;
+
 // A fixed pattern over the screen, between 0 and 1, that takes every value
 // equally often, also among any few neighbours ("interleaved gradient noise",
 // Jimenez 2014).
@@ -147,9 +168,27 @@ vec3 extinction(vec3 depth) {
     return exp(-(BETA_R * depth.x + vec3(BETA_M_EXT * depth.y) + BETA_O * depth.z));
 }
 
+// There is no pow() in any program: compilers of some Adreno GPUs crash on it (docs/DRIVERS.md).
+// Vulkan asks it to be as exact as exp2(y * log2(x)), so that costs nothing. But the logarithm of
+// 0 is not defined, and x has to be kept above it.
+
+// How much light goes from one direction into another with this cosine between
+// them, but for a constant factor. x: Rayleigh's law, for air. y: Mie's, for haze,
+// but one divided by it.
+vec2 phases(float mu) {
+    float haze = 1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu; // from 0.04 on
+    return vec2(1.0 + mu * mu, haze * sqrt(haze));
+}
+
+// Whether the planet blocks the sun at p.
+bool dark(vec3 p, vec3 lu) {
+    float b = dot(p, lu);
+    return min(-b, b * b - (dot(p, p) - 1.0)) > 0.0;
+}
+
 // Optical depth from p towards the sun, to the top of the atmosphere. `lu` is
 // the sun direction in unit space, `k` the length of one unit of it (in a).
-// `lit` is false when the planet blocks the sun.
+// `lit` is false when the planet blocks the sun. (Or the same for the Moon.)
 vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
     float b = dot(p, lu);
     float r2 = dot(p, p);
@@ -169,6 +208,13 @@ vec3 sun_depth(vec3 p, vec3 lu, float k, out bool lit) {
         acc += density(altitude(q)) * (u1 * u1 - u0 * u0);
     }
     return acc * (t1 * k);
+}
+
+// The sun's direction in unit space, where rays go through the air and the planet has its shadow. `k` is what
+// `sun_depth` calls so. On its way through the air this asks for it at every step, and does not keep it: a GPU has few
+// registers (see the aurora, below).
+vec3 sun_in_unit_space(float k) {
+    return pc.sun.xyz * (k * vec3(1.0, 1.0, A_OVER_B));
 }
 
 // The aurora needs many numbers, and a GPU has few registers: a Mali 64 for a pixel. What does not
@@ -371,15 +417,16 @@ vec3 tonemap_aces(vec3 x) {
 }
 
 vec3 srgb_oetf(vec3 x) {
-    return mix(1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, 12.92 * x, lessThanEqual(x, vec3(0.0031308)));
+    const vec3 STRAIGHT = vec3(0.0031308); // up to here it is a straight line
+    return mix(1.055 * exp2(log2(max(x, STRAIGHT)) / 2.4) - 0.055, 12.92 * x, lessThanEqual(x, STRAIGHT));
 }
 
 vec3 pq_oetf(vec3 y) {
     // SMPTE ST 2084; y is luminance / 10000 cd/m^2, from 0 to 1.
     const float M1 = 0.1593017578125, M2 = 78.84375;
     const float C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
-    vec3 p = pow(y, vec3(M1));
-    return pow((C1 + C2 * p) / (1.0 + C3 * p), vec3(M2));
+    vec3 p = exp2(M1 * log2(max(y, vec3(1.0e-30)))); // (which is as black as 0)
+    return exp2(M2 * log2((C1 + C2 * p) / (1.0 + C3 * p)));
 }
 
 // The light that the output gives off for a radiance: still linear, but no more
@@ -402,7 +449,14 @@ vec3 shown(vec3 radiance) {
 void main() {
     vec3 o = pc.cam_o.xyz;
     float c = pc.cam_o.w;
-    vec3 dir = pc.cam_f.xyz + v_aside;
+    // How far the ray goes aside on every step ahead. That follows from which pixel this is, and not
+    // from the corners of the triangle: a GPU puts those on a grid, of 1/16 of a pixel on some, and all
+    // that it interpolates goes with them. There is a triangle for every light in the sky, and a pixel
+    // has the very same ray in each of them. (Where an image is turned, as on some phones, `cam_r` and
+    // `cam_u` are what is turned, and nothing here.)
+    vec2 at = (gl_FragCoord.xy - v_picture.xy) * v_picture.zw;
+    vec3 aside = at.x * pc.cam_r.xyz - at.y * pc.cam_u.xyz; // up is towards -y
+    vec3 dir = pc.cam_f.xyz + aside;
     float dir_len = length(dir);
     vec3 d = dir / dir_len;
     vec3 l = pc.sun.xyz;
@@ -418,7 +472,7 @@ void main() {
     // number, however far away the viewer is.
     bool is_far = c > FAR;
     float ahead = is_far ? c - AHEAD : 0.0;
-    o += v_aside * ahead;
+    o += aside * ahead;
     float b = dot(o, d);
     // Where on the ray the viewer is.
     float eye = is_far ? b - ahead * dir_len : 0.0;
@@ -507,7 +561,7 @@ void main() {
                 // Kilorayleighs straight up under an average stretch of the oval,
                 // relative to the sun like everything else.
                 float kp = aurora_kp();
-                light *= 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
+                light *= 0.5 * exp2(0.25 * 3.3219281 * kp) * sun_e / PI; // 10^(kp / 4)
                 light.y *= 0.02 + 0.015 * kp;
             }
             ground = light.x * KR_CURTAIN + light.y * KR_RED;
@@ -569,19 +623,18 @@ void main() {
                 albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
             }
         }
-        ground = albedo * (sun_e / PI) * max(dot(n, l), 0.0);
+        float falls = max(dot(n, l), 0.0); // how much of the sun's light the ground gets
+        if (F_MOON) { // and of the Moon's
+            falls += pc.moonlight.w * max(dot(n, pc.moonlight.xyz), 0.0);
+        }
+        ground = albedo * (sun_e / PI) * falls;
     }
 
     vec3 radiance = ground;
     vec3 air = vec3(1.0); // what the atmosphere lets through along the whole ray
     if (F_ATMOSPHERE) {
-        // The sun in unit space: marching and the planet's shadow use it.
-        vec3 ls = l * vec3(1.0, 1.0, A_OVER_B);
-        vec3 lu = normalize(ls);
-        // The real (ECEF) direction of view, |S^-1 d| / a long.
-        vec3 de = d * vec3(1.0, 1.0, B_OVER_A);
         // Length of one unit-space unit, in a: along the view ray, along the sun ray.
-        vec2 k = vec2(length(de), 1.0 / length(ls));
+        vec2 k = vec2(length(d * vec3(1.0, 1.0, B_OVER_A)), 1.0 / length(l * vec3(1.0, 1.0, A_OVER_B)));
         // Segment of the ray inside the atmosphere shell.
         float disc_top = disc + R_TOP2_M1;
         if (disc_top > 0.0) {
@@ -589,33 +642,58 @@ void main() {
             float t0 = max(-b - sq, eye);
             float t1 = hit ? t_ground : -b + sq;
             if (t1 > t0) {
+                if (hit) {
+                    // Sunlight is attenuated on its way down to the ground too, and moonlight. (That
+                    // comes first, so that nobody has to keep where on the ground this is.)
+                    vec3 from = sun_in_unit_space(k.y);
+                    if (F_MOON) {
+                        if (dot(s, from) < 0.0) {
+                            from = pc.moonlight.xyz;
+                        }
+                    }
+                    bool lit;
+                    vec3 to_sun = sun_depth(s, from, k.y, lit);
+                    ground *= lit ? extinction(to_sun) : vec3(0.0);
+                }
                 float ds = (t1 - t0) / float(VIEW_STEPS);
                 vec3 depth = vec3(0.0); // optical depth from the camera so far
                 vec3 sum_r = vec3(0.0);
                 vec3 sum_m = vec3(0.0);
+                vec2 share; // of what air and haze make of sunlight, what they make of the Moon's
+                if (F_MOON) {
+                    vec3 de = d * vec3(1.0, 1.0, B_OVER_A) / k.x; // the real (ECEF) direction of view
+                    vec2 sun = phases(dot(de, l));
+                    vec2 moon = phases(dot(de, pc.moonlight.xyz));
+                    share = pc.moonlight.w * vec2(moon.x / sun.x, sun.y / moon.y);
+                }
                 for (int i = 0; i < VIEW_STEPS; ++i) {
                     vec3 p = o + d * (t0 + (float(i) + 0.5) * ds);
                     vec3 rho = density(altitude(p)) * (ds * k.x);
+                    vec3 from = sun_in_unit_space(k.y);
+                    vec2 lights = rho.xy;
+                    if (F_MOON) {
+                        // Where the sun does not shine the Moon does. (It does elsewhere too, but there
+                        // it is a 400 000th of what there is.) So a moonlit night takes as many steps as
+                        // a day, and not twice as many.
+                        if (dark(p, from)) {
+                            from = pc.moonlight.xyz;
+                            lights *= share;
+                        }
+                    }
                     bool lit;
-                    vec3 to_sun = sun_depth(p, lu, k.y, lit);
+                    vec3 to_sun = sun_depth(p, from, k.y, lit);
                     if (lit) {
                         vec3 tr = extinction(depth + 0.5 * rho + to_sun);
-                        sum_r += tr * rho.x;
-                        sum_m += tr * rho.y;
+                        sum_r += tr * lights.x;
+                        sum_m += tr * lights.y;
                     }
                     depth += rho;
                 }
-                // Scattering angle between the real directions of view and of the sun.
-                float mu = dot(normalize(de), l);
-                float phase_r = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
-                float phase_m = (1.0 - MIE_G * MIE_G) / (4.0 * PI * pow(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu, 1.5));
-                vec3 inscatter = sun_e * (sum_r * BETA_R * phase_r + sum_m * (BETA_M_SCA * phase_m));
-                if (hit) {
-                    // Sunlight is attenuated on its way down to the ground too.
-                    bool lit;
-                    vec3 to_sun = sun_depth(s, lu, k.y, lit);
-                    ground *= lit ? extinction(to_sun) : vec3(0.0);
-                }
+                // How sunlight turns into the ray follows from the angle between the real directions of view and
+                // of the sun. (With the Moon that has been worked out before. But a compiler that saw that this
+                // is the same would keep it all the way, so it is written differently.)
+                vec2 phase = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k.x);
+                vec3 inscatter = sun_e * (sum_r * BETA_R * (3.0 / (16.0 * PI) * phase.x) + sum_m * (BETA_M_SCA * (1.0 - MIE_G * MIE_G) / (4.0 * PI) / phase.y));
                 air = extinction(depth);
                 radiance = inscatter + ground * air;
             }
@@ -628,7 +706,23 @@ void main() {
         }
     }
 
-    vec3 color = shown(radiance);
+    vec3 with_point = radiance;
+    if (F_POINTS) {
+        if (v_light.w > 0.0) {
+            // At a distance of 1 a pixel gets 1/e of the light.
+            vec2 away = (gl_FragCoord.xy - v_point.xy) * v_point.z;
+            float off = dot(away, away);
+            // What is over white scatters in the eye, and lies over all that is around it: the glare of
+            // a light at an angle of so many degrees is 1.5e5 / (1 + (angle / 0.045)^2)^1.5 per steradian
+            // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye.
+            float near = inversesqrt(off + 8.927);
+            with_point += v_glare.xyz * max(near * near * near - v_glare.w, 0.0);
+            if (!hit) { // behind the air, and behind sun and Moon
+                with_point += air * v_light.xyz * max(exp(-off) - v_light.w, 0.0);
+            }
+        }
+    }
+    vec3 color = shown(with_point);
     if (F_SUN) {
         if (!hit) {
             // From the middle of the sun to that of the pixel. Angles this small
@@ -651,6 +745,71 @@ void main() {
                 // sun. As large a part of the sun's light would be white as well,
                 // and the edge jagged.
                 color = mix(color, shown(radiance + air * (sun_e / (PI * size))), cover);
+            }
+        }
+    }
+    if (F_MOON) { // in front of the sun
+        if (!hit) {
+            float sine = length(pc.moon.xyz);
+            vec3 m = pc.moon.xyz / sine;
+            vec3 off = normalize(d * vec3(1.0, 1.0, B_OVER_A)) - m;
+            float pixel = pc.cam_u.w / dir_len;
+            // It is never drawn less than 1.4 pixels wide, or it would come and go between them.
+            // Then it is fainter for that.
+            float radius = max(sine, 0.7 * pixel);
+            float reach = radius + pixel;
+            // (Twice the square: a chord is longer than the sine, up to that much close to the Moon.)
+            if (dot(off, off) < 2.0 * reach * reach) {
+                // Across the line of sight its middle is the origin and its radius 1. x points
+                // towards the sun, or up if that is behind the viewer, and y to one of the horns.
+                float full = -dot(l, m); // the cosine of the phase angle: 1 at full Moon
+                vec3 side = l + m * full + pc.cam_u.xyz * 1e-4;
+                float slant = length(side);
+                mat2x3 axes = mat2x3(side, cross(m, side)) * (1.0 / slant);
+                vec2 at = off * axes / radius;
+                // A little more than half a pixel. Away from the middle of the picture a pixel is
+                // narrower in that direction than across it.
+                vec2 lean = normalize(pc.cam_f.xyz * vec3(1.0, 1.0, B_OVER_A)) * axes;
+                vec2 h = 0.7 * pixel / radius * sqrt(1.0 - lean * lean);
+                // Four rows through the pixel, of which the middle ones count more. In each the
+                // dark side goes from one limb to the terminator, and the lit one on to the other. (One
+                // after another, and not side by side: that would take 8 more of a GPU's few registers.)
+                vec3 sum = vec3(0.0); // how much of the pixel is covered, how much of it is lit, how bright that is
+                for (int row = 0; row < 4; ++row) {
+                    // (Together a little more than 1. In 32 bits it would be less, and a star that is behind the
+                    // Moon would shine through it, if only by a ten-millionth.)
+                    float counts = (row == 0 || row == 3 ? 0.4375 : 0.9375) / 2.7499995;
+                    float y = at.y + h.y * (0.5 * float(row) - 0.75);
+                    float limb = sqrt(max(1.0 - y * y, 0.0));
+                    float terminator = -full * limb;
+                    float inside = smoothstep(-h.x, h.x, limb - at.x);
+                    sum.x += counts * (inside - smoothstep(-h.x, h.x, -limb - at.x));
+                    float lit = counts * (inside - smoothstep(-h.x, h.x, terminator - at.x));
+                    sum.y += lit;
+                    // How high sun and viewer stand over the middle of what is lit of it.
+                    float x = 0.5 * (max(terminator, at.x - h.x) + min(limb, at.x + h.x));
+                    float eye_up = sqrt(max(limb * limb - x * x, 0.0));
+                    float sun_up = max(x * slant + eye_up * full, 0.0);
+                    sum.z += lit * sun_up / (sun_up + eye_up + 1e-6);
+                }
+                float disc = clamp(sum.x, 0.0, 1.0);
+                float bright = clamp(sum.y, 0.0, 1.0); // (or a little less than nothing)
+                // (Where nothing is lit, `bright` is 0. The driver that tests use makes a number of 0/0
+                // with the next clamp, and none of them can see that another GPU need not.)
+                float light = 2.0 * pc.moon.w * sum.z / max(bright, 1e-6);
+                // The Earth shines on the dark side, the more the thinner the crescent is. To eyes
+                // that are used to the night that would be white like the rest. But beside what
+                // the sun lights it is never more than a glimmer.
+                float dark = 0.5 - 0.5 * full;
+                float earthshine = dark * dark * min(EARTHSHINE * sun_e, 0.05 / pc.cam_r.w);
+                // As with the sun, the covered part of a pixel shows what the output makes of it. (No
+                // mix() here: some drivers work out x + a * (y - x), and then a bright star is still
+                // to be seen where all of the pixel is covered.)
+                vec3 arrives = air * (sine * sine / (radius * radius));
+                for (int i = 0; i < 2; ++i) {
+                    float part = i == 0 ? disc : bright;
+                    color = color * (1.0 - part) + shown(radiance + arrives * (i == 0 ? earthshine : light)) * part;
+                }
             }
         }
     }

@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-(line_aside < 0.0 ? min(line_aside, -LEAST) : max(line_aside, LEAST))
+    float aside = ends[closer].ground[1].y;
 --- replace
-(line_aside < 0.0 ? -1.0 : 1.0)
+    float aside = sign(ends[closer].ground[1].y);
 --- end

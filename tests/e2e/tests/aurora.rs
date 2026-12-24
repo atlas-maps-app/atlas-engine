@@ -909,8 +909,10 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
 /// while the Earth moves through the picture.
 #[test]
 fn e2e_aurora_is_as_tall_from_far_away() {
-    // Rows in 615 km, and how much of the light may be in other rows, or missing.
-    aurora_is_as_tall_from(1.2, &[(20, 0.01), (12, 0.02), (6, 0.03), (3, 0.03)]);
+    // Rows in 615 km, and how much of the light may be in other rows, or missing. Of the two at the end
+    // the upper one has its middle 23 km above all of the light, and still sees much of the red: 17%, which
+    // a program loses that takes such a row for empty. As it is up to 4.5% are off there, and 6% may be.
+    aurora_is_as_tall_from(1.2, &[(20, 0.01), (12, 0.02), (6, 0.03), (3, 0.03), (2, 0.06)]);
 }
 
 /// From the Moon's distance and beyond, too, where a place on the ray that is counted from the

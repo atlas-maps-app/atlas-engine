@@ -1,9 +1,9 @@
-# Where an edge is in the picture is counted from its first end, wherever that is. A million pixels
-# beside the picture 32 bits do not say it well enough, and lines are painted where there are none.
+# The direction of an edge is told from its first end, wherever that is. A million pixels beside the
+# picture 32 bits do not say it well enough, and lines are painted where there are none.
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_lens_too_wide_for_lines_shows_none_where_there_are_none
 --- find
-bool from_last = length(first.xy) * last.z > length(last.xy) * first.z;
+int closer = way_out.x > way_out.y ? 1 : 0;
 --- replace
-bool from_last = false;
+int closer = 0;
 --- end

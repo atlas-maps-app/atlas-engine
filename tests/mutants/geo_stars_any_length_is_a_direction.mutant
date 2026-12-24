@@ -1,0 +1,8 @@
+# The direction to a star may have any length: it is brighter or fainter by that.
+file: crates/atlas_geo/src/stars.rs
+killed-by: -p atlas_geo --test stars what_is_no_star_is_refused
+--- find
+(direction.length() - 1.0).abs() < 1.0e-9
+--- replace
+direction.length() > 0.0
+--- end

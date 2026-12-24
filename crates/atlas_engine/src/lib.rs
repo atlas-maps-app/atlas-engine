@@ -11,7 +11,8 @@
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
 //! The corners of the land's outlines are in the GPU's memory once and for all
-//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]).
+//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]) and the stars
+//! ([`Engine::set_stars`]).
 //!
 //! # Safety boundary
 //!
@@ -37,14 +38,19 @@ extern crate alloc;
 mod land;
 mod names;
 mod packed;
+mod stars;
 pub mod surface;
 
 use alloc::{string::String, vec::Vec};
-use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
+use atlas_frame::{
+    DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
+};
 use atlas_globe::look::aurora_in_sight;
+use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_land::{Corners, Land, with_pixels_around};
+use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
 use atlas_sys::Instant;
@@ -54,6 +60,7 @@ use core::ptr::null;
 use core::time::Duration;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
+use stars::StarLayer;
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
 /// Counts of every Vulkan command issued so far (tests only; see
@@ -115,6 +122,13 @@ pub struct Scene<'a> {
     /// The names, if there are data. The engine has to have their letters
     /// ([`Engine::set_names`]).
     pub names: Option<&'a Names>,
+    /// Where the middle of the Moon is, in ECEF metres (`atlas_geo::moon`).
+    pub moon: Option<DVec3>,
+    /// The planets (`atlas_geo::planets`), or whatever else is a point of light.
+    pub planets: &'a [Light],
+    /// The stars, if there are data, and how the sky is turned (`atlas_geo::stars::to_ecef`). The
+    /// engine has to have them ([`Engine::set_stars`]).
+    pub stars: Option<(&'a Stars, DQuat)>,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
@@ -142,7 +156,21 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
     if let Some(names) = scene.names.filter(|_| features.contains(Features::NAMES)) {
         names.emit(frame, view, settings.output);
     }
-    atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
+    if scene.planets.is_empty() {
+        features = features.without(Features::PLANETS);
+    }
+    let stars = scene.stars.filter(|_| features.contains(Features::STARS));
+    if stars.is_none() {
+        features = features.without(Features::STARS);
+    }
+    atlas_globe::emit_with(frame, view, sky, scene.moon, features, settings.tier, settings.output)?;
+    if features.contains(Features::PLANETS) {
+        atlas_globe::points::emit(frame, view, scene.planets)?;
+    }
+    if let Some((stars, to_ecef)) = stars {
+        atlas_globe::points::emit_stars(frame, view, stars, to_ecef)?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -442,6 +470,8 @@ pub struct Engine {
     land: Option<LandLayer>,
     /// `None` while there are no names, likewise.
     names: Option<NameLayer>,
+    /// `None` while there are no stars, likewise.
+    stars: Option<StarLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -475,6 +505,7 @@ impl Engine {
             timing: None,
             land: None,
             names: None,
+            stars: None,
             failed: false,
             gpu,
         };
@@ -834,8 +865,9 @@ impl Engine {
             self.drop_land();
         }
         let Some(corners) = corners else { return Ok(()) };
-        self.land = Some(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
-        self.fit_land().inspect_err(|_| self.drop_land())
+        let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
+        let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &land.bindings));
+        joined.and_then(|()| self.fit_land()).inspect_err(|_| self.drop_land())
     }
 
     /// Makes what the land needs for the images of the target, of which there are
@@ -861,14 +893,62 @@ impl Engine {
             // (In its passes, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
         }
+        self.forget_programs(atlas_globe::reads_land);
+        if let Some(stars) = &mut self.stars {
+            stars.part(&mut self.gpu);
+        }
+        land.destroy(&mut self.gpu);
+    }
+
+    /// Gives the engine stars, of which it keeps a copy in the GPU's memory, or takes them away. Only an
+    /// engine that has stars renders frames with some of them. Without any (as an engine starts)
+    /// nothing of them exists.
+    ///
+    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from
+    /// then on there are none.
+    pub fn set_stars(&mut self, stars: Option<&Stars>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.stars.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            self.destroy_retired(u64::MAX);
+            self.drop_stars();
+        }
+        if let Some(stars) = stars {
+            let land = self.land.as_ref().map(|land| &land.bindings);
+            self.stars = Some(StarLayer::new(&mut self.gpu, stars, land)?);
+        }
+        Ok(())
+    }
+
+    /// Destroys the stars and the programs that read them. No frame in flight uses any of that.
+    fn drop_stars(&mut self) {
+        let Some(mut stars) = self.stars.take() else { return };
+        self.forget_programs(atlas_globe::reads_stars);
+        stars.destroy(&mut self.gpu);
+    }
+
+    /// Destroys the programs of the globe that read this. No frame in flight uses them.
+    fn forget_programs(&mut self, that_read: fn(&PipelineKey) -> bool) {
         for slot in &mut self.pipelines {
-            if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key)) {
+            if let Some(c) = slot.take_if(|c| that_read(&c.key)) {
                 // SAFETY: a pipeline in the cache is live, and it leaves the cache;
                 // nothing uses it, per the contract above.
                 unsafe { self.gpu.destroy_pipeline(c.pipeline) };
             }
         }
-        land.destroy(&mut self.gpu);
+    }
+
+    /// The layout that the globe's program is made for, and drawn with. The engine has what the
+    /// program reads.
+    fn layout_for(&self, key: &PipelineKey) -> VkPipelineLayout {
+        let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
+        match &self.stars {
+            Some(stars) if atlas_globe::reads_stars(key) => stars.layout(land.is_some()),
+            _ => land.map_or(self.layout, |land| land.bindings.layout),
+        }
     }
 
     /// Gives the engine names and the letters they consist of (`atlas_names::Names::new`), of which
@@ -914,14 +994,14 @@ impl Engine {
     ///
     /// The caller has checked the packet the key belongs to with its part's
     /// `check_packet`, so its settings are valid, and that there is land if it
-    /// draws with that.
+    /// draws with that, and that there are stars.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
             c.last_used = now;
             return Ok((c.pipeline, false));
         }
-        let mut room = [0; GLOBE_FRAG.len()];
+        let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
         let (vert, frag) = programs(key, &mut room)?;
         // A free slot, else the least recently used pipeline that the current
         // frame is not using (one always exists: MAX_PIPELINES >= MAX_PACKETS).
@@ -941,21 +1021,21 @@ impl Engine {
                 victim
             }
         };
-        let (layout, render_pass, subpass) = match &self.land {
-            Some(land) if atlas_globe::reads_land(key) => {
-                let (pass, seen) = land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)));
-                (land.bindings.layout, pass, seen)
-            }
-            _ => (self.layout, self.render_pass, 0),
+        let layout = self.layout_for(key);
+        let (render_pass, subpass) = match &self.land {
+            Some(land) if atlas_globe::reads_land(key) => land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line))),
+            _ => (self.render_pass, 0),
         };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
-        // `main`, use only the push-constant block of that layout, and the mask and
-        // the lines if the key says so (then there are some, see above), and write
-        // one colour. Cut in any way they are valid (`xtask shaders` asks
+        // `main`, use only the push-constant block of that layout, and the mask,
+        // the lines and the stars if the key says so (then there are some, see above),
+        // and write one colour. Cut in any way they are valid (`xtask shaders` asks
         // `spirv-val`), and `check_packet` accepted the settings (see above).
-        let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert: &vert, frag, layout, render_pass, subpass })? };
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass };
+        let points = atlas_globe::draws_points(key);
+        let pipeline = unsafe { if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) } }?;
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
     }
@@ -974,6 +1054,9 @@ impl Engine {
             }
             if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
+            }
+            if atlas_globe::reads_stars(&packet.key) {
+                self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
             }
         }
         if frame.has_ground() {
@@ -1586,20 +1669,26 @@ impl Engine {
         // lines the one that has none for them.
         let land = self.land.as_ref().filter(|_| frame.has_ground());
         let lines = frame.line_count() > 0;
-        let (render_pass, framebuffer, layout) = match land {
-            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image), land.bindings.layout),
-            None => (self.render_pass, self.target.framebuffer(image), self.layout),
+        let (render_pass, framebuffer) = match land {
+            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image)),
+            None => (self.render_pass, self.target.framebuffer(image)),
         };
         // SAFETY: per the contract above; pointers reference live locals; a
         // checked packet's push constants are a multiple of four bytes, lie
         // inside the packet's array and inside the layout's range, and cover
-        // what its program reads.
+        // what its program reads; its vertices are the globe's, or those of
+        // stars that the engine has.
         unsafe {
             // The target, and with land its samples, their counts (of those the
             // stencil, which is the second word of a clear value), its mask, which is
             // not cleared, and the lines.
             let counts = [0.0, f32::from_bits(atlas_gpu::NOTHING), 0.0, 0.0];
-            let clear = [frame.clear_color, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
+            // Where the brightest remains of all that is drawn, a picture begins with the least that a
+            // half float holds: a channel of a float target may be less than none, where a light has a
+            // colour that BT.709 cannot show.
+            let brightest = frame.packets().first().is_some_and(|packet| atlas_globe::draws_points(&packet.key));
+            let begin = if brightest { [-65504.0; 4] } else { frame.clear_color };
+            let clear = [begin, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
                 framebuffer,
@@ -1625,12 +1714,15 @@ impl Engine {
                 land.record(d, cmd, frame, shared, || show(picture), stats);
             }
 
-            let mut bound = VkPipeline::NULL;
+            let (mut bound, mut layout) = (VkPipeline::NULL, VkPipelineLayout::NULL);
             for (packet, &pipeline) in frame.packets().iter().zip(resolved) {
                 if pipeline != bound {
                     (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-                    bound = pipeline;
+                    (bound, layout) = (pipeline, self.layout_for(&packet.key));
                     stats.pipeline_binds += 1;
+                    if let Some(stars) = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(&packet.key)) {
+                        stars.bind(cmd, layout);
+                    }
                 }
                 if packet.push_len > 0 {
                     (d.vkCmdPushConstants)(
@@ -1643,7 +1735,7 @@ impl Engine {
                     );
                     stats.push_constant_bytes += packet.push_len as u32;
                 }
-                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, 0, 0);
+                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, packet.first_vertex, 0);
                 stats.draw_calls += 1;
                 stats.vertices += packet.vertex_count;
             }
@@ -1815,6 +1907,7 @@ impl Drop for Engine {
         self.destroy_retired(u64::MAX);
         self.drop_land();
         self.drop_names();
+        self.drop_stars();
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
         // destroyed before what they use (pipelines before layout and pass;
@@ -1857,12 +1950,15 @@ impl Drop for Engine {
 /// The vertex and the fragment program that `key` asks for, for the driver. It
 /// gets the parts that are on and never hears of the others: a program that
 /// cannot be cut down to them is an error.
-fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<([u32; GLOBE_VERT.len()], &'r [u32]), GpuError> {
+fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<(&'r [u32], &'r [u32]), GpuError> {
     let (vert, frag) = match key.shader {
         atlas_globe::SHADER_ID => (packed::whole(&packed::GLOBE_VERT)?, packed::whole(&packed::GLOBE_FRAG)?),
         _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
     };
-    let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
+    let (for_vert, for_frag) = room.split_at_mut(vert.len());
+    let settings = &key.spec[..key.spec_len as usize];
+    let vert = atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 }
 
@@ -1877,9 +1973,9 @@ mod tests {
     fn a_program_that_cannot_be_cut_is_an_error() {
         let mut key =
             PipelineKey { shader: atlas_globe::SHADER_ID, spec_len: atlas_globe::SPEC_WORDS as u8, spec: [0; atlas_frame::MAX_SPEC_WORDS] };
-        let mut room = [0; GLOBE_FRAG.len()];
+        let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
         let (vert, frag) = programs(&key, &mut room).unwrap();
-        assert!(vert == GLOBE_VERT && frag.len() < GLOBE_FRAG.len());
+        assert!(vert.len() < GLOBE_VERT.len() && frag.len() < GLOBE_FRAG.len());
         assert_eq!(programs(&key, &mut room[1..]), Err(GpuError::InvalidArgument("no room for the program")));
         key.spec_len -= 1;
         assert_eq!(programs(&key, &mut room), Err(GpuError::InvalidArgument("a setting without a value")));

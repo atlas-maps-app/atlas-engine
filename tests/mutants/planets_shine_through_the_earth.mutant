@@ -1,0 +1,8 @@
+# Points of light are drawn over the ground too.
+file: shaders/globe.frag
+killed-by: -p e2e --test planets e2e_lights_set_behind_the_edge_of_the_earth
+--- find
+            if (!hit) { // behind the air, and behind sun and Moon
+--- replace
+            if (true) { // behind the air, and behind sun and Moon
+--- end
