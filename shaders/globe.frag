@@ -371,15 +371,15 @@ vec3 tonemap_aces(vec3 x) {
 }
 
 vec3 srgb_oetf(vec3 x) {
-    return mix(1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, 12.92 * x, lessThanEqual(x, vec3(0.0031308)));
+    return mix(1.055 * exp2(log2(x) * (1.0 / 2.4)) - 0.055, 12.92 * x, lessThanEqual(x, vec3(0.0031308)));
 }
 
 vec3 pq_oetf(vec3 y) {
     // SMPTE ST 2084; y is luminance / 10000 cd/m^2, from 0 to 1.
     const float M1 = 0.1593017578125, M2 = 78.84375;
     const float C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
-    vec3 p = pow(y, vec3(M1));
-    return pow((C1 + C2 * p) / (1.0 + C3 * p), vec3(M2));
+    vec3 p = exp2(M1 * log2(max(y, vec3(1e-30))));
+    return exp2(M2 * log2((C1 + C2 * p) / (1.0 + C3 * p)));
 }
 
 // The light that the output gives off for a radiance: still linear, but no more
@@ -507,7 +507,7 @@ void main() {
                 // Kilorayleighs straight up under an average stretch of the oval,
                 // relative to the sun like everything else.
                 float kp = aurora_kp();
-                light *= 0.5 * pow(10.0, 0.25 * kp) * sun_e / PI;
+                light *= 0.5 * exp2(0.25 * log2(10.0) * kp) * sun_e / PI; // (10 to the power of kp / 4)
                 light.y *= 0.02 + 0.015 * kp;
             }
             ground = light.x * KR_CURTAIN + light.y * KR_RED;
@@ -608,7 +608,8 @@ void main() {
                 // Scattering angle between the real directions of view and of the sun.
                 float mu = dot(normalize(de), l);
                 float phase_r = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
-                float phase_m = (1.0 - MIE_G * MIE_G) / (4.0 * PI * pow(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu, 1.5));
+                float near = inversesqrt(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu);
+                float phase_m = (1.0 - MIE_G * MIE_G) / (4.0 * PI) * (near * near * near);
                 vec3 inscatter = sun_e * (sum_r * BETA_R * phase_r + sum_m * (BETA_M_SCA * phase_m));
                 if (hit) {
                     // Sunlight is attenuated on its way down to the ground too.
