@@ -1,0 +1,9 @@
+# The program does not switch the stars on by itself.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test stars e2e_stars_have_their_switch_and_their_file
+--- find
+            Features::PLANETS,
+            Features::STARS,
+--- replace
+            Features::PLANETS,
+--- end

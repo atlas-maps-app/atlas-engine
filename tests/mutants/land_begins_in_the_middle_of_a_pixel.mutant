@@ -1,9 +1,0 @@
-# Twice as much as an odd number of pixels begins in the middle of one. Where a GPU rounds that, all areas
-# are half a pixel beside the globe and the lines.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land the_picture_is_the_middle_of_a_larger_one
---- find
-        if size % 2 == 0 && twice <= most
---- replace
-        if twice <= most
---- end

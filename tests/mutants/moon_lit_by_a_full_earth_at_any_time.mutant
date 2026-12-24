@@ -1,0 +1,8 @@
+# The Earth shines on the Moon as if it was always full there.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_earth_shines_on_the_dark_side_of_the_moon
+--- find
+float earthshine = dark * dark * min(
+--- replace
+float earthshine = min(
+--- end

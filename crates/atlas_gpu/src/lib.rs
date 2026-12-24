@@ -395,6 +395,8 @@ enum Paints {
     /// Its fragment shader writes two numbers. Of all that is written to a pixel the
     /// most remains, of each of the two.
     Most,
+    /// Its fragment shader writes their colour, and of that the most remains.
+    Brightest,
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
@@ -1407,6 +1409,15 @@ impl Gpu {
         unsafe { self.make_pipeline(desc, Paints::Color) }
     }
 
+    /// The same, but of all that it draws on a pixel the brightest remains, of each colour.
+    ///
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline).
+    pub unsafe fn create_brightest_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(desc, Paints::Brightest) }
+    }
+
     /// # Safety
     /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), except
     /// that where nothing is shaded there is no fragment shader: `frag` is
@@ -1464,7 +1475,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1488,7 +1499,7 @@ impl Gpu {
         };
         let blend_attachment = match paints {
             // (The factors are of no meaning then.)
-            Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
+            Paints::Most | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
             Paints::Color | Paints::Counts | Paints::Counted { .. } => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }

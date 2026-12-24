@@ -31,8 +31,9 @@ trusted:
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
-  is on it, and names, if any.
-  `build_frame` takes an ordinary night, no land and no names.
+  is on it, names, if any, the place of the Moon, the planets, or whatever else is a point of
+  light, and the stars, with how the sky is turned. `build_frame` takes an ordinary night and nothing
+  of all this.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.
@@ -51,9 +52,10 @@ trusted:
 
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
-[land](land.md#budget-asserted-by-tests). With lines 104 more, and 20 for each of theirs:
-[lines](lines.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
-[names](names.md#budget-asserted-by-tests).)
+[land](land.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
+[names](names.md#budget-asserted-by-tests). With the [Moon](moon.md#budget) 32 more. With
+[planets](planets.md#budget) 128, and as many for each that can be seen. With [stars](stars.md#budget)
+the same, and as many for all of them together.)
 
 ## Adaptive quality controller
 
@@ -197,9 +199,10 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 - One render pass and one colour target. The land comes before the globe, names after it, and
   nothing in another order. Vertex and index buffers, depth and further passes come with the first
   mesh part.
-- The engine knows all three parts by name (`resolve_pipelines` and `pipeline_for` the
-  globe's program, `LandLayer` the land's, `NameLayer` those of names). A fourth one needs a new arm
-  in the engine, or the table of parts that would replace them ([architecture](../ARCHITECTURE.md)).
+- The engine knows all parts by name (`resolve_pipelines` and `pipeline_for` the globe's program,
+  `LandLayer` the land's, `NameLayer` those of names, and `StarLayer` has the stars, which the globe's
+  program draws). One with programs of its own needs a new arm in the engine, or the table of parts that
+  would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
   samples. `build_frame` never asks for more than one packet of 32 x 8.

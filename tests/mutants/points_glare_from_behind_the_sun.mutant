@@ -1,0 +1,7 @@
+# A light behind the sun has a glare.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_lights_go_behind_sun_and_moon
+--- find
+                comes *= step(dot(to, pc.sun.xyz), 0.99998919);
+--- replace
+--- end

@@ -1,0 +1,7 @@
+# A clock that is far off carries the orbits to where they are none any more.
+file: crates/atlas_geo/src/planets.rs
+killed-by: -p atlas_geo --test planets there_are_planets_at_any_time
+--- find
+.clamp(-10.0, 10.0)
+--- replace
+--- end

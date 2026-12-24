@@ -1,9 +1,0 @@
-# Areas are drawn to a picture that is twice as wide and twice as high, and only across is told to them:
-# down they are twice as large.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p e2e --test land e2e_a_beach_is_where_the_outlines_have_it
---- find
-    for (i, row) in push[..8].chunks_exact_mut(4).enumerate() {
---- replace
-    for (i, row) in push[..4].chunks_exact_mut(4).enumerate() {
---- end

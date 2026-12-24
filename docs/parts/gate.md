@@ -41,6 +41,8 @@ Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
+star_list(file)             -> Result<Vec<atlas_geo::stars::Star>, Refused>
+stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -124,6 +126,13 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
+- **A list of stars**, the one that [ours](stars.md) are made from: a line of text for each, with six
+  things between commas under a first line that says which. Numbers are plain decimal ones, with as many
+  digits as that list has, places are in the sky, and a star without a colour has none. What it is called
+  is checked to be ASCII without quotes, and not looked at else.
+- **Stars**, the engine's own format of 8 bytes for each, described in `stars.rs` there. Whatever its bits
+  are, they are a star. So nothing is left to be checked but that the brightest come first, that there are
+  as many as the file says, and the checksum.
 
 ## Budget
 
@@ -142,7 +151,8 @@ asked for is not in it).
   of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
   byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
-  names and letters, but for the borders. A GeoTIFF takes as much as
+  names, letters and stars, but for the borders. For a list of stars memory is reserved once, less than
+  2.4 times the size of the file (asserted). A GeoTIFF takes as much as
   the list of its tiles, one of them as it is in the file, and twice that tile unpacked: all of it is
   compared with the limit before the list is made, and used again for the next tile (asserted). A tile
   that cannot be as large as it says, because it has too few bytes for that, is refused before. Heights
@@ -151,7 +161,8 @@ asked for is not in it).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
-- **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4.
+- **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4. **The stars
+  that ship** (5,945, 48 KB) take @READ@ ms.
 - **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to
   read, its borders (77,291 corners in 7,980 parts) 0.4 ms, and their tables (2.0 MB and 1.1 MB)
   0.09 and 0.04 ms.
@@ -232,6 +243,9 @@ asked for is not in it).
   the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
   one that does not, and 20,000 with random damage and a sum that fits.
 - **Names and letters** as well: 300 random files each, the rest the same.
+- **Stars** as well: 200 random files, the rest the same. And lists of them: 100 random ones, 42 lines that
+  break one rule each, a first line with every byte wrong in turn, the list cut off after every byte, and
+  50,000 with random damage, of which only stars come out.
 - **Typefaces** are written by the tests, after the format's definition: 600 random ones, with letters
   put together from others in all the ways there are, tables in any order and characters in ranges
   with gaps. What has to come out is worked out in another way. Every rule is broken once, every
@@ -254,7 +268,7 @@ asked for is not in it).
 
 ## Known flaws
 
-- It has seen eleven real files of map data. Others may use something that is refused here.
+- It has seen eleven real files of map data, and one of stars. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.

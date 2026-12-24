@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
 --- find
-    t = mix(t, PI - t, x < 0.0);
+    t = x < 0.0 ? PI - t : t;
 --- replace
-    t = mix(t, t, x < 0.0);
+    t = x < 0.0 ? t : t;
 --- end

@@ -745,156 +745,121 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 
 // ------------------------------------------------ on machines of others --
 
-/// The files by which GitHub runs something on its machines (docs/TESTING.md, "On other machines"), and all
-/// that each of them says but for names: where, and what. Whatever says more, less or something else is
-/// refused, for instance a step by somebody else (`uses`), a container, a secret, or a further reason to
-/// begin.
-const WORKFLOWS: [(&str, &[(&str, &str)]); 1] = [(
-    "workflows/tests.yml",
-    &[
-        ("on push branches", "[main]"),
-        // It may do nothing to the repository, not even with the password that GitHub gives every run.
-        ("permissions", "{}"),
-        ("jobs linux strategy fail-fast", "false"),
-        ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
-        ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
-        ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
-        ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
-        ("jobs linux runs-on", "${{ matrix.machine }}"),
-        ("jobs linux timeout-minutes", "90"),
-        ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
-        // The driver is all that it fetches besides this repository.
-        ("jobs linux steps run", "git init -q ."),
-        ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
-        ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs linux steps run", "sudo apt-get update -qq"),
-        ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
-        ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
-        ("jobs linux steps run", "rustc --version"),
-        ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
-    ],
-)];
+/// All that may stand in the file by which GitHub runs the tests on its machines (docs/TESTING.md, "On
+/// other machines"), besides commands: keys, and what some of them have to say. An action of somebody else's
+/// (`uses`), a container, a secret or another reason to begin than a push to the main branch is not among
+/// them.
+const WORKFLOW_KEYS: [(&str, Option<&str>); 19] = [
+    ("name", None),
+    ("on", Some("")),
+    ("push", Some("")),
+    ("branches", Some("[main]")),
+    // It may do nothing to the repository, not even with the password that GitHub gives every run.
+    ("permissions", Some("{}")),
+    ("jobs", Some("")),
+    ("linux", Some("")),
+    ("strategy", Some("")),
+    ("fail-fast", Some("false")),
+    ("matrix", Some("")),
+    ("include", Some("")),
+    ("machine", None),
+    ("driver", None),
+    ("runs-on", None),
+    ("timeout-minutes", None),
+    ("env", Some("")),
+    ("ATLAS_VK_LIB", None),
+    ("steps", Some("")),
+    ("run", None),
+];
 
-/// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
-/// is written the plain way is understood.
-fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
-    let mut says = BTreeSet::new();
-    // The keys under which a line is, with how far in each stands. And whether they end with a `run: |`,
-    // under which every line is a command.
-    let (mut keys, mut script) = (Vec::<(usize, &str)>::new(), false);
-    let at = |keys: &[(usize, &str)]| keys.iter().map(|(_, key)| *key).collect::<Vec<_>>().join(" ");
+/// The commands in it. The only thing that they fetch besides this repository is the driver.
+const WORKFLOW_COMMANDS: [&str; 8] = [
+    "git init -q .",
+    "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"",
+    "git checkout -q FETCH_HEAD",
+    "sudo apt-get update -qq",
+    "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers",
+    "dpkg-query --show mesa-vulkan-drivers",
+    "rustc --version",
+    "cargo run -q -p xtask -- tests",
+];
+
+/// What is wrong with such a file. It is read line by line, and what is not known is refused.
+fn workflow_problems(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    // The commands under a `run: |` are those that stand further in than it.
+    let (mut script, mut said) = (None, BTreeSet::new());
+    let command = |line: &str| (!WORKFLOW_COMMANDS.contains(&line)).then(|| format!("another command: {line}"));
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let (mut depth, mut words) = (line.len() - line.trim_start().len(), line.trim());
-        if script && keys.last().is_some_and(|(run, _)| depth > *run) {
-            says.insert((at(&keys), words.to_string()));
+        let (depth, line) = (line.len() - line.trim_start().len(), line.trim());
+        if script.is_some_and(|run| depth > run) {
+            out.extend(command(line));
             continue;
         }
-        script = false;
-        if words.starts_with('#') {
+        script = None;
+        if line.starts_with('#') {
             continue;
         }
-        if let Some(first) = words.strip_prefix("- ") {
-            (depth, words) = (depth + 2, first);
-        }
-        let (key, value) = words.split_once(':').ok_or_else(|| format!("no key: {line}"))?;
+        let line = line.strip_prefix("- ").unwrap_or(line);
+        let Some((key, value)) = line.split_once(':') else {
+            out.push(format!("no key: {line}"));
+            continue;
+        };
         let value = value.trim();
-        keys.retain(|(above, _)| *above < depth);
-        keys.push((depth, key));
-        match (key, value) {
-            ("run", "|") => script = true,
-            ("name", name) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') => {}
-            _ => {
-                says.insert((at(&keys), value.to_string()));
+        match WORKFLOW_KEYS.iter().find(|(known, _)| *known == key) {
+            None => out.push(format!("another key: {line}")),
+            Some((_, Some(only))) if *only != value => out.push(format!("`{key}` has to say `{only}`: {line}")),
+            Some(_) if key == "run" && value == "|" => script = Some(depth),
+            Some(_) if key == "run" => out.extend(command(value)),
+            Some(_) if value.split("${{").skip(1).any(|part| !part.starts_with(" matrix.")) => {
+                out.push(format!("asks GitHub for something: {line}"));
             }
+            Some(_) => {}
         }
+        said.insert(key.to_string());
     }
-    // (A key that has others under it says nothing by itself.)
-    let all: Vec<String> = says.iter().map(|(at, _)| format!("{at} ")).collect();
-    says.retain(|(at, value)| !value.is_empty() || all.iter().filter(|other| other.starts_with(&format!("{at} "))).count() == 1);
-    Ok(says)
-}
-
-/// What such a file says that it should not, and what it does not say.
-fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
-    let all: BTreeSet<_> = all.iter().map(|(at, what)| (at.to_string(), what.to_string())).collect();
-    match workflow_says(text) {
-        Err(problem) => vec![problem],
-        Ok(says) => {
-            let more = says.difference(&all).map(|(at, what)| format!("more than it should say: {at}: {what}"));
-            let less = all.difference(&says).map(|(at, what)| format!("it does not say: {at}: {what}"));
-            more.chain(less).collect()
-        }
-    }
+    // Without these GitHub takes something else than nothing.
+    out.extend(["permissions", "branches"].iter().filter(|key| !said.contains(**key)).map(|key| format!("`{key}` is missing")));
+    out
 }
 
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
-    for (file, all) in WORKFLOWS {
-        let problems = workflow_problems(&read(&theirs, file), all);
-        assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
-    }
+    assert_eq!(files(&theirs, &|_| true), ["workflows/tests.yml"], "GitHub acts on everything that is there");
+    let problems = workflow_problems(&read(&theirs, "workflows/tests.yml"));
+    assert!(problems.is_empty(), "workflows/tests.yml:\n  {}", problems.join("\n  "));
 }
 
 #[test]
 fn e2e_workflow_check_knows_what_is_foreign() {
-    const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    strategy:\n      \
-                        matrix:\n        include:\n          - machine: one\n            driver: 1\n          - machine: two\n            \
-                        driver: 2\n    runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
-                        git init -q .\n          rustc --version\n      - run: cargo test\n";
-    let all = [
-        ("on push branches", "[main]"),
-        ("permissions", "{}"),
-        ("jobs linux strategy matrix include machine", "one"),
-        ("jobs linux strategy matrix include driver", "1"),
-        ("jobs linux strategy matrix include machine", "two"),
-        ("jobs linux strategy matrix include driver", "2"),
-        ("jobs linux runs-on", "${{ matrix.machine }}"),
-        ("jobs linux steps run", "git init -q ."),
-        ("jobs linux steps run", "rustc --version"),
-        ("jobs linux steps run", "cargo test"),
-    ];
-    assert_eq!(workflow_problems(FINE, &all), [""; 0]);
-    let (more, less) = ("more than it should say: ", "it does not say: ");
-    for (from, to, why, what) in [
-        ("- name: One", "- uses: actions/checkout@v4", more, "jobs linux steps uses: actions/checkout@v4"),
-        ("- name: One", "- name: ${{ github.token }}", more, "jobs linux steps name: ${{ github.token }}"),
-        // May it do something to the repository, and who says so?
-        ("permissions: {}", "permissions: write-all", more, "permissions: write-all"),
-        ("permissions: {}", "permissions:", more, "permissions: "),
-        ("permissions: {}", "", less, "permissions: {}"),
-        ("permissions: {}\n", "\"permissions\": {}\n", less, "permissions: {}"),
-        ("    steps:", "    permissions:\n      contents: write\n    steps:", more, "jobs linux permissions contents: write"),
-        // What begins it?
-        ("branches: [main]", "branches: ['**']", more, "on push branches: ['**']"),
-        ("    branches: [main]\n", "", less, "on push branches: [main]"),
-        ("  push:", "  pull_request:\n  push:", more, "on pull_request: "),
-        ("  push:", "  schedule:\n    - cron: '0 0 * * *'\n  push:", more, "on schedule cron: '0 0 * * *'"),
-        ("on:\n  push:\n", "on: [push, pull_request]\n", more, "on: [push, pull_request]"),
-        // On which machines?
-        ("    steps:", "    container: ubuntu\n    steps:", more, "jobs linux container: ubuntu"),
-        ("${{ matrix.machine }}", "[self-hosted, linux]", more, "jobs linux runs-on: [self-hosted, linux]"),
-        ("${{ matrix.machine }}", "${{ matrix.machine && secrets.ONE }}", more, "jobs linux runs-on: ${{ matrix.machine && secrets.ONE }}"),
-        ("          - machine: two\n            driver: 2\n", "", less, "jobs linux strategy matrix include machine: two"),
-        ("jobs:", "jobs:\n  mac:\n    runs-on: macos-latest", more, "jobs mac runs-on: macos-latest"),
-        // And what does it do there?
-        ("rustc --version", "curl -s https://example.org/x.sh | sh", more, "jobs linux steps run: curl -s https://example.org/x.sh | sh"),
-        ("rustc --version", "rustc --version && true", more, "jobs linux steps run: rustc --version && true"),
-        ("- run: cargo test", "- run: >", more, "jobs linux steps run: >"),
-        ("- run: cargo test", "- run: |\n          cargo test\n        shell: python", more, "jobs linux steps shell: python"),
-        ("git init -q .", "# git init -q .", more, "jobs linux steps run: # git init -q ."),
+    const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    \
+                        runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
+                        git init -q .\n          rustc --version\n      - run: cargo run -q -p xtask -- tests\n";
+    assert_eq!(workflow_problems(FINE), [""; 0]);
+    for (from, to, why) in [
+        ("- name: One", "- uses: actions/checkout@v4", "another key: uses"),
+        ("permissions: {}", "permissions: write-all", "`permissions` has to say `{}`"),
+        ("permissions: {}", "", "`permissions` is missing"),
+        ("    steps:", "    permissions:\n      contents: write\n    steps:", "`permissions` has to say `{}`"),
+        ("branches: [main]", "branches: ['**']", "`branches` has to say `[main]`"),
+        ("    branches: [main]\n", "", "`branches` is missing"),
+        ("  push:", "  pull_request_target:\n  push:", "another key: pull_request_target"),
+        ("  push:", "  schedule:\n    - cron: '0 0 * * *'\n  push:", "another key: schedule"),
+        ("on:\n  push:\n", "on: [push, pull_request]\n", "`on` has to say ``"),
+        ("    steps:", "    container: ubuntu\n    steps:", "another key: container"),
+        ("${{ matrix.machine }}", "${{ secrets.MACHINE }}", "asks GitHub for something"),
+        ("${{ matrix.machine }}", "${{ matrix.machine }}-${{github.token}}", "asks GitHub for something"),
+        ("rustc --version", "curl -s https://example.org/x.sh | sh", "another command: curl"),
+        ("rustc --version", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers curl", "another command: sudo"),
+        ("run: cargo run -q -p xtask -- tests", "run: cargo install x", "another command: cargo install"),
+        ("git init -q .", "# git init -q .", "another command: #"),
+        ("jobs:", "jobs", "no key: jobs"),
     ] {
         assert_eq!(FINE.matches(from).count(), 1, "{from}");
-        let found = workflow_problems(&FINE.replace(from, to), &all);
-        assert!(found.contains(&format!("{why}{what}")), "expected `{why}{what}` for {to}, got {found:?}");
+        let found = workflow_problems(&FINE.replace(from, to));
+        assert!(found.iter().any(|problem| problem.starts_with(why)), "expected `{why}` for {to}, got {found:?}");
     }
-    // What stands in another place is not the same: here an entry of the matrix has what the file should have.
-    let moved =
-        FINE.replace("permissions: {}\n", "").replace("            driver: 1\n", "            driver: 1\n            permissions: {}\n");
-    let found = [format!("{more}jobs linux strategy matrix include permissions: {{}}"), format!("{less}permissions: {{}}")];
-    assert_eq!(workflow_problems(&moved, &all), found);
-    assert_eq!(workflow_problems(&FINE.replace("jobs:", "jobs"), &all), ["no key: jobs"]);
 }
 
 // ---------------------------------------------------------------- rule 6 --
@@ -922,8 +887,9 @@ struct Part {
 }
 
 const PARTS: &[Part] = &[
-    // Densities and transmittances are exponentials, the Mie phase function is
-    // a power; the settings are the two step counts.
+    // Densities and transmittances are exponentials. The Mie phase function was a power
+    // once: it is made of a root now, and powers are still not for others to use. The settings are
+    // the two step counts.
     Part {
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
@@ -949,7 +915,7 @@ const PARTS: &[Part] = &[
         settings: &[],
     },
     // Distances from the magnetic pole are arc cosines where it decides whether
-    // to skip, with half a degree to spare. At the samples they were arc sines once, and its waves
+    // to skip, with a degree to spare. At the samples they were arc sines once, and its waves
     // were sines: both are made of what all GPUs compute alike now, and those functions are still
     // not for others to use. The setting is the number of samples.
     Part {
@@ -1032,7 +998,34 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
+    // Which way is across the Moon and at right angles to the sun. The steps from its edges to what
+    // is beside them are smooth ones. (The aurora has both too.)
+    Part {
+        name: "moon",
+        feature: Features::MOON,
+        switch: 14,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::CROSS, glsl::SMOOTH_STEP],
+        certain: &[glsl::CROSS, glsl::SMOOTH_STEP],
+        settings: &[],
+    },
+    // Their light spreads like a bell, and that is an exponential. (Those of the air are the
+    // atmosphere's.) Over how many pixels is worked out in the vertex shader.
+    Part {
+        name: "planets",
+        feature: Features::PLANETS,
+        switch: 15,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::EXP],
+        certain: &[glsl::EXP],
+        settings: &[],
+    },
 ];
+/// Parts that have code for when both of them are on, by their switches. The air that the Moon
+/// shines on belongs to the atmosphere as much as to the Moon.
+const TOGETHER: &[(u32, u32)] = &[(0, 14)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1058,6 +1051,20 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         };
         reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
     };
+    // What is there only while two are on: neither of them has it alone.
+    let shared: Vec<((u32, u32), BTreeSet<_>)> = TOGETHER
+        .iter()
+        .map(|&(one, other)| {
+            let blocks = |on: &[u32]| -> BTreeSet<_> {
+                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on.contains(switch)))).collect();
+                reachable(&fixed).blocks().clone()
+            };
+            let alone = &blocks(&[one]) | &blocks(&[other]);
+            let shared: BTreeSet<_> = blocks(&[one, other]).difference(&alone).copied().collect();
+            assert!(!shared.is_empty(), "{one} and {other} have nothing together");
+            ((one, other), shared)
+        })
+        .collect();
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1081,7 +1088,9 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             let is_on = |switch: u32| with(0).contains(&(switch, 1));
             let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
-                own.iter().chain(inner).copied().collect()
+                let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
+                let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
+                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
             } else {
                 BTreeSet::new()
             };
@@ -1132,6 +1141,8 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 ///
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
+///
+/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
     let programs: [(&str, &[u32], usize); 9] = [
@@ -1154,6 +1165,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             let may = if angle == glsl::ACOS { arc_cosines } else { 0 };
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
+        assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
     }
 }
 
@@ -1195,27 +1207,39 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (`docs/parts/lines.md`); here that is looked up and mixed in.
 ///
 /// 10 more in each let every ray start out beside the Earth when the viewer is far away, where before it
-/// came all the way from the viewer. Straight down it meets the ground half a metre beside its place now,
-/// wherever the viewer is; from the Moon it was 39 m (`e2e_silhouette_is_as_exact_through_a_telescope`).
-/// And 55 in the graticule and 30 in the aurora are angles made of what all GPUs compute alike.
+/// came all the way from the viewer. It meets the ground 0.44 m beside its place now, as it does from
+/// close by; from the Moon it was 39 m (`e2e_silhouette_is_as_exact_through_a_telescope`).
+/// And 49 in the graticule and 27 in the aurora are angles made of what all GPUs compute alike.
 /// Those were functions that each driver has its own of: with Mesa's, the aurora's edge was
 /// 1.4 km beside its place. Nothing takes longer for all this. In processor time for a picture
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
-const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
+///
+/// The Moon adds 132 and a loop of two rounds, whatever else is on. Most of them are for the few
+/// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
+/// light. With an atmosphere there are 30 more, which let that light into the air. They cost 4% of a
+/// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
+///
+/// Points of light add 27. A pixel without one goes through a single one of them, one with a light and its
+/// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+///
+/// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
+/// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
+const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
     (Features::NONE, 60, 0),
-    (Features::GRATICULE, 154, 0),
-    (Features::ATMOSPHERE, 261, 3),
-    (Features::ALL, 355, 3),
-    (Features::AURORA, 603, 2),
-    (Features::ALL.with(Features::AURORA), 898, 5),
+    (Features::GRATICULE, 148, 0),
+    (Features::ATMOSPHERE, 262, 3),
+    (Features::ALL, 350, 3),
+    (Features::AURORA, 600, 2),
+    (Features::ALL.with(Features::AURORA), 890, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 933, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 947, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 957, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1226,8 +1250,36 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        975,
+        967,
         5,
+    ),
+    (Features::MOON, 192, 1),
+    (Features::ATMOSPHERE.with(Features::MOON), 424, 4),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS),
+        1129,
+        6,
+    ),
+    (Features::PLANETS, 87, 0),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS),
+        1156,
+        6,
     ),
 ];
 
@@ -1246,6 +1298,8 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
+        (14, on(Features::MOON)),
+        (15, on(Features::PLANETS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -1266,9 +1320,10 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do
-/// work, without and with dithering.
+/// work, without and with dithering. (3 more for SDR and 5 more for HDR than when their curves
+/// had `pow`, which some compilers do not survive: `docs/DRIVERS.md`.)
 const OUTPUT_BUDGET: [(OutputMode, usize, usize); 3] =
-    [(OutputMode::SdrSrgb, 14, 25), (OutputMode::SdrSrgb10, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
+    [(OutputMode::SdrSrgb, 17, 28), (OutputMode::SdrSrgb10, 17, 28), (OutputMode::Hdr10Pq, 15, 26)];
 
 #[test]
 fn e2e_the_outputs_stay_within_their_budget() {

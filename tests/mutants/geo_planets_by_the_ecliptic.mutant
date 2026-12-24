@@ -1,0 +1,8 @@
+# The equator is taken for the plane of the Earth's orbit.
+file: crates/atlas_geo/src/planets.rs
+killed-by: -p atlas_geo --test planets planets_stand_where_they_are_published_to_stand
+--- find
+turned([x, y, z], 1, 2, 23.439_28f64.to_radians())
+--- replace
+[x, y, z]
+--- end

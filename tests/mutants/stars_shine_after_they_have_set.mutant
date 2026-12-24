@@ -1,0 +1,8 @@
+# The glare of a star stays over the ground after the star has set.
+file: shaders/globe.vert
+killed-by: -p e2e --test stars e2e_stars_set_behind_the_edge_of_the_earth
+--- find
+vec3 comes = exp(-way * vec3(0.05, 0.12, 0.26));
+--- replace
+vec3 comes = exp(-min(way, 1.0) * vec3(0.05, 0.12, 0.26));
+--- end

@@ -1,0 +1,9 @@
+# The direction to a point is measured with the camera's axes as they are where the Earth is a unit
+# sphere: it stands up to a tenth of a degree beside where it is.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+vec2(dot(to, right), -dot(to, above)) / (half_a_screen * half_a_screen * max(dot(to, front), 1e-3))
+--- replace
+vec2(dot(to, r), -dot(to, u)) / (half_a_screen * half_a_screen * max(dot(to, f), 1e-3))
+--- end

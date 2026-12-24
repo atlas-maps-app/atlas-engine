@@ -216,8 +216,10 @@ impl LandLayer {
             corners += u64::from(tile.count);
         }
         // (Only the same ones again and again are as many.) The other vertices of a frame
-        // are three to cover land, three to cover ice, three for each packet, and those of names.
-        if 3 * (corners + 2 + MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
+        // are three to cover land, three to cover ice, three for each packet or as many as it has stars,
+        // and those of names.
+        let packets: u64 = frame.packets().iter().map(|packet| u64::from(packet.vertex_count)).sum();
+        if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
         if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
@@ -243,23 +245,14 @@ impl LandLayer {
     }
 
     /// Records the making of the mask and the drawing of the lines, and goes on to the
-    /// part of the pass that draws what is seen. `shared`: what all tiles of areas share, for the
-    /// viewport that is set. `to_the_picture` sets the one that lines and all else are drawn to.
+    /// part of the pass that draws what is seen.
     ///
     /// # Safety
     /// `cmd` is recording in the first part of a pass begun with this layer's
     /// [`pass`](Self::pass) for such a frame and one of its framebuffers, with viewport and
     /// scissor set; [`check`](Self::check) accepted `frame`; `d` are the commands of the
     /// device that all of this belongs to.
-    pub unsafe fn record(
-        &self,
-        d: &DeviceFns,
-        cmd: VkCommandBuffer,
-        frame: &Frame,
-        shared: &[u32; LAND_WORDS],
-        to_the_picture: impl FnOnce(),
-        stats: &mut FrameStats,
-    ) {
+    pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, frame: &Frame, stats: &mut FrameStats) {
         let layout = self.bindings.layout;
         let has_lines = frame.line_count() > 0;
         let it = &self.passes[has_lines as usize];
@@ -282,13 +275,13 @@ impl LandLayer {
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
             let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
-            let mut once = Some(shared);
+            let mut shared = Some(&frame.land.push);
             for (areas, program) in [([land, lakes], covering), ([ice, &[]], it.icing)] {
                 if areas.iter().all(|tiles| tiles.is_empty()) {
                     continue;
                 }
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
-                if let Some(shared) = once.take() {
+                if let Some(shared) = shared.take() {
                     push(0, shared);
                 }
                 for tile in areas.into_iter().flatten() {
@@ -306,13 +299,12 @@ impl LandLayer {
                 stats.pipeline_binds += 2;
                 stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
-            to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
             if has_lines {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
-                // (What `line.vert` draws of an edge depends on how large the picture is. Its triangles end
-                // close behind the picture's sides: where they are cut off there they are off by nothing.)
-                push(0, &frame.land.push);
+                if let Some(shared) = shared.take() {
+                    push(0, shared);
+                }
                 stats.pipeline_binds += 1;
                 for tile in Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)) {
                     push(LAND_WORDS, &tile.push);

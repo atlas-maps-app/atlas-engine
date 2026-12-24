@@ -4,10 +4,10 @@
 
 ```
 atlas_math      f64 vectors, quaternions                      (no unsafe)
-atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
+atlas_geo       WGS84, sun, Moon, planets, stars, tiles       (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
-atlas_globe     globe part: describes one draw                (no unsafe)
+atlas_globe     globe part: one draw, and one for each planet (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
@@ -21,7 +21,7 @@ atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 assembler       makes the world's files; does not ship        (no unsafe)
-assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
+assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters, stars
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
@@ -31,13 +31,15 @@ Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_na
 roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
 `Frame` holds, and say what their programs can execute. The engine executes it. It
 knows the three parts by name, and they have little in common. The globe is one draw whose
-program depends on the settings. The land is many draws with up to five programs that
-never change, before the globe, in parts of the pass of its own. Names are many draws with one
-program, after the globe, over what it has drawn. Lakes and ice came as more tiles of the same kind
-(`Layer`), rivers and borders as tiles of another kind (`Line`) that are chosen with them. A table
-of parts was meant to replace the names when the second one arrived, and then when a third one
-did. With three of them there is still nothing that such a table would say more shortly than the
-engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
+program depends on the settings, and the same draw again, but smaller, for each planet, and once more, with
+three corners for each star, for all stars. The land is
+many draws with up to five programs that never change, before the globe, in parts of the pass of its
+own. Names are many draws with one program, after the globe, over what it has drawn. Lakes and ice
+came as more tiles of the same kind (`Layer`), rivers and borders as tiles of another kind (`Line`)
+that are chosen with them. A table of parts was meant to replace the names when the second one
+arrived, and then when a third one did. With three of them there is still nothing that such a table
+would say more shortly than the engine does with one file for each of the two that came later
+(`land.rs`, `names.rs`), and one for the memory of the stars (`stars.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
@@ -107,7 +109,7 @@ Four levels, all in use:
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
-   same with `Engine::set_names(None)`.
+   same with `Engine::set_names(None)` and `Engine::set_stars(None)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
@@ -170,8 +172,8 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
 of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
-nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF, and
-outlines of letters out of typefaces
+nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF,
+outlines of letters out of typefaces, and stars out of a list
 (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the

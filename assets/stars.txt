@@ -1,0 +1,9 @@
+stars.lights is made from the list of stars that Sky Map (Stardroid) by its contributors is made with
+(https://github.com/sky-map-team/stardroid, stardroid-v2/source-data/stars.csv, as of commit
+6210669a651093faad16f9a3a7817c9b55af70a6, 2026-12-15), by `cargo run -p xtask -- stars` of the Atlas
+engine. It has where each star is, how bright it is and its colour, but no names, and stars that eyes do
+not tell apart are one. That list goes back to the Yale Bright Star Catalogue, 5th revised edition, by
+D. Hoffleit and W. H. Warren Jr.
+
+That part of Sky Map is under the GNU General Public License, version 3, and so is this file. It is the
+same licence as that of the engine; the file LICENSE has its text.

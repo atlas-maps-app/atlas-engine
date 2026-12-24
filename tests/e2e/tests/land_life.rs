@@ -18,7 +18,7 @@ use e2e::failing::{command, fail_each_call};
 use e2e::land::{World, anywhere};
 use e2e::life::{
     SDR, Simple, above, alone, calls, counting, fails_anywhere, fails_in_a_window, frame_of, list_of, live, more_than_none,
-    moves_to_another_format, norway, seen, shown_as, viewport,
+    moves_to_another_format, norway, seen, shown_as,
 };
 use e2e::{Rng, decode_rgb8, engine, gpu_lock, surface_engine};
 use std::cell::Cell;
@@ -123,9 +123,6 @@ fn e2e_land_costs_what_its_tiles_say() {
     for (name, more) in [
         ("vkCmdBindDescriptorSets", 1),
         ("vkCmdNextSubpass", 1),
-        // (Since the land is drawn to twice as much as the picture: one viewport for that, and one for the
-        // globe. `e2e_a_frame_with_land_is_these_commands_in_this_order` says why.)
-        ("vkCmdSetViewport", 1),
         ("vkCmdBindPipeline", 2),
         ("vkCmdPushConstants", tiles + 1),
         ("vkCmdDraw", tiles + 1),
@@ -514,12 +511,7 @@ fn e2e_a_frame_with_land_is_these_commands_in_this_order() {
              {VK_SUBPASS_CONTENTS_INLINE})",
             none = f32::from_bits(127)
         ),
-        // The land is drawn to twice as much as the picture, and the scissor throws away what is around it.
-        //
-        // Until a second driver was tried there was one viewport for all, the picture. Some drivers cut
-        // triangles off where that ends, and not exactly there: land was missing at the border of the
-        // picture (`e2e_land_goes_on_to_the_border_of_the_picture`).
-        viewport(cmd, [-(w as i32) / 2, -(h as i32) / 2], [2 * w, 2 * h]),
+        format!("vkCmdSetViewport({cmd}, 0, 1, [VkViewport {{ x: 0, y: 0, width: {w}, height: {h}, minDepth: 0, maxDepth: 1 }}])"),
         format!("vkCmdSetScissor({cmd}, 0, 1, [{area}])"),
         // Once for all three programs: they have one layout.
         format!(
@@ -533,9 +525,8 @@ fn e2e_a_frame_with_land_is_these_commands_in_this_order() {
         // A triangle for each edge, which is a corner and the next.
         expected.extend([push(104, 20), draw(3 * (tile.count - 1), 3 * tile.first)]);
     }
-    // All that was counted is land; then the globe, which knows where that is, and is as large as the picture.
-    expected.extend([bind(2), draw(3, 0), viewport(cmd, [0, 0], [w, h])]);
-    expected.push(format!("vkCmdNextSubpass({cmd}, {VK_SUBPASS_CONTENTS_INLINE})"));
+    // All that was counted is land; then the globe, which knows where that is.
+    expected.extend([bind(2), draw(3, 0), format!("vkCmdNextSubpass({cmd}, {VK_SUBPASS_CONTENTS_INLINE})")]);
     expected.extend([bind(3), push(0, 80), draw(3, 0), format!("vkCmdEndRenderPass({cmd})")]);
     assert_eq!(got[..expected.len()], expected);
     let rest: Vec<&str> = got[expected.len()..].iter().map(|line| command(line)).collect();
@@ -1118,9 +1109,7 @@ fn e2e_a_frame_with_ice_is_these_commands_in_this_order() {
     let bind = |n: u32| format!("vkCmdBindPipeline({cmd}, {VK_PIPELINE_BIND_POINT_GRAPHICS}, VkPipeline#{n})");
     let push = |from: u32, bytes: u32| format!("vkCmdPushConstants({cmd}, VkPipelineLayout#1, {BOTH}, {from}, {bytes}, data)");
     let draw = |vertices: u32, first: u32| format!("vkCmdDraw({cmd}, {vertices}, 1, {first}, 0)");
-    // (With the globe the viewport is the picture again: `e2e_a_frame_with_land_is_these_commands_in_this_order`.)
-    let next = [viewport(cmd, [0, 0], [w, h]), format!("vkCmdNextSubpass({cmd}, {VK_SUBPASS_CONTENTS_INLINE})")];
-    let globe_by = |program: u32| [&next[..], &[bind(program), push(0, 80), draw(3, 0)]].concat();
+    let next = format!("vkCmdNextSubpass({cmd}, {VK_SUBPASS_CONTENTS_INLINE})");
     let tiles = |frame: &Frame, layer: Layer| {
         assert!(!frame.tiles_of(layer).is_empty(), "{layer:?}");
         let commands = |tile: &TileDraw| [push(104, 20), draw(3 * (tile.count - 1), 3 * tile.first)];
@@ -1136,8 +1125,7 @@ fn e2e_a_frame_with_ice_is_these_commands_in_this_order() {
         tiles(&frame, Layer::Lakes),
         vec![bind(land_first), draw(3, 0), bind(count)],
         tiles(&frame, Layer::Ice),
-        vec![bind(ice), draw(3, 0)],
-        globe_by(globe),
+        vec![bind(ice), draw(3, 0), next.clone(), bind(globe), push(0, 80), draw(3, 0)],
     ];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
 
@@ -1147,14 +1135,17 @@ fn e2e_a_frame_with_ice_is_these_commands_in_this_order() {
         vec![bind(count), push(0, 104)],
         tiles(&frame, Layer::Land),
         tiles(&frame, Layer::Lakes),
-        vec![bind(land_alone), draw(3, 0)],
-        globe_by(globe_without_ice),
+        vec![bind(land_alone), draw(3, 0), next.clone(), bind(globe_without_ice), push(0, 80), draw(3, 0)],
     ];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
 
     // And under nothing but ice there is nothing to count first.
     let frame = frame_of(&south_pole((w, h)), Some(world), WITH_ALL);
-    let expected = [vec![bind(count), push(0, 104)], tiles(&frame, Layer::Ice), vec![bind(ice), draw(3, 0)], globe_by(globe)];
+    let expected = [
+        vec![bind(count), push(0, 104)],
+        tiles(&frame, Layer::Ice),
+        vec![bind(ice), draw(3, 0), next, bind(globe), push(0, 80), draw(3, 0)],
+    ];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
 
     // The programs. All count and pick as those for land alone do. Only the one that has another

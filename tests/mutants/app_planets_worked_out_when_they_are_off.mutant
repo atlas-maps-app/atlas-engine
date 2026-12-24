@@ -1,0 +1,8 @@
+# The program works out where the planets are also when the part is off.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app moon_and_planets_are_nowhere_when_they_are_off
+--- find
+features.contains(Features::PLANETS).then(
+--- replace
+features.contains(Features::NONE).then(
+--- end

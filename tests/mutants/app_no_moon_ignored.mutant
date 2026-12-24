@@ -1,0 +1,8 @@
+# --no-moon does nothing.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test moon e2e_the_moon_has_its_switch_on_the_command_line
+--- find
+"--no-moon" => a.features = a.features.without(Features::MOON),
+--- replace
+"--no-moon" => {}
+--- end

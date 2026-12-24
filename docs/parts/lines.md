@@ -131,7 +131,7 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | passes | 1, in three parts | 1, in two |
 | draws | one more for each tile with rivers, and for each with borders, those for dashes alone among them (at most 128 each) | see [land](land.md) |
 | pipeline binds | one more | |
-| push constants | 104 bytes more, and 20 for each of those tiles | |
+| push constants | 20 bytes more for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
 | only while the engine has a land with lines | |
@@ -501,21 +501,6 @@ parallel, and did not know how far it reaches along a line: lines beside the pic
 wide for their lines one pixel in 140 showed one, until triangles ended with the picture. No test
 had asked beyond that limit. Now one does.
 
-Then **a second driver** drew it, Mesa's for the CPU, which has nothing in common with SwiftShader
-but the specification. Five tests failed with it. Its lines are the same: in the pictures of these
-tests as many pixels are beside their line, and by as much. What failed was
-
-- **the land.** It ended some pixels before the picture did ([why, and what is done about
-  it](land.md#how-it-is-drawn)). Where land is missing there is sea, and that has the colour of a
-  river.
-- **what a colour was taken for.** Light becomes a number of 16 bits. SwiftShader rounds it, and
-  Mesa's driver leaves out what does not fit. In all pictures of a test the ground was in the same
-  light, so everything that a border covers was off by the same: it seemed 0.08% narrower here,
-  and 0.05% wider there. Now each picture has an exposure of its own.
-- **what was taken for a line.** What jumps is a part of what lines cover. That had been added up
-  from all pixels, also where there is no line but only what light is rounded by. In a picture
-  with few lines both were as much.
-
 ## Known flaws
 
 - **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
@@ -543,10 +528,9 @@ tests as many pixels are beside their line, and by as much. What failed was
   it.
 - **Dashes jump where the level changes**: they are 48 steps long, which is another length on the
   ground on each level. When somebody comes closer they are drawn anew all at once, twice as many.
-  Then up to 63% of what they cover is farther than a pixel from where dashes were before, or will
-  be, and 81% in a picture that has only a few. In one of 300 x 300 pixels that is less than 1% of all
-  it shows. One level could fade into the next. That would take two draws for one, and has not been
-  tried.
+  Then up to 65% of what they cover is farther than a pixel from where dashes were before, or will
+  be. In a picture of 300 x 300 pixels that is less than 1% of all it shows. One level could fade
+  into the next. That would take two draws for one, and has not been tried.
 - Near the horizon dashes are smaller than a pixel. Then they become a line without gaps, thinner
   than others, and fainter where one looks along it.
 - **Where dashes have tiles of their own a line changes its detail where they begin**: they are
@@ -562,13 +546,8 @@ tests as many pixels are beside their line, and by as much. What failed was
   line near shows up to a seventh of one, and everywhere else one of 226,000 or fewer, up to a
   third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
   to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
-- **Closer to the ground than two metres** lines get less exact. An edge may be 5 km long, 32 bits
-  know where its ends are to a quarter of a millimetre, and right before one's eyes a pixel is not
-  much more than that. How far lines are from what they should cover, looking back to where they come
-  from, is 0.01 to 0.041 from 10 to 20 cm up, and 0.02 to 0.044 from 5 to 10 cm. A test looks from 10 to
-  20 cm and allows 0.03. That holds for the places that it looks at, and not for any: with the numbers of
-  five other seeds borders are 0.0302, 0.0250, 0.0214, 0.0349 and 0.0413 off, and rivers 0.0105 to
-  0.0246. The program stays two metres over the ground, other callers need not.
+- **Closer to the ground than 10 cm** lines get less exact: 0.02 to 0.044 off from 5 to 10 cm
+  up. The program stays two metres over it, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
   the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
 - **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at

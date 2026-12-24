@@ -104,14 +104,17 @@ Made when the first layer needs it, and only then are its commands loaded:
   descriptor set with the buffer, the mask and the lines in it.
 
 [Names](names.md) have a buffer and a descriptor set of their own, which consists of nothing else,
-and pipelines whose colours go over what is there (`create_over_pipeline`). For these every target
-has to allow blending, and one that does not is refused (`UnsupportedFormat`). The specification
-asks every device for that in all formats here but one, `A2R10G10B10`, and a window whose surface
-offers others takes one of those.
+and pipelines whose colours go over what is there (`create_over_pipeline`). So have [stars](stars.md), but the
+globe's program reads theirs in the vertex stage, as the second of two sets: the first one is the land's, or an
+empty place for it (`create_joint_layout`). Where there are
+[points of light](planets.md) the brightest of all that is drawn on a pixel remains
+(`create_brightest_pipeline`). For both every target has to allow blending, and one that does not is
+refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
+one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
 
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the eight there are with land, lines and names; a
+- One `VkDeviceMemory` per resource. Fine for the nine there are with land, lines, names and stars; a
   sub-allocator is needed before textures arrive, and tiles that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.

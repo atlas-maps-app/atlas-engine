@@ -28,7 +28,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 14;
+pub const MAX_SPEC_WORDS: usize = 18;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -59,6 +59,12 @@ impl Features {
     pub const BORDERS: Self = Self(1 << 9);
     /// Names of countries, seas and towns. No effect without the data (`atlas_names`).
     pub const NAMES: Self = Self(1 << 10);
+    /// The Moon. No effect if nobody says where it is.
+    pub const MOON: Self = Self(1 << 11);
+    /// The planets, as points of light. No effect if nobody says where they are.
+    pub const PLANETS: Self = Self(1 << 12);
+    /// The stars, likewise. No effect without the data (`atlas_geo::stars`).
+    pub const STARS: Self = Self(1 << 13);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -164,6 +170,8 @@ pub struct PipelineKey {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DrawPacket {
     pub key: PipelineKey,
+    /// The number of its first vertex, which its program can ask for. (Only stars do not begin at 0.)
+    pub first_vertex: u32,
     pub vertex_count: u32,
     pub push_len: u8,
     pub push: [u8; MAX_PUSH_BYTES],
@@ -172,6 +180,7 @@ pub struct DrawPacket {
 impl DrawPacket {
     pub const EMPTY: Self = Self {
         key: PipelineKey { shader: 0, spec_len: 0, spec: [0; MAX_SPEC_WORDS] },
+        first_vertex: 0,
         vertex_count: 0,
         push_len: 0,
         push: [0; MAX_PUSH_BYTES],
@@ -180,9 +189,16 @@ impl DrawPacket {
     /// Copies `words` into the push-constant block (native endianness, as the
     /// GPU reads it).
     pub fn set_push_f32(&mut self, words: &[f32]) {
-        let n = words.len() * 4;
+        self.push_len = 0;
+        self.add_push_f32(words);
+    }
+
+    /// Appends `words` to it, likewise.
+    pub fn add_push_f32(&mut self, words: &[f32]) {
+        let from = self.push_len as usize;
+        let n = from + words.len() * 4;
         assert!(n <= MAX_PUSH_BYTES, "push constants exceed the guaranteed 128 bytes");
-        for (dst, w) in self.push.chunks_exact_mut(4).zip(words) {
+        for (dst, w) in self.push[from..].chunks_exact_mut(4).zip(words) {
             dst.copy_from_slice(&w.to_ne_bytes());
         }
         self.push_len = n as u8;
@@ -427,9 +443,8 @@ impl Frame {
     }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
-        // (What all tiles share is sent once for the areas, and once for the lines.)
-        let kinds = [self.tile_count(), self.line_count()].into_iter().filter(|tiles| *tiles > 0);
-        let land = kinds.map(|tiles| 4 * (LAND_WORDS + tiles * TILE_WORDS)).sum::<usize>();
+        let tiles = self.tile_count() + self.line_count();
+        let land = if tiles == 0 { 0 } else { 4 * (LAND_WORDS + tiles * TILE_WORDS) };
         let names = if self.drawn_len == 0 { 0 } else { 4 * (NAMES_WORDS + self.drawn_len * NAME_WORDS) };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names) as u32
     }
@@ -528,10 +543,7 @@ mod tests {
         }
         let lines = f.push_bytes();
         f.push_tile(TileDraw::EMPTY).unwrap();
-        // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
-        // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
-        let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (4 * TILE_WORDS as u32, 2 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();

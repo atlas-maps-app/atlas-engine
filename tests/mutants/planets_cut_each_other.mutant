@@ -1,0 +1,8 @@
+# Where the light of two points overlaps the last one that is drawn remains, not the brightest.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test planets e2e_lights_beside_each_other_do_not_cut_each_other
+--- find
+if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) }
+--- replace
+if points { self.gpu.create_screen_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) }
+--- end

@@ -15,8 +15,6 @@ pub mod fans;
 pub mod lines;
 pub mod shaders_gen;
 
-pub use choice::with_pixels_around;
-
 use atlas_frame::{Features, Layer, Line};
 use atlas_geo::cube::FACES;
 use atlas_geo::mosaic::{Cover, Mosaic, STEPS};

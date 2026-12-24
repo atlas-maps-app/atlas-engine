@@ -15,6 +15,7 @@ pub mod lines;
 pub mod names;
 pub mod reference;
 pub mod shim;
+pub mod sky;
 pub mod source;
 pub mod spirv;
 
