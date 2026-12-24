@@ -12,6 +12,7 @@ publish.workspace = true
 trace = ["atlas_gpu/trace"]
 
 [dependencies]
+atlas_sys.workspace = true
 atlas_vk.workspace = true
 atlas_gpu.workspace = true
 atlas_frame.workspace = true

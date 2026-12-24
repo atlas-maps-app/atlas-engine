@@ -5,16 +5,15 @@
 //! present, rebuild. What reaches the swapchain image is read back and
 //! judged like every other frame.
 //!
-//! A headless surface may dictate its own size (SwiftShader: 1280 x 720), like
-//! a window does, so these tests take the size from the engine. Those that ask for
-//! others play such a window, for drivers whose surfaces do not (Mesa's).
+//! A headless surface dictates its own size (SwiftShader: 1280 x 720), like
+//! a window does, so these tests take the size from the engine.
 #![forbid(unsafe_code)]
 
 use atlas_engine::{Engine, FRAMES_IN_FLIGHT, MAX_PIPELINES, Settings, build_frame};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, heap_tracking_active};
-use e2e::{Rng, decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine, window_with_a_size_of_its_own};
+use e2e::{Rng, decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine};
 
 fn view_for(eng: &Engine, lon_deg: f64) -> View {
     let (w, h) = eng.size();
@@ -160,7 +159,6 @@ fn e2e_capture_costs_only_the_frames_that_ask_for_it() {
 #[test]
 fn e2e_swapchain_rebuilds_on_request_and_leaks_nothing() {
     let _gpu = gpu_lock();
-    let _window = window_with_a_size_of_its_own();
     let mut eng = surface_engine(640, 360, OutputMode::SdrSrgb);
     let frame = globe_frame(&view_for(&eng, 40.0), Features::GRATICULE, 0, eng.output());
     for _ in 0..FRAMES_IN_FLIGHT + 1 {
@@ -200,7 +198,6 @@ fn e2e_swapchain_rebuilds_on_request_and_leaks_nothing() {
 #[test]
 fn e2e_evicted_pipelines_wait_for_the_frames_in_flight() {
     let _gpu = gpu_lock();
-    let _window = window_with_a_size_of_its_own();
     let mut eng = surface_engine(640, 360, OutputMode::SdrSrgb);
     let out = eng.output();
     let view = view_for(&eng, 40.0);

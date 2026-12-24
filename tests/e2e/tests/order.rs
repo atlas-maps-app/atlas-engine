@@ -16,14 +16,13 @@ use atlas_engine::{Engine, FRAMES_IN_FLIGHT, MAX_PIPELINES, Settings};
 use atlas_frame::{Features, Frame, OutputMode};
 use atlas_math::DVec3;
 use e2e::land::{World, land_frame};
-use e2e::{decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine, window_with_a_size_of_its_own};
+use e2e::{decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine};
 
 const SDR: OutputMode = OutputMode::SdrSrgb;
 
 #[test]
 fn e2e_presented_frames_follow_the_order_rules() {
     let _gpu = gpu_lock();
-    let _window = window_with_a_size_of_its_own();
     // With a display that keeps the image it shows, the images take turns.
     let _display = order::hold_shown_images();
     let mut eng = surface_engine(640, 360, SDR);

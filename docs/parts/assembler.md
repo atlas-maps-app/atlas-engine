@@ -176,10 +176,10 @@ with less (`strokes.rs`):
    that can go while nothing moves by more than 4 steps.
 4. **Dashes** are 48 steps long and 56 apart, 4 to 8 pixels of an ordinary screen and 5 to 10.
    (Towards the edges of a face of the cube tiles are no squares: there they have 3 to 10, and 3
-   to 12.) They are counted along the line, through all tiles that it passes, anew for each level. The file says of every
-   stroke whether it is a dash (1,867 for rivers, and 6,614 for borders). In a tile they stand
-   behind the lines that are drawn as a whole, for on a finer screen they need [other
-   tiles](lines.md#how-it-is-drawn).
+   to 12.) They are counted along the line, through all tiles that it passes, anew for each level.
+   The file says of every stroke whether it is a dash (1,867 for rivers, and 6,614 for borders). In
+   a tile they stand behind the lines that are drawn as a whole, for on a finer screen they need
+   [other tiles](lines.md#how-it-is-drawn).
 5. **Not every level has all lines.** A tile that has finer ones is never drawn larger than 724
    pixels. A line that nobody would see in it even then is not in it. The last level has all,
    for nothing takes its place, however close somebody comes. (All but what is a point there: a

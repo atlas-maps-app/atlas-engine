@@ -8,6 +8,8 @@ use atlas_geo::mosaic::{PIXELS, STEPS};
 use atlas_geo::strokes::seen_from;
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 use core::f64::consts::PI;
 
 /// The largest that a tile is drawn, in pixels in the middle of the picture. An outline is

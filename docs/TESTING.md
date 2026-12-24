@@ -5,9 +5,7 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, Android
-                                # type-check
-cargo run -p xtask -- tests     # the last step of that alone: every test in
-                                # the ledger ran and passed
+                                # type-check, what ships as it ships
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -108,21 +106,6 @@ review, on the argument checks, on the asserted command lists, on the order watc
 and on the validation layer. The command lists say what the author believes the
 specification asks for, with the reasons beside them (`commands.rs`); the layer
 is a second opinion.
-
-## On other machines
-
-After every push to the main branch GitHub runs every test on two machines that are not the one
-where all this is written: Linux on Intel and Linux on ARM, four processors each, with Mesa's
-Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
-specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
-driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. The other steps of `ci` are for whoever publishes.
-
-@@FOUND@@
-
-A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
-driver, no ready-made steps either, and it does not run what somebody proposes.
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 
@@ -243,12 +226,22 @@ run. `ci` does not run the mutants.
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only five crates may contain it, and none may export a macro
-  that contains it. Whether what is inside them is
-  sound is a matter of review.
+- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
+  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
+  it. Whether what is inside them is sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
-  cannot see (`docs/ARCHITECTURE.md`).
+  cannot see (`docs/ARCHITECTURE.md`). Only three crates may ask the system for anything, and the
+  standard library is named in places that tests alone build.
+- **What ships.** Cargo builds a program for tests with the standard library, to be unwound when
+  something fails, and compiles it in another way than for a release. `atlas` ships without all
+  that. So `ci` makes the release builds, and runs the tests that start a program with those as
+  well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
+  leaves out `night.rs`, which is about time, and five tests that have the driver say something
+  wrong: only a build for tests can do that.
+- **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
+  by their compilers, for each processor. Where the NDK is, `atlas` is also linked for Android: only
+  a linker says that every function is there (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
   verified, how large the program is. A program over 600 KB fails. The numbers
@@ -270,6 +263,7 @@ mapped) so a failure can be looked at.
 | area | tests |
 |------|-------|
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
+| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 14 wrong ones rejected |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |

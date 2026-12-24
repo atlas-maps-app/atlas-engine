@@ -11,31 +11,21 @@ much of it [rivers and borders](lines.md) cover.)
   `normalize(s * (1, 1, a/b))`.
 - **Precision.** The CPU packs the camera in unit space and the term
   `c = |o|² − 1` computed in `f64`; the shader uses the cancellation-free near
-  root `t = c / (−b + √(b² − c))`.
-- **From far away** (c > 1, more than 2,600 km up) that is not enough. `b² − c` is a
-  difference of two numbers as large as the square of the distance, and what 32 bits leave
-  out of a ray's direction, some 2e-8 radians, is multiplied by the distance on the way. So the CPU
-  hands over another place: the one straight ahead of the viewer that is nearest to the Earth's
-  centre, worked out in `f64`, and how far ahead it is. The vertex stage says how far a ray goes
-  aside on every step ahead, not where it goes, and that is a small number when the lens is long.
-  From both follows where the ray passes that place, then its own place nearest to the
-  centre, and all ways are counted from there: ground, air and aurora are small numbers, however
-  far away the viewer is. In `f32`, how far a ray passes from the centre is off by this much
-  (rms, in units of a; 100,000 rays at the globe's edge for each, from the real push constants):
+  root `t = c / (−b + √(b² − c))`. **From far away** (c > 1, more than 2,600 km up)
+  `b² − c` is a difference of two numbers as large as the square of the distance. There
+  the shader first goes to the place on the ray that is nearest to the Earth's centre,
+  and counts all ways from it: ground, air and aurora are small numbers then, however far
+  away the viewer is. In `f32`, how far a ray passes from the centre is off by this much
+  (rms, in units of a; 200,000 rays at the globe's edge for each):
 
-  | distance from the centre | 1.02 | 1.3 | 2 | 10 | 60 | 1000 | 4500 |
-  |---|---:|---:|---:|---:|---:|---:|---:|
-  | by `b² − c` | **6e-9** | **5e-8** | 1.8e-7 | 7e-6 | 2.1e-4 | 6e-2 | – |
-  | every ray from the viewer to its nearest place, until 2026-12-23 | | | 5e-8 | 2.5e-7 | 1.5e-6 | 2.5e-5 | 1.1e-4 |
-  | by the place ahead | | | **4e-8** | **4e-8** | **4e-8** | **4e-8** | **4e-8** |
+  | distance from the centre | 1.02 | 1.3 | 2 | 10 | 60 | 1000 |
+  |---|---:|---:|---:|---:|---:|---:|
+  | by `b² − c` | **5e-9** | **4e-8** | 1.6e-7 | 6e-6 | 1.9e-4 | 5e-2 |
+  | by the nearest place | 3e-8 | 4e-8 | **4.8e-8** | **2.3e-7** | **1.3e-6** | **2.2e-5** |
 
-  4e-8 is 24 cm. @@COST@@
-- **Angles** (latitude and longitude for the graticule, the way around the pole and the distance from
-  it for the aurora) are polynomials of the shader's own, `angle` and `degrees_off`. Vulkan has
-  functions for them, but asks for no more than an error of 4096 times that of a rounding, and drivers
-  make use of that: Mesa's `atan` puts the 40th parallel 8 m beside its place, and its
-  `asin` the outer edge of an aurora 1.4 km. Those here are right to 3e-7 radians and 3e-5
-  degrees, on every GPU.
+  The last row is what the direction of the ray allows, 2e-8 radians. Seven instructions
+  of 50, and 0.3 ms of 3.3 on SwiftShader for the bare globe at 1280x720. With all parts
+  on, nothing can be measured.
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
   coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
   covered, fading out over 1 px on each side), in a neutral grey of
@@ -44,7 +34,8 @@ much of it [rivers and borders](lines.md) cover.)
   so it does not depend on how a GPU forms them. The footprint grows with the
   slant of the ground by up to 20 times, which is reached 2.9° above the
   horizon; seen at a lower angle, lines across the view get thinner in
-  proportion, to 1 px at 1.4°.
+  proportion, to 1 px at 1.4°. That does not make it bit-identical on
+  every GPU: see the known flaws.
 - **Surface.** One colour for the sea and lakes, one for land and one for ice, mixed by how
   much of the pixel each has. Without the land part all of it is sea. Rivers have the colour of
   the sea and go over the land, but not over the ice. Borders come last, over the graticule, too.
@@ -99,8 +90,7 @@ was measured there.
 |------|------------------------|--------|
 | `e2e_horizon_is_exact_under_a_telephoto_lens` | geodetic altitude along the ray, `f64` | 0.25° field of view, 2 m up, 5 places: horizon 0 px off. `f32` `c` would be 4 to 6 px off, and the test asserts at least 2 px at each place |
 | `e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel` | the same | 75 poses, 2 m to 30 000 km, sun behind the camera so that no ground is black: 99.94 % of the pixels judged, none wrong |
-| `e2e_silhouette_is_as_exact_from_far_away` | the same | 100 poses, 1.3 to 4500 radii, pixels of 3.3e-6 radians and more: none wrong. By `b² − c`, up to a pixel beside its place from the Moon, 47 from 1000 radii |
-| `e2e_silhouette_is_as_exact_through_a_telescope` | the same | 100 poses, 1.3 to 4500 radii, pixels that show 100 m and more: none wrong. @@TELESCOPE@@ |
+| `e2e_silhouette_is_as_exact_from_far_away` | the same | 100 poses, 1.3 to 4500 radii, pixels of 3.3e-6 radians and more: none wrong. Before, up to a pixel beside its place from the Moon, 47 from 1000 radii |
 | `e2e_limb_has_the_closed_form_size` | tan θ = a / √(d² − b²) from the polar axis, semi-axes a, b / √(d² − a²) from the equatorial plane; no ray casting | 6 views: centre and semi-axes within 0.046 px, no judged pixel wrong |
 | `e2e_graticule_lines_have_true_places_and_one_width` | forward projection of the geodetic line; the 2 px stated above | from above, latitudes 0° to 80°: centres within 0.04 px, widths 1.994 to 2.013 px |
 
@@ -138,16 +128,21 @@ absolute terms.
   |-----------------|-----|-------|----------------------|
   | 2 m to 10 km | 0.2 m | 0.6 m | 0.6 m |
   | 1 000 km | 0.3 m | 0.9 m | 0.6 m |
-  | 3 000 km | 0.5 m | 1.7 m | 1.1 m |
-  | 10 000 km | 0.5 m | 1.7 m | 1.1 m |
-  | 380 000 km (the Moon), or 28 million | 0.5 m | 1.6 m | 1.2 m |
+  | 3 000 km | 0.7 m | 2.7 m | 1.1 m |
+  | 10 000 km | 1.3 m | 5.3 m | 1.9 m |
+  | 30 000 km | 3.2 m | 12 m | 4.7 m |
+  | 380 000 km (the Moon) | 33 m | 123 m | 54 m |
 
-  (With every ray starting out from the viewer, until 2026-12-23, it was 1.5 m from 10 000 km
-  and 39 m from the Moon, 137 m at worst.)
-  Narrowing the camera position explains up to 0.4 m of it. The rest is rounding in the
-  shader's root, mostly along
+  (Where ways are counted from the ray's nearest place, from 2 600 km on, it is mostly less
+  than before. From the Moon it was 1.3 km. From 3 000 km up it was 0.4 m.)
+  Narrowing the camera position explains up to 0.4 m near the surface and
+  2.1 m at 30 000 km. The rest is rounding in the shader's root, mostly along
   the ray, where it does not show. Irrelevant for the base globe; real
   geometry (tiles, buildings) must use relative-to-centre coordinates.
+- **Pixels of less than 3.3e-6 radians** (a lens of 0.2° on 1080 rows) are finer than
+  what `f32` makes of a ray's direction: 2e-8 radians, and 1.4e-7 at worst. At a
+  fifth of that size, 600 pixels for the globe from 4600 radii, 2% of the pixels at its edge
+  are wrong.
 - **Graticule lines break up close to the ground.** One step of
   `f32` longitude is 0.8 m at the equator beyond 57° east or west, 1.5 m
   beyond 115°. Seen from 200 m, straight down, at 36 meridians
@@ -156,6 +151,9 @@ absolute terms.
   1.6 m out of place. At 0.8 m per pixel none was missing, but 38 were not
   2 ± 0.5 px wide. With a 50° field
   of view and 1080 rows, 0.4 m per pixel is an altitude of about 460 m.
+- The graticule is not the same on every GPU. Vulkan allows `atan` an error of
+  4096 ULP, which at longitude 180° is up to 1e-3 rad, 6 km. Drivers are
+  normally far better; only SwiftShader has been measured.
 - A camera below the ellipsoid (inside the Earth) is not handled. Every ray
   that points down shows the surface overhead, mirrored through the camera,
   without graticule lines; every ray that points up misses the ground and is

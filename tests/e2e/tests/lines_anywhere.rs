@@ -13,11 +13,11 @@ use atlas_engine::{Engine, Settings};
 use atlas_frame::{Features, Frame, Line, MAX_DENSITY, OutputMode, View};
 use atlas_geo::{ecef_to_geodetic, enu_basis};
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use e2e::land::{Pixels, engine_with, land_frame, lit, shoot_land};
 use e2e::lines::{Found, LINES, Limits, along, crossings, draw, finest, in_short_pieces, low_over, shipped_on_all_land, toward, woven};
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
-use e2e::{Rng, decode_rgb8, engine, gpu_lock, light_of};
+use e2e::{Rng, decode_rgb8, engine, gpu_lock};
 
 const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
 
@@ -500,7 +500,7 @@ fn e2e_lines_do_not_flash_when_the_viewer_moves() {
 /// What a picture says: light, or the steps of a screen.
 fn numbers(eng: &Engine) -> Vec<[f64; 3]> {
     let of = |bytes: &[u8]| match eng.output() {
-        OutputMode::LinearHdr => [0, 2, 4].map(|at| f64::from(light_of([bytes[at], bytes[at + 1]]))),
+        OutputMode::LinearHdr => [0, 2, 4].map(|at| f64::from(f16_to_f32(u16::from_le_bytes([bytes[at], bytes[at + 1]])))),
         OutputMode::SdrSrgb => decode_rgb8(eng.pixel_layout(), bytes)[0].map(f64::from),
         OutputMode::SdrSrgb10 | OutputMode::Hdr10Pq => {
             let packed = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);

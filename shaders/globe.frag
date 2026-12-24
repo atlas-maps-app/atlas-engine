@@ -34,8 +34,6 @@ layout(constant_id = 13) const bool F_BORDERS = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
-                // Of a viewer who is far away (w > FAR): the place straight ahead that is
-                // nearest to the Earth's centre, and how far ahead that is, plus AHEAD.
     vec4 cam_r; // xyz: right * tan(fov_x / 2)      w: exposure
     vec4 cam_u; // xyz: up * tan(fov_y / 2)         w: angular size of one pixel
     vec4 cam_f; // xyz: forward                     w: Kp and time (see atlas_globe::pack_sky)
@@ -49,7 +47,7 @@ layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_
 // How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
 
-layout(location = 0) in vec3 v_aside;
+layout(location = 0) in vec3 v_dir;
 layout(location = 0) out vec4 o_color;
 
 const float PI = 3.14159265358979;
@@ -71,7 +69,6 @@ const float GRATICULE_MAX_LAT = 1.48352986; // 85 degrees: meridians stop here
 // |o|^2 - 1 of a viewer who is far away: from 1.41 radii on, 2 600 km up. There both ways
 // to find the globe's edge are about as exact (docs/parts/globe.md).
 const float FAR = 1.0;
-const float AHEAD = 2.0; // (keep in sync with atlas_globe)
 
 // Atmosphere (Bruneton/Hillaire Earth parameters), lengths in units of a.
 const float R_TOP = 1.0 + 100000.0 / WGS84_A;
@@ -109,22 +106,6 @@ const float SUN_RADIUS = 4.65047e-3;
 // Jimenez 2014).
 float grain(vec2 pixel) {
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
-}
-
-// The angle around the middle at which (x, y) is, from -PI to PI, as exact as 32 bits
-// can hold it: to 3e-7. (Of atan and asin Vulkan asks no more than 4096 times the error
-// of a rounding, and drivers make use of that. With Mesa's, lines of the graticule were
-// up to 21 m beside their places, and the aurora 1.4 km. This only adds and multiplies, which
-// all GPUs do alike.)
-float angle(float y, float x) {
-    vec2 a = abs(vec2(x, y));
-    float q = min(a.x, a.y) / max(max(a.x, a.y), 1e-30);
-    float z = q * q;
-    float t = q * (0.999999344 + z * (-0.333298594 + z * (0.199465662 + z * (-0.139086306
-        + z * (0.0964220017 + z * (-0.055912368 + z * (0.0218629874 - z * 0.00405457569)))))));
-    t = a.y > a.x ? 0.5 * PI - t : t;
-    t = x < 0.0 ? PI - t : t;
-    return y < 0.0 ? -t : t;
 }
 
 // Relative density of (Rayleigh, Mie, ozone) at altitude h.
@@ -174,14 +155,6 @@ float aurora_reach(float kp) {
 }
 float aurora_hole(float kp) {
     return 8.1 + 1.03 * kp;
-}
-
-// How many degrees from the pole a place is that has this sine, as far as 46, and 46 from
-// there on, where there is no aurora any more: to 3e-5, or 3 m on the ground (see `angle`).
-float degrees_off(float sine) {
-    sine = min(sine, 0.7193);
-    float z = sine * sine;
-    return sine * (57.2953453 + z * (9.57094002 + z * (3.99132299 + z * (4.36624289 + z * (-3.18622351 + z * 6.85921478)))));
 }
 
 // Whether the oval can be anywhere on the way from pa to pb. Seen from the
@@ -240,7 +213,7 @@ vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time, Widths w) {
     // Curtains and their rays stand along the magnetic field. A field line of
     // a dipole climbs as the square of that sine: what counts is the place
     // where the one through p comes down to 114 km.
-    float colat = degrees_off(off * sqrt(AURORA_FOOT / length(p)));
+    float colat = degrees(asin(min(off * sqrt(AURORA_FOOT / length(p)), 1.0)));
     float noon = 0.5 - 0.5 * a.x / max(off, 1e-6); // 0 at magnetic midnight, 1 at noon
     // The oval reaches further from the pole at night than by day.
     float edge = aurora_reach(kp) - (8.0 + 0.7 * kp) * noon;
@@ -250,7 +223,7 @@ vec4 aurora_at(vec3 p, vec3 night, vec3 east, float kp, float time, Widths w) {
         return vec4(-1.0, 0.0, 0.0, h);
     }
     float band = smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.6, 1.0, u)) * (1.0 - 0.75 * noon);
-    float phi = angle(a.y, a.x) / (2.0 * PI);
+    float phi = atan(a.y, a.x) / (2.0 * PI);
     // Folds at four scales. All but the largest are bent by waves of their own.
     vec4 bend = wave(vec4(5.0, 23.0, 89.0, 3.0) * phi + vec4(1.0, -5.0, 13.0, 0.0) * time);
     vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
@@ -378,30 +351,23 @@ vec3 shown(vec3 radiance) {
 void main() {
     vec3 o = pc.cam_o.xyz;
     float c = pc.cam_o.w;
-    vec3 dir = pc.cam_f.xyz + v_aside;
-    float dir_len = length(dir);
-    vec3 d = dir / dir_len;
+    float dir_len = length(v_dir);
+    vec3 d = v_dir / dir_len;
     vec3 l = pc.sun.xyz;
     float sun_e = pc.sun.w;
 
     // Ray / unit sphere. `c` arrives f64-accurate, and the near root uses the
     // cancellation-free form c / (-b + sqrt(disc)).
-    // From far away `b * b - c` is a difference of two numbers as large as the square of the
-    // distance, in which the small one that counts is lost, and so is what 32 bits leave
-    // out of a direction, times the distance. There `o` is a place near the Earth: the ray
-    // passes it as far aside as it goes on the way there. And ways along the ray begin at
-    // its own place nearest to the centre, so that everything near the Earth is a small
-    // number, however far away the viewer is.
-    bool is_far = c > FAR;
-    float ahead = is_far ? c - AHEAD : 0.0;
-    o += v_aside * ahead;
     float b = dot(o, d);
-    // Where on the ray the viewer is.
-    float eye = is_far ? b - ahead * dir_len : 0.0;
-    bool down = (is_far ? eye : b) < 0.0;
-    o -= d * (is_far ? b : 0.0);
-    c = is_far ? dot(o, o) - 1.0 : c;
-    b = is_far ? 0.0 : b;
+    bool down = b < 0.0;
+    // Where on the ray the viewer is. From far away `b * b - c` is a difference of two
+    // numbers as large as the square of the distance, in which the small one that counts
+    // is lost. There, ways along the ray begin at its place nearest to the centre, so that
+    // everything near the Earth is a small number.
+    float eye = c > FAR ? b : 0.0;
+    o -= d * eye;
+    c = c > FAR ? dot(o, o) - 1.0 : c;
+    b -= eye;
     float disc = b * b - c;
     bool hit = disc > 0.0 && down;
     float t_ground = 0.0;
@@ -444,14 +410,14 @@ void main() {
             albedo = mix(albedo, its_albedo, land);
         }
         if (F_GRATICULE) {
-            float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
-            float lon = angle(s.y, s.x);
+            float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
+            float lon = atan(s.y, s.x);
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
             float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
-            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
+            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * cos(lat);
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
             float line = clamp(1.5 - dist / w, 0.0, 1.0);
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);

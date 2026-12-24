@@ -11,11 +11,11 @@ use atlas_engine::{Engine, PixelLayout, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, FrameTarget, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::look::NIGHT_EXPOSURE;
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use e2e::atmosphere_reference::{EARTH, Quadrature, sun_transmittance};
 use e2e::aurora_reference::{Aurora, LAYER, Place, curtain, kilorayleigh, magnetic_pole};
 use e2e::reference::{bt709_to_bt2020, pq_oetf, screen_ray, srgb_oetf, tonemap_aces};
-use e2e::{Rng, SUN, decode_rgb8, engine, gpu_lock, light_of};
+use e2e::{Rng, SUN, decode_rgb8, engine, gpu_lock};
 use std::f64::consts::PI;
 
 const LINEAR: OutputMode = OutputMode::LinearHdr;
@@ -38,7 +38,7 @@ fn shoot(eng: &mut Engine, view: &View, sky: Sky, features: Features, tier: u8) 
     let mut frame = Frame::new();
     build_frame_under(&mut frame, view, &sky, &Settings { features, tier, output: LINEAR }).expect("frame");
     eng.render(&frame).expect("render");
-    let half = |b: &[u8]| light_of([b[0], b[1]]) as f64;
+    let half = |b: &[u8]| f16_to_f32(u16::from_le_bytes([b[0], b[1]])) as f64;
     let mut out: Vec<[f64; 3]> = eng.pixels().chunks_exact(8).map(|p| [half(&p[0..2]), half(&p[2..4]), half(&p[4..6])]).collect();
     for (n, rgb) in out.iter_mut().enumerate() {
         if sunlit(view, n as u32 % view.width, n as u32 / view.width) {
@@ -65,7 +65,7 @@ fn drawn(eng: &mut Engine, view: &View, sky: Sky, features: Features, samples: O
     build_frame_under(&mut frame, view, &sky, &Settings { features, tier: 3, output: LINEAR }).expect("frame");
     let frame = if let Some(samples) = samples { with_samples(frame, samples) } else { frame };
     eng.render(&frame).expect("render");
-    let half = |b: &[u8]| light_of([b[0], b[1]]) as f64;
+    let half = |b: &[u8]| f16_to_f32(u16::from_le_bytes([b[0], b[1]])) as f64;
     eng.pixels().chunks_exact(8).map(|p| [half(&p[0..2]), half(&p[2..4]), half(&p[4..6])]).collect()
 }
 
@@ -846,7 +846,7 @@ fn e2e_every_tier_of_the_aurora_is_as_exact_as_documented() {
         eng.render(&if let Some(samples) = samples { with_samples(frame, samples) } else { frame }).expect("render");
         eng.pixels().to_vec()
     };
-    let green = |p: &[u8]| p.chunks_exact(8).map(|p| light_of([p[2], p[3]]) as f64).sum::<f64>();
+    let green = |p: &[u8]| p.chunks_exact(8).map(|p| f16_to_f32(u16::from_le_bytes([p[2], p[3]])) as f64).sum::<f64>();
     for kind in &KINDS {
         let mut squares = [[(0.0f64, 0u32); 4]; 2];
         let mut light = [0.0f64; 5];

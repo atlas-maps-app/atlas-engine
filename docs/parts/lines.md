@@ -105,7 +105,8 @@ would see it far beside its place, or not at all. So the shader raises an edge: 
 ground where it is nearest to the viewer, and turned so that it is beside its place by as little
 as can be elsewhere. That is an angle of at most a quarter of its length over the Earth's
 radius, less than a fifth of a pixel for 720 rows at 45 degrees. On the other levels an edge may
-be as long as gives a quarter of a pixel without that.
+be so long that its middle is a quarter of a pixel under the ground. Raised in the same way it is
+one of its ends that is beside its place, and by more (see the [known flaws](#known-flaws)).
 
 **A line beside the picture** can have a part of its band in it. So an edge is cut off only where
 nothing of that would be left. The ground that a band covers is seen within an angle of its line
@@ -138,7 +139,7 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
-| the tree, for the CPU | 630 KB for all parts, 289 KB without lines |
+| the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
 
 The globe's program has 5 instructions more for rivers or for borders, and 10 for both. In a
 picture without any it is the one it was.
@@ -184,25 +185,44 @@ from one time to the next: so much of the numbers is noise.) Up to a thousand ed
 cleared, read and mixed. The most that there are in these pictures, 8,000 and 13,000, cost 0.9
 and 2.3, hardly more than a few.
 
-**Choosing tiles**, 4000 random views from 2 m to 50,000 km, on one core of an Apple M1 Pro, all
-that there is of land, lakes, ice, rivers and borders:
+These are times of the program as it was published at first. That an edge is followed as far as it
+reaches in from beside the picture came later. In CPU time of all threads together the first six
+pictures at 1280 x 720 take 784 ms with it and took 755 before (the least of three rounds each). The
+machine had other work to do then, and the same frame took up to 44% longer in one round than in
+another: so it is not much, and more than that cannot be said.
 
-| picture | half of the views | 99% | longest | 99%, without lines | tiles of lines, on average | most |
-|---|---:|---:|---:|---:|---:|---:|
-| 1280 x 720 | 2.1 µs | 12.8 µs | 17.5 µs | 9.3 µs | 3.1 | 58 |
-| 1080 x 2400 | 2.0 µs | 14.4 µs | 21.1 µs | 11.0 µs | 2.8 | 61 |
-| 2560 x 1440 | 2.1 µs | 17.5 µs | 31.8 µs | 13.4 µs | 3.9 | 82 |
-| 3840 x 2160 | 2.1 µs | 27.7 µs | 48.0 µs | 21.0 µs | 5.2 | 139 |
+**Choosing tiles**, 4000 random views from 2 m to 50,000 km through lenses of 20 to 100 degrees, on
+one core of an Apple M1 Pro, all that there is of land, lakes, ice, rivers and borders. "Looked at"
+is how many tiles are, before those are found that are drawn, and "for dashes" how many of them once
+more, for tiles of their own:
 
-**At the start**, once: 7 ms more for the gate to read the two files, 17 ms more to make their
-corners (8 of them to look for good places to cut long edges), and 18 ms more until the engine
-has all of it. Together it is 150 ms now, 107 without lines. The first frame with lines in it
+| picture | pixels for one | half of the views | 99% | longest | 99%, without lines | looked at, on average | for dashes | most | tiles of lines, on average | most |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1280 x 720 | 1 | 2.6 µs | 14.6 µs | 19.5 µs | 9.9 µs | 66 | 17 | 198 | 3.3 | 64 |
+| 1080 x 2400 | 1 | 2.0 µs | 15.3 µs | 21.4 µs | 11.3 µs | 52 | 0 | 194 | 2.8 | 61 |
+| 2560 x 1440 | 1 | 2.3 µs | 18.9 µs | 32.2 µs | 14.4 µs | 57 | 4 | 218 | 4.0 | 82 |
+| 3840 x 2160 | 1 | 2.2 µs | 29.7 µs | 50.3 µs | 22.3 µs | 60 | 0 | 310 | 5.2 | 139 |
+| 1080 x 2400 | 2.6 | 2.8 µs | 17.3 µs | 23.9 µs | 11.7 µs | 81 | 30 | 262 | 2.8 | 60 |
+| 1080 x 2400 | 3 | 2.8 µs | 16.7 µs | 24.7 µs | 11.6 µs | 81 | 29 | 258 | 2.7 | 59 |
+| 1440 x 3200 | 4 | 2.8 µs | 22.1 µs | 32.3 µs | 15.7 µs | 85 | 29 | 290 | 3.2 | 83 |
+| 2560 x 1440 | 2 | 3.0 µs | 20.4 µs | 34.1 µs | 14.5 µs | 83 | 29 | 298 | 4.0 | 81 |
+| 3840 x 2160 | 2 | 3.0 µs | 31.4 µs | 52.8 µs | 22.3 µs | 91 | 31 | 402 | 5.3 | 137 |
+| 2160 x 4800 | 8 | 2.8 µs | 34.3 µs | 58.8 µs | 25.1 µs | 90 | 28 | 366 | 3.8 | 114 |
+
+So tiles of their own for dashes take 30 more to look at, and 1 or 2 µs. There was room for both in
+every one of these views.
+
+**At the start**, once: 7 ms more for the gate to read the two files, 18 ms more to make their
+corners (8 of them to look for good places to cut long edges), and 20 ms more until the engine
+has all of it. Together it is 158 ms now, 112 without lines. The first frame with lines in it
 has a program compiled for the globe and one for the lines: with everything in sight at once it
-comes 252 ms later than others on this driver, without lines 135.
+comes 349 ms later than others on this driver, without lines 131. (It was 250 until an edge was
+followed as far as it reaches in from beside the picture. The program for a corner takes this
+driver so much longer to compile since.)
 
 **The program** would have grown by 50 KB (in steps of 16, as its file does on a Mac). As much
-was taken off again when [its shaders were packed](spirv.md#packed), so it has 586 KB as before.
-The tiles that dashes have of their own are 3 KB of it.
+was taken off again when [its shaders were packed](spirv.md#packed). Tiles of their own for dashes
+and lines at the corners of wide pictures came later, and are 4 KB together.
 
 ## Ways to draw a line, measured against each other
 
@@ -241,6 +261,9 @@ six. ms on SwiftShader, nine pictures together:
 above and [below](#how-it-is-judged).)
 
 ## Tried and rejected
+
+(None of it is in the repository. The numbers are from the pictures of the tests, or from others
+like them, with the code changed for it.)
 
 - **Two triangles for each edge, as one strip per instance**: 283 ms instead of 88 for one
   picture. This driver takes its time for every instance.
@@ -373,9 +396,10 @@ And these, one by one:
   was farther than a pixel from any line before, or is so after, and up to 0.51 of any single pixel.
   What dashes do there is [a flaw](#known-flaws).
 - **Nothing flashes** when somebody turns by a tenth of a pixel, low over the ground: of 23.9
-  million pixels none changes by more than 0.37. (Before, 40 did by more than a half.) What is
-  cut off beside the picture does not matter in it: moved by a thousandth of a pixel it is the
-  same to 0.006.
+  million pixels none changes by more than 0.37. (Before, 40 did by more than a half.) Over the
+  dashed lines that ship, from up to 100 km, 9 of 49 million do by more than 0.4, one of them by
+  0.67. What is cut off beside the picture does not matter in it: moved by a thousandth of a pixel
+  it is the same to 0.006, and over those dashes but for one pixel to 0.02.
 - **They have the light of the ground**: with air over them, under a low sun, over the
   graticule, and on every output, a line's pixels are to 1.2 steps of the screen what the
   colours of the ground and of the line give.
@@ -455,6 +479,28 @@ mended. What they found is mended, or is one of the known flaws below:
   one fails loudly with the archive it is about, which is not in this repository.
 - What they found about the files is [with the assembler](assembler.md#what-the-reviews-found).
 
+Two more looked at it when it had been published: one at the drawing, and one at how the first
+finding of that had been mended. All of it is mended, or is a known flaw now:
+
+| what happened | now |
+|---|---|
+| With two and more pixels for one the round ends of dashes closed the gaps between them. A border on which countries do not agree looked like one on which they do. | dashes have tiles of their own, and gaps are as open on every screen |
+| On a phone on its side, in any other picture of few rows and through a wide lens gaps nearly closed all the same: no tile was larger than it is far away. | a tile for dashes may be, and a test measures how long they are |
+| Lines beside a corner of the picture were missing from half of what this document gave as the limit on. | none is up to 0.95 of it, in 432 pictures of such lines |
+| That nothing jumps was asked in three places, and by adding up whole pictures, where what goes here and comes there is nothing. | every pixel counts, at every height at which tiles change, and what dashes do there is a flaw |
+| Eight planted defects got past all tests. | Four are noticed. One is no defect, but how it is now: the next row. Three change nothing that anybody could see: what is done when there are exactly 128 tiles, tiles that are looked through once more, and rivers left out of a tile that is all lake, which is all land, too |
+| An edge looked at four more corners of its line. Two do the same. | two |
+| Dry rivers were drawn under ice and in lakes where dashes have tiles of their own. (None that ships is there.) | left out |
+| Numbers of corners that a pattern in a shader would need were wrong by two times, and so was the reason not to take it. | [another reason](#tried-and-rejected) |
+| This document said of all levels what is so on the last one, and of all lines what is so in the pictures of the tests. | [what is so](#known-flaws) |
+| What the second choice of tiles costs was not said. | [measured](#measured) |
+
+What was written for the third one had to be mended, too. A pixel took both sides of a band for
+parallel, and did not know how far it reaches along a line: lines beside the picture were up to
+0.03 off, and one pixel in 60,000 showed a line where none is. And through lenses that are too
+wide for their lines one pixel in 140 showed one, until triangles ended with the picture. No test
+had asked beyond that limit. Now one does.
+
 ## Known flaws
 
 - **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
@@ -498,13 +544,15 @@ mended. What they found is mended, or is one of the known flaws below:
 - **Seen from low over the ground** a line's sharp bend or its end goes on for some pixels:
   between 10 m and 300 km up, with the horizon in the picture, one of 96,000 pixels without a
   line near shows up to a seventh of one, and everywhere else one of 226,000 or fewer, up to a
-  third. (With several pixels for one and through a lens of more than 100 degrees it can be
-  0.4.)
+  third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
+  to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
 - **Closer to the ground than 10 cm** lines get less exact: 0.02 to 0.044 off from 5 to 10 cm
   up. The program stays two metres over it, other callers need not.
-- **Where a long edge is cut** on the last level the line is up to 25 m beside its place, mostly
-  less than a metre. And an edge touches the ground in one place only: elsewhere it is up to a
-  fifth of a pixel beside its own (for 720 rows at 45 degrees).
+- **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
+  the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
+- **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at
+  40 to 50 degrees by up to a quarter of a pixel on the last level, and by up to 0.8 on the others,
+  where about one edge in ten is more than a fifth of a pixel off.
 - **A line can be too wide for a lens.** It is drawn as triangles in the picture, and there is
   no place in a picture for what is beside the viewer. A band at the corner of the picture that
   is so wide that it goes past there has parts missing. In a picture of w x h pixels, on a

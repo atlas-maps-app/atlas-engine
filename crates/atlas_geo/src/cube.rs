@@ -16,6 +16,8 @@
 
 use crate::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 
 /// Faces of the cube: +X, -X, +Y, -Y, +Z, -Z.
 pub const FACES: u8 = 6;

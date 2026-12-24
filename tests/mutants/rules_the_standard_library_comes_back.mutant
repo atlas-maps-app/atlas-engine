@@ -1,0 +1,10 @@
+# A crate of the program has the standard library again. Whatever it uses of it, the program cannot
+# be linked without it any more.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+#![cfg_attr(not(test), no_std)]
+
+--- replace
+
+--- end

@@ -1,0 +1,8 @@
+# `malloc` aligns to 16 bytes at most. What needs more lies wrong.
+file: crates/atlas_sys/src/memory.rs
+killed-by: -p atlas_sys --test memory
+--- find
+    layout.align() <= ALIGNED && layout.align() <= layout.size()
+--- replace
+    layout.align() <= layout.size()
+--- end

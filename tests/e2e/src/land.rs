@@ -6,7 +6,6 @@
 //! no GPU. Together with the rays of [`crate::reference`] it says what every pixel
 //! has to show.
 
-use crate::light_of;
 use crate::lines::shipped_strokes;
 use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
@@ -18,7 +17,7 @@ use atlas_geo::strokes::Strokes;
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO};
 use atlas_land::{Corners, Ground, Land, Lines};
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use std::f64::consts::TAU;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -570,7 +569,7 @@ pub fn shoot_land(engine: &mut Engine, view: &View, world: &World, features: Fea
     let frame = land_frame(view, Some(world), Settings { features, tier, output: OutputMode::LinearHdr });
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
     (Shot { width, height, rgba, stats }, frame.tiles().len())
 }
 

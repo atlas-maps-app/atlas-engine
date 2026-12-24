@@ -2,7 +2,10 @@
 //! Earth-centred Earth-fixed (ECEF): +X through (0°N, 0°E), +Z through the
 //! north pole. The exception is map data: a [`Place`] is a latitude and a
 //! longitude in whole steps.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 pub mod cube;
 pub mod mosaic;
@@ -11,6 +14,8 @@ mod places;
 pub mod strokes;
 pub mod sun;
 
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 pub use places::{Areas, Lines, Place};
 
 use atlas_math::DVec3;

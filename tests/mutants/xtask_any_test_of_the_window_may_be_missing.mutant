@@ -1,8 +1,0 @@
-# On another system than a Mac, tests of the window that have to run there could be missing unnoticed.
-file: xtask/src/main.rs
-killed-by: -p xtask only_tests_of_a_macs_windows_may_be_missing_elsewhere
---- find
-entry.starts_with("crates/atlas_window/src/macos/")
---- replace
-entry.starts_with("crates/atlas_window/")
---- end

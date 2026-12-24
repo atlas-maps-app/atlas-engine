@@ -22,9 +22,9 @@ use atlas_camera::Camera;
 use atlas_engine::Engine;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature, Ray};
-use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, light_of, shoot};
+use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, shoot};
 use std::sync::OnceLock;
 
 const W: u32 = 64;
@@ -235,7 +235,7 @@ fn shoot_converged(eng: &mut Engine, v: &View, steps: (u32, u32)) -> Vec<Rgba> {
     (fine.key.spec[2], fine.key.spec[3]) = steps;
     frame.push(fine).expect("room for a second packet");
     eng.render(&frame).expect("render");
-    eng.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect()
+    eng.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect()
 }
 
 fn pixel(image: &[Rgba], x: u32, y: u32) -> Rgba {

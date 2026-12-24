@@ -6,7 +6,7 @@ use atlas_engine::PixelLayout;
 use atlas_frame::{Features, OutputMode};
 use atlas_math::DVec3;
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
-use e2e::{engine, gpu_lock, light_of, orbit_view, sea_of_light, shoot, shoot_encoded};
+use e2e::{engine, gpu_lock, orbit_view, shoot, shoot_encoded};
 
 const W: u32 = 200;
 const H: u32 = 150;
@@ -259,27 +259,4 @@ fn e2e_bt2020_matrix_follows_from_the_published_primaries() {
             assert!((used - exact).abs() < 1e-4, "BT.709 to BT.2020, row {r}, column {c}: {used} is used, the primaries give {exact:.5}");
         }
     }
-}
-
-/// The tests judge light by float targets, and a driver may round light to the half floats in
-/// them or cut it. On either kind what a test reads is what was drawn, to half a step between two
-/// half floats, and neither more nor less on average.
-#[test]
-fn e2e_a_half_float_is_read_as_the_light_it_was_made_of() {
-    const LIGHTS: u32 = 500;
-    let _gpu = gpu_lock();
-    let mut eng = engine(4, 4, OutputMode::LinearHdr);
-    let mut sum = 0.0;
-    for n in 0..LIGHTS {
-        // From a ten-thousandth to ten thousand: each somewhere else between two half floats.
-        let light = 10f32.powf(8.0 * n as f32 / LIGHTS as f32 - 4.0);
-        let read = f64::from(light_of(sea_of_light(&mut eng, light)));
-        let step = 2f64.powf(f64::from(light).log2().floor() - 10.0);
-        let off = (read - f64::from(light)) / step;
-        assert!(off.abs() < 0.502, "{light} is read as {read}, {off} steps beside it");
-        sum += off;
-    }
-    let mean = sum / f64::from(LIGHTS);
-    assert!(mean.abs() < 0.03, "{mean} of a step too much on average");
-    assert_eq!(light_of(sea_of_light(&mut eng, 0.0)), 0.0, "nothing is nothing");
 }

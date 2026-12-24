@@ -1,0 +1,12 @@
+# To add a half and cut is not to round: the largest number below a half becomes 1.
+file: crates/atlas_sys/src/number.rs
+killed-by: -p atlas_sys --test numbers
+--- find
+        round() = round;
+--- replace
+    }
+    fn round(self) -> f64 {
+        Float::floor(self + 0.5)
+    }
+    from_the_library! {
+--- end

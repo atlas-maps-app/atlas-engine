@@ -4,6 +4,7 @@
 //! packets; the engine executes them. Building a frame never touches the heap
 //! and never talks to the GPU, so what a frame will cost is known (and
 //! testable) before anything is submitted.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod adaptive;
@@ -57,7 +58,7 @@ impl Features {
     pub const RIVERS: Self = Self(1 << 8);
     /// Borders between countries. No effect without the data, or without the land.
     pub const BORDERS: Self = Self(1 << 9);
-    /// Names of countries, seas and towns. No effect without the data (`atlas_names`).
+    /// Names of countries and towns. No effect without the data (`atlas_names`).
     pub const NAMES: Self = Self(1 << 10);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and

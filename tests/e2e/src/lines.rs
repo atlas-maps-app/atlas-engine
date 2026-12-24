@@ -6,7 +6,6 @@
 //! places, how far it is from there to the next line.
 
 use crate::land::{Pixels, World, land_frame, lit};
-use crate::light_of;
 use crate::reference::screen_ray;
 use crate::{Rng, Shot, source};
 use atlas_assembler::Kind;
@@ -18,7 +17,7 @@ use atlas_geo::mosaic::STEPS;
 use atlas_geo::strokes::{Builder, FARTHEST, Size, Strokes};
 use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::path::PathBuf;
@@ -435,7 +434,7 @@ pub fn draw(engine: &mut Engine, view: &View, world: &World, features: Features)
     let frame = land_frame(view, Some(world), Settings { features, tier: 0, output: OutputMode::LinearHdr });
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
     let shot = Shot { width, height, rgba, stats };
     let is_ground = |x: f64, y: f64| {
         let there = ray_ellipsoid(view.camera.pos, screen_ray(view, x, y).normalize());
