@@ -1,0 +1,8 @@
+# A frame with many stars may have more vertices than 32 bits can count.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test stars_life e2e_a_frame_with_stars_that_do_not_fit_is_refused
+--- find
+.map(|packet| u64::from(packet.vertex_count)).sum()
+--- replace
+.map(|_| 3).sum()
+--- end

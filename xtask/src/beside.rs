@@ -9,17 +9,16 @@ use super::ledger::Binary;
 use super::libtest::{self, Outcome};
 use std::cmp::Reverse;
 use std::io::{self, Write};
-use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
-use std::{env, fs, thread};
+use std::{env, thread};
 
 /// What measures how long something takes, or shows a window, which goes by the clock: a test file, or one test
 /// of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run when
 /// all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are missing.)
-const ALONE: [&str; 14] = [
+const ALONE: [&str; 15] = [
     "assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer",
     "assembler/tests/union.rs::detail_in_a_small_place_takes_no_longer",
     "crates/atlas_app/tests/names.rs",
@@ -33,6 +32,7 @@ const ALONE: [&str; 14] = [
     "tests/e2e/tests/aurora.rs::e2e_aurora_takes_no_samples_where_no_oval_is",
     "tests/e2e/tests/budget.rs",
     "tests/e2e/tests/names_life.rs::e2e_the_wait_for_names_to_go_begins_when_they_are_told_to",
+    "tests/e2e/tests/stars_life.rs::e2e_the_wait_for_stars_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/timing.rs",
 ];
 
@@ -78,54 +78,11 @@ fn how_long(source: &str) -> usize {
     if source.contains("gpu_lock(") { source.matches("for ").count() } else { 0 }
 }
 
-/// How test files share the machine.
-///
-/// A driver on the CPU starts a thread for every processor, in every program, and these look out for work for a
-/// while before they sleep: with 5 programs on 8 processors there would be 40 of them, in each other's way. So it
-/// is told to start fewer in what runs beside others. What runs alone has the driver as everybody has it.
-pub struct Share {
-    /// How many run at a time.
-    pub at_once: usize,
-    /// How many threads a driver starts in each. (0: as many as it likes.)
-    pub threads: usize,
-    /// Where they start: there SwiftShader looks for a file with its settings.
-    folder: PathBuf,
-}
-
-impl Share {
-    /// As many at a time as `ATLAS_TESTS_AT_ONCE` says, or else one more than the machine has pairs of processors.
-    /// As many threads as `ATLAS_TESTS_DRIVER_THREADS` says, or else as there are processors for each.
-    pub fn of_this_machine(folder: PathBuf) -> Result<Self, String> {
-        let processors = thread::available_parallelism().map_or(1, |n| n.get());
-        let at_once = so_many(env::var("ATLAS_TESTS_AT_ONCE").ok().as_deref(), processors)?;
-        let threads = threads(env::var("ATLAS_TESTS_DRIVER_THREADS").ok().as_deref(), at_once, processors)?;
-        Self::new(at_once, threads, folder).map_err(|e| format!("settings for a driver: {e}"))
-    }
-
-    pub fn new(at_once: usize, threads: usize, folder: PathBuf) -> io::Result<Self> {
-        fs::create_dir_all(&folder)?;
-        fs::write(folder.join("SwiftShader.ini"), format!("[Processor]\nThreadCount={threads}\n"))?;
-        Ok(Self { at_once, threads, folder })
-    }
-
-    /// How a program starts beside others that would start like this alone.
-    fn command(&self, alone: &Command) -> Command {
-        let mut command = Command::new(alone.get_program());
-        command.args(alone.get_args());
-        for (name, value) in alone.get_envs() {
-            match value {
-                Some(value) => command.env(name, value),
-                None => command.env_remove(name),
-            };
-        }
-        if self.threads > 0 {
-            // Mesa's driver goes by the environment.
-            command.current_dir(&self.folder).env("LP_NUM_THREADS", self.threads.to_string());
-        } else if let Some(folder) = alone.get_current_dir() {
-            command.current_dir(folder);
-        }
-        command
-    }
+/// How many run at a time: as many as `ATLAS_TESTS_AT_ONCE` says, or else one more than the machine has pairs of
+/// processors.
+pub fn at_once() -> Result<usize, String> {
+    let processors = thread::available_parallelism().map_or(1, |n| n.get());
+    so_many(env::var("ATLAS_TESTS_AT_ONCE").ok().as_deref(), processors)
 }
 
 fn so_many(asked: Option<&str>, processors: usize) -> Result<usize, String> {
@@ -133,23 +90,18 @@ fn so_many(asked: Option<&str>, processors: usize) -> Result<usize, String> {
     asked.parse().ok().filter(|n| *n > 0).ok_or_else(|| format!("ATLAS_TESTS_AT_ONCE={asked} is no number of test files"))
 }
 
-fn threads(asked: Option<&str>, at_once: usize, processors: usize) -> Result<usize, String> {
-    let Some(asked) = asked else { return Ok(if at_once > 1 { processors.div_ceil(at_once) } else { 0 }) };
-    asked.parse().map_err(|_| format!("ATLAS_TESTS_DRIVER_THREADS={asked} is no number of threads"))
-}
-
 /// Runs all of them and returns what came of each, in the same order. The long ones begin, and when none of
 /// those is left that may run beside others, the rest runs one by one.
 ///
 /// What fails beside others runs once more, alone, and that counts: a driver on the CPU gives up on a picture
 /// after 30 seconds, and that is no defect. The caller has to say which these were.
-pub fn run(runs: Vec<Run>, share: &Share, log: &mut dyn Write) -> io::Result<Vec<Ran>> {
+pub fn run(runs: Vec<Run>, at_once: usize, log: &mut dyn Write) -> io::Result<Vec<Ran>> {
     let mut came: Vec<Option<Ran>> = runs.iter().map(|_| None).collect();
     let (alone, mut beside): (Vec<_>, Vec<_>) = runs.into_iter().enumerate().partition(|(_, run)| run.alone);
     beside.sort_by_key(|(_, run)| Reverse(run.long));
     let (mut again, mut written) = (Vec::new(), Ok(()));
-    let work = |(_, run): &mut (usize, Run)| start(&run.name, &mut share.command(&run.command));
-    each(beside, share.at_once, work, |(n, run), (printed, ran)| {
+    let work = |(_, run): &mut (usize, Run)| start(run);
+    each(beside, at_once, work, |(n, run), (printed, ran)| {
         let one = if ran.success {
             came[n] = Some(ran);
             write!(log, "\n     Running {}\n{printed}", run.name)
@@ -166,7 +118,7 @@ pub fn run(runs: Vec<Run>, share: &Share, log: &mut dyn Write) -> io::Result<Vec
     written?;
     let again = again.into_iter().map(|(n, run)| (n, run, true));
     for (n, mut run, again) in again.chain(alone.into_iter().map(|(n, run)| (n, run, false))) {
-        let (printed, ran) = start(&run.name, &mut run.command);
+        let (printed, ran) = start(&mut run);
         write!(log, "\n     Running {}\n{printed}", run.name)?;
         came[n] = Some(Ran { again, ..ran });
     }
@@ -174,8 +126,8 @@ pub fn run(runs: Vec<Run>, share: &Share, log: &mut dyn Write) -> io::Result<Vec
 }
 
 /// What a program prints, and what came of it. One that cannot be started has failed.
-fn start(name: &str, command: &mut Command) -> (String, Ran) {
-    let out = command.env_remove("ATLAS_LEDGER_UPDATE").env_remove("RUST_TEST_NOCAPTURE").output();
+fn start(run: &mut Run) -> (String, Ran) {
+    let out = run.command.env_remove("ATLAS_LEDGER_UPDATE").env_remove("RUST_TEST_NOCAPTURE").output();
     let (stdout, stderr, success, how) = match out {
         Ok(out) => (out.stdout, out.stderr, out.status.success(), out.status.to_string()),
         Err(e) => (Vec::new(), Vec::new(), false, format!("cannot be started: {e}")),
@@ -185,9 +137,9 @@ fn start(name: &str, command: &mut Command) -> (String, Ran) {
     let whole = libtest::whole(&printed);
     printed += &String::from_utf8_lossy(&stderr);
     if !success || whole.is_err() {
-        printed += &format!("{name}: {how}{}\n", whole.as_ref().err().map_or(String::new(), |why| format!(", {why}")));
+        printed += &format!("{}: {how}{}\n", run.name, whole.as_ref().err().map_or(String::new(), |why| format!(", {why}")));
     }
-    (printed, Ran { name: name.to_string(), tests, success: success && whole.is_ok(), again: false })
+    (printed, Ran { name: run.name.clone(), tests, success: success && whole.is_ok(), again: false })
 }
 
 /// Does something and says how much memory all programs that this one starts for it take at the most, together, in KB.
@@ -261,6 +213,8 @@ pub fn each<T: Send, R: Send>(items: Vec<T>, at_once: usize, work: impl Fn(&mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
 
     /// A folder for programs that leave something for each other, gone with the test.
     struct Folder(PathBuf);
@@ -279,11 +233,6 @@ mod tests {
             command.args(["-c", script]).current_dir(&self.0);
             Run { name: name.into(), command, alone: false, long: 0 }
         }
-    }
-
-    /// So many at a time, and nothing else is another one than alone.
-    fn share(at_once: usize) -> Share {
-        Share { at_once, threads: 0, folder: PathBuf::new() }
     }
 
     impl Drop for Folder {
@@ -307,7 +256,7 @@ mod tests {
             let one =
                 |n| Run { alone: n % 9 == 4, ..folder.run(&format!("file {n}"), &format!("echo x >> {n}; {}", passes(&format!("t{n}")))) };
             let mut log = Vec::new();
-            let came = run((0..20).map(one).collect(), &share(at_once), &mut log).unwrap();
+            let came = run((0..20).map(one).collect(), at_once, &mut log).unwrap();
             let expected = |n| Ran { name: format!("file {n}"), tests: vec![(format!("t{n}"), Outcome::Ok)], success: true, again: false };
             assert_eq!(came, (0..20).map(expected).collect::<Vec<_>>(), "{at_once} at a time");
             assert_eq!(libtest::passed(&String::from_utf8(log).unwrap()), 20);
@@ -316,7 +265,7 @@ mod tests {
                 fs::remove_file(folder.0.join(n.to_string())).unwrap();
             }
         }
-        assert_eq!(run(Vec::new(), &share(3), &mut Vec::new()).unwrap(), []);
+        assert_eq!(run(Vec::new(), 3, &mut Vec::new()).unwrap(), []);
     }
 
     /// Each of two waits for the other one to begin, and prints a line before that and more after it.
@@ -328,7 +277,7 @@ mod tests {
             folder.run(name, &format!("{begins}; {}", passes(name)))
         };
         let mut log = Vec::new();
-        let came = run(vec![one("a", "b"), one("b", "a")], &share(2), &mut log).unwrap();
+        let came = run(vec![one("a", "b"), one("b", "a")], 2, &mut log).unwrap();
         assert!(came.iter().all(|ran| ran.success && !ran.again), "nobody ran beside them: {came:?}");
         let log = String::from_utf8(log).unwrap();
         let said = |n| {
@@ -349,7 +298,7 @@ mod tests {
             let script = format!("{waits}; echo running 1 test; echo test $n ... ok; rm in.$$; echo 'test result: ok. 1 passed; 0 failed'");
             let runs = (0..12).map(|n| Run { alone: n < 3, long: n % 5, ..folder.run(&format!("file {n}"), &script) });
             let mut log = Vec::new();
-            let came = run(runs.collect(), &share(at_once), &mut log).unwrap();
+            let came = run(runs.collect(), at_once, &mut log).unwrap();
             fs::remove_file(folder.0.join("full")).unwrap();
             let there: Vec<usize> = came.iter().map(|ran| ran.tests[0].0.parse().unwrap()).collect();
             assert_eq!(there[..3], [1; 3], "alone");
@@ -377,7 +326,7 @@ mod tests {
             Run { command: Command::new("/nobody/has/this"), ..folder.run("gone", "") },
         ];
         let mut log = Vec::new();
-        let came = run(runs, &share(2), &mut log).unwrap();
+        let came = run(runs, 2, &mut log).unwrap();
         let outcomes: Vec<_> =
             came.iter().map(|ran| (ran.name.as_str(), ran.tests.iter().map(|t| t.1).collect(), ran.success, ran.again)).collect();
         let expected: [(&str, Vec<Outcome>, bool, bool); 6] = [
@@ -439,39 +388,5 @@ mod tests {
         let (out, most) = watched(Duration::from_millis(20), || Command::new("sh").args(["-c", keeps]).output().unwrap());
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "30000000");
         assert!(most > 29_000, "{most} KB");
-    }
-
-    #[test]
-    fn each_has_its_part_of_the_processors_unless_somebody_says_how_many() {
-        let by_itself = |at_once, processors| threads(None, at_once, processors).unwrap();
-        assert_eq!([by_itself(5, 8), by_itself(3, 4), by_itself(12, 8), by_itself(1, 8)], [2, 2, 1, 0]);
-        assert_eq!([threads(Some("0"), 5, 8), threads(Some("3"), 1, 8)], [Ok(0), Ok(3)]);
-        for wrong in ["", "-1", "all"] {
-            assert_eq!(threads(Some(wrong), 5, 8), Err(format!("ATLAS_TESTS_DRIVER_THREADS={wrong} is no number of threads")));
-        }
-    }
-
-    /// Each says what a driver in it is told.
-    #[test]
-    fn who_runs_beside_others_tells_the_driver_to_start_fewer_threads() {
-        let folder = Folder::new("share");
-        let says = "told=$(tail -n 1 SwiftShader.ini 2> /dev/null),$LP_NUM_THREADS; echo running 1 test; echo \"test $told$MORE ... ok\"; \
-                    echo test result: 1";
-        let there = folder.0.join("there");
-        let again = format!("[ -e '{0}' ] || {{ touch '{0}'; exit 1; }}; {says}", there.display());
-        let told = |threads: usize| -> Vec<(String, bool)> {
-            let _ = fs::remove_file(&there);
-            let runs = [("beside", says, false), ("alone", says, true), ("again", again.as_str(), false)].map(|(name, script, alone)| {
-                let mut run = Run { alone, ..folder.run(name, script) };
-                run.command.env_remove("LP_NUM_THREADS").env("MORE", "!");
-                run
-            });
-            let share = Share::new(2, threads, folder.0.join("place")).unwrap();
-            let came = run(runs.into(), &share, &mut Vec::new()).unwrap();
-            came.into_iter().map(|ran| (ran.tests[0].0.clone(), ran.again)).collect()
-        };
-        let nothing = |again| (",!".to_string(), again);
-        assert_eq!(told(3), [("ThreadCount=3,3!".into(), false), nothing(false), nothing(true)]);
-        assert_eq!(told(0), [nothing(false), nothing(false), nothing(true)]);
     }
 }

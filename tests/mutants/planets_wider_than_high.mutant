@@ -1,0 +1,9 @@
+# The bell of a point is as wide as it should be high in shares of the picture, and not in pixels: in
+# a picture that is wider than high it is an oval.
+file: shaders/globe.frag
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+- v_point.xy) * v_point.z;
+--- replace
+- v_point.xy) * v_point.z * vec2(0.7, 1.0);
+--- end

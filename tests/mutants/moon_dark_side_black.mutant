@@ -1,0 +1,8 @@
+# No light of the Earth on the dark side of the Moon.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_earth_shines_on_the_dark_side_of_the_moon
+--- find
+(i == 0 ? earthshine : light)
+--- replace
+(i == 0 ? 0.0 : light)
+--- end

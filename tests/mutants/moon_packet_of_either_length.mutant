@@ -1,0 +1,8 @@
+# A program that reads the Moon may be drawn without its bytes, and the other way round.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib the_moon_has_a_switch_and_bytes_of_its_own
+--- find
+if packet.push_len as usize != bytes {
+--- replace
+if ![PUSH_BYTES, PUSH_BYTES + MOON_BYTES, bytes].contains(&(packet.push_len as usize)) {
+--- end

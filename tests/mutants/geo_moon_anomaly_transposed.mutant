@@ -1,0 +1,8 @@
+# Two digits of the mean anomaly swapped, 134.963 to 134.936: 10 seconds of arc.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+134.963_396_4
+--- replace
+134.936_396_4
+--- end

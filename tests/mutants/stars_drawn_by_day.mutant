@@ -1,0 +1,8 @@
+# All stars are drawn by day, too: a draw of 18,000 vertices for what nobody sees.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test stars e2e_stars_come_out_at_night
+--- find
+let count = stars.brighter_than(nothing);
+--- replace
+let count = stars.count();
+--- end

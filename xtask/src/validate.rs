@@ -32,12 +32,13 @@ const OFFERED: &str = "the engine is told of a format that the surface does not 
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 10] = [
+const EXPECTED: [(&str, &str, &str, &str); 11] = [
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_with_ice_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/lines_life.rs", "e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_without_land_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/stars_life.rs", "e2e_stars_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/commands.rs", "e2e_a_surface_gets_the_colour_space_it_was_chosen_for", OTHER_FORMAT, OFFERED),
     (
         "tests/e2e/tests/commands.rs",

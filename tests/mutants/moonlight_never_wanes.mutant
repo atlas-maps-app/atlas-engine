@@ -1,0 +1,8 @@
+# Every night has the light of a full Moon.
+file: crates/atlas_globe/src/moon.rs
+killed-by: -p e2e --test moonlight e2e_moonlight_is_as_bright_as_published
+--- find
+    (from, ALBEDO * light_at(full) * (MOON_RADIUS / distance).min(1.0).powi(2))
+--- replace
+    (from, ALBEDO * light_at(full.max(1.0)) * (MOON_RADIUS / distance).min(1.0).powi(2))
+--- end

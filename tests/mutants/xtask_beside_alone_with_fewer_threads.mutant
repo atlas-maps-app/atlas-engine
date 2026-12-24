@@ -1,8 +1,0 @@
-# What runs alone, and what fails beside others and gets a second chance, has the driver in another way than everybody has it.
-file: xtask/src/beside.rs
-killed-by: -p xtask who_runs_beside_others_tells_the_driver_to_start_fewer_threads
---- find
-        let (printed, ran) = start(&run.name, &mut run.command);
---- replace
-        let (printed, ran) = start(&run.name, &mut share.command(&run.command));
---- end

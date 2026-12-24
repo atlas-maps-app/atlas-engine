@@ -1,0 +1,8 @@
+# The orbit of Mercury stays as it was in the year 2000.
+file: crates/atlas_geo/src/planets.rs
+killed-by: -p atlas_geo --test planets planets_stand_where_they_are_published_to_stand
+--- find
+149_472.674_111_75, 0.160_476_89
+--- replace
+149_472.674_111_75, 0.0
+--- end
