@@ -567,11 +567,22 @@ void main() {
             albedo = mix(albedo, its_albedo, land);
         }
         if (F_RELIEF) {
+            // As on maps, light comes from the upper left of the picture, half way up the sky. It is
+            // a factor on the light that there is: how much more or less of it the ground gets than if
+            // it were flat. So flat ground looks as ever, and the sun makes day and night as ever.
+            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
+            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
+            // How far to the east that is of here, and how far to the north. (At a pole nothing is.)
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
             // So far a pixel goes on the ground, along the way in which one looks, and across it. (The first is
             // what the graticule asks for, too. It is more than nothing also as seen from below the ground.)
             float slant = max(-dot(d, s), 0.05);
-            float along = max((t_ground - eye) * pc.cam_u.w / (dir_len * slant), 1e-9);
-            float across = along * slant;
+            float across = max((t_ground - eye) * pc.cam_u.w / dir_len, 1e-9);
+            float along = across / slant;
             // The copy of the image whose texels are about as large as the pixel is long there. To the
             // edges and corners of the cube they get smaller, in one direction as `m` does and in the
             // other as its square.
@@ -583,12 +594,6 @@ void main() {
             if (copy > -2.0) {
                 root = textureLod(u_relief, s, copy).xy;
             } else {
-                // Here a texel is more than four pixels wide. A GPU mixes four of them in straight lines from middle to
-                // middle, light bends at each of those, and the bends would be seen as a lattice. So these are nine texels,
-                // mixed along a curve without a bend (a quadratic B-spline): as far from the middle of its texel as the place is,
-                // f, the mean of four reads 0.25 + f² beside it, across and up, is just that. It sets in
-                // little by little, until a texel is eight pixels wide. And no read goes beyond the face, where rows
-                // lie another way: along its axis `m - to` is 0, and at its edges it comes to that.
                 vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
                 vec3 aside = min((f * f + 0.25) * (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), m - to);
                 vec3 a = s + aside, b = s - aside;
@@ -604,17 +609,6 @@ void main() {
             float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
             // On the floor of the sea slopes are steeper than on land. Half as steep they are quieter.
             vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            // As on maps, light comes from the upper left of the picture, half way up the sky. It is
-            // a factor on the light that there is: how much more or less of it the ground gets than if
-            // it were flat. So flat ground looks as ever, and the sun makes day and night as ever.
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
-            // How far to the east that is of here, and how far to the north. (At a pole nothing is.)
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
             albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
         }
         if (F_GRATICULE) {
@@ -623,7 +617,7 @@ void main() {
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
-            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            float w = max((t_ground - eye) * pc.cam_u.w / dir_len / cos_i, 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
             float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
