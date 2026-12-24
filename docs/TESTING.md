@@ -5,8 +5,8 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, nothing for
-                                # tests in the program, Android type-check,
-                                # what ships as it ships
+                                # tests in the program, Android type-check
+                                # and package, what ships as it ships
 cargo run -p xtask -- tests     # the last two steps of that alone: every test
                                 # in the ledger ran and passed, and those that
                                 # start the program passed with what ships
@@ -81,6 +81,20 @@ the tables beside them, OpenStreetMap's files and the engine's own are written b
 themselves, after the descriptions of the formats: what their author misunderstood goes unnoticed
 there. So are GeoTIFF files, of which two real ones were read during development (`docs/parts/gate.md`).
 One real shapefile is in the repository (Natural Earth's coarsest land).
+
+## Android without Android
+
+There is no phone to test on yet. `atlas_window` has a stand-in for the parts of Android that
+the program uses, for tests only: the code that would run on a phone runs here, and is driven
+through starts, turns, losses of its window and ends in thousands of orders. `atlas_vk` has
+one for what Android puts between a program and its Vulkan driver. With both the whole program
+is entered the way Android does it (`crates/atlas_android/tests`). What that shows and what it
+cannot is in `docs/parts/android.md`.
+
+The package that a phone would install is made and read back by `xtask ci`, and its tests make
+small ones. That takes the build-tools and a platform of the Android SDK and Java, besides the NDK
+that the shaders need. On a machine that Google makes none of these for, as Linux on ARM, the tests
+want to be told so.
 
 ## Vulkan driver for tests
 
@@ -184,10 +198,12 @@ the layer, its check for missing synchronisation switched on, and fails if a tes
 fails or if the layer says anything that is not in a short list with a reason
 (`EXPECTED` in `xtask/src/validate.rs`). In that list are eight tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
-them runs by itself, and its messages have to come. The layer writes into a pipe that
-this command listens to. So it is heard, too, when a test starts the program and keeps
-what that prints. And it says of every engine that it is watched: the command prints
-how many those are in each file, and how many tests, and fails if no engine was watched at all.
+them runs by itself, and its messages have to come. So has the one message that the two files
+bring whose tests play Android: it has the formats of phones, which the driver's surface has
+not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
+test starts the program and keeps what that prints. And it says of every engine that it is
+watched: the command prints how many those are in each file, and how many tests, and fails if no
+engine was watched at all.
 (Three more tests need a machine that is not too busy with other things, for the layer makes
 them slower: one in `aurora.rs` that compares times, and one each in `night.rs` and `window.rs`
 about what a window does in some seconds. If one fails, it is run again when there is less to do.)

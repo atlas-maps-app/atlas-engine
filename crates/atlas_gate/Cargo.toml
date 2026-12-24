@@ -13,6 +13,7 @@ atlas_math = { workspace = true }
 atlas_text = { workspace = true }
 
 [dev-dependencies]
+atlas_camera = { workspace = true }
 atlas_measure = { workspace = true }
 
 [lints]

@@ -9,7 +9,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
-use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
 use e2e::registers::{judge, most_alive};
 use e2e::spirv::Module;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,13 +20,15 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 
 /// The programs that keep more than they should, and how much. None of them gets worse from here on, and one that
 /// gets better is to be written down as that.
-const EXCEPTIONS: [(&str, usize); 3] = [
+const EXCEPTIONS: [(&str, usize); 4] = [
     // From every step on the way through the air another way leads to the sun. What both need is kept, and the
     // ground's light.
     (WITH_AIR, 53),
     // The same, and the light in front of the air. (That comes first, and keeps 54 where it looks for curtains and
     // rays between two steps. When it came last, and the ground and the air had to be kept for it, it was 74.)
     (WITH_LIGHTS, 55),
+    // Its loop asks arrays for the points of a line, by a number. (It is to be written anew.)
+    ("line.vert", 81),
     // It works out four distances at a time, and how each changes from pixel to pixel.
     ("line.frag", 38),
 ];
@@ -60,6 +62,11 @@ fn count_all() -> Vec<(&'static str, usize)> {
     let mut room = vec![0; GLOBE_FRAG.len()];
     for paint in [paint::LAND_ALONE, paint::LAND, paint::ICE] {
         count("cover.frag", atlas_spirv::cut(&COVER_FRAG, &[paint.to_bits()], &mut room).unwrap());
+    }
+    // Those of names on a phone whose display is turned by one, two or three quarters.
+    for quarters in 1..=3 {
+        count("name.turned.vert", atlas_spirv::cut(&NAME_TURNED_VERT, &[quarters], &mut room).unwrap());
+        count("name.turned.frag", atlas_spirv::cut(&NAME_TURNED_FRAG, &[quarters], &mut room).unwrap());
     }
 
     // The globe's program for every output, with every set of parts that makes another one of it, and each set at

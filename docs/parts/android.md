@@ -1,0 +1,580 @@
+# Android (`atlas_window::android`)
+
+**None of this has ever run on Android.** There is no phone and no emulator where
+it was written. What is said here about Android is taken from its documentation
+and its sources ([links](#sources)). What was tested was tested on a Mac, against a
+stand-in for Android that is written after the same sources
+([below](#the-stand-in)).
+
+An Android program is an *activity*: Android makes it, gives it a window, takes the
+window away, and ends it. `NativeActivity` is a class of the system that does all of
+that and hands it on to a library in C. So there is no line of Java here, and no glue
+from the NDK either (`android_native_app_glue`): only the functions, structures and
+constants that are used, declared by hand (`crates/atlas_window/src/ndk.rs`).
+
+## The first run on a phone
+
+It takes a phone with Android 10 or later and a 64-bit ARM processor, with [USB
+debugging](https://developer.android.com/studio/debug/dev-options) switched on, and a cable. `adb`
+is in the platform-tools of the Android SDK.
+
+```sh
+cargo run -p xtask -- apk              # makes target/apk/atlas.apk
+adb install -r target/apk/atlas.apk
+adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
+adb logcat -s atlas                    # what the program says; control-C ends it
+```
+
+(Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and
+more ways and countries. Of what comes by `adb` it [asks
+nothing](https://developer.android.com/developer-verification/guides/faq).)
+
+**What should be seen.** For a moment nothing, or what Android shows for a program without a
+picture of its own; from Android 12 on [until there is
+one](https://developer.android.com/develop/ui/views/launch/splash-screen). Then the Earth, lit as it is
+right now, with Africa in the middle, the names of a few of its countries, and space around it. One
+finger takes hold of the ground and pulls it along; if it lets go in motion the Earth goes on
+turning for a while. Two fingers come closer by parting, turn the view by going around each other,
+and raise it by going up together. The picture turns with the phone, and is there again after a
+visit to another program, and after another wallpaper or another size of everything on the screen
+(Settings, Display) was chosen meanwhile. The log says which GPU it is.
+
+**What pictures cost.**
+
+```sh
+adb shell "setprop debug.atlas ' --measure'"   # holds until the phone is restarted, or it is set to ''
+adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
+adb logcat -s atlas
+```
+
+The program flies by itself over four places, in every quality and then without one part after
+another, for about a minute, and ends. The phone should be cool, should not save its battery, and
+nobody should touch it. Each line of the log is one of these flights, in milliseconds:
+
+| | |
+|---|---|
+| `every` | from one picture to the next, on average |
+| `GPU`, `9 in 10` | how long the GPU works on a picture: half of them take no longer, and nine of ten |
+| `build`, `record` | how long the processor works on one, before and in the engine: half of them take no longer |
+| `programs`, `made in` | so many had to be made for the GPU on the way, and that took so long |
+| `longest` | the longest picture was there for so long |
+
+All of it is there twice. First the pictures wait for the display, as in flight. `every` should be
+16.7 then at 60 Hz, and 8.3 at 120: more means that the phone does not keep up. A GPU with time to
+spare slows down, and `GPU` says more than it could do. The second time nothing waits, and `every`
+is what a picture costs. It should not be much more than `GPU`: if it is, the GPU's own clock
+misses something ([measure](measure.md)). The last line is the globe once more. If that got slower,
+the phone has got warm.
+
+If programs were made on the way, a picture stood still for that, and `longest` says for how long.
+What can be done about it depends on how much of that is `made in`, and only a phone can say so
+([gpu](gpu.md#measured-and-not-taken-yet)).
+
+**What to send back**, all the more if it does not work:
+
+```sh
+adb logcat -d -s atlas vulkan linker libc DEBUG AndroidRuntime > atlas.log
+adb shell cmd gpu vkjson > gpu.json            # what the GPU can do, and which driver it has
+adb exec-out screencap -p > atlas.png          # if what is seen is wrong
+```
+
+(If other programs have crashed, that is in the first one too.)
+
+| what happens | what it is |
+|---|---|
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | the one on the phone has another key: `adb uninstall io.github.atlas_maps_app.atlas` first |
+| `INSTALL_FAILED_OLDER_SDK`, `INSTALL_FAILED_NO_MATCHING_ABIS` | Android before 10, or not a 64-bit ARM processor |
+| `INSTALL_FAILED_USER_RESTRICTED` | some phones, such as Xiaomi's, have a second switch beside that for debugging: "Install via USB" |
+| it ends at once, `atlas` says `error: ...` | the program could not go on, and says why. On the screen nothing does: also a phone without Vulkan 1.1, or one whose display takes no picture as the engine makes them, only closes it again |
+| it ends at once, and `atlas` says nothing | Android could not load it: `linker` or `AndroidRuntime` says why |
+| `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
+| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
+
+`debug.atlas` takes the options of `atlas --window` too, such as `--tier 2` or `--no-aurora`, up
+to 91 characters of them. (The space before the first one is for Android 10, whose `setprop` would
+take it for an option of [its
+own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/android10-release/lib/args.c).)
+
+## Two threads
+
+Android owns the loop of a program. It calls the activity on the main thread of the
+process, and whatever it calls has to come back soon. The engine owns its loop, as it
+does everywhere. So the whole program runs on a thread of its own, and the calls leave
+word for it in one place behind a lock. It looks there once a round (`Window::poll`),
+and sleeps on it when there is nothing to do (`Window::wait`).
+
+Three calls wait for the program:
+
+| call | waits until | for how long |
+|---|---|---|
+| `onNativeWindowDestroyed` | the program has let go of the window | as long as it takes; if the GPU hangs, four seconds |
+| `onNativeWindowRedrawNeeded` | a picture that was begun after the call is on show, in the size that the window has then | a second at most |
+| `onDestroy` | the program has ended | as long as it takes |
+
+The first one is what everything else is built around. Nothing may be drawn into a
+window once that call has returned. The program asks before each picture, and whenever
+it wakes, what there is to draw into (`Window::follow_surface`). Before anything else it
+lets go of what is not there any more: the engine waits for the GPU, and gives back its
+swapchain and its surface. In the second one people would see an old picture stretched to
+a new size. That it does not wait for ever is for programs that hang.
+
+Four seconds are the two that a frame may wait, and the two that letting go of the window may take
+after that. When both were in vain, whatever the GPU may still be using is left as it is, and the
+program ends: the system takes all of it back with the process. After about five seconds Android
+would ask people whether to end it.
+
+The program never waits for the main thread, so the two cannot wait for each other. Input
+is taken from its queue on the main thread as soon as it comes, and waits for nothing. Once the
+program runs, looking for all of this asks for no memory (0 allocations, whatever happens).
+
+A native window is counted, as most things of the NDK are. The program's thread may have
+its address longer than Android says that it is there, so each one is kept in memory until
+that thread has ended. Its pictures are not: Android lets go of them with the surface.
+
+## A life
+
+| what happens | what Android calls | what the program does |
+|---|---|---|
+| started from the launcher | `ANativeActivity_onCreate`, `onStart`, `onResume`, `onInputQueueCreated`, `onNativeWindowCreated`, `onNativeWindowRedrawNeeded` | its thread starts, waits for a window, builds the engine, draws |
+| something else comes to the front | `onPause`, `onNativeWindowDestroyed`, `onStop`, `onSaveInstanceState` | lets go of the window, says where it is, sleeps until something happens. All else stays: the land is still on the GPU |
+| and it comes back | `onStart`, `onResume`, `onNativeWindowCreated` | makes a surface and a swapchain, draws |
+| Android makes it anew | the four above and `onDestroy`, or nothing, if it ends the whole process; then all that a start has, with what `onSaveInstanceState` gave | begins where it was ([below](#where-it-was)) |
+| the phone is turned | `onConfigurationChanged`, `onNativeWindowResized` or not (below) | makes the surface anew |
+| back | nothing. The system deals with it | ends; [from Android 12 on](https://developer.android.com/about/versions/12/behavior-changes-all) it goes to the background |
+| the end | `onNativeWindowDestroyed`, `onStop`, `onDestroy` | ends |
+
+A finger that is down and a key that is held when another program comes to the front are
+let go (`Event::FocusLost`): Android tells somebody else when they are up.
+
+If the program ends by itself, because something went wrong, it asks for the end of the
+activity. If something in it fails that must not, the log says where and what, and then the
+whole process ends at once, for which Android has a report of its own in the log.
+
+## Where it was
+
+Android may end an activity at any time and make another one in its place. That cannot be
+[ruled out](https://developer.android.com/guide/topics/resources/runtime-changes), whatever the
+manifest says: when the system needs the memory it ends the whole process in the background, which
+phones with little of it do every day, and an activity is made anew when something changes that it
+does not name. For people the program has never been away. So the flight goes on where it was.
+
+What the flight itself has changed is kept: where the camera is and which way it looks, how far keys
+have moved the time, and to what they have fixed the exposure, the parts and the quality. That is 84
+bytes (`atlas_gate::Flight`). In every round of its loop the program leaves them with the window
+(`Window::keep`), so they are there whenever the system asks (`onSaveInstanceState`), whatever the
+program is doing, and nobody waits for it. The system keeps them, and hands them to the next activity.
+They come from outside then, and are read as strictly as a file ([gate](gate.md)): what is not to the
+last bit something that the program could have written is said to be so in the log, and the flight
+begins at its start.
+
+The options are kept with them, and compared. With others than before somebody wants to see something
+else, and nothing is taken up. A part that somebody wants and whose file could not be read is looked
+for again. Nothing else goes on: the ground does not glide any further, and eyes are used to the light.
+
+## The size of the window
+
+`onNativeWindowResized` is not enough. `NativeActivity` compares the new size with one that
+it has remembered, and it remembers one only when it finds another window in the place of the
+old one. So the call also comes when nothing has changed, and does not come when a window
+is again as large as it was then. The window is measured with every call that may have to do
+with its size: that one, `onContentRectChanged`, and `onNativeWindowRedrawNeeded`.
+
+Another size is another surface here. A surface of Vulkan would learn about it too late:
+Android's keeps the size that the window had when the surface was made, or when it was last
+presented to. So a surface that is resized would first get one picture of the old size.
+
+## Vulkan on Android
+
+On Android the system makes surfaces and swapchains, not the driver. What the engine does
+differently there ([present](present.md)) is in no program for another system.
+
+**Pictures are drawn turned.** The display of a phone is read out in the way it was built, however
+it is held. When it is turned, somebody has to turn every picture. If the program does not, the
+system does: with a part of the display hardware where there is one that can, and with a pass of
+its own over the whole screen where there is none, or with too much to do. Google
+[writes](https://developer.android.com/games/optimize/vulkan-prerotation) of games on a Pixel 4 XL
+that this took 1 to 3 ms from their frames, and that the clock of the GPU went down by 40 % when
+they turned their pictures themselves. Arm
+[measured](https://github.com/KhronosGroup/Vulkan-Samples/tree/main/samples/performance/surface_rotation)
+on a phone with a Mali-G72 how long the GPU stood still for want of memory: 12 % of the time for
+reading and 7 % for writing, against 22 % and 17 % when the system turned the pictures.
+
+The surface says how far the display is turned (`Engine::turn`). The camera is rolled by as much,
+and the width of the picture becomes its height (`build_frame_turned`). For the world that is all: the
+same programs draw the same triangles with the same calls. Names are not of the world. They stand
+upright in what people see, and are chosen for the room that there is in that, so the same ones are
+in the same places however the phone is held. For each way to turn a display they have a program of
+their own, and are the same there to the last bit ([names](names.md#how-it-is-drawn)).
+
+The world is not. Of 192 x 120 pixels of the globe up to 0.3 % differ by one step of 255; with land,
+lakes, ice, rivers and borders up to 1.3 % differ, in one of the four samples of a pixel that an
+outline goes through. The patterns that follow the pixels of an image (dithering, the grain of the
+aurora) lie otherwise.
+
+**When the display is turned**, a quarter turn gives the window another size, and so a new surface
+(above). For half a turn Android calls nothing: the size is the same. But it answers the next
+present with `VK_SUBOPTIMAL_KHR`, from Android 10 on. Then the engine asks the surface, and makes
+a new swapchain before the next frame. One picture is turned by the system meanwhile.
+
+**The size that a surface says may be old** (above). After it has made a swapchain the engine
+asks once more, so that a program that only calls `resize` gets there as well, one picture later. On a
+Redmi 9A that does not help: [PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
+has found that its surface says at once how the display is turned, but keeps the size of before. Here
+another size is another surface, so nobody listens to the old one. A test plays such a phone.
+
+**Three images**, or as many as the system wants at least: one is on show, one waits, one is drawn
+into. With two, a frame that takes a little too long costs a whole second one. Arm
+[shows](https://github.com/KhronosGroup/Vulkan-Samples/tree/main/samples/performance/swapchain_images)
+a Mali-G72 going from 30 to 60 frames per second with the third.
+
+**The format** is eight bits per channel (`R8G8B8A8_UNORM`), the first one that every Android
+lists. Frames are shown in turn (`FIFO`), one for each refresh of the display. The one way to put
+a window over others that Android offers is `INHERIT`; every pixel is opaque.
+
+**Old drivers of PowerVR's** (before 1.386.1368) show garbage if an image is not so many times 32 pixels
+wide, and hardly a phone's display is. They get the next narrower ones that are, and lower ones in the
+same proportion: 704 x 1564 pixels for a window of 720 x 1600. Android stretches them to the window, by
+2.3 % on displays that are 720 or 1080 pixels across, and does it in each direction by itself. So what is
+round stays round, to half a pixel. Fingers still have hold of the ground that is seen under them
+([drivers](../DRIVERS.md#known-of-phones-drivers)).
+
+**A wait for the next image has a limit**, like every wait of the engine: what is left of the frame's
+time, but in whole eighths of the frame's limit for as long as there is one left. So it is the same
+number in every ordinary frame. Android's own layer
+[hands it on](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/vulkan/libvulkan/swapchain.cpp)
+to another process whenever it is another one than before. By its sources Android 10 does not know that
+limit: it waits as long as it takes, and writes a line into the log for every frame. Later ones do.
+
+## Fingers and keys
+
+Fingers come as `Event::Touch`, in points from the upper left corner, of which there are 160
+to an inch (`AConfiguration_getDensity`), with Android's numbers and times. What they do to
+the camera is in [camera](camera.md#fingers-touchhand). A finger that has been taken for a
+gesture of the system's own, like the one that leaves the program, is `Cancelled`, which is
+not the same as `Up`: it does not throw the Earth.
+
+A finger moves up to several hundred times a second. While the program draws only the last place
+of each is kept. If it does not look for so long that 256 events are waiting, they are all
+forgotten, and nothing counts as held.
+
+Keys come from a keyboard, if there is one, and are the same as on a Mac. All others, like
+the volume or the key for back, are left to the system, which does what they are for.
+
+## What the program does differently there
+
+It is `atlas --window` ([window](window.md)), entered another way: `crates/atlas_android` is the
+library that Android loads, and has nothing in it but the function that Android looks for.
+
+- **The view is 35 degrees wide along the shorter side** of the screen, however the phone is held,
+  and begins 17,000 km up. The globe takes 90 % of that side then, as it does of the height of a
+  window on a desk. Nothing gets larger or smaller when the phone is turned.
+- **Fingers let go when the phone is turned.** The ground is somewhere else on the screen then.
+- **A surface that is lost is given up**, and there will be another one: for the next window, or a
+  little later for the same. The first time that is after 50 ms, then after twice as long, and so
+  on. After seven times without a picture the program ends, which people see. It does not matter what
+  it is that does not work: making the surface, making its swapchain, or getting and showing an image.
+  The log says each time what it was, but not more than once in a second. The same holds while the
+  engine is still being made.
+- **No frame waits for longer than two seconds**, for the GPU or for the display. Then the log says so,
+  the program looks what the system wants meanwhile, and tries again. (On a desk that would be half a
+  minute.) Its last wait, when it ends, has the same limit.
+- **In motion the first pictures are the cheapest ones.** What a GPU can do is only known when it has
+  drawn something, and better pictures come as soon as it has shown that it has the time for them
+  ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
+  with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
+  first, and hardly ever better ones later. At rest it is the best one from the start, as on a desk.
+- **The sun goes by the clock on the wall.** While a phone sleeps, what a program measures time with
+  stands still.
+- **What it has to say goes to the log**: at the start the GPU, the version of its Vulkan, of its driver
+  and who made it, size, density and refresh rate of the display, what the images are, and how fine the
+  GPU's clock is; twice a second while something moves where that is, how good and how many the
+  pictures are, and how long the GPU works on one; and what went wrong, if something did.
+- **It measures itself** if it is asked to with `--measure` ([above](#the-first-run-on-a-phone)).
+  That is a program of its own in `crates/atlas_app/src/fly/measure.rs`, 8.8 KB of the library. A
+  line takes 1.2 seconds, of which the first 0.3 do not count. If the window goes, or the phone is
+  turned, the line begins anew. With `--frames 600` it is so many pictures instead, always the
+  same ones, with a sixtieth of a second between them.
+
+There is nothing to press. What the keys do on a desk (parts on and off, the time, the quality)
+needs a keyboard here, or an option at the start. Buttons would be places on the screen where a
+finger posts the event of a key, which the program takes as it takes one from a keyboard, and what a
+part does with its key need not know of them. The letters for what they say are there since there are
+names.
+
+## Files
+
+The land, the lakes, the ice, the rivers, the borders, the names and their letters are in the
+package, and stay there: nothing is copied to anywhere, and nothing else on the phone has a path to
+them. Android hands out what is in them (`AAssetManager_open`, `AAsset_read`, `AAsset_close`), and
+`atlas_window::Shipped` makes something of it that can be read once, from the beginning to the end,
+like any file. From there the bytes go the way that they go everywhere: into memory up to a limit,
+and through the gate ([gate](gate.md)). `crates/atlas_app/src/land.rs` is the only place that asks
+for them, and a test sees to that.
+
+A file that is not in the package is not shown, one that cannot be read is said to be missing
+(`no lakes: ...`), and the rest is drawn. With an option a file from elsewhere can be named, by its
+path; a name without a folder is that of a file in the package.
+
+The files are in the package as they are. Compressed they would take 15 % less, and Android would
+have to unpack them with every start instead of mapping them.
+
+## The package
+
+`cargo run -p xtask -- apk` makes `target/apk/atlas.apk`, for phones with a 64-bit ARM processor and
+Android 10 or later. It takes the NDK, the build-tools (35 or later) and a platform (36 or later) of
+the SDK, and Java; there is no Gradle, and nothing comes from the net. (Google makes the first two for
+Macs, and for Linux and Windows on Intel's processors. On other machines the command says so, and its
+tests ask for no more than that.) What is in it:
+
+| | bytes |
+|---|---|
+| `AndroidManifest.xml` | 2,756 |
+| `assets/`: five maps, the names, the letters and two licences | 6,645,950 |
+| `lib/arm64-v8a/libatlas_android.so` | 371,416 |
+| gaps, the directory, the signature | 9,368 |
+| all of it (budget: 7,100,000, of which the library 400,000) | 7,029,490 |
+
+Nothing is compressed, because Android maps the library and the maps from where they are. For that
+the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
+are phones with
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 32,000
+bytes of the library are the tables by which Android finds its way back through the program after
+a crash, and writes it down. They are what makes a report from a phone worth something.
+
+**Android 10** (API level 29) is the oldest because 64-bit phones that are not short of memory have to
+have [Vulkan 1.1](https://source.android.com/docs/core/graphics/implement-vulkan) from then on, because Google
+[recommends](https://developer.android.com/games/develop/vulkan/native-engine-support) no older
+one for it, and because the display only says from then on that it has been turned (above). The
+functions of the system that the program uses have all been there since API level 24.
+
+**The manifest** ([`xtask/src/apk.rs`](../../xtask/src/apk.rs)) says that the program is a
+`NativeActivity` of the system's without any Java of its own, that it asks for no rights, and that it
+needs Vulkan 1.1. It is written for Android 16 (API level 36): a newer Android treats it as one that
+knows what has changed until then, and nothing after. With `adb` one can put Vulkan's validation layer
+in front of the driver, although nobody can look into the program otherwise.
+
+**When something changes** Android ends an activity and makes another one, unless the manifest says that
+the activity sees to that change itself. This one does for all that Android 16 has a word for, among them
+the phone being turned, a keyboard, another language and the night, but for two:
+
+- `density`. A living activity would not be told the new one: whoever has the files of an activity keeps
+  the numbers of the time when it was made ([links](#sources)).
+- `resourcesUnused`, which stands for every change that there is or will be. Its own
+  [page](https://developer.android.com/guide/topics/manifest/activity-element) calls it "probably not the
+  flag you want", because it puts all the others out of force.
+
+A new wallpaper is the doubtful one. Since Android 12 the system takes its colours from it, and
+[makes activities anew](https://commonsware.com/blog/2021/10/31/android-12-wallpaper-changes-recreate-activities.html)
+for that: the change is one of `assetsPaths`. Programs may name it since Android 16. Android 12 knew it by
+[the same number](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/content/pm/ActivityInfo.java),
+but did not want programs to use it. Whether Android 12 to 15 go by it all the same, only a phone can show.
+
+If the activity is made anew, for this or for whatever a later Android has thought of, a few seconds are
+lost and nothing else: the flight goes on where it was ([above](#where-it-was)).
+
+**The key** that it is signed with is made when there is none (`target/apk/key.p12`), and is worth
+nothing. A phone takes a package in the place of another only if both have the same key. If it is
+gone, the program has to be removed from the phone first.
+
+**It is read back** before it gets its name, with the tools of the SDK and the gate
+([gate](gate.md)). There may be nothing in it but the files above; those of the repository are
+compared with it byte for byte. What the manifest says is compared, line by line, with
+[what it should say](../../xtask/src/apk/manifest.txt), which is written down a second time for
+that. The library may show nothing but the one function that Android
+looks for, may need no other library than five that every Android has, and no function that
+Android 10 does not have (the NDK has a list for every version). Large pages, both budgets, and
+that no path of this machine is in there, are looked at as well. A test makes a
+package with each of these mistakes, 21 of them in the manifest. `apk --check FILE` does the same
+with a package that is there, and `xtask ci` makes and checks the real one.
+
+`target/apk/symbols` has the library with the names of its functions. In the report of a crash there
+are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
+
+## What else is asked of the system
+
+- **The refresh rate**, by `AChoreographer_registerRefreshRateCallback`. It is there from
+  Android 11 on, so it is looked for by name when the program starts. Before that, and until
+  it has called, the rate is taken to be 60, and also if there should be nobody to ask.
+- **Options**, which a phone has no command line for: the property `debug.atlas`, which `adb` may
+  [write](https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/main/private/shell.te)
+  and every program may
+  [read](https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/main/private/domain.te).
+- **That the screen stays on** while the program measures itself: nobody touches the phone then.
+- **The log**, under the name `atlas`.
+
+## The declarations are those of the headers
+
+As for Vulkan ([vk](vk.md)), nothing is trusted to memory. `cargo run -p xtask -- abi` has
+the NDK's own C compiler compare every function, field, callback and constant with the
+headers, for the oldest Android that the program is for (API level 29), and writes down what
+it accepted (`crates/atlas_window/abi/ndk.txt`). It also has to reject twelve tables with one
+mistake each. A test requires that the declarations are, line for line, what was accepted.
+
+That compiler also knows from which version on each function is there. What is not in the
+oldest one is refused, unless it is declared as something to be looked for when the program
+runs, and then it has to be there from exactly the version that it names.
+
+`xtask ci` does none of this, because the headers are not on every machine.
+
+## The stand-in
+
+`crates/atlas_window/src/android/stand_in.rs` plays Android: a main thread, whoever calls the
+activity on it, and the 35 functions of the NDK. With the feature `stand-in` those take the place
+of Android's, so that the very code that runs on a phone runs on this machine, call by call.
+Only tests ask for that feature, and a test sees to it.
+
+It is strict where a phone would crash or let a mistake pass for the moment. Windows, queues,
+events, configurations and open files are addresses with nothing behind them, and no address is ever
+that of something else again. Using one that is gone, giving one back twice or not at all, touching an
+event that went to the keyboard on the screen first, or asking on the wrong thread is a fault, and
+every fault fails the test. The names that people type, and the numbers of the keys, are written out in
+it or in its tests: taken from the program they would have its mistakes. What is in a file comes in
+pieces that are smaller than what was asked for. What an activity leaves has to be in
+memory that `malloc` gave, and is copied and given back; what is left to the next one is written over
+as soon as `ANativeActivity_onCreate` has returned. Whoever has an activity's files keeps the density
+of the time when that was made.
+
+Its Vulkan is `crates/atlas_vk/src/trace/android.rs`. It stands before the driver of this machine
+and does what Android's own layer does, on top of a surface without a window:
+
+- a window has one surface, and a surface one swapchain that can be used;
+- the size of the window and how far the display is turned are known to a surface from when it was
+  made, or given a swapchain or a picture last;
+- a present says that the display is turned another way than its picture, and is silent about
+  another size;
+- what it offers (formats, present modes, numbers of images, ways to be put over others) is on
+  Android's lists, and a swapchain that asks for anything else is a broken rule;
+- whatever is done with a window that is gone is a broken rule, and fails the test;
+- a test can look at what people would see: the picture that is presented, turned back as the
+  display does it.
+
+Where it could differ from a phone:
+
+- It does what the sources of Android's main branch do, as they were read in December 2026.
+  Older versions, and what manufacturers have changed, may call in another order. So the tests do not
+  only take the usual ones, but also 1,000 random ones of up to 100 calls and twelve of 400, the same
+  with every run.
+- Its clock goes on when it plays that the phone sleeps, and the program adds the time of the sleep:
+  what a real phone's clocks do then is not played.
+- The driver under it is one for the CPU, and draws into its own images. What a phone's driver
+  does with the engine's programs, how it shares memory with the display, and whether its
+  tiles, its compression or its clock like what they are given is not known.
+- Pictures are on show at once. On a phone they wait for the display, and for the system.
+- Its main thread has nothing else to do. On a phone the same thread also lays out the window,
+  and has a limit: when it does not come back for about five seconds people are asked whether
+  they want to end the program.
+- Its functions cost nothing. How long a finger takes to the program is unknown.
+
+`crates/atlas_window/tests/android.rs` has a program in it that draws nothing, but keeps to all
+that `Window` asks for. It is started, given windows, turned, paused, sent away in the middle of a
+picture, brought back and ended, once in the way that phones do it and then in 1,000 random ones
+with fingers on the screen, more than 25,000 calls. After each of them it holds that nothing has
+a window that is gone, that what people see has the size of their window, and in the end that
+every window was given back and every finger arrived. And whoever gets what one of them has left finds
+what that had kept last.
+
+`crates/atlas_android/tests/program.rs` has the program itself in it, entered as Android does, with
+the engine and a driver. What people see is held against the same picture drawn beside it, on no
+display at all:
+
+- with the phone held in all four ways, and turned from each to the next, also if it is one whose surfaces
+  keep their old size;
+- after a finger has pulled the ground along, and two have parted and gone around each other: the
+  camera is where these fingers would have put it by themselves;
+- after each thing that Vulkan says of a surface on a bad day (lost, out of date, not quite
+  right, no image to be had), also while the engine is being made;
+- after Android has made it anew, for another wallpaper, for a larger density with the phone turned
+  meanwhile, and when the process had ended: the very first picture is the last one of before, and it
+  goes on from there;
+- with what keys have changed, and with the sun where it should be after half a day of sleep;
+- with the land and all that is on it out of the package, and with one of its files damaged;
+- with names, held in all four ways, and with the file of their letters damaged;
+- while it measures itself, from one picture to the next: a line of the table is about the place,
+  the quality and the parts that it names. The GPU's clock is played then, so what the line has to say
+  of its times is known; the others agree with how long the processor was held up, and with the clock on
+  the wall;
+- while the display changes how often it shows a picture: the quality follows;
+- when the program is started a second time before the first one has ended.
+
+A window is taken away while a frame waits for the display. Nothing of the engine's is left on it
+when that call returns; and it does return, if the display never has an image again. If the GPU never
+finishes anything again it returns too, after no more than one further wait of two seconds, nothing that
+the GPU may be using is destroyed, and the next activity in the same process draws. And in twelve
+lives of 400 random calls each, with fingers and bad days, more than 500 windows go. After every
+call nothing is left of a window that is gone, and every 50 calls people look at the right
+picture. (In December 2026 another 288 such lives were run once, 115,200 calls, with the same
+result.)
+
+With the Vulkan SDK at hand, `xtask validate` ([TESTING](../TESTING.md)) has Khronos's validation
+layer watch this file and `tests/e2e/tests/turned.rs`, as it does all that draw. About what the engine
+does differently on Android it has nothing to say. It found a mistake in the stand-in, which is
+mended. And it says of each swapchain that the driver's surface does not have its format, which is
+true: it is from Android's list. Another layer of the SDK takes away what a device does not have.
+With no more than Android's profile of 2022 asks for, or than Vulkan 1.1 does and a swapchain, both
+files passed as well (once, in December 2026).
+
+## Known flaws
+
+- Never run on Android (above).
+- A finger that begins at the left or right edge of the screen may belong to the system: there it
+  means "back".
+- Where the camera of the phone is cut out of the screen, Android 10 to 14 leave a black bar: the
+  window ends [before it](https://developer.android.com/develop/ui/views/layout/display-cutout).
+  From Android 15 on it is all of the screen.
+- Only the ground goes on when a finger lets go in motion. Pinching, turning and raising stop at
+  once.
+- A picture shows where the fingers were when it was begun, not where they will be when it is seen.
+- Nothing can be switched on or off by touch (above).
+- If the GPU stops working (`VK_ERROR_DEVICE_LOST`) the program ends, and has to be started again.
+- In motion the quality may stay the lowest one on phones that could do better. Many GPUs slow down until
+  the work at hand keeps them busy, and then nobody can tell how much room there is: of the phones that
+  are [only computed](pace.md#governors) none gets beyond the first one. If a GPU does not say how long a
+  picture took, nothing better is even tried.
+- On a phone without Vulkan 1.1, or whose display takes no picture as the engine makes them, the program
+  closes again. Why is only in the log: a message on the screen would take Java. (Stores go by the
+  manifest, and `adb` [does
+  not](https://developer.android.com/guide/topics/manifest/uses-feature-element).)
+- Whoever has flown higher than 1,000,000 km, which takes a keyboard, begins at the start when Android
+  has made the program anew. And what Android keeps is gone when people wipe the program away.
+- When memory is low the program is told, says so in the log, and does nothing about it.
+- It has no picture of its own among the programs of a phone: Android shows its usual one.
+- While the engine is being built the main thread waits if the window is taken away. On a slow
+  phone that may be long enough for Android to ask whether the program should be ended.
+- A mouse is a finger while its button is down. Its wheel does nothing.
+- One activity has one window. Presentations on a second display are not known to it.
+- Every pixel of the screen is drawn. Phones have more of them than their GPUs like; a smaller
+  image that the system stretches is something to measure first ([roadmap](../ROADMAP.md), 2e).
+- Frames follow the display and nothing else. Neither the system's own frame pacing nor its hints
+  about heat are used.
+
+## Sources
+
+- [`NativeActivity` in the NDK](https://developer.android.com/ndk/reference/group/native-activity):
+  which calls there are, and on which thread.
+- [`android_app_NativeActivity.cpp`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/jni/android_app_NativeActivity.cpp)
+  and
+  [`NativeActivity.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/NativeActivity.java):
+  what they do, and when `onNativeWindowResized` comes.
+- [`android_view_InputQueue.cpp`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/jni/android_view_InputQueue.cpp):
+  the input queue.
+- [`Surface.cpp`](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/gui/Surface.cpp)
+  and
+  [`swapchain.cpp`](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/vulkan/libvulkan/swapchain.cpp),
+  the latter also as it was in Android 10 and 13: when a surface learns about a new size, what it
+  offers, and what presents and waits answer.
+- [Vulkan pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation), and the
+  samples of Khronos and Arm for [turned
+  surfaces](https://github.com/KhronosGroup/Vulkan-Samples/tree/main/samples/performance/surface_rotation)
+  and [numbers of
+  images](https://github.com/KhronosGroup/Vulkan-Samples/tree/main/samples/performance/swapchain_images).
+- [`ActivityInfo`](https://developer.android.com/reference/android/content/pm/ActivityInfo): what may
+  change without an activity being made anew. That whoever has its files keeps the old density is in
+  [`ResourcesManager.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ResourcesManager.java);
+  that its window goes before `onStop` in
+  [`Activity.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/Activity.java)
+  and
+  [`ViewRootImpl.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/ViewRootImpl.java).
+- What changes for programs that are written for [Android
+  15](https://developer.android.com/about/versions/15/behavior-changes-15) and [Android
+  16](https://developer.android.com/about/versions/16/behavior-changes-16): they always have the
+  whole screen, and the key for back does not come any more.

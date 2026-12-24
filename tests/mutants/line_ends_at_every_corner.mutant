@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
 --- find
-v_ends = vec4(viewer, on);
+v_ends[2 + i] = min(on, enough);
 --- replace
-v_ends = vec4(viewer, 0.0, 0.0);
+v_ends[2 + i] = 0.0;
 --- end

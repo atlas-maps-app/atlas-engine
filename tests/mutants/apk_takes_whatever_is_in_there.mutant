@@ -1,0 +1,8 @@
+# Files that nobody expects go unnoticed.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+find(|(name, _)| !is_known(name))
+--- replace
+find(|(name, _)| name.is_empty() && !is_known(name))
+--- end

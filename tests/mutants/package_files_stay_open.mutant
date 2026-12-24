@@ -1,0 +1,8 @@
+# The files of the package are never closed.
+file: crates/atlas_window/src/android/files.rs
+killed-by: -p atlas_window --test android reads_the_files_of_its_package
+--- find
+        unsafe { AAsset_close(self.0) };
+--- replace
+        core::hint::black_box(self.0);
+--- end

@@ -19,6 +19,7 @@
 
 extern crate alloc;
 
+mod flight;
 mod heights;
 mod inflate;
 mod letters;
@@ -35,6 +36,7 @@ mod typeface;
 mod world;
 mod zip;
 
+pub use flight::{FLIGHT, Flight, flight};
 pub use heights::{Heights, Unpacked, Way};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};

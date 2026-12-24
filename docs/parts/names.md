@@ -103,6 +103,17 @@ going that can be 0.12 of it, for one that is there nothing.
    the GPU's blending, in the values that the picture is stored in. There is a program for each kind
    of pass that names are drawn in: without land, with it, and with lines. Each is made when the
    first name is seen there.
+7. **On a display that is turned** ([android](android.md#vulkan-on-android)) names are chosen and
+   placed in what people see, as on any other, and lie in the image as that does. The same two files
+   make a second program for that (`TURNED`), cut to one of the three ways. At its very end the first
+   stage turns the corner of the piece. At its beginning the second stage finds out where in the
+   picture its pixel is, which takes no rounding: pixels are halves, and the size of the picture is a
+   whole number. Between them nothing is different, and so each pixel of a name is the one that it
+   would be, to the last bit. How the display is turned is a setting of the program, not one of the
+   numbers that a frame hands over (28 bytes, and 32 for each name, of the 128 that every device
+   has). So on a display that is not turned it costs nothing. On one that is, a pixel of a name takes
+   a few additions more, and the first name that is seen there makes a program. In the library for
+   Android the two take 4,223 bytes. In all others there are none.
 
 ## Budget (asserted by tests)
 
@@ -118,7 +129,7 @@ going that can be 0.12 of it, for one that is there nothing.
 |---|---|
 | letters and texts for the GPU | 531,200 bytes, one allocation |
 | the list of places, for the CPU | 315,800 bytes, 40 for each name |
-| Vulkan objects | 4: the buffer, the pool of the set that leads to it, and two layouts; and a program for each of the three kinds of passes, once it was needed |
+| Vulkan objects | 4: the buffer, the pool of the set that leads to it, and two layouts; and a program for each of the three kinds of passes, and on Android for each way that the display is turned, once it was needed |
 
 ## Measured
 
@@ -272,6 +283,9 @@ land, lakes, ice and lines (the lowest of three medians of 15 frames, SwiftShade
 - **Whatever a camera is** (a place that is no number, an angle of 0 or of 180 degrees, the middle
   of the Earth, a picture of no size or of four thousand million pixels) there are names that can be
   drawn, or none.
+- **On a display that is turned** (`turned.rs`): in 400 views the same names, places, sizes and
+  clearness as on one that is not, and in pictures the same pixels, all of it to the last bit. Each
+  way has the program that it should have, made once.
 - **What it costs, and that nothing is there without it** (`names_life.rs`): the budget above, frame
   by frame; the exact commands of a frame; the same commands and the same picture as from an engine
   that has never had names, when they are off or none is in sight; every Vulkan call failing once

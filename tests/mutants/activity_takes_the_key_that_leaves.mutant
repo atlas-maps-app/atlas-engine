@@ -1,0 +1,9 @@
+# Every key counts as used, also the one that leaves the program: nobody gets out any
+# more.
+file: crates/atlas_window/src/android/input.rs
+killed-by: -p atlas_window --test android hands_keys_over
+--- find
+    let Some(key) = key_from_code(code) else { return false };
+--- replace
+    let Some(key) = key_from_code(code) else { return true };
+--- end

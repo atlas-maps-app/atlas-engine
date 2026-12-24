@@ -3,6 +3,25 @@
 version = 4
 
 [[package]]
+name = "atlas_android"
+version = "0.1.0"
+dependencies = [
+ "atlas_android",
+ "atlas_app",
+ "atlas_camera",
+ "atlas_engine",
+ "atlas_frame",
+ "atlas_geo",
+ "atlas_globe",
+ "atlas_land",
+ "atlas_names",
+ "atlas_sys",
+ "atlas_vk",
+ "atlas_window",
+ "e2e",
+]
+
+[[package]]
 name = "atlas_app"
 version = "0.1.0"
 dependencies = [
@@ -70,6 +89,7 @@ dependencies = [
 name = "atlas_gate"
 version = "0.1.0"
 dependencies = [
+ "atlas_camera",
  "atlas_geo",
  "atlas_math",
  "atlas_measure",
@@ -177,7 +197,9 @@ name = "atlas_window"
 version = "0.1.0"
 dependencies = [
  "atlas_gpu",
+ "atlas_measure",
  "atlas_sys",
+ "atlas_window",
 ]
 
 [[package]]
@@ -231,4 +253,5 @@ dependencies = [
  "atlas_land",
  "atlas_spirv",
  "atlas_vk",
+ "atlas_window",
 ]

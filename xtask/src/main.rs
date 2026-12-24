@@ -2,14 +2,15 @@
 //!
 //!   cargo run -p xtask -- shaders           compile shaders/*.{vert,frag} into Rust source
 //!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
-//!   cargo run -p xtask -- abi               compare what is declared of Vulkan and of the systems with their C headers
-//!   cargo run -p xtask -- android           type-check the engine for Android, and link the program
+//!   cargo run -p xtask -- abi               compare what is declared of Vulkan, the NDK and the systems with their C headers
+//!   cargo run -p xtask -- android           type-check the program for Android
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
 //!   cargo run -p xtask -- tests             the last two steps of that alone: every test, and what ships
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
+//!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -26,6 +27,7 @@
 //! ATLAS_SPIRV_VAL / ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
 
+mod apk;
 mod areas;
 mod bundle;
 mod claims;
@@ -33,6 +35,7 @@ mod heights;
 mod history;
 mod lines;
 mod names;
+mod ndk;
 mod phones;
 mod system;
 mod validate;
@@ -55,6 +58,7 @@ fn main() {
         ["shaders", "--check"] => check_shaders(&root),
         ["abi"] => {
             abi(&root);
+            ndk::check(&root);
             system::write(&root)
         }
         ["android"] => {
@@ -67,6 +71,7 @@ fn main() {
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
+        ["apk", ref options @ ..] => apk::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
@@ -74,7 +79,7 @@ fn main() {
         ["world", ref options @ ..] => world::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
             );
             std::process::exit(2);
         }
@@ -140,6 +145,7 @@ fn ci(root: &Path) -> Result<(), String> {
         Ok("passed".into())
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
+    step("Android package", &|| apk::ci(root))?;
     step("what ships, as it ships", &|| {
         ships(root);
         Ok("passed".into())
@@ -160,6 +166,21 @@ fn run(cmd: &mut Command) {
     }
 }
 
+/// Where the Android SDK may be.
+fn sdk_roots() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Ok(v) = env::var(var) {
+            out.push(PathBuf::from(v));
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        out.push(Path::new(&home).join("Library/Android/sdk"));
+        out.push(Path::new(&home).join("Android/Sdk"));
+    }
+    out
+}
+
 fn ndk_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for var in ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"] {
@@ -167,17 +188,7 @@ fn ndk_roots() -> Vec<PathBuf> {
             out.push(PathBuf::from(v));
         }
     }
-    let mut sdk_dirs = Vec::new();
-    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
-        if let Ok(v) = env::var(var) {
-            sdk_dirs.push(PathBuf::from(v));
-        }
-    }
-    if let Ok(home) = env::var("HOME") {
-        sdk_dirs.push(Path::new(&home).join("Library/Android/sdk"));
-        sdk_dirs.push(Path::new(&home).join("Android/Sdk"));
-    }
-    for sdk in sdk_dirs {
+    for sdk in sdk_roots() {
         if let Ok(rd) = fs::read_dir(sdk.join("ndk")) {
             let mut versions: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
             versions.sort();
@@ -219,8 +230,8 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     h
 }
 
-/// (source file, Rust identifier, generated module of the owning crate, and the
-/// values each of its settings is tried with: `constant_id` 0, 1, ...)
+/// (source file and what is defined for it, Rust identifier, generated module of the owning crate, and
+/// the values each of its settings is tried with: `constant_id` 0, 1, ...)
 type Shader = (&'static str, &'static str, &'static str, &'static [&'static [u32]]);
 
 const SHADERS: &[Shader] = &[
@@ -246,6 +257,10 @@ const SHADERS: &[Shader] = &[
     ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
     ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
+    // For a display that is turned by one quarter, by two and by three. (A program that asks whether it is
+    // would be another one also where no display ever is.)
+    ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
+    ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
 ];
 
 /// Every way to take one value from each list.
@@ -316,11 +331,13 @@ fn numbered(file: &str, program: &[u8]) -> Result<Vec<u8>, String> {
 /// the engine cuts it. Nothing is written to disk.
 fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
     let glslc = tool("ATLAS_GLSLC", "glslc");
-    let path = root.join("shaders").join(file);
+    let mut told = file.split(' ');
+    let path = root.join("shaders").join(told.next().expect("a file"));
     let source = fs::read(&path).map_err(|e| format!("shaders: {}: {e}", path.display()))?;
 
     let compiled = Command::new(&glslc)
         .args(["--target-env=vulkan1.1", "-O", "-Werror", "-o", "-"])
+        .args(told)
         .arg(&path)
         .output()
         .map_err(|e| missing(&glslc, "ATLAS_GLSLC", e))?;
@@ -657,6 +674,7 @@ fn c_type(t: &str) -> String {
     match t {
         "c_void" => "void",
         "c_char" => "char",
+        "c_int" => "int",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -693,10 +711,17 @@ fn c_fn_pointer(sig: &str) -> String {
 }
 
 fn android(root: &Path) {
-    // Type-checks every engine crate for Android, on ARM and as in an emulator. No linker or
-    // NDK needed for `check`; needs `rustup target add aarch64-linux-android x86_64-linux-android`.
+    // All of the program for Android, on ARM and as in an emulator, without a warning: nothing else looks
+    // at what is only there. No linker or NDK is needed for that; it needs
+    // `rustup target add aarch64-linux-android x86_64-linux-android`.
     for target in ["aarch64-linux-android", "x86_64-linux-android"] {
-        run(cargo(root).args(["check", "--target", target, "-p", "atlas_engine", "-p", "atlas_app"]));
+        for build in [&[][..], &["--release"]] {
+            // (A character of C has a sign on some systems and none on others, and so there are casts
+            // that do something on some of them.)
+            let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
+            let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
+            run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(lints));
+        }
         println!("android: {target} type-checks");
     }
 }

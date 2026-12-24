@@ -1,0 +1,10 @@
+# How far the view is raised is taken for the angle between it and straight down,
+# whatever way that is. An error to the side is answered by one as large ahead, and with
+# every step the two make a larger one.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch two_fingers_raise_the_view
+--- find
+    forward.dot(up.cross(level_right(camera.orient, up))).atan2(-forward.dot(up))
+--- replace
+    forward.cross(up).length().atan2(-forward.dot(up))
+--- end

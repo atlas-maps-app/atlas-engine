@@ -73,12 +73,14 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      [Qualcomm][qualcomm] wants them inside.
    - **Remedy:** a second sign that can only lower the tier: in motion, three pictures in a row more than 1.5 refreshes apart. Throw away times of 0. Start
      phones at tier 0. **Measure:** `timestampValidBits`, `timestampPeriod` and `gpu_ns` beside the profiler of the GPU's maker.
+   - **Since:** times of 0 are thrown away, and phones start at tier 0. The second sign is not there. ([android](parts/android.md))
 5. **Programs are compiled in the middle of a flight, and not kept.** Medium to large: stutter.
    - **Where, why:** each tier is a program of its own, compiled when it is first drawn (`resolve_pipelines` in `lib.rs`): 50 to 300 ms (r). `create_pipeline`
      in `crates/atlas_gpu/src/lib.rs` uses no cache. With one, 50 ms became 24 on a Mali-G76 ([Khronos][khronos], "Pipeline cache"). Android keeps none for
      Vulkan by itself, and nothing should be created while somebody interacts ([Arm][arm], "Pipeline creation in Vulkan").
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
+   - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). No more yet.
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -86,6 +88,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** `preTransform = currentTransform`, width and height swapped, the camera's right and up turned. Names (`name.vert`, `name.frag`) and the
      pointer must learn which way is up; globe, land and lines take any turn. A Redmi 9A reports the new turn with the old size ([PPSSPP][ppsspp],
      `VulkanContext.cpp`). **Measure:** the same view with and without. `dumpsys SurfaceFlinger` says who turns it.
+   - **Since:** done, for names and fingers too. Another size is another surface, so that the old one does no harm. ([android](parts/android.md))
 7. **The parts of the pass are hardly merged anywhere.** Medium.
    - **Where:** `create_masked_render_pass` in `layer.rs`. What becomes of it (files: [Mesa](https://github.com/chaotic-cx/mesa-mirror/tree/main/src)):
      - Mali: the mask's part stays alone, for its 4 samples and a stencil that no other part has ([Arm][arm], "Multipass rendering"). The others may merge.
@@ -110,6 +113,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      all and writes a warning each time. **Remedy:** always the same one, and on Android 10 none.
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
+   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 warns all the same.
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -130,6 +134,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 13. **Small things, to be measured with and without.**
     - Names read a buffer up to 8 times for a pixel (`name.frag`), though Mali filters textures at full speed ([Arm][arm], "Texture sampling performance").
     - Command buffers are reset singly (`create_empty_command_pool`): 1.16% of the time, whole pools 0.45% ([Khronos][khronos], "Command buffer usage").
+    - `line.vert` picks from three arrays by a changing index. That is not so small: on Mali it [overfills the registers](#what-compilers-say).
     - Painting the mask covers the picture with four samples, twice with ice (`LandLayer::record`): about 1 ms each (r).
 
 ## What compilers say
@@ -160,9 +165,8 @@ There is far more: other kinds of `globe.frag`, each unit by itself, bytes, wait
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
 of it:
 
-1. **Lines on Mali.** `line.vert` needed more numbers at a time than there are registers. 22 were in arrays that it read by a changing index. On a G52 it wrote
-   89 to memory and read 254. In the example, with the lines of Africa (38,265 corners), that made 7 ms out of 0.7 (r). It has no arrays now, and keeps 50
-   numbers instead of 81 ([lines](parts/lines.md#room-for-64-numbers)). The table above still has the program as it was.
+1. **Lines on Mali.** `line.vert` needs more numbers at a time than there are registers. 22 are in arrays that it reads by a changing index. On a G52 it writes
+   89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
    ([aurora](parts/aurora.md#measured)).
@@ -215,17 +219,19 @@ alive where most of them are, each from where it is made to where it is needed f
 | `land.vert` | 32 | |
 | `cover.vert` | 2 | |
 | `cover.frag` | 0 | |
-| `line.vert` | 50 | both ends of an edge, and the planes that cut it off at the sides of the picture |
+| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
 | `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
+| `name.turned.vert` | 17 | `name.vert` for a display that is turned, on Android |
+| `name.turned.frag` | 10 | `name.frag` for the same |
 
 A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
 named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-They agree where it matters: on both Malis the programs with more than 60 were the ones that spilled, and no others. The limit has been tried from both sides:
+They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
 the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
 `line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
 of them go into a register. No program has such numbers yet.
@@ -246,7 +252,7 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 
 | GPU, driver | bug | here |
 |---|---|---|
-| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | **720 and 1080 are none.** Round down, after the swap in 6 |
+| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | 720 and 1080 are none. Since: rounded down, the height with it ([drivers](DRIVERS.md#known-of-phones-drivers)) |
 | Adreno | a pass in which nothing is drawn does not resolve (D) | Possible: lines in sight, but no land. Paint the mask then, too |
 | Adreno | `pow()` can crash the compiler (D) | Five in `globe.frag`. `exp2(y * log2(x))` with x above 0 costs the same |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | Possible: `land.vert`, `line.vert`. Write `x < 1u` |

@@ -9,6 +9,7 @@ use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use atlas_sys::Path;
+use atlas_window::Shipped;
 
 /// The largest file that is read, twenty times the largest that ships, and the most memory that
 /// the areas in it may take. (To make corners of them for the GPU takes more for a moment: 250 MB
@@ -166,15 +167,25 @@ impl OnTheLand<'_> {
     }
 }
 
-/// What is in a file, if there is nothing wrong with it.
+/// What is in a file, if there is nothing wrong with it. (Where the program comes in a package, a
+/// name without a folder is that of a file in there.)
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
-    let file = atlas_sys::read_file(path, LARGEST).map_err(|why| format!("{path}: {why}"))?;
-    reader(&file, LARGEST).map_err(|refused| format!("{path}: {refused}"))
+    let wrong = |why: &dyn core::fmt::Display| format!("{path}: {why}");
+    let file = match Shipped::open(path) {
+        Some(shipped) => shipped.read(LARGEST).map_err(|why| wrong(&why))?,
+        None => atlas_sys::read_file(path, LARGEST).map_err(|why| wrong(&why))?,
+    };
+    reader(&file, LARGEST).map_err(|refused| wrong(&refused))
 }
 
-/// A file that comes with the program. An application bundle has it inside. Else it is next
-/// to the program, or where the repository has it, seen from where `cargo` puts programs.
+/// A file that comes with the program. The package of a phone and an application bundle have it
+/// inside. Else it is next to the program, or where the repository has it, seen from where `cargo`
+/// puts programs.
 pub fn own_file(args: &Args, file: &str) -> Option<Path> {
+    let shipped = Path::from(file);
+    if Shipped::open(&shipped).is_some() {
+        return Some(shipped);
+    }
     let folder = args.program.as_ref()?.parent();
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(Path::is_file)

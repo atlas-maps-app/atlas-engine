@@ -1,0 +1,11 @@
+# What the processor needs before the engine is under "record", and what it needs in it is
+# under "build".
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_app --lib a_line_says_what_the_words_above_it_say
+--- find
+        self.build.push(stats.cpu_build_ns);
+        self.record.push(stats.cpu_record_ns);
+--- replace
+        self.build.push(stats.cpu_record_ns);
+        self.record.push(stats.cpu_build_ns);
+--- end

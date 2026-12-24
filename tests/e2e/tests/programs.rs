@@ -15,7 +15,7 @@ use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::DVec3;
-use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
 use e2e::land::World;
 use e2e::life::{few_names, norway};
 use e2e::spirv::{Module, op};
@@ -242,7 +242,7 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 /// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
 #[test]
 fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 9] = [
+    let programs: [(&str, &[u32]); 11] = [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("land.vert", &LAND_VERT),
@@ -252,6 +252,8 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("line.frag", &LINE_FRAG),
         ("name.vert", &NAME_VERT),
         ("name.frag", &NAME_FRAG),
+        ("name.vert, turned", &NAME_TURNED_VERT),
+        ("name.frag, turned", &NAME_TURNED_FRAG),
     ];
     let mut questions = 0;
     for (name, program) in programs {

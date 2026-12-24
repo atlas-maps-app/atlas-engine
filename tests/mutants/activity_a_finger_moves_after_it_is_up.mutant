@@ -1,0 +1,12 @@
+# A place is brought up to date although the finger has done something else since: it
+# comes down where it goes to.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android hands_fingers_over
+--- find
+                    Event::Touch(old) if old.0.phase != Phase::Moved || new.phase != Phase::Moved => break,
+--- replace
+                    Event::Touch(old) if new.phase != Phase::Moved => {
+                        let _ = old;
+                        break;
+                    }
+--- end

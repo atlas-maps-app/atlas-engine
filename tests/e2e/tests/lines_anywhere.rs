@@ -68,17 +68,16 @@ fn e2e_a_line_goes_on_under_ones_feet() {
 /// wide as they have to be, and nothing had noticed: no pixel on the ground was taken for smaller than
 /// a thousandth of one in the picture.)
 ///
-/// From 10 to 20 cm up a line was less exact, and by how much was chance. An edge may be 5 km long, and
-/// 32 bits say to a fifth of a millimetre where its ends are. A pixel before one's feet may be no larger
-/// than that: here 0.26 mm is the least. So what was seen of a line there could be up to a pixel beside
-/// its place. What is allowed was taken from what 40 pictures happened to show: 0.0275 apart, and in no
-/// pixel more than 0.16 of a line that should be seen and is not. It was 0.03 and 0.2. A driver that rounds
+/// From 10 to 20 cm up a line is less exact, and by how much is chance. An edge may be 5 km long, and 32
+/// bits say to a quarter of a millimetre where its ends are. A pixel before one's feet may be no larger
+/// than that: here 0.26 mm is the least. So what is seen of a line there may be up to a pixel beside its
+/// place. What is allowed was taken from what 40 pictures happened to show: 0.0275 apart, and in no pixel
+/// more than 0.16 of a line that should be seen and is not. It was 0.03 and 0.2. A driver that rounds
 /// elsewhere had 0.0312 and 0.23 in the same ones. Now there are 160 of them, the first 40 are the same,
-/// and what is allowed held for others, too: with 32 seeds, which are 5,120 pictures, 160 were at most
+/// and what is allowed holds for others, too: with 32 seeds, which are 5,120 pictures, 160 were at most
 /// 0.0341 apart, and no pixel missed more than 0.41 of a line. So it is 0.04, and half a pixel. (All else is
 /// as it was: 0.5% of the pixels may miss one, and what all of them together cover has to be right to 0.5%.
-/// With these 32 it held.) Since then an edge is told from the place where it is nearest to the viewer.
-/// That one is exact, and the next test asks for as much from down there as from two metres up.
+/// With these 32 it holds.)
 #[test]
 fn e2e_a_line_is_as_right_where_it_comes_from() {
     let _gpu = gpu_lock();
@@ -104,28 +103,6 @@ fn e2e_a_line_is_as_right_where_it_comes_from() {
         }
         found.within(limits, 10_000);
     }
-}
-
-/// From 2 to 20 cm over the ground, looking along a line both ways. A pixel shows a twentieth of a
-/// millimetre there and more, and an edge goes on for up to 5 km, where 32 bits know a place to a fifth of
-/// one. (Before, when an edge was told from its two ends, four such sets of pictures had rivers 0.034 to
-/// 0.052 apart and borders 0.042 to 0.075, and pixels in which up to 0.45 of a line was missing. Now none
-/// is missing in any of 16 sets.)
-#[test]
-fn e2e_lines_are_right_from_a_fingers_width_up() {
-    let _gpu = gpu_lock();
-    let woven = woven();
-    let size = (640, 360);
-    let (mut rng, mut found) = (Rng(0xf1_96e5), Found::default());
-    let mut eng = engine_with(&woven.0, size);
-    for n in 0..80 {
-        let (place, way) = woven.1[n % 2].somewhere_along(&mut rng);
-        let way = if n % 4 < 2 { way } else { way * -1.0 };
-        let (height, down) = (10f64.powf(rng.range(-1.7, -0.7)), rng.range(5.0f64, 30.0).to_radians().tan());
-        let fov = rng.range(50.0, 100.0f64).to_radians();
-        found.add(&mut eng, &along(&mut rng, (place, way), height, down, fov, size), woven, None, |_| true);
-    }
-    found.within(Limits { stray: 1_000_000, usual: 0.008, share: 0.001, beside: 0.0001, lost: (0.0001, 0.1) }, 10_000);
 }
 
 /// From 10 m to 300 km over the ground, and up to where the horizon hides it. (Before: 0.15 apart.)

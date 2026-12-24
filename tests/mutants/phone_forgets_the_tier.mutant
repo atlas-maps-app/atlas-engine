@@ -1,0 +1,9 @@
+# Somebody has chosen how well everything is drawn. When Android has ended the program in
+# the background it chooses by itself again.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_keys_have_changed
+--- find
+    let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.wanted.0, app.fixed_tier);
+--- replace
+    let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.wanted.0, None);
+--- end
