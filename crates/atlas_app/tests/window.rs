@@ -17,7 +17,7 @@ use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::{Geodetic, ecef_to_geodetic, sun::sun_direction_ecef};
 use atlas_math::{DQuat, DVec3};
 use e2e::land::{World, shipped_file, shipped_files};
-use e2e::lines::{shipped_line_files, some_roads};
+use e2e::lines::shipped_line_files;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::PathBuf;
 use std::process::Command;
@@ -334,45 +334,6 @@ fn e2e_window_switches_rivers_and_borders() {
         let image = first[0] - land[0] - corners;
         assert!((2 * 400 * 260..3 * 400 * 260).contains(&image) && first[1] == land[1] + 1, "{image} bytes in {there:?}");
     }
-}
-
-/// And the one for roads for them, with or without other lines. The image of the lines has two bytes more for each
-/// pixel with them than without.
-#[test]
-fn e2e_window_switches_roads() {
-    let _gpu = gpu_lock();
-    let all = PARTS.with(Features::BORDERS).with(Features::ROADS);
-    let steps = [("", all), ("y", PARTS.with(Features::BORDERS)), ("b", PARTS), ("y", PARTS.with(Features::ROADS)), ("b", all)];
-    let shots: Vec<PathBuf> = (0..steps.len()).map(|n| file(&format!("roads_{n}.png"))).collect();
-    let mut script = String::new();
-    for ((key, _), shot) in steps.iter().zip(&shots) {
-        if !key.is_empty() {
-            script += &format!("press {key}\nrelease {key}\n");
-        }
-        script += &format!("capture {}\nframes 3\nmemory\n", shot.display());
-    }
-    let roads = file("some.strokes");
-    std::fs::write(&roads, atlas_assembler::write_strokes(&some_roads())).expect("write");
-    let [_, borders] = shipped_line_files();
-    let ground = [("--land", shipped_file()), ("--borders", borders), ("--roads", roads)];
-    let Some((out, complaint)) = fly_over(&ground, "roads", "400x260", &script, "") else { return };
-    assert!(complaint.is_empty(), "{complaint}");
-    let mut pictures = Vec::new();
-    for ((key, features), shot) in steps.iter().zip(&shots) {
-        let shown = std::fs::read(shot).unwrap_or_else(|e| panic!("{}: {e}", shot.display()));
-        assert!(shown == picture(start(), *features, (400, 260)), "after {key:?}: {}", shot.display());
-        pictures.push(shown);
-    }
-    assert!(pictures[0] != pictures[1] && pictures[2] != pictures[3], "roads that nobody sees");
-    // Bytes, allocations and objects.
-    let memory = |line: &str| -> Vec<u64> { line.split_whitespace().filter_map(|word| word.parse().ok()).collect() };
-    let there: Vec<Vec<u64>> = out.lines().filter_map(|line| line.strip_prefix("memory: ")).map(memory).collect();
-    let [with_all, borders, land, roads, again] = &there[..] else { panic!("{out}") };
-    assert_eq!(with_all[..2], again[..2], "{there:?}");
-    // The corners of a few roads are less than what this driver counts in. What is left is the image.
-    let pixels = 400 * 260;
-    let (more, alone) = (with_all[0] - borders[0], roads[0] - land[0]);
-    assert!((2 * pixels..3 * pixels).contains(&more) && (4 * pixels..5 * pixels).contains(&alone), "{more}, {alone} in {there:?}");
 }
 
 /// On a display that has several small pixels where others have one all of them are drawn if that

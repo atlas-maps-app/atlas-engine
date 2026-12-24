@@ -1,0 +1,8 @@
+# Nobody notes from which slots a picture has something.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_a_flight_takes_no_memory_and_shows_nothing_wrong
+--- find
+                self.drawn[word as usize / Corners::SLOT_WORDS] = self.pictures;
+--- replace
+                self.drawn[word as usize / Corners::SLOT_WORDS] = 0;
+--- end

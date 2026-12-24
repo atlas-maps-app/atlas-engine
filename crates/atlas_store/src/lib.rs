@@ -23,6 +23,7 @@ use alloc::{vec, vec::Vec};
 use atlas_gate::{Block, Content, Extent, Layer, Place, Refused, Room, Why};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Corner, MAX_LEVELS};
+use core::cell::Cell;
 use core::cmp::Reverse;
 use core::iter::once;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -56,9 +57,9 @@ pub struct Found {
 ///
 /// Whoever goes down from tile to tile for as long as a view asks for finer ones may stop where every layer
 /// says [`Finer::Nothing`]. But nowhere else because of what is there or not, and the weight of a tile
-/// ([`Store::want`]) has to be about that of its quarters together, as it is for parts of a picture. Else what
-/// is there would matter less than what is not. It might go for something else, matter more again and come
-/// back: for ever, and with nobody moving.
+/// ([`Store::want`]) has to be about that of its quarters together, as it is for parts of a picture. A tile in
+/// which there is nothing is wanted like any other. Else what is there would matter less than what is not. It
+/// might go for something else, matter more again and come back, over and over while somebody moves a little.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finer {
     /// There is no more in it than that.
@@ -95,14 +96,21 @@ const HERE: u32 = u32::MAX;
 const BELOW: u32 = 1 << 31;
 
 /// Where a block has its place: in the one above it, or in the head of the file.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Link {
     place: Place,
     /// Its slot, if it is there or on its way.
     slot: u32,
     /// The last view in which it was wanted, and how much it mattered then.
-    view: u64,
-    matters: u64,
+    wanted: Cell<(u64, u64)>,
+    /// The last view in which it was ordered.
+    ordered: u64,
+}
+
+impl Link {
+    fn new(place: Place, slot: u32) -> Self {
+        Self { place, slot, wanted: Cell::new((0, 0)), ordered: 0 }
+    }
 }
 
 /// A block that is there or on its way.
@@ -118,9 +126,6 @@ struct Held {
     /// Which of [`Store::links`] leads here.
     link: usize,
 }
-
-/// The links on the way down to a tile. Every block has a level at least.
-type Way = [usize; MAX_LEVELS as usize];
 
 /// See the head of this file.
 pub struct Store {
@@ -141,8 +146,9 @@ pub struct Store {
     words: Parts,
     /// Those that are not out.
     orders: Vec<Order>,
-    /// How many views there have been.
+    /// How many views there have been, and which of them was the first of those that are the same as the last.
     view: u64,
+    since: u64,
 }
 
 impl Store {
@@ -170,8 +176,8 @@ impl Store {
 
     /// Nothing is there yet.
     pub fn new(layers: &[Layer], limits: &Limits) -> Result<Self, &'static str> {
-        /// How many there have been.
-        static STORES: AtomicU64 = AtomicU64::new(0);
+        /// The number of the next one.
+        static STORES: AtomicU64 = AtomicU64::new(1);
 
         let largest = Self::largest(layers);
         if limits.blocks == 0 || !Parts::has_room(limits.words, largest.words) {
@@ -187,15 +193,14 @@ impl Store {
         let mut links = Vec::with_capacity(layers.len() + blocks * largest.below as usize);
         links.extend(layers.iter().map(|layer| {
             // (One that nobody here can read stays away, and the others do not.)
-            let slot = if layer.is_known() { NONE } else { LOST };
-            Link { place: *layer.first().place, slot, view: 0, matters: 0 }
+            Link::new(*layer.first().place, if layer.is_known() { NONE } else { LOST })
         }));
         let mut orders = Vec::with_capacity(limits.orders as usize);
         let store = STORES.fetch_add(1, Ordering::Relaxed);
         // (Where no layer is there is nothing below a slot, and nothing to order.)
         if let Some(layer) = layers.first() {
             let place = *layer.first().place;
-            links.resize(layers.len() + blocks * largest.below as usize, Link { place, slot: NONE, view: 0, matters: 0 });
+            links.resize(layers.len() + blocks * largest.below as usize, Link::new(place, NONE));
             orders.extend((0..limits.orders).map(|number| Order {
                 store,
                 number,
@@ -220,8 +225,14 @@ impl Store {
             links,
             words: Parts::new(limits.words),
             orders,
-            view: 0,
+            view: 1,
+            since: 1,
         })
+    }
+
+    /// Which one it is: no other has the same number, and none has 0.
+    pub fn number(&self) -> u64 {
+        self.number
     }
 
     /// The block in a slot, if it is there.
@@ -252,7 +263,8 @@ impl Store {
 
     /// How much a block matters. 0: nobody wants it.
     fn matters(&self, link: &Link) -> u64 {
-        if link.view == self.view { link.matters } else { 0 }
+        let (view, matters) = link.wanted.get();
+        if view == self.view { matters } else { 0 }
     }
 
     /// Whether the block behind a link is there.
@@ -264,45 +276,24 @@ impl Store {
         }
     }
 
-    /// Goes down to a tile, or as far as there is something. `way` gets every link on it. How many there
-    /// are comes back, too.
-    #[inline(never)]
-    fn go_down(&self, layer: usize, tile: Tile, way: &mut Way) -> (usize, Result<Found, Finer>) {
-        let is_one = tile.face < FACES && tile.level < MAX_LEVELS && (tile.x | tile.y) >> tile.level == 0;
-        if layer >= self.layers.len() || !is_one {
-            return (0, Err(Finer::Nothing));
-        }
-        let (mut blocks, mut found) = (0, Err(self.finer(layer)));
-        let (mut link, mut piece, mut level) = (layer, u32::from(tile.face), 0);
-        loop {
-            way[blocks] = link;
-            blocks += 1;
-            let slot = self.links[link].slot;
-            if self.there(slot).is_none() {
-                return (blocks, found);
-            }
-            loop {
-                let quarters = self.tree[slot as usize * self.largest.pieces as usize + piece as usize];
-                let below = self.below(slot) + (quarters & !BELOW) as usize;
-                let finer = match quarters {
-                    0 => Finer::Nothing,
-                    BELOW.. => self.finer(below),
-                    _ => Finer::Here,
-                };
-                found = Ok(Found { slot, piece, level, finer });
-                if level == tile.level || finer == Finer::Nothing {
-                    return (blocks, found);
-                }
-                level += 1;
-                let to = tile.level - level;
-                let quarter = (tile.y >> to & 1) << 1 | (tile.x >> to & 1);
-                if quarters >= BELOW {
-                    (link, piece) = (below, quarter);
-                    break;
-                }
-                piece = quarters + quarter;
-            }
-        }
+    /// What [`Store::tree`] says of a piece of a block that is there.
+    fn quarters(&self, slot: u32, piece: u32) -> u32 {
+        self.tree[slot as usize * self.largest.pieces as usize + piece as usize]
+    }
+
+    /// Which of the links leads from there to a block below ([`BELOW`]).
+    fn link_below(&self, slot: u32, quarters: u32) -> usize {
+        self.below(slot) + (quarters & !BELOW) as usize
+    }
+
+    /// A piece of a block that is there, and whether there are quarters of it.
+    fn found(&self, slot: u32, piece: u32, level: u8) -> Found {
+        let finer = match self.quarters(slot, piece) {
+            0 => Finer::Nothing,
+            quarters @ BELOW.. => self.finer(self.link_below(slot, quarters)),
+            _ => Finer::Here,
+        };
+        Found { slot, piece, level, finer }
     }
 
     /// The finest that is there of a tile. If not even the first block of its layer is, it says why.
@@ -310,11 +301,42 @@ impl Store {
     /// What was found can be drawn even after [`Store::next`] has given it up: its slot has nothing else
     /// until another block has arrived there.
     pub fn find(&self, layer: usize, tile: Tile) -> Result<Found, Finer> {
-        self.go_down(layer, tile, &mut Way::default()).1
+        let is_one = tile.face < FACES && tile.level < MAX_LEVELS && (tile.x | tile.y) >> tile.level == 0;
+        if layer >= self.layers.len() || !is_one {
+            return Err(Finer::Nothing);
+        }
+        let slot = self.links[layer].slot;
+        if self.there(slot).is_none() {
+            return Err(self.finer(layer));
+        }
+        let quarters = (0..tile.level).rev().map(|to| (tile.y >> to & 1) << 1 | tile.x >> to & 1);
+        Ok(quarters.fold(self.found(slot, tile.face.into(), 0), |found, i| self.quarter(found, i)))
+    }
+
+    /// What is there of a quarter of a tile (as in [`Tile::quarter`]), if this was found of the tile itself. It is
+    /// the same as [`Store::find`] says, in one step. If nothing finer is there it is what was found.
+    #[inline(never)]
+    pub fn quarter(&self, found: Found, i: u32) -> Found {
+        if found.finer != Finer::Here {
+            return found;
+        }
+        let (slot, first) = match self.quarters(found.slot, found.piece) {
+            quarters @ BELOW.. => (self.links[self.link_below(found.slot, quarters)].slot, 0),
+            quarters => (found.slot, quarters),
+        };
+        self.found(slot, first + i, found.level + 1)
     }
 
     /// Another view: nobody wants anything yet.
     pub fn begin(&mut self) {
+        self.again();
+        self.since = self.view;
+    }
+
+    /// The same view once more, of which nobody wants anything yet either. What came for it and had to go
+    /// again does not come back for as long as it stays the same. So whoever stands still comes to rest, whatever
+    /// they say how much something matters.
+    pub fn again(&mut self) {
         self.view += 1;
     }
 
@@ -324,17 +346,32 @@ impl Store {
     /// A block matters as much as all tiles together that are wanted from it, or from one below it: so
     /// much of the picture would not be as it should be if it were not there. No block matters more than
     /// the one above it.
-    pub fn want(&mut self, layer: usize, tile: Tile, weight: u32) -> Result<Found, Finer> {
-        let mut way = Way::default();
-        let (blocks, found) = self.go_down(layer, tile, &mut way);
-        for link in &way[..blocks] {
-            let link = &mut self.links[*link];
-            if link.view != self.view {
-                (link.view, link.matters) = (self.view, 0);
-            }
-            link.matters = link.matters.saturating_add(weight.into());
+    pub fn want(&self, layer: usize, tile: Tile, weight: u32) -> Result<Found, Finer> {
+        let found = self.find(layer, tile);
+        if found != Err(Finer::Nothing) {
+            self.want_found(layer, found.ok(), tile.level, weight);
         }
         found
+    }
+
+    /// The same for one who knows what was found of a tile of this level since the view began. (`None`: not even
+    /// the first block of the layer is there.)
+    #[inline(never)]
+    pub fn want_found(&self, layer: usize, found: Option<Found>, level: u8, weight: u32) {
+        let link_to = |slot: u32| self.slots[slot as usize].as_ref().map(|held| held.link);
+        // From the block that is missing, or that has what was found, up to the first of the layer.
+        let mut next = match found {
+            None => Some(layer),
+            Some(Found { slot, piece, level: there, finer: Finer::Missing | Finer::Refused }) if there < level => {
+                Some(self.link_below(slot, self.quarters(slot, piece)))
+            }
+            Some(found) => link_to(found.slot),
+        };
+        while let Some(link) = next {
+            let wanted = &self.links[link];
+            wanted.wanted.set((self.view, self.matters(wanted).saturating_add(weight.into())));
+            next = self.above(link).and_then(|slot| link_to(slot as u32));
+        }
     }
 
     /// Whether there is room for a block, or would be without those that matter less than `than`. None of
@@ -355,9 +392,11 @@ impl Store {
         slots > 0 && parts >= Parts::of(block.words)
     }
 
-    /// Whether one that is wanted could be ordered. Others go for it if they matter less than half as much.
+    /// Whether one that is wanted could be ordered. Others go for it if they matter less than half as much. (If it
+    /// was ordered before in this view it had to go for another one.)
     fn could_come(&self, link: &Link, least: u64) -> bool {
-        self.has_room(&link.place.extent(), self.matters(link).div_ceil(2), least)
+        let was_there = (self.since..self.view).contains(&link.ordered);
+        !was_there && self.has_room(&link.place.extent(), self.matters(link).div_ceil(2), least)
     }
 
     /// An order for a block that is wanted and neither there nor on its way: for the one that matters most
@@ -405,7 +444,7 @@ impl Store {
         (order.layer, order.place, order.slot) = (self.layers[layer as usize], place, slot);
         order.state = State::Unread;
         self.slots[slot as usize] = Some(Held { layer, order: order.number, words: 0, below: 0, link });
-        self.links[link].slot = slot;
+        (self.links[link].slot, self.links[link].ordered) = (slot, self.view);
         self.free -= 1;
         self.words.promise(place.extent().words);
         Some(order)
@@ -415,7 +454,7 @@ impl Store {
     fn least(&self) -> Option<(u64, u64, u32)> {
         let ends = self.slots.iter().zip(0..).filter_map(|(held, slot)| {
             let link = &self.links[held.as_ref().filter(|held| held.below == 0)?.link];
-            Some((self.matters(link), link.view, slot))
+            Some((self.matters(link), link.wanted.get().0, slot))
         });
         ends.min()
     }
@@ -430,6 +469,12 @@ impl Store {
         if let Some(above) = self.above(gone.link).and_then(|slot| self.slots[slot].as_mut()) {
             above.below -= 1;
         }
+    }
+
+    /// Whether the block of an order that comes back unpacked still has its slot: [`Store::arrived`] would say so.
+    pub fn expects(&self, order: &Order) -> bool {
+        let held = || self.slots[order.slot as usize].is_some_and(|held| held.order == order.number);
+        order.store == self.number && order.state == State::Unpacked && held()
     }
 
     /// An order comes back from where it was unpacked. If its block is there now, this says in which slot.
@@ -450,7 +495,7 @@ impl Store {
         self.tree[tree..][..order.tree.len()].copy_from_slice(&order.tree);
         let below = self.below(slot);
         for (link, place) in self.links[below..].iter_mut().zip(&order.places) {
-            *link = Link { place: *place, slot: NONE, view: 0, matters: 0 };
+            *link = Link::new(*place, NONE);
         }
         Some(slot)
     }
@@ -467,9 +512,8 @@ impl Store {
         }
         if let Some(held) = self.slots[order.slot as usize].filter(|held| held.order == order.number) {
             self.give_up(order.slot);
-            if order.state == State::Refused {
-                self.links[held.link].slot = LOST;
-            }
+            let link = &mut self.links[held.link];
+            (link.slot, link.ordered) = (if order.state == State::Refused { LOST } else { NONE }, 0);
         }
         self.orders.push(order);
     }
@@ -581,6 +625,11 @@ impl Order {
         self.words.clone_from(&below.words);
         self.state = State::Unpacked;
         Ok(content)
+    }
+
+    /// Of every piece of what was unpacked: 0 if it has no quarters, neither in this block nor in one below it.
+    pub fn quarters(&self) -> &[u32] {
+        &self.tree
     }
 
     /// It cannot be had: its bytes could not be read, or what is in it does not fit where it should go.

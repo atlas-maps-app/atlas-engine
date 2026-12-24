@@ -1,0 +1,8 @@
+# The first store has the number that says that there is no land: a flight begins without the program for all of it.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p e2e --test blocks e2e_in_motion_one_program_draws_whatever_blocks_come
+--- find
+static STORES: AtomicU64 = AtomicU64::new(1);
+--- replace
+static STORES: AtomicU64 = AtomicU64::new(0);
+--- end

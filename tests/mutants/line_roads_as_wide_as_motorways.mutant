@@ -1,8 +1,0 @@
-# Every road grows like a motorway.
-file: shaders/line.frag
-killed-by: -p e2e --test roads e2e_roads_cover_as_much_as_they_have_to
---- find
-width = is_second ? clamp(0.6 * levels, 0.0, 1.8) : clamp(levels, 0.0, 3.0);
---- replace
-width = clamp(levels, 0.0, 3.0);
---- end

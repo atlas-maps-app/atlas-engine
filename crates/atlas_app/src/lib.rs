@@ -14,11 +14,12 @@ mod numbers;
 mod relief;
 mod requests;
 mod stars;
+mod world;
 
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::planets::{Light, planets};
 use atlas_geo::stars::{Stars, to_ecef};
@@ -62,8 +63,8 @@ atlas - globe renderer
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
   --rivers FILE          its rivers                          [rivers.strokes, likewise]
   --borders FILE         the borders between countries       [borders.strokes, likewise]
-  --roads FILE           its roads. None come with the program: its document about
-                         roads says how a file with them is made
+  --world FILE           all of that in one file, of which only what is in view
+                         is read; not with one of the five above
   --names FILE           names of countries, seas and towns  [places.names, which
                          comes with the program]
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
@@ -76,7 +77,6 @@ atlas - globe renderer
   --no-ice               turn the ice part off
   --no-rivers            turn the rivers part off
   --no-borders           turn the borders part off
-  --no-roads             turn the roads part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
@@ -142,7 +142,7 @@ struct Args {
     ice: Option<String>,
     rivers: Option<String>,
     borders: Option<String>,
-    roads: Option<String>,
+    world: Option<String>,
     /// And those with the names, and the letters for them.
     names: Option<String>,
     letters: Option<String>,
@@ -235,7 +235,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             Features::ICE,
             Features::RIVERS,
             Features::BORDERS,
-            Features::ROADS,
             Features::NAMES,
             Features::MOON,
             Features::PLANETS,
@@ -262,7 +261,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         ice: None,
         rivers: None,
         borders: None,
-        roads: None,
+        world: None,
         names: None,
         letters: None,
         stars: None,
@@ -332,7 +331,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--ice" => a.ice = Some(value("--ice")?),
             "--rivers" => a.rivers = Some(value("--rivers")?),
             "--borders" => a.borders = Some(value("--borders")?),
-            "--roads" => a.roads = Some(value("--roads")?),
+            "--world" => a.world = Some(value("--world")?),
             "--names" => a.names = Some(value("--names")?),
             "--letters" => a.letters = Some(value("--letters")?),
             "--no-names" => a.features = a.features.without(Features::NAMES),
@@ -343,7 +342,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-ice" => a.features = a.features.without(Features::ICE),
             "--no-rivers" => a.features = a.features.without(Features::RIVERS),
             "--no-borders" => a.features = a.features.without(Features::BORDERS),
-            "--no-roads" => a.features = a.features.without(Features::ROADS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
@@ -372,6 +370,9 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     }
     if a.window && (a.out.is_some() || a.present || a.measure) {
         return Err("--window does not go with --out, --present or --measure".into());
+    }
+    if a.world.is_some() && [&a.land, &a.lakes, &a.ice, &a.rivers, &a.borders].iter().any(|file| file.is_some()) {
+        return Err("--world does not go with --land, --lakes, --ice, --rivers or --borders".into());
     }
     if a.script.is_some() && !a.window {
         return Err("--script needs --window".into());
@@ -466,19 +467,19 @@ fn run(a: &Args) -> Result<(), String> {
     let time = a.time.unwrap_or_else(now);
     let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let sky = Sky { kp: a.kp, seconds: time };
-    let land = land::give(a, a.features, &mut engine)?;
+    let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
     // (The first picture brings all of it along: nobody wants to see how it gets finer.)
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
-    let features = land::present(a.features, land.as_ref());
+    let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };
     let features = if relief > 0 { features } else { features.without(Features::RELIEF) };
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
-    let (land, names, planets, stars) =
-        (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars, relief, in_motion: false };
+    let (names, planets, stars) = (names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
+    // (Its land is `earth`.)
+    let scene = Scene { sky, land: None, names, moon, planets, stars, relief, in_motion: false };
     let settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
@@ -500,7 +501,8 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let scope = AllocScope::begin();
         let t = Instant::now();
-        build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "frame full".to_string())?;
+        // (Nobody waits for a window here, and what is kept has to show all that there is.)
+        land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
@@ -543,7 +545,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}",
             width,
             height,
             settings.tier,
@@ -563,7 +565,6 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::PLANETS),
             on(Features::STARS),
             on(Features::RELIEF),
-            on(Features::LAND.with(Features::ROADS)),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
             println!("kp               {from}");

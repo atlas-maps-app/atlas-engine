@@ -1,9 +1,0 @@
-# What the rank of a road says is read as that of a river: how far away it is seen from is wrong, and twice as
-# much for a finer road.
-file: shaders/line.vert
-killed-by: -p e2e --test roads e2e_roads_cover_as_much_as_they_have_to
---- find
-is_road ? 12.0 + float(rank >> 1) : float(rank)
---- replace
-float(rank)
---- end

@@ -40,7 +40,6 @@ layout(constant_id = 14) const bool F_MOON = true;
 layout(constant_id = 15) const bool F_POINTS = true;
 layout(constant_id = 18) const bool F_RELIEF = true;
 layout(constant_id = 19) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
-layout(constant_id = 20) const bool F_ROADS = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -63,8 +62,7 @@ layout(push_constant, std430) uniform Push {
 // is land and what is ice, in 255ths: one for each of the pixel's four samples that is land, five
 // for each that is ice (shaders/cover.frag). The rest is water.
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
-// How much of it is covered by rivers, and by borders, and by motorways and other roads if there are any
-// (shaders/line.frag).
+// How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
 // How much the ground rises to the east and to the north on the way there: of both the root, by the
 // root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
@@ -93,8 +91,6 @@ const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if 
 const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
 const vec3 ICE_ALBEDO = vec3(0.700, 0.750, 0.800);
 const vec3 BORDER_COLOR = vec3(0.900, 0.350, 0.100);
-const vec3 ROAD_COLOR = vec3(0.420, 0.400, 0.360);
-const vec3 MOTORWAY_COLOR = vec3(0.800, 0.560, 0.200);
 const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
@@ -795,14 +791,8 @@ void main() {
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
         }
         if (F_LAND) {
-            if (F_ROADS ? true : F_BORDERS) { // over all that is drawn on the ground
-                vec4 lines = subpassLoad(u_lines);
-                if (F_ROADS) {
-                    albedo = mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z);
-                }
-                if (F_BORDERS) {
-                    albedo = mix(albedo, BORDER_COLOR, lines.y);
-                }
+            if (F_BORDERS) { // over all that is drawn on the ground
+                albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
             }
         }
         float falls = max(dot(n, l), 0.0); // how much of the sun's light the ground gets

@@ -1,0 +1,8 @@
+# The tile above another is looked for as many levels up as it has itself.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --lib above_a_tile_is_what_has_it_in_it
+--- find
+x: self.x >> finer, y: self.y >> finer }
+--- replace
+x: self.x >> finer, y: self.y >> level }
+--- end

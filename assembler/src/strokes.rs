@@ -41,12 +41,6 @@ type Drawn = Vec<(Kind, Vec<Corner>)>;
 /// drawn before they take its place. On the last level are all, but for what is there no longer than
 /// a step.
 pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Strokes, String> {
-    strokes_seen(lines, kinds, levels, seen_from)
-}
-
-/// The same for lines whose ranks say in another way from when on they are seen: roads
-/// (`atlas_geo::strokes::road_seen_from`). `seen_from` gives no more for a rank than for the one before it.
-pub fn strokes_seen(lines: &Lines, kinds: &[Option<Kind>], levels: u8, seen_from: fn(u8) -> f64) -> Result<Strokes, String> {
     let ways = on_the_globe(lines, kinds)?;
     let last = levels.saturating_sub(1);
     let long = |ways: &mut dyn Iterator<Item = &OnGlobe>| -> f64 {
@@ -59,7 +53,7 @@ pub fn strokes_seen(lines: &Lines, kinds: &[Option<Kind>], levels: u8, seen_from
         return Err(format!("lines of more than {DASHES} dashes"));
     }
     // Level by level: what is drawn in each tile, and all tiles that a line passes.
-    let mut drawn: Vec<HashMap<Tile, Drawn>> = (0..levels).map(|level| on_level(&ways, level, level == last, seen_from)).collect();
+    let mut drawn: Vec<HashMap<Tile, Drawn>> = (0..levels).map(|level| on_level(&ways, level, level == last)).collect();
     let passed: Vec<HashSet<Tile>> = (0..levels).map(|level| passed(&ways, level)).collect();
 
     let mut pieces: Vec<(bool, Drawn)> = Vec::new();
@@ -119,7 +113,7 @@ fn passed(ways: &[OnGlobe], level: u8) -> HashSet<Tile> {
 
 /// The strokes in the tiles of a level. After the last one there is nothing finer, however close
 /// somebody looks.
-fn on_level(ways: &[OnGlobe], level: u8, is_last: bool, seen_from: fn(u8) -> f64) -> HashMap<Tile, Drawn> {
+fn on_level(ways: &[OnGlobe], level: u8, is_last: bool) -> HashMap<Tile, Drawn> {
     let mut drawn: HashMap<Tile, Drawn> = HashMap::new();
     for (kind, parts) in ways {
         // How far the line is into a dash and the gap behind it.

@@ -1,0 +1,8 @@
+# The coarsest blocks of areas go like others when they are out of sight.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_a_flight_takes_no_memory_and_shows_nothing_wrong
+--- find
+there.want_of(eye.parts & parts, tile, there.here(tile), u32::MAX);
+--- replace
+there.want_of(eye.parts & parts, tile, there.here(tile), if parts == AREAS { 0 } else { u32::MAX });
+--- end

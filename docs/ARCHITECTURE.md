@@ -9,7 +9,7 @@ atlas_geo       WGS84, sun, Moon, planets, stars, tiles       (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: one draw, and one for each planet (no unsafe)
-atlas_land      land, lakes, ice, rivers, borders, roads      (no unsafe)
+atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
@@ -36,7 +36,7 @@ tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later roads,
 terrain, buildings, ...) never see Vulkan: they turn a `View` into what a `Frame` holds, and say
 what their programs can execute. The engine executes it. It knows the four parts by name, and they
 have little in common. The globe is one draw whose program depends on the settings, and the same
@@ -45,11 +45,11 @@ stars. The land is many draws with up to five programs that never change, before
 of the pass of its own. Names are many draws with one program, after the globe, over what it has
 drawn. Relief draws nothing by itself: it is an image that the globe's program reads, and that the
 first frames fill. Lakes and ice came as more tiles of the same kind (`Layer`), rivers and borders as
-tiles of another kind (`Line`) that are chosen with them, and roads as more of those. A table of parts
-was meant to replace the names when the second one arrived, and then when a third one did. With four
-of them there is still nothing that such a table would say more shortly than the engine does with one
-file for each of the three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the
-memory of the stars (`stars.rs`).
+tiles of another kind (`Line`) that are chosen with them. A table of parts was meant to replace the
+names when the second one arrived, and then when a third one did. With four of them there is still
+nothing that such a table would say more shortly than the engine does with one file for each of the
+three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the memory of the stars
+(`stars.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of seven does not. The program has one file
@@ -243,10 +243,11 @@ cuts them into tiles and simplifies them for each level of detail → a file of 
 and `atlas_names` draw it (`docs/parts/land.md`, `docs/parts/lines.md`, `docs/parts/names.md`).
 These files are read whole. One that has all layers of areas and lines, and of which only what is in
 view has to be read, exists as well, and so does what says for every picture which of its blocks to
-read and which to forget (`atlas_store`). The program uses neither yet (`docs/parts/store.md`). The
-heights of the ground go the same way, but tile by tile, for the file may be larger than memory
-(`docs/parts/heights.md`). `atlas_relief` makes slopes of them, which the engine keeps in an image
-(`docs/parts/relief.md`). Buildings go it as well, out of OpenStreetMap, into a file with outlines
+read and which to forget (`atlas_store`). `atlas_land` and the engine draw what is there of it, and
+`atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
+the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
+`atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`).
+Buildings go it as well, out of OpenStreetMap, into a file with outlines
 and heights. `atlas_buildings` makes meshes of them when a tile is loaded, and what draws these is
 not there yet (`docs/parts/buildings.md`).
 

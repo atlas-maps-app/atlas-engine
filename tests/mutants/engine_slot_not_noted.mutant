@@ -1,0 +1,8 @@
+# Nobody notes which picture was drawn with the corners of a slot.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test blocks e2e_nobody_writes_where_a_picture_in_flight_reads
+--- find
+it.drawn = number;
+--- replace
+let _ = number;
+--- end

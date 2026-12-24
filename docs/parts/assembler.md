@@ -17,7 +17,6 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
-cargo run -p xtask -- roads ne_10m_roads.zip FILE    # roads, which do not ship
 cargo run -p xtask -- stars stars.csv                # assets/stars.lights
 cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
@@ -208,9 +207,6 @@ with less (`strokes.rs`):
 
 They are made in 0.3 and 0.1 s on one core of an Apple M1 Pro, with 51 and 20 MB of memory at
 most.
-
-**Roads** are lines like these (`xtask/src/roads.rs`), and their table says of each from when on it
-should be seen. [There](roads.md#from-when-on) is what comes out.
 
 | level | rivers: tiles | with a line | corners | most in one tile | borders: tiles | with a line | corners | most in one tile |
 |------:|---:|---:|---:|---:|---:|---:|---:|---:|

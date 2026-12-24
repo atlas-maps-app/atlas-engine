@@ -8,22 +8,23 @@
 //! of these objects. What it has to see to is said at each of them.
 
 use super::*;
+use alloc::{vec, vec::Vec};
 use atlas_frame::{LAND_WORDS, TILE_WORDS, TileDraw};
-use atlas_gpu::{Bindings, LineImage, MaskImages};
-use atlas_land::shaders_gen::{COVER_FRAG, LINE_FRAG, LINE_VERT};
-use atlas_land::{Corners, paint};
+use atlas_gpu::{Bindings, MaskImages};
+use atlas_land::shaders_gen::COVER_FRAG;
+use atlas_land::{Corners, lines, paint};
 
 pub(crate) struct LandLayer {
     l: LayerFns,
     /// Which land it is: [`Corners::id`].
     id: u64,
-    /// How many corners there are, and whether some are of ice.
+    /// How many corners there always are, and whether some are of ice, or of lines.
     count: u32,
     has_ice: bool,
-    /// What the image for lines has for every pixel, if some are of lines: how much of it rivers and borders
-    /// cover, and with roads how much motorways and others do.
-    lines: LineImage,
+    has_lines: bool,
     corners: HostBuffer,
+    /// Behind those that are always there: see [`Corners::slots`].
+    slots: Vec<Slot>,
     pub bindings: Bindings,
     /// What the passes were made for. Undefined while there are none.
     format: u32,
@@ -31,6 +32,15 @@ pub(crate) struct LandLayer {
     passes: [MaskPass; 2],
     /// As large as the target. Null while that has no size.
     images: MaskImages,
+}
+
+/// Room for corners that come and go.
+#[derive(Clone, Copy)]
+struct Slot {
+    /// How many there are.
+    count: u32,
+    /// The last frame that was drawn with some of them, or 0.
+    drawn: u64,
 }
 
 /// A pass with a mask, with a part for lines or without, and what is made for it.
@@ -63,25 +73,25 @@ impl MaskPass {
 impl LandLayer {
     /// Everything but what depends on the target's size ([`fit`](Self::fit)).
     pub fn new(gpu: &mut Gpu, corners: &Corners, format: u32, end: PassEnd) -> Result<Self, GpuError> {
-        let lines = match corners.has_lines() {
-            true if corners.has_line(Line::Roads) => LineImage::Four,
-            true => LineImage::Two,
-            false => LineImage::None,
-        };
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, corners.has_lines())?;
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: corners.id(),
             count: corners.words().len() as u32,
             has_ice: corners.has_ice(),
-            lines,
+            has_lines: corners.has_lines(),
             corners: HostBuffer::NULL,
+            slots: vec![Slot { count: 0, drawn: 0 }; corners.slots()],
             bindings,
             format: VK_FORMAT_UNDEFINED,
             passes: [MaskPass::NULL; 2],
             images: MaskImages::NULL,
         };
-        let mut made = gpu.create_word_buffer(corners.words()).map(|buffer| layer.corners = buffer);
+        let words = corners.words();
+        let room = corners.slots().saturating_mul(Corners::SLOT_WORDS).saturating_add(words.len());
+        let mut made = gpu.create_word_room(room).map(|buffer| layer.corners = buffer);
+        // SAFETY: the buffer was just made, and no command buffer knows of it.
+        made = made.and_then(|()| unsafe { gpu.write_words(&layer.corners, 0, words) });
         made = made.and_then(|()| layer.paint_on(gpu, format, end));
         match made {
             Ok(()) => Ok(layer),
@@ -104,8 +114,10 @@ impl LandLayer {
         let land_vert = packed::whole(&packed::LAND_VERT)?;
         let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
         let mut room = [0; COVER_FRAG.len()];
-        let (has_lines, has_roads) = (self.lines != LineImage::None, self.lines == LineImage::Four);
-        for (it, lines) in self.passes.iter_mut().zip([LineImage::None, self.lines]).take(1 + has_lines as usize) {
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
+            if lines && !self.has_lines {
+                break;
+            }
             it.pass = gpu.create_masked_render_pass(format, end, lines)?;
             let pass = it.pass;
             // SAFETY: the pass was just made, the layout is this layer's own. The
@@ -113,8 +125,7 @@ impl LandLayer {
             // Vulkan 1.1, and the device is no older; with any paint they are valid
             // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
             // use of the layout the push constants and the buffer at binding 0. What
-            // covers writes one number, and what draws lines four, in a pass with lines,
-            // whose image has the first two or all of them.
+            // covers writes one number, and what draws lines two, in a pass with lines.
             unsafe {
                 it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
                 let mut cover = |paint: f32, again| {
@@ -126,12 +137,9 @@ impl LandLayer {
                     it.covering_first = cover(paint::LAND, true)?;
                     it.icing = cover(paint::ICE, false)?;
                 }
-                if lines != LineImage::None {
+                if lines {
                     let (line_vert, line_frag) = (packed::whole(&packed::LINE_VERT)?, packed::whole(&packed::LINE_FRAG)?);
-                    let (mut one, mut other) = ([0; LINE_VERT.len()], [0; LINE_FRAG.len()]);
-                    let vert = atlas_spirv::cut(&line_vert, &[has_roads as u32], &mut one).map_err(GpuError::InvalidArgument)?;
-                    let frag = atlas_spirv::cut(&line_frag, &[has_roads as u32], &mut other).map_err(GpuError::InvalidArgument)?;
-                    it.lining = gpu.create_line_pipeline(vert, frag, layout, pass, lines)?;
+                    it.lining = gpu.create_line_pipeline(&line_vert, &line_frag, layout, pass)?;
                 }
             }
         }
@@ -152,10 +160,10 @@ impl LandLayer {
     }
 
     fn make_images(&mut self, gpu: &mut Gpu, views: &[VkImageView], width: u32, height: u32) -> Result<(), GpuError> {
-        self.images = gpu.create_mask_images(width, height, self.lines)?;
+        self.images = gpu.create_mask_images(width, height, self.has_lines)?;
         // The pass without lines never hears of their image.
         let without = MaskImages { lines: atlas_gpu::Image::NULL, ..self.images };
-        for (it, images) in self.passes.iter_mut().zip([&without, &self.images]).take(1 + (self.lines != LineImage::None) as usize) {
+        for (it, images) in self.passes.iter_mut().zip([&without, &self.images]).take(1 + self.has_lines as usize) {
             for (framebuffer, view) in it.framebuffers.iter_mut().zip(views) {
                 // SAFETY: the layer's own pass, a view as the contract above says, and
                 // the images just made for this size.
@@ -209,17 +217,49 @@ impl LandLayer {
         }
     }
 
+    /// Copies corners into a slot, in place of those that were there. Whether it could: not if frame
+    /// `last` was drawn with some of those. All frames before that one are complete.
+    pub fn put(&mut self, gpu: &mut Gpu, slot: u32, words: &[u32], last: u64) -> Result<bool, GpuError> {
+        let Some(it) = self.slots.get_mut(slot as usize) else {
+            return Err(GpuError::InvalidArgument("a slot that does not exist"));
+        };
+        // (The shader for lines looks at the word behind each of their corners, too.)
+        if words.len() >= Corners::SLOT_WORDS {
+            return Err(GpuError::InvalidArgument("more corners than a slot has room for"));
+        }
+        if it.drawn != 0 && it.drawn >= last {
+            return Ok(false);
+        }
+        let first = self.count as usize + slot as usize * Corners::SLOT_WORDS;
+        // SAFETY: the layer's own live buffer. Frames before `last` are complete, per the contract above, that one
+        // read nothing of this slot, and `check` lets none read beyond what is in one.
+        unsafe {
+            gpu.write_words(&self.corners, first, words)?;
+            gpu.write_words(&self.corners, first + words.len(), &[lines::word(lines::BEGINS, [0, 0])])?;
+        }
+        it.count = words.len() as u32;
+        Ok(true)
+    }
+
     /// Checks that the tiles of `frame` are such as can be drawn to a target of
-    /// `images` images.
-    pub fn check(&self, frame: &Frame, images: usize) -> Result<(), GpuError> {
+    /// `images` images. It is to be frame `number`.
+    pub fn check(&mut self, frame: &Frame, images: usize, number: u64) -> Result<(), GpuError> {
         if frame.land.id != self.id {
             return Err(GpuError::FrameMismatch);
         }
         let mut corners = 0;
         let lines = Line::ALL.into_iter().flat_map(|line| frame.lines_of(line));
         for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)).chain(lines) {
+            let mut there = (0, self.count);
+            if let Some(behind) = tile.first.checked_sub(self.count) {
+                let slot = behind / Corners::SLOT_WORDS as u32;
+                if let Some(it) = self.slots.get_mut(slot as usize) {
+                    it.drawn = number;
+                    there = (self.count + slot * Corners::SLOT_WORDS as u32, it.count);
+                }
+            }
             // An edge has two corners.
-            if tile.count < 2 || tile.first.checked_add(tile.count).is_none_or(|end| end > self.count) {
+            if tile.count < 2 || (tile.first - there.0).checked_add(tile.count).is_none_or(|end| end > there.1) {
                 return Err(GpuError::InvalidArgument("a tile names corners that do not exist"));
             }
             corners += u64::from(tile.count);
@@ -234,8 +274,7 @@ impl LandLayer {
         if !self.has_ice && frame.draws_ice() {
             return Err(GpuError::InvalidArgument("ice, of a land without any"));
         }
-        let has_roads = frame.draws_lines_of(Line::Roads);
-        if self.lines == LineImage::None && frame.draws_lines() || self.lines != LineImage::Four && has_roads {
+        if !self.has_lines && frame.draws_lines() {
             return Err(GpuError::InvalidArgument("lines, of a land without any"));
         }
         if self.passes[0].framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {

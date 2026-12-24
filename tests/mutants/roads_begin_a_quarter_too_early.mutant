@@ -1,8 +1,0 @@
-# What the table says between two quarters of a level is always taken for the one before.
-file: xtask/src/roads.rs
-killed-by: -p xtask --bin xtask a_road_begins_on_the_level_that_the_table_says
---- find
-(4.0 * self.zoom).round() as u8
---- replace
-(4.0 * self.zoom).floor() as u8
---- end

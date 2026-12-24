@@ -224,23 +224,22 @@ and four reads of 4 texels each. The program for the corners has 18 more, which 
 reads through a sampler.
 
 **What compilers for phones make of it.** No phone has drawn it yet. This is what Mesa's compilers (25.2.8) say of the
-whole program by day (`xtask phones`; [how to read it](../PHONES.md#what-compilers-say)). It is an estimate, and the makers of
-these GPUs have other compilers.
+whole program by day, at tier 0 (`xtask phones`; [how to read it](../PHONES.md#what-compilers-say)). It is an estimate, and
+the makers of these GPUs have other compilers.
 
 | | without relief | with it |
 |---|---:|---:|
-| Mali-G52, cycles for a pixel on one core | 40.67 | 45.83 |
-| Mali-G610, likewise | 12.55 | 13.98 |
-| Adreno 618, instructions | 1,294 | 1,432 |
-| Adreno 660, instructions | 1,273 | 1,469 |
-| Adreno 730 and 740, instructions | 1,171 | 1,357 |
+| Mali-G52, cycles for a pixel on one core | 40.96 | 45.96 |
+| Mali-G610, likewise | 12.48 | 13.92 |
+| Adreno 618, instructions | 1,372 | 1,518 |
+| Adreno 660, instructions | 1,390 | 1,556 |
+| Adreno 730 and 740, instructions | 1,213 | 1,364 |
 
-They count what a pixel does from afar and what it does from close by, as if each did both, and of the way through the air only
-one step. So these 11 to 16% more are the upper end. On Adreno a pixel also waits for the image, for 18 to 35 cycles as the
-compiler reckons. By day nothing is written to memory, with relief or without. But on two of these GPUs fewer pixels are in
-work side by side: 10 waves of them instead of 12 on an Adreno 618, and 6 instead of 8 on a 660. Without air the Mali-G52 has one
-group of pixels at a time in work, and two if there is no relief. And with northern lights the G610 writes two numbers to memory
-and reads one, as planets and stars alone make it do, too.
+They count what a pixel does from afar and what it does from close by, as if each did both. None does, so these 11 to 12%
+more are the upper end. On Adreno a pixel also waits for the image, for 30 cycles as the compiler reckons. By day the registers
+suffice as before: nothing is written to memory, and as many pixels are in work side by side. In two cases it is not so.
+Without air the Mali-G52 has one group of pixels at a time in work, and two if there is no relief. And with northern lights
+the G610 writes two numbers to memory and reads one, as planets and stars alone make it do, too.
 
 **Bytes out of memory** (reckoned): a texel is about as large as a pixel is long, so every pixel needs 2.5 to 10 bytes
 that no other one has brought along, 5.4 on average over all distances. That is 14 MB for a picture of 1080 x 2400
@@ -300,10 +299,8 @@ texels, no levels and no GPU, only places in space, in `f64`:
   from the upper left, to less than two degrees;
 - from close by light has no bends where cells meet, and nothing jumps where faces do; and as one comes closer the curve
   sets in little by little;
-- a pixel reads cells of its own size, wherever and from however far to the side, and where it is smaller than the finest
-  that are there it reads those and no others;
-- relief is the same at any hour and by the light of the Moon, there is none at night without it, and lines have none of
-  their own;
+- a pixel reads cells of its own size, wherever and from however far to the side;
+- relief is the same at any hour, there is none at night without a Moon, and lines have none of their own;
 - it gets finer level after level while the image is filled;
 - the floor of the sea is drawn half as steep, lakes with it, and flat ground looks as ever on every output;
 - memory, objects, bytes and commands are the ones that this page says, and without relief those that they always were;

@@ -111,13 +111,8 @@ fn on_the_ground(unit: DVec3) -> DVec3 {
 /// Built, drawn and read back as an application does it: a picture in scene-linear light of what the engine has,
 /// as far as `features` go.
 pub fn picture(engine: &mut Engine, view: &View, land: Option<&Land>, features: Features) -> Shot {
-    picture_with(engine, view, land, None, features)
-}
-
-/// The same with the Moon there, in ECEF metres, if there is one.
-pub fn picture_with(engine: &mut Engine, view: &View, land: Option<&Land>, moon: Option<DVec3>, features: Features) -> Shot {
     let mut frame = Frame::new();
-    let scene = Scene { land, moon, relief: engine.relief(), ..Scene::default() };
+    let scene = Scene { land, relief: engine.relief(), ..Scene::default() };
     build_frame_with(&mut frame, view, &scene, &Settings { features, tier: 1, output: engine.output() }).expect("a frame");
     let stats = engine.render(&frame).expect("a picture");
     let (width, height) = engine.size();

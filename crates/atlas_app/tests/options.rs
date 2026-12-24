@@ -8,7 +8,7 @@ use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
-use e2e::lines::{shipped_line_files, shipped_strokes, some_roads};
+use e2e::lines::{shipped_line_files, shipped_strokes};
 use e2e::names::shipped_name_files;
 use e2e::shim::{STRANGER, Shim, build};
 use e2e::sky::shipped_star_file;
@@ -498,66 +498,6 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     gives(&[], with_borders, "rivers.strokes: too many corners");
     std::fs::remove_file(own("rivers.strokes")).expect("take the rivers away");
     gives(&[], with_borders, "");
-    std::fs::remove_dir_all(&home).expect("clean up");
-}
-
-/// The Alps from the height at which roads are seen.
-const ALPS: Place = Place { lat: 48.0, lon: 12.0, alt: 600_000.0, ..DAY };
-
-/// No roads come with the program. Whoever names a file sees them on the land that does, in the picture that the
-/// engine makes of them, and says with a switch that they do not want to.
-#[test]
-fn e2e_roads_have_their_switch_and_their_file() {
-    let _gpu = gpu_lock();
-    let home = e2e::source::artefacts("options_roads").join("a program alone");
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).expect("a folder");
-    let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
-    for file in shipped_files().into_iter().chain(shipped_line_files()) {
-        std::fs::copy(&file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
-    }
-    let written = |name: &str, strokes: &atlas_geo::strokes::Strokes| {
-        std::fs::write(home.join(name), atlas_assembler::write_strokes(strokes)).expect("write");
-        home.join(name).to_str().expect("a path of letters").to_string()
-    };
-    let roads = written("some roads", &some_roads());
-    let look = |options: &[&str]| {
-        let _ = std::fs::remove_file(&out);
-        let run = start(&program, &ALPS, options, &out);
-        (run.status.success(), std::fs::read(&out).ok(), said(&run))
-    };
-    let all = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
-    let all = all.with(Features::LAKES).with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS);
-    let pictures = [all, all.with(Features::ROADS)].map(|features| picture(&ALPS, features, 3.0));
-    assert!(pictures[0] != pictures[1], "roads that nobody sees");
-    let gives = |options: &[&str], roads: bool, complains: &str| {
-        let (ended_well, seen, (said, complaint)) = look(options);
-        let line = said.lines().find(|line| line.starts_with("frame ")).unwrap_or_default();
-        assert!(ended_well && line.ends_with(if roads { ", roads on" } else { ", roads off" }), "{options:?}: {line}\n{complaint}");
-        assert!(seen.as_ref() == Some(&pictures[usize::from(roads)]), "{options:?}: another picture");
-        assert!(complaint.contains(complains) && complaint.is_empty() == complains.is_empty(), "{options:?}: {complaint}");
-    };
-    gives(&[], false, "");
-    gives(&["--roads", &roads], true, "");
-    gives(&["--no-roads"], false, "");
-    // What is off is not even looked at.
-    gives(&["--no-roads", "--roads", "/no/such/file"], false, "");
-    // Beside the program they are found as all else is. Then nobody asked for them, and one that is not in
-    // order takes nothing else away.
-    std::fs::copy(&roads, home.join("roads.strokes")).expect("a copy of the file");
-    gives(&[], true, "");
-    gives(&["--no-roads"], false, "");
-    // The gate has nothing against dashes, but no road has any.
-    let borders = shipped_line_files()[1].to_str().expect("a path of letters").to_string();
-    std::fs::copy(&borders, home.join("roads.strokes")).expect("a copy of the file");
-    gives(&[], false, "roads.strokes: roads that are dashes");
-    std::fs::remove_file(home.join("roads.strokes")).expect("take the roads away");
-    let lakes = shipped_files()[1].to_str().expect("a path of letters").to_string();
-    for (file, why) in [("/no/such/file", "/no/such/file"), (&borders, "roads that are dashes"), (&lakes, "something else than strokes")] {
-        let (ended_well, seen, (_, complaint)) = look(&["--roads", file]);
-        assert!(!ended_well && seen.is_none() && complaint.contains(why), "{file}: {complaint}");
-    }
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

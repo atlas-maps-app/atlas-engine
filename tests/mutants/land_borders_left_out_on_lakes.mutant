@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib rivers_are_left_out_where_nobody_can_see_them
 --- find
-let hidden = line == Line::Rivers && Candidate { all, ..*candidate }.is_hidden();
+let is_hidden = || line == Line::Rivers && Candidate { all: all(), ..*candidate }.is_hidden();
 --- replace
-let hidden = Candidate { all, ..*candidate }.is_hidden();
+let is_hidden = || Candidate { all: all(), ..*candidate }.is_hidden();
 --- end

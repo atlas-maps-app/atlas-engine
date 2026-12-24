@@ -1,8 +1,0 @@
-# A road may begin on any level, also on one that a file cannot say.
-file: xtask/src/roads.rs
-killed-by: -p xtask --bin xtask a_road_is_what_its_table_says_or_none
---- find
-    if !(f64::from(SEEN[0])..=f64::from(SEEN[1])).contains(&zoom) {
---- replace
-    if zoom.is_nan() {
---- end
