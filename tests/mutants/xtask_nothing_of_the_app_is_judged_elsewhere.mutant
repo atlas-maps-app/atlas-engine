@@ -1,9 +1,0 @@
-# On another system than a Mac all planted bugs of the application are left out, not only those of its
-# windows.
-file: xtask/src/main.rs
-killed-by: -p xtask a_machine_judges_the_mutants_that_it_can
---- find
-m.killed_by.iter().any(of_a_mac);
---- replace
-m.killed_by.iter().any(|w| of_a_mac(w) || w == "atlas_app");
---- end

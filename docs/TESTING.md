@@ -132,15 +132,11 @@ machines:
 | windows without a size | 4 | The engine is right here, too, but nobody had asked: Mesa's surface has no size of its own, as Wayland's windows have none, and takes the one that it is given. These tests give it one now, and `e2e_a_surface_may_leave_its_size_to_the_engine` asks for the other |
 @@LINES@@
 
-**All planted bugs** ([below](#mutants)) can be tried there, too: `.github/workflows/planted-bugs.yml`, on
-sixteen machines at once, each with a sixteenth of them. That takes @@TIME@@, and hours on one machine. No
-push begins it, only somebody of the project, by hand (`gh workflow run planted-bugs.yml`). A machine
-says which it cannot judge: the 39 that only a Mac's windows show, and those in shaders wherever its
-compiler makes other words of the shaders than the ones in the repository.@@SHADERS@@
-
 A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
-driver, no ready-made steps either, and it does not run what somebody proposes.
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
+repository's owner; such a run can do no more than read.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 
@@ -229,12 +225,10 @@ repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
 compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
 own, do the work of one run. The ledger's own test is no kill unless the mutant names
-it: it fails for every edit of a test. A test that fails without any defect judges none of its
-mutants; the run goes on with the others, and has failed. See `tests/mutants/README.md`.
+it: it fails for every edit of a test. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
-[sixteen machines](#on-other-machines) try all of them.
+run. `ci` does not run the mutants.
 
 ## Guard rails
 

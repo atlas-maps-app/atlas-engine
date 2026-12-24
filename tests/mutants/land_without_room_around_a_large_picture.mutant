@@ -1,0 +1,9 @@
+# A picture that a GPU cannot draw twice as wide gets nothing at its sides, though there is room for some
+# pixels.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land the_picture_is_the_middle_of_a_larger_one
+--- find
+const AROUND: u32 = 4;
+--- replace
+const AROUND: u32 = 0;
+--- end

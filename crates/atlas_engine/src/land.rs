@@ -243,14 +243,23 @@ impl LandLayer {
     }
 
     /// Records the making of the mask and the drawing of the lines, and goes on to the
-    /// part of the pass that draws what is seen.
+    /// part of the pass that draws what is seen. `shared`: what all tiles of areas share, for the
+    /// viewport that is set. `to_the_picture` sets the one that lines and all else are drawn to.
     ///
     /// # Safety
     /// `cmd` is recording in the first part of a pass begun with this layer's
     /// [`pass`](Self::pass) for such a frame and one of its framebuffers, with viewport and
     /// scissor set; [`check`](Self::check) accepted `frame`; `d` are the commands of the
     /// device that all of this belongs to.
-    pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, frame: &Frame, stats: &mut FrameStats) {
+    pub unsafe fn record(
+        &self,
+        d: &DeviceFns,
+        cmd: VkCommandBuffer,
+        frame: &Frame,
+        shared: &[u32; LAND_WORDS],
+        to_the_picture: impl FnOnce(),
+        stats: &mut FrameStats,
+    ) {
         let layout = self.bindings.layout;
         let has_lines = frame.line_count() > 0;
         let it = &self.passes[has_lines as usize];
@@ -273,13 +282,13 @@ impl LandLayer {
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
             let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
-            let mut shared = Some(&frame.land.push);
+            let mut once = Some(shared);
             for (areas, program) in [([land, lakes], covering), ([ice, &[]], it.icing)] {
                 if areas.iter().all(|tiles| tiles.is_empty()) {
                     continue;
                 }
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
-                if let Some(shared) = shared.take() {
+                if let Some(shared) = once.take() {
                     push(0, shared);
                 }
                 for tile in areas.into_iter().flatten() {
@@ -297,12 +306,13 @@ impl LandLayer {
                 stats.pipeline_binds += 2;
                 stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
+            to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
             if has_lines {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
-                if let Some(shared) = shared.take() {
-                    push(0, shared);
-                }
+                // (What `line.vert` draws of an edge depends on how large the picture is. Its triangles end
+                // close behind the picture's sides: where they are cut off there they are off by nothing.)
+                push(0, &frame.land.push);
                 stats.pipeline_binds += 1;
                 for tile in Line::ALL.into_iter().flat_map(|line| frame.lines_of(line)) {
                     push(LAND_WORDS, &tile.push);

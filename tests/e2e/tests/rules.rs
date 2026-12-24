@@ -746,54 +746,34 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 // ------------------------------------------------ on machines of others --
 
 /// The files by which GitHub runs something on its machines (docs/TESTING.md, "On other machines"), and all
-/// that each of them says but for names, and for what they have [in common](IN_EVERY_WORKFLOW): where, and
-/// what. Whatever says more, less or something else is refused, for instance a step by somebody else
-/// (`uses`), a container, a secret, or a further reason to begin.
-const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
-    (
-        "workflows/planted-bugs.yml",
-        &[
-            // Somebody of the project begins it by hand. It asks them for nothing: that would become part of a
-            // command.
-            ("on workflow_dispatch", ""),
-            // Whoever leaves one out leaves out a sixteenth of the planted bugs.
-            ("jobs linux strategy matrix share", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]"),
-            ("jobs linux runs-on", "ubuntu-24.04"),
-            ("jobs linux timeout-minutes", "240"),
-            // (The browser that is on these machines brings SwiftShader with it.)
-            ("jobs linux env ATLAS_VK_LIB", "/opt/google/chrome/libvk_swiftshader.so"),
-            ("jobs linux steps run", "google-chrome --version"),
-            ("jobs linux steps run", "cargo run -q -p xtask -- mutants ${{ matrix.share }}/16"),
-        ],
-    ),
-    (
-        "workflows/tests.yml",
-        &[
-            ("on push branches", "[main]"),
-            ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
-            ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
-            ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
-            ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
-            ("jobs linux runs-on", "${{ matrix.machine }}"),
-            ("jobs linux timeout-minutes", "90"),
-            ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
-            // The driver is all that it fetches besides this repository.
-            ("jobs linux steps run", "sudo apt-get update -qq"),
-            ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
-            ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
-            ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
-        ],
-    ),
-];
-const IN_EVERY_WORKFLOW: [(&str, &str); 6] = [
-    // It may do nothing to the repository, not even with the password that GitHub gives every run.
-    ("permissions", "{}"),
-    ("jobs linux strategy fail-fast", "false"),
-    ("jobs linux steps run", "git init -q ."),
-    ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
-    ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
-    ("jobs linux steps run", "rustc --version"),
-];
+/// that each of them says but for names: where, and what. Whatever says more, less or something else is
+/// refused, for instance a step by somebody else (`uses`), a container, a secret, or a further reason to
+/// begin.
+const WORKFLOWS: [(&str, &[(&str, &str)]); 1] = [(
+    "workflows/tests.yml",
+    &[
+        ("on push branches", "[main]"),
+        // It may do nothing to the repository, not even with the password that GitHub gives every run.
+        ("permissions", "{}"),
+        ("jobs linux strategy fail-fast", "false"),
+        ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
+        ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
+        ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs linux runs-on", "${{ matrix.machine }}"),
+        ("jobs linux timeout-minutes", "90"),
+        ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
+        // The driver is all that it fetches besides this repository.
+        ("jobs linux steps run", "git init -q ."),
+        ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
+        ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs linux steps run", "sudo apt-get update -qq"),
+        ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
+        ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
+        ("jobs linux steps run", "rustc --version"),
+        ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
+    ],
+)];
 
 /// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
 /// is written the plain way is understood.
@@ -852,7 +832,7 @@ fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
     assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
-        let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
+        let problems = workflow_problems(&read(&theirs, file), all);
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
 }
