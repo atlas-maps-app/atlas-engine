@@ -1,0 +1,16 @@
+# Whether the Moon shines on a place in the air is asked at every step, also when there is no Moon.
+file: shaders/globe.frag
+killed-by: -p e2e --test rules e2e_the_gpu_program_stays_within_its_budget
+--- find
+                        if (dark(p, from)) {
+                            from = pc.moonlight.xyz;
+                            lights *= share;
+                        }
+                    }
+--- replace
+                    }
+                    if (dark(p, from)) {
+                        from = pc.moonlight.xyz;
+                        lights *= share;
+                    }
+--- end

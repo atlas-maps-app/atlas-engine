@@ -1,0 +1,8 @@
+# The Moon is mixed in as light over what is behind it: a planet shines through it.
+file: shaders/globe.frag
+killed-by: -p e2e --test planets e2e_lights_go_behind_sun_and_moon
+--- find
+shown(radiance + arrives
+--- replace
+shown(with_point + arrives
+--- end

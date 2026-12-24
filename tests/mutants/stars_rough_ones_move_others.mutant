@@ -1,0 +1,8 @@
+# A star that is known only roughly moves the one that it is a half of.
+file: assembler/src/stars.rs
+killed-by: -p atlas_assembler --test stars e2e_a_star_somewhere_there_is_a_half_of_the_one_that_is_there
+--- find
+if other.rough == self.rough {
+--- replace
+if other.light > 0.0 {
+--- end

@@ -51,6 +51,7 @@ dependencies = [
  "atlas_globe",
  "atlas_gpu",
  "atlas_land",
+ "atlas_math",
  "atlas_measure",
  "atlas_names",
  "atlas_spirv",

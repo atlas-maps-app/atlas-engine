@@ -1,0 +1,8 @@
+# What is made of a list of stars is written without asking whether the engine takes it.
+file: xtask/src/stars.rs
+killed-by: -p xtask what_is_made_of_a_list_of_stars_is_proved_to_be_made_of_it
+--- find
+atlas_gate::stars(&file, 16 * MAX_STARS).map_err(|refused| format!("stars: what was made is refused: {refused}"))?;
+--- replace
+let _ = MAX_STARS;
+--- end

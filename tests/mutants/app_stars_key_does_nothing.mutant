@@ -1,0 +1,8 @@
+# The key H does nothing.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test stars e2e_window_switches_the_stars_and_moves_them_with_the_time
+--- find
+Key::H => self.toggle_stars(),
+--- replace
+Key::H => {}
+--- end

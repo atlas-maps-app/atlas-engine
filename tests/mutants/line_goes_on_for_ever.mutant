@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_wide_lines_turn_in_round_corners
 --- find
-return min(on, enough) / (pixel * end.z);
+v_ends[2 + i] = min(on, enough);
 --- replace
-return on / (pixel * end.z);
+v_ends[2 + i] = on;
 --- end

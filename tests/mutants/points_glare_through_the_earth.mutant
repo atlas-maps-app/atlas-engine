@@ -1,0 +1,7 @@
+# The glare of a light lies over the ground after it has set.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_the_glare_of_a_light_sets_with_it
+--- find
+            comes *= step(into, 0.0);
+--- replace
+--- end

@@ -1,0 +1,8 @@
+# A file may have as much light in all of its stars as it likes.
+file: crates/atlas_gate/src/stars.rs
+killed-by: -p atlas_gate --test stars e2e_stars_that_no_sky_has_are_refused
+--- find
+if all > ALL_LIGHT || *there > IN_ONE_PLACE {
+--- replace
+if *there > IN_ONE_PLACE {
+--- end

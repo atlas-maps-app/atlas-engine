@@ -7,7 +7,7 @@ from the inside. `atlas --help` lists what can be said to it.
 ## What comes in
 
 - **Files.** What the program needs of the world comes with it: the land and what is on it, names,
-  and the letters for them. It looks for them beside itself, then two folders up in `assets`, where
+  the letters for them, and the stars. It looks for them beside itself, then two folders up in `assets`, where
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
@@ -26,27 +26,28 @@ be.
 
 ## How large it is
 
-**The limit is 350,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 334,832. The file grows in steps of 16 KB, and there is room
-for 8 KB more of code and constants before the next one. A part that needs more than the limit raises
-it, and says here what for.
+**The limit is 370,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 351,440. The file grows in steps of 16 KB, and there is room
+for 9 KB more of code and constants before the next one. A part that needs more than the limit raises
+it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
+[stars](stars.md) came, which take 17 KB.
 
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure | 65,600 |
-| the engine, and what is said to the driver | 50,100 |
-| what comes with Rust: texts, sorting, memory | 31,200 |
-| land, lines, names, and what they are read into | 28,400 |
+| the application: options, files, flying, exposure | 70,000 |
+| the engine, and what is said to the driver | 54,400 |
+| what comes with Rust: texts, sorting, memory | 33,000 |
+| land, lines, names, and what they are read into | 27,900 |
 | and to write and read numbers | 15,300 |
-| the globe, the sky, frames, the camera | 12,000 |
+| the globe, the sky, frames, the camera | 9,900 |
 | the window, pictures, the gate | 5,600 |
-| pieces that the compiler found in several of these, and wrote down once | 4,900 |
+| pieces that the compiler found in several of these, and wrote down once | 5,200 |
 | [what is asked of the system](sys.md) | 4,700 |
-| together | 217,600 |
+| together | 225,900 |
 
-There are 59 KB of constants besides (30 of them are [the GPU's programs](spirv.md#packed)), 9 KB
+There are 67 KB of constants besides (35 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**
