@@ -785,11 +785,7 @@ void main() {
             // (CIE 135/1, 1999). An ordinary pixel is a 47th of a degree wide for the eye. But a hundred
             // times as much does not look a hundred times as bright: this is the logarithm of it, but for
             // the first 0.002 of white, a step and a half on the screen.
-            float from = off;
-            if (F_MOON) {
-                from = max(off, v_point.w);
-            }
-            float near = inversesqrt(from + 8.927);
+            float near = inversesqrt(max(off, v_point.w) + 8.927);
             radiance += v_glare.xyz * max(log2(1.0 + v_glare.w * near * near * near) - 0.2885, 0.0);
             with_point = radiance;
             if (!hit) { // behind the air, and behind sun and Moon

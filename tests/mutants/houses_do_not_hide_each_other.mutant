@@ -1,8 +1,0 @@
-# What is drawn later is seen through what is closer.
-file: crates/atlas_gpu/src/depth.rs
-killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
---- find
-depthWriteEnable: (paints == Paints::Stands) as VkBool32,
---- replace
-depthWriteEnable: VK_FALSE,
---- end

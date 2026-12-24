@@ -1,8 +1,0 @@
-# Nobody asks how much memory the meshes take.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p atlas_houses no_more_memory_than_allowed
---- find
-if 4 * words > self.limit {
---- replace
-if 4 * words > self.limit.max(1 << 30) {
---- end

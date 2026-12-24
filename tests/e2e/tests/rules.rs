@@ -8,10 +8,9 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1776,7 +1775,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 15] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1788,10 +1787,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("name.frag", &NAME_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
-        ("wall.vert", &WALL_VERT, 0),
-        ("wall.frag", &WALL_FRAG, 0),
-        ("house.vert", &HOUSE_VERT, 0),
-        ("house.frag", &HOUSE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1934,7 +1929,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 111, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)

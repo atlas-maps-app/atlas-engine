@@ -1,8 +1,0 @@
-# Whoever looks at the Earth from far away has houses drawn that stand on its other side.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p e2e --test street e2e_what_stands_behind_the_horizon_is_hidden
---- find
-(z > 0.0 && highest > 0.0)
---- replace
-(highest > 0.0)
---- end

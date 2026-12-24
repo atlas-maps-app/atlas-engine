@@ -1,0 +1,8 @@
+# From afar the ends of an edge stay where they are, over the ground, and not where the corners under them
+# are seen: between a fine tile and a coarse one are pixels whose middle belongs to neither.
+file: shaders/line.vert
+killed-by: -p e2e --test lines e2e_a_straight_line_stays_where_it_is_when_tiles_change
+--- find
+            at *= above / (above + over_ground);
+--- replace
+--- end

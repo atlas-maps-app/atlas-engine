@@ -1,8 +1,0 @@
-# A float output, which has no steps, gets a program that dithers.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
---- find
-features.contains(Features::DITHER) && output.steps() != 0;
---- replace
-features.contains(Features::DITHER);
---- end

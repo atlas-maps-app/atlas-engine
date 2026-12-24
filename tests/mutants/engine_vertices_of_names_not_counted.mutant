@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test names_life e2e_a_frame_with_names_that_do_not_fit_is_refused
 --- find
- + names::MAX_VERTICES + houses::MAX_VERTICES > 
+ + names::MAX_VERTICES > 
 --- replace
- + houses::MAX_VERTICES > 
+ > 
 --- end

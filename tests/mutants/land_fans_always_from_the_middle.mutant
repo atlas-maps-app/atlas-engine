@@ -1,5 +1,7 @@
 # The triangles of a square begin where its middle is on the cube, not on the globe. Low over the ground
 # that may be higher than the viewer, and then it matters where they begin.
+# (This file once planted that they begin in the middle of the square however low one is. That is right now,
+# so it plants this instead, under the same name, for no name is ever taken away.)
 file: shaders/land.vert
 killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
 --- find

@@ -1,8 +1,0 @@
-# To draw by numbers of corners without any is not noticed.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_corners_are_numbered_before_they_are_drawn
---- find
-if !self.numbered.contains(&command) {
---- replace
-if self.numbered.len() > 1000 {
---- end

@@ -135,23 +135,17 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.
    - 8d ◻ **Over the ellipsoid.** The geoid EGM2008, of which up to 106 m are missing.
    - 8e ◻ **Finer ones.** Copernicus GLO-30, national LiDAR where licensed, in the world container.
-9. ▶ **Buildings and roads (the streets.gl port).** Assessed in
+9. ◻ **Buildings and roads (the streets.gl port).** Assessed in
    `docs/port/streets-gl.md`: a partial port. Its OSM tag rules and geometry
    builders (roofs, walls, road intersections, power lines) are rewritten in
    Rust on the globe; its flat Mercator world, desktop deferred renderer,
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests.
-   - 9a ✅ **The geometry of buildings** (`docs/parts/buildings.md`): prisms, building parts,
-     roofs of all shapes that are often mapped, and a file with 23 bytes for a
-     building of Monaco and 8 for a house in a village.
-   - 9b ✅ **Buildings that stand on the globe** (`docs/parts/houses.md`): those of one file, up to 5 km
-     away, in the light of sun, Moon and sky, behind each other by a depth buffer that is there only
-     while there is one in the picture (`docs/parts/depth.md`).
-   - 9c ◻ **From afar and from close by.** Levels of detail, tiles that come and go with the viewer,
-     what a phone says to all this, colours from the map, windows, shadows.
-   - 9d ◻ **On the ground**, once that has a surface (8c), and roads.
+   acceptance tests. The geometry of buildings comes first, before anything
+   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
+   roofs of all shapes that are often mapped, and a file with 23 bytes for a
+   building of Monaco and 8 for a house in a village. Drawing it comes next.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.

@@ -7,7 +7,6 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
@@ -100,19 +99,6 @@ fn count_all() -> Vec<(&'static str, usize)> {
     for quarters in 1..=3 {
         count(&mut most, "name.turned.vert", atlas_spirv::cut(&NAME_TURNED_VERT, &[quarters], &mut room).unwrap());
         count(&mut most, "name.turned.frag", atlas_spirv::cut(&NAME_TURNED_FRAG, &[quarters], &mut room).unwrap());
-    }
-
-    // Those of buildings: with air and without, for flat faces and for curved ones, on every output.
-    let mut room = vec![0; HOUSE_VERT.len() + HOUSE_FRAG.len()];
-    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
-        for features in [Features::NONE, Features::ATMOSPHERE].map(|air| air.with(Features::DITHER)) {
-            let flat = atlas_houses::pipeline_key(features, output);
-            for key in [flat, atlas_houses::curved(flat)] {
-                let settings = &key.spec[..key.spec_len as usize];
-                count(&mut most, "house.vert", atlas_spirv::cut(&HOUSE_VERT, settings, &mut room).unwrap());
-                count(&mut most, "house.frag", atlas_spirv::cut(&HOUSE_FRAG, settings, &mut room).unwrap());
-            }
-        }
     }
 
     // The globe's, with every set of parts that makes others of them.

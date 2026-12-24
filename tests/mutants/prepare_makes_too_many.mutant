@@ -1,9 +1,0 @@
-# More is prepared than there is room for beside what the next frame may need: the one takes the
-# place of the other.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_nobody_prepares_more_than_there_is_room_for
---- find
-if kept + frame.packets().len() + houses > MAX_PIPELINES {
---- replace
-if kept + frame.packets().len() + houses > 4 * MAX_PIPELINES {
---- end

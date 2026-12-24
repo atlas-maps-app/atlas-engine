@@ -317,11 +317,6 @@ const SHADERS: &[Shader] = &[
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
-    ("wall.vert", "WALL_VERT", "tests/e2e/src/probe_gen.rs", &[]),
-    ("wall.frag", "WALL_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
-    // With air or without, for flat faces and for curved ones; it gets the settings of house.frag, too.
-    ("house.vert", "HOUSE_VERT", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0], &[0], &[1], &[0.1f32.to_bits()]]),
-    ("house.frag", "HOUSE_FRAG", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0, 1, 2], &[0, 1], &[255, 1023]]),
 ];
 
 /// Every way to take one value from each list.

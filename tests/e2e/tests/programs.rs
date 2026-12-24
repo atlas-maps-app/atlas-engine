@@ -13,7 +13,6 @@ use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
@@ -259,23 +258,12 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
 fn e2e_the_document_says_how_large_the_programs_are() {
     let said = include_str!("../../../docs/parts/spirv.md").split_whitespace().collect::<Vec<_>>().join(" ");
     let commas = |n: usize| if n < 1000 { n.to_string() } else { format!("{},{:03}", n / 1000, n % 1000) };
-    let programs: [&[u32]; 11] = [
-        &GLOBE_VERT,
-        &GLOBE_FRAG,
-        &LAND_VERT,
-        &COVER_VERT,
-        &COVER_FRAG,
-        &LINE_VERT,
-        &LINE_FRAG,
-        &NAME_VERT,
-        &NAME_FRAG,
-        &HOUSE_VERT,
-        &HOUSE_FRAG,
-    ];
+    let programs: [&[u32]; 9] =
+        [&GLOBE_VERT, &GLOBE_FRAG, &LAND_VERT, &COVER_VERT, &COVER_FRAG, &LINE_VERT, &LINE_FRAG, &NAME_VERT, &NAME_FRAG];
     let bytes = programs.iter().map(|program| 4 * program.len()).sum();
     let packed = programs.iter().map(|program| atlas_spirv::packed_len(program)).sum();
     let mut right = vec![
-        format!("The eleven programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
+        format!("The nine programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
         format!("| the whole shader | {} | |", commas(GLOBE_FRAG.len())),
     ];
     let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
@@ -341,7 +329,7 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 /// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
 #[test]
 fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 13] = [
+    let programs: [(&str, &[u32]); 11] = [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("land.vert", &LAND_VERT),
@@ -353,8 +341,6 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("name.frag", &NAME_FRAG),
         ("name.vert, turned", &NAME_TURNED_VERT),
         ("name.frag, turned", &NAME_TURNED_FRAG),
-        ("house.vert", &HOUSE_VERT),
-        ("house.frag", &HOUSE_FRAG),
     ];
     let mut questions = 0;
     for (name, program) in programs {
@@ -383,14 +369,13 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
 /// down with it (docs/PHONES.md, "What compilers say").
 #[test]
 fn e2e_no_program_for_corners_is_left_before_its_end() {
-    let programs: [(&str, &[u32]); 7] = [
+    let programs: [(&str, &[u32]); 6] = [
         ("globe.vert", &GLOBE_VERT),
         ("land.vert", &LAND_VERT),
         ("cover.vert", &COVER_VERT),
         ("line.vert", &LINE_VERT),
         ("name.vert", &NAME_VERT),
         ("name.vert, turned", &NAME_TURNED_VERT),
-        ("house.vert", &HOUSE_VERT),
     ];
     let mut loops = 0;
     for (name, program) in programs {
@@ -489,41 +474,6 @@ fn e2e_the_driver_gets_the_programs_of_names_as_they_are() {
     });
     assert_eq!(programs.len(), 2, "one for each stage, once");
     assert!(programs[0][..] == NAME_VERT[..] && programs[1][..] == NAME_FRAG[..], "other programs than the shipped ones");
-}
-
-/// Those of buildings have parts, and come as they are cut: without air nothing of it is in them, a flat face has a
-/// colour and a curved one has colours, and one that is not dithered hears of no steps. The driver hears of them when
-/// the first building is to be seen, and of no curved one where there is none.
-#[test]
-fn e2e_the_driver_gets_the_programs_of_buildings_without_what_is_off() {
-    let _gpu = gpu_lock();
-    let (built, view) = e2e::street::in_sight(SIZE);
-    for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr] {
-        let mut eng = engine(output);
-        eng.set_depth(true).unwrap();
-        for features in [Features::BUILDINGS, Features::ALL.with(Features::BUILDINGS).with(Features::DITHER)] {
-            let nothing = handed_over(|| eng.set_houses(Some(&built.meshes)).unwrap());
-            assert!(nothing.is_empty(), "{} programs before there is anything to draw", nothing.len());
-            let mut frame = Frame::new();
-            let scene = Scene { houses: Some(&built.houses), ..Scene::default() };
-            build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 0, output }).unwrap();
-            let programs = handed_over(|| {
-                eng.render(&frame).unwrap();
-                eng.render(&frame).unwrap();
-            });
-            // (The globe's come first.)
-            let flat = atlas_houses::pipeline_key(features, output);
-            let expected = [flat, atlas_houses::curved(flat)].map(|key| {
-                [&HOUSE_VERT[..], &HOUSE_FRAG].map(|program| {
-                    let mut room = vec![0; program.len()];
-                    let cut = atlas_spirv::cut(program, &key.spec[..key.spec_len as usize], &mut room).unwrap();
-                    assert!(cut.len() < program.len(), "nothing is off, and nothing says so");
-                    cut.to_vec()
-                })
-            });
-            assert!(programs[2..] == expected.concat()[..], "{features:?}, {output:?}: {} programs", programs.len());
-        }
-    }
 }
 
 /// The program without the images it looks at whose binding is `first` or a later one: 1 is the

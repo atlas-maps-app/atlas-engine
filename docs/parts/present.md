@@ -113,10 +113,9 @@ unchanged; which of the two an engine does is fixed when it is created
   its slot has succeeded, so a timeout cannot make a later frame skip the
   wait that protects an evicted pipeline.
 - **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
-  packet), `SurfaceLost`, `TargetTooLarge`, `NoTarget` and `NoDepth` leave the engine
+  packet), `SurfaceLost`, `TargetTooLarge` and `NoTarget` leave the engine
   usable. (`NoTarget`: something of the target's size could not be made. If that is only
-  the mask of [the land](land.md), frames without that are drawn all the same. `NoDepth`: it was
-  what a frame takes in which [something stands](depth.md), and all others are drawn.) Any
+  the mask of [the land](land.md), frames without that are drawn all the same.) Any
   other error is final: later calls return `GpuError::Failed`, and
   dropping the engine still releases everything, unless waiting for the GPU
   fails: then everything is left behind rather than destroyed while in use.

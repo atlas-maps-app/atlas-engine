@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 106,580 bytes. In the application they take 35,408 (`pack.rs`). A word
+The nine programs have 106,500 bytes. In the application they take 35,381 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -135,9 +135,9 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 11,428 | |
-| all | 10,717 | 1,338 |
-| all but relief | 10,004 | 1,229 |
+| the whole shader | 11,408 | |
+| all | 10,704 | 1,338 |
+| all but relief | 9,991 | 1,229 |
 | nor the planets | 9,708 | 1,192 |
 | nor the Moon | 8,523 | 1,015 |
 | nor rivers and borders | 8,443 | 1,005 |
@@ -149,7 +149,7 @@ The program the driver gets, for linear output:
 | atmosphere | 3,669 | 284 |
 | relief | 2,869 | 186 |
 | Moon | 3,072 | 217 |
-| planets | 2,432 | 111 |
+| planets | 2,439 | 114 |
 | sun | 2,463 | 120 |
 | graticule | 2,743 | 171 |
 | land, rivers and borders | 2,387 | 101 |
