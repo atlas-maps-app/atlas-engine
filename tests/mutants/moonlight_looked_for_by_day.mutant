@@ -1,8 +1,0 @@
-# By day, when none of it is sent, every step in the shadow of the Earth looks for the Moon all the same.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moonlight e2e_moonlight_begins_before_it_can_be_seen
---- find
-{ (view.sun_dir, 0.0) }
---- replace
-{ (from, 0.0) }
---- end

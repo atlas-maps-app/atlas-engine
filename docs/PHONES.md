@@ -141,14 +141,10 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 
 | program | Mali-G52 | Mali-G610 | Adreno 618 | Adreno 660 | Adreno 730 to 750 |
 |---|---:|---:|---:|---:|---:|
-| `globe.frag` by day, tier 0 | 41.0; 1 | 12.5; 1 | 1,372; 16 | 1,390; 16 | 1,213; 16 |
-| the same without the Moon | 25.9; 1 | 7.6; 1 | 1,012; 16 | 1,024; 16 | 875; 16 |
-| the same without Moon, planets and stars | 24.9; 1 | 7.3; 1 | 919; 12 | 928; 12 | 813; 12 |
-| `globe.frag` by day, tier 3 | 51.5; 1 | 16.2; 1 | 1,609; 19 | 1,595; 21 | 1,491; 19 |
-| `globe.frag` by day, without air | 26.9; 2 | 8.4; 1 | 904; 12 | 945; 10 | 857; 12 |
-| `globe.frag` at night, tier 0 | 66.1; 1 | 20.5; 1 | 2,460; 19 | 2,442; 21 | 2,173; 19 |
-| the same without Moon, planets and stars | 49.9; 1 | 15.3; 1 | 2,008; 16 | 2,042; 16 | 1,742; 16 |
-| `globe.vert` | 9.8 + 10.4; 2 | 3.1 + 6 (3); 2 | 443 + 492; 12 | 462 + 506; 8 | 390 + 449; 12 |
+| `globe.frag` by day, tier 0 | 24.5; 1 | 7.1; 1 | 933; 12 | 930; 12 | 815; 12 |
+| `globe.frag` by day, tier 3 | 35.1; 1 | 10.9; 1 | 1,146; 16 | 1,162; 16 | 1,060; 16 |
+| `globe.frag` by day, without air | 12.4; 2 | 3.6; 1 | 550; 6 | 520; 6 | 451; 6 |
+| `globe.frag` at night, tier 0 | 49.3; 1 | 15.2; 1 | 2,017; 16 | 2,024; 16 | 1,774; 16 |
 | `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
 | `line.vert` | **359** (37); 1 | **365** (8); 1 | 1,042 + 1,640; 24 | 1,049 + 1,664; 32 | 952 + 1,470; 24 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
@@ -158,9 +154,6 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 - **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory. For lines (bold) the
   registers are full, and numbers are written to memory and read again.
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 one instruction more at times.
-- **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
-  every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
-  Moon is elsewhere, and only those on its disc through the other 126. Of the 33 for points of light 29 are for pixels around one.
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
 
@@ -172,21 +165,19 @@ of it:
    89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
-   ([aurora](parts/aurora.md#measured)). With planets or stars on a G610 writes two again and reads one, which are 3 of its 20.5 cycles, at the same
-   time as others.
+   ([aurora](parts/aurora.md#measured)).
 3. **Mesa's compiler for Mali goes down** with the first half of `line.vert`, why is not known. The numbers above are of the whole program
    (`BIFROST_MESA_DEBUG=noidvs`). It says nothing about phones, which have Arm's compiler, but some small computers with a Mali have Mesa's. To be tried again
    when lines are mended.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
    nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
-5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 385 of 1,372 instructions are `nop`. (On a 730 it is 223 of 1,213.) Three others have to come
+5. **A third of what an Adreno 618 has to do by day is to wait:** 331 of 933 instructions are `nop`. (On a 730 it is a quarter.) Three others have to come
    between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the polynomial in `angle`, there is
    nothing else to do. Left as it is until a phone shows that it counts.
 6. **No Adreno writes numbers to memory,** and none did at night. But the fewer registers a program takes, the more waves of pixels are at work side by
-   side: since 2 is mended there are 12 of them at night instead of 10, on a 660 8 instead of 6, for up to 2% more instructions. With the Moon, planets and
-   stars it is 10 and 6 again.
+   side: since 2 is mended there are 12 of them at night instead of 10, on a 660 8 instead of 6, for up to 2% more instructions.
 7. **The table at the top holds,** as far as it can be compared: without air it says 7 to 12 cycles for a Mali-G57. A core of a G610 has twice the units, and
-   takes 3.7 if there are no Moon, planets and stars either.
+   takes 3.6.
 
 How to read it:
 
@@ -211,16 +202,16 @@ What it is worth:
 
 ## How many numbers a program keeps
 
-A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 for each of two that it works on side by side. What does not fit goes to memory and comes
+A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 if it is to work on two of them side by side. What does not fit goes to memory and comes
 back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
 alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
 
 | program | at a time | what for |
 |---|---:|---|
-| `globe.vert` | 30 | where a point of light is, how large and how bright; without any 8 |
-| `globe.frag` | 30 | whatever is on, but for air and northern lights: most where it goes through the Moon's rows, one after another (side by side it was 38) |
+| `globe.vert` | 8 | |
+| `globe.frag` | 23 | whatever is on, but for air and northern lights |
 | `globe.frag` with air | 53 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
-| `globe.frag` with northern lights | 56 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |
+| `globe.frag` with northern lights | 55 | the same, and the light in front of the air, two numbers; on the way through the northern lights, before that, 54 |
 | `land.vert` | 32 | |
 | `cover.vert` | 2 | |
 | `cover.frag` | 0 | |
@@ -229,18 +220,15 @@ alive where most of them are, each from where it is made to where it is needed f
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
 
-A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32: the most that each of two could have, and no
-promise that there will be two (see below). What keeps more is named in the test with its number, and the test fails when that number changes, whether it goes
-up or down.
+A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
+named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-Where parts are missing from a program it counts 3 to 5 too many, and never too few: what is left of a choice with only one way in is a copy, and counts as new.
 They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
-the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says little. Of ten forms of
-`globe.frag` without air that were tried, with 23 to 27 numbers, Mesa's compiler found room for two threads in five on the G52 and in one on the G610, and
-fewer numbers did not decide it: 25 and 24 had one where 27 had two. `line.frag` has two on both, with 38. A number that need not be exact (`mediump`) counts
-as half of one, as two of them go into a register. No program has such numbers yet.
+the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
+`line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
+of them go into a register. No program has such numbers yet.
 
 ## Memory on the chip, and what would silently break its use
 

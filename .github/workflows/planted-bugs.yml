@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: planets_as_wide_on_any_screen,planets_beside_themselves,planets_blue_where_they_are_red,planets_cut_off_by_their_triangle,planets_measured_where_the_earth_is_a_ball,planets_upside_down,points_as_bright_as_they_like,points_counted_from_the_corner,points_faint_ones_have_colours,points_glare_as_far_as_its_red,points_glare_cut_off,points_glare_from_behind_the_moon,points_glare_from_behind_the_sun,points_glare_from_far_away_through_no_air,points_glare_stays_white,points_glare_through_the_earth,points_glare_through_the_thickest_air,points_no_glare_near_the_moon,points_no_glare_near_the_sun,points_not_seen_cover_the_screen,points_rays_of_their_own,points_too_faint_by_their_blue,points_without_a_glare,stars_as_if_the_sun_were_pi,stars_behind_the_camera,stars_fainter_in_corners,stars_not_seen_cover_the_screen,stars_shine_after_they_have_set,stars_turned_the_other_way,stars_two_at_the_same_corner,stars_without_their_colours
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

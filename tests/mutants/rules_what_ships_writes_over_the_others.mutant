@@ -1,8 +1,0 @@
-# The tests of what ships leave their files where the same tests of what cargo builds leave theirs, at the same time.
-file: tests/e2e/src/source.rs
-killed-by: -p e2e --test rules e2e_no_two_test_files_write_to_the_same_place
---- find
-if ships { "ships" } else { "" }
---- replace
-if ships { "" } else { "" }
---- end

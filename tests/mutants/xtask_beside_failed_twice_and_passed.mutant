@@ -1,8 +1,0 @@
-# A test file that fails beside others and then alone, too, has passed.
-file: xtask/src/beside.rs
-killed-by: -p xtask who_fails_beside_others_runs_once_more_and_that_counts
---- find
-        came[n] = Some(Ran { again, ..ran });
---- replace
-        came[n] = Some(Ran { again, success: again || ran.success, ..ran });
---- end

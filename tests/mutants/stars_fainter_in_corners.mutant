@@ -1,9 +1,0 @@
-# That a pixel at the side of a wide picture sees less of the sky is forgotten: a star has less of its light
-# there.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
---- find
-pixel * pixel * z * z * z)
---- replace
-pixel * pixel)
---- end

@@ -1,8 +1,0 @@
-# What the test files print goes straight to where xtask prints: that of one gets into that of the others.
-file: xtask/src/beside.rs
-killed-by: -p xtask two_run_at_a_time_and_do_not_get_into_each_others_words
---- find
-.env_remove("RUST_TEST_NOCAPTURE").output();
---- replace
-.env_remove("RUST_TEST_NOCAPTURE").stdout(std::process::Stdio::inherit()).output();
---- end

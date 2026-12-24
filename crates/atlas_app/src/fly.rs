@@ -13,16 +13,15 @@
 //! gives the same pictures. The input still goes through the window system.
 
 use crate::land::{self, Asked};
-use crate::{Args, moon_at, names, now, planets_at, save_png, stars, stars_at, view_from};
+use crate::{Args, names, now, save_png, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
 use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
-use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
-use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
+use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
 use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
@@ -38,10 +37,9 @@ pub const KEYS: &str = "\
   drag              look around: what is under the pointer stays there
   wheel, pinch      push forwards or back
   shift / control   faster / slower
-  , .               turn time back or forward, and with it the sky
+  , .               turn time back or forward, moving the sun
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
-  M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   K I V B           lakes, ice, rivers, borders on or off
   P                 names of countries, seas and towns on or off
@@ -75,7 +73,7 @@ struct Scene {
     density: f32,
     features: Features,
     tier: u8,
-    /// Unix time, which places the sun and the Moon.
+    /// Unix time, which places the sun.
     time: f64,
     /// Seconds, which move the aurora.
     sky: f64,
@@ -102,11 +100,9 @@ struct App<'a> {
     land: Option<Land>,
     /// Likewise.
     names: Option<Names>,
-    /// Likewise.
-    stars: Option<Stars>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
-    /// Unix time shown, which places the sun and the Moon.
+    /// Unix time shown, which places the sun.
     time: f64,
     /// The aurora's own time. It drifts at its own pace also when the sun is
     /// told to stand still or to hurry.
@@ -133,11 +129,6 @@ fn toggle(features: Features, part: Features) -> Features {
 /// The names are on while there are some. (Whether a picture is the one on show is told by what is on.)
 fn named(features: Features, names: Option<&Names>) -> Features {
     if names.is_some() { features.with(Features::NAMES) } else { features.without(Features::NAMES) }
-}
-
-/// The stars likewise.
-fn starry(features: Features, stars: Option<&Stars>) -> Features {
-    if stars.is_some() { features.with(Features::STARS) } else { features.without(Features::STARS) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -197,9 +188,6 @@ impl App<'_> {
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
-            Key::M => self.features = toggle(self.features, Features::MOON),
-            Key::O => self.features = toggle(self.features, Features::PLANETS),
-            Key::H => self.toggle_stars(),
             Key::C => self.toggle_ground(Features::LAND),
             Key::K => self.toggle_ground(Features::LAKES),
             Key::I => self.toggle_ground(Features::ICE),
@@ -265,18 +253,6 @@ impl App<'_> {
         }
     }
 
-    /// The stars, likewise.
-    fn toggle_stars(&mut self) {
-        let new = match self.stars {
-            Some(_) => self.engine.set_stars(None).map(|()| None).map_err(|e| e.to_string()),
-            None => stars::load(self.args, &mut self.engine).map(Some),
-        };
-        match new {
-            Ok(new) => (self.features, self.stars) = (starry(self.features, new.as_ref()), new),
-            Err(why) => crate::complain("the stars stay as they are", &why),
-        }
-    }
-
     fn drop_land(&mut self) -> Result<(), String> {
         self.engine.set_land(None).map_err(|e| e.to_string())?;
         self.land = None;
@@ -327,8 +303,7 @@ impl App<'_> {
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
         let mut view = view_from(self.camera, self.engine.size(), self.density(), self.time, 1.0);
-        let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
-        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light()), dt);
+        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), dt);
         view.exposure = self.exposure();
         let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
         Seen { adapting, aurora }
@@ -353,15 +328,8 @@ impl App<'_> {
         let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
-        let planets = planets_at(scene.features, scene.time);
-        let shown = atlas_engine::Scene {
-            sky: Sky { kp: self.args.kp, seconds: scene.sky },
-            land: self.land.as_ref(),
-            names: self.names.as_ref(),
-            moon: moon_at(scene.features, scene.time),
-            planets: planets.as_slice().as_flattened(),
-            stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
-        };
+        let sky = Sky { kp: self.args.kp, seconds: scene.sky };
+        let shown = atlas_engine::Scene { sky, land: self.land.as_ref(), names: self.names.as_ref() };
         build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {
@@ -415,21 +383,18 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
     let land = land::give(args, args.features, &mut engine)?;
     let names = names::give(args, args.features, &mut engine)?;
-    let stars = stars::give(args, args.features, &mut engine)?;
     let time = args.time.unwrap_or_else(now);
     // Nobody waits in the dark for their eyes when the window opens by night.
-    let first_view = view_from(args.camera(), engine.size(), 1.0, time, 1.0);
-    let first_light = exposure_for(light_in_view_with(&first_view, args.features, moon_at(args.features, time)));
+    let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), 1.0, time, 1.0), args.features));
     let mut app = App {
         args,
         window,
         engine,
         controls: FlyControls::default(),
         camera: args.camera(),
-        features: starry(named(land::present(args.features, land.as_ref()), names.as_ref()), stars.as_ref()),
+        features: named(land::present(args.features, land.as_ref()), names.as_ref()),
         land,
         names,
-        stars,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
         time,
         sky: time,
@@ -649,7 +614,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 38] = [
+const SCRIPT_KEYS: [(&str, Key); 35] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -663,9 +628,6 @@ const SCRIPT_KEYS: [(&str, Key); 38] = [
     ("t", Key::T),
     ("n", Key::N),
     ("u", Key::U),
-    ("m", Key::M),
-    ("o", Key::O),
-    ("h", Key::H),
     ("c", Key::C),
     ("k", Key::K),
     ("i", Key::I),
@@ -826,9 +788,7 @@ fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use atlas_geo::planets::{Light, planets};
-    use atlas_geo::{Geodetic, moon::moon_ecef, stars::to_ecef};
-    use atlas_math::DVec3;
+    use atlas_geo::Geodetic;
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
@@ -866,73 +826,6 @@ mod tests {
         let after = |seconds: f64| !worth_drawing(Some(&old), &Scene { time: old.time + seconds, ..old }, true);
         assert!(after(1.0) && after(2.0), "the sun has not moved by a hundredth of a degree yet");
         assert!(!after(3.0));
-    }
-
-    /// What is good enough for the sun is for the Moon: as long as a picture stays, it moves by a
-    /// fortieth of its width at most, also over somebody to whom it is as near as it gets.
-    #[test]
-    fn the_moon_moves_no_further_than_the_sun_while_a_picture_stays() {
-        let mut furthest = 0.0f64;
-        for hours in 0..28 * 24 {
-            let old = Scene { time: 1.7e9 + 3600.0 * hours as f64, ..scene() };
-            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
-            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
-            let (from, to) = (moon_ecef(old.time), moon_ecef(after(stays).time));
-            let viewer = from.normalize() * atlas_geo::WGS84_A;
-            let (from, to) = ((from - viewer).normalize(), (to - viewer).normalize());
-            furthest = furthest.max(from.cross(to).length().asin().to_degrees());
-        }
-        assert!((0.009..0.0115).contains(&furthest), "{furthest} degrees");
-    }
-
-    /// Nor do the planets, which go round with the sky.
-    #[test]
-    fn planets_move_no_further_than_the_sun_while_a_picture_stays() {
-        for days in 0..366 {
-            let old = Scene { time: 1.7e9 + 86_400.0 * days as f64, ..scene() };
-            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
-            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
-            for (from, to) in planets(old.time).iter().zip(planets(after(stays).time)) {
-                let moved = from.direction.cross(to.direction).length().asin().to_degrees();
-                assert!((0.008..0.0115).contains(&moved), "{moved} degrees on day {days}");
-            }
-        }
-    }
-
-    /// Nor does any star. (The sun is not always where the sky turns fastest: over its equator that is up to
-    /// a tenth more.)
-    #[test]
-    fn stars_move_no_further_than_the_sun_while_a_picture_stays() {
-        let mut furthest = (f64::MAX, 0.0f64);
-        for days in 0..366 {
-            let old = Scene { time: 1.7e9 + 86_400.0 * days as f64, ..scene() };
-            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
-            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
-            let [from, to] = [old.time, after(stays).time].map(to_ecef);
-            let turned = 2.0 * (from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w).abs().min(1.0).acos();
-            furthest = (furthest.0.min(turned.to_degrees()), furthest.1.max(turned.to_degrees()));
-        }
-        assert!(furthest.0 > 0.009 && furthest.1 < 0.0115, "{furthest:?} degrees");
-    }
-
-    /// What is off is not in use: nobody works out where it is.
-    #[test]
-    fn moon_and_planets_are_nowhere_when_they_are_off() {
-        let (time, all) = (1.7e9, Features::ALL.with(Features::MOON).with(Features::PLANETS));
-        assert_eq!((moon_at(all, time), planets_at(all, time)), (Some(moon_ecef(time)), Some(planets(time))));
-        assert_eq!(moon_at(all.without(Features::MOON), time), None);
-        assert_eq!(planets_at(all.without(Features::PLANETS), time), None);
-    }
-
-    /// Nor how the sky is turned.
-    #[test]
-    fn stars_are_nowhere_when_they_are_off() {
-        let star = Light { direction: DVec3::new(0.0, 0.0, 1.0), light: 1.0e-12, color: [100; 3] };
-        let stars = Stars::new([star].into_iter()).expect("a star");
-        let (time, on) = (1.7e9, Features::ALL.with(Features::STARS));
-        assert_eq!(stars_at(on, Some(&stars), time), Some((&stars, to_ecef(time))));
-        assert_eq!(stars_at(on.without(Features::STARS), Some(&stars), time), None);
-        assert_eq!(stars_at(on, None, time), None);
     }
 
     #[test]

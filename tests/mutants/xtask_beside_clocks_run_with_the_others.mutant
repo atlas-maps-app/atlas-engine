@@ -1,8 +1,0 @@
-# What measures time runs while others keep the machine busy.
-file: xtask/src/beside.rs
-killed-by: -p xtask so_many_run_at_a_time_and_what_measures_time_alone
---- find
-.partition(|(_, run)| run.alone);
---- replace
-.partition(|_| false);
---- end

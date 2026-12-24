@@ -1,8 +1,0 @@
-# The key O does nothing.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test planets e2e_window_switches_the_planets_and_moves_them_with_the_time
---- find
-Key::O => self.features = toggle(self.features, Features::PLANETS),
---- replace
-Key::O => {}
---- end

@@ -1,9 +1,0 @@
-# How long stars may take to go counts from when the last picture was drawn.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test stars_life e2e_the_wait_for_stars_to_go_begins_when_they_are_told_to
---- find
-        if self.stars.is_some() {
-            self.start_clock();
---- replace
-        if self.stars.is_some() {
---- end

@@ -3,11 +3,12 @@
 ```
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
-                                # format, warnings, release build, the
-                                # README's numbers, nothing for tests in the
-                                # program, Android type-check, every test
-cargo run -p xtask -- tests     # the last step of that alone: every test in
-                                # the ledger ran and passed, and those that
+                                # format, warnings, every test, release
+                                # build, the README's numbers, nothing for
+                                # tests in the program, Android type-check,
+                                # what ships as it ships
+cargo run -p xtask -- tests     # the last two steps of that alone: every test
+                                # in the ledger ran and passed, and those that
                                 # start the program passed with what ships
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
@@ -100,8 +101,7 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs` and `stars.rs`, all in
-`crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and four in `names.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -112,34 +112,6 @@ and on the validation layer. The command lists say what the author believes the
 specification asks for, with the reasons beside them (`commands.rs`); the layer
 is a second opinion.
 
-## Several files at a time
-
-`ci` and `tests` run several test files beside each other (`xtask/src/beside.rs`). One after the other they
-leave most of a machine idle: of the tests in a file only one draws at a time, and a driver on the CPU does
-not keep eight processors busy with that.
-
-- **How many:** one more than the machine has pairs of processors, which is 5 on eight processors and 3 on
-  four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
-  they started took together at the most, looked at once a second.
-- **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
-  those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
-  take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
-- **What asks a clock runs alone,** one file after the other when all others are done: windows, and what
-  measures how long something takes. `ALONE` lists these, a file or a single test of one.
-  `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not in it.
-- **What fails beside others runs once more, alone, and that counts.** A driver on the CPU that has to share it
-  may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
-  last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same
-  one, something is wrong with it.
-- **What a file prints** comes in one piece, when it is done.
-- **No two of them write the same file** (`e2e_no_two_test_files_write_to_the_same_place`). Those that start
-  the program run twice, with what cargo builds for tests and with what ships, and leave their files in
-  two places.
-- **A file that ends early has failed,** also if it ends as if all was well: each has to tell of as many tests
-  as it announced, and to say at the end what came of them.
-
-Before, one after the other, the tests of the ledger took 1,483 s and all of `ci` 1,688 s, on an Apple M1 Pro.
-
 ## On other machines
 
 After every push to the main branch GitHub runs every test on two machines that are not the one
@@ -148,9 +120,9 @@ Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader 
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
 one has to have run and passed there as well. (22 of them, of windows and of a Mac's bundle, see there
-no more than that the program says it has none.) The program is linked as it ships, too, without Rust's
-standard library, and the tests that start it run a second time with that: nothing else shows whether Linux
-has all that it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
+no more than that the program says it has none.) Then the program is linked as it ships, without Rust's
+standard library, and the tests that start it run again: nothing else shows whether Linux has all that
+it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
 
 It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
 Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
@@ -303,8 +275,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   a contract: that catches work of any kind that slips out of a part's `if`.
   `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
   program on its way into the driver: with any set of parts it is the code that can run, all of
-  it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
-  them each, and so has one in four of those with planets or stars.)
+  it, and no other. (With each of the four outputs. The 192 sets with lines have one of them each.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
   compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
@@ -336,7 +307,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 370 KB fails. The numbers
+  verified, how large the program is. A program over 350 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
   `docs/parts/pace.md` against them.
@@ -363,11 +334,6 @@ mapped) so a failure can be looked at.
 | Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
-| The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |
-| Moonlight | on the ground as bright as published at every phase, and from where the Moon stands; on the ground and in the air what the `f64` reference makes of a sun there with that light, by night and together with the last light of a dusk, in every tier; none by day or when the Moon has set, and no leap when it begins, on every output; a night by full Moon half as bright as a day, and eyes that open further every night after it |
-| Planets, points of light | their places, magnitudes and colours against published ones; in the picture against a bell in `f64`: where each stands, over which pixels its light goes and that none of it gets lost, through any lens and on any screen, and how the glare of what is over white lies around it; as bright for a display wherever between the pixels it is; a draw for each that has light in the picture, and for no other; 25 of them where an almanac sees them from one place on the ground; behind the Earth, the sun and the Moon; dimmed and reddened by the air; on every output; the brighter one where two overlap; by day as faint as they are beside the sky, and none in a small picture, by night all of them; changes no pixel but its own; one program for all of them and the globe; too many, and lights that are no numbers; absent when off |
-| Stars | those that ship: the 25 brightest and six double ones where and as bright as published, four constellations, as many of each magnitude as others have counted, their colours against Planck's spectra; how the sky turns against a published example and all known terms; in the picture against a second sky in `f64`: every pixel has the light and the glare of those that are there, through any lens, on any screen, from 1950 to 2050; behind the Earth, and behind the Moon when Aldebaran was; by night as many as can be seen and no more, by day none; around the pole in a day; they change no pixel but their own, and cut neither each other nor a planet; 16,384 of them, and a sky of nonsense; a file with more light than a sky has, or more stars in one place, is refused |
-| Stars and the engine | come, go and are replaced, with and without land, in a window that changes; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; off, or without any, every word that the driver hears is the one without them; refused if they do not fit; in the program with a switch, a key and a file of their own |
 | Exposure | fits the picture in 160 random views and in 300 of the glow from space, whose line is neither lost nor white; no leap when the camera turns, at any height; half as much under twice the sun; blinded by the sun exactly when it is in the picture, in 1500 views, and no leap when it sets; an aurora in view always noticed, in 1800 views and at 100 000 places with light; one left out as too faint would not have changed a pixel |
 | Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve and the primaries pinned to published numbers; highlights above reference white; what the encodings may cost |
 | Dithering | slow gradients within 0.022 steps over 8 x 8 pixels, grain in luminance no worse than rounding, no pixel off by more than a step; black stays black; no trace of it in a float target |
@@ -380,7 +346,7 @@ mapped) so a failure can be looked at.
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
 | Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
-| GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets, those with lines or the Moon, with one of the four outputs each, and one in four of the 576 with planets, stars or both); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
+| GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
@@ -401,7 +367,7 @@ mapped) so a failure can be looked at.
 | Heights in tiles | every height on every level against averages worked out in another way in `f64`, within half a step; no cracks, also at the edges and corners of the cube and at the poles; the lowest, the highest and how far the ground is off each tile against every cell of the picture; what ships against published heights, and against the coasts of the land that ships |
 | Areas made one | against a count in whole numbers, where edges cross, touch and lie on each other all the time; nothing moved by more than half a step each way, however often outlines all but touch; gaps closed with what lies in them, and no others; what a file can cost, in memory and in time, and that what would cost more is refused; areas that overlap refused, and those that touch taken |
 | Names and letters in files | the name of a country where there is most room for it, and from when on it fits; the same names in the same order, however they are given; every sample of a letter as far from its outline as it says |
-| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, stars, areas and heights in tiles and worlds in blocks come out as they went in, a world with everything that its writer may choose; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
+| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, areas and heights in tiles and worlds in blocks come out as they went in, a world with everything that its writer may choose; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
 | Controller on a computed phone | what it promises, kept on real flights with chance, heat and a governor in between; the phone itself against physics, the published rule of Linux' governor and closed forms; the same numbers on every machine (`docs/parts/pace.md`) |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

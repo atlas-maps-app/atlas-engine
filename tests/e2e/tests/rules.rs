@@ -10,7 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
+use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -608,74 +608,6 @@ fn e2e_what_ships_can_be_tested() {
     }
 }
 
-/// Test files run beside each other (`xtask/src/beside.rs`). What measures how long something takes would say there how
-/// busy the machine is, and so it runs alone. Whoever asks for a time has to be in the list of these, his file or he
-/// himself, and only tests may be in it.
-#[test]
-fn e2e_what_measures_time_runs_alone() {
-    let (root, asks) = (root(), ["elapsed", "gpu_ns", "gpu_wait_ns"]);
-    let runner = read(&root, "xtask/src/beside.rs");
-    let tokens = lex(&runner).unwrap();
-    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("ALONE")).expect("xtask has a list `ALONE`");
-    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
-    let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
-    let alone: BTreeSet<&str> = list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect();
-
-    let ledger = read(&root, "tests/e2e/LEDGER.txt");
-    let tests: BTreeSet<&str> = ledger.lines().filter_map(|line| Some(line.split_once(" @ ")?.0)).collect();
-    for name in &alone {
-        let a_test = tests.contains(name) || tests.iter().any(|test| test.split_once("::").is_some_and(|(file, _)| file == *name));
-        assert!(a_test, "{name} is to run alone, and there are no such tests");
-    }
-
-    let mut times = 0;
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
-        let text = read(&root, &file);
-        let tokens = lex(&text).unwrap();
-        for ask in (0..tokens.len()).filter(|&i| asks.iter().any(|word| tokens[i].is(word))) {
-            let function = (1..ask).rev().find(|&i| tokens[i - 1].is("fn") && !tokens[i].is("(")).map_or("", |i| tokens[i].text);
-            let test = format!("{file}::{function}");
-            assert!(alone.contains(&*file) || alone.contains(&*test), "{test} measures time, and is not in `ALONE` in xtask/src/beside.rs");
-            times += 1;
-        }
-    }
-    assert!(times >= 14, "nobody measures time any more: {times} times");
-}
-
-/// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
-/// the build output. What it puts where every program of the machine may put something has the number of its process in
-/// its name.
-#[test]
-fn e2e_no_two_test_files_write_to_the_same_place() {
-    let root = root();
-    let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
-    let mut numbered = 0;
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
-        let text = read(&root, &file);
-        let tokens = lex(&text).unwrap();
-        for i in 1..tokens.len().saturating_sub(2) {
-            let kind = match tokens[i].text {
-                _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
-                "artefacts" => "a folder",
-                "save" => "a picture",
-                "temp_dir" => "a folder for everybody",
-                _ => continue,
-            };
-            let named = &tokens[i + 2];
-            if named.text.starts_with('"') {
-                let other = places.insert((kind, named.text.to_string()), file.clone());
-                assert!(other.as_ref().is_none_or(|other| *other == file), "{file} and {other:?} both write to {}", named.text);
-            } else {
-                let rest = tokens[i..].iter().take_while(|token| !token.is(";"));
-                assert!(rest.clone().any(|token| token.is("id")), "{file} writes to {kind} without a name of its own");
-                numbered += 1;
-            }
-        }
-    }
-    assert!(places.len() >= 14 && numbered >= 4, "{places:?} and {numbered} more");
-    assert_ne!(place("window", true), place("window", false), "what ships is tried at the same time");
-}
-
 // ---------------------------------------------------------------- rule 1 --
 
 /// A value of the TOML that Cargo.toml files are written in.
@@ -1248,9 +1180,8 @@ struct Part {
 }
 
 const PARTS: &[Part] = &[
-    // Densities and transmittances are exponentials. The Mie phase function was a power
-    // once: it is made of a root now, and powers are still not for others to use. The settings are
-    // the two step counts.
+    // Densities and transmittances are exponentials, the Mie phase function is
+    // a power; the settings are the two step counts.
     Part {
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
@@ -1359,34 +1290,7 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
-    // Which way is across the Moon and at right angles to the sun. The steps from its edges to what
-    // is beside them are smooth ones. (The aurora has both too.)
-    Part {
-        name: "moon",
-        feature: Features::MOON,
-        switch: 14,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        certain: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        settings: &[],
-    },
-    // Their light spreads like a bell, and that is an exponential. (Those of the air are the
-    // atmosphere's.) Over how many pixels is worked out in the vertex shader.
-    Part {
-        name: "planets",
-        feature: Features::PLANETS,
-        switch: 15,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::EXP],
-        certain: &[glsl::EXP],
-        settings: &[],
-    },
 ];
-/// Parts that have code for when both of them are on, by their switches. The air that the Moon
-/// shines on belongs to the atmosphere as much as to the Moon.
-const TOGETHER: &[(u32, u32)] = &[(0, 14)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1412,20 +1316,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         };
         reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
     };
-    // What is there only while two are on: neither of them has it alone.
-    let shared: Vec<((u32, u32), BTreeSet<_>)> = TOGETHER
-        .iter()
-        .map(|&(one, other)| {
-            let blocks = |on: &[u32]| -> BTreeSet<_> {
-                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on.contains(switch)))).collect();
-                reachable(&fixed).blocks().clone()
-            };
-            let alone = &blocks(&[one]) | &blocks(&[other]);
-            let shared: BTreeSet<_> = blocks(&[one, other]).difference(&alone).copied().collect();
-            assert!(!shared.is_empty(), "{one} and {other} have nothing together");
-            ((one, other), shared)
-        })
-        .collect();
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1449,9 +1339,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             let is_on = |switch: u32| with(0).contains(&(switch, 1));
             let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
-                let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
-                let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
-                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
+                own.iter().chain(inner).copied().collect()
             } else {
                 BTreeSet::new()
             };
@@ -1502,8 +1390,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 ///
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
-///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
     let programs: [(&str, &[u32], usize); 9] = [
@@ -1526,7 +1412,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             let may = if angle == glsl::ACOS { arc_cosines } else { 0 };
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
-        assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
     }
 }
 
@@ -1583,48 +1468,21 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
 /// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
 /// as long as before (0.6% more, which is as much as measurements differ).
-///
-/// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
-/// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
-/// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
-///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
-/// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
-///
-/// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
-/// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
-///
-/// 5 of those with an atmosphere, 9 of the Moon's, and 7 more where both are, work out again what could be
-/// kept: the sun's direction in unit space at every step through the air, and how light turns into the ray;
-/// and a pixel's four rows on the Moon come one after another, not side by side. For that 56 numbers have to
-/// be kept at a time with everything on, and before it were 63, more than a phone's GPU may have room for
-/// (`docs/PHONES.md`).
-///
-/// 17 in each give a pixel its ray from where it is itself, and not from the corners of the triangle that it
-/// is in: 5 that work it out, and 12 that fetch numbers or pick some out of a vector. (The aurora, the Moon and
-/// the dithering ask for some of these numbers as well, and have 1 to 3 less than before.) So it is
-/// the same ray in the triangle of the screen and in those of all lights, whatever a GPU does with corners.
-/// Before, the edge of the Earth was in there once more, up to 1/32 of a pixel beside itself, and a star right
-/// above it was missing (`docs/parts/globe.md`). Nothing takes longer for that. In processor time for a picture
-/// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
-/// and 28.7, everything by day 301 and 302, by night 209 and 210.
-const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
-    (Features::NONE, 77, 0),
-    (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 284, 3),
-    (Features::ALL, 378, 3),
-    (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 938, 5),
-    (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
-    (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
-    (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
-    (Features::LAND.with(Features::RIVERS), 96, 0),
-    (Features::LAND.with(Features::BORDERS), 96, 0),
+const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
+    (Features::NONE, 60, 0),
+    (Features::GRATICULE, 154, 0),
+    (Features::ATMOSPHERE, 261, 3),
+    (Features::ALL, 355, 3),
+    (Features::AURORA, 622, 2),
+    (Features::ALL.with(Features::AURORA), 917, 5),
+    (Features::SUN, 103, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 960, 5),
+    (Features::LAND, 74, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 974, 5),
+    (Features::LAND.with(Features::ICE), 84, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 984, 5),
+    (Features::LAND.with(Features::RIVERS), 79, 0),
+    (Features::LAND.with(Features::BORDERS), 79, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1633,36 +1491,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1015,
+        994,
         5,
-    ),
-    (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1192,
-        7,
-    ),
-    (Features::PLANETS, 109, 0),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1224,
-        7,
     ),
 ];
 
@@ -1681,8 +1511,6 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
-        (14, on(Features::MOON)),
-        (15, on(Features::PLANETS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -1703,10 +1531,9 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do
-/// work, without and with dithering. (3 more for SDR and 5 more for HDR than when their curves
-/// had `pow`, which some compilers do not survive: `docs/DRIVERS.md`.)
+/// work, without and with dithering.
 const OUTPUT_BUDGET: [(OutputMode, usize, usize); 3] =
-    [(OutputMode::SdrSrgb, 17, 27), (OutputMode::SdrSrgb10, 17, 27), (OutputMode::Hdr10Pq, 15, 25)];
+    [(OutputMode::SdrSrgb, 14, 25), (OutputMode::SdrSrgb10, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
 
 #[test]
 fn e2e_the_outputs_stay_within_their_budget() {

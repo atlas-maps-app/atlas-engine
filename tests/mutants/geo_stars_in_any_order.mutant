@@ -1,8 +1,0 @@
-# A star may be brighter than the one before: those that can be seen are not the first ones any more.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars what_is_no_star_is_refused
---- find
-(FAINTEST..=before)
---- replace
-(FAINTEST..=1.0)
---- end

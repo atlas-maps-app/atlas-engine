@@ -2,10 +2,10 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test budget e2e_an_aurora_adds
 --- find
-    }
+    packet.set_push_f32(&push);
     frame.push(packet)
 --- replace
-    }
+    packet.set_push_f32(&push);
     if features.contains(Features::AURORA) {
         frame.push(packet)?;
     }

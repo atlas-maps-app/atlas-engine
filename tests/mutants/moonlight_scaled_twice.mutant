@@ -1,8 +1,0 @@
-# The direction of moonlight is scaled into unit space once more than that of the sun.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
---- find
-    let v = from.mul_elem(DVec3::new(1.0, 1.0, WGS84_A / WGS84_B)).normalize();
---- replace
-    let v = from.mul_elem(DVec3::new(1.0, 1.0, (WGS84_A / WGS84_B).powi(2))).normalize();
---- end

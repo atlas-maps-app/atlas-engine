@@ -5,7 +5,6 @@
 //! from the GPU.
 
 use crate::AURORA_LAYER;
-use crate::moon::moonlight;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{WGS84_A, WGS84_B, ray_ellipsoid};
 use atlas_math::DVec3;
@@ -239,22 +238,6 @@ pub fn light_in_view(view: &View, features: Features) -> f64 {
     scene.max(0.1 * view.sun_illuminance as f64 * arrives).min(DAYLIGHT)
 }
 
-/// The same with a Moon at this place (ECEF metres), which counts with [`Features::MOON`]. Where it
-/// is the light, eyes get used to it as they would to the sun if that stood there, but only half
-/// as well: a night by full Moon is half as bright as a day.
-pub fn light_in_view_with(view: &View, features: Features, moon: Option<DVec3>) -> f64 {
-    /// More than eyes ever find in a night. Before that it makes no difference.
-    const NIGHT: f64 = 1.0e-6;
-    let light = light_in_view(view, features);
-    match moon.filter(|_| light < NIGHT && features.contains(Features::MOON)) {
-        Some(place) => {
-            let (sun_dir, share) = moonlight(view, place);
-            light.max(2.0 * share * brightest(&View { sun_dir, ..*view }))
-        }
-        None => light,
-    }
-}
-
 /// Whether any of the sun's disc may be in the picture: within its frame, and not
 /// behind the Earth. "No" is certain.
 pub fn sun_in_sight(view: &View) -> bool {
@@ -295,13 +278,7 @@ pub fn aurora_shows(kp: f32, exposure: f32, output: OutputMode) -> bool {
     /// How much brighter than an average stretch of the oval seen from below it
     /// gets: along a curtain, at the edge of the Earth (docs/parts/aurora.md).
     const BRIGHTEST: f64 = 240.0;
-    let straight_up = 0.5 * 10f64.powf(0.25 * activity(kp)) * GREEN;
-    straight_up * BRIGHTEST * exposure as f64 > unseen(output)
-}
-
-/// Light that this output does not show, for a white of 1.
-pub(crate) fn unseen(output: OutputMode) -> f64 {
-    match output {
+    let unseen = match output {
         // Half a step, where they are finest: at a hundredth of white the tone
         // curve and sRGB together rise 6.4 times as fast as the light.
         OutputMode::SdrSrgb | OutputMode::SdrSrgb10 => 0.5 / (6.4 * output.steps() as f64),
@@ -310,7 +287,9 @@ pub(crate) fn unseen(output: OutputMode) -> f64 {
         // best displays show as black (VESA DisplayHDR True Black). Linear light
         // ends up on a display, too.
         OutputMode::Hdr10Pq | OutputMode::LinearHdr => 0.004 / 203.0,
-    }
+    };
+    let straight_up = 0.5 * 10f64.powf(0.25 * activity(kp)) * GREEN;
+    straight_up * BRIGHTEST * exposure as f64 > unseen
 }
 
 /// Kp as the shader gets it (`pack_sky`): what is no number is a quiet sky.
