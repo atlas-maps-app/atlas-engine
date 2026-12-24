@@ -1,8 +1,8 @@
-# Two digits of the mean anomaly at the epoch swapped, 357.529 to 357.259.
+# Two digits of the mean anomaly at the epoch swapped, 357.528 to 357.258.
 file: crates/atlas_geo/src/sun.rs
 killed-by: -p atlas_geo --test sun sun_is_within_its_documented_error_for_a_century
 --- find
-357.529_11
+357.528
 --- replace
-357.259_11
+357.258
 --- end

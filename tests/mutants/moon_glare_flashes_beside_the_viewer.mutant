@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/points.rs
 killed-by: -p e2e --test glare e2e_the_moon_passes_beside_the_viewer_without_a_flash
 --- find
-(around * ahead.max(HARDLY_AHEAD).powi(3))
+let depth = ahead.max(HARDLY_AHEAD);
 --- replace
-(around * ahead.powi(3))
+let depth = ahead;
 --- end

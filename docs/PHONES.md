@@ -148,14 +148,14 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 
 | program | Mali-G52 | Mali-G610 | Adreno 618 | Adreno 660 | Adreno 730 to 750 |
 |---|---:|---:|---:|---:|---:|
-| `globe.frag` by day, tier 0 | 46.3; 1 | 13.9; 1 | 1,553; 16 | 1,542; 16 | 1,403; 16 |
+| `globe.frag` by day, tier 0 | 46.3; 1 | 14.0; 1 | 1,550; 16 | 1,538; 16 | 1,402; 16 |
 | the same without light and shadow on the ground | 41.2; 1 | 12.6; 1 | 1,391; 16 | 1,406; 16 | 1,233; 16 |
-| the same without the Moon | 31.2; 1 | 9.1; 1 | 1,161; 16 | 1,177; 16 | 1,036; 16 |
-| the same without Moon, planets and stars | 29.7; 1 | 8.7; 1 | 1,110; 12 | 1,115; 12 | 943; 12 |
-| `globe.frag` by day, tier 3 | 56.9; 1 | 17.7; 1 | 1,813; 19 | 1,795; 21 | 1,632; 19 |
-| `globe.frag` by day, without air | 32.0; 1 | 9.8; 1 | 1,112; 12 | 1,140; 12 | 1,006; 12 |
-| `globe.frag` at night, tier 0 | 71.3; 1 | 22.0; 1 | 2,602; 24 | 2,608; 21 | 2,323; 19 |
-| the same without Moon, planets and stars | 54.7; 1 | 16.7; 1 | 2,119; 19 | 2,200; 16 | 1,881; 16 |
+| the same without the Moon | 31.1; 1 | 9.1; 1 | 1,162; 16 | 1,169; 16 | 1,018; 16 |
+| the same without Moon, planets and stars | 29.7; 1 | 8.7; 1 | 1,092; 12 | 1,132; 12 | 942; 12 |
+| `globe.frag` by day, tier 3 | 56.9; 1 | 17.7; 1 | 1,809; 19 | 1,791; 21 | 1,630; 19 |
+| `globe.frag` by day, without air | 32.0; 1 | 9.9; 1 | 1,108; 12 | 1,136; 12 | 1,006; 12 |
+| `globe.frag` at night, tier 0 | 71.3; 1 | 22.0; 1 | 2,598; 24 | 2,604; 21 | 2,322; 19 |
+| the same without Moon, planets and stars | 54.7; 1 | 16.8; 1 | 2,119; 19 | 2,192; 16 | 1,880; 16 |
 | `globe.vert` | 11 + 12.6; 2 | 3.4 + 7 (3.4); 2 | 508 + 600; 12 | 532 + 624; 8 | 450 + 527; 12 |
 | `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
 | `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
@@ -164,7 +164,7 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
 - **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory.
-- **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 21 more or fewer.
+- **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 22 more or fewer.
 - **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
   every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
   Moon is elsewhere, and only those on its disc through the other 126. Of the 38 for points of light 35 are for pixels around one, and for all as long as
@@ -194,7 +194,7 @@ of it:
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
    nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once. A quarter less than when
    this was found, on all of them: where the triangles of a square begin [makes no difference](parts/land.md#how-it-is-drawn), so it is no longer worked out.
-5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 453 of 1,553 instructions are `nop`. (On a 730 it is 299 of 1,403.)
+5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 447 of 1,550 instructions are `nop`. (On a 730 it is 295 of 1,402.)
    Three others have to come between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the
    polynomial in `angle`, there is nothing else to do. Left as it is until a phone shows that it counts.
 6. **No Adreno writes numbers to memory,** and none did at night. But the fewer registers a program takes, the more waves of pixels are at work side by

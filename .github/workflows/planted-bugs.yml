@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: geo_moon_clocks_always_69_s_behind,geo_moon_goes_by_our_clocks,geo_sun_as_far_from_a_circle_as_ever,geo_sun_equation_of_centre_transposed,geo_sun_mean_anomaly_rate_copied,geo_sun_mean_anomaly_transposed,geo_sun_obliquity_grows,geo_sun_second_harmonic_dropped,geo_sun_slow_waves_forgotten,geo_sun_smallest_wave_upside_down,geo_sun_undisturbed,geo_sun_where_it_is_and_not_where_it_is_seen,moon_glare_flashes_beside_the_viewer
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

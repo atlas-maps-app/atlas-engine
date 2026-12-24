@@ -3,7 +3,7 @@
 file: crates/atlas_globe/src/points.rs
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-(around * ahead.max(HARDLY_AHEAD).powi(3))
+(around * depth.powi(3))
 --- replace
 around
 --- end

@@ -66,16 +66,17 @@ impl Points {
 pub(crate) fn pack(view: &View, globe: &DrawPacket, light: &Light, moon: bool) -> Option<[f32; 4]> {
     let Points { faintest, fine, half, wide, around } = Points::of(view, globe);
     let [ahead, right, above] = [view.camera.forward(), view.camera.right(), view.camera.up()].map(|axis| light.direction.dot(axis));
+    let depth = ahead.max(HARDLY_AHEAD);
     // Away from the middle a pixel sees less of the sky, and gets more of the light. (No more
     // than there is any use for: the shader squares it. What is no number stays none, and is
     // not drawn.)
-    let most = (light.light * view.sun_illuminance as f64 / (around * ahead.max(HARDLY_AHEAD).powi(3))).clamp(0.0, 1.0e9);
+    let most = (light.light * view.sun_illuminance as f64 / (around * depth.powi(3))).clamp(0.0, 1.0e9);
     // How far from it somebody sees its light, and the glare of what is more than white. (If nobody
     // does it is no number, and no place is closer than that.)
     let bright = most * view.exposure as f64;
     let end = if moon { bright } else { bright.min(BRIGHTEST) };
     let reach = wide * if bright > 1.0 { GLARE * end.powf(1.0 / 3.0) } else { (2.0 * (bright / faintest).ln()).sqrt() };
-    let shows = |aside: f64, half: f64| (aside / ahead).abs() < half + reach;
+    let shows = |aside: f64, half: f64| (aside / depth).abs() < half + reach;
     if ahead > 0.0 && shows(right, half[0]) && shows(above, half[1]) {
         let to = light.direction * most;
         let [red, green, blue] = light.color;

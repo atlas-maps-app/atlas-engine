@@ -1,8 +1,0 @@
-# The waves that are slower than a century are nowhere: 8 seconds of arc.
-file: crates/atlas_geo/src/sun.rs
-killed-by: -p atlas_geo --test sun sun_keeps_to_its_way_within_five_seconds_of_arc
---- find
-280.458_53
---- replace
-280.460_77
---- end
