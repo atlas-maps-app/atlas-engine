@@ -578,7 +578,23 @@ void main() {
             vec3 to = abs(s);
             float m = max(to.x, max(to.y, to.z));
             float texels = RELIEF_HALF * along;
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
+            float copy = 0.5 * log2(texels * texels / (m * m * m));
+            vec2 root;
+            if (copy > -2.0) {
+                root = textureLod(u_relief, s, copy).xy;
+            } else {
+                // Here a texel is more than four pixels wide. A GPU mixes four of them in straight lines from middle to
+                // middle, light bends at each of those, and the bends would be seen as a lattice. So these are nine texels,
+                // mixed along a curve without a bend (a quadratic B-spline): as far from the middle of its texel as the place is,
+                // f, the mean of four reads 0.25 + f² beside it, across and up, is just that. It sets in
+                // little by little, until a texel is eight pixels wide. And no read goes beyond the face, where rows
+                // lie another way: along its axis `m - to` is 0, and at its edges it comes to that.
+                vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
+                vec3 aside = min((f * f + 0.25) * (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), m - to);
+                vec3 a = s + aside, b = s - aside;
+                root = 0.25 * (textureLod(u_relief, a, 0.0).xy + textureLod(u_relief, vec3(a.x, b.yz), 0.0).xy
+                             + textureLod(u_relief, vec3(b.x, a.y, b.z), 0.0).xy + textureLod(u_relief, vec3(b.xy, a.z), 0.0).xy);
+            }
             // The wider a piece of ground, the gentler it is, by the root of how wide. So by that much it
             // is shown steeper, and mountains look alike from any height. A piece is what is in a pixel. Where a
             // texel is wider than that, it is between the two: with the pixel's width relief would be
