@@ -11,6 +11,7 @@ atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
+atlas_buildings from outlines and heights to meshes           (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -18,7 +19,6 @@ atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside          (no unsafe)
-atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 assembler       makes the world's files; does not ship        (no unsafe)
@@ -180,11 +180,11 @@ assembler, which cuts them into tiles and simplifies them for each level of deta
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
-`docs/parts/lines.md`, `docs/parts/names.md`). These files are read whole. One that has all layers of
-areas and lines, and of which only what is in view has to be read, exists as well, and so does what says
-for every picture which of its blocks to read and which to forget (`atlas_store`). The program uses
-neither yet (`docs/parts/store.md`). The heights of the ground go the same way, but tile by
+`docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
 tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
+Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights.
+`atlas_buildings` makes meshes of them when a tile is loaded, and what draws these is not there yet
+(`docs/parts/buildings.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

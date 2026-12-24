@@ -1,0 +1,8 @@
+# Nobody notices when a part stands alone.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_a_file_with_anything_else
+--- find
+next.joined == (i > 0) && Solid::from
+--- replace
+(next.joined || i < 1000) && Solid::from
+--- end

@@ -1,8 +1,0 @@
-# Tiles stand along a Z, which jumps, not along a curve that goes from one to its neighbour.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_neighbours_lie_side_by_side
---- find
-at = 4 * at + u64::from((3 * right) ^ upper);
---- replace
-at = 4 * at + u64::from(2 * upper + right);
---- end

@@ -21,13 +21,13 @@
 //! joined, then cut as outlines are, and those that are to be dashed become dashes before anything
 //! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
 //!
-//! [`write_world`] puts any number of both into one file, in blocks of which whoever looks at the
-//! globe has to read only a few. `atlas_gate::world` reads it.
-//!
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
 //! `atlas_gate::Heights`.
+//!
+//! [`buildings()`] makes solids out of what is a building in OpenStreetMap.
 #![forbid(unsafe_code)]
 
+pub mod buildings;
 mod edges;
 mod faces;
 mod file;
@@ -43,12 +43,12 @@ mod seas;
 mod strokes;
 mod tiles;
 mod union;
-mod world;
 
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
 use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
+pub use buildings::buildings;
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_strokes};
 pub use ground::Picture;
@@ -60,7 +60,6 @@ pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use strokes::{Kind, strokes};
 pub use union::union;
-pub use world::{Content, write_world, write_world_for};
 
 /// So many borders of tiles all outlines together may pass on one level. (Those of Natural Earth's
 /// finest land pass 8,000 on their last one.)

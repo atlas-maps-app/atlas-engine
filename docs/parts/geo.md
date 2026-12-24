@@ -23,6 +23,11 @@ quarter of (`within`) and its place in a list of all of its level (`number`: qua
 that what is near on the ground is mostly near in the list), and `Tile::seen` says in which one a place
 is, and where.
 
+**Metres around a tile** (`Plane`). The plane that touches the ellipsoid in the middle of a tile,
+with the ways to the east, to the north and up as its axes. What stands on the ground there,
+[buildings](buildings.md) for a start, is counted in it: small numbers, and true lengths. Beside
+that place the ground is lower than the plane, by 8 cm at 1 km; `ground` says by how much.
+
 **Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once
 for each level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
 corners on 4096 steps, with the area on their left, from border to border or closed. Coming
@@ -35,11 +40,6 @@ the same tiles. In each are strokes: two corners or more on the same 4096 steps,
 which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
 First come those of lines that are drawn as a whole, then dashes, and both stand in the order of
 their ranks: what is seen from farthest away first.
-
-**What is in one tile** can be a `Mosaic` or `Strokes` of its own: it begins with the four quarters
-of that tile where another begins with the six faces, and promises the same. That is how
-[one file for the Earth](store.md) is read piece by piece. A `Builder` can make one after the other in
-memory that it takes once (`with_room`, then `begin` for each).
 
 **Heights in tiles** (`heights`) have [a document of their own](heights.md). A `Grid` has 129 x 129
 heights of the ground, and between them two triangles in each cell (`Grid::ground`). `finer` says what

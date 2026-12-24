@@ -1,0 +1,8 @@
+# A damaged file is let in.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
+--- find
+if r.u32()? != sums::crc32(&input[..end]) {
+--- replace
+if r.u32()? == !sums::crc32(&input[..end]) {
+--- end

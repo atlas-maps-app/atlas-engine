@@ -1,0 +1,8 @@
+# If rounding spoils a roof, it is not tried again with less freedom.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_any_outline
+--- find
+ROUNDED.map(|rounded| (kind, Some(rounded)))
+--- replace
+ROUNDED.map(|_| (kind, Some(ROUNDED[0])))
+--- end

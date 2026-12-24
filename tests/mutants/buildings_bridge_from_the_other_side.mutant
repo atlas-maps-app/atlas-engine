@@ -1,0 +1,9 @@
+# Where an outline touches itself two corners are in one place. A hole is joined with the first of
+# them, whether that is the one that sees the other end or the one that has it at its back.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+let (from, to) = (from?, same.find(|i| self.faces(*i, to))?);
+--- replace
+let (from, to) = (from?, same.next()?);
+--- end

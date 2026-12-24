@@ -1,8 +1,0 @@
-# What is above a block is told to its sum without the ranks of lines.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-words.extend([u32::from(chain.rank), chain.corners.len() as u32]);
---- replace
-words.extend([0, chain.corners.len() as u32]);
---- end

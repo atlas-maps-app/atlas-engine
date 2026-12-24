@@ -1,8 +1,0 @@
-# The sum of the first block of a layer does not say which one that is.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-number: self.number(name, above),
---- replace
-number: above.map_or(0, |i| self.number(name, Some(i))),
---- end

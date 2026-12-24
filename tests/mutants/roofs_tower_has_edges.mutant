@@ -1,0 +1,8 @@
+# The dome of a tower with 24 corners has an edge above each of them.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_light_falls
+--- find
+dot(a, b) > 40f64.to_radians().cos()
+--- replace
+dot(a, b) > 4f64.to_radians().cos()
+--- end

@@ -1,0 +1,8 @@
+# The layer of a part is ignored like that of a building, and the cellar stands on the ground.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+under(&tag) || building.is_none() && is_below(&tag);
+--- replace
+under(&tag);
+--- end

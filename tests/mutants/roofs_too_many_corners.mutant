@@ -1,0 +1,8 @@
+# What has a few thousand corners gets no roof any more.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_what_has_too_many
+--- find
+if size(&outline) > CORNERS {
+--- replace
+if size(&outline) > CORNERS / 5 {
+--- end

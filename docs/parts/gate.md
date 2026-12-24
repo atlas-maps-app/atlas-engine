@@ -41,9 +41,8 @@ Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
-world(head)                 -> Result<World { bytes, layers }, Refused>
-Room::of(layers, limit)     -> Result<Room, Refused>
-Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)}, &Below), Refused>
+buildings::File::new(file, limit)  -> Result<buildings::File, Refused>
+buildings::Solids::next(&mut room) -> Result<Option<buildings::Next>, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -127,16 +126,14 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
-- **The Earth in one file** ([store.md](store.md)), of which only those blocks are read that
-  somebody needs. The head, 4 KB at most, says which layers there are and where the first block
-  of each is. A block says which others are below it, where they are, and how much is in them:
-  so it is known what a block will take before a byte of it is read. What comes out is a
-  `Mosaic` or `Strokes` of one tile, and `Below`: the blocks below, with what has to be kept of
-  this one to read them. Both are in a `Room`, and the next block comes into the same memory. A block
-  is let in below the piece that it was written for. Below any other its sum is wrong, but for one in 4.3
-  billion. A layer that is not known here may be whatever it likes.
-  The format is described in `crates/atlas_gate/src/world.rs`, together with what its writer is free to
-  choose; all else can be written in one way only.
+- **Buildings in tiles**: outlines, heights and roofs ([buildings.md](buildings.md)), described in
+  `crates/atlas_gate/src/buildings.rs`. They are bits that say only what is not known already, so
+  most of them mean something, whatever they are. What comes out goes round something, on the right
+  side, and all numbers are of corners and heights that are there. No more than 10,000 corners go
+  round anything that is cut into triangles at once. Whether ways cross each other is not looked at:
+  `atlas_buildings` refuses some that do, and makes triangles of the others that lie on each other.
+  One solid is in memory at a time. A file says where its map comes from, in 1 to 1,000 bytes of
+  UTF-8 without control characters, and is refused if it does not.
 
 ## Budget
 
@@ -155,14 +152,16 @@ asked for is not in it).
   of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
   byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
-  names and letters, but for the borders. Blocks of the world are read in a `Room`, whose memory is
-  reserved once, for the largest that the head says there is, and compared with the limit. After that
-  they take none, however many they are, and whether they are let in or not (asserted, to the byte), but
-  for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one of them as it
-  is in the file, and twice that tile unpacked: all of it is compared with the limit before the list is
-  made, and used again for the next tile (asserted). A tile that cannot be as large as it says, because
-  it has too few bytes for that, is refused before. Heights in tiles take what is said in their first ten
-  bytes, and nothing more after that: a tile is unpacked into what the caller hands in (asserted).
+  names and letters, but for the borders. A GeoTIFF takes as much as the list of its tiles, one of
+  them as it is in the file, and twice that tile unpacked: all of it is compared with the limit
+  before the list is made, and used again for the next tile (asserted). A tile that cannot be as
+  large as it says, because it has too few bytes for that, is refused before. Heights in tiles take
+  what is said in their first ten bytes, and nothing more after that: a tile is unpacked into what
+  the caller hands in (asserted). What the largest solid of a file of buildings takes is in its
+  first bytes too, what a mesh of it needs with it. It is compared with the limit, and with how many
+  bits the longest tile has. It is reserved once, to the byte, and nothing else is while they are
+  read (asserted, for 20,000 heads made by chance as well). 12 KB are on the stack: what the codes
+  mean, and the last walls.
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
@@ -254,26 +253,12 @@ asked for is not in it).
   random damage and sums that fit. During development the letters of 147 typefaces on a Mac were compared with what
   the system makes of them: 33,051 of 33,604 are the same, and the others are of typefaces with
   variations, or stand a little aside because their file contradicts itself about where they begin.
-- **The Earth in one file** is written by the tests, too, by a writer that lets chance decide wherever
-  the description leaves a choice: which quarters begin a block, where it stands (many far beyond 4
-  GB, and many before the one that has its place), how long the codes are, what follows the piece above,
-  and with which of its symbols a corner is told. 200 random files, in which every symbol of every table
-  occurs that can. Every rule of the head, of a block, of its codes and of the places in it is broken once
-  and named, with the byte where that is noticed, and the same is said however much room there is. Every
-  single bit of two files is wrong in turn, with sums that do not fit and with sums
-  that do: then it is refused, or something else comes out. 10,000 with random damage and sums that
-  fit, and 40,000 blocks of random bits behind codes that fit together, half of them below a piece that
-  says something about them. That the time grows with the size and not faster is measured for what
-  looks for something in the pieces above.
-- **A block below another piece than its own** is refused: one of another tile, layer or file, or with
-  a line above it of which one corner is a step beside where it was, or its rank one higher, or which
-  is cut in two, or without any. In 20 such cases it is shown that something else would come out, or
-  nothing that could be, if the sum were made to fit. Whenever a wrong bit in one block changes a piece
-  that has a block below it, that one is refused, and otherwise it is not. The blocks of random files
-  with three layers are put together with the layers, and with what is above, of all others: 20,000
-  that do not belong together are refused, and 900 that do are let in. So are 64 lines refused that
-  differ from the right one only in the highest bits of a corner and in the lowest of the next: with a sum
-  that mixes less, two of them got through.
+- **Buildings in tiles** as well, with codes made by chance and every choice that a writer has: 400
+  tiles with more than 10,000 solids, some with the largest number that there can be of everything,
+  45 broken rules, each with 20 sets of codes, a tile cut off after each byte, and rooms that are
+  too small by one of anything. With every single bit wrong in turn and out of random bytes, 527,000
+  solids are let in: each is what the format promises, and a device can make a mesh of it or refuse
+  it. Of the file around them each rule is broken once, and every bit is wrong in turn.
 - **Eight real files** of maps were let in at the first attempt: Natural Earth's land for maps at 1:10,
   1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
   and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,
@@ -352,7 +337,3 @@ asked for is not in it).
 - **Of typefaces** only TrueType's outlines are read: no OpenType with curves of the other kind, no
   collections of several in one file, and of one with variations only the outlines that it has without
   any. A typeface with one wrong sum is refused, though other programs show it.
-- Of the Earth in one file a block is seen at a time. So nobody notices here if something stands
-  between the blocks, if two of them have the same place or a part of it, or if the head names larger
-  numbers than any block has. Nothing goes round in circles, wherever the blocks stand: what is below one
-  begins at least one level deeper, and there are 16.

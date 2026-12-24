@@ -1,0 +1,8 @@
+# A gabled roof on a block round a yard, where no ridge ends, is one tent over all of it.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_a_block_round_a_yard
+--- find
+        if ends.is_empty() && slopes.gables == [1.0; 2] && outline.walks.len() == 1 {
+--- replace
+        if ends.is_empty() && slopes.gables == [1.0; 2] {
+--- end

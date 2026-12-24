@@ -1,0 +1,8 @@
+# If one of the outlines of a relation is in the ground all of its parts are.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_parts_of_a_cellar
+--- find
+outlines.iter().all(|(i, _)| is_under(&self.areas[*i]))
+--- replace
+outlines.iter().any(|(i, _)| is_under(&self.areas[*i]))
+--- end

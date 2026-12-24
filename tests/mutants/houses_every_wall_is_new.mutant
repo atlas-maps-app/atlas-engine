@@ -1,0 +1,8 @@
+# Nobody notices that a wall is there already.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_a_house_takes
+--- find
+let last = &self.walls[self.walls.len().saturating_sub(WALLS)..];
+--- replace
+let last = &self.walls[self.walls.len()..];
+--- end

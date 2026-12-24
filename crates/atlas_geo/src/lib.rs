@@ -9,10 +9,12 @@ pub mod heights;
 pub mod mosaic;
 pub mod names;
 mod places;
+mod plane;
 pub mod strokes;
 pub mod sun;
 
 pub use places::{Areas, Lines, Place};
+pub use plane::Plane;
 
 use atlas_math::DVec3;
 

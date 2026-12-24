@@ -1,8 +1,0 @@
-# The quarters of the faces are written as if nothing were above them.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-        let above: Vec<Above> = match piece.above {
---- replace
-        let above: Vec<Above> = match piece.above.filter(|(above, _)| *above >= 6) {
---- end

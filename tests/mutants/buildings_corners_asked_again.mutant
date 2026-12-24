@@ -1,0 +1,9 @@
+# A corner that is no ear forgets who was not in its way, and asks all of them again the next time.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+                    self.links[usize::from(i)].passed = passed as u16;
+
+--- replace
+
+--- end

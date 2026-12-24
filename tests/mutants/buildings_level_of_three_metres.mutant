@@ -1,0 +1,8 @@
+# Levels are lower than the ones that were measured.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+const LEVEL: f64 = 3.5;
+--- replace
+const LEVEL: f64 = 3.0;
+--- end

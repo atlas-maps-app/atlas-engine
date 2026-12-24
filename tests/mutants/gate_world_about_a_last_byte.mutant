@@ -1,8 +1,0 @@
-# A file about a part of the Earth is read as if it were about all of it, if only the last byte says so.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_only_a_file_about_the_whole_earth_is_read
---- find
-if about != [0; 10] {
---- replace
-if about[..9] != [0; 9] {
---- end

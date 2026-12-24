@@ -1,8 +1,0 @@
-# The last corner of a chain that goes round is taken for one more to come.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-let end = guide.len() - usize::from(guide.len() > 1 && guide[0] == guide[guide.len() - 1]);
---- replace
-let end = guide.len();
---- end

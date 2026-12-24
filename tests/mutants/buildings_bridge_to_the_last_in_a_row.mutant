@@ -1,0 +1,8 @@
+# Of several corners in a row a hole is joined to the first that comes, over the nearer ones.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+(turned > 0 || turned == 0 && (at[0] > to[0] || from.is_none()))
+--- replace
+(turned > 0 || turned == 0 && from.is_none())
+--- end

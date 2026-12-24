@@ -1,8 +1,0 @@
-# A new corner is taken aside from the way rounded down, not to the nearest.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-(other + long as i32) as u32 * u + long / 2) / long
---- replace
-(other + long as i32) as u32 * u) / long
---- end

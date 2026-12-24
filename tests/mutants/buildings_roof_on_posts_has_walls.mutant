@@ -1,0 +1,8 @@
+# The roof of a petrol station has walls down to the ground.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+true if self.min_height.is_none() || bottom == top =>
+--- replace
+true if self.min_height.is_some() || bottom == top =>
+--- end

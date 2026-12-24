@@ -1,8 +1,0 @@
-# A layer that nobody here can read counts as refused, and somebody tries again for ever.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_a_layer_that_nobody_knows_stays_away
---- find
-LOST if self.layers.get(i).is_none_or(Layer::is_known) => counts
---- replace
-LOST if i < usize::MAX => counts
---- end

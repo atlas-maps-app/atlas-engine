@@ -1,8 +1,0 @@
-# A block is ordered for a tile that is no part of the picture.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-if this.0 > 0 && most
---- replace
-if link.view == self.view && most
---- end
