@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 90,756 bytes. In the application they take 29,916 (`pack.rs`). A word
+The nine programs have 90,484 bytes. In the application they take 29,852 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,25 +133,25 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 8,736 | |
-| all | 8,229 | 994 |
-| all but rivers and borders | 8,149 | 984 |
-| all that is not on the land, and the land | 8,081 | 974 |
-| all but the land | 7,930 | 960 |
-| all but the land and the sun | 7,623 | 917 |
-| aurora | 5,584 | 622 |
-| atmosphere and graticule | 3,950 | 355 |
-| atmosphere | 3,363 | 261 |
-| sun | 2,218 | 103 |
-| graticule | 2,498 | 154 |
-| land, rivers and borders | 2,142 | 84 |
-| land and ice | 2,130 | 84 |
-| land | 2,062 | 74 |
-| none | 1,911 | 60 |
+| the whole shader | 8,608 | |
+| all | 8,110 | 975 |
+| all but rivers and borders | 8,030 | 965 |
+| all that is not on the land, and the land | 7,962 | 955 |
+| all but the land | 7,811 | 941 |
+| all but the land and the sun | 7,504 | 898 |
+| aurora | 5,465 | 603 |
+| atmosphere and graticule | 3,902 | 355 |
+| atmosphere | 3,315 | 261 |
+| sun | 2,170 | 103 |
+| graticule | 2,450 | 154 |
+| land, rivers and borders | 2,094 | 84 |
+| land and ice | 2,082 | 84 |
+| land | 2,014 | 74 |
+| none | 1,863 | 60 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants: 40 for the sun, 58 for the land, 29 for the ice and 21 for rivers and
-borders, and 48 more for northern lights since they [keep fewer numbers](aurora.md#measured). 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
+borders. 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
 the two sizes above against the programs (`e2e_the_document_says_how_large_the_programs_are`).
 
@@ -191,20 +191,6 @@ Another one, when rivers and borders came, found that pictures without land aske
 of the land: all with dithering, and all with an aurora. The id of that image is 10, and so is
 the number of GLSL's `fract`, which both of them use. No picture was wrong, but a program may
 not ask for what nobody gives it. So `names` knows now which words of an instruction are ids.
-
-No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25
-may get that wrong: they are in [the list of what Dawn goes round in
-drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
-(`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
-less than 1 now, as Dawn does, and a test looks at all nine programs
-(`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
-a phone is not known: none has drawn this yet.
-
-No program for corners has a way out (`return`) before its end. glslc puts all of a program that has
-one into a `switch` with nothing but a default case, and if a loop comes after the way out Mesa's
-compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
-program for lines had four of them. They are ifs around the rest now, and a test looks at all five
-programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 
 ## Known flaws
 

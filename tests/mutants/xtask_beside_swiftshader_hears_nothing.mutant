@@ -1,0 +1,8 @@
+# SwiftShader has a thread for every processor in every test file.
+file: xtask/src/beside.rs
+killed-by: -p xtask who_runs_beside_others_tells_the_driver_to_start_fewer_threads
+--- find
+ThreadCount={threads}\n"))?;
+--- replace
+ThreadCount={}\n", 0))?;
+--- end

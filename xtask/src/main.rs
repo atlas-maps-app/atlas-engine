@@ -143,7 +143,7 @@ fn ci(root: &Path) -> Result<(), String> {
         Ok("passed".into())
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
-    step("tests", &|| ledger::run_tests(root, ships(root)?, beside::at_once()?, &mut std::io::stdout()))?;
+    step("tests", &|| ledger::run_tests(root, ships(root)?, &share(root)?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
@@ -707,13 +707,17 @@ fn tests(root: &Path) -> Result<(), String> {
         Ok(ships) => (ships, String::new()),
         Err(why) => (Vec::new(), format!("\n{why}")),
     };
-    let found = ledger::run_tests(root, ships, beside::at_once()?, &mut std::io::stdout());
+    let found = ledger::run_tests(root, ships, &share(root)?, &mut std::io::stdout());
     let found = found.map_err(|e| format!("{e}{wrong}"))?;
     if !wrong.is_empty() {
         return Err(format!("\ntests: {found}{wrong}"));
     }
     println!("\ntests: {found}");
     Ok(())
+}
+
+fn share(root: &Path) -> Result<beside::Share, String> {
+    beside::Share::of_this_machine(root.join("target/beside"))
 }
 
 /// What is said of a test file that starts what ships.
@@ -827,7 +831,7 @@ mod libtest {
 /// reality (every test in it ran, and passed). What the ledger's own test
 /// (`tests/e2e/tests/ledger.rs`) cannot know: that test only reads sources.
 mod ledger {
-    use super::beside::{self, Run};
+    use super::beside::{self, Run, Share};
     use super::json::{self, Json};
     use super::libtest::Outcome;
     use std::collections::{BTreeMap, BTreeSet};
@@ -1001,7 +1005,7 @@ mod ledger {
     /// known to come from one crate: two crates may have tests, or whole test
     /// files, of the same name. Several of them run [beside each other](beside::run),
     /// and so does what `ships`.
-    pub fn run_tests(root: &Path, ships: Vec<Run>, at_once: usize, log: &mut dyn Write) -> Result<String, String> {
+    pub fn run_tests(root: &Path, ships: Vec<Run>, share: &Share, log: &mut dyn Write) -> Result<String, String> {
         const DOC_TESTS: &str = "the doc-tests";
         let binaries = built(root, &["--workspace"])?;
         let mut runs = Vec::new();
@@ -1013,7 +1017,7 @@ mod ledger {
         runs.push(Run { name: DOC_TESTS.into(), command, alone: false, long: usize::MAX });
         let shipped = ships.len();
         runs.extend(ships);
-        let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, at_once, log));
+        let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, share, log));
         let came = came.map_err(|e| format!("tests: {e}"))?;
 
         let exists = |f: &str| root.join(f).is_file();
@@ -1050,7 +1054,10 @@ mod ledger {
         if shipped > 0 {
             found += "; what ships passed as it ships";
         }
-        found += &format!("; {at_once} at a time, with {} MB of memory at most", most.div_ceil(1024));
+        found += &format!("; {} at a time, with {} MB of memory at most", share.at_once, most.div_ceil(1024));
+        if share.threads > 0 {
+            found += &format!(", and {} threads for a driver on the CPU", share.threads);
+        }
         Ok(found + &warning)
     }
 }
@@ -1858,7 +1865,8 @@ mod tests {
         let suite = |mood: &str, ships: Vec<beside::Run>| {
             write("mood", mood);
             // How much memory it took is another one each time.
-            let found = ledger::run_tests(&root, ships, 2, &mut Vec::new())?;
+            let share = beside::Share::new(2, 0, root.join("beside")).unwrap();
+            let found = ledger::run_tests(&root, ships, &share, &mut Vec::new())?;
             let (found, rest) = found.split_once(" at a time, with ").unwrap();
             Ok::<_, String>(format!("{found}{}", rest.split_once(" MB of memory at most").unwrap().1))
         };
@@ -1876,6 +1884,16 @@ mod tests {
         };
         assert_eq!(suite("good", ships("ok")).unwrap(), format!("{found}; what ships passed as it ships; 2"));
         assert_eq!(suite("good", ships("FAILED")).unwrap_err(), format!("{begin}tests/good.rs as it ships failed"));
+
+        // With settings for a driver they start elsewhere. Whoever looks for something there finds it alone.
+        let share = beside::Share::new(2, 3, root.join("beside")).unwrap();
+        let found = ledger::run_tests(&root, vec![], &share, &mut Vec::new()).unwrap();
+        let (found, alone) = found.split_once("\nWARNING: failed beside others, passes alone: ").unwrap();
+        assert!(found.ends_with(" MB of memory at most, and 3 threads for a driver on the CPU"), "{found}");
+        let mut alone: Vec<&str> = alone.split(", ").collect();
+        alone.sort_unstable();
+        assert_eq!(alone, ["tests/flaky.rs", "tests/odd.rs"]);
+
         write("tests/e2e/LEDGER.txt", "tests/flaky.rs::c @ 1\ntests/good.rs::a @ 2\ntests/good.rs::b @ 3\n");
         let why = suite("good", vec![]).unwrap_err();
         assert!(why.ends_with("\n  ran, but is not in the ledger: tests/odd.rs::d"), "{why}");

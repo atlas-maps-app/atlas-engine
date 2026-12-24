@@ -120,6 +120,12 @@ not keep eight processors busy with that.
 - **How many:** one more than the machine has pairs of processors, which is 5 on eight processors and 3 on
   four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
   they started took together at the most, looked at once a second.
+- **With how many threads:** a driver on the CPU starts one for every processor, in every program, and they
+  look out for work for a while before they sleep. With 5 programs on eight processors there would be 40 of
+  them, in each other's way. So beside others it is told to start as many as there are processors for each
+  file, which is 2 both on eight and on four: SwiftShader by a file in `target/beside`, where these tests start,
+  and Mesa by `LP_NUM_THREADS`. What runs alone has the driver as everybody has it.
+  `ATLAS_TESTS_DRIVER_THREADS=4` asks for another number, and 0 for as many as the driver likes.
 - **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
   those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
   take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
@@ -377,7 +383,6 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
-| Registers | no program of the GPU keeps more numbers at a time than a phone has room for, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |

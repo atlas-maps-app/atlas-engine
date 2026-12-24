@@ -1,8 +1,0 @@
-# Numbers count although nothing is ever made of them.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib numbers_count_one_by_one_and_only_if_they_are_needed
---- find
-        if self.acts || self.makes.iter().any(|number| alive.contains(number)) {
---- replace
-        if self.acts || !self.makes.is_empty() {
---- end
