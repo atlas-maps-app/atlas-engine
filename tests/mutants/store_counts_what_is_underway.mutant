@@ -1,0 +1,8 @@
+# What is on its way counts as there, too.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+- self.free - on_their_way;
+--- replace
+- self.free;
+--- end

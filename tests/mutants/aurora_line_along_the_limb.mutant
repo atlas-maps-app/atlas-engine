@@ -4,10 +4,10 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_has_no_seam
 --- find
-                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+                        float s = (float(i) + (i < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
 --- replace
-                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
-                    if (disc_lo <= 0.0 && i % 2 == 1 && i < AURORA_STEPS) {
-                        continue;
-                    }
+                        if (shell.x <= 0.0 && i % 2 == 1 && i < AURORA_STEPS) {
+                            continue;
+                        }
+                        float s = (float(i) + (i < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
 --- end

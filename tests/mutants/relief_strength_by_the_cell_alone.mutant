@@ -1,8 +1,0 @@
-# Where a pixel is smaller than a cell slopes are shown too steep: the cells show.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
---- find
-float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
---- replace
-float piece = max(wide, 1.0 / RELIEF_HALF);
---- end

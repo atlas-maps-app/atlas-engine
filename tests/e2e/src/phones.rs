@@ -12,7 +12,7 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::{above, few_hills};
+use crate::life::above;
 use crate::names::{Named, made_up};
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
@@ -48,8 +48,7 @@ const BY_DAY: Features = Features::ALL
     .with(Features::ICE)
     .with(Features::RIVERS)
     .with(Features::BORDERS)
-    .with(Features::NAMES)
-    .with(Features::RELIEF);
+    .with(Features::NAMES);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -57,8 +56,6 @@ struct Picture {
     features: Features,
     tier: u8,
     output: OutputMode,
-    /// A trial: which form of light and shadow (globe.frag).
-    form: u32,
 }
 
 /// The globe has another program for every set of parts, tier and output, thousands of them. These say most:
@@ -69,7 +66,7 @@ struct Picture {
 ///   difference is what that part costs.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 fn pictures() -> Vec<Picture> {
-    let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output, form: 0 };
+    let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
     let mut all = Vec::new();
     all.extend((0..=MAX_TIER).map(|tier| picture(format!("by day, tier {tier}"), BY_DAY, tier, SDR)));
     all.extend((0..=MAX_TIER).map(|tier| picture(format!("at night, tier {tier}"), BY_DAY.with(Features::AURORA), tier, SDR)));
@@ -83,17 +80,8 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
-        ("light and shadow", Features::RELIEF),
     ] {
         all.push(picture(format!("by day, tier 0, without {what}"), BY_DAY.without(parts), 0, SDR));
-    }
-    for form in 0..9 {
-        for (what, parts) in [("", Features::NONE), (", without air", Features::ATMOSPHERE), (", bare", BY_DAY.without(Features::RELIEF))] {
-            if form == 0 && what != ", bare" {
-                continue; // it is there already
-            }
-            all.push(Picture { form, ..picture(format!("by day, tier 0{what}, form {form}"), BY_DAY.without(parts), 0, SDR) });
-        }
     }
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, OutputMode::Hdr10Pq));
@@ -102,11 +90,7 @@ fn pictures() -> Vec<Picture> {
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        let mut key = in_the_frame(pipeline_key(self.features, self.tier, self.output));
-        if atlas_globe::reads_relief(&key) {
-            key.spec[15] = (f32::from_bits(key.spec[15]) + self.form as f32).to_bits();
-        }
-        key
+        pipeline_key(self.features, self.tier, self.output)
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
@@ -118,7 +102,6 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
-            relief: atlas_relief::side(few_hills().levels()) + 2 * self.form,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -128,16 +111,6 @@ impl Picture {
         }
         Ok(frame)
     }
-}
-
-/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
-/// the image is that it reads, too, or half of it.)
-pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
-    if atlas_globe::reads_relief(&key) {
-        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[key.spec_len as usize - 1] = half.to_bits();
-    }
-    key
 }
 
 /// One of the engine's programs.
@@ -333,7 +306,6 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
-        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named)?).map_err(|e| e.to_string())?;
         }
@@ -512,6 +484,15 @@ fn in_processes_of_their_own(gpu: &str) -> Result<(), String> {
 /// that it has, whose name has to have `GPU` in it. Ends with an error if something is missing in it.
 pub fn command(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let ["--lab", ref files @ ..] = args[..] {
+        for file in files {
+            match lab(file) {
+                Ok(told) => println!("whole {file} {told}"),
+                Err(why) => println!("refused {file} {why}"),
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
     if let [way @ (FIRST_TRY | SECOND_TRY), gpu, ref pipelines @ ..] = args[..] {
         // Another one of these has started it, and gets the table, or hears why there is none.
         let (told, code) = match table(gpu, pipelines, way == SECOND_TRY) {
@@ -531,6 +512,55 @@ pub fn command(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+/// Trial: has the driver make the pipeline of rivers and borders with the program in `file` in the place of
+/// line.vert, and returns what it says of that, if it comes back.
+fn lab(file: &str) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let words: Vec<u32> = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let said = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (heard, instead, of) = (said.clone(), words.clone(), words);
+    let _another = change_programs(move |words| (words == &LINE_VERT[..]).then(|| instead.clone()));
+    let _asking = costs::ask(move |news| {
+        if let News::Made(pipeline, Ok(parts)) = news {
+            if pipeline.iter().any(|program| program.words == of) {
+                for part in parts.iter().filter(|part| part.stages & VK_SHADER_STAGE_VERTEX_BIT != 0) {
+                    let number = |wanted: &[&str]| {
+                        let found = part.numbers.iter().find(|number| wanted.contains(&number.name.as_str()));
+                        found.map_or("-".to_string(), as_text)
+                    };
+                    lock(&heard).push(format!(
+                        "[{}: {} instructions, {} cycles, {} load/store, {} threads, {} loops, {}:{} spills:fills]",
+                        part.name,
+                        number(&["Instructions", "Instruction Count"]),
+                        number(&["Cycles"]),
+                        number(&["Load/store"]),
+                        number(&["Threads"]),
+                        number(&["Loops"]),
+                        number(&["Spills"]),
+                        number(&["Fills"]),
+                    ));
+                }
+            }
+        }
+    });
+    let undrawn = |command| Answer { command, after: 0, times: u64::MAX, result: VK_SUCCESS, done: false };
+    let _undrawn = answer(&[undrawn("vkQueueSubmit"), undrawn("vkWaitForFences")]);
+    let library = vulkan_library();
+    let settings = EngineConfig::offscreen(SIZE.0, SIZE.1, SDR, library.as_deref());
+    let mut engine = Engine::new(&settings).map_err(|e| e.to_string())?;
+    let world = World::with_lines();
+    engine.set_land(Some(&world.corners)).map_err(|e| e.to_string())?;
+    let view = above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE);
+    let scene = Scene { land: Some(&world.land), ..Scene::default() };
+    let settings = Settings { features: Features::NONE.with(Features::LAND).with(Features::RIVERS), tier: 0, output: SDR };
+    let mut frame = Frame::new();
+    build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "too much for a frame".to_string())?;
+    engine.render(&frame).map_err(|e| e.to_string())?;
+    drop(engine);
+    let said = lock(&said).join(" ");
+    Ok(said)
 }
 
 #[cfg(test)]

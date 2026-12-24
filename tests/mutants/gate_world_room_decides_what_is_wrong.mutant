@@ -1,0 +1,9 @@
+# A block may use all of the room, not only what it has announced: what is said to be wrong with it
+# depends on how much room there is.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+&mut words[..self.place.extent.room() as usize]
+--- replace
+&mut words[..]
+--- end

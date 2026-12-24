@@ -64,9 +64,18 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
    - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
-5. ◻ **World container.** A custom, seekable, compressed container for the tiles
+5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
-   which only what is in view is in memory.
+   which only what is in view is in memory (`docs/parts/store.md`), in steps.
+   - 5a ✅ **The file.** Layers in blocks that are read, checked and unpacked on their own, each
+     corner told from what the coarser level says already: 37% of the bytes. Its reader, its
+     writer, and a command that makes one file of the five with areas and lines, proved
+     corner for corner, and that every block fits into the same place in the GPU's memory.
+   - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
+     give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
+     of it at a time and in how much room is judged by flights that anybody can repeat.
+   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
+     the GPU, a coarser block shown until the finer one is there.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -160,5 +169,8 @@ have it would be 66 to 123 GB. So these are meant to be packages by region from 
 
 Dense LiDAR ("as fine as possible") for the whole planet does not fit in
 100 GB at any honest quality; it will be an optional, regional, streamed
-layer on top of the 100 GB base. Every number there must be replaced by a
-measurement when the container exists.
+layer on top of the 100 GB base.
+
+The [container](parts/store.md) exists, and the far map in it is measured. How the shapes of
+OpenStreetMap were scaled from one small city, and what that cannot say, is written there. Every other
+number must be replaced by a measurement as its layer is made.

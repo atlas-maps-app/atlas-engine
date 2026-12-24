@@ -1,0 +1,8 @@
+# Less is kept for the blocks below than was announced, and nobody says so.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_keeps_what_it_has_announced
+--- find
+if self.below.words.len() != extent.words as usize {
+--- replace
+if self.below.words.len() > extent.words as usize {
+--- end

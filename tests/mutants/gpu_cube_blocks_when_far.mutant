@@ -1,8 +1,0 @@
-# The same from farther away, where smaller copies are read.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
---- find
-minFilter: VK_FILTER_LINEAR,
---- replace
-minFilter: 0,
---- end

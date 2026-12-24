@@ -32,6 +32,7 @@ mod sums;
 mod table;
 pub mod tiff;
 mod typeface;
+mod world;
 mod zip;
 
 pub use heights::{Heights, Unpacked, Way};
@@ -44,6 +45,7 @@ pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_l
 pub use strokes::strokes;
 pub use table::{Row, table, table_without_breaks};
 pub use typeface::typeface;
+pub use world::{Below, Block, Content, Extent, Layer, Place, Room, World, world};
 pub use zip::unzip;
 
 /// Input that is not let in.

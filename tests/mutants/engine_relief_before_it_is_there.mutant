@@ -1,8 +1,0 @@
-# A level is read as soon as its first tile is there.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief e2e_relief_gets_finer_level_after_level
---- find
-.find(|levels| tiles(*levels) <= there)
---- replace
-.find(|levels| tiles(*levels - 1) < there)
---- end

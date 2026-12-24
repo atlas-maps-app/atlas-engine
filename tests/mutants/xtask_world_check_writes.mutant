@@ -1,0 +1,8 @@
+# A check writes the file instead of comparing it.
+file: xtask/src/world.rs
+killed-by: -p xtask what_is_made_of_all_layers_is_proved_to_be_made_of_them
+--- find
+ship(root, "world", ships, &file, check, &paths)
+--- replace
+ship(root, "world", ships, &file, check && file.is_empty(), &paths)
+--- end

@@ -1,0 +1,8 @@
+# A table with a single symbol has a code of no bits, and all others are left over.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world a_file_without_an_order_is_refused
+--- find
+while counts.iter().filter(|n| **n > 0).count() < 2 {
+--- replace
+while counts.iter().filter(|n| **n > 0).count() < 1 {
+--- end

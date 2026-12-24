@@ -1,0 +1,8 @@
+# A block that no slot has room for is let through.
+file: xtask/src/world.rs
+killed-by: -p xtask what_comes_out_is_compared_with_what_went_in
+--- find
+    if words > slot {
+--- replace
+    if words > slot && file.is_empty() {
+--- end

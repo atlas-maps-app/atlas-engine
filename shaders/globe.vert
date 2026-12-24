@@ -14,13 +14,10 @@ layout(push_constant, std430) uniform Push {
 } pc;
 
 layout(location = 0) out vec3 v_aside;
-layout(location = 1) flat out vec3 v_light;
 
 void main() {
     vec2 ndc = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2)) * 2.0 - 1.0;
     // Vulkan clip space has +y down; the camera's up is towards -y.
     v_aside = ndc.x * pc.cam_r.xyz - ndc.y * pc.cam_u.xyz;
     gl_Position = vec4(ndc, 0.0, 1.0);
-    const vec3 TO_ECEF = vec3(1.0, 1.0, 6356752.314245179 / 6378137.0);
-    v_light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
 }

@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_through_any_lens
 --- find
-return SOFT + min(max(reach(from, n), dot(n, to) + reach(1 - from, n)), around - dot(n, ends[from].at));
+return SOFT + min(max(reach(from, n), n.x * (other.at - from.at) + reach(other, n)), around - n.x * from.at - n.y * line_at);
 --- replace
-return SOFT + max(reach(from, n), dot(n, to) + reach(1 - from, n));
+return SOFT + max(reach(from, n), n.x * (other.at - from.at) + reach(other, n));
 --- end

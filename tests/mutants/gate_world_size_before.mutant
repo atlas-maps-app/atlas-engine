@@ -1,0 +1,8 @@
+# A step of 8 is taken for a small one.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+usize::from(x >= 8)
+--- replace
+usize::from(x > 8)
+--- end

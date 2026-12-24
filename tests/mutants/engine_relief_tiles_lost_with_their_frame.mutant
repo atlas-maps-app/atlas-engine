@@ -1,9 +1,0 @@
-# Tiles count as sent before the commands are handed over. If they are not, the tiles never come.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_tiles_go_to_the_gpu_once
---- find
-            relief.over(&mut self.gpu, index);
---- replace
-            relief.sent(index);
-            relief.over(&mut self.gpu, index);
---- end

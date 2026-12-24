@@ -1,0 +1,8 @@
+# A block counts as there from the moment when it is ordered.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+self.slots.get(slot as usize)?.as_ref().filter(|held| held.order == HERE)
+--- replace
+self.slots.get(slot as usize)?.as_ref()
+--- end

@@ -26,5 +26,29 @@ jobs:
           sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers mesa-drm-shim
           dpkg-query --show mesa-vulkan-drivers mesa-drm-shim
           rustc --version
-      - name: Ask their compilers
-        run: cargo run -q -p xtask -- phones
+      - name: Which programs bring Mali's compiler down, and what in them?
+        run: |
+          set +e
+          ulimit -c 0
+          cargo build -q --release -p e2e --bin phones || exit 1
+          P=$PWD/target/release/phones
+          L=/usr/lib/aarch64-linux-gnu
+          python3 -I trial/smaller.py try $P trial/*.spv
+          export ATLAS_VK_LIB=$L/libvulkan_panfrost.so MESA_SHADER_CACHE_DISABLE=true
+          export PAN_GPU_ID=7212 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 MESA_VK_VERSION_OVERRIDE=1.1
+          echo "==== where it goes down with the whole of it"
+          lldb-18 -b -o "settings set target.env-vars LD_PRELOAD=$L/libpanfrost_noop_drm_shim.so" -o run \
+            -k "bt 40" -k "register read" -k "disassemble -s '\$pc - 200' -c 70" -k "image lookup -a \$pc" -k "image list -o -f libvulkan_panfrost.so" -k quit \
+            -- $P --lab trial/base.spv 2>&1 | grep -v "^(lldb) settings" | tail -n 170 | cut -c1-200
+          mkdir out
+          timeout 1000 python3 -I trial/smaller.py smaller $P trial/base.spv out/small.spv 900
+          echo "==== what is left of it, in words"
+          od -A n -v -t x4 -w64 out/small.spv
+          echo "==== and as the compiler sees it last"
+          BY_LINE=$(stdbuf -oL printenv LD_PRELOAD)
+          _STDBUF_O=L LD_PRELOAD="$L/libpanfrost_noop_drm_shim.so:$BY_LINE" BIFROST_MESA_DEBUG=shaders $P --lab out/small.spv > said 2>&1
+          tail -n 300 said | cut -c1-200
+          echo "==== where it goes down with that"
+          lldb-18 -b -o "settings set target.env-vars LD_PRELOAD=$L/libpanfrost_noop_drm_shim.so" -o run \
+            -k "bt 40" -k quit -- $P --lab out/small.spv 2>&1 | grep -v "^(lldb) settings" | tail -n 60 | cut -c1-200
+          true

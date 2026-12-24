@@ -1,0 +1,8 @@
+# What the next round of a loop needs is forgotten at the end of this one.
+file: tests/e2e/src/registers.rs
+killed-by: -p e2e --lib what_a_loop_needs_is_alive_all_the_way_round
+--- find
+        if before == old {
+--- replace
+        if before == old || !old.is_empty() {
+--- end

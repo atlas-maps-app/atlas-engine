@@ -1,7 +1,0 @@
-# A frame that is used again still says that it has relief.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p atlas_frame
---- find
-        self.relief = 0;
---- replace
---- end

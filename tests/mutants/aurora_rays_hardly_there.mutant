@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
 --- find
-    float rays = 1.0 + 0.35 * dot(
+return light * (1.0 + 0.35 * dot(
 --- replace
-    float rays = 1.0 + 0.0035 * dot(
+return light * (1.0 + 0.0035 * dot(
 --- end
