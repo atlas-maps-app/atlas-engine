@@ -40,7 +40,7 @@ much of it [rivers and borders](lines.md) cover.)
   degrees (to 4e-7 radians on a GPU that divides as badly as Vulkan allows), and no slower than
   SwiftShader's: with the graticule a picture takes 30 ms of processor time instead of 33, with an
   aurora 355 instead of 365. They choose between two numbers with `mix`, not with `?:`, of which
-  the compiler makes branches. In the aurora there is a loop around them, which has eleven branches
+  the compiler makes branches. In the aurora there is a loop around them, which has eight branches
   as it is, and Qualcomm's compiler is
   [said](https://github.com/google/dawn/blob/main/src/dawn/native/vulkan/PhysicalDeviceVk.cpp) to
   crash at some loops. The pictures are the same to the last bit (60 compared).

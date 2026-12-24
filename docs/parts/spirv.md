@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 90,484 bytes. In the application they take 29,852 (`pack.rs`). A word
+The nine programs have 90,996 bytes. In the application they take 30,032 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,25 +133,25 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 8,608 | |
-| all | 8,110 | 975 |
-| all but rivers and borders | 8,030 | 965 |
-| all that is not on the land, and the land | 7,962 | 955 |
-| all but the land | 7,811 | 941 |
-| all but the land and the sun | 7,504 | 898 |
-| aurora | 5,465 | 603 |
-| atmosphere and graticule | 3,902 | 355 |
-| atmosphere | 3,315 | 261 |
-| sun | 2,170 | 103 |
-| graticule | 2,450 | 154 |
-| land, rivers and borders | 2,094 | 84 |
-| land and ice | 2,082 | 84 |
-| land | 2,014 | 74 |
-| none | 1,863 | 60 |
+| the whole shader | 8,736 | |
+| all | 8,229 | 994 |
+| all but rivers and borders | 8,149 | 984 |
+| all that is not on the land, and the land | 8,081 | 974 |
+| all but the land | 7,930 | 960 |
+| all but the land and the sun | 7,623 | 917 |
+| aurora | 5,584 | 622 |
+| atmosphere and graticule | 3,950 | 355 |
+| atmosphere | 3,363 | 261 |
+| sun | 2,218 | 103 |
+| graticule | 2,498 | 154 |
+| land, rivers and borders | 2,142 | 84 |
+| land and ice | 2,130 | 84 |
+| land | 2,062 | 74 |
+| none | 1,911 | 60 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants: 40 for the sun, 58 for the land, 29 for the ice and 21 for rivers and
-borders. 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
+borders, and 48 more for northern lights since they [keep fewer numbers](aurora.md#measured). 24 pictures without the sun were the same as before it came, to the last bit. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
 the two sizes above against the programs (`e2e_the_document_says_how_large_the_programs_are`).
 
