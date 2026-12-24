@@ -144,9 +144,6 @@ picture was there ([android](android.md)).
   nobody sees has to be drawn with each program beforehand.
 - If both are short there is nothing to hide.
 
-Whoever knows what will come in sight need not wait for the answer: `Engine::prepare` makes the programs
-for a frame that is not drawn yet, while nobody waits for a picture ([depth](depth.md)).
-
 ## Images on the faces of a cube (`cube.rs`)
 
 For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
@@ -171,19 +168,10 @@ written from the specification's table of the six faces and from how it says tex
 directions, across edges and corners, in every mip and between them, also while the image is being
 filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
 
-## What things are drawn with that stand (`depth.rs`)
-
-Two images with four samples for a pixel, of colour and of depth, and passes whose last part draws to
-them ([depth](depth.md)). They are the passes above but for that: `make_masked_pass` makes both kinds.
-A pipeline says with `ScreenPipelineDesc::deep` for which kind it is. `check_depth` asks the device
-whether it can draw to depth in 32 bits of float. Vulkan promises that or 24 bits in equal steps. With
-these a depth that begins 10 cm before the viewer would be 60 cm coarse at 1 km and 15 m at 5 km.
-
 ## Known flaws
 
 - One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
-  tiles are all in one image), and the two of depth; a sub-allocator is needed before there are images or
-  buffers that come and go.
+  tiles are all in one image); a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,

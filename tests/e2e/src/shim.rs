@@ -26,6 +26,8 @@ pub enum Shim {
     /// Not one either. It does not wait to be called: its code runs as soon as somebody opens it, and
     /// says so ([`STRANGER`]).
     Stranger,
+    /// Has no clock for the GPU, and a name that would clear a terminal and turn a line around.
+    Clockless,
     /// Says what programs cost, as Mesa's drivers for phones do, with numbers of its own
     /// ([`numbers_of`], [`TELLING`]).
     Telling,
@@ -126,6 +128,53 @@ static AT_ONCE: extern "C" fn() = {
     }
     says_so
 };
+
+#[cfg(clockless)]
+mod clockless {
+    use super::*;
+    use std::sync::atomic::AtomicPtr;
+
+    static INSTANCE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    unsafe fn driver(name: &CStr) -> *const c_void {
+        unsafe { real(INSTANCE.load(Ordering::Relaxed), name.as_ptr()) }
+    }
+
+    unsafe extern "C" fn properties(physical: *mut c_void, out: *mut u8) {
+        const NAME: &str = "\u{1b}[2JGPU\u{202e}made up\0";
+        unsafe {
+            std::mem::transmute::<_, unsafe extern "C" fn(*mut c_void, *mut u8)>(driver(c"vkGetPhysicalDeviceProperties"))(physical, out);
+            out.add(20).copy_from_nonoverlapping(NAME.as_ptr(), NAME.len());
+        }
+    }
+
+    unsafe extern "C" fn families(physical: *mut c_void, count: *mut u32, out: *mut [u32; 6]) {
+        type Ask = unsafe extern "C" fn(*mut c_void, *mut u32, *mut [u32; 6]);
+        unsafe {
+            std::mem::transmute::<_, Ask>(driver(c"vkGetPhysicalDeviceQueueFamilyProperties"))(physical, count, out);
+            for n in (0..*count as usize).filter(|_| !out.is_null()) {
+                (*out.add(n))[2] = 0; // so many bits of a time count
+            }
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn vk_icdGetInstanceProcAddr(instance: *mut c_void, name: *const c_char) -> *const c_void {
+        if !instance.is_null() {
+            INSTANCE.store(instance, Ordering::Relaxed);
+        }
+        match unsafe { CStr::from_ptr(name) }.to_bytes() {
+            b"vkGetPhysicalDeviceProperties" => properties as *const c_void,
+            b"vkGetPhysicalDeviceQueueFamilyProperties" => families as *const c_void,
+            _ => unsafe { real(instance, name) },
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn vk_icdNegotiateLoaderICDInterfaceVersion(version: *mut u32) -> i32 {
+        unsafe { negotiate(version) }
+    }
+}
 "#;
 
 /// The rest of a driver that says what programs cost. It has an extension more than the real driver, holds
@@ -528,6 +577,7 @@ pub fn build(shim: Shim, real: &str) -> PathBuf {
         Shim::Refusing => "refusing",
         Shim::Unrelated => "unrelated",
         Shim::Stranger => "stranger",
+        Shim::Clockless => "clockless",
         Shim::Telling => "telling",
     };
     let made = Command::new("rustc")

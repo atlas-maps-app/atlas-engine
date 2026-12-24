@@ -313,10 +313,8 @@ macro_rules! traced {
 
 // (Below the macro, so that it can use it.)
 mod cube;
-mod depth;
 mod layer;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
-pub use depth::DepthImages;
 pub use layer::{Bindings, MaskImages, NOTHING};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -348,15 +346,7 @@ fn choose_by_wishes(types: &[VkMemoryType], type_bits: u32, required: u32, wishe
 
 /// How a frame's drawing to its target in part `subpass` of a pass is ordered
 /// after the use of the target before, and before the copy out of it.
-const fn target_dependencies(subpass: u32, deep: bool) -> [VkSubpassDependency; 2] {
-    // Every frame draws to the same images of samples: the one before must be done with them. (All
-    // that it writes there counts, also that they are given up at the end of its pass.)
-    const SAMPLES: [u32; 3] = [
-        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-    ];
-    let [stages, written, used] = if deep { SAMPLES } else { [0; 3] };
+const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
     [
         // The previous frame's copy must finish before this frame clears. (What
         // is drawn over a picture reads that, too, but only what the pass itself
@@ -364,10 +354,10 @@ const fn target_dependencies(subpass: u32, deep: bool) -> [VkSubpassDependency; 
         VkSubpassDependency {
             srcSubpass: VK_SUBPASS_EXTERNAL,
             dstSubpass: subpass,
-            srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | stages,
-            dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | stages,
-            srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT | written,
-            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | used,
+            srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
+            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
             dependencyFlags: 0,
         },
         // Rendering must finish before the copy reads the image.
@@ -441,8 +431,6 @@ pub struct ScreenPipelineDesc<'a> {
     pub render_pass: VkRenderPass,
     /// The part of the pass it draws in: 0, or the last one in a pass with a mask.
     pub subpass: u32,
-    /// Whether that part has depth ([`Gpu::create_deep_render_pass`]).
-    pub deep: bool,
 }
 
 /// What a pipeline does with the pixels its triangles cover.
@@ -1290,19 +1278,18 @@ impl Gpu {
     /// image (a copy, or the wait for a swapchain image) and before the next
     /// copy out of it.
     pub fn create_color_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
-        self.make_color_pass(format, end, false)
-    }
-
-    fn make_color_pass(&mut self, format: u32, end: PassEnd, deep: bool) -> Result<VkRenderPass, GpuError> {
-        let target = self.target_attachment(format, end, deep)?;
-        let [color, depth] = depth::attachments(format);
-        let attachments = [target, color, depth];
-        let drawn = depth::Drawn::new(deep.then_some(1));
-        let subpass = drawn.part();
-        let deps = target_dependencies(0, deep);
+        let attachment = self.target_attachment(format, end)?;
+        let color_ref = VkAttachmentReference { attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+        let subpass = VkSubpassDescription {
+            pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
+            colorAttachmentCount: 1,
+            pColorAttachments: &color_ref,
+            ..VkSubpassDescription::zeroed()
+        };
+        let deps = target_dependencies(0);
         let ci = VkRenderPassCreateInfo {
-            attachmentCount: if deep { 3 } else { 1 },
-            pAttachments: attachments.as_ptr(),
+            attachmentCount: 1,
+            pAttachments: &attachment,
             subpassCount: 1,
             pSubpasses: &subpass,
             dependencyCount: deps.len() as u32,
@@ -1323,9 +1310,8 @@ impl Gpu {
         Ok(pass)
     }
 
-    /// The target of a pass: cleared, drawn to, and left as `end` says. (In a `deep` pass it is
-    /// written once, with the mean of samples, and what was there before does not matter.)
-    fn target_attachment(&self, format: u32, end: PassEnd, deep: bool) -> Result<VkAttachmentDescription, GpuError> {
+    /// The target of a pass: cleared, drawn to, and left as `end` says.
+    fn target_attachment(&self, format: u32, end: PassEnd) -> Result<VkAttachmentDescription, GpuError> {
         if !self.can_render_to(format) {
             return Err(GpuError::UnsupportedFormat(format));
         }
@@ -1339,7 +1325,7 @@ impl Gpu {
             flags: 0,
             format,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            loadOp: if deep { VK_ATTACHMENT_LOAD_OP_DONT_CARE } else { VK_ATTACHMENT_LOAD_OP_CLEAR },
+            loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
             storeOp: VK_ATTACHMENT_STORE_OP_STORE,
             stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -1565,10 +1551,9 @@ impl Gpu {
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
             Paints::Most => (VK_SAMPLE_COUNT_1_BIT, VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT),
         };
-        let samples = if desc.deep { layer::SAMPLES } else { samples };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
-        let tests = if desc.deep { Some(depth::state(paints)) } else { layer::stencil_state(paints) };
+        let stencil = layer::stencil_state(paints);
         // All of what is written, and with it so much of what is there.
         let mixed = |there, op| VkPipelineColorBlendAttachmentState {
             blendEnable: VK_TRUE,
@@ -1607,7 +1592,7 @@ impl Gpu {
             pViewportState: &viewport,
             pRasterizationState: &raster,
             pMultisampleState: &multisample,
-            pDepthStencilState: tests.as_ref().map_or(null(), |s| s as *const _),
+            pDepthStencilState: stencil.as_ref().map_or(null(), |s| s as *const _),
             pColorBlendState: &blend,
             pDynamicState: &dynamic,
             layout: desc.layout,

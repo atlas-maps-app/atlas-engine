@@ -201,7 +201,8 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 80 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
+That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
 
@@ -356,8 +357,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out eleven tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those eleven, have to be complete (`rules.rs`).
+  leaves out twelve tests that have the driver answer something wrong: only a build for tests can do
+  that. Its lists, of the files with such tests and of those twelve, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there

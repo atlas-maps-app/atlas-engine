@@ -176,7 +176,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // The script that plays the user in the window's tests (`--script`).
+    // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
+    // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
@@ -185,7 +186,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // in a package, that has them.
     ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`).
+    // (`--out`, or `capture` in a script).
     (
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],

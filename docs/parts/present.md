@@ -158,7 +158,7 @@ Heap allocations per frame: 0 in both. The swapchain itself: 2 images,
 7,372,800 bytes, owned by the surface.
 
 On a CPU driver the frame is rendered inside the present call, so the interval
-is all "blocked" time and frames in flight cannot overlap. The numbers show
+is all waiting, and frames in flight cannot overlap. The numbers show
 what the path costs the engine, not what a GPU gains from it.
 
 ## Tests

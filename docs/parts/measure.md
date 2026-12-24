@@ -36,14 +36,26 @@ frames back). The first timestamp is taken at the stage where rendering waits
 for the swapchain image, so waiting for the display is not counted; time spent
 finishing the frame before is not counted either. A time of 0 is none: there are
 phones that say so, and it means that they do not know ([drivers](../DRIVERS.md#known-of-phones-drivers)).
-Off, which is the default,
-nothing of it exists: no query pool, no command, not even the functions are
+Off, which is the default, nothing of it exists: no query pool, no command, not even the functions are
 loaded. This is the number the adaptive controller needs: with vsync the
 interval between frames never shows that there is headroom.
 
-`atlas --measure` prints all of it, and how many programs had to be made for the GPU on the way, how
-long that took, and how long the longest picture did. With `--present` it measures the swapchain path
-on a headless surface (frame interval, time blocked, presents). The allocator is behind the app's
+`atlas --measure` prints both clocks, each under its name: `gpu at work` is the GPU's own, and
+`waited for it` is the wall's, from when the frame was handed over until it was finished, with
+the picture copied back. The second is never the time of the GPU alone: on a busy machine it has
+said 15 s for a frame. If the device has no clock, or one that says nothing, it is `no timer`. (At
+first the second was all there was, and was called `gpu frame`.)
+
+Of every time it gives three: the median, what 99 of 100 frames stay within, and the slowest. One
+picture that comes late is seen, and a median does not know of it. The first frame is said by itself
+and not counted, if there are others: it may wait for what they find ready. With fewer than 100
+frames the last two are the same, and from a busy machine they say more about that than about
+the program. It also says how many programs had to be made for the GPU on the way, how long that took, and
+how long the longest picture did: that is of all pictures, also the first.
+
+With `--present` it measures the swapchain path on a
+headless surface (frame interval, time waited, presents). There a frame's time by the GPU's clock comes with
+the second one after it, so it takes three frames to know one. The allocator is behind the app's
 `measure` cargo feature (on by default); without it the app uses the system allocator untouched.
 What it writes down at each allocation is in the program once, as a function: copied into every
 place that allocates it took 20 KB.
@@ -51,7 +63,9 @@ place that allocates it took 20 KB.
 On a phone `--measure` is something else: the program flies by itself over four places and writes
 what pictures cost there into the log ([android](android.md#the-first-run-on-a-phone)). It does so
 once with the display and once without waiting for it. Then the time from one picture to the next
-is a second opinion on what the GPU says about itself.
+is a second opinion on what the GPU says about itself. For the GPU it gives the median and what 9 of 10 pictures
+stay within, and `longest` is the slowest picture of all. What 99 of 100 stay within is not there: a line
+counts the pictures of 0.9 seconds, which are 54 at 60 Hz, and of so few it would be the slowest once more.
 
 ## Known flaws
 
