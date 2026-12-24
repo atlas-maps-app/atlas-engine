@@ -92,7 +92,7 @@ fn e2e_names_have_their_switch_and_their_files() {
     let _gpu = gpu_lock();
     let home = folder("a program alone");
     let program = home.join("atlas");
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let (shipped, others) = (Named::shipped(), elsewhere());
     let (with, without, with_others) = (picture(NAMES, shipped, 1.0), picture(BARE, shipped, 1.0), picture(NAMES, &others, 1.0));
     assert!(with != without && with != with_others && with_others != without);
@@ -133,7 +133,7 @@ fn e2e_names_have_their_switch_and_their_files() {
     }
     std::fs::copy(&names, assets.join("places.names")).expect("a copy of the names");
     std::fs::copy(&letters, assets.join("open_sans.letters")).expect("a copy of the letters");
-    std::fs::copy(&program, built.join("atlas")).expect("a copy of the program");
+    e2e::second_name(&program, &built.join("atlas"));
     let (ended_well, seen, [said, complaint]) = look(&built.join("atlas"), &home, &[], "");
     assert!(ended_well && seen.as_ref() == Some(&with), "{said}{complaint}");
     std::fs::remove_dir_all(&checkout).expect("clean up");
@@ -181,7 +181,7 @@ fn e2e_no_memory_for_the_names_is_said() {
     let _gpu = gpu_lock();
     let home = folder("a program on a small GPU");
     let program = home.join("atlas");
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let [names, letters] = shipped_name_files();
     std::fs::copy(&names, home.join("places.names")).expect("a copy of the names");
     std::fs::copy(&letters, home.join("open_sans.letters")).expect("a copy of the letters");
@@ -330,7 +330,7 @@ fn e2e_window_at_rest_shows_names_that_come_late() {
     let _gpu = gpu_lock();
     let home = folder("a program with its names");
     let program = home.join("atlas");
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     for (file, own) in shipped_name_files().iter().zip(["places.names", "open_sans.letters"]) {
         std::fs::copy(file, home.join(own)).expect("a copy of a file");
     }

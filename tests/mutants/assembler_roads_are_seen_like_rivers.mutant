@@ -1,0 +1,8 @@
+# Which levels a road is on is told as if it were a river.
+file: assembler/src/strokes.rs
+killed-by: -p atlas_assembler --test strokes a_road_is_cut_like_another_line_that_is_seen_from_as_far
+--- find
+on_level(&ways, level, level == last, seen_from)
+--- replace
+on_level(&ways, level, level == last, self::seen_from)
+--- end

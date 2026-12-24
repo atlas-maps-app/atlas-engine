@@ -31,7 +31,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 20;
+pub const MAX_SPEC_WORDS: usize = 21;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -70,6 +70,8 @@ impl Features {
     pub const STARS: Self = Self(1 << 13);
     /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
     pub const RELIEF: Self = Self(1 << 14);
+    /// Roads. No effect without the data, or without the land.
+    pub const ROADS: Self = Self(1 << 15);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -259,16 +261,19 @@ pub enum Line {
     Rivers,
     /// On everything.
     Borders,
+    /// On everything but borders. Motorways are wider than other roads, and have another colour.
+    Roads,
 }
 
 impl Line {
-    pub const ALL: [Self; 2] = [Self::Rivers, Self::Borders];
+    pub const ALL: [Self; 3] = [Self::Rivers, Self::Borders, Self::Roads];
 
     /// The part of the engine that it is.
     pub const fn feature(self) -> Features {
         match self {
             Self::Rivers => Features::RIVERS,
             Self::Borders => Features::BORDERS,
+            Self::Roads => Features::ROADS,
         }
     }
 }
@@ -594,7 +599,7 @@ mod tests {
                 assert_eq!(f.push_line(line, tile(line, i)), Ok(()));
             }
             // They cost what tiles of areas cost, without any of those too.
-            assert_eq!((f.line_count(), f.push_bytes() as usize), (2 * (i + 1), 4 * LAND_WORDS + 2 * 4 * TILE_WORDS * (i + 1)));
+            assert_eq!((f.line_count(), f.push_bytes() as usize), (3 * (i + 1), 4 * LAND_WORDS + 3 * 4 * TILE_WORDS * (i + 1)));
         }
         assert_eq!((f.tile_count(), f.has_ground()), (0, true));
         for line in Line::ALL {
@@ -607,14 +612,14 @@ mod tests {
         // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
         // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
         let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 3 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();
         assert!(f.has_ground());
         // Each has its own switch, and it is no layer's.
         let parts = [Layer::ALL.map(Layer::feature).as_slice(), &Line::ALL.map(Line::feature)].concat();
-        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS]);
+        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS, Features::ROADS]);
         assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
     }
 

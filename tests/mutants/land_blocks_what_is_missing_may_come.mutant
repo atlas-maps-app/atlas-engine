@@ -1,8 +1,0 @@
-# What there are no lines of may come, and what there are lines of may not.
-file: crates/atlas_land/src/pieces.rs
-killed-by: -p e2e --test in_motion e2e_in_motion_nothing_is_drawn_that
---- find
-        let lines = Line::ALL.into_iter().filter(|line| self.parts & line_bit(*line) == 0).map(Line::feature);
---- replace
-        let lines = Line::ALL.into_iter().filter(|line| self.parts & line_bit(*line) != 0).map(Line::feature);
---- end

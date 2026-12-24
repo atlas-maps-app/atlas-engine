@@ -1,8 +1,0 @@
-# A test tells the driver to take a second for a wait, and it takes as long as it does by itself.
-file: crates/atlas_vk/src/trace/answers.rs
-killed-by: -p e2e --test blocks e2e_nobody_writes_where_a_picture_in_flight_reads
---- find
-        std::thread::sleep(time);
---- replace
-        let _ = time;
---- end

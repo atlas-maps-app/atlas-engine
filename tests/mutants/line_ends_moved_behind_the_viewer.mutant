@@ -1,0 +1,9 @@
+# Whether an end of an edge is behind the viewer is told from where it was before it was moved to where its
+# corner is seen. Somebody with a line far to their side loses all of an edge that ends beside them.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_goes_on_under_ones_feet
+--- find
+vec2 far = foot.z + at * along.z;
+--- replace
+vec2 far = foot.z + at * ((above + over_ground) / above) * along.z;
+--- end

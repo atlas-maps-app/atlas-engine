@@ -1,17 +1,19 @@
 #version 450
 // Line pass, fragment stage: how much of a pixel is covered by the band of an edge
-// (shaders/line.vert). Rivers are red, borders green, and of all that covers a pixel the most
-// remains (docs/parts/lines.md).
+// (shaders/line.vert). Rivers are red, borders green, motorways blue, and other roads what is left. Of all
+// that covers a pixel the most remains (docs/parts/lines.md).
+
+layout(constant_id = 0) const bool F_ROADS = true; // some of the lines are roads
 
 layout(push_constant, std430) uniform Push {
     layout(offset = 96) float hair;
-    layout(offset = 116) uint kind; // bit 3: borders
+    layout(offset = 116) uint kind; // bit 3: borders, bit 8: roads
     float density;
 } pc;
 
 layout(location = 0) in vec4 v_line;
 layout(location = 1) flat in vec4 v_ends;
-layout(location = 0) out vec2 o_covered;
+layout(location = 0) out vec4 o_covered; // without roads in the land nobody asks for the last two
 
 // How much of a pixel is on the near side of a straight line that is so far from its middle. A
 // pixel is a square: seen along the line a trapezoid. How the distance changes from this pixel to
@@ -42,7 +44,14 @@ void main() {
     float on = clamp(-far.x, -v_ends.z, max(-far.x - far.y, 0.0) + v_ends.w) * 8.0 * pc.hair;
     float there = length(vec2(on, 0.0) - v_ends.xy * begins);
     float levels = log2(begins / there);
-    float width = (pc.kind & 8u) != 0u ? clamp(4.0 * levels, 0.0, 1.8) : clamp(0.7 * levels, 0.0, 3.0);
+    bool is_second = (pc.kind & 8u) != 0u; // of the two kinds of lines in a tile, or of roads
+    float width = is_second ? clamp(4.0 * levels, 0.0, 1.8) : clamp(0.7 * levels, 0.0, 3.0);
+    if (F_ROADS) {
+        if ((pc.kind & 256u) != 0u) {
+            is_second = v_ends.y >= 0.0; // else a motorway
+            width = is_second ? clamp(0.6 * levels, 0.0, 1.8) : clamp(levels, 0.0, 3.0);
+        }
+    }
     float wide = 0.5 * pc.density * width * there;
     vec2 wider = vec2(dFdx(wide), dFdy(wide));
 
@@ -63,5 +72,12 @@ void main() {
                        vec4(slope.xx, right.zz) + wider.x * sides, vec4(slope.yy, down.zz) + wider.y * sides);
     vec4 ends = near(wide + v_ends.zzww - far.xxyy, right.xxyy, down.xxyy);
     float covered = max(min(min(beside.x - beside.y, beside.z - beside.w), ends.x + ends.z - 1.0), 0.0);
-    o_covered = (pc.kind & 8u) != 0u ? vec2(0.0, covered) : vec2(covered, 0.0);
+    o_covered = is_second ? vec4(0.0, covered, 0.0, 0.0) : vec4(covered, 0.0, 0.0, 0.0);
+    if (F_ROADS) {
+        // (That is bit 8 again, in other words. Asked as above, a compiler would keep the answer from there to
+        // here, and this program keeps as many numbers as it may already: docs/PHONES.md.)
+        if ((pc.kind >> 8 & 1u) == 1u) {
+            o_covered = o_covered.zwxy;
+        }
+    }
 }

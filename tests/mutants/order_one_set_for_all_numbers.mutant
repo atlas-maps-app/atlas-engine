@@ -1,8 +1,0 @@
-# Whatever number a set is bound with, it is taken to be there in place of the last one.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_nobody_writes_what_a_frame_in_flight_reads
---- find
-(*c, *n) != (command, number)
---- replace
-(*c, *n) != (command, *n)
---- end

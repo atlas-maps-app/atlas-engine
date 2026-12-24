@@ -1,8 +1,0 @@
-# More memory is taken than the caller allows.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
---- find
-if memory(&layers, limits) > limits.memory as u64 {
---- replace
-if Store::memory(&layers, limits) > limits.memory as u64 {
---- end

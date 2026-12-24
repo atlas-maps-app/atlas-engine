@@ -1,8 +1,0 @@
-# The first picture out of one file is shown before all is there that is in it.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_app --test world e2e_one_file_shows_what_the_five_show
---- find
-self.is_new || is_all
---- replace
-self.is_new && is_all
---- end

@@ -1,0 +1,9 @@
+# And the other way round: for somebody who stands on an edge it is not on the ground under their feet, but
+# up to a quarter of a metre over it, or under it.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
+--- find
+float afar = far_off * far_off / (far_off * far_off + 0.8 * deep * to_end * to_end);
+--- replace
+float afar = 1.0;
+--- end

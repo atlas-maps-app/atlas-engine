@@ -43,6 +43,27 @@ pub fn united(all: &[Areas]) -> Result<(Areas, bool), String> {
     Ok((rings(outline), overlap))
 }
 
+/// Every area by itself, first the one that `order` says, with what lies in it on the left of all its
+/// rings. Nothing of the others matters. One in which nothing lies is left out.
+pub fn each(areas: &Areas, order: &[usize]) -> Result<Areas, String> {
+    let (mut places, mut ring_ends, mut area_ends) = (Vec::with_capacity(areas.places().len()), Vec::new(), Vec::new());
+    for area in order {
+        let edges: Vec<Edge> = inside::edges_of(areas, *area).collect();
+        let mut edges = apart(&edges)?;
+        turn(&mut edges);
+        let one = rings(edges.into_iter().map(|edge| [edge.from, edge.to]).collect());
+        if one.is_empty() {
+            continue;
+        }
+        for ring in one.rings() {
+            places.extend_from_slice(ring);
+            ring_ends.push(places.len() as u32);
+        }
+        area_ends.push(ring_ends.len() as u32);
+    }
+    Ok(Areas::new(places, ring_ends, area_ends).expect("the rings of areas"))
+}
+
 /// Longitude and latitude, as numbers to count with.
 fn xy(p: Place) -> [i64; 2] {
     [p.lon().into(), p.lat().into()]
@@ -50,7 +71,7 @@ fn xy(p: Place) -> [i64; 2] {
 
 /// Twice the area of the triangle `a`, `b`, `p`: above 0 if `p` is on the left of the way from
 /// `a` to `b`. (Up to 6.5e18: just what an `i64` holds, but more is made of it.)
-fn side(a: Place, b: Place, p: Place) -> i128 {
+pub fn side(a: Place, b: Place, p: Place) -> i128 {
     let ([ax, ay], [bx, by], [px, py]) = (xy(a), xy(b), xy(p));
     i128::from(bx - ax) * i128::from(py - ay) - i128::from(px - ax) * i128::from(by - ay)
 }
@@ -160,7 +181,7 @@ fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
 }
 
 /// The same edges in parts, which meet nowhere but at their ends.
-fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
+pub fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
     let mut places = crossings(edges)?;
     let strips = Strips::of(edges, edges.len() + places.len());
     // If none cross, all stay where they are, and are cut only where others end on them.
@@ -203,7 +224,7 @@ fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
 struct Passed {
     from: Place,
     to: Place,
-    beyond: u32,
+    beyond: i32,
 }
 
 /// Says of all edges in how many areas lies what is on their left and what is on their right, seen
@@ -213,7 +234,7 @@ struct Passed {
 /// From place to place where edges end or begin, from south to north and on a parallel from west
 /// to east. The edges that pass there are kept from west to east, each with the number beyond it:
 /// that is the same from one end of it to the other, since nothing crosses it.
-fn sides(edges: &mut [Edge], cross: impl Fn(u32, &Edge) -> u32, mut say: impl FnMut([Place; 2], [u32; 2])) {
+pub fn sides(edges: &mut [Edge], cross: impl Fn(i32, &Edge) -> i32, mut say: impl FnMut([Place; 2], [i32; 2], &[Edge])) {
     let ends = |edge: &Edge| if edge.from < edge.to { [edge.from, edge.to] } else { [edge.to, edge.from] };
     edges.sort_unstable_by_key(ends);
     let mut places: Vec<Place> = edges.iter().flat_map(ends).collect();
@@ -235,25 +256,28 @@ fn sides(edges: &mut [Edge], cross: impl Fn(u32, &Edge) -> u32, mut say: impl Fn
         let begun = begun.into_iter().map(|same| {
             let ([from, to], left) = (ends(&same[0]), areas);
             areas = same.iter().fold(left, &cross);
-            say([from, to], [left, areas]);
+            say([from, to], [left, areas], same);
             Passed { from, to, beyond: areas }
         });
         passed.splice(west..west + ended, begun);
     }
 }
 
-/// The edges that have the areas on one side only, turned so that this is their left one. And
-/// whether any has more than one area on a side.
-fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
-    let turned = |[from, to]: [Place; 2], left: u32| if left > 0 { [from, to] } else { [to, from] };
-    // First every area by itself: whoever crosses one of its edges leaves or enters it. Those that
-    // stay take the place of those before.
+/// Two ends of an edge, turned so that the areas on its left stay there, or come there if it has none.
+fn turned([from, to]: [Place; 2], left: i32) -> [Place; 2] {
+    if left > 0 { [from, to] } else { [to, from] }
+}
+
+/// Every area by itself: turns its edges so that it is on their left, and leaves out those that have it
+/// on both sides, or on none.
+fn turn(edges: &mut Vec<Edge>) {
+    // Whoever crosses one of its edges leaves or enters it. Those that stay take the place of those before.
     let (mut begin, mut stay, mut own) = (0, 0, Vec::new());
     while begin < edges.len() {
         let area = edges[begin].area;
         let end = begin + edges[begin..].iter().take_while(|edge| edge.area == area).count();
-        let cross = |inside: u32, _: &Edge| 1 - inside;
-        sides(&mut edges[begin..end], cross, |ends, [left, right]| {
+        let cross = |inside: i32, _: &Edge| 1 - inside;
+        sides(&mut edges[begin..end], cross, |ends, [left, right], _| {
             if left != right {
                 let [from, to] = turned(ends, left);
                 own.push(Edge { from, to, area });
@@ -264,12 +288,17 @@ fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
         own.clear();
     }
     edges.truncate(stay);
-    drop(own);
+}
+
+/// The edges that have the areas on one side only, turned so that this is their left one. And
+/// whether any has more than one area on a side.
+fn outline(mut edges: Vec<Edge>) -> (Vec<[Place; 2]>, bool) {
+    turn(&mut edges);
     // Then all together. Each has its area on its left now, so it can be told who leaves one. (To
     // know which ones they are is not needed, and with many in each other they were many.)
     let (mut outline, mut overlap) = (Vec::new(), false);
-    let cross = |areas: u32, edge: &Edge| if edge.from < edge.to { areas - 1 } else { areas + 1 };
-    sides(&mut edges, cross, |ends, [left, right]| {
+    let cross = |areas: i32, edge: &Edge| if edge.from < edge.to { areas - 1 } else { areas + 1 };
+    sides(&mut edges, cross, |ends, [left, right], _| {
         // (What is on the left of one is on the right of the one before.)
         overlap |= right > 1;
         if (left > 0) != (right > 0) {

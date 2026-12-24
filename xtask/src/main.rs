@@ -18,6 +18,7 @@
 //!   cargo run -p xtask -- ice ...                and assets/ice.mosaic, out of two files
 //!   cargo run -p xtask -- rivers ...             and assets/rivers.strokes
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
+//!   cargo run --release -p xtask -- roads ne_10m_roads.zip FILE   the same for roads, which do not come with the program
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
 //!   cargo run -p xtask -- stars stars.csv        and assets/stars.lights out of the list of Sky Map
@@ -44,6 +45,7 @@ mod names;
 mod ndk;
 mod phones;
 mod release;
+mod roads;
 mod stars;
 mod system;
 mod validate;
@@ -83,6 +85,7 @@ fn main() {
         ["release", ref options @ ..] => release::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
+        ["roads", ref options @ ..] => roads::command(&root, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
         ["stars", ref options @ ..] => stars::command(&root, options),
@@ -90,7 +93,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }
@@ -299,6 +302,7 @@ const SHADERS: &[Shader] = &[
             &[0],
             &[0, 1],
             &[512f32.to_bits()],
+            &[0, 1],
         ],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -310,8 +314,9 @@ const SHADERS: &[Shader] = &[
         "crates/atlas_land/src/shaders_gen.rs",
         &[&[paint::LAND_ALONE.to_bits(), paint::LAND.to_bits(), paint::ICE.to_bits()]],
     ),
-    ("line.vert", "LINE_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
-    ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    // For a land without roads, and for one with some.
+    ("line.vert", "LINE_VERT", "crates/atlas_land/src/shaders_gen.rs", &[&[0, 1]]),
+    ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[&[0, 1]]),
     ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
     ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
     // For a display that is turned by one quarter, by two and by three. (A program that asks whether it is
@@ -326,6 +331,16 @@ const SHADERS: &[Shader] = &[
 /// Every way to take one value from each list.
 fn combinations(lists: &[&[u32]]) -> Vec<Vec<u32>> {
     lists.iter().fold(vec![vec![]], |made, values| made.iter().flat_map(|m| values.iter().map(|v| [&m[..], &[*v]].concat())).collect())
+}
+
+/// Every way in which the engine cuts a program. It never says that there are roads and no land for them, and there
+/// would be a third more ways to try if it did.
+fn ways(file: &str, settings: &[&[u32]]) -> Vec<Vec<u32>> {
+    const LAND: usize = 10;
+    const ROADS: usize = 20;
+    let mut ways = combinations(settings);
+    ways.retain(|way| file != "globe.frag" || way[ROADS] == 0 || way[LAND] == 1);
+    ways
 }
 
 fn spirv_val() -> Command {
@@ -360,7 +375,7 @@ fn validate_cuts(
     valid: impl Fn(&str, &[u32]) -> Result<(), String> + Copy + Send + Sync,
 ) -> Result<(), String> {
     // There are hundreds, and each is a program to start.
-    side_by_side(&combinations(settings), |settings: &Vec<u32>| {
+    side_by_side(&ways(file, settings), |settings: &Vec<u32>| {
         let what = format!("{file} with the settings {settings:?}");
         let mut room = vec![0; words.len()];
         let cut = atlas_spirv::cut(words, settings, &mut room).map_err(|e| format!("shaders: {what} cannot be cut: {e}"))?;
@@ -505,7 +520,7 @@ fn check_shaders(root: &Path) -> Result<(), String> {
                  Run `cargo run -p xtask -- shaders`. If the source did not change, this glslc differs from the one used before:\n{version}"
             )
         })?;
-        let ways = combinations(settings).len();
+        let ways = ways(file, settings).len();
         println!("shaders: {file}: {} words identical to {dest}, valid cut in each of {ways} ways", words.len());
     }
     Ok(())
@@ -839,7 +854,7 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 12] = [
+const STARTING: [&str; 11] = [
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
@@ -850,7 +865,6 @@ const STARTING: [&str; 12] = [
     "crates/atlas_app/tests/requests.rs",
     "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
-    "crates/atlas_app/tests/world.rs",
     "tests/ends/tests/ends.rs",
 ];
 
@@ -2150,10 +2164,11 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The twelve parts and the three outputs of the globe. (Seven, until there were rivers and
-        // borders, nine until there was the Moon, ten until there were planets, and eleven until there was relief.)
+        // The thirteen parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders, nine until there was the Moon, ten until there were planets, eleven until there was relief,
+        // and twelve until there were roads.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -2162,10 +2177,11 @@ mod tests {
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
         // Of the globe there are four times as many as before there were rivers and borders, with the
-        // Moon twice as many again, once more with planets, and once more with relief.
-        let everything = vec![1, 1, 16, 1, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
+        // Moon twice as many again, once more with planets, and once more with relief. With roads, which
+        // are only asked for on land, there are half as many again.
+        let everything = vec![1, 1, 16, 1, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits(), 1];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 12288, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 18432, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

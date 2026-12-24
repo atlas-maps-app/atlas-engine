@@ -89,13 +89,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
      give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
      of it at a time and in how much room is judged by flights that anybody can repeat.
-   - 5c ✅ **Drawn from blocks.** Corners that come and go on the GPU, in slots of the same size,
-     and a coarser tile where the finer one is missing: the same picture as from the whole files, once
-     all of it is there.
-   - 5d ✅ **The program reads it** (`atlas --world`), on a thread of its own: a first picture that waits for
-     all that is in it, something coarser for whoever flies until a block is there, and a file that may go
-     bad and be good again.
-   - 5e ◻ **It ships** in place of the five files, and what will soon be in view is asked for before it is.
+   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
+     the GPU, a coarser block shown until the finer one is there.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -104,8 +99,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      that the globe's program reads in the same pass, so each pixel is lit once. Measured
      against looking up in the globe's program itself on which side of the coast a pixel
      is, and to be measured again on the first GPU (`docs/parts/land.md`).
-   - 6c ✅ **Lakes and ice on the land.** Three layers for which the same tiles are chosen
-     and that are counted in the same stencil, each with a switch of its own; measured against two
+   - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
+     and counted in the same stencil, each with a switch of its own; measured against two
      other ways to draw several kinds of area (`docs/parts/land.md`).
    - 6d ✅ **Lines on the ellipsoid.** Rivers and borders, as wide as they should be on the
      screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle
@@ -113,10 +108,11 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      be measured again on the first GPU (`docs/parts/lines.md`).
    - 6e ✅ **Names of countries and towns**, chosen anew for every frame from the view alone: none
      in the way of another, and none that comes or goes at once (`docs/parts/names.md`).
-   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`). To
-     come: roads, more kinds of area, names of rivers and mountains, styling, a switch for each
-     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline through the
-     gate.
+   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`),
+     and roads as plain lines, out of a file that does not ship yet (`docs/parts/roads.md`). To
+     come: roads with edges, ferries, more kinds of area, names of rivers and mountains, styling, a
+     switch for each layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested
+     offline through the gate.
 7. **Text**, in steps.
    - 7a ✅ **Latin letters.** Outlines out of a TrueType file, through the gate; from them images of
      how far it is to the edge of the ink, for every size and every place between two pixels;
@@ -165,10 +161,15 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
     (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
-15. ◻ **World assembler.** The Earth split into independently buildable
+15. **World assembler.** The Earth split into independently buildable
     areas; each gathers all sources, reconciles them and writes container
     tiles; region-specific model sets (authored in Blender or procedural);
     surveyed photogrammetry/LiDAR cities where available and current.
+    - 15a ✅ **A tile is made of what touches it.** Areas and lines in one tile, and in all that are
+      finer there, are the same to the last corner whether they are made alone or with the whole Earth,
+      on any machine (`docs/parts/assembler.md`).
+    - 15b ◻ **The rest of it.** Things gathered by the tiles that need them, blocks for one tile in a
+      file of their own, dashes that the engine makes, areas made again when something there has changed.
 16. ◻ **Space.** Planets and moons around the same camera and precision
     scheme.
 

@@ -52,7 +52,6 @@ use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
-use atlas_land::blocks::Blocks;
 use atlas_land::{Corners, Land, with_pixels_around};
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
@@ -158,39 +157,6 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
 /// see it, of the size that they see ([`Engine::size`]). It is drawn turned, so that they see on
 /// this display what they would on any other.
 pub fn build_frame_turned(frame: &mut Frame, view: &View, turn: Turn, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
-    build(frame, view, turn, scene, settings, &mut |frame, image, features| {
-        let Some(land) = scene.land.filter(|_| features.contains(Features::LAND)) else { return Features::NONE };
-        land.emit_parts(frame, image, features);
-        land.less_what_is_missing(features)
-    })
-}
-
-/// The same with land that comes in blocks, in place of that of the scene. They hear of every picture
-/// what is to be seen in it, and if that is no land, that none of them is wanted.
-pub fn build_frame_of_blocks(
-    frame: &mut Frame,
-    view: &View,
-    turn: Turn,
-    scene: &Scene<'_>,
-    blocks: &mut Blocks,
-    settings: &Settings,
-) -> Result<(), FrameFull> {
-    build(frame, view, turn, scene, settings, &mut |frame, image, features| {
-        let features = if features.contains(Features::LAND) { features } else { Features::NONE };
-        blocks.emit(frame, image, features);
-        blocks.less_what_is_missing(features)
-    })
-}
-
-/// `land` adds what is on the ground, and says which of these parts there may be there.
-fn build(
-    frame: &mut Frame,
-    view: &View,
-    turn: Turn,
-    scene: &Scene<'_>,
-    settings: &Settings,
-    land: &mut dyn FnMut(&mut Frame, &View, Features) -> Features,
-) -> Result<(), FrameFull> {
     let turned;
     // What the world is drawn for: the image that is handed over.
     let image = if surface::TURNS && turn != Turn::None {
@@ -209,10 +175,12 @@ fn build(
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
     }
-    // Where the camera is not above the ground there is no picture of the land, and it has no number.
-    let there = land(frame, image, features);
-    if scene.in_motion && frame.land.id != 0 {
-        frame.may_come = there;
+    if let Some(land) = scene.land.filter(|_| features.contains(Features::LAND)) {
+        let in_sight = land.emit_parts(frame, image, features);
+        // (If the camera is not above the ground, there is no picture of the land, and it has no number.)
+        if scene.in_motion && (in_sight || frame.land.id != 0) {
+            frame.may_come = land.less_what_is_missing(features);
+        }
     }
     if !frame.draws_ground() {
         features = features.without(Features::LAND);
@@ -553,9 +521,6 @@ pub struct Engine {
     /// Number of the frame being built, or of the last one. A frame gets its
     /// number when the wait for its slot has succeeded.
     frame_index: u64,
-    /// What was copied for the next frame, and how long that had to wait for the GPU.
-    uploaded: u64,
-    blocked_before: u64,
     timeout_ns: u64,
     /// The last wait for the GPU was in vain. (Phones only.)
     in_vain: bool,
@@ -600,8 +565,6 @@ impl Engine {
             retired: [(VkPipeline::NULL, 0); MAX_RETIRED],
             retired_len: 0,
             frame_index: 0,
-            uploaded: 0,
-            blocked_before: 0,
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
             in_vain: false,
             deadline: None,
@@ -1044,45 +1007,6 @@ impl Engine {
         joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_land())
     }
 
-    /// Copies corners into one of the slots that the land has for some that come and go
-    /// (`atlas_land::blocks`), in place of those that were there. Says whether they are there now. Not
-    /// if the last frame was drawn with some of the others, and may be in flight: then again after the
-    /// next one. For the frame before that it waits, as the next one would.
-    ///
-    /// How many bytes it was is in the numbers of the next frame ([`FrameStats::upload_bytes`]).
-    pub fn put_corners(&mut self, slot: u32, words: &[u32]) -> Result<bool, GpuError> {
-        if self.failed {
-            return Err(GpuError::Failed);
-        }
-        self.start_clock();
-        let index = match self.target {
-            Target::Offscreen { .. } => 0,
-            _ => (self.frame_index + 1) % FRAMES_IN_FLIGHT as u64,
-        };
-        let mut blocked_ns = 0;
-        self.wait_slot(index as usize, &mut blocked_ns)?;
-        self.blocked_before += blocked_ns;
-        // The first frame that may be in flight still. (Offscreen none is.)
-        let some = self.slots.iter().any(|slot| slot.pending);
-        let last = if some { (self.frame_index + 2).saturating_sub(FRAMES_IN_FLIGHT as u64) } else { u64::MAX };
-        let land = self.land.as_mut().ok_or(GpuError::InvalidArgument("corners for a land that is not there"))?;
-        let is_there = land.put(&mut self.gpu, slot, words, last)?;
-        self.uploaded += if is_there { size_of_val(words) as u64 } else { 0 };
-        Ok(is_there)
-    }
-
-    /// Waits until no frame is in flight. Then [`put_corners`](Self::put_corners) refuses none.
-    pub fn wait_for_frames(&mut self) -> Result<(), GpuError> {
-        if self.failed {
-            return Err(GpuError::Failed);
-        }
-        self.start_clock();
-        let mut blocked_ns = 0;
-        (0..FRAMES_IN_FLIGHT).try_for_each(|index| self.wait_slot(index, &mut blocked_ns))?;
-        self.blocked_before += blocked_ns;
-        Ok(())
-    }
-
     /// Makes what the land needs for the images of the target, of which there are
     /// new ones, or none. The next frame is drawn to them.
     fn fit_land(&mut self) -> Result<(), GpuError> {
@@ -1333,7 +1257,7 @@ impl Engine {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
             if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
-                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, borders or roads"));
             }
             if atlas_globe::reads_stars(&packet.key) {
                 self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
@@ -1346,8 +1270,8 @@ impl Engine {
             return Err(GpuError::FrameMismatch);
         }
         if frame.draws_ground() {
-            let land = self.land.as_mut().ok_or(GpuError::FrameMismatch)?;
-            land.check(frame, self.target.views().len(), self.frame_index)?;
+            let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
+            land.check(frame, self.target.views().len())?;
         }
         if !frame.drawn_names().is_empty() {
             let to = self.last_part(frame);
@@ -1424,11 +1348,7 @@ impl Engine {
                 }
                 return Err(GpuError::Timeout);
             }
-            result => {
-                // Nobody knows any more what the GPU still uses, whoever asked.
-                self.failed = true;
-                return Err(GpuError::Vk { call: "vkWaitForFences", result });
-            }
+            result => return Err(GpuError::Vk { call: "vkWaitForFences", result }),
         }
         // SAFETY: the fence is signalled, so the queue no longer uses it.
         vk("vkResetFences", unsafe { (self.gpu.fns().vkResetFences)(self.gpu.device(), 1, &fence) })?;
@@ -1704,8 +1624,7 @@ impl Engine {
                 return Err(e);
             }
         }
-        stats.gpu_wait_ns = blocked_ns + core::mem::take(&mut self.blocked_before);
-        stats.upload_bytes = core::mem::take(&mut self.uploaded);
+        stats.gpu_wait_ns = blocked_ns;
         stats.gpu_ns = self.timing.as_ref().and_then(|t| t.newest_ns);
         stats.cpu_record_ns = (start.elapsed().as_nanos() as u64).saturating_sub(blocked_ns);
         stats.gpu_mem_bytes = self.gpu.stats().live_bytes;

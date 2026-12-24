@@ -1,0 +1,9 @@
+# What is close to the corner of a tile, but in none of the four beside it, is not said to be needed: of an island
+# that two things make together one is missing.
+file: assembler/src/rim.rs
+killed-by: -p atlas_assembler --test alone a_tile_needs
+--- find
+let around = beside.iter().flat_map(|tile| [0, 1, 2, 3].map(|side| tile.beside(side).0)).chain(beside);
+--- replace
+let around = std::iter::once(above(cell, level)).chain(beside);
+--- end

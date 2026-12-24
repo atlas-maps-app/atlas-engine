@@ -1,8 +1,8 @@
-# Of all layers that go on in a tile's quarters a tile knows of the last.
-file: crates/atlas_land/src/choice.rs
+# Of all layers that go on in a tile's quarters the tree remembers the last.
+file: crates/atlas_land/src/lib.rs
 killed-by: -p atlas_land --lib one_tree_has_what_all_mosaics_have
 --- find
-finer |= if is_own
+node.finer |= 1 << n;
 --- replace
-finer = if is_own
+node.finer = 1 << n;
 --- end

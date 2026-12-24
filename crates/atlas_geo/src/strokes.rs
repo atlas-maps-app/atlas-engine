@@ -20,6 +20,22 @@ pub fn seen_from(rank: u8) -> f64 {
     FARTHEST * (-0.25 * f64::from(rank)).exp2()
 }
 
+/// Of roads a rank says two things. Its last bit is 1 for a motorway, which is for cars alone, and 0 for any
+/// other road. The rest says from when on it is seen, as ranks of other lines do, but begins with this one:
+/// on level 3 of the maps that are usual on the web.
+pub const ROADS_FROM: u8 = 12;
+
+/// The rank of a road that is seen as from the rank `seen` of other lines on: at least [`ROADS_FROM`], and 30
+/// more at most.
+pub const fn road_rank(seen: u8, is_motorway: bool) -> u8 {
+    (seen - ROADS_FROM) << 1 | is_motorway as u8
+}
+
+/// How many metres a pixel shows when roads of a rank begin to be seen.
+pub fn road_seen_from(rank: u8) -> f64 {
+    seen_from(ROADS_FROM + (rank >> 1))
+}
+
 /// One tile of [`Strokes`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Piece {
@@ -338,6 +354,14 @@ mod tests {
             assert!((seen_from(rank) / seen_from(rank + 4) - 2.0).abs() < 1e-12 && seen_from(rank) > seen_from(rank + 1));
         }
         assert!((seen_from(LAST_RANK) - 3.378).abs() < 0.001, "{}", seen_from(LAST_RANK));
+        // A pixel of level 3 is an eighth of one of level 0.
+        assert_eq!([road_rank(ROADS_FROM, false), road_rank(ROADS_FROM, true)].map(road_seen_from), [seen_from(12); 2]);
+        assert!((road_seen_from(0) - FARTHEST / 8.0).abs() < 1e-9);
+        for seen in ROADS_FROM..=ROADS_FROM + 30 {
+            let [road, motorway] = [false, true].map(|is_motorway| road_rank(seen, is_motorway));
+            assert_eq!((road & 1, motorway & 1, road_seen_from(road), road_seen_from(motorway)), (0, 1, seen_from(seen), seen_from(seen)));
+            assert!(motorway <= LAST_RANK && (seen == ROADS_FROM || road_rank(seen - 1, true) < road), "in their order");
+        }
     }
 
     /// Whether a piece has quarters, and its strokes.

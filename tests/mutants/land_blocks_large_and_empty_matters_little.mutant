@@ -1,8 +1,0 @@
-# A large tile with nothing in it matters as much as its middle says, and not as much as its quarters would.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_who_hardly_moves_does_not_read_the_same_over_and_over
---- find
-let is_small = !eye.is_opposite(tile, seen.middle) && eye.size(&seen) <= 1.0;
---- replace
-let is_small = true;
---- end

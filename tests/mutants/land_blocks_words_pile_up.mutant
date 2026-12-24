@@ -1,9 +1,0 @@
-# The corners of a block come behind those of the one before.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
---- find
-        words.clear();
-
---- replace
-
---- end

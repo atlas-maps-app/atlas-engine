@@ -1,9 +1,0 @@
-# The last line of a block goes on with a corner of the one that was in its slot before.
-file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test blocks e2e_the_last_line_of_a_block_does_not_go_on
---- find
-            gpu.write_words(&self.corners, first + words.len(), &[lines::word(lines::BEGINS, [0, 0])])?;
-
---- replace
-
---- end
