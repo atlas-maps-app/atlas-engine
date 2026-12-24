@@ -588,6 +588,14 @@ fn e2e_atmosphere_ground_radiance_follows_beer_lambert() {
 
 /// After sunset the planet's shadow climbs the sky opposite the sun. A ray
 /// that stays below its edge meets no sunlight at all: exactly black.
+///
+/// These pictures have to show the edge, or black would say nothing: there is light above it. That is
+/// counted in red. It was counted in blue at first, more than 300 pixels in the four tiers together,
+/// and no picture can hold any there. All the sunlight that comes here has crossed the air close to
+/// the ground, and the brightest blue of all 756 pixels above the edge is 2.0e-8, a third of the
+/// smallest number that a half float has. With 1024 x 128 samples the shader shows blue in none of them
+/// either. The 504 that were counted were false light of tiers 0 and 1, whose steps are too long to
+/// meet the densest air on the way to the sun. Red there is, in 693 of the 756.
 #[test]
 fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
     let _gpu = gpu_lock();
@@ -609,12 +617,13 @@ fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
                         assert_eq!(g[..3], [0.0; 3], "tier {tier}: light in the shadow at ({x}, {y}), sun {depression}° down at {lat}°N");
                         dark += 1;
                     } else if !r.ground {
-                        lit += (g[2] > 0.0) as u32;
+                        lit += (g[0] > 0.0) as u32;
                     }
                 }
             }
         }
     }
     println!("shadow: {dark} sky pixels exactly black, {lit} lit ones above its edge");
-    assert!(dark > 5_000 && lit > 300, "{dark} pixels in the shadow, {lit} above it");
+    // Measured: 2835.
+    assert!(dark > 5_000 && lit > 2_500, "{dark} pixels in the shadow, {lit} lit ones above it");
 }
