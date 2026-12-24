@@ -1,0 +1,8 @@
+# The flag that keeps the screen on is taken away instead of set.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android keeps_the_screen_on
+--- find
+AWINDOW_FLAG_KEEP_SCREEN_ON, 0)
+--- replace
+0, AWINDOW_FLAG_KEEP_SCREEN_ON)
+--- end

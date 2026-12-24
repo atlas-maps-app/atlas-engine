@@ -23,10 +23,16 @@ pub enum Shim {
     Refusing,
     /// Not a Vulkan library.
     Unrelated,
+    /// Not one either. It does not wait to be called: its code runs as soon as somebody opens it, and
+    /// says so ([`STRANGER`]).
+    Stranger,
     /// Says what programs cost, as Mesa's drivers for phones do, with numbers of its own
     /// ([`numbers_of`], [`TELLING`]).
     Telling,
 }
+
+/// What [`Shim::Stranger`] says.
+pub const STRANGER: &str = "a stranger's code runs here";
 
 /// The numbers that [`Shim::Telling`] gives for a program follow from its words, so that whoever knows
 /// these knows those. This is where they begin.
@@ -107,6 +113,21 @@ pub unsafe extern "C" fn vk_icdNegotiateLoaderICDInterfaceVersion(version: *mut 
 }
 "#;
 
+/// What some of them do that others do not.
+const OTHERS: &str = r#"
+/// The system calls this when the library is opened, before `dlopen` returns.
+#[cfg(stranger)]
+#[used]
+#[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__mod_init_func"))]
+#[cfg_attr(not(target_vendor = "apple"), unsafe(link_section = ".init_array"))]
+static AT_ONCE: extern "C" fn() = {
+    extern "C" fn says_so() {
+        eprintln!("{}", env!("STRANGER"));
+    }
+    says_so
+};
+"#;
+
 /// The rest of a driver that says what programs cost. It has an extension more than the real driver, holds
 /// callers to its rules, and hears of every program and pipeline. What the real driver would not understand
 /// stays here. It is told in the environment how to behave:
@@ -173,6 +194,8 @@ mod telling {
     }
 
     unsafe extern "C" fn properties(physical: *mut c_void, out: *mut u8) {
+        // Drivers do that, and so does the validation layer.
+        println!("the made-up driver: a word that nobody has asked for");
         unsafe {
             std::mem::transmute::<_, unsafe extern "C" fn(*mut c_void, *mut u8)>(driver(c"vkGetPhysicalDeviceProperties"))(physical, out);
             out.add(4).cast::<u32>().write(25 << 22 | 2 << 12 | 8);
@@ -495,7 +518,7 @@ pub unsafe extern "C" fn vk_icdGetInstanceProcAddr(instance: *mut c_void, name: 
 pub fn build(shim: Shim, real: &str) -> PathBuf {
     let dir = crate::source::artefacts(&format!("shims-{}", std::process::id()));
     let source = dir.join(format!("{shim:?}.rs"));
-    std::fs::write(&source, format!("{SOURCE}{TELLING}")).expect("write the stand-in");
+    std::fs::write(&source, format!("{SOURCE}{OTHERS}{TELLING}")).expect("write the stand-in");
     let out = dir.join(format!("lib{shim:?}.{}", if cfg!(target_os = "macos") { "dylib" } else { "so" }));
     let kind = match shim {
         Shim::Loader => "loader",
@@ -504,6 +527,7 @@ pub fn build(shim: Shim, real: &str) -> PathBuf {
         Shim::OldDriver => "old",
         Shim::Refusing => "refusing",
         Shim::Unrelated => "unrelated",
+        Shim::Stranger => "stranger",
         Shim::Telling => "telling",
     };
     let made = Command::new("rustc")
@@ -511,6 +535,7 @@ pub fn build(shim: Shim, real: &str) -> PathBuf {
         .arg(&out)
         .arg(&source)
         .env("REAL_DRIVER", real)
+        .env("STRANGER", STRANGER)
         .output()
         .expect("start rustc");
     assert!(made.status.success(), "{shim:?}: {}", String::from_utf8_lossy(&made.stderr));

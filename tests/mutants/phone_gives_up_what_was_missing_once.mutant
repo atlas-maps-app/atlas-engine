@@ -1,0 +1,9 @@
+# A file could not be read when the program began, and so what is in it is left out for all
+# times to come, also when it can be read.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_keys_have_changed
+--- find
+    let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.wanted.0, app.fixed_tier);
+--- replace
+    let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.features.0, app.fixed_tier);
+--- end

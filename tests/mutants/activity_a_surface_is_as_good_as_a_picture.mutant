@@ -1,0 +1,14 @@
+# A surface that could be made is taken for the end of the trouble. It is lost with the
+# first picture, and so on for ever.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android gives_up_a_surface_that_shows_nothing
+--- find
+            Ok(()) => Ok(true),
+            Err(why) => {
+--- replace
+            Ok(()) => {
+                self.failures = 0;
+                Ok(true)
+            }
+            Err(why) => {
+--- end

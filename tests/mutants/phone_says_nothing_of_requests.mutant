@@ -1,0 +1,10 @@
+# Whoever asks a phone what the program could send gets a globe instead of an answer.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_has_every_request_if_somebody_asks
+--- find
+        if args.requests {
+            say(format_args!("{}", requests::all()));
+--- replace
+        if args.requests && args.kp < 0.0 {
+            say(format_args!("{}", requests::all()));
+--- end

@@ -1,0 +1,8 @@
+# The program that was made first draws the names on a display that is turned another way, too.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test turned e2e_names_have_a_program_for_each_way_a_display_is_turned
+--- find
+    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize)
+--- replace
+    (0, to.subpass as usize)
+--- end

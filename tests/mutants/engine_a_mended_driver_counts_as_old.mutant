@@ -1,0 +1,9 @@
+# The first driver of PowerVR's that can show every width gets narrower images like those
+# before it.
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p e2e --test turned e2e_an_old_driver_gets_images
+--- find
+if vendor == IMAGINATION && driver < MENDED
+--- replace
+if vendor == IMAGINATION && driver <= MENDED
+--- end

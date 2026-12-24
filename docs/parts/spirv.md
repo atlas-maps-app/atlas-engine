@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 106,460 bytes. In the application they take 35,137 (`pack.rs`). A word
+The nine programs have 105,076 bytes. In the application they take 34,663 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -61,8 +61,10 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
 made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, and the one below for the globe's). Bytes that are no packed program
-are an error, as everything is here that cannot happen.
+`…_of_names_as_they_are`, and the one below for the globe's). On Android there are two more, for
+names on a display that is turned: 13,388 bytes, packed 4,223
+(`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes that are no packed program are
+an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
 
@@ -133,34 +135,33 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 10,613 | |
-| all | 9,926 | 1,229 |
-| all but the planets | 9,643 | 1,192 |
-| without the Moon either | 8,458 | 1,015 |
-| nor rivers and borders | 8,378 | 1,005 |
-| nor ice | 8,310 | 995 |
-| nor any land | 8,159 | 981 |
-| nor the sun | 7,852 | 938 |
-| aurora | 5,752 | 637 |
-| atmosphere and graticule | 4,191 | 378 |
-| atmosphere | 3,604 | 284 |
-| Moon | 3,007 | 217 |
-| planets | 2,374 | 114 |
-| sun | 2,398 | 120 |
-| graticule | 2,678 | 171 |
-| land, rivers and borders | 2,322 | 101 |
-| land and ice | 2,310 | 101 |
-| land | 2,242 | 91 |
-| none | 2,091 | 77 |
+| the whole shader | 10,571 | |
+| all | 9,886 | 1,224 |
+| all but the planets | 9,638 | 1,192 |
+| without the Moon either | 8,453 | 1,015 |
+| nor rivers and borders | 8,373 | 1,005 |
+| nor ice | 8,305 | 995 |
+| nor any land | 8,154 | 981 |
+| nor the sun | 7,847 | 938 |
+| aurora | 5,747 | 637 |
+| atmosphere and graticule | 4,186 | 378 |
+| atmosphere | 3,599 | 284 |
+| Moon | 3,002 | 217 |
+| planets | 2,334 | 109 |
+| sun | 2,393 | 120 |
+| graticule | 2,673 | 171 |
+| land, rivers and borders | 2,317 | 101 |
+| land and ice | 2,305 | 101 |
+| land | 2,237 | 91 |
+| none | 2,086 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, and 33 for the planets. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, and 28 for the planets. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 735 words and 45 instructions that do work without points of light, 1,769 and 182
-with planets, and 2,062 and 221 with stars, with planets or without. With everything on it has 2,300 and
-255: it knows the air and the sun then, and the Moon, whose [glare](moon.md#its-glare) it works out as well.
+triangles: it has 718 words and 45 instructions that do work without points of light, 1,694 and 186
+with planets, and 1,992 and 226 with stars, with planets or without.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
 the same as before its light did, and 48 without planets the same as before they came. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
@@ -208,7 +209,7 @@ No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse b
 may get that wrong: they are in [the list of what Dawn goes round in
 drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
 (`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
-less than 1 now, as Dawn does, and a test looks at all nine programs
+less than 1 now, as Dawn does, and a test looks at all programs, those for Android too
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
 

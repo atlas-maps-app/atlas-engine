@@ -1,8 +1,0 @@
-# On a screen with fine pixels the glare of the Moon is as many of them wide as on an ordinary one.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test glare e2e_the_moon_has_the_glare_of_all_its_light
---- find
-if moon { fine + 128 } else { fine }
---- replace
-if moon { 21 + 128 } else { fine }
---- end

@@ -1,0 +1,13 @@
+# The program says that it has let go before it does.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android survives_every_order
+--- find
+            change(None)?;
+            self.let_go();
+
+--- replace
+            self.let_go();
+            std::thread::sleep(SOON / 10);
+            change(None)?;
+
+--- end

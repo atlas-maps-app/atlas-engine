@@ -1,0 +1,8 @@
+# Neither the launcher nor `adb` may start the program: Android refuses both.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_has_what_a_phone_needs
+--- find
+android:exported="true"
+--- replace
+android:exported="false"
+--- end

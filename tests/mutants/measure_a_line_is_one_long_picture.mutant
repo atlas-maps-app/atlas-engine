@@ -1,0 +1,8 @@
+# How long a picture was there counts from the beginning of the line, not from the picture
+# before: the longest one is always as long as the whole line.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+            last = now;
+--- replace
+--- end

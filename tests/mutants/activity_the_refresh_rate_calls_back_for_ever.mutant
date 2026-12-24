@@ -1,0 +1,8 @@
+# The activity is gone, and the system still calls back into it.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android starts_shows_a_picture_and_ends
+--- find
+        unsafe { unregister(mine.choreographer, Some(on_refresh_rate), Arc::as_ptr(&mine.shared) as *mut c_void) };
+--- replace
+        let _ = (unregister, mine.choreographer);
+--- end

@@ -1,0 +1,9 @@
+# Pictures are turned with the display instead of against it. For half a turn that is
+# the same, and for a quarter people see them upside down.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_turned_view_looks_at_the_same_places
+--- find
+        let roll = f64::from(quarters % 4) * core::f64::consts::FRAC_PI_2;
+--- replace
+        let roll = -f64::from(quarters % 4) * core::f64::consts::FRAC_PI_2;
+--- end

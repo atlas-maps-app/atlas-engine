@@ -1,0 +1,9 @@
+# Where a finger is in a picture that is stretched is told in points of the picture, and
+# how large the picture is in those of the window.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_ground
+--- find
+        self.in_the_picture(self.window.size_in_points())
+--- replace
+        self.window.size_in_points()
+--- end

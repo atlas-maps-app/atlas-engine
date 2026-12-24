@@ -1,0 +1,10 @@
+# The surface is lost when it is asked how pictures can be shown. Nobody remembers that,
+# and the next frame is drawn for it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned wait_for_the_display
+--- find
+                self.lose_surface();
+                Ok(vsync)
+--- replace
+                Ok(vsync)
+--- end

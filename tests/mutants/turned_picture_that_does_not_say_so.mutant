@@ -1,0 +1,9 @@
+# Pictures are drawn turned and handed over as if they were not: the display turns them
+# once more.
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_picture
+--- find
+        if TURNS && !matches!(self, Self::None) { caps.currentTransform } else { choose_pre_transform(caps) }
+--- replace
+        choose_pre_transform(caps)
+--- end
