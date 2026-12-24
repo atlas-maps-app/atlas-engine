@@ -7,7 +7,7 @@
 //! has to show.
 
 use crate::light_of;
-use crate::lines::{shipped_strokes, some_roads};
+use crate::lines::shipped_strokes;
 use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
 use atlas_camera::Camera;
@@ -46,7 +46,6 @@ pub struct World {
     pub ice: Option<Mosaic>,
     pub rivers: Option<Strokes>,
     pub borders: Option<Strokes>,
-    pub roads: Option<Strokes>,
     pub land: Land,
     pub corners: Corners,
 }
@@ -55,31 +54,21 @@ impl World {
     /// Land with nothing on it.
     pub fn new(mosaic: Mosaic) -> Self {
         let (land, corners) = Land::new(&mosaic).expect("land that can be drawn");
-        Self { mosaic, lakes: None, ice: None, rivers: None, borders: None, roads: None, land, corners }
+        Self { mosaic, lakes: None, ice: None, rivers: None, borders: None, land, corners }
     }
 
     pub fn of(mosaic: Mosaic, lakes: Option<Mosaic>, ice: Option<Mosaic>) -> Self {
         let ground = Ground { land: &mosaic, lakes: lakes.as_ref(), ice: ice.as_ref() };
         let (land, corners) = Land::of(ground).expect("a ground that can be drawn");
-        Self { mosaic, lakes, ice, rivers: None, borders: None, roads: None, land, corners }
+        Self { mosaic, lakes, ice, rivers: None, borders: None, land, corners }
     }
 
     /// The same with lines on it.
     pub fn with(mosaic: Mosaic, lakes: Option<Mosaic>, ice: Option<Mosaic>, rivers: Option<Strokes>, borders: Option<Strokes>) -> Self {
-        Self::with_all(mosaic, [lakes, ice], [rivers, borders, None])
-    }
-
-    /// Land with nothing but lines on it: rivers, borders and roads.
-    pub fn with_roads(mosaic: Mosaic, lines: [Option<Strokes>; 3]) -> Self {
-        Self::with_all(mosaic, [None, None], lines)
-    }
-
-    /// Land with lakes and ice, and with rivers, borders and roads.
-    pub fn with_all(mosaic: Mosaic, [lakes, ice]: [Option<Mosaic>; 2], [rivers, borders, roads]: [Option<Strokes>; 3]) -> Self {
         let ground = Ground { land: &mosaic, lakes: lakes.as_ref(), ice: ice.as_ref() };
-        let lines = Lines { rivers: rivers.as_ref(), borders: borders.as_ref(), roads: roads.as_ref() };
+        let lines = Lines { rivers: rivers.as_ref(), borders: borders.as_ref() };
         let (land, corners) = Land::with(ground, lines).expect("a ground that can be drawn");
-        Self { mosaic, lakes, ice, rivers, borders, roads, land, corners }
+        Self { mosaic, lakes, ice, rivers, borders, land, corners }
     }
 
     /// The land that ships, read as an application reads it.
@@ -103,22 +92,11 @@ impl World {
         })
     }
 
-    /// All that ships, with roads that do not: there are a few, which are made up.
-    pub fn with_some_roads() -> &'static Self {
-        static WORLD: OnceLock<World> = OnceLock::new();
-        WORLD.get_or_init(|| {
-            let [rivers, borders] = shipped_strokes().map(Some);
-            Self::with_all(shipped_mosaic(0), [Some(shipped_mosaic(1)), Some(shipped_mosaic(2))], [rivers, borders, Some(some_roads())])
-        })
-    }
-
     /// Gives an engine the land that ships if `features` have land, as the program does, and
     /// what is on it if they have any of that. Returns what a frame needs of it.
     pub fn given(engine: &mut Engine, features: Features) -> Option<&'static Land> {
         let any = |parts: [Features; 2]| parts.iter().any(|part| features.contains(*part));
-        let world = if features.contains(Features::ROADS) {
-            Self::with_some_roads()
-        } else if any([Features::RIVERS, Features::BORDERS]) {
+        let world = if any([Features::RIVERS, Features::BORDERS]) {
             Self::with_lines()
         } else if any([Features::LAKES, Features::ICE]) {
             Self::everything()

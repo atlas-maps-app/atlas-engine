@@ -1,8 +1,0 @@
-# An island that is too small to be drawn, on the corner of a tile, makes land of all of it.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_too_small
---- find
-else { leave_out(way, level, &mut hidden) }
---- replace
-else { leave_out(way, level, &mut Hidden::new()) }
---- end

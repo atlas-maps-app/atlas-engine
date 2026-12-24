@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_that_does_not_fit_is_refused
 --- find
-if self.lines == LineImage::None && frame.draws_lines() ||
+if !self.has_lines && frame.draws_lines() {
 --- replace
-if self.lines == LineImage::None && frame.line_count() > usize::from(u8::MAX) ||
+if !self.has_lines && frame.line_count() > usize::from(u8::MAX) {
 --- end

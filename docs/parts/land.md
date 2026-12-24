@@ -19,8 +19,8 @@ program asks for every pixel how much of it is land and how much is ice, mixes t
 goes on as before. So light, air, the lines of the graticule and the output are the same on all
 of them, and are worked out once for a pixel.
 
-[Rivers and borders](lines.md) lie on the land, too, and [roads](roads.md). They are drawn in another
-way, and have documents of their own. All that is said here is without them.
+[Rivers and borders](lines.md) lie on the land, too. They are drawn in another way, and have a
+document of their own. All that is said here is without them.
 
 ## How it is drawn
 

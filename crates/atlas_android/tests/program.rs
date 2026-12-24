@@ -275,9 +275,15 @@ impl Beside {
     }
 }
 
-/// These, and all of the sky that needs no file.
+/// These, and all of the sky that needs no file. (The air is out of a table, as the program has it if nobody says otherwise.)
 fn with_a_sky(parts: Features) -> Features {
-    [Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
+    [Features::AIR_TABLE, Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
+}
+
+/// The same with the air worked out anew for every pixel, which the program does if it is asked for (`--no-air-table`). That takes more
+/// steps in every tier, so by day a picture tells in which one it was drawn. Out of a table the air is the same in all of them.
+fn with_a_sky_in_steps(parts: Features) -> Features {
+    with_a_sky(parts).without(Features::AIR_TABLE)
 }
 
 /// At this moment, in the light of day.
@@ -802,7 +808,7 @@ fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
     });
     let mut files = shipped().split_off(5);
     files.truncate(1);
-    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither", files);
+    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table", files);
     let activity = stage.launch();
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
@@ -812,7 +818,7 @@ fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
     activity.inputs(vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)])]);
     let (parts, view) = (Features::ALL.with(Features::RELIEF), seen_from(alone.camera, UPRIGHT, TIME));
     let mut beside = Beside::with(parts);
-    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), tier));
+    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky_in_steps(parts), tier));
     within("a better quality", || better.iter().any(|picture| picture.differs_from(&activity).is_empty()));
     assert_ne!(lowest.differs_from(&activity), "", "one cannot be told from the other");
     activity.input(alone.after(1.0).up(0, 6.0, 8.0));
@@ -862,7 +868,8 @@ fn e2e_on_android_stars_come_out_of_the_package() {
 
 /// Drivers of Adreno 5xx crash on a set with nothing in it between two others (docs/DRIVERS.md). So no driver ever hears of one
 /// from the whole program, whatever its parts have together. The land has three things in its set, and names, stars, and light
-/// and shadow have one each.
+/// and shadow have one each. The tables of the air have six, and one kind of set with a single thing stands for whatever a program
+/// does not have beside them.
 #[test]
 fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
     let _gpu = on_android();
@@ -879,7 +886,7 @@ fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
     };
     let mut sets: Vec<u32> = lines.iter().filter(|line| line.starts_with("vkCreateDescriptorSetLayout(")).map(things).collect();
     sets.sort_unstable();
-    assert_eq!(sets, [1, 1, 1, 3], "how many things are in each set, {:#?}", stage.phone.log());
+    assert_eq!(sets, [1, 1, 1, 1, 3, 6], "how many things are in each set, {:#?}", stage.phone.log());
     stage.end(&activity);
 }
 
@@ -1224,12 +1231,13 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
     const MOMENT: Duration = Duration::from_millis(300);
     let _gpu = on_android();
     let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
+    let mut from = |camera| {
+        [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky_in_steps(Features::ALL), tier))
+    };
     let mut alone = Alone::new(UPRIGHT);
     let [quick, best] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
+    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(0));
     activity.open(UPRIGHT);
     let first = |quick: &Picture, best: &Picture| {
@@ -1292,15 +1300,16 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
 fn e2e_on_android_a_stroke_that_nobody_saw_was_a_movement() {
     let _gpu = on_android();
     let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
+    let mut from = |camera| {
+        [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky_in_steps(Features::ALL), tier))
+    };
     let mut alone = Alone::new(UPRIGHT);
     let [quick, best] = from(alone.camera);
     // (It lies still before it leaves, so nothing goes on by itself.)
     let stroke = vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]), alone.after(1.0).up(0, 6.0, 8.0)];
     let [quick_there, best_there] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
+    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(1));
     activity.open(UPRIGHT);
     stage.shows(&activity, &quick);
@@ -1682,7 +1691,7 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let settings = Settings { features: case.3, tier: case.2, output: OutputMode::SdrSrgb };
         build_frame_with(&mut frame, &view, &Scene { sky, land: Some(land), names, ..Scene::default() }, &settings).expect("a frame");
         let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-        let [rivers, borders] = [Line::Rivers, Line::Borders].map(|line| frame.lines_of(line));
+        let [rivers, borders] = Line::ALL.map(|line| frame.lines_of(line));
         let corners = [land, lakes, ice, rivers, borders].map(|tiles| tiles.iter().map(|tile| tile.count).sum());
         (corners, frame.drawn_names().len())
     };
@@ -1855,8 +1864,9 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
     }
     let together: f64 = rows.iter().map(|row| 2.0e-3 * row.times[0]).sum();
     assert!(held.iter().map(|held| held[0]).sum::<f64>() < together && together < took, "{together} s of {took}");
-    // Programs for the GPU are made once.
-    assert_eq!(rows[0].made[0], 1.0);
+    // Programs for the GPU are made once: here the one that draws the globe, and the one that fills the table of its air.
+    // (It was one until 2026-12-24, when there was no such table.)
+    assert_eq!(rows[0].made[0], 2.0);
     assert!(rows[all.len()..].iter().all(|row| row.made[..2] == [0.0; 2]));
     for line in ["with the display, 60 Hz", "without waiting for the display"] {
         assert_eq!(stage.said(line), 1, "\"{line}\" is not in {log:#?}");
@@ -1905,7 +1915,8 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     within("it ends by itself", || activity.life().finishing);
     assert_eq!(shown(), 14 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
-    assert_eq!(rows[0].made[0], 1.0, "made for a picture that nobody saw");
+    // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
+    assert_eq!(rows[0].made[0], 2.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
     // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
     // be left out either.)

@@ -26,7 +26,8 @@ const SIZE: (u32, u32) = (160, 100);
 /// What the program has switched on by itself, but for the land and the names, which there are none of in this
 /// picture, and the aurora. And the same without stars.
 const WITH: Features = WITHOUT.with(Features::STARS);
-const WITHOUT: Features = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
+const WITHOUT: Features =
+    Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
 
 /// A program with this place, time and exposure.
 fn atlas(program: &Path) -> Command {
@@ -118,7 +119,7 @@ fn e2e_stars_have_their_switch_and_their_file() {
     let _gpu = gpu_lock();
     let home = folder("a program alone");
     let (program, own) = (home.join("atlas"), home.join("stars.lights"));
-    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let (file_of_others, others) = others();
     let [with, without, with_others] =
         [(WITH, shipped()), (WITHOUT, shipped()), (WITH, &others)].map(|(features, stars)| picture(TIME, features, stars));
@@ -151,7 +152,7 @@ fn e2e_stars_have_their_switch_and_their_file() {
         std::fs::create_dir_all(folder).expect("a folder");
     }
     std::fs::copy(&own, assets.join("stars.lights")).expect("a copy of the stars");
-    e2e::second_name(&program, &target.join("atlas"));
+    std::fs::copy(&program, target.join("atlas")).expect("a copy of the program");
     let (ended_well, seen, [said, complaint]) = draw(&target.join("atlas"), &home, &[], "");
     assert!(ended_well && seen.as_ref() == Some(&with) && complaint.is_empty(), "{said}{complaint}");
     std::fs::remove_dir_all(&checkout).expect("clean up");
@@ -181,7 +182,7 @@ fn e2e_no_memory_for_the_stars_is_said() {
     let _gpu = gpu_lock();
     let home = folder("a program on a small GPU");
     let program = home.join("atlas");
-    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     std::fs::copy(shipped_star_file(), home.join("stars.lights")).expect("a copy of the stars");
     let other = home.join("other stars");
     std::fs::write(&other, others().0).expect("write");

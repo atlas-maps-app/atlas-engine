@@ -2,8 +2,6 @@
 
 use crate::areas::{LEVELS, ship, unpacked};
 use atlas_assembler::Kind;
-use atlas_geo::Lines;
-use atlas_geo::strokes::seen_from;
 use std::path::Path;
 
 /// How a line is drawn, or that it is not, as the table that comes with the lines says. `zoom`: on
@@ -44,22 +42,7 @@ pub fn command(root: &Path, name: &str, options: &[&str]) -> Result<(), String> 
     let rows = atlas_gate::table(&file, [columns[0]], [columns[1]]).map_err(|refused| format!("{name}: {table} is refused: {refused}"))?;
     let kinds = rows.iter().map(|row| kind(name, row.texts[0], row.numbers[0])).collect::<Result<Vec<_>, String>>();
     let kinds = kinds.map_err(|why| format!("{name}: {table}: {why}"))?;
-    make(root, name, &lines, &kinds, seen_from, To { file: &format!("assets/{name}.strokes"), check, archive })
-}
-
-/// From when on a line of a rank is seen.
-pub type Seen = fn(u8) -> f64;
-
-/// Where strokes are written to, or if `check` what has to be there. And what they are made of.
-pub struct To<'a> {
-    pub file: &'a str,
-    pub check: bool,
-    pub archive: &'a str,
-}
-
-/// Makes the strokes of lines, says what they are, and writes them.
-pub fn make(root: &Path, name: &str, lines: &Lines, kinds: &[Option<Kind>], from: Seen, to: To) -> Result<(), String> {
-    let strokes = atlas_assembler::strokes_seen(lines, kinds, LEVELS, from).map_err(|why| format!("{name}: {why}"))?;
+    let strokes = atlas_assembler::strokes(&lines, &kinds, LEVELS).map_err(|why| format!("{name}: {why}"))?;
     let file = atlas_assembler::write_strokes(&strokes);
 
     let dashed = kinds.iter().flatten().filter(|kind| kind.dashed).count();
@@ -80,7 +63,7 @@ pub fn make(root: &Path, name: &str, lines: &Lines, kinds: &[Option<Kind>], from
     if atlas_gate::strokes(&file, memory).map_err(|refused| format!("{name}: what was made is refused: {refused}"))? != strokes {
         return Err(format!("{name}: what was written is not what is read"));
     }
-    ship(root, name, to.file, &file, to.check, &[to.archive])
+    ship(root, name, &format!("assets/{name}.strokes"), &file, check, &[archive])
 }
 
 #[cfg(test)]

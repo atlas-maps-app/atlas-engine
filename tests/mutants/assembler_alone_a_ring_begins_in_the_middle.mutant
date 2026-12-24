@@ -1,9 +1,0 @@
-# A ring begins with the first edge that a map has of it, also in the middle of a face: there what comes before
-# that edge stands behind all others, but on the first level it stands before them.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone parts_of_an_outline
---- find
-ring.rotate_left(first.unwrap_or(0));
---- replace
-ring.rotate_left(first.map_or(0, |_| 0));
---- end

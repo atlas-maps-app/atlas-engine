@@ -32,6 +32,8 @@ pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
 pub const MAX_SPEC_WORDS: usize = 21;
+/// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
+pub const AIR_WORDS: usize = 8;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -70,8 +72,9 @@ impl Features {
     pub const STARS: Self = Self(1 << 13);
     /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
     pub const RELIEF: Self = Self(1 << 14);
-    /// Roads. No effect without the data, or without the land.
-    pub const ROADS: Self = Self(1 << 15);
+    /// The air of a picture comes out of a small table, which is filled when the viewer or the sun has moved,
+    /// and not from a way of its own for every pixel. No effect without the atmosphere.
+    pub const AIR_TABLE: Self = Self(1 << 15);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -261,19 +264,16 @@ pub enum Line {
     Rivers,
     /// On everything.
     Borders,
-    /// On everything but borders. Motorways are wider than other roads, and have another colour.
-    Roads,
 }
 
 impl Line {
-    pub const ALL: [Self; 3] = [Self::Rivers, Self::Borders, Self::Roads];
+    pub const ALL: [Self; 2] = [Self::Rivers, Self::Borders];
 
     /// The part of the engine that it is.
     pub const fn feature(self) -> Features {
         match self {
             Self::Rivers => Features::RIVERS,
             Self::Borders => Features::BORDERS,
-            Self::Roads => Features::ROADS,
         }
     }
 }
@@ -363,6 +363,10 @@ pub struct Frame {
     /// How many cells the image has along a face that says how steep the ground is (`atlas_relief`). 0: the
     /// frame has no light and shadow. The engine draws them only out of an image with so many.
     pub relief: u32,
+    /// What the table is filled from that the packets read, if they read one.
+    pub air: Option<[f32; AIR_WORDS]>,
+    /// The same for the light of the Moon in that air, if there is any.
+    pub moon_air: Option<[f32; AIR_WORDS]>,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -397,6 +401,8 @@ impl Frame {
             drawn: [NameDraw::EMPTY; MAX_NAMES],
             names: NamesDraw::EMPTY,
             relief: 0,
+            air: None,
+            moon_air: None,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             may_come: Features::NONE,
@@ -409,6 +415,7 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
+        (self.air, self.moon_air) = (None, None);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -599,7 +606,7 @@ mod tests {
                 assert_eq!(f.push_line(line, tile(line, i)), Ok(()));
             }
             // They cost what tiles of areas cost, without any of those too.
-            assert_eq!((f.line_count(), f.push_bytes() as usize), (3 * (i + 1), 4 * LAND_WORDS + 3 * 4 * TILE_WORDS * (i + 1)));
+            assert_eq!((f.line_count(), f.push_bytes() as usize), (2 * (i + 1), 4 * LAND_WORDS + 2 * 4 * TILE_WORDS * (i + 1)));
         }
         assert_eq!((f.tile_count(), f.has_ground()), (0, true));
         for line in Line::ALL {
@@ -612,14 +619,14 @@ mod tests {
         // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
         // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
         let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 3 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();
         assert!(f.has_ground());
         // Each has its own switch, and it is no layer's.
         let parts = [Layer::ALL.map(Layer::feature).as_slice(), &Line::ALL.map(Line::feature)].concat();
-        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS, Features::ROADS]);
+        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS]);
         assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
     }
 

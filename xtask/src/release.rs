@@ -259,17 +259,14 @@ mod tests {
     /// does. (`$here` is where it has found something.)
     fn play(folder: &Path, also: &str) -> PathBuf {
         let assets = crate::root().join("assets");
-        let (text, program) = (folder.join("play.txt"), folder.join("play"));
+        let program = folder.join("play");
         let script = format!(
             "#!/bin/sh\nhere=$(dirname \"$0\")\n[ -e \"$here/README.txt\" ] || here='{}'\n\
              while [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\n\
              cat \"$here\"/*.mosaic \"$here/stars.lights\" > \"$out\"\n{also}\n",
             assets.display()
         );
-        write(&text, script.as_bytes()).unwrap();
-        // (Another process writes what will be started. What other tests start while this one writes has the file open
-        // for writing as well, and Linux starts no program that is: "Text file busy".)
-        run(Command::new("cp").arg(&text).arg(&program)).unwrap();
+        write(&program, script.as_bytes()).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         program
     }

@@ -1,9 +1,0 @@
-# What goes round next to nothing is left out however long it is. Who makes one tile alone does not see that it
-# is so narrow, and draws it.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_narrow
---- find
-is_known && twice as f64 * 0.5 < SMALLEST * (step * step) as f64
---- replace
-(is_known || far > 0) && twice as f64 * 0.5 < SMALLEST * (step * step) as f64
---- end

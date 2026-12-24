@@ -1,9 +1,0 @@
-# Where an outline passes a border is worked out from where it comes from, and what is over a whole number
-# is dropped: whoever has the area on the other side of it, and goes the other way, gets another place.
-file: assembler/src/whole.rs
-killed-by: -p atlas_assembler --lib grid
---- find
-a[1 - axis] + nearest(way[1 - axis] * (line - a[axis]), way[axis])
---- replace
-a[1 - axis] + way[1 - axis] * (line - a[axis]) / way[axis]
---- end

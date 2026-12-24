@@ -2,10 +2,10 @@
 //! and longitude, step by step along it. Nothing of that knows about joining, tiles or rounding.
 #![forbid(unsafe_code)]
 
-use atlas_assembler::{Kind, strokes, strokes_seen, write_strokes};
+use atlas_assembler::{Kind, strokes, write_strokes};
 use atlas_geo::cube::{self, Tile};
 use atlas_geo::mosaic::{Corner, STEPS};
-use atlas_geo::strokes::{LAST_RANK, ROADS_FROM, Strokes, road_rank, road_seen_from, seen_from};
+use atlas_geo::strokes::{LAST_RANK, Strokes, seen_from};
 use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::collections::HashMap;
@@ -597,25 +597,6 @@ fn dashes_are_told_from_lines_that_are_drawn_as_a_whole() {
         }
     }
     assert!(shorter > 100, "{shorter} strokes that are no dashes, and as short");
-}
-
-/// A road has another rank than a river that begins to be seen with it, and is in the same tiles.
-#[test]
-fn a_road_is_cut_like_another_line_that_is_seen_from_as_far() {
-    const LEVELS: u8 = 6;
-    let mut random = Random(13);
-    let courses: Vec<Vec<Place>> = (0..62).map(|_| wandering(&mut random, 12, 2.0)).collect();
-    let lines = lines_of(&courses);
-    let begins = |n: usize| ROADS_FROM + n as u8 / 2;
-    let kinds = |rank: &dyn Fn(usize) -> u8| -> Vec<Option<Kind>> { (0..courses.len()).map(|n| Some(solid(rank(n)))).collect() };
-    let rivers = strokes(&lines, &kinds(&begins), LEVELS).unwrap();
-    let roads = strokes_seen(&lines, &kinds(&|n| road_rank(begins(n), n % 2 == 1)), LEVELS, road_seen_from).unwrap();
-    let as_rivers = what_is_drawn(&roads).into_iter().map(|(tile, rank, corners)| (tile, ROADS_FROM + rank / 2, corners));
-    assert!(in_order(as_rivers.collect()) == what_is_drawn(&rivers));
-    // Every second one is a motorway, on the last level at any rate.
-    let last = what_is_drawn(&roads).into_iter().filter(|(tile, ..)| tile.level == LEVELS - 1);
-    let [others, motorways] = last.fold([0; 2], |[a, b], (_, rank, _)| if rank % 2 == 1 { [a, b + 1] } else { [a + 1, b] });
-    assert!(others > 200 && motorways > 200, "{others} {motorways}");
 }
 
 /// Courses that go on where others end are one line, whichever way they go and in whatever order.

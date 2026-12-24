@@ -47,7 +47,8 @@ something about is listed here.
   in there for them (**read in source**, [22]). This engine had one, for programs that read light and shadow on
   the ground as their third set and have no land or no stars in the others, and made it at every start. Now the
   layout of the third set stands there as well (`create_cube_layout`), as that of the stars does where there is no
-  land. Nobody has to bind anything for it, for no program reads it. A test looks at all that a whole start says
+  land. Beside the tables of the air it is a kind of its own, with one image in it (`create_table_layout`).
+  Nobody has to bind anything for it, for no program reads it. A test looks at all that a whole start says
   to the driver (`e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it`).
 
 ## KosmicKrisp (the intended driver on Apple silicon)

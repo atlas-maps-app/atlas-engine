@@ -1,0 +1,10 @@
+# The same with stars.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test air_life e2e_a_table_land_stars_and_relief_come_and_go_in_any_order
+--- find
+            air.part(&mut self.gpu, 1);
+
+--- replace
+            let _ = air;
+
+--- end
