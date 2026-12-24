@@ -3,7 +3,6 @@
 //! a coast, whoever stands on it needs few tiles.
 
 use crate::cube::{FACES, Tile, face_of, to_face};
-use alloc::vec::Vec;
 use atlas_math::DVec3;
 
 /// Steps along a side of a tile. The corners of outlines are on whole steps.

@@ -1,0 +1,8 @@
+# The program that ships has the commands that ask what programs cost, and the check looks for the extension only.
+file: xtask/src/phones.rs
+killed-by: -p xtask a_program_that_could_ask_for_costs_is_found
+--- find
+["pipeline_executable", "PipelineExecutable"]
+--- replace
+["pipeline_executable"]
+--- end

@@ -16,7 +16,6 @@
 //! `out`; untyped ones are `data`.
 
 use super::super::*;
-use alloc::{string::String, vec::Vec};
 use core::ffi::c_void;
 use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -299,6 +298,13 @@ impl Describe for VkClearValue {
     unsafe fn describe(&self, j: &mut Journal) {
         // SAFETY: every bit pattern is a valid `f32`.
         unsafe { self.color.describe(j) }
+    }
+}
+
+impl Describe for VkPipelineExecutableStatisticValueKHR {
+    unsafe fn describe(&self, j: &mut Journal) {
+        // SAFETY: the union is as large as its largest member, and any bits are a `u64`.
+        j.put(unsafe { self.u64 });
     }
 }
 

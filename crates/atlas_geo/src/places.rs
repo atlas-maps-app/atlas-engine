@@ -2,9 +2,6 @@
 //! ellipsoid's surface.
 
 use crate::Geodetic;
-use alloc::vec::Vec;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 use core::ops::Range;
 
 /// A position on the surface, in steps of 1e-7 degrees, which is how

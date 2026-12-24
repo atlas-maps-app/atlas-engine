@@ -3,11 +3,8 @@
 //! World-space math is always `f64`: the Earth is ~6.4e6 m across and `f32`
 //! resolves only ~0.5 m at that magnitude. Values are narrowed to `f32` at
 //! exactly one place per engine part: where its GPU packet is packed.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-/// `sqrt`, `sin_cos` and the like, which Rust's core lacks.
-pub use atlas_sys::Float;
 use core::ops::{Add, AddAssign, Mul, Neg, Sub};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]

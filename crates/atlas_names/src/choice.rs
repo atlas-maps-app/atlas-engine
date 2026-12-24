@@ -16,8 +16,6 @@ use atlas_geo::names::{Kind, PICTURE, type_of_sea};
 use atlas_geo::strokes::FARTHEST;
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 use atlas_text::UNITS;
 
 // All lengths in the picture are in pixels of an ordinary screen (`View::density`), and all numbers have

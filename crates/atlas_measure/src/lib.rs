@@ -5,34 +5,25 @@
 //!   exactly N allocations" a testable statement even under parallel tests.
 //! * CPU -> GPU traffic and GPU memory: [`FrameStats`], filled by the engine.
 //! * Targets and limits: [`Budget`].
-#![cfg_attr(not(test), no_std)]
 
-extern crate alloc;
-
-use alloc::boxed::Box;
-use atlas_sys::{PerThread, System};
-use core::alloc::{GlobalAlloc, Layout};
+use core::cell::Cell;
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::alloc::{GlobalAlloc, Layout, System};
 
 static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
 static PEAK_BYTES: AtomicU64 = AtomicU64::new(0);
 static TOTAL_ALLOCS: AtomicU64 = AtomicU64::new(0);
 
-/// The same for each thread: how many allocations, how many bytes, what it allocated less what
-/// it freed, and the most that this ever was. Below 0 if it frees what others allocated.
-///
-/// They come from the system and not from the allocator that counts: touching them from inside
-/// it can neither count nor recurse.
-static OF_THREAD: PerThread<4> = PerThread::new();
-const ALLOCS: usize = 0;
-const BYTES: usize = 1;
-const HELD: usize = 2;
-const PEAK: usize = 3;
-
-/// One of this thread's numbers.
-fn of_thread(which: usize) -> i64 {
-    OF_THREAD.with(|own| own[which].get())
+thread_local! {
+    // `const` initialisers and no destructors: touching these from inside the
+    // allocator can neither allocate nor recurse.
+    static THREAD_ALLOCS: Cell<u64> = const { Cell::new(0) };
+    static THREAD_BYTES: Cell<u64> = const { Cell::new(0) };
+    /// What this thread allocated less what it freed, and the most that ever was.
+    /// Below 0 if it frees what others allocated.
+    static THREAD_HELD: Cell<i64> = const { Cell::new(0) };
+    static THREAD_PEAK: Cell<i64> = const { Cell::new(0) };
 }
 
 /// Global allocator wrapper that counts. Install with
@@ -47,22 +38,20 @@ fn on_alloc(size: usize) {
     TOTAL_ALLOCS.fetch_add(1, Relaxed);
     let live = LIVE_BYTES.fetch_add(size as u64, Relaxed) + size as u64;
     PEAK_BYTES.fetch_max(live, Relaxed);
-    OF_THREAD.with(|[allocs, bytes, held, peak]| {
-        allocs.set(allocs.get() + 1);
-        bytes.set(bytes.get() + size as i64);
-        held.set(held.get() + size as i64);
-        peak.set(peak.get().max(held.get()));
-    });
+    let _ = THREAD_ALLOCS.try_with(|c| c.set(c.get() + 1));
+    let _ = THREAD_BYTES.try_with(|c| c.set(c.get() + size as u64));
+    let held = THREAD_HELD.try_with(|c| c.replace(c.get() + size as i64)).unwrap_or(0) + size as i64;
+    let _ = THREAD_PEAK.try_with(|c| c.set(c.get().max(held)));
 }
 
 #[inline(never)]
 fn on_dealloc(size: usize) {
     LIVE_BYTES.fetch_sub(size as u64, Relaxed);
-    OF_THREAD.with(|own| own[HELD].set(own[HELD].get() - size as i64));
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64));
 }
 
 // SAFETY: defers every operation to `System`; the bookkeeping only touches
-// atomics and this thread's numbers, which do not come from here.
+// atomics and const-initialised thread-locals.
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let p = unsafe { System.alloc(layout) };
@@ -107,7 +96,7 @@ pub fn heap_stats() -> HeapStats {
 /// True when [`CountingAlloc`] is the global allocator of this binary.
 pub fn heap_tracking_active() -> bool {
     let scope = AllocScope::begin();
-    let b = core::hint::black_box(Box::new(0u64));
+    let b = std::hint::black_box(Box::new(0u64));
     drop(b);
     scope.allocs() > 0
 }
@@ -117,8 +106,8 @@ pub fn heap_tracking_active() -> bool {
 /// which tells nothing.
 #[derive(Clone, Copy, Debug)]
 pub struct AllocScope {
-    allocs: i64,
-    bytes: i64,
+    allocs: u64,
+    bytes: u64,
     /// Neither `Send` nor `Sync`.
     _on_one_thread: PhantomData<*const ()>,
 }
@@ -126,17 +115,17 @@ pub struct AllocScope {
 impl AllocScope {
     #[inline]
     pub fn begin() -> Self {
-        Self { allocs: of_thread(ALLOCS), bytes: of_thread(BYTES), _on_one_thread: PhantomData }
+        Self { allocs: THREAD_ALLOCS.with(Cell::get), bytes: THREAD_BYTES.with(Cell::get), _on_one_thread: PhantomData }
     }
     /// Number of allocations (including reallocations) since `begin()`.
     #[inline]
     pub fn allocs(&self) -> u64 {
-        (of_thread(ALLOCS) - self.allocs) as u64
+        THREAD_ALLOCS.with(Cell::get) - self.allocs
     }
     /// Bytes requested since `begin()`.
     #[inline]
     pub fn bytes(&self) -> u64 {
-        (of_thread(BYTES) - self.bytes) as u64
+        THREAD_BYTES.with(Cell::get) - self.bytes
     }
 }
 
@@ -154,22 +143,22 @@ pub struct HeldScope {
 
 impl HeldScope {
     pub fn begin() -> Self {
-        let held = of_thread(HELD);
-        Self { held, peak: OF_THREAD.with(|own| own[PEAK].replace(held)), _on_one_thread: PhantomData }
+        let held = THREAD_HELD.with(Cell::get);
+        Self { held, peak: THREAD_PEAK.with(|peak| peak.replace(held)), _on_one_thread: PhantomData }
     }
     /// Bytes allocated since `begin()` and not freed. Below 0 if more was freed.
     pub fn bytes(&self) -> i64 {
-        of_thread(HELD) - self.held
+        THREAD_HELD.with(Cell::get) - self.held
     }
     /// The most that [`Self::bytes`] was since `begin()`.
     pub fn peak(&self) -> i64 {
-        of_thread(PEAK) - self.held
+        THREAD_PEAK.with(Cell::get) - self.held
     }
 }
 
 impl Drop for HeldScope {
     fn drop(&mut self) {
-        OF_THREAD.with(|own| own[PEAK].set(own[PEAK].get().max(self.peak)));
+        THREAD_PEAK.with(|peak| peak.set(peak.get().max(self.peak)));
     }
 }
 

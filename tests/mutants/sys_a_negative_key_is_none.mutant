@@ -1,8 +1,0 @@
-# Android's keys are negative, which looks like a mistake that has to be caught.
-file: crates/atlas_sys/src/memory.rs
-killed-by: -p atlas_sys --lib a_key_is_the_same
---- find
-            key as usize + 1
---- replace
-            usize::try_from(key).unwrap_or(0) + 1
---- end

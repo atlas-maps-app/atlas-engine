@@ -5,11 +5,8 @@
 //! tile the strokes stand in the order of their ranks. So those that can be seen from somewhere are
 //! the first so many, and the rest is not drawn.
 
-use alloc::vec::Vec;
 use atlas_geo::mosaic::Corner;
 use atlas_geo::strokes::{LAST_RANK, Stroke};
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// In place of a rank: the first corner of a stroke.
 pub const BEGINS: u32 = 63;

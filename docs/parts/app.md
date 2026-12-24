@@ -14,8 +14,7 @@ from the inside. `atlas --help` lists what can be said to it.
   FILE`), nothing else is shown in its place.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
-- **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
-  ([window](window.md)).
+- **Keys and the pointer**, or a script in their place ([window](window.md)).
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
   its own and no other ([drivers](../DRIVERS.md)).
 
@@ -27,32 +26,28 @@ be.
 ## How large it is
 
 **The limit is 600,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 334,816. The file grows in steps of 16 KB, and there is room
-for 15 KB more of code and constants before the next one.
+(`xtask ci` checks it). It has 569,728. The file grows in steps of 16 KB, so there is room for 32 KB
+more.
 
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure | 64,800 |
-| the engine, and what is said to the driver | 49,400 |
-| what comes with Rust: texts, sorting, memory | 31,000 |
-| land, lines, names, and what they are read into | 25,500 |
-| and to write and read numbers | 15,300 |
-| the globe, the sky, frames, the camera | 12,100 |
-| the window, pictures, the gate | 5,500 |
-| pieces that the compiler found in several of these, and wrote down once | 5,000 |
-| [what is asked of the system](sys.md) | 4,700 |
-| together | 213,200 |
+| what Rust's library brings along to say where a program failed | 138,500 |
+| all else of Rust's library: files, texts, sorting, memory | 79,700 |
+| and to write numbers | 11,000 |
+| the application: options, files, flying, exposure | 70,800 |
+| the engine, and what is said to the driver | 51,600 |
+| land, lines, names, and what they are read into | 30,600 |
+| the globe, the sky, frames, the camera | 12,500 |
+| the window, pictures, the gate | 6,400 |
+| together | 401,300 |
 
-There are 57 KB of constants besides (28 of them are [the GPU's programs](spirv.md#packed)), 9 KB
-of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
+There are 57 KB of constants besides (28 of them are [the GPU's programs](spirv.md#packed)), 14 KB
+of texts, 31 KB of tables that say how functions use the stack, and 32 KB of data that can change.
 
 **What keeps it small:**
 
-- **It is made without Rust's standard library** ([the system](sys.md)). With that it had 569,712 bytes,
-  and 218,200 of the 401,300 of its machine code were this library's: 138,500 alone to say where a
-  program failed.
 - **What runs seldom is compiled to be small** (`opt-level = "z"`): the application itself, the
   window, the engine and the GPU's crate. What works through thousands of tiles, corners or names is
   not.
@@ -81,6 +76,10 @@ and a picture 27.
 
 ## Known flaws
 
+- **A third of the machine code says where a program failed**, and nobody but its authors can use
+  that. Rust's library is compiled already when it comes, with this in it, so whoever wants to be
+  rid of it has to do without that library, or compile it anew, which a stable compiler does not
+  offer.
 - Every file is read as a whole before the first picture ([the Earth in one file](../ROADMAP.md) is
   meant to end that).
 - An option that is given twice counts as the last one says.

@@ -1,8 +1,0 @@
-# What is joined to no folder at all gets a `/` in front, and so is looked for in the folder that has all others in it.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files paths_have
---- find
-let slash = if self.0.is_empty() { "" } else { "/" };
---- replace
-let slash = "/";
---- end

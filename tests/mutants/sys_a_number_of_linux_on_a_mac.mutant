@@ -1,9 +1,0 @@
-# Linux has another number for the same thing, and the system takes it for something else without a
-# word.
-file: crates/atlas_sys/src/c.rs
-killed-by: -p xtask the_system_is_declared
---- find
-    pub const O_CLOEXEC: c_int = 0x100_0000;
---- replace
-    pub const O_CLOEXEC: c_int = 0x8_0000;
---- end

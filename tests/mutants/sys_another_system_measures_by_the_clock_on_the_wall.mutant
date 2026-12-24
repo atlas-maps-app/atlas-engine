@@ -1,8 +1,0 @@
-# The same, but on Linux and Android only, where whoever works on a Mac does not see it.
-file: crates/atlas_sys/src/c.rs
-killed-by: -p xtask the_system_is_declared
---- find
-    pub const CLOCK_STEADY: Clock = CLOCK_MONOTONIC;
---- replace
-    pub const CLOCK_STEADY: Clock = CLOCK_REALTIME;
---- end

@@ -17,7 +17,6 @@
 //!
 //! Nothing is allocated: a frame that needs another program allocates no more
 //! than any other.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 mod pack;

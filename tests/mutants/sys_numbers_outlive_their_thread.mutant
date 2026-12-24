@@ -1,8 +1,0 @@
-# What a thread had for itself is not given back when it ends: a program that starts many grows.
-file: crates/atlas_sys/src/memory.rs
-killed-by: -p atlas_sys --test per_thread
---- find
-c::pthread_key_create(&mut key, Some(c::free))
---- replace
-c::pthread_key_create(&mut key, None)
---- end
