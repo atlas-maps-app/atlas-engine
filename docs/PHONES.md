@@ -41,7 +41,6 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | 2026-12-24 | three [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, lines in sight without land | none |
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
-| 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
 
 ## Findings, the most important first
 
@@ -127,9 +126,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
     - **Where, why:** each edge of an outline is a triangle of its own, read from a storage buffer (`land.vert`, `line.vert`). Africa from 16,000 km up is
       215,508 runs: 1 to 2 ms in the example, up to 6.9 MB out and in (r). [Arm][arm] wants indexed drawing and 10 or more pixels per triangle ("Index draw
       calls", "Triangle density"). [Qualcomm][qualcomm] prefers vertex buffers. Many texture reads by corners may end its drawing in bins (of buffers no word).
-    - **Remedy** (an idea, not tried): where a corner is does not depend on the edge, only in which square's middle its triangle begins. So one fixed index
-      buffer for all tiles would make two runs of three. **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins,
-      without which nothing merges.
+    - **Remedy** (an idea, not tried): only the middle of a fan depends on the edge, so one fixed index buffer for all tiles would make two runs of three.
+      **Measure:** runs per triangle in Streamline; in Snapdragon Profiler whether it still draws in bins, without which nothing merges.
 12. **That the land has no gaps rests on something Vulkan does not promise.** Not known; it would be seen.
     - **Where, why:** triangles count up or down per sample (`land.vert`, `stencil_state` in `layer.rs`), a wrong count is sea on land. Vulkan says that a
       sample on the edge of two triangles [counts once](https://docs.vulkan.org/spec/latest/chapters/primsrast.html) if both have the same ends of it, but
@@ -157,7 +155,7 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | `globe.frag` at night, tier 0 | 71.1; 1 | 21.9; 1 | 2,628; 19 | 2,596; 21 | 2,323; 19 |
 | the same without Moon, planets and stars | 54.7; 1 | 16.7; 1 | 2,119; 19 | 2,200; 16 | 1,881; 16 |
 | `globe.vert` | 9.9 + 12 (11); 2 | 3.1 + 7 (3); 2 | 445 + 493; 12 | 464 + 514; 8 | 391 + 447; 12 |
-| `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
+| `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
 | `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
@@ -191,8 +189,7 @@ of it:
    `e2e_no_program_for_corners_is_left_before_its_end` looks at all programs for corners. It never said anything about phones, which have Arm's compiler, but
    some small computers with a Mali have Mesa's.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
-   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once. A quarter less than when
-   this was found, on all of them: where the triangles of a square begin [makes no difference](parts/land.md#how-it-is-drawn), so it is no longer worked out.
+   nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
 5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 430 of 1,522 instructions are `nop`. (On a 730 it is 266 of 1,365.)
    Three others have to come between a result and [its use](https://docs.mesa3d.org/drivers/freedreno/ir3-notes.html), and in a long chain, such as the
    polynomial in `angle`, there is nothing else to do. Left as it is until a phone shows that it counts.
@@ -283,7 +280,9 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 "Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). No picture would show it, but this would break it:
 
 - a dependency between parts without `BY_REGION`, or with a stage outside of the framebuffer's: Mesa's driver for Adreno then leaves the chip's memory unused;
-- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list);
+- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list).
+  Pictures in which something stands have such a second one, the picture itself, in another part than the mask ([depth](parts/depth.md)). Whether Mali's fault
+  is about parts or about passes a phone has to say;
 - `RGBA16F` for the picture: 8 bytes, compressed on Mali from G710 on only; a swapchain of mutable format, not compressed on Adreno and older Mali;
 - `robustBufferAccess`, which slows every read of a buffer ([Arm][arm], "Robust buffer access").
 
@@ -314,7 +313,8 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 - **Limits:** the engine asks for no more than [every device must have](https://docs.vulkan.org/spec/latest/chapters/limits.html): 128 bytes of push constants,
   2 of 4 input attachments, 1 of 4 storage buffers, 4 samples. The [Android profile of 2021][profile], which 95.5% of devices with Vulkan fulfil, has the same
   numbers. Memory at 1080 x 2400 (r): 16 MB of data, 31 to 42 MB of swapchain, 8 MB for the mask's images, or 29 MB where no memory is lazily allocated.
-- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`, no depth.
+- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`,
+  and depth only while something stands in the picture ([depth](parts/depth.md)).
 - **Side by side:** corners never wait for pixels, so the next picture's run beside this one's pixels ([Arm][arm], "Vulkan pipeline synchronization").
 - **Land** is counted without a fragment program, from places alone, as Mali likes it ([Arm][arm], "Attribute layout"), in a fan for each small square.
 - **The rest:** `FIFO`, a swapchain used for colour only, one copy into memory that CPU and GPU share, push constants for what changes, specialization

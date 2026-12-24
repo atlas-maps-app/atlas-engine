@@ -359,6 +359,9 @@ pub struct Frame {
     /// frame has no light and shadow. The engine draws them only out of an image with so many.
     pub relief: u32,
     pub clear_color: [f32; 4],
+    /// Something stands in this picture: it is drawn with a depth buffer, and a pixel shows the mean of
+    /// four samples. Where nothing stands the picture is the same as without.
+    pub deep: bool,
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
     pub target: FrameTarget,
@@ -389,6 +392,7 @@ impl Frame {
             names: NamesDraw::EMPTY,
             relief: 0,
             clear_color: [0.0, 0.0, 0.0, 1.0],
+            deep: false,
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             turned: 0,
         }
@@ -399,6 +403,7 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
         self.relief = 0;
+        self.deep = false;
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
