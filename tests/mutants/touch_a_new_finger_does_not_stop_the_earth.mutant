@@ -1,0 +1,11 @@
+# The Earth turns on under a finger that has been put on it.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch what_ends_a_gesture
+--- find
+        self.follow(camera, view);
+        self.glide = None;
+
+--- replace
+        self.follow(camera, view);
+
+--- end

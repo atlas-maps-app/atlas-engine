@@ -20,6 +20,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
+/// The maps that ship with the program, out of `assets/`, and the letters of the names on them, whose
+/// licence goes wherever they go. (The package for phones has them too.)
+pub fn maps() -> impl Iterator<Item = &'static str> {
+    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
+    ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt"])
+}
+
 const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -81,8 +88,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     };
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
-    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
-    for file in ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt"]) {
+    for file in maps() {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;

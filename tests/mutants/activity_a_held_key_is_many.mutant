@@ -1,0 +1,8 @@
+# A key that is held down is pressed again and again: what it turns on and off flickers.
+file: crates/atlas_window/src/android/input.rs
+killed-by: -p atlas_window --test android hands_keys_over
+--- find
+        AKEY_EVENT_ACTION_DOWN if repeats == 0 =>
+--- replace
+        AKEY_EVENT_ACTION_DOWN if repeats >= 0 =>
+--- end

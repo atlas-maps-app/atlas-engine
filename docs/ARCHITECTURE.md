@@ -16,10 +16,11 @@ atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
-atlas_window    opens a window, reports input (macOS)
+atlas_window    opens a window, reports input (macOS, Android)
 atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
+atlas_android   the same as a library, which Android loads
 assembler       makes the world's files; does not ship        (no unsafe)
 assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
@@ -40,7 +41,7 @@ did. With three of them there is still nothing that such a table would say more 
 engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
-`e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
+`e2e_unsafe_is_fenced` fails when a crate outside the list of six does not.
 
 ## One frame
 

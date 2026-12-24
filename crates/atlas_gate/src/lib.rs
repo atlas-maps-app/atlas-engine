@@ -16,6 +16,7 @@
 //! See `docs/parts/gate.md`.
 #![forbid(unsafe_code)]
 
+mod flight;
 mod heights;
 mod inflate;
 mod letters;
@@ -31,6 +32,7 @@ pub mod tiff;
 mod typeface;
 mod zip;
 
+pub use flight::{FLIGHT, Flight, flight};
 pub use heights::{Heights, Unpacked, Way};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};

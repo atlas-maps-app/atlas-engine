@@ -24,7 +24,7 @@ fn read(root: &Path, file: &str) -> String {
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
 const UNSAFE_PACKAGES: &[&str] =
-    &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
+    &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window", "crates/atlas_android"];
 
 /// What is wrong with one source file of a fenced package.
 fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {
@@ -149,14 +149,17 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
+    // The exit code.
+    ("crates/atlas_app/src/bin/atlas.rs", &[("std::process", 1)]),
     // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("std::fs", 1)]),
     // The file with the land, which goes through the gate.
-    // (Before it is opened it has to be a file, and not too large.)
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 2), ("Path::metadata", 1), ("std::fs", 2)]),
+    // (Before it is opened it has to be a file, and not too large.) Where the program comes in
+    // a package, that has it.
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 2), ("Path::metadata", 1), ("a file of the package", 2), ("std::fs", 2)]),
     // The arguments (read twice), `ATLAS_VK_LIB` and whether this is a bundle;
     // the picture the user asked for (`--out`); the exit code.
-    ("crates/atlas_app/src/main.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
+    ("crates/atlas_app/src/lib.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
     // Whether this is a bundle, which has its own driver.
     ("crates/atlas_gpu/src/lib.rs", &[("std::env", 1)]),
     // Declared and used once each, like most functions below.
@@ -164,6 +167,16 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`). It is
     // in test builds only, as all of `trace` is.
     ("crates/atlas_vk/src/trace/answers.rs", &[("std::env", 1)]),
+    // On Android: what is in the package...
+    ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
+    // ...fingers and keys, as they come...
+    ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
+    // ...and the activity, its window, its density, the log, the one property of the system that has
+    // the options of the program, and memory for what one activity leaves to the next: Android gives
+    // that back itself, so it has to be from there.
+    ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
+    // All of the same once more, played for tests. (No other build has it.)
+    ("crates/atlas_window/src/android/stand_in.rs", NDK),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -199,6 +212,39 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("sel_registerName", 2),
         ],
     ),
+    // What there is of Android for the program, declared once each.
+    ("crates/atlas_window/src/ndk.rs", NDK),
+];
+
+#[rustfmt::skip]
+const INPUT_OF_ANDROID: &[(&str, usize)] = &[
+    ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
+    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
+    ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
+    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1),
+];
+
+#[rustfmt::skip]
+const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
+    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
+    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
+    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
+    ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
+    ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+];
+
+/// (The field `env` of an activity is Java's, not the environment.)
+#[rustfmt::skip]
+const NDK: &[(&str, usize)] = &[
+    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
+    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
+    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
+    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
+    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
+    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
+    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
+    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std::env", 1),
 ];
 
 /// Modules and functions of the standard library that lead outside.
@@ -259,6 +305,9 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
+        } else if name == "Shipped" && after(3).is_some_and(|t| t.is("open")) {
+            // `atlas_window::Shipped::open`
+            add("a file of the package".to_string());
         } else if name == "class" && after(1).is_some_and(|t| t.is("(")) && !(i > 0 && tokens[i - 1].is("fn")) {
             // `class(c"Name")`
             let literal = after(2).filter(|t| t.kind == Kind::Literal);
@@ -683,6 +732,45 @@ fn e2e_every_manifest_entry_is_a_path_dependency() {
     assert!(problems.is_empty(), "CLAUDE.md rule 1:\n  {}", problems.join("\n  "));
 }
 
+/// With `stand-in` the Android side of `atlas_window` runs on any machine, and Android's functions
+/// are played by functions of the tests. Nothing that ships may have that in it.
+#[test]
+fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
+    /// What switches it on, but for tests and the features that only hand it on under this name.
+    fn switches(manifest: &Table) -> Vec<String> {
+        let asks = |names: &Toml| matches!(names, Toml::Array(all) if format!("{all:?}").contains("stand-in"));
+        let dependencies = dependencies(manifest).into_iter().filter(|(section, _, value)| {
+            !section.contains("dev") && matches!(value, Toml::Table(entry) if entry.get("features").is_some_and(asks))
+        });
+        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
+        if let Some(Toml::Table(features)) = manifest.get("features") {
+            out.extend(features.iter().filter(|(name, on)| *name != "stand-in" && asks(on)).map(|(name, _)| format!("[features] {name}")));
+        }
+        out
+    }
+    // The check itself first.
+    let found = |text: &str| switches(&parse_toml(text).unwrap());
+    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"), ["[dependencies] a"]);
+    assert_eq!(
+        found("[target.'cfg(unix)'.dependencies.a]\npath = \"a\"\nfeatures = [\"stand-in\"]"),
+        ["[target.cfg(unix).dependencies] a"]
+    );
+    assert_eq!(found("[features]\ndefault = [\"b\", \"stand-in\"]\nb = [\"a/stand-in\"]"), ["[features] b", "[features] default"]);
+    assert_eq!(
+        found("[features]\nstand-in = [\"a/stand-in\"]\n[dev-dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"),
+        [""; 0]
+    );
+
+    let root = root();
+    let mut offers = 0;
+    for file in files(&root, &|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, &file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(switches(&manifest), [""; 0], "{file}");
+        offers += usize::from(matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("stand-in")));
+    }
+    assert!(offers >= 1, "it has another name by now, and nobody looks for that");
+}
+
 #[test]
 fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
@@ -746,54 +834,34 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 // ------------------------------------------------ on machines of others --
 
 /// The files by which GitHub runs something on its machines (docs/TESTING.md, "On other machines"), and all
-/// that each of them says but for names, and for what they have [in common](IN_EVERY_WORKFLOW): where, and
-/// what. Whatever says more, less or something else is refused, for instance a step by somebody else
-/// (`uses`), a container, a secret, or a further reason to begin.
-const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
-    (
-        "workflows/planted-bugs.yml",
-        &[
-            // Somebody of the project begins it by hand. It asks them for nothing: that would become part of a
-            // command.
-            ("on workflow_dispatch", ""),
-            // Whoever leaves one out leaves out a sixteenth of the planted bugs.
-            ("jobs linux strategy matrix share", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]"),
-            ("jobs linux runs-on", "ubuntu-24.04"),
-            ("jobs linux timeout-minutes", "240"),
-            // (The browser that is on these machines brings SwiftShader with it.)
-            ("jobs linux env ATLAS_VK_LIB", "/opt/google/chrome/libvk_swiftshader.so"),
-            ("jobs linux steps run", "google-chrome --version"),
-            ("jobs linux steps run", "cargo run -q -p xtask -- mutants ${{ matrix.share }}/16"),
-        ],
-    ),
-    (
-        "workflows/tests.yml",
-        &[
-            ("on push branches", "[main]"),
-            ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
-            ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
-            ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
-            ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
-            ("jobs linux runs-on", "${{ matrix.machine }}"),
-            ("jobs linux timeout-minutes", "90"),
-            ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
-            // The driver is all that it fetches besides this repository.
-            ("jobs linux steps run", "sudo apt-get update -qq"),
-            ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
-            ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
-            ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
-        ],
-    ),
-];
-const IN_EVERY_WORKFLOW: [(&str, &str); 6] = [
-    // It may do nothing to the repository, not even with the password that GitHub gives every run.
-    ("permissions", "{}"),
-    ("jobs linux strategy fail-fast", "false"),
-    ("jobs linux steps run", "git init -q ."),
-    ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
-    ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
-    ("jobs linux steps run", "rustc --version"),
-];
+/// that each of them says but for names: where, and what. Whatever says more, less or something else is
+/// refused, for instance a step by somebody else (`uses`), a container, a secret, or a further reason to
+/// begin.
+const WORKFLOWS: [(&str, &[(&str, &str)]); 1] = [(
+    "workflows/tests.yml",
+    &[
+        ("on push branches", "[main]"),
+        // It may do nothing to the repository, not even with the password that GitHub gives every run.
+        ("permissions", "{}"),
+        ("jobs linux strategy fail-fast", "false"),
+        ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
+        ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
+        ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs linux runs-on", "${{ matrix.machine }}"),
+        ("jobs linux timeout-minutes", "90"),
+        ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
+        // The driver is all that it fetches besides this repository.
+        ("jobs linux steps run", "git init -q ."),
+        ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
+        ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs linux steps run", "sudo apt-get update -qq"),
+        ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
+        ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
+        ("jobs linux steps run", "rustc --version"),
+        ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
+    ],
+)];
 
 /// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
 /// is written the plain way is understood.
@@ -852,7 +920,7 @@ fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
     assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
-        let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
+        let problems = workflow_problems(&read(&theirs, file), all);
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
 }

@@ -61,8 +61,10 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
 made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, and the one below for the globe's). Bytes that are no packed program
-are an error, as everything is here that cannot happen.
+`…_of_names_as_they_are`, and the one below for the globe's). On Android there are two more, for
+names on a display that is turned: 13,388 bytes, packed 4,223
+(`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes that are no packed program are
+an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
 
@@ -191,14 +193,6 @@ Another one, when rivers and borders came, found that pictures without land aske
 of the land: all with dithering, and all with an aurora. The id of that image is 10, and so is
 the number of GLSL's `fract`, which both of them use. No picture was wrong, but a program may
 not ask for what nobody gives it. So `names` knows now which words of an instruction are ids.
-
-No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25
-may get that wrong: they are in [the list of what Dawn goes round in
-drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
-(`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
-less than 1 now, as Dawn does, and a test looks at all nine programs
-(`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
-a phone is not known: none has drawn this yet.
 
 ## Known flaws
 

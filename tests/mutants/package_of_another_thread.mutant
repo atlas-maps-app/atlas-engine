@@ -1,0 +1,12 @@
+# Any thread asks for files of the package, also one that has none, with an address that
+# leads nowhere.
+file: crates/atlas_window/src/android/files.rs
+killed-by: -p atlas_window --test android reads_the_files_of_its_package
+--- find
+        if files.is_null() {
+            return None;
+        }
+
+--- replace
+
+--- end

@@ -7,8 +7,21 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Exposes `ndk::table()`: every declaration of the Android side, for cross-checking against the C
+# headers (see docs/parts/android.md).
+abi-table = []
+# Puts a stand-in in the place of Android, so that the Android side runs on this machine (see
+# docs/parts/android.md). For tests: nothing that ships enables it.
+stand-in = ["abi-table"]
+
 [dependencies]
 atlas_gpu.workspace = true
+
+[dev-dependencies]
+# The tests of this crate run its Android side.
+atlas_window = { path = ".", features = ["stand-in"] }
+atlas_measure.workspace = true
 
 [lints]
 workspace = true

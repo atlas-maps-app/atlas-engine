@@ -1,0 +1,9 @@
+# The key is where everything is deleted when a package is done. The next one has
+# another, and a phone does not take it in the place of the first.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
+--- find
+&key(work)?)?;
+--- replace
+&key(&parts)?)?;
+--- end

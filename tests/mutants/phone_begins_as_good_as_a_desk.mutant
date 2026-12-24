@@ -1,0 +1,9 @@
+# The first pictures in motion are as good as on a desk, whatever GPU that is: a slow one
+# is late with all of them until somebody has noticed.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_quality_begins_low
+--- find
+    let first = if app.window.is_handheld() && !app.args.tier_given { 0 } else { app.args.tier.min(MAX_TIER) };
+--- replace
+    let first = app.args.tier.min(MAX_TIER);
+--- end

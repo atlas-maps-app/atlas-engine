@@ -1,0 +1,8 @@
+# What was kept cannot be read, and nobody is told why the flight begins at its start.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_flight_goes_on
+--- find
+            Err(why) => complain("begins at its start", &why.to_string()),
+--- replace
+            Err(why) => drop((why, complain as fn(&str, &str))),
+--- end

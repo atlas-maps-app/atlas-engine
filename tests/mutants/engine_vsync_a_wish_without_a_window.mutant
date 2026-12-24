@@ -1,0 +1,17 @@
+# Whether pictures should wait for the display is forgotten if somebody says it while
+# there is no window.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned wait_for_the_display
+--- find
+        p.wanted.1 = vsync;
+        if p.lost {
+            return Ok(vsync);
+        }
+
+--- replace
+        if p.lost {
+            return Ok(vsync);
+        }
+        p.wanted.1 = vsync;
+
+--- end

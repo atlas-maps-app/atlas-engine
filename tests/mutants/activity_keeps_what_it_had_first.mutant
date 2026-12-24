@@ -1,0 +1,11 @@
+# What is kept first stays. What comes later is not heard.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android leaves_what_the_program_has_kept
+--- find
+        state.for_later.clear();
+        state.for_later.extend_from_slice(what);
+--- replace
+        if state.for_later.is_empty() {
+            state.for_later.extend_from_slice(what);
+        }
+--- end

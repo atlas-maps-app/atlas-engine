@@ -4,10 +4,10 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test sequences e2e_a_capture_is_of_the_next_frame_that_is_shown
 --- find
-        let (w, swapchain) = (p.w, p.swapchain);
+        let (w, swapchain, on_a_phone) = (p.w, p.swapchain, p.turns());
 
 --- replace
-        let (w, swapchain) = (p.w, p.swapchain);
+        let (w, swapchain, on_a_phone) = (p.w, p.swapchain, p.turns());
         if let Target::Present(p) = &mut self.target {
             p.capture_next = false;
         }

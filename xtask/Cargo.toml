@@ -14,6 +14,7 @@ atlas_geo.workspace = true
 atlas_land.workspace = true
 atlas_spirv.workspace = true
 atlas_vk = { workspace = true, features = ["abi-table"] }
+atlas_window = { workspace = true, features = ["abi-table"] }
 
 [dev-dependencies]
 atlas_globe.workspace = true

@@ -1,7 +1,7 @@
 //! Decisions about a presentation surface, as pure functions of what the
 //! surface offers: testable without a surface.
 
-use atlas_frame::OutputMode;
+use atlas_frame::{OutputMode, View};
 use atlas_vk::*;
 
 /// A surface format the engine can write, and what it then outputs.
@@ -77,6 +77,55 @@ pub fn choose_present_mode(offered: &[u32], vsync: bool) -> u32 {
     VK_PRESENT_MODE_FIFO_KHR
 }
 
+/// Whether there are surfaces that leave the turning of pictures to the engine. Where there are
+/// none, nothing of that is in the program. (Test builds have a stand-in for them.)
+pub const TURNS: bool = cfg!(any(target_os = "android", feature = "trace"));
+
+/// How far a picture is turned before it is handed over: clockwise, in quarters.
+///
+/// The display of a phone is read out line by line in the way it was built, however it is held.
+/// When it is turned, somebody has to turn every picture: the system, with a pass of its own on the
+/// GPU or with other hardware that reads the picture across its lines, or whoever draws it, for
+/// whom a turned picture costs what any other does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Turn {
+    #[default]
+    None,
+    Quarter,
+    Half,
+    ThreeQuarters,
+}
+
+impl Turn {
+    /// What a display is turned by, as its surface says. (No display is a mirror. If one were, the
+    /// system would have to see to it.)
+    pub const fn of(caps: &VkSurfaceCapabilitiesKHR) -> Self {
+        match caps.currentTransform {
+            VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR => Self::Quarter,
+            VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR => Self::Half,
+            VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR => Self::ThreeQuarters,
+            _ => Self::None,
+        }
+    }
+
+    /// The size of the image that holds a picture of this size, and the other way round.
+    #[inline]
+    pub const fn size(self, (width, height): (u32, u32)) -> (u32, u32) {
+        if TURNS && matches!(self, Self::Quarter | Self::ThreeQuarters) { (height, width) } else { (width, height) }
+    }
+
+    /// The view that draws the picture of `view` like this.
+    #[inline]
+    pub fn view(self, view: &View) -> View {
+        if TURNS && !matches!(self, Self::None) { view.turned(self as u32) } else { *view }
+    }
+
+    /// What the swapchain has to say about its pictures.
+    pub const fn pre_transform(self, caps: &VkSurfaceCapabilitiesKHR) -> u32 {
+        if TURNS && !matches!(self, Self::None) { caps.currentTransform } else { choose_pre_transform(caps) }
+    }
+}
+
 /// Whether anything can be drawn on a target of this size.
 pub const fn has_area(extent: VkExtent2D) -> bool {
     extent.width != 0 && extent.height != 0
@@ -95,10 +144,34 @@ pub fn choose_extent(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> 
     }
 }
 
+/// How wide images have to be for a surface that takes them as wide as this, with the driver of a
+/// phone.
+///
+/// PowerVR's before 1.386.1368 show garbage if an image is not so many times 32 pixels wide, and 720
+/// and 1080 are none. So they get the next narrower one that is, and Android stretches the picture: by
+/// 2.3 % in both. (That is what [PPSSPP] does, which has met such phones: issues 11743 and 15773.
+/// Nobody here has seen one.)
+///
+/// [PPSSPP]: https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp
+pub const fn width_for_driver(width: u32, vendor: u32, driver: u32) -> u32 {
+    const IMAGINATION: u32 = 0x1010;
+    const MENDED: u32 = 1 << 22 | 386 << 12 | 1368;
+    if vendor == IMAGINATION && driver < MENDED && width >= 32 { width & !31 } else { width }
+}
+
 /// One image more than the minimum, so acquiring does not wait for the
 /// display to release one; never more than the surface allows (0 = no limit).
 pub fn choose_image_count(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
     let wanted = caps.minImageCount.saturating_add(1);
+    if caps.maxImageCount != 0 { wanted.min(caps.maxImageCount) } else { wanted }
+}
+
+/// The same for a surface of a phone: three images, or as many as it takes there. One is on show,
+/// one waits for its turn, one is drawn into, so that a frame which takes a little longer than the
+/// display shows one does not cost another. What more there are cost memory, and show later what
+/// people do. (The system may ask for more than three by itself, which includes what it holds.)
+pub fn choose_image_count_of_a_phone(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
+    let wanted = caps.minImageCount.max(3);
     if caps.maxImageCount != 0 { wanted.min(caps.maxImageCount) } else { wanted }
 }
 
@@ -117,7 +190,7 @@ pub fn choose_composite_alpha(supported: u32) -> u32 {
 
 /// Identity when the surface supports it (the compositor rotates if the
 /// display is rotated), else whatever the surface currently uses.
-pub fn choose_pre_transform(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
+pub const fn choose_pre_transform(caps: &VkSurfaceCapabilitiesKHR) -> u32 {
     if caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR != 0 {
         VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
     } else {
@@ -239,6 +312,42 @@ mod tests {
         assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (2, 8))), 3);
         assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (3, 3))), 3);
         assert_eq!(choose_image_count(&caps((1, 1), (1, 1), (1, 1), (u32::MAX, 0))), u32::MAX);
+    }
+
+    /// The numbers are those that Android's loader gives, by its sources: 10, 13, and what came
+    /// after it with a window that keeps one image more to itself.
+    #[test]
+    fn a_phone_has_three_images_if_it_can() {
+        let images = |min, max| choose_image_count_of_a_phone(&caps((1, 1), (1, 1), (1, 1), (min, max)));
+        assert_eq!([images(2, 64), images(3, 64), images(4, 64)], [3, 3, 4]);
+        assert_eq!([images(1, 0), images(2, 2), images(5, 5)], [3, 2, 5]);
+    }
+
+    /// The widths are those of phones. (`tests/e2e/tests/turned.rs` has the drivers.)
+    #[test]
+    fn an_old_driver_has_the_next_width_that_it_can_show() {
+        let old = |width| width_for_driver(width, 0x1010, 1 << 22);
+        assert_eq!([480, 540, 720, 1080, 1440].map(old), [480, 512, 704, 1056, 1440]);
+        assert_eq!([0, 1, 31, 32, 63, 64].map(old), [0, 1, 31, 32, 32, 64]);
+        assert_eq!([720, 1080].map(|width| width_for_driver(width, 0x5143, 1 << 22)), [720, 1080]);
+        // As it is written there: 1.386.1368.
+        assert_eq!([0x0058_2557, 0x0058_2558].map(|driver| width_for_driver(1080, 0x1010, driver)), [1056, 1080]);
+    }
+
+    /// The bits of `VkSurfaceTransformFlagBitsKHR`, in their order.
+    #[test]
+    fn a_display_is_turned_by_quarters() {
+        let mut c = caps((1, 1), (1, 1), (1, 1), (2, 0));
+        for (bit, turn) in [Turn::None, Turn::Quarter, Turn::Half, Turn::ThreeQuarters].into_iter().enumerate() {
+            c.currentTransform = 1 << bit;
+            assert_eq!(Turn::of(&c), turn);
+            assert_eq!(turn as u32, bit as u32, "quarters");
+        }
+        // Mirrors, "inherit", none at all and two at once: nothing that a picture is turned for.
+        for transform in (4..32).map(|bit| 1 << bit).chain([0, 0x6]) {
+            c.currentTransform = transform;
+            assert_eq!(Turn::of(&c), Turn::None);
+        }
     }
 
     #[test]

@@ -1,0 +1,9 @@
+# A surface that could not be made is tried again without a pause, as fast as the
+# program goes.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android tries_a_surface_again
+--- find
+            self.refused = Some((serial, now + pause));
+--- replace
+            self.refused = Some((serial, now + pause * 0));
+--- end

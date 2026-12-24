@@ -1,0 +1,11 @@
+# The next window is on a display that is turned another way. The engine finds out with
+# the first frame, which it does not show.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_window_goes_and_another_comes
+--- find
+                self.turn = turn;
+
+--- replace
+                let _ = turn;
+
+--- end
