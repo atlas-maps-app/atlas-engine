@@ -4,8 +4,8 @@ file: shaders/globe.frag
 killed-by: -p e2e --test rules e2e_disabled_parts_are_unreachable_in_the_gpu_program
 --- find
     if (F_AURORA) {
-        float kp
+        // It comes first
 --- replace
     if (F_AURORA || pc.cam_f.w > 0.0) {
-        float kp
+        // It comes first
 --- end

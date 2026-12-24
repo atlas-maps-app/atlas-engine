@@ -1461,19 +1461,26 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
+///
+/// 19 more in the aurora are what it works out again, where before it was kept in registers. A
+/// phone's GPU has too few for all that was in them, and wrote 62 to 85 numbers to memory for every
+/// pixel. By a compiler for such GPUs a pixel at night takes 49 cycles of a Mali-G52 now and took 148,
+/// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
+/// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
+/// as long as before (0.6% more, which is as much as measurements differ).
 const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
     (Features::NONE, 60, 0),
     (Features::GRATICULE, 154, 0),
     (Features::ATMOSPHERE, 261, 3),
     (Features::ALL, 355, 3),
-    (Features::AURORA, 603, 2),
-    (Features::ALL.with(Features::AURORA), 898, 5),
+    (Features::AURORA, 622, 2),
+    (Features::ALL.with(Features::AURORA), 917, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 960, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 974, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 984, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1484,7 +1491,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        975,
+        994,
         5,
     ),
 ];

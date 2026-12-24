@@ -22,8 +22,6 @@ pub mod op {
     pub const CONSTANT_TRUE: u16 = 41;
     pub const CONSTANT_FALSE: u16 = 42;
     pub const CONSTANT: u16 = 43;
-    pub const CONSTANT_COMPOSITE: u16 = 44;
-    pub const CONSTANT_NULL: u16 = 46;
     pub const SPEC_CONSTANT_TRUE: u16 = 48;
     pub const SPEC_CONSTANT_FALSE: u16 = 49;
     pub const SPEC_CONSTANT: u16 = 50;
