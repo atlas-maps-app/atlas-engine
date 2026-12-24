@@ -1,0 +1,8 @@
+# A test that fails without any defect is asked about its planted bugs as if it had passed.
+file: xtask/src/main.rs
+killed-by: -p xtask runner_judges_mutants_and_never_touches_the_working_tree
+--- find
+unfit.iter().find(|(args, _)| **args == m.killed_by)
+--- replace
+unfit.iter().find(|(args, _)| args.is_empty() && m.killed_by.is_empty())
+--- end

@@ -10,7 +10,7 @@ real GPU.
 
 | driver | where | status |
 |---|---|---|
-| SwiftShader (CPU, Vulkan 1.3) | development machine | every test runs on it |
+| SwiftShader (CPU, Vulkan 1.3) | development machine; GitHub's machines, Linux on Intel | every test runs on it here, and there the tests that have to notice the planted bugs ([testing](TESTING.md#on-other-machines)) |
 | lavapipe (CPU, Mesa 25.2.8, Vulkan 1.4) | GitHub's machines, Linux on Intel and on ARM | every test but those of windows runs on it after every push ([testing](TESTING.md#on-other-machines)) |
 | KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |

@@ -1445,12 +1445,14 @@ tests/e2e/tests/output.rs::e2e_a_half_float_is_read_as_the_light_it_was_made_of 
 tests/e2e/tests/output.rs::e2e_a_step_of_ten_bits_is_the_nearest_to_where_a_number_stands @ 465ce8590a3d65e6
 tests/e2e/tests/present.rs::e2e_evicted_pipelines_wait_for_the_frames_in_flight @ 58d243cdacc89ebe
 tests/e2e/tests/present.rs::e2e_swapchain_rebuilds_on_request_and_leaks_nothing @ 380b575fc03d2b52
-tests/e2e/tests/rules.rs::e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing @ bc7a4897ce957d6c
+tests/e2e/tests/rules.rs::e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing @ a08f64aa5436d482
 tests/e2e/tests/rules.rs::e2e_no_program_leaves_an_angle_to_the_driver @ f10873814e1b7cb4
 tests/e2e/tests/rules.rs::e2e_workflow_check_knows_what_is_foreign @ 0d4b9bdf1257bd40
 tests/e2e/tests/unusual.rs::e2e_a_surface_may_leave_its_size_to_the_engine @ 53b7590f39a157ec
 tests/e2e/tests/unusual.rs::e2e_a_window_without_area_costs_nothing_and_comes_back @ a32e50531f5d5768
+xtask/src/main.rs::a_machine_judges_the_mutants_that_it_can @ e52bf7456726ccec
 xtask/src/main.rs::only_tests_of_a_macs_windows_may_be_missing_elsewhere @ d82e38bc90bac334
+xtask/src/main.rs::runner_judges_mutants_and_never_touches_the_working_tree @ 58832f024ac4da64
 tests/e2e/src/land.rs::<helpers> @ eeb1c65d0e51ff6f
 tests/e2e/src/lib.rs::<helpers> @ 35eb3077548cc9b8
 tests/e2e/src/life.rs::<helpers> @ e7ce105e858eacef
@@ -1471,5 +1473,5 @@ tests/e2e/tests/look.rs::<helpers> @ 8267ddcf7c05d1f1
 tests/e2e/tests/order.rs::<helpers> @ 66a82dcf7eaf2c62
 tests/e2e/tests/output.rs::<helpers> @ 48d18fba0f50029f
 tests/e2e/tests/present.rs::<helpers> @ eab702d35a00693f
-tests/e2e/tests/rules.rs::<helpers> @ cc16705a0bab8978
+tests/e2e/tests/rules.rs::<helpers> @ bc480ea8d22b3cb8
 tests/e2e/tests/unusual.rs::<helpers> @ e573e64e837126b5

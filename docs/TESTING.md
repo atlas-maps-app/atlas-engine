@@ -137,11 +137,27 @@ land in all pixels at the shores of 60 pictures together, and 0.001 is allowed. 
 rounded by. SwiftShader had from 0.0002 to 0.0018 there, by which exposure all of these pictures have. In the
 two tests that look this closely each has one of its own now, and it is 0.0003.
 
+**All planted bugs** ([below](#mutants)) can be tried there, too: `.github/workflows/planted-bugs.yml`, on
+sixteen machines at once, each with a sixteenth of them. That takes less than half an hour, for which one
+machine would work for five. No push begins it, only somebody of the project, by hand
+(`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
+browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
+itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
+That is 48 that only a Mac shows, in its windows and bundles, and those in shaders wherever the compiler
+makes other words of the shaders than the ones in the repository. GitHub's machines have the very compiler
+that made these.
+
+The first two runs, on 2026-12-24, found four more that nothing noticed. Around two of them the program had
+changed, so that they made no difference any more, and one did not compile. They plant their defects where
+these would be made today. The fourth, a line cut off a little on the side towards the viewer, was noticed on
+the Mac by a hair and on Intel not at all. Now a test is asked that looks through wider lenses, and is off by
+more than three times what it allows.
+
 A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
 driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
 
 ## The validation layer
 
@@ -230,10 +246,12 @@ repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
 compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
 own, do the work of one run. The ledger's own test is no kill unless the mutant names
-it: it fails for every edit of a test. See `tests/mutants/README.md`.
+it: it fails for every edit of a test. A test that fails without any defect judges none of its
+mutants; the run goes on with the others, and has failed. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants.
+run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
+[sixteen machines](#on-other-machines) try all of them.
 
 ## Guard rails
 
