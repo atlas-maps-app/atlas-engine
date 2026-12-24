@@ -1,0 +1,9 @@
+# Of a file with a test that runs alone only this one runs.
+file: xtask/src/beside.rs
+killed-by: -p xtask what_measures_time_is_taken_out_of_its_file
+--- find
+    vec![start(&[&["--exact"], &others[..]].concat(), false), start(&[&["--exact"], &these[..]].concat(), true)]
+--- replace
+    let _ = others;
+    vec![start(&[&["--exact"], &these[..]].concat(), true)]
+--- end

@@ -7,6 +7,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// A folder of a test's own, which goes with it.
@@ -196,6 +197,7 @@ fn all_of_it_arrives_whatever_comes_in_between() {
     }
     let there = bytes(3_000_000);
     let (tell, told) = std::sync::mpsc::channel();
+    let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let writes = scope.spawn(|| {
             // SAFETY: always works.
@@ -211,6 +213,11 @@ fn all_of_it_arrives_whatever_comes_in_between() {
             let mut piece = [0; 10_007];
             loop {
                 match reader.read(&mut piece).expect("read") {
+                    // A signal may come while both open the pipe. Then the writer has to open it once more, and for that
+                    // moment nobody writes, which looks like the end. Taking it for the end was a mistake of this test:
+                    // it failed when the machine was busy. It asks for no less than before: all bytes have to arrive, and
+                    // `write_file` has to say Ok.
+                    0 if arrived.is_empty() && !over.load(Ordering::Acquire) => {}
                     0 => break,
                     count => arrived.extend_from_slice(&piece[..count]),
                 }
@@ -225,6 +232,7 @@ fn all_of_it_arrives_whatever_comes_in_between() {
             std::thread::sleep(Duration::from_micros(300));
         }
         let written = writes.join();
+        over.store(true, Ordering::Release);
         // If it gave up before somebody read, that one waits for a writer, and would for ever: one who opens the pipe
         // and closes it again lets it go on.
         while !reads.is_finished() {
