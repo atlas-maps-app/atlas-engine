@@ -18,9 +18,7 @@ atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
-atlas_gate      strict readers for data from outside, and
-                every request that may ever leave             (no unsafe)
-atlas_live      when somebody is asked, what is kept of it    (no unsafe)
+atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
@@ -182,8 +180,8 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
 of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
-nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF,
-outlines of letters out of typefaces, and the Kp index out of what GFZ Potsdam answers
+nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF, and
+outlines of letters out of typefaces
 (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
@@ -205,8 +203,5 @@ becomes part of the program or a program that runs while it is built. That keeps
 habit and convenience from making a second way in. It is a check of the text, not
 a wall: it does not see which functions are looked up by name at run time (today
 only Vulkan's), what a listed class can do, or what a macro was made to hide.
-Nothing in the program opens a connection. What it may ask for once it does is in
-`atlas_gate::ask`, as a list of which nothing else can be made: a test writes out every request there
-can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When it asks, and on which thread,
-is in `atlas_live`, which the program does not use yet. See `docs/ROADMAP.md`,
-increment 4.
+Nothing in the program opens a connection. When something does, it will be the
+gate, from an allow-list. See `docs/ROADMAP.md`, increment 4.

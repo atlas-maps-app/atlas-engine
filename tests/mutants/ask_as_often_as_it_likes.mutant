@@ -1,8 +1,0 @@
-# There are four times as many questions in a day as there should be at most.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --test every_request
---- find
-a_day: 24,
---- replace
-a_day: 96,
---- end

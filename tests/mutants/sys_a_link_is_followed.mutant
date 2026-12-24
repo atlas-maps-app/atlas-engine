@@ -1,9 +1,0 @@
-# Somebody has put a link beside the file, and the program writes over what it leads to.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files what_is_in_the_place
---- find
-    gone(&beside)?;
-    let file = open(&beside, c::O_WRONLY | c::O_CREAT | c::O_EXCL, ITS_USER_ALONE)?;
---- replace
-    let file = open(&beside, c::O_WRONLY | c::O_CREAT | c::O_TRUNC, ITS_USER_ALONE)?;
---- end

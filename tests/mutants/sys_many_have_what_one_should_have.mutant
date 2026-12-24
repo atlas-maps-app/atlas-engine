@@ -1,8 +1,0 @@
-# Everybody who asks for it gets it, all at the same time.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test alone
---- find
-c::LOCK_EX | c::LOCK_NB
---- replace
-1 | c::LOCK_NB
---- end

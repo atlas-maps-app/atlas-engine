@@ -1,8 +1,0 @@
-# Of several pauses the first one counts, however short.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-head.pause.max(
---- replace
-head.pause.or(
---- end

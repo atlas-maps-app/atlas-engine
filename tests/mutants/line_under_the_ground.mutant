@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_close_by
 --- find
-vec2 raised = deep * (part * (1.0 - part) + (part.y - middle) * abs(part - nearest));
+vec3 touching = on_the_ground(from + over * (to - from)).xyz;
 --- replace
-vec2 raised = vec2(0.0);
+vec3 touching = mix(a.xyz, b.xyz, share.x);
 --- end

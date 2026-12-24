@@ -1,9 +1,0 @@
-# What is not known is skipped, as if it had no meaning.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-b"metadata" | b"meta" => 3,
-                _ => return self.no(at, Why::Unsupported("a key that is not known")),
---- replace
-_ => 3,
---- end

@@ -113,15 +113,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlas_live"
-version = "0.1.0"
-dependencies = [
- "atlas_gate",
- "atlas_measure",
- "atlas_sys",
-]
-
-[[package]]
 name = "atlas_math"
 version = "0.1.0"
 dependencies = [

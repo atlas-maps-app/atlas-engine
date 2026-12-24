@@ -27,8 +27,8 @@ be.
 ## How large it is
 
 **The limit is 350,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 334,864. The file grows in steps of 16 KB, and there is room
-for 2.5 KB more of code and constants before the next one. A part that needs more than the limit raises
+(`xtask ci` checks it). It has 334,832. The file grows in steps of 16 KB, and there is room
+for 8 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for.
 
 What its machine code consists of, in bytes:
@@ -45,8 +45,6 @@ What its machine code consists of, in bytes:
 | pieces that the compiler found in several of these, and wrote down once | 4,900 |
 | [what is asked of the system](sys.md) | 4,700 |
 | together | 217,600 |
-
-(That was counted before [the requests](ask.md#what-it-costs), which have added 6,600.)
 
 There are 59 KB of constants besides (30 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.

@@ -167,8 +167,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
     // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
-    ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
     // The files with the land and with what is on it, which go through the gate. (Whether one is
     // there is asked of the program's own only.)
     ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
@@ -181,10 +179,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
-    // The thread that asks others, and what is kept of that on the disk, which goes through the gate.
-    // Nothing in the program uses either yet.
-    ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
-    ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -262,14 +256,14 @@ const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
 /// These functions. They have names that other things have too, so that they are not looked for in the
 /// other files; nobody outside of `atlas_sys` can call them.
 const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
-    clock_gettime close cos errno exp exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc open \
+    clock_gettime close cos errno exp exp2 expm1 fcntl floor free getenv hypot log log2 lseek malloc open \
     posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
     pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
     pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
     pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
     pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_mutexattr_destroy \
     pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc rename round signal sin sincos sqrt stat strerror_r tan unlink write";
+    pthread_setspecific readlink realloc round signal sin sincos sqrt stat strerror_r tan write";
 
 /// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
 /// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
@@ -550,109 +544,6 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         problems.extend(found.into_iter().map(|why| format!("{p}/Cargo.toml: {why}")));
     }
     assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
-}
-
-/// The one file that knows whom the program may ask, and for what (`docs/parts/ask.md`).
-const ASK: &str = "crates/atlas_gate/src/ask.rs";
-
-/// How an answer begins, which the one who reads it has to know. Nobody else may have HTTP's name.
-const ANSWER: (&str, &str) = ("crates/atlas_gate/src/http.rs", "b\"HTTP/1.1 \"");
-
-/// The names of files that the program has in its texts, by their ends. No server's name ends like this.
-const FILES: [&str; 6] = ["dylib", "letters", "mosaic", "names", "png", "strokes"];
-/// And those whose ends a server's name could have as well.
-const NAMES: [&str; 3] = ["c.rs", "libvulkan.so", "sys.md"];
-
-/// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
-/// address; words with points between them, the last of which has two letters or more, as the names of all
-/// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
-/// with which a request names the server.
-fn leads_away(literal: &str) -> bool {
-    let text = literal.to_ascii_lowercase();
-    let is_name = |word: &str| {
-        let Some((before, end)) = word.rsplit_once('.') else { return false };
-        let letters = end.len() >= 2 && end.starts_with(|c: char| c.is_ascii_alphabetic());
-        letters && !before.is_empty() && !FILES.contains(&end) && !NAMES.contains(&word)
-    };
-    let is_number = |word: &str| word.split('.').count() == 4 && word.split('.').all(|part| part.parse::<u8>().is_ok());
-    let mut words = text.split(|c: char| !(c.is_ascii_alphanumeric() || "._-".contains(c))).map(|word| word.trim_matches('.'));
-    ["://", "http/", "host:"].iter().any(|mark| text.contains(mark)) || words.any(|word| is_name(word) || is_number(word))
-}
-
-/// Whom the program may ask is written in one file. It needs nothing of anybody: it reaches for nothing
-/// (above), and has nothing but Rust's own library without a system, not even the rest of its crate. So who
-/// has read it has read everything.
-#[test]
-fn e2e_nobody_else_knows_whom_to_ask() {
-    for address in [
-        "\"https://a.b\"",
-        "b\"kp.gfz.de\"",
-        "c\"data.ecmwf.int:443\"",
-        "\"Host: Example.ORG\\r\\n\"",
-        "\"GET / HTTP/1.1\"",
-        "\"HTTP/1.1\"",
-        "b\"HTTP/1.1 \"",
-        "\"host: {}\"",
-        "\"a.museum\"",
-        "\"tiles.example.xn--p1ai\"",
-        "\"ask some.server.rs.\"",
-        "\"192.168.0.1\"",
-        "\"at 10.0.0.1:80\"",
-    ] {
-        assert!(leads_away(address), "{address}");
-    }
-    for other in [
-        "\"land.mosaic\"",
-        "\"libvulkan.so.1\"",
-        "\"{:.2} from {}.\"",
-        "\"a file. No.\"",
-        "\".de\"",
-        "\"main\"",
-        "\"e.g.\"",
-        "\"1.2.3\"",
-        "\"by HTTPS to {}\"",
-    ] {
-        assert!(!leads_away(other), "{other}");
-    }
-    let root = root();
-    let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
-    let (mut here, mut answers, mut elsewhere) = (0, 0, Vec::new());
-    for file in &all {
-        let text = read(&root, file);
-        let tokens = lex(&text).unwrap();
-        for t in outside_of_tests(&tokens).filter(|t| t.kind == Kind::Literal && leads_away(t.text)) {
-            if file == ASK {
-                here += 1;
-            } else if (file.as_str(), t.text) == ANSWER {
-                answers += 1;
-            } else {
-                elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
-            }
-        }
-    }
-    assert!(here >= 2, "{ASK} knows nobody: this looks in the wrong place");
-    assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
-    assert_eq!(answers, 1, "how an answer begins stands in one place");
-
-    // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
-    let of_others = |text: &str| -> Vec<String> {
-        let tokens = lex(text).unwrap();
-        let ours: Vec<&Token> = outside_of_tests(&tokens).filter(|t| t.kind == Kind::Word).collect();
-        let named = ours
-            .iter()
-            .map(|t| name_of(Some(t)))
-            .filter(|name| ["crate", "super", "std", "extern", "mod"].contains(name) || name.starts_with("atlas"));
-        let used = ours
-            .windows(2)
-            .filter(|two| two[0].is("use"))
-            .map(|two| name_of(Some(two[1])))
-            .filter(|name| !["alloc", "core"].contains(name));
-        named.chain(used).map(str::to_string).collect()
-    };
-    assert_eq!(of_others("use crate::a; use atlas_sys::b; fn f() { super::c() }"), ["crate", "atlas_sys", "super", "crate", "atlas_sys"]);
-    assert_eq!(of_others("use alloc::format; use core::fmt; #[cfg(test)] mod t { use super::*; }"), [""; 0]);
-    let text = read(&root, ASK);
-    assert_eq!(of_others(&text), [""; 0], "{ASK} needs somebody else");
 }
 
 /// The functions in which the driver is told what to answer, as in `"vkAllocateMemory 2 1 -2"`.

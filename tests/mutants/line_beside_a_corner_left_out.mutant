@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
 --- find
- * oblique / half_size) / rest;
+ * pixel * oblique) / rest;
 --- replace
- * oblique / half_size);
+ * pixel * oblique);
 --- end

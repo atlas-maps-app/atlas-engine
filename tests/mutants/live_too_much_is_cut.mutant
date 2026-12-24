@@ -1,8 +1,0 @@
-# What does not fit is cut off, and the program says that the connection was cut: it asks again in a quarter of an hour.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_who_does_not_answer_is_asked_less_and_less
---- find
-if length >= self.room.len() {
---- replace
-if length > self.room.len() {
---- end

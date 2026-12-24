@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
 --- find
-float enough = 1.5 * (abs(ground[1].x) + abs(ground[1].y)) / max(abs(determinant(ground)), LEAST);
+float enough = 1.5 * pixel * end.z * (y.x + y.y) / max(above, LEAST * end.z);
 --- replace
-float enough = 1.5 / max(length(ground[0]), LEAST);
+float enough = 1.5 * pixel * end.z / max(length(cross(end, along).xy) / end.z, LEAST);
 --- end

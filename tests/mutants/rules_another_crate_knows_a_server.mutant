@@ -1,9 +1,0 @@
-# The address where the user finds the data stands in the program, and next to it somebody
-# will use it one day.
-file: crates/atlas_app/src/kp.rs
-killed-by: -p e2e --test rules e2e_nobody_else_knows_whom_to_ask
---- find
-"there is no number in it"
---- replace
-"there is no number in it, see https://kp.gfz.de"
---- end

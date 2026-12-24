@@ -123,8 +123,8 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **1073 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2118 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1021 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2008 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

@@ -1,8 +1,0 @@
-# What comes after its time is let in, however late: nobody notices that a connection does not end.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_an_answer_takes_time_and_not_too_much
---- find
-_ if took > LIMIT.into() =>
---- replace
-_ if took > u64::MAX - 1 =>
---- end

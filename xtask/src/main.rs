@@ -753,12 +753,11 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 7] = [
+const STARTING: [&str; 6] = [
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs",
-    "crates/atlas_app/tests/requests.rs",
     "crates/atlas_app/tests/window.rs",
     "tests/ends/tests/ends.rs",
 ];
