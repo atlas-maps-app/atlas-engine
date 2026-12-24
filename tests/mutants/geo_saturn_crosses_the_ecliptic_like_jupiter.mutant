@@ -1,8 +1,0 @@
-# Where the orbit of Saturn crosses that of the Earth moves as it does for Jupiter: Saturn is up to 42 seconds of arc above or below its way, and among the 600 along it nobody sees that.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_keep_to_their_way_across_the_ecliptic
---- find
-1_222.493_622_01, -0.418_972_16, -0.288_677_94]],
---- replace
-1_222.493_622_01, -0.418_972_16, 0.204_691_06]],
---- end

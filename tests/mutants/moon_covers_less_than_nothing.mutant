@@ -1,9 +1,0 @@
-# Rounding makes the covered share of a pixel beside the Moon a little less than nothing, and
-# nothing puts that right. (How a GPU rounds is its own affair. So here it is taken off.)
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_disc_of_the_moon_changes_only_the_pixels_it_covers
---- find
-float disc = clamp(sum.x, 0.0, 1.0);
---- replace
-float disc = min(sum.x - 1e-8, 1.0);
---- end

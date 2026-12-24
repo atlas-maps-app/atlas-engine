@@ -1,8 +1,0 @@
-# No star at all is taken for stars.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars what_is_no_star_is_refused
---- find
-if words.is_empty() { Err((0, "no star at all")) } else { Ok(Self(words)) }
---- replace
-Ok(Self(words))
---- end

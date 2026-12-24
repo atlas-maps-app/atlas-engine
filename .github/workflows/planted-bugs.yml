@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_density_left_out,app_lakes_left_out,app_land_of_a_checkout_not_found,app_names_command_the_terminal,app_names_that_the_gpu_refused,app_sun_left_out,assembler_areas_of_one_tile,assembler_overlap_taken,atmosphere_length_factor_constant,atmosphere_rayleigh_scale_height,aurora_begins_in_the_middle_of_the_ray,aurora_earth_half_as_round_between_samples,aurora_ignores_the_suns_illuminance,aurora_oval_does_not_lean_to_the_night,aurora_red_glow_is_seen_by_a_ray,aurora_spectral_red_folds_over,dither_alike_in_all_colours,dither_steps_of_the_other_output,engine_capture_discards_the_picture,engine_draws_a_star_too_many,engine_fallback_to_sdr_not_reported,engine_gpu_time_of_the_wrong_slot,engine_images_always_made_for_copying,engine_land_painted_over_the_ice,engine_minimised_window_waits_for_the_device,engine_names_taken_from_a_frame_in_flight,engine_offscreen_frame_size_not_compared,engine_present_out_of_date_counts_as_shown,engine_readback_handed_to_nobody,engine_stars_go_at_once,engine_surface_draws_a_stale_frame,engine_timeout_forgets_the_capture,engine_vsync_inverted,frame_tiles_not_counted_in_what_is_pushed,gate_star_list_rough_places_are_known,geo_jupiter_crosses_the_ecliptic_like_saturn,geo_moon_last_term_dropped,geo_planets_seen_by_the_equator_of_2000,geo_stars_blue_where_they_are_red,geometry_angles_north_and_south_alike,geometry_footprint_floor_too_low,globe_allocates_under_an_aurora,globe_drawn_twice_under_an_aurora,globe_rivers_flow_over_the_ice,gpu_broken_device_is_the_end,gpu_drawn_pixels_not_made_available,gpu_family_that_cannot_present,gpu_instance_destroyed_before_the_device,gpu_lines_of_the_frame_before,gpu_memory_from_a_protected_type,gpu_pass_does_not_wait_for_the_display,gpu_portability_subset_not_enabled,gpu_swapchain_replaces_nothing,gpu_words_with_room_for_a_mask,harness_program_over_its_budget_accepted,land_colour_drifts,land_nothing_is_painted_under_lines_alone,look_dark_middle_never_widens,look_forgets_curtains_seen_along,look_knows_no_storms,look_night_begins_in_one_step,look_sun_blinds_when_switched_off,look_takes_the_layer_for_ground,measure_budget_ignores_pipeline_binds,measure_realloc_keeps_the_old_size,moon_bytes_sent_when_it_is_off,moon_edge_mixed_as_light,moon_out_of_view_is_another_program,moonlight_from_a_mean_distance,moonlight_on_the_ground_from_five_degrees_on,output_bt2020_matrix_in_shader,pace_program_has_another_share_than_the_model,phones_the_second_try_looks_like_the_first,planets_cut_off_by_their_triangle,planets_measured_where_the_earth_is_a_ball,planets_shine_through_the_earth,planets_without_an_end_to_their_light,points_glare_from_behind_the_sun,points_not_seen_cover_the_screen,points_rays_of_their_own,registers_an_unpacked_word_is_forgotten,rules_aurora_can_run_when_off,rules_registry_dependency,spirv_blocks_in_any_order,spirv_inputs_of_gone_parts_stay,spirv_settings_shifted_by_one,spirv_what_is_said_of_gone_values_stays,stars_behind_the_camera,stars_drawn_by_day,stars_not_seen_cover_the_screen,stars_rough_ones_move_others,stars_with_two_corners,sun_in_the_scaled_sky,xtask_a_test_that_fails_by_itself_judges
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

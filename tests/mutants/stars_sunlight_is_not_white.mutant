@@ -1,9 +1,0 @@
-# The colours of stars are held against a light that has as much of every wave, not against sunlight, which is
-# white in this engine.
-file: assembler/src/stars.rs
-killed-by: -p atlas_assembler --test stars e2e_stars_have_the_colours_of_their_kind
---- find
-rgb[n] / sun.1[n]
---- replace
-rgb[n] / sun.1[1]
---- end

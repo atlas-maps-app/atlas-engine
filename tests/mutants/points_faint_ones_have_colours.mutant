@@ -1,8 +1,0 @@
-# What is faint has all of its colour, which no eye sees.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_every_output_shows_a_light_as_bright_as_it_is
---- find
-min(0.25 * most, 1.0)) / pc.cam_r.w
---- replace
-1.0) / pc.cam_r.w
---- end

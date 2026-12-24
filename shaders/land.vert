@@ -4,8 +4,8 @@
 // down where land counts up.
 //
 // An edge goes from every corner to the next one, except to one that begins another strip.
-// Edge e is triangle e: to its two ends from one place in the square it is in, which is the
-// same for all edges of the square: its middle, or for a large one close by a nearer place.
+// Edge e is triangle e: to its two ends from the middle of the square it is in, which is the same
+// for all edges of the square.
 //
 // Space: "unit space", as in globe.frag, where the ellipsoid is the unit sphere. Around it is a
 // cube, on whose faces the tiles are. A place is counted in steps along the cube's edges from
@@ -40,7 +40,6 @@ layout(set = 0, binding = 0, std430) readonly buffer Corners {
 
 const uint BEGINS = 0x8000u; // the first corner of a strip
 const int STEPS = 4096;      // along the side of a tile
-const float REACH = 32.0;    // heights of the viewer (see middle)
 const float ROOM = 0.36;     // eighths of a pixel (see drawn)
 
 ivec2 steps(uint word) {
@@ -53,20 +52,6 @@ ivec3 whole(ivec2 q) {
     q = (pc.kind & 4u) != 0u ? q.yx : q;
     uint axis = pc.kind & 3u;
     return ivec3(pc.x, pc.y, pc.z) + (axis < 1u ? ivec3(0, q) : axis == 1u ? ivec3(q.y, 0, q.x) : ivec3(q, 0));
-}
-
-// Where the triangles of a square begin, in steps from the place under the viewer. That is its
-// middle, unless the middle is much farther away than the square's nearest place. Low over the
-// ground all sides of a square and its middle are next to the horizon. A triangle between them
-// may cover half of the picture and still be no more than a line to a GPU, which looks at where
-// its corners are in the picture. So it begins on the way from the nearest place to the middle,
-// no farther behind that place than 32 times as far as the viewer is up.
-vec3 middle(ivec2 q, int size) {
-    vec3 low = vec3(whole(q)) - pc.part;
-    vec3 wide = vec3(whole(q + size) - whole(q));
-    vec3 nearest = low + clamp(-low, vec3(0.0), wide);
-    vec3 way = low + 0.5 * wide - nearest;
-    return nearest + way * min(1.0, (length(nearest) + REACH * pc.up.w / pc.unit) / max(length(way), 1.0));
 }
 
 // Where a place is drawn that is so many steps from the one under the viewer: its distance from
@@ -108,38 +93,39 @@ void main() {
     ivec2 a = steps(corner[edge]);
     ivec2 b = steps(next);
     bool is_edge = (next & BEGINS) < 1u; // else all three are one place: nothing
-    float n;
-    vec3 x;
+    ivec2 q = is_edge && which == 2 - int(pc.kind >> 3 & 1u) ? b : a;
+    ivec2 side = ivec2(0);
+    ivec2 along = ivec2(0);
+    int over = 0;
+    uint wide = 0u;
     if (is_edge && which == 0) {
         // The square is where the middle of the edge is, or on its left if it runs along a side.
         uint square = (pc.kind >> 8) & 15u;
         ivec2 left = ivec2(-sign(b.y - a.y), sign(b.x - a.x));
-        ivec2 q = clamp((2 * (a + b) + left) >> (square + 2u), ivec2(0), ivec2((STEPS >> square) - 1)) << square;
-        x = drawn(middle(q, 1 << square), n);
+        q = clamp((2 * (a + b) + left) >> (square + 2u), ivec2(0), ivec2((STEPS >> square) - 1)) << square;
+        q += (1 << square) >> 1;
     } else {
-        ivec2 q = is_edge && which == 2 - int(pc.kind >> 3 & 1u) ? b : a;
         // Beside a tile of another level the border is what the coarser one of the two can draw:
         // a place between two of its corners is on the straight line from one to the other.
-        ivec2 side = ivec2(equal(q, ivec2(STEPS))) - ivec2(equal(q, ivec2(0)));
+        side = ivec2(equal(q, ivec2(STEPS))) - ivec2(equal(q, ivec2(0)));
         bool upright = side.x != 0;
-        int over = 0;
-        uint wide = 0u;
         if (upright != (side.y != 0)) {
             wide = (pc.sides >> (upright ? 2 - 2 * side.x : 10 - 2 * side.y)) & 15u;
             over = (upright ? q.y : q.x) & ((1 << wide) - 1);
         }
-        ivec2 along = upright ? ivec2(0, 1) : ivec2(1, 0);
-        x = corner_at(q - along * over, n);
-        if (over != 0) {
-            float n1;
-            vec3 line = corner_at(q + along * ((1 << wide) - over), n1) - x;
-            float t = float(over) / float(1 << wide);
-            x += line * (t * n1 / mix(n, n1, t));
-            // Rounded, it may be beside the line. A hair further out nothing shows between them.
-            vec3 seen = x - pc.up.xyz * pc.up.w;
-            vec3 off = cross(seen, line) * float(side.x - side.y);
-            x += off * (pc.hair * sqrt(dot(seen, seen) / max(dot(off, off), 1e-30)));
-        }
+        along = upright ? ivec2(0, 1) : ivec2(1, 0);
+    }
+    float n;
+    vec3 x = corner_at(q - along * over, n);
+    if (over != 0) {
+        float n1;
+        vec3 line = corner_at(q + along * ((1 << wide) - over), n1) - x;
+        float t = float(over) / float(1 << wide);
+        x += line * (t * n1 / mix(n, n1, t));
+        // Rounded, it may be beside the line. A hair further out nothing shows between them.
+        vec3 seen = x - pc.up.xyz * pc.up.w;
+        vec3 off = cross(seen, line) * float(side.x - side.y);
+        x += off * (pc.hair * sqrt(dot(seen, seen) / max(dot(off, off), 1e-30)));
     }
 
     float w = dot(pc.ahead.xyz, x) + pc.ahead.w;

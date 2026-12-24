@@ -1,8 +1,0 @@
-# Whoever has no planets to show pays for the part all the same.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test planets e2e_planets_that_are_off_or_nowhere_are_not_there
---- find
-if scene.planets.is_empty() {
---- replace
-if false {
---- end

@@ -4,7 +4,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
 --- find
-    return pc.sun.xyz * (k * vec3(1.0, 1.0, A_OVER_B));
+vec3 lu = normalize(ls);
 --- replace
-    return pc.sun.xyz;
+vec3 lu = l;
 --- end

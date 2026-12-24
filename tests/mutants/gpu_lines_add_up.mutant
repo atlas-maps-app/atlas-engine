@@ -2,8 +2,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-            Paints::Most | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
+            Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
 --- replace
             Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD),
-            Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
 --- end

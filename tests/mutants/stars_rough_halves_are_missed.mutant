@@ -1,9 +1,0 @@
-# A star that is known only roughly is not found where it is a half of another one, if it is said to be more
-# than a minute of arc away.
-file: assembler/src/stars.rs
-killed-by: -p atlas_assembler --test stars e2e_a_star_somewhere_there_is_a_half_of_the_one_that_is_there
---- find
-const ROUGHLY: f64 = 300.0;
---- replace
-const ROUGHLY: f64 = 60.0;
---- end

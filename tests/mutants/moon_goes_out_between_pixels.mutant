@@ -1,8 +1,0 @@
-# Nothing keeps a small Moon from falling between two pixels.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_a_moon_of_less_than_a_pixel_keeps_its_light
---- find
-float radius = max(sine, 0.7 * pixel);
---- replace
-float radius = sine;
---- end

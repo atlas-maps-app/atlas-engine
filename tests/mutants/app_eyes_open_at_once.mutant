@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_eyes_adapt
 --- find
-self.eyes.adapt(exposure_for(light()), dt)
+self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), dt)
 --- replace
-self.eyes.adapt(exposure_for(light()), 1.0e3 * dt)
+self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), 1.0e3 * dt)
 --- end

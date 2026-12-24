@@ -2,8 +2,8 @@
 //! borders: where their files are, and the way in, which leads through the gate (`atlas_gate`).
 
 use crate::Args;
+use alloc::format;
 use alloc::string::{String, ToString};
-use alloc::{format, vec::Vec};
 use atlas_engine::Engine;
 use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
@@ -80,7 +80,10 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
     if !features.contains(Features::LAND) {
         return Ok(None);
     }
-    let path = named_file(args, &args.land, "--land", "land.mosaic")?;
+    let path = match &args.land {
+        Some(named) => Path::from(named),
+        None => own_file(args, "land.mosaic").ok_or("land.mosaic is not where it should be; --land FILE says where it is")?,
+    };
     let land = read(&path, atlas_gate::mosaic)?;
     let on_it = OnTheLand { args, features, asked };
     let mut lakes = on_it.load(Features::LAKES, atlas_gate::mosaic)?;
@@ -165,16 +168,8 @@ impl OnTheLand<'_> {
 
 /// What is in a file, if there is nothing wrong with it.
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
-    reader(&bytes(path)?, LARGEST).map_err(|refused| wrong(path, &refused))
-}
-
-fn wrong(path: &Path, why: &dyn core::fmt::Display) -> String {
-    format!("{path}: {why}")
-}
-
-/// All that is in it. (This is compiled once, and not for every kind of file.)
-fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    atlas_sys::read_file(path, LARGEST).map_err(|why| wrong(path, &why))
+    let file = atlas_sys::read_file(path, LARGEST).map_err(|why| format!("{path}: {why}"))?;
+    reader(&file, LARGEST).map_err(|refused| format!("{path}: {refused}"))
 }
 
 /// A file that comes with the program. An application bundle has it inside. Else it is next
@@ -183,12 +178,4 @@ pub fn own_file(args: &Args, file: &str) -> Option<Path> {
     let folder = args.program.as_ref()?.parent();
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(Path::is_file)
-}
-
-/// The file that somebody named with an option, or the one that comes with the program.
-pub fn named_file(args: &Args, named: &Option<String>, option: &str, own: &str) -> Result<Path, String> {
-    match named {
-        Some(named) => Ok(Path::from(named)),
-        None => own_file(args, own).ok_or_else(|| format!("{own} is not where it should be; {option} FILE says where it is")),
-    }
 }

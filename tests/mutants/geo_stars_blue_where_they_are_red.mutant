@@ -1,8 +1,0 @@
-# Red and blue of a star are exchanged on their way to the GPU.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars stars_are_what_they_were_made_of
---- find
-[red, green, blue, 0]
---- replace
-[blue, green, red, 0]
---- end

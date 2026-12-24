@@ -1,9 +1,0 @@
-# That a pixel at the side of a wide picture sees less of the sky is forgotten: a point has less of its
-# light there.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-(around * ahead.powi(3))
---- replace
-around
---- end

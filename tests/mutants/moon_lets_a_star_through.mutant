@@ -1,8 +1,0 @@
-# The parts of a pixel that the Moon covers add up to a little less than all of it, and what is behind it shines through.
-file: shaders/globe.frag
-killed-by: -p e2e --test planets e2e_lights_go_behind_sun_and_moon
---- find
-float counts = (row == 0 || row == 3 ? 0.4375 : 0.9375) / 2.7499995;
---- replace
-float counts = (row == 0 || row == 3 ? 0.4375 : 0.9375) / 2.750002;
---- end

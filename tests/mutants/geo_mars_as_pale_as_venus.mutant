@@ -1,8 +1,0 @@
-# Mars has the colour of Venus.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_have_the_colours_of_their_published_indices
---- find
-color: [146, 92, 42]
---- replace
-color: [108, 99, 85]
---- end

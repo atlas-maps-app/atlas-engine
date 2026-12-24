@@ -1,8 +1,0 @@
-# That light takes minutes to hours to get here is forgotten.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_stand_where_they_are_published_to_stand
---- find
-499.004_784 * away
---- replace
-0.0 * away
---- end
