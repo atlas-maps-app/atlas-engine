@@ -1,8 +1,0 @@
-# Each start makes one more activity on top of the last one, with an engine of its own.
-file: xtask/src/apk.rs
-killed-by: -p xtask a_package_has_what_a_phone_needs
---- find
-android:launchMode="singleTask"
---- replace
-android:launchMode="standard"
---- end

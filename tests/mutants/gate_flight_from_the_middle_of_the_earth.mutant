@@ -1,8 +1,0 @@
-# A place that is a number is taken, whatever it is: in the ground, or beyond the Moon.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-    if !(pos.is_finite() && HEIGHTS.contains(&ecef_to_geodetic(pos).height)) {
---- replace
-    if !pos.is_finite() {
---- end

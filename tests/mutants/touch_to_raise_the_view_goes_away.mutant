@@ -1,9 +1,0 @@
-# The view is raised from the height that there was: the ground in the middle of the
-# picture goes farther and farther away.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch two_fingers_raise_the_view
---- find
-        self.height * (above(raised) / above(self.raised)).clamp(0.0, 1.0e3)
---- replace
-        self.height * (above(raised) / above(self.raised)).clamp(1.0, 1.0)
---- end

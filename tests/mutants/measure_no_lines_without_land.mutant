@@ -1,8 +1,0 @@
-# Rivers and borders are left out where there is no land that they could be on.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program cannot_be_measured_is_left_out
---- find
-    if !parts.contains(Features::LAND) {
---- replace
-    if false {
---- end

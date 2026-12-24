@@ -1,8 +1,0 @@
-# Fingers that close go up until the Earth is a dot that nobody finds again.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch the_height_has_an_end_both_ways
---- find
-clamp(LOWEST.min(self.height), HIGHEST.max(self.height))
---- replace
-clamp(LOWEST.min(self.height), f64::MAX)
---- end

@@ -141,15 +141,6 @@ structures say are not looked at. For the frames the engine records they are
 asserted from the journal instead, and a real validation layer looks at them when
 `xtask validate` is run (`docs/TESTING.md`).
 
-### Android, played
-
-`src/trace/android.rs` stands before the driver and does what Android's own part of
-Vulkan does with a native window: it offers its kind of surface, says what a phone would
-say of the window, turns what it shows, and writes down among the broken rules what is
-done with a window that is gone. A test that wants to be on Android says so before it
-opens a driver (`enter`). What it plays, and where it could differ, is in
-[android](android.md#the-stand-in).
-
 ### Journal and answers
 
 Four more tools in the same builds:
@@ -165,8 +156,8 @@ Four more tools in the same builds:
   call fails, that present is suboptimal, the surface is 0 pixels wide. A CPU
   driver without a window says none of this by itself. A device command can be
   missing, and what the driver reports can be changed after the fact: limits,
-  queue families, memory types, surface formats, the number of swapchain images,
-  the times that the GPU has written down (`change_reports`). A made-up number never makes the driver write more than
+  queue families, memory types, surface formats, the number of swapchain images
+  (`change_reports`). A made-up number never makes the driver write more than
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
   how many calls to let through, how many to answer, and what). The shipping program does

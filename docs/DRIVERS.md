@@ -15,7 +15,7 @@ real GPU.
 | KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
 | PanVK (Mali) and Turnip (Adreno), Mesa 25.2.8 | GitHub's machines, Linux on ARM, with GPUs that are only played | they compile the engine's programs and say what these cost ([phones](PHONES.md#what-compilers-say)); nothing can be drawn there |
-| Android drivers (Mali, Adreno, PowerVR, ...) | devices | **never run**. What Android itself does between a program and its driver is played by the tests ([android](parts/android.md)) |
+| Android drivers (Mali, Adreno, PowerVR, ...) | devices | never run; the code type-checks for `aarch64-linux-android` |
 
 The development machine is a virtual Mac. Its only Metal device is the
 paravirtual one, which reports Metal families up to Apple5 and neither Metal 3
@@ -26,22 +26,6 @@ here on 2026-12-23. It opens, and has no device: the engine says "no Vulkan devi
 with a graphics queue" when it enters the driver directly, and that
 `vkEnumeratePhysicalDevices` failed (-3) through the SDK's loader. It can only draw
 on a physical Apple silicon Mac.
-
-## Known of phones' drivers
-
-What others have found, who have met more phones than this engine, which has met none. Only what it does
-something about is listed here.
-
-- **PowerVR before 1.386.1368**: images of a swapchain are garbage if they are not so many times 32
-  pixels wide. PPSSPP found this on an Honor 7S and rounds the width down for those drivers (**read in
-  source**, [17]). So does this engine, and makes the height smaller with it (`surface::size_for_driver`):
-  Android stretches the picture to its window (**read in source**, [13]) in each direction by itself
-  (**read in source**, [19]).
-- **Times of 0.** Dawn, the WebGPU of Chrome, found that the GPUs of "various Android devices" report that
-  they have worked for no time at all, or for suspiciously little, if they are asked inside of a render pass,
-  and that it is much better outside (**read**, [18]). This engine asks outside, and takes a 0 for no answer
-  (`FrameStats::gpu_ns`). Else the quality of the pictures would climb as if there were time for anything.
-  What is too little but not 0 would go unnoticed.
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 
@@ -126,9 +110,9 @@ Open points:
 - **Angles from the driver**: `sin`, `atan` and the like may be as wrong as their makers like, or nearly. The
   programs have [their own](parts/globe.md).
 - **`pow()`.** Qualcomm's compiler, which the drivers of Adreno GPUs have, crashes on some of them. Dawn, which is
-  Chrome's way to Vulkan, writes something else for all of its versions (**read in source**, [20]). So
+  Chrome's way to Vulkan, writes something else for all of its versions (**read in source**, [17]). So
   does this engine: `exp2(y * log2(x))`, and `x * sqrt(x)` for a power of 1.5. Vulkan asks `pow(x, y)`
-  to be as exact as the first of these and no more (**read**, [21]). The logarithm of 0 is not defined, so where x can be 0
+  to be as exact as the first of these and no more (**read**, [18]). The logarithm of 0 is not defined, so where x can be 0
   it is kept a little above it.
 
 Two more things the pictures have shown, and tests of the picture look for them:
@@ -210,12 +194,7 @@ here; later versions may differ.
     docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
 15. Dolby, Dolby Vision for games: professional.dolby.com (page dated 2025)
 16. Rattle: github.com/anthropics/rattle
-17. PPSSPP, read on 2026-12-24: github.com/hrydgard/ppsspp (`Common/GPU/Vulkan/VulkanContext.cpp`, issues
-    11743 and 15773)
-18. Dawn, commit 14aabfca88e5: dawn.googlesource.com/dawn/+/14aabfca88e5956630dc96ce06ef0c8eefd4afe5
-19. Android, `NATIVE_WINDOW_SCALING_MODE_SCALE_TO_WINDOW`, read on 2026-12-24:
-    `frameworks/native/libs/nativewindow/include/system/window.h`
-20. Dawn, read on 2026-12-24: github.com/google/dawn
+17. Dawn, read on 2026-12-24: github.com/google/dawn
     (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`, `PolyfillPow`)
-21. Vulkan specification, precision of GLSL.std.450 instructions:
+18. Vulkan specification, precision of GLSL.std.450 instructions:
     docs.vulkan.org/spec/latest/appendices/spirvenv.html

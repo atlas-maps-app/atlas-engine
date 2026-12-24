@@ -1,8 +1,0 @@
-# The time may be moved to where the sun cannot be worked out any more.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-    if !MOVED.contains(&moved) {
---- replace
-    if !moved.is_finite() {
---- end

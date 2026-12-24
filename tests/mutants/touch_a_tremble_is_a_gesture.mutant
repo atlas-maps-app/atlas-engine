@@ -1,9 +1,0 @@
-# Two fingers that have hardly moved are taken for a gesture already, and mostly for the
-# wrong one.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch two_fingers_divide_the_height
---- find
-const UNDECIDED: f64 = 8.0;
---- replace
-const UNDECIDED: f64 = 1.0;
---- end

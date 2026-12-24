@@ -1,9 +1,0 @@
-# A display is turned upside down between two frames. The frame that was built before is
-# shown on the images made after it, for once upside down.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned e2e_the_display_turns_while_frames_go_on
---- find
-        if surface::TURNS && frame.turned != self.turn as u32 {
---- replace
-        if surface::TURNS && frame.turned != self.turn as u32 && stats.swapchain_recreations == 0 {
---- end

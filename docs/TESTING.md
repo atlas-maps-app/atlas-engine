@@ -5,8 +5,7 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, release build, the
                                 # README's numbers, nothing for tests in the
-                                # program, Android type-check and package,
-                                # every test
+                                # program, Android type-check, every test
 cargo run -p xtask -- tests     # the last step of that alone: every test in
                                 # the ledger ran and passed, and those that
                                 # start the program passed with what ships
@@ -92,20 +91,6 @@ the tables beside them, OpenStreetMap's files and the engine's own are written b
 themselves, after the descriptions of the formats: what their author misunderstood goes unnoticed
 there. So are GeoTIFF files, of which two real ones were read during development (`docs/parts/gate.md`).
 One real shapefile is in the repository (Natural Earth's coarsest land).
-
-## Android without Android
-
-There is no phone to test on yet. `atlas_window` has a stand-in for the parts of Android that
-the program uses, for tests only: the code that would run on a phone runs here, and is driven
-through starts, turns, losses of its window and ends in thousands of orders. `atlas_vk` has
-one for what Android puts between a program and its Vulkan driver. With both the whole program
-is entered the way Android does it (`crates/atlas_android/tests`). What that shows and what it
-cannot is in `docs/parts/android.md`.
-
-The package that a phone would install is made and read back by `xtask ci`, and its tests make
-small ones. That takes the build-tools and a platform of the Android SDK and Java, besides the NDK
-that the shaders need. On a machine that Google makes none of these for, as Linux on ARM, the tests
-want to be told so.
 
 ## Vulkan driver for tests
 
@@ -201,7 +186,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 61 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
+That is 50 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
 
@@ -238,12 +223,10 @@ the layer, its check for missing synchronisation switched on, and fails if a tes
 fails or if the layer says anything that is not in a short list with a reason
 (`EXPECTED` in `xtask/src/validate.rs`). In that list are nine tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
-them runs by itself, and its messages have to come. So has the one message that the two files
-bring whose tests play Android: it has the formats of phones, which the driver's surface has
-not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
-test starts the program and keeps what that prints. And it says of every engine that it is
-watched: the command prints how many those are in each file, and how many tests, and fails if no
-engine was watched at all.
+them runs by itself, and its messages have to come. The layer writes into a pipe that
+this command listens to. So it is heard, too, when a test starts the program and keeps
+what that prints. And it says of every engine that it is watched: the command prints
+how many those are in each file, and how many tests, and fails if no engine was watched at all.
 (Three more tests need a machine that is not too busy with other things, for the layer makes
 them slower: one in `aurora.rs` that compares times, and one each in `night.rs` and `window.rs`
 about what a window does in some seconds. If one fails, it is run again when there is less to do.)
@@ -411,8 +394,8 @@ mapped) so a failure can be looked at.
 | GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets, those with lines or the Moon, with one of the four outputs each, and one in four of the 576 with planets, stars or both); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
-| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
-| Registers | no program of the GPU keeps more numbers at a time than a phone has room for, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, numbers that need not be exact |
+| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a driver prints by itself is not taken for any of it; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
+| Registers | no program of the GPU keeps so many numbers at a time that a phone may have no room for two pixels or corners side by side, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, choices with only one way left, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |

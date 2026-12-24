@@ -1,8 +1,0 @@
-# A right that the program has no need of goes unnoticed.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-    tree.lines().filter_map(fact)
---- replace
-    tree.lines().filter(|line| !line.contains("permission")).filter_map(fact)
---- end

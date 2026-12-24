@@ -1,9 +1,0 @@
-# Places on the screen are taken for places in a picture that lies on its side.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_fingers_move_the_ground
---- find
-        let (x, y) = self.in_the_picture((x, y));
---- replace
-        let picture = (picture.1, picture.0);
-        let (x, y) = self.in_the_picture((x, y));
---- end

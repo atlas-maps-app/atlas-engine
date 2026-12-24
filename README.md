@@ -40,7 +40,7 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 875 layouts and constants, 500 field types, 92
+  real `vulkan_core.h`: 872 layouts and constants, 500 field types, 92
   function signatures. The release binary has about 351 KB on a Mac (`ci`
   refuses one over 370 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -119,12 +119,6 @@ dashed](docs/images/lines_himalaya.png)
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind. The exposure
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
-- **A package for Android phones**, without Gradle and without a line of Java, that **has never run on
-  a phone**. One finger takes the globe along, two come closer, turn the view and tilt it. All that is
-  different there (a window that comes and goes, a program that Android ends and begins anew where it
-  was, pictures drawn turned for the display, files that stay in the package) is tested here against a
-  stand-in for Android, in thousands of orders. On a phone it can measure itself, and writes what a
-  picture costs into the log ([docs/parts/android.md](docs/parts/android.md)).
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
@@ -147,8 +141,8 @@ dashed](docs/images/lines_himalaya.png)
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1408 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2934 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1298 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2690 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

@@ -1,9 +1,0 @@
-# The two newest fingers count, and not the first two: a third one that touches the
-# screen by chance takes over.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch a_third_finger
---- find
-        let (a, b) = (self.fingers[0].place(), self.fingers[1].place());
---- replace
-        let (a, b) = (self.fingers[0].place(), self.fingers[self.count.max(2) - 1].place());
---- end

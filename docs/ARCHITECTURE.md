@@ -18,14 +18,13 @@ atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
 atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
-atlas_window    opens a window, reports input (macOS, Android)
+atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside, and
                 every request that may ever leave             (no unsafe)
 atlas_live      when somebody is asked, what is kept of it    (no unsafe)
 atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
-atlas_android   the same as a library, which Android loads
 assembler       makes the world's files; does not ship        (no unsafe)
 assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters, stars
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
@@ -49,7 +48,7 @@ nothing that such a table would say more shortly than the engine does with one f
 two that came later (`land.rs`, `names.rs`), and one for the memory of the stars (`stars.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
-`e2e_unsafe_is_fenced` fails when a crate outside the list of seven does not. The program has one file
+`e2e_unsafe_is_fenced` fails when a crate outside the list of six does not. The program has one file
 besides, `atlas_app/src/bin/atlas.rs`, where the system starts it: a `main` with C's types, and two
 functions that nothing calls, but that Rust's other libraries ask for.
 
