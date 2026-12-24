@@ -2,7 +2,7 @@
 file: tests/e2e/src/registers.rs
 killed-by: -p e2e --lib too_much_is_an_error_unless_it_is_named
 --- find
-            None if *keeps > ROOM_FOR_TWO => wrong.push(
+            None if *keeps > room => wrong.push(
 --- replace
-            None if *keeps > 1000 * ROOM_FOR_TWO => wrong.push(
+            None if *keeps > 1000 * room => wrong.push(
 --- end

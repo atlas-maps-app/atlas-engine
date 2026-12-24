@@ -112,49 +112,14 @@ empty place for it (`create_joint_layout`). Where there are
 refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
 one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
 
-## One program for a whole flight
-
-What is out of sight is not drawn, and at rest the GPU's program does not know of it: it is as if there
-were none in the world. In flight that would mean another program whenever the first ice, the last river
-or any land comes into sight and leaves it. To make one takes a phone 50 to 300 ms, by what
-[others have measured](../PHONES.md#findings-the-most-important-first), and the picture that needs it
-waits. Three times around the Earth and from pole to pole, 200 km up, took 9 of them at one tier, and 16
-with an aurora.
-
-So a frame in motion (`Scene::in_motion`) has the program and the pass for all on the ground that is on
-and that there are data for, whether it is in sight or not. That is one program for each tier. An aurora
-that would not show is still left out, for it costs a third to twice as much as all the rest where none
-can be seen: with it there are two for each tier. What is switched off is in none of them.
-
-**The picture is the same.** Drawn were 54 views both ways, each just before or after something on the
-ground came into sight or left it, half of them with light and shadow. At most 59 of 64,000 pixels are
-off, by one step of 255. So nothing jumps when the flight ends and the program for exactly what is there
-takes over.
-
-**What it costs.** So many instructions of `globe.frag` can run for a pixel, all sides of all branches, and
-each counted once:
-
-| on the ground is in sight | at rest | in motion |
-|---|---:|---:|
-| land, lakes, ice, rivers and borders | 598 | 598 |
-| land and ice | 588 | 598 |
-| land and borders | 583 | 598 |
-| land | 578 | 598 |
-| nothing, as over an ocean | 564 | 598 |
-
-That is little beside the air, which the computed phones reckon with 1,356 instructions for a pixel at
-tier 0 and with 14,560 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
-pixel, whatever is in sight. What is drawn is the same, too, but for one triangle over the whole picture
-where nothing is in sight: the pass has the images for the land then as well. How much time a phone takes
-for all of that is not known. Its log will say what these programs take, for `--measure` flies with them.
-
 ## Measured and not taken yet
 
 **Programs made in the background.** A program for the GPU is made when it is first needed, and that
-picture waits for it. This happens in flight as well: an aurora or the first name comes into sight, or
-the controller takes another tier. Another thread could make them, while what is there already draws the
-picture without the part that is missing. A rough version of that was built to measure it, and is not in
-here.
+picture waits for it. This happens in flight as well: ice, an aurora or the first name comes into
+sight, or the controller takes another tier. Three times around the Earth and from pole to pole, 200 km
+up, takes 9 programs for the globe at one tier, and 16 with an aurora. Another thread could make them,
+while what is there already draws the picture without the part that is missing. A rough version of
+that was built to measure it, and is not in here.
 
 What one more program costs with the only driver here (SwiftShader, 960 x 600), in milliseconds of all
 threads together, the least of five:
@@ -179,51 +144,10 @@ picture was there ([android](android.md)).
   nobody sees has to be drawn with each program beforehand.
 - If both are short there is nothing to hide.
 
-**Programs made while nothing moves.** One after the other, on the same thread, before a flight needs
-them. That was built, too, and measured on the phones that are only computed, on which one program takes
-150 ms ([pace](pace.md#how-long-to-wait-at-rest)):
-
-- All that a flight may need, two for each tier, from the first picture on: then the first picture of a
-  movement comes 9 to 25 ms later on average, for sometimes one is just being made when a finger begins
-  to move. And most of them are for nothing, because none of these phones gets beyond tier 0.
-- Only what the present tier may need, and only one in each rest, after the best picture: that costs
-  nothing there. It saves one stop in a flight towards northern lights, if that begins after a second of
-  rest: the longest one takes 150, 333, 183, 89 and 50 ms, not 217, 317, 233, 178 and 150. In the eight
-  flights as they are it saves nothing.
-
-So it is not in here. For what is on the ground a flight has
-[one program](#one-program-for-a-whole-flight). And the pictures that light and shadow come with, 85 or
-more, are drawn as in flight: while they come the controller finds its tier, and the programs up to there
-are made before most people touch the screen.
-
-## Images on the faces of a cube (`cube.rs`)
-
-For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
-needed for the first time, and only then are its commands loaded:
-
-- an **image** of six faces with all their smaller copies, the mips, down to a single texel. A texel
-  is two signed bytes. The specification asks every device to read that
-  [between its texels](https://docs.vulkan.org/spec/latest/chapters/formats.html#features-required-format-support),
-  and to have [faces of 4096](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax);
-- **descriptor sets**, each with a sampler of its own. The first reads all mips, the second all but the
-  largest, and so on. The image is filled while it is in use, small mips first, and a frame binds the
-  set for what is there: programs need not know, and cannot read what nobody has written. As long
-  as that goes on, the image has the layout `GENERAL`, because a set names one for all mips that it
-  leads to. With the last copy it gets the one that is best for reading, once and for all;
-- the **copies** of squares of texels into it, `record_squares`. These are the only commands that are
-  recorded here and not in the engine: where a square may go, which layout the image has then, and
-  what has to wait for what, all follow from how it was made. They belong before the pass, which on
-  a GPU that draws in tiles must not be broken up.
-
-`crates/atlas_gpu/tests/cube.rs` holds what a program reads against a reference in `f64`, which is
-written from the specification's table of the six faces and from how it says texels are mixed: in all
-directions, across edges and corners, in every mip and between them, also while the image is being
-filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
-
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
-  tiles are all in one image); a sub-allocator is needed before there are images or buffers that come and go.
+- One `VkDeviceMemory` per resource. Fine for the nine there are with land, lines, names and stars; a
+  sub-allocator is needed before textures arrive, and tiles that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,

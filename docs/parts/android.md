@@ -19,13 +19,11 @@ debugging](https://developer.android.com/studio/debug/dev-options) switched on, 
 is in the platform-tools of the Android SDK.
 
 ```sh
-cargo run -p xtask -- apk
+cargo run -p xtask -- apk              # makes target/apk/atlas.apk
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
-adb logcat -s atlas
+adb logcat -s atlas                    # what the program says; control-C ends it
 ```
-
-The first line makes `target/apk/atlas.apk`, and the last one shows what the program says, until control-C ends it.
 
 (Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and
 more ways and countries. Of what comes by `adb` it [asks
@@ -77,11 +75,9 @@ What can be done about it depends on how much of that is `made in`, and only a p
 
 ```sh
 adb logcat -d -s atlas vulkan linker libc DEBUG AndroidRuntime > atlas.log
-adb shell cmd gpu vkjson > gpu.json
-adb exec-out screencap -p > atlas.png
+adb shell cmd gpu vkjson > gpu.json            # what the GPU can do, and which driver it has
+adb exec-out screencap -p > atlas.png          # if what is seen is wrong
 ```
-
-The second says what the GPU can do, and which driver it has. The third is for when what is seen is wrong.
 
 (If other programs have crashed, that is in the first one too.)
 
@@ -93,7 +89,7 @@ The second says what the GPU can do, and which driver it has. The third is for w
 | it ends at once, `atlas` says `error: ...` | the program could not go on, and says why. On the screen nothing does: also a phone without Vulkan 1.1, or one whose display takes no picture as the engine makes them, only closes it again |
 | it ends at once, and `atlas` says nothing | Android could not load it: `linker` or `AndroidRuntime` says why |
 | `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
-| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
+| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
 
 `debug.atlas` takes the options of `atlas --window` too, such as `--tier 2` or `--no-aurora`, up
 to 91 characters of them. (The space before the first one is for Android 10, whose `setprop` would
@@ -224,11 +220,8 @@ present with `VK_SUBOPTIMAL_KHR`, from Android 10 on. Then the engine asks the s
 a new swapchain before the next frame. One picture is turned by the system meanwhile.
 
 **The size that a surface says may be old** (above). After it has made a swapchain the engine
-asks once more, so that a program that only calls `resize` gets there as well, one picture later. What
-the land needs for each pixel is made for that one picture, too: without it the picture would be refused,
-and the program would take the land away for good. (Here that takes a window that changes in the moment
-between its new surface and the first picture on it.) On a Redmi 9A it does not help to ask again:
-[PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
+asks once more, so that a program that only calls `resize` gets there as well, one picture later. On a
+Redmi 9A that does not help: [PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
 has found that its surface says at once how the display is turned, but keeps the size of before. Here
 another size is another surface, so nobody listens to the old one. A test plays such a phone.
 
@@ -292,16 +285,14 @@ library that Android loads, and has nothing in it but the function that Android 
   drawn something, and better pictures come as soon as it has shown that it has the time for them
   ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
   with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
-  first, and hardly ever better ones later. At rest the best one follows after 0.3 s, as on a desk. So
-  what a phone draws first of all is cheap, too, and there soon.
+  first, and hardly ever better ones later. At rest it is the best one from the start, as on a desk.
 - **What it has to say goes to the log**: at the start the GPU, the version of its Vulkan, of its driver
   and who made it, size, density and refresh rate of the display, what the images are, and how fine the
   GPU's clock is; twice a second while something moves where that is, how good and how many the
   pictures are, and how long the GPU works on one; and what went wrong, if something did.
 - **It measures itself** if it is asked to with `--measure` ([above](#the-first-run-on-a-phone)).
   That is a program of its own in `crates/atlas_app/src/fly/measure.rs`, about 9 KB of the library. A
-  line takes 1.2 seconds, of which the first 0.3 do not count. Light and shadow on the ground, which come
-  little by little otherwise, are all there with the first picture. If the window goes, or the phone is
+  line takes 1.2 seconds, of which the first 0.3 do not count. If the window goes, or the phone is
   turned, the line begins anew. With `--frames 600` it is so many pictures instead, always the
   same ones, with a sixtieth of a second between them.
 
@@ -313,8 +304,8 @@ names.
 
 ## Files
 
-The land, the lakes, the ice, the rivers, the borders, how high the ground is, the names, their letters and
-the stars are in the package, and stay there: nothing is copied to anywhere, and nothing else on the phone has a path to
+The land, the lakes, the ice, the rivers, the borders, the names, their letters and the stars are in
+the package, and stay there: nothing is copied to anywhere, and nothing else on the phone has a path to
 them. Android hands out what is in them (`AAssetManager_open`, `AAsset_read`, `AAsset_close`), and
 `atlas_window::Shipped` makes something of it that can be read once, from the beginning to the end,
 like any file. From there the bytes go the way that they go everywhere: into memory up to a limit,
@@ -325,8 +316,13 @@ A file that is not in the package is not shown, one that cannot be read is said 
 (`no lakes: ...`), and the rest is drawn. With an option a file from elsewhere can be named, by its
 path; a name without a folder is that of a file in the package.
 
-The files are in the package as they are. Compressed they would take 10 % less (the heights nothing at
-all), and Android would have to unpack them with every start instead of mapping them.
+The land and all that is on it may be one file as well (`--world FILE`), of which only what is in view is in memory
+([store](store.md#in-the-program)). Out of the package that is all of it, since the system hands out a file from its
+beginning to its end, and so it may not have more than 64 MB there. A thread of its own unpacks it. That one has
+nothing to do with Android, and is not waited for when the program ends.
+
+The files are in the package as they are. Compressed they would take 15 % less, and Android would
+have to unpack them with every start instead of mapping them.
 
 ## The package
 
@@ -340,15 +336,17 @@ tests ask for no more than that.) What is in it:
 |---|---|
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,312 |
-| `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 421,088 |
-| gaps, the directory, the signature | 10,786 |
-| all of it (budget: 10,100,000, of which the library 430,000) | 10,011,572 |
+| `lib/arm64-v8a/libatlas_android.so` | 437,440 |
+| gaps, the directory, the signature | 9,797 |
+| all of it (budget: 7,200,000, of which the library 440,000) | 7,144,305 |
+
+The library's budget was 400,000 bytes before it could show [the Earth out of one file](store.md). That takes 47,700
+here, 8,500 more than [on a Mac](app.md#how-large-it-is), where the same goes into the same parts.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 38,200
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 35,700
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 
@@ -499,6 +497,7 @@ display at all:
   goes on from there;
 - with what keys have changed, and with the sun where it should be after half a day of sleep;
 - with the land, all that is on it and the stars out of the package, and with one of its files damaged;
+- with the land and what is on it as one file, also if the GPU is late for it, and with one that is too large;
 - with names, held in all four ways, and with the file of their letters damaged;
 - while it measures itself, from one picture to the next: a line of the table is about the place,
   the quality and the parts that it names. The GPU's clock is played then, so what the line has to say

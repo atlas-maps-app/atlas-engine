@@ -1,8 +1,8 @@
-# The way down to a tile has no more than eight blocks.
+# The way down to a tile has no more than eight steps.
 file: crates/atlas_store/src/lib.rs
 killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
 --- find
-[usize; MAX_LEVELS as usize]
+let quarters = (0..tile.level).rev()
 --- replace
-[usize; MAX_LEVELS as usize / 2]
+let quarters = (0..tile.level).rev().take(MAX_LEVELS as usize / 2)
 --- end

@@ -15,24 +15,20 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use std::{env, thread};
 
-/// What measures how long something takes, or has a window go by the clock for some seconds: a test file, or one
-/// test of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run
-/// when all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are
-/// missing.)
-const ALONE: [&str; 26] = [
+/// What measures how long something takes, or shows a window, which goes by the clock: a test file, or one test
+/// of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run when
+/// all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are missing.)
+const ALONE: [&str; 24] = [
     "assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer",
     "assembler/tests/union.rs::detail_in_a_small_place_takes_no_longer",
     "crates/atlas_android/tests/program.rs::e2e_on_android_a_line_takes_about_a_second",
     "crates/atlas_android/tests/program.rs::e2e_on_android_a_surface_that_is_of_no_use_ends_it",
-    "crates/atlas_android/tests/program.rs::e2e_on_android_the_best_picture_waits_for_a_moment_of_rest",
     "crates/atlas_android/tests/program.rs::e2e_on_android_the_log_says_what_pictures_cost",
-    "crates/atlas_app/tests/night.rs::e2e_window_draws_a_still_aurora_at_its_own_pace",
-    "crates/atlas_app/tests/night.rs::e2e_window_goes_on_after_a_pause_without_a_leap",
-    "crates/atlas_app/tests/night.rs::e2e_window_has_the_sun_where_the_clock_says",
-    "crates/atlas_app/tests/night.rs::e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards",
-    "crates/atlas_app/tests/night.rs::e2e_window_rests_at_dusk_while_the_sun_goes_down",
+    "crates/atlas_app/tests/names.rs",
+    "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs::e2e_measuring_says_what_programs_cost",
-    "crates/atlas_app/tests/window.rs::e2e_window_draws_only_when_something_changes",
+    "crates/atlas_app/tests/window.rs",
+    "crates/atlas_app/tests/world.rs",
     "crates/atlas_gate/tests/inflate.rs::e2e_the_shortest_blocks_are_not_the_most_expensive",
     "crates/atlas_gate/tests/world.rs::e2e_much_more_takes_much_longer_but_not_very_much",
     "crates/atlas_store/tests/flights.rs::e2e_a_thread_reads_while_somebody_flies",
@@ -42,17 +38,11 @@ const ALONE: [&str; 26] = [
     "crates/atlas_window/tests/android.rs::e2e_activity_has_a_picture_when_the_system_asks_for_one",
     "crates/atlas_window/tests/android.rs::e2e_activity_tries_a_surface_again",
     "tests/e2e/tests/aurora.rs::e2e_aurora_takes_no_samples_where_no_oval_is",
+    "tests/e2e/tests/blocks.rs::e2e_nobody_writes_where_a_picture_in_flight_reads",
     "tests/e2e/tests/budget.rs",
     "tests/e2e/tests/names_life.rs::e2e_the_wait_for_names_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/stars_life.rs::e2e_the_wait_for_stars_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/timing.rs",
-];
-
-/// Tests that take so long that each is a program of its own, beside the rest of its file: of those in one
-/// program only one draws at a time. They begin, or everybody would wait for them at the end.
-const LONG: [&str; 2] = [
-    "tests/e2e/tests/programs.rs::e2e_a_cut_program_draws_what_the_whole_one_draws",
-    "tests/e2e/tests/programs.rs::e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else",
 ];
 
 /// A program that says what it did as libtest does: a test file, or a part of the tests in it.
@@ -74,32 +64,20 @@ pub struct Ran {
     pub again: bool,
 }
 
-/// The tests of a file: all at once, or without those that take long or run alone, and these.
+/// The tests of a file: all at once, or without those that run alone, and these.
 pub fn runs(file: &Binary, source: &str) -> Vec<Run> {
-    let start = |options: &[&str], alone: bool, long: usize| {
+    let start = |options: &[&str], alone: bool| {
         let mut command = Command::new(&file.executable);
         // As cargo starts them: in the package's directory.
         command.args(options).current_dir(&file.package_dir).env("CARGO_MANIFEST_DIR", &file.package_dir);
-        // Who needs the developer tool has it here, and leaves cargo alone (crates/atlas_app/tests/bundle.rs).
-        if let Ok(this) = env::current_exe() {
-            command.env("ATLAS_XTASK", this);
-        }
-        Run { name: file.crate_root.clone(), command, alone, long }
+        Run { name: file.crate_root.clone(), command, alone, long: how_long(source) }
     };
-    let of = |list: &[&'static str]| -> Vec<&str> {
-        list.iter().filter_map(|name| name.strip_prefix(&*file.crate_root)?.strip_prefix("::")).collect()
-    };
-    let (long, alone) = (of(&LONG), of(&ALONE));
-    if long.is_empty() && alone.is_empty() {
-        return vec![start(&[], ALONE.contains(&&*file.crate_root), how_long(source))];
+    let these: Vec<&str> = ALONE.iter().filter_map(|a| a.strip_prefix(&file.crate_root)?.strip_prefix("::")).collect();
+    if these.is_empty() {
+        return vec![start(&[], ALONE.contains(&&*file.crate_root))];
     }
-    let others: Vec<&str> = long.iter().chain(&alone).flat_map(|name| ["--skip", name]).collect();
-    let mut runs = vec![start(&[&["--exact"], &others[..]].concat(), false, how_long(source))];
-    runs.extend(long.iter().map(|name| start(&["--exact", name], false, usize::MAX)));
-    if !alone.is_empty() {
-        runs.push(start(&[&["--exact"], &alone[..]].concat(), true, 0));
-    }
-    runs
+    let others: Vec<&str> = these.iter().flat_map(|name| ["--skip", name]).collect();
+    vec![start(&[&["--exact"], &others[..]].concat(), false), start(&[&["--exact"], &these[..]].concat(), true)]
 }
 
 /// A guess at how long a test file takes, compared with others, so that nobody has to keep a list: those that
@@ -388,40 +366,9 @@ mod tests {
         };
         let test = "e2e_aurora_takes_no_samples_where_no_oval_is";
         assert_eq!(runs("tests/e2e/tests/aurora.rs"), [(false, format!("--exact --skip {test}")), (true, format!("--exact {test}"))]);
-        // (Several of one file.)
-        let night = runs("crates/atlas_app/tests/night.rs");
-        let [(false, others), (true, these)] = &night[..] else { panic!("{night:?}") };
-        let these = these.strip_prefix("--exact ").expect("those that are named");
-        assert!(these.contains(' '), "{night:?}");
-        assert_eq!(*others, format!("--exact --skip {}", these.replace(' ', " --skip ")));
         assert_eq!(runs("tests/e2e/tests/timing.rs"), [(true, String::new())]);
         assert_eq!(runs("tests/e2e/tests/land.rs"), [(false, String::new())]);
         assert_eq!(runs("timing.rs"), [(false, String::new())], "another file of that name");
-    }
-
-    /// So do those of a file of which some take long. These begin, whatever others there are.
-    #[test]
-    fn what_takes_long_has_a_program_of_its_own_and_begins() {
-        let file = |crate_root: &str| Binary { crate_root: crate_root.into(), package_dir: "/r".into(), executable: "/r/x".into() };
-        let loops = "let _gpu = gpu_lock();\n".to_string() + &"for a in b {\n".repeat(1000);
-        let others = super::runs(&file("tests/e2e/tests/land.rs"), &loops);
-        let runs = super::runs(&file("tests/e2e/tests/programs.rs"), "");
-        let asked = |run: &Run| run.command.get_args().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
-        let long = ["e2e_a_cut_program_draws_what_the_whole_one_draws", "e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else"];
-        let [rest, first, second] = &runs[..] else { panic!("{} programs", runs.len()) };
-        assert_eq!(asked(rest), format!("--exact --skip {} --skip {}", long[0], long[1]));
-        assert_eq!([first, second].map(asked), long.map(|name| format!("--exact {name}")));
-        assert!(runs.iter().all(|run| !run.alone));
-        assert!([first, second].iter().all(|run| run.long > others[0].long) && rest.long < others[0].long);
-    }
-
-    #[test]
-    fn whoever_needs_the_developer_tool_is_told_where_it_is() {
-        let of = |crate_root: &str| Binary { crate_root: crate_root.into(), package_dir: "/r".into(), executable: "/r/x".into() };
-        for run in ["tests/e2e/tests/aurora.rs", "tests/e2e/tests/land.rs"].iter().flat_map(|file| super::runs(&of(file), "")) {
-            let told = run.command.get_envs().find(|(name, _)| *name == "ATLAS_XTASK").and_then(|(_, program)| program);
-            assert_eq!(told, Some(env::current_exe().unwrap().as_os_str()));
-        }
     }
 
     #[test]

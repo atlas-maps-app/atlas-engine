@@ -32,8 +32,7 @@ const WITHOUT: Features = Features::ALL.with(Features::SUN).with(Features::MOON)
 fn atlas(program: &Path) -> Command {
     let mut atlas = Command::new(program);
     atlas.args(["--size", "160x100", "--tier", "1", "--no-land", "--no-names", "--no-aurora", "--time", &TIME.to_string()]);
-    // (Light and shadow on the ground came later than this, and are what `relief.rs` is about.)
-    atlas.args(["--no-relief", "--exposure", &EXPOSURE.to_string()]);
+    atlas.args(["--exposure", &EXPOSURE.to_string()]);
     for (option, value) in PLACE {
         atlas.args([option, &value.to_string()]);
     }

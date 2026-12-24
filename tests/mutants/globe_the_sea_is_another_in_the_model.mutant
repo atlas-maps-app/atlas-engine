@@ -1,8 +1,0 @@
-# And that the sea's is in three.
-file: tests/e2e/src/atmosphere_reference.rs
-killed-by: -p e2e --test rules e2e_colours_are_the_same_in_the_shader_and_in_the_engine
---- find
-    ground_albedo: [0.020, 0.060, 0.140],
---- replace
-    ground_albedo: [0.020, 0.060, 0.141],
---- end

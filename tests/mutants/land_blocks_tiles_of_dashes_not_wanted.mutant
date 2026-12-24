@@ -1,0 +1,8 @@
+# What is missing of the tiles that are chosen for dashes only is not asked for.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
+--- find
+found.filter(|_| parts & parts_of(kind) != 0)
+--- replace
+found.filter(|_| parts & 1 << kind != 0)
+--- end

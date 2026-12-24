@@ -1,8 +1,0 @@
-# There are phones whose clock always says 0, and whoever draws more pictures there hears once more that it takes more.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_a_clock_that_says_nothing_is_no_timer
---- find
-                0 if timed && engine.swapchain().is_some() && a.frames < 3 =>
---- replace
-                0 if timed =>
---- end

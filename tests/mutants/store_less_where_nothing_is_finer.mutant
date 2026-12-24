@@ -2,8 +2,10 @@
 file: crates/atlas_store/src/lib.rs
 killed-by: -p atlas_store --test flights e2e_it_comes_to_rest_if_one_stops_where_nothing_is_finer
 --- find
-        let (blocks, found) = self.go_down(layer, tile, &mut way);
+        let found = self.find(layer, tile);
+
 --- replace
-        let (blocks, found) = self.go_down(layer, tile, &mut way);
+        let found = self.find(layer, tile);
         let weight = if matches!(found, Ok(Found { finer: Finer::Nothing, .. })) { weight / 8 } else { weight };
+
 --- end

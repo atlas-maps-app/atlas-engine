@@ -1,0 +1,8 @@
+# Quarters that are in a block below are looked for in the block of the tile.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_a_quarter_is_found_from_the_tile
+--- find
+(self.links[self.link_below(found.slot, quarters)].slot, 0)
+--- replace
+(found.slot, quarters & 0)
+--- end

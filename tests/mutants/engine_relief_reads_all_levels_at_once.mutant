@@ -1,8 +1,0 @@
-# The program is let into levels in which there is nothing yet.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief e2e_relief_gets_finer_level_after_level
---- find
-self.cube.set(u32::from(self.size.levels - self.levels()))
---- replace
-self.cube.set(0)
---- end

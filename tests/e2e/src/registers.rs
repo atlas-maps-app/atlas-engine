@@ -9,7 +9,7 @@
 //! where it is needed for the last time, and what counts is the place where most of them are:
 //!
 //! - Every part of a vector is a number by itself. One that nobody needs is none.
-//! - A copy of a number is that number. So is what a choice leaves behind when only one of its sides is there.
+//! - A copy of a number is that number.
 //! - A constant is not kept, nor is what stands in push constants: a GPU reads them where they are.
 //! - An array is kept as a whole if the program works out which entry it wants, from where something is
 //!   written into it to where it is asked for the last time.
@@ -17,27 +17,16 @@
 //! - A number that need not be exact (`mediump`) is half of one: GPUs put two into a register.
 //! - What was written into a buffer, or handed on to the next stage, is gone.
 //!
-//! Compilers for Arm's GPUs make two programs of one for corners, and each has only what it needs ([`Half`]).
-//!
 //! It is an estimate. A compiler can do better, by putting instructions into another order, or by working
 //! something out twice instead of keeping it. And it can do worse: numbers that are written or read together
-//! have to be side by side, and copies are made for that. So how much of this count a GPU has room for has been
-//! found by trying ([`ROOM`], [`ROOM_FOR_TWO`]).
+//! have to be side by side, and copies are made for that. So with 32 or fewer there can be two at work side by
+//! side, but nothing promises it: with 23 to 27 Mesa's compiler for two of Arm's GPUs found room for two in some
+//! forms of one program and not in others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The two programs that are made of one for corners. The first runs for every corner, the second only for those of
-/// triangles that are seen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Half {
-    /// It says where the corner is, and nothing else.
-    Place,
-    /// It says all else, and says it at the end: until then it keeps what is ready. (So Mesa's compiler does it.)
-    Rest,
-}
-
 /// One of the numbers that a value consists of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug)]
 enum Number {
     /// A constant.
     Known(u32),
@@ -73,8 +62,6 @@ struct Place {
 }
 
 const PUSH_CONSTANT: u32 = 9;
-/// What is handed on to the next stage.
-const OUTPUT: u32 = 3;
 /// Of the program's own: during one function, or during all.
 const OWN: [u32; 2] = [7, 6];
 
@@ -99,8 +86,6 @@ struct Block {
     next: Vec<u32>,
     /// Numbers that depend on the block before this one.
     arriving: Vec<(usize, By)>,
-    /// What it hands on, if that waits until the end: which of all these numbers, and what it is.
-    results: Vec<(usize, Number)>,
 }
 
 #[derive(Default)]
@@ -118,13 +103,6 @@ struct Reader {
     /// The entries of these variables.
     own: BTreeMap<u32, Vec<usize>>,
     blocks: Vec<Block>,
-    /// Which half this is, if it is not the whole program.
-    half: Option<Half>,
-    /// The type of what the place of a corner is written into.
-    corner: Option<u32>,
-    /// For each variable that is handed on at the end how many numbers there are before it. And how many there are in all.
-    results: BTreeMap<u32, usize>,
-    count: usize,
 }
 
 /// Those that have to be kept.
@@ -217,10 +195,6 @@ impl Reader {
             let entries = self.keep(id, count, true);
             self.own.insert(id, entries);
         }
-        if class == OUTPUT && self.half == Some(Half::Rest) && self.corner != Some(is) {
-            self.results.insert(id, self.count);
-            self.count += self.size(is)?;
-        }
         self.places.insert(id, Place { class, variable: id, is, before: Some(0), by: Vec::new() });
         Ok(())
     }
@@ -265,16 +239,6 @@ impl Reader {
 
     fn store(&mut self, to: u32, id: u32) -> Result<(), String> {
         let (place, numbers) = (self.place(to)?, self.value(id)?.to_vec());
-        if let (OUTPUT, Some(half)) = (place.class, self.half) {
-            let where_it_is = self.corner == Some(self.place(place.variable)?.is);
-            if where_it_is != (half == Half::Place) {
-                return Ok(());
-            }
-            if let (Some(first), Some(before)) = (self.results.get(&place.variable).copied(), place.before) {
-                self.block()?.results.extend(numbers.into_iter().enumerate().map(|(nth, number)| (first + before + nth, number)));
-                return Ok(());
-            }
-        }
         let entries = self.own.get(&place.variable).cloned();
         let steps = &mut self.block()?.steps;
         match (entries, place.before) {
@@ -330,12 +294,7 @@ impl Reader {
     /// An instruction in a block, by its number and with the words after that.
     fn instruction(&mut self, op: u16, w: &[u32]) -> Result<(), String> {
         match (op, w) {
-            // OpPhi: another number for each block that control can come from. (Some are made further below.) If it is
-            // the same from everywhere, as it is where only one way is left, then it is a copy.
-            (245, [ty, id, value, _, others @ ..]) if others.chunks_exact(2).all(|pair| pair[0] == *value) => {
-                let numbers = self.value(*value)?.to_vec();
-                self.copy(*ty, *id, numbers)
-            }
+            // OpPhi: another number for each block that control can come from. (Some are made further below.)
             (245, [ty, id, from @ ..]) => {
                 let numbers = self.keep(*id, self.size(*ty)?, false);
                 for (nth, number) in numbers.iter().enumerate() {
@@ -430,11 +389,6 @@ impl Reader {
                 self.rough.insert(*id);
                 return Ok(());
             }
-            // OpMemberDecorate BuiltIn Position
-            (72, [id, 0, 11, 0]) => {
-                self.corner = Some(*id);
-                return Ok(());
-            }
             // OpConstantTrue, OpConstantFalse, OpConstant, OpConstantComposite, OpConstantNull
             (41 | 42, [ty, id]) => return self.copy(*ty, *id, vec![Number::Known(u32::from(op == 41))]),
             (43, [ty, id, is]) => return self.copy(*ty, *id, vec![Number::Known(*is)]),
@@ -469,11 +423,11 @@ impl Reader {
         Ok(())
     }
 
-    fn read(program: &[u32], half: Option<Half>) -> Result<Self, String> {
+    fn read(program: &[u32]) -> Result<Self, String> {
         let (Some(0x0723_0203), Some(mut rest)) = (program.first(), program.get(5..)) else {
             return Err("not a SPIR-V module".into());
         };
-        let mut reader = Self { half, ..Self::default() };
+        let mut reader = Self::default();
         while let [first, ..] = rest {
             let (op, len) = (*first as u16, (*first >> 16) as usize);
             if len == 0 || len > rest.len() {
@@ -491,53 +445,7 @@ impl Reader {
                 _ => reader.instruction(op, w)?,
             }
         }
-        match half {
-            Some(_) if reader.corner.is_none() => return Err("this does not say where a corner is".into()),
-            Some(Half::Rest) => reader.wait_for_the_end()?,
-            _ => {}
-        }
         Ok(reader)
-    }
-
-    /// All that is handed on is needed where the program ends. So what stands in it is followed from block to block. Where two ways
-    /// meet that have left different numbers in it there is a new one, as a compiler has it.
-    fn wait_for_the_end(&mut self) -> Result<(), String> {
-        let leads = |from: &Block, to: &Block| from.next.contains(&to.label);
-        let from: Vec<Vec<usize>> =
-            self.blocks.iter().map(|to| (0..self.blocks.len()).filter(|n| leads(&self.blocks[*n], to)).collect()).collect();
-        let mut after: Vec<Vec<Option<Number>>> = vec![vec![None; self.count]; self.blocks.len()];
-        let mut met = BTreeMap::new();
-        loop {
-            let old = after.clone();
-            for n in 0..self.blocks.len() {
-                for which in 0..self.count {
-                    let arriving: BTreeSet<Number> = from[n].iter().filter_map(|from| after[*from][which]).collect();
-                    if arriving.len() > 1 && !met.contains_key(&(n, which)) {
-                        met.insert((n, which), self.keep(0, 1, false)[0]);
-                    }
-                    let before = met.get(&(n, which)).map(|new| Number::Kept(*new)).or(arriving.first().copied());
-                    let last = self.blocks[n].results.iter().rev().find(|(to, _)| *to == which);
-                    after[n][which] = last.map(|(_, number)| *number).or(before);
-                }
-            }
-            if after == old {
-                break;
-            }
-        }
-        // What stands there at the end of a block is a value like all others. (No program has so many ids.)
-        let at_the_end = |n: usize| u32::MAX - n as u32;
-        for ((n, which), new) in met {
-            let by = from[n].iter().map(|from| (self.blocks[*from].label, (at_the_end(*from), which))).collect();
-            self.blocks[n].arriving.push((new, by));
-        }
-        for (n, numbers) in after.into_iter().enumerate() {
-            let numbers: Vec<Number> = numbers.into_iter().map(|number| number.unwrap_or(Number::There)).collect();
-            if self.blocks[n].next.is_empty() {
-                self.blocks[n].steps.push(Step { needs: kept(numbers.clone()), acts: true, ..Step::default() });
-            }
-            self.values.insert(at_the_end(n), (0, numbers));
-        }
-        Ok(())
     }
 
     /// What is needed at the end of the block `from` if control goes on to `to`, before which these are alive.
@@ -569,19 +477,7 @@ impl Step {
 /// How many numbers of 32 bits a program keeps where it keeps most. It is one as a driver gets it, without
 /// settings.
 pub fn most_alive(program: &[u32]) -> Result<usize, String> {
-    most_in(&Reader::read(program, None)?)
-}
-
-/// The same for one half of a program for corners. (It is no less than what a compiler needs for it: where a way divides, and
-/// only the other half has something to do there, a compiler leaves that out, and this does not.)
-pub fn most_alive_in(half: Half, program: &[u32]) -> Result<usize, String> {
-    let reader = Reader::read(program, Some(half))?;
-    // Where nothing but the place of a corner is said there is nothing left to do.
-    let nothing = half == Half::Rest && reader.blocks.iter().all(|block| block.results.is_empty());
-    if nothing { Ok(0) } else { most_in(&reader) }
-}
-
-fn most_in(reader: &Reader) -> Result<usize, String> {
+    let reader = Reader::read(program)?;
     let blocks = &reader.blocks;
     let mut next = Vec::new();
     for block in blocks {
@@ -642,28 +538,24 @@ fn most_in(reader: &Reader) -> Result<usize, String> {
     Ok(most.div_ceil(2))
 }
 
-/// More than this does not fit. Arm's GPUs have 64 registers, and a few of them hold what the GPU itself has to say:
-/// which corner of what this is, or which pixel. (Mesa's compiler for two of these GPUs kept all of a program with 58
-/// in registers, and not all of one with 74. Of one with 56 it wrote two numbers to memory, on one of the two. So
-/// just below this it depends on the program, too.)
+/// What a program may keep. Arm's GPUs have 64 registers, and a few of them hold what the GPU itself has to say:
+/// which corner of what this is, or which pixel. (With 58 a program kept all in registers, with 74 it did not, by
+/// Mesa's compiler for two of these GPUs.)
 pub const ROOM: usize = 60;
-/// With so many or fewer a program leaves room for two corners or pixels, and these GPUs work on both side by side.
-/// Each of the two has 32 registers then, and how many numbers a compiler can keep in them depends on the program.
-/// So this was found by trying: of 270 programs all with up to 20 numbers had room for two, of those with 23 to 28
-/// some, all with 30 to 38, and none with 48 or more (docs/PHONES.md).
-pub const ROOM_FOR_TWO: usize = 20;
+/// The most that each of two could have if they are to be worked on side by side. It is no promise (see above).
+pub const ROOM_FOR_TWO: usize = 32;
 
-/// What is wrong with programs that keep so much. One that keeps more than [`ROOM_FOR_TWO`] has to be among the
-/// exceptions, with that very number. So nobody makes one worse without knowing it, and whoever makes one better has
-/// to say so.
+/// What is wrong with programs that keep so much. One for corners has [`ROOM`], one for pixels [`ROOM_FOR_TWO`]. If it
+/// keeps more, then it has to be among the exceptions, with that very number. So nobody makes one worse without
+/// knowing it, and whoever makes one better has to say so.
 pub fn judge(programs: &[(&str, usize)], exceptions: &[(&str, usize)]) -> Vec<String> {
     let mut wrong = Vec::new();
     for (program, keeps) in programs {
+        let room = if program.contains(".vert") { ROOM } else { ROOM_FOR_TWO };
         let what = format!("{program} keeps {keeps} numbers at a time");
         match exceptions.iter().find(|(name, _)| name == program) {
-            None if *keeps > ROOM => wrong.push(format!("{what}, more than the {ROOM} that there is room for")),
-            None if *keeps > ROOM_FOR_TWO => wrong.push(format!("{what}, more than {ROOM_FOR_TWO}")),
-            Some(_) if *keeps <= ROOM_FOR_TWO => wrong.push(format!("{what}: it is no exception any more")),
+            None if *keeps > room => wrong.push(format!("{what}, more than {room}")),
+            Some(_) if *keeps <= room => wrong.push(format!("{what}: it is no exception any more")),
             Some((_, known)) if known != keeps => wrong.push(format!("{what}, not {known}")),
             _ => {}
         }
@@ -719,10 +611,6 @@ mod tests {
 
     /// How many numbers a program with this body keeps. `about` is said about it before all else.
     fn keeps(about: &[Op], body: &[Op]) -> Result<usize, String> {
-        most_alive(&program(about, body))
-    }
-
-    fn program(about: &[Op], body: &[Op]) -> Vec<u32> {
         let known: &[Op] = &[
             (19, &[2]),
             (33, &[3, 2]),
@@ -748,7 +636,9 @@ mod tests {
             (54, &[2, 1, 0, 3]),
             (LABEL, &[30]),
         ];
-        [&[0x0723_0203, 0x0001_0300, 0, 1000, 0][..], &words(about), &words(known), &words(body), &words(&[(56, &[])])].concat()
+        most_alive(
+            &[&[0x0723_0203, 0x0001_0300, 0, 1000, 0][..], &words(about), &words(known), &words(body), &words(&[(56, &[])])].concat(),
+        )
     }
 
     /// Four numbers arrive, 40; and these are the parts of it.
@@ -900,23 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn what_a_part_that_is_off_leaves_of_a_choice_is_a_copy() {
-        // that = x < y ? one : other; a = x + y; out = that * a; out = x * y;
-        let fork: &[Op] =
-            &[(184, &[BOOL, 50, 41, 42]), (247, &[33, 0]), (DECIDE, &[50, 31, 32]), (LABEL, &[31]), (GO, &[33]), (LABEL, &[32])];
-        let chosen = |fork: &[Op], ways: &[u32]| {
-            let that = [&[FLOAT, 51], ways].concat();
-            let join: &[Op] = &[(GO, &[33]), (LABEL, &[33]), (PHI, &that), (ADD, &[FLOAT, 52, 41, 42]), (TIMES, &[FLOAT, 53, 51, 52])];
-            let end: &[Op] = &[(STORE, &[OUT, 53]), (TIMES, &[FLOAT, 54, 41, 42]), (STORE, &[OUT, 54]), DONE];
-            keeps(&[], &[&[ARRIVES, X, Y], fork, join, end].concat())
-        };
-        assert_eq!(chosen(fork, &[42, 31, 41, 32]), Ok(4), "a real choice: that, a, x and y");
-        assert_eq!(chosen(fork, &[41, 31, 41, 32]), Ok(3), "x either way");
-        assert_eq!(chosen(fork, &[HALF, 31, HALF, 32]), Ok(3), "a constant either way");
-        assert_eq!(chosen(&[], &[41, 30]), Ok(3), "x, and no other way");
-    }
-
-    #[test]
     fn only_one_side_of_a_branch_is_there_at_a_time() {
         // c = x < y; if (c) { a = x * x; b = a * y; out = a + b; } else { the same } out = y;
         let side = |at: u32| {
@@ -936,98 +809,8 @@ mod tests {
         assert_eq!(keeps(&[], &body), Ok(3));
     }
 
-    /// A place for where the corner is, 72, and one for four numbers more that are handed on, with a pointer to each.
-    const CORNER: &[Op] = &[
-        (22, &[FLOAT, 32]),
-        (23, &[VEC4, FLOAT, 4]),
-        (72, &[70, 0, 11, 0]),
-        (30, &[70, VEC4]),
-        (32, &[71, OUTPUT, 70]),
-        (32, &[73, OUTPUT, VEC4]),
-        (59, &[71, 72, OUTPUT]),
-        (59, &[73, 74, OUTPUT]),
-    ];
-    const TO: [Op; 4] =
-        [(ENTRY, &[73, 75, 72, ZERO]), (ENTRY, &[21, 76, 74, ZERO]), (ENTRY, &[21, 77, 74, ONE]), (ENTRY, &[21, 78, 74, 79])];
-
-    fn halves(body: &[Op]) -> [usize; 3] {
-        let program = program(&[CORNER, &[(21, &[UINT, 32, 0]), (43, &[UINT, 79, 2])]].concat(), &[&TO, body].concat());
-        [most_alive(&program), most_alive_in(Half::Place, &program), most_alive_in(Half::Rest, &program)].map(Result::unwrap)
-    }
-
-    #[test]
-    fn each_half_of_a_program_for_corners_keeps_what_it_needs_itself() {
-        // more.x = x + y; more.y = x * y; corner = in * in; more.z = dot(in, in);
-        let body: &[Op] = &[
-            ARRIVES,
-            X,
-            Y,
-            (ADD, &[FLOAT, 50, 41, 42]),
-            (STORE, &[76, 50]),
-            (TIMES, &[FLOAT, 51, 41, 42]),
-            (STORE, &[77, 51]),
-            (TIMES, &[VEC4, 52, 40, 40]),
-            (STORE, &[75, 52]),
-            (148, &[FLOAT, 53, 40, 40]),
-            (STORE, &[78, 53]),
-            DONE,
-        ];
-        // Whole: `in`, and what is made of all of it. The first half needs no more than `in`. In the second one what was ready
-        // first waits: two of them and `in`.
-        assert_eq!(halves(body), [8, 4, 6]);
-        // The place itself is written first or last: to the second half it is nothing. And if there is nothing else there is none.
-        assert_eq!(halves(&[&body[..3], &body[7..9], &body[3..7], &body[9..]].concat())[2], 6);
-        let alone = program(
-            &CORNER[..7],
-            &[
-                &TO[..1],
-                &[ARRIVES, X, (184, &[BOOL, 50, 41, 41]), (247, &[33, 0]), (DECIDE, &[50, 32, 33])],
-                &[(LABEL, &[32]), (GO, &[33]), (LABEL, &[33]), (STORE, &[75, 40]), DONE],
-            ]
-            .concat(),
-        );
-        assert_eq!([Half::Place, Half::Rest].map(|half| most_alive_in(half, &alone)), [Ok(5), Ok(0)]);
-    }
-
-    #[test]
-    fn what_is_handed_on_is_kept_from_where_it_is_no_constant() {
-        // more.xy = vec2(0.5); if (x < y) { more.x = x * y; more.y = x + y; } more.z = dot(in, in); and without what is in the `if`.
-        // At the end there are both of these and `in`. Before the `if` there are `in` and whether x < y.
-        let ends = |inside: &[Op]| {
-            let first: &[Op] = &[ARRIVES, X, Y, (STORE, &[76, HALF]), (STORE, &[77, HALF])];
-            let fork: &[Op] = &[(184, &[BOOL, 50, 41, 42]), (247, &[33, 0]), (DECIDE, &[50, 32, 33]), (LABEL, &[32])];
-            let last: &[Op] = &[(GO, &[33]), (LABEL, &[33]), (148, &[FLOAT, 53, 40, 40]), (STORE, &[78, 53]), DONE];
-            halves(&[first, fork, inside, last].concat())[2]
-        };
-        let other: &[Op] = &[(TIMES, &[FLOAT, 51, 41, 42]), (STORE, &[76, 51]), (ADD, &[FLOAT, 52, 41, 42]), (STORE, &[77, 52])];
-        assert_eq!((ends(other), ends(&[])), (6, 5));
-        // for (n = 0; n < 8; ++n) { more.x = x * y; } When a round begins there are n, whether it is one more, x, y, and what
-        // the last one has left. (The first half has n and that question. It might leave out the loop, but this does not see it.)
-        let round: &[Op] = &[
-            ARRIVES,
-            X,
-            Y,
-            (STORE, &[76, HALF]),
-            (GO, &[31]),
-            (LABEL, &[31]),
-            (PHI, &[UINT, 50, ZERO, 30, 58, 32]),
-            (176, &[BOOL, 52, 50, EIGHT]),
-            (246, &[33, 32, 0]),
-            (DECIDE, &[52, 32, 33]),
-            (LABEL, &[32]),
-            (TIMES, &[FLOAT, 53, 41, 42]),
-            (STORE, &[76, 53]),
-            (128, &[UINT, 58, 50, ONE]),
-            (GO, &[31]),
-            (LABEL, &[33]),
-            DONE,
-        ];
-        assert_eq!(halves(round), [4, 2, 5]);
-    }
-
     #[test]
     fn what_this_does_not_know_is_an_error() {
-        assert_eq!(most_alive_in(Half::Place, &program(&[], &[DONE])), Err("this does not say where a corner is".into()));
         assert_eq!(most_alive(&[1, 2, 3, 4, 5]), Err("not a SPIR-V module".into()));
         assert_eq!(keeps(&[(50, &[UINT, 90, 1])], &[DONE]), Err("a program with settings: it has to be cut first".into()));
         // OpImageGather, and a number of 16 bits.
@@ -1037,21 +820,16 @@ mod tests {
 
     #[test]
     fn too_much_is_an_error_unless_it_is_named() {
-        // (These were 60 and 61 for corners and 32 and 33 for pixels, until it was found by trying that there may be no
-        // room for two with 23: see `ROOM_FOR_TWO`. Whatever had to be named then has to be named now.)
-        let named = [("a.vert", 61), ("b.frag", 21)];
-        assert_eq!(judge(&[("a.vert", 61), ("b.frag", 21), ("c.vert", 20), ("d.frag", 20)], &named), [""; 0]);
-        let programs = [("a.vert", 20), ("b.frag", 22), ("c.vert", 61), ("d.frag", 21), ("f.vert", 21), ("g.frag", 60)];
+        let named = [("a.vert", 61), ("b.frag", 33)];
+        assert_eq!(judge(&[("a.vert", 61), ("b.frag", 33), ("c.vert", 60), ("d.frag", 32)], &named), [""; 0]);
+        let wrong = judge(&[("a.vert", 60), ("b.frag", 34), ("c.vert", 61), ("d.frag", 33)], &[&named[..], &[("e", 99)]].concat());
         let expected = [
-            "a.vert keeps 20 numbers at a time: it is no exception any more",
-            "b.frag keeps 22 numbers at a time, not 21",
-            "c.vert keeps 61 numbers at a time, more than the 60 that there is room for",
-            "d.frag keeps 21 numbers at a time, more than 20",
-            "f.vert keeps 21 numbers at a time, more than 20",
-            "g.frag keeps 60 numbers at a time, more than 20",
+            "a.vert keeps 60 numbers at a time: it is no exception any more",
+            "b.frag keeps 34 numbers at a time, not 33",
+            "c.vert keeps 61 numbers at a time, more than 60",
+            "d.frag keeps 33 numbers at a time, more than 32",
             "there is no e",
         ];
-        let wrong = judge(&programs, &[&named[..], &[("e", 99)]].concat());
         assert_eq!(wrong, expected);
     }
 }

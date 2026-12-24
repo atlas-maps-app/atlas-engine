@@ -1,9 +1,0 @@
-# While light and shadow come, each picture is drawn as if nothing else was to come: a few of them a
-# second on a slow GPU.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_at_rest_has_all_of_the_relief
---- find
-        let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
---- replace
-        let tier = app.fixed_tier.unwrap_or(if left > 0.0 && app.relief.is_none() { quality[pace].tier() } else { MAX_TIER });
---- end

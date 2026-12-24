@@ -1,0 +1,8 @@
+# Out of a file of a phone's package every block is read from the file's beginning.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
+--- find
+and_then(|place| self.get(place..))
+--- replace
+and_then(|place| self.get(place.min(0)..))
+--- end

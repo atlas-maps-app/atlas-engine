@@ -56,9 +56,8 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     // (Names came later than all of this, and lie over it: they are what `names.rs` is about. Then stars came,
-    // which `stars.rs` is about, and light and shadow on the ground, which `relief.rs` is about.)
-    let later = ["--no-names", "--no-stars", "--no-relief"];
-    atlas.arg("--window").args(later).args(["--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
+    // which `stars.rs` is about.)
+    atlas.args(["--window", "--no-names", "--no-stars", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
@@ -250,11 +249,7 @@ fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     // nothing else to do drew 75 in this time and failed.)
     assert!(adapting.first_tier < 3, "a still picture's quality while everything changes:\n{out}");
     assert!(adapting.tier < 3 || adapting.frames > 30, "better all at once while everything changes:\n{out}");
-    // Then nothing moves any more: there is a picture as in flight, and a moment later the best one. (Until
-    // 2026-12-24 that was the only one. It takes a GPU many times as long, and whoever moves the camera
-    // meanwhile has to wait for it.)
-    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 2, "{out}");
-    assert_eq!((rested.first_tier, rested.tier), (2, 3), "{out}");
+    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 1 && rested.tier == 3, "{out}");
     assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
     // It wakes by itself once a second, unless there is always something else.
     assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");

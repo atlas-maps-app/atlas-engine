@@ -1,9 +1,0 @@
-# An edge is raised for somebody far away as for somebody close by: it is on the ground in one place, and
-# over it by twice its own depth at one of its ends.
-file: shaders/line.vert
-killed-by: -p e2e --test lines e2e_an_edge_is_in_its_place_on_every_level
---- find
-float afar = far_off * far_off / (far_off * far_off + 0.8 * deep * to_end * to_end);
---- replace
-float afar = 0.0;
---- end

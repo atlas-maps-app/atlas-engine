@@ -31,7 +31,8 @@ document of their own. All that is said here is without them.
    times, and up to 4 pixels.) Left out are tiles behind the horizon, beside the picture and
    with nothing in them. The choice depends on the picture alone, not on the frame before. It is
    one for all layers and for lines, but for the dashes of these [on some
-   screens](lines.md#how-it-is-drawn): one tree says for every tile what each of them has in it.
+   screens](lines.md#how-it-is-drawn). Every layer has a list of what is in its pieces, and all of
+   them are gone down side by side (`pieces.rs`).
 2. **Which of their contents.** Most tiles reach beyond the picture. What a layer has in one is
    drawn if the box around its corners is in the picture, too, and land and lakes only where
    not all of the tile is ice.
@@ -76,39 +77,15 @@ cut off, and it was left out. Three things in the shader prevent that:
 
 - **Corners are rounded there already**, to a sixteenth of a pixel, before the viewer and behind
   them. Then a triangle is nothing also where it is cut off, or it goes the right way round. In
-  2400 views of a straight coast 541 samples in 19 of them were missing before. Behind the viewer
-  that counts where a coast is right below them: its triangles, from the middle of a square behind
-  the viewer to an edge ahead, are lines in the picture. In 200 pictures of such a coast, 64 x 64
-  pixels from 0.5 to 316 m up, 4,194 pixels more were wrong without it.
-- **Every corner stays below the viewer's own height**, also when it has been rounded
-  ([below](#nothing-is-open)). All of a square is next to the horizon for somebody low over the
-  ground, and a corner that came up to that height would turn half of the picture over.
+  2400 views of a straight coast 541 samples in 19 of them were missing before.
+- **Low over the ground a fan begins near the viewer.** All sides of a square are next to the
+  horizon there, and so is its middle. A triangle between them may cover half of the picture and
+  be no more than a line. So it begins on the way from the square's nearest place to its middle,
+  no farther behind that place than 32 times as far as the viewer is up. Before that all land
+  was sea in 121 of 200 views from half a metre up (64 x 64 pixels, 120 degrees), and with fine
+  pixels a row of them was open at the border of the picture in up to 20 of 60 views.
 - **No corner is more than 2^30 sixteenths away.** One that is beside the viewer, neither before
   nor behind them, can be, and that is more than a GPU counts to.
-
-**Where a fan begins makes no difference**, if that is one place for all edges of a square, and lower
-than the viewer, as every corner is when it is drawn. Take two such places, F and G, and an edge from
-A to B. These four are the corners of a body with four sides, all of which is below the viewer's
-height. So the viewer is outside of it, and a ray that begins there comes out of it as often as it
-goes in: what its sides count is nothing together. Two of them are the triangles that the two fans
-make of this edge. The other two are F G A and F G B. The edge that ends in A and the one that begins
-in B have them as well, the other way round, and every outline is closed. So all edges of the square
-together count the same from F as from G, along every ray. The middle of the square makes the
-smallest triangles.
-
-That is about corners as the GPU gets them, already rounded, and to the last bit. It ends in two
-places. Where a GPU cuts triangles off it counts with corners of its own, and so nobody should see
-where that is (the next paragraph). And 32 bits know how far a corner is below the viewer's height to
-a ten-millionth of how far away it is: that is as much as there is only for somebody less than a
-hundredth of a millimetre up. In 25,510 pictures of a world without sea, from 5 cm up, with 1,420
-million pixels, none was open. `e2e_nothing_is_open_low_over_the_ground` looks at 1,661 others.
-
-(A fan used to begin close to the viewer: on the way from the square's nearest place to its middle, no
-farther behind that place than 32 times as far as the viewer is up. When corners were not rounded in
-the shader yet, all land was sea without that in 121 of 200 views from half a metre up, 64 x 64 pixels
-and 120 degrees large. And until land was drawn beyond the borders of the picture a row of fine pixels
-was open there in up to 20 of 60 views. Now it is the same picture without it, and a corner takes 395
-instructions for single numbers instead of 569.)
 
 **Cut off beside the picture.** Land goes on where the picture ends. A driver may cut every
 triangle off right there. SwiftShader and Mesa's llvmpipe do, and work out the new corners in
@@ -160,9 +137,10 @@ machine can tell: 1,057 ms on all threads together for a frame of each of seven 
 to 12% slower or 22% faster, which is what else the machine did.) A GPU with a guard band lets them
 through anyway.
 
-(Tried as well: a fan that begins right under the viewer. That cuts the sides better that meet there,
-but not the one that passes by. 1,646 pixels in 5 pictures of the first row were left, and SwiftShader
-had an open one in the middle of a picture.)
+(Tried as well: a fan that begins right under the viewer, and no longer up to 32 times as far
+behind that place as they are up. That cuts the sides better that meet there, but not the one that
+passes by. 1,646 pixels in 5 pictures of the first row were left, and SwiftShader had an open one
+in the middle of a picture.)
 
 ## Nothing is open
 
@@ -211,13 +189,11 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 | corners of all seven levels | 12,068,100 bytes: land 7,709,580, lakes 2,109,504, ice 2,249,016 |
 | images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
-| the tree, for the CPU | 289 KB: 12,018 tiles of 12 bytes, and 16 for each of the 9,059 times that a layer has an outline in one |
+| the lists, for the CPU | 336 KB: 12 bytes for each of the 15,918 pieces of the three layers, and 16 for each of the 9,059 that have an outline (they have room for 490 KB) |
 
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
-- That is so at rest. In motion a picture has the program and the pass for all that is on, whether it
-  is in sight or not: there may be ice in the next one ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - The globe's program has 14 instructions more for land: 91 instead of 77 for the bare globe,
   995 instead of 981 with everything. Where there is ice in the picture it has 10 more: 101 and
   1,005. A picture without ice is drawn as if there were none anywhere.
@@ -226,6 +202,10 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
   are 12 KB of code, and the file is as large as before: the window's crate, built for size as
   well, is 6 KB smaller. A frame takes the same time to build as before.
+- Land may come [in blocks of one file](store.md#what-is-in-view) as well, of which only what is in view is
+  there (`atlas_land::blocks`). The tiles, the draws and the picture are the same. Then corners are uploaded
+  when a block has come: 73 KB on average, 128 at most, and four blocks at most for one picture. The
+  buffer has 128 KB for each block that may be there, 8.4 MB for 64 of them.
 - What a tile has of the corners can be asked for by itself (`size::Words`): for each layer as much
   as is really made (asserted). Whoever puts [the Earth into one file](store.md) goes by that, so that every
   block of it fits into the same place in the GPU's memory.
@@ -233,18 +213,19 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 ## Measured
 
 **Choosing the tiles**, 4000 random views of the real Earth, one core of an Apple M1 Pro. The
-second line for each picture is with lakes and ice; tiles are those of all layers:
+second line for each picture is with lakes and ice; tiles are those of all layers. (The least of five
+times for each view.)
 
 | picture | half of the views | 99% | longest | tiles, 99% | most |
 |---|---:|---:|---:|---:|---:|
-| 1280 x 720 | 1.8 µs | 8.5 µs | 11.4 µs | 32 | 47 |
-| | 1.8 µs | 9.4 µs | 13.8 µs | 50 | 82 |
-| 1080 x 2400 | 1.8 µs | 9.7 µs | 18.5 µs | 34 | 53 |
-| | 1.8 µs | 11.4 µs | 17.6 µs | 51 | 74 |
-| 2560 x 1440 | 1.8 µs | 11.6 µs | 24.5 µs | 44 | 80 |
-| | 1.9 µs | 13.8 µs | 25.0 µs | 71 | 120 |
-| 3840 x 2160 | 1.9 µs | 18.2 µs | 38.5 µs | 67 | 126 |
-| | 1.9 µs | 21.3 µs | 40.8 µs | 103 | 170 |
+| 1280 x 720 | 2.8 µs | 11.1 µs | 17.2 µs | 33 | 53 |
+| | 2.9 µs | 12.2 µs | 18.9 µs | 48 | 88 |
+| 1080 x 2400 | 2.8 µs | 13.0 µs | 23.8 µs | 34 | 59 |
+| | 2.9 µs | 14.3 µs | 23.0 µs | 50 | 81 |
+| 2560 x 1440 | 2.8 µs | 15.9 µs | 33.7 µs | 46 | 85 |
+| | 3.0 µs | 17.9 µs | 28.2 µs | 67 | 97 |
+| 3840 x 2160 | 3.0 µs | 25.4 µs | 42.4 µs | 74 | 127 |
+| | 3.1 µs | 28.6 µs | 48.2 µs | 101 | 151 |
 
 There is room for 128 on every layer, and it is the land that needs them. The most are needed
 towards the horizon, through a long lens, by a picture that is wide. 100,000 such views for
@@ -419,8 +400,13 @@ pass for Mali.
 
 ## Tried and rejected
 
-- **A tree for each layer**, all gone through side by side: the same tiles in 15.0 µs instead of
-  8.8 in 99% of the views (1280 x 720, all three layers).
+- **One tree for all layers**, which says for every tile what each of them has in it. It was here
+  until land could come [in blocks](store.md), which each layer has of its own, and it was faster:
+  with a list for each layer, all gone down side by side, the same tiles take 42% longer, 7.9 µs instead
+  of 5.6 on average (6,000 views in eight sizes, with lines). But blocks need these lists, and with both
+  ways in it the program would be 33 KB larger.
+- **Compiling this crate to be small** (`opt-level = "s"`) takes 7.7 KB off the program, and choosing tiles
+  takes 37% longer, 10.9 µs instead of 7.9 on average. Out of blocks it is 48%, 17.2 instead of 11.6.
 - **Setting the counts back after a coat that is the last**: 2 to 3% more time for a picture of
   land alone. So that coat has a program of its own.
 - **Telling samples of ice apart in every picture** with land: 10 instructions more, for nothing
@@ -440,11 +426,11 @@ pass for Mali.
   MB instead of 6.1.
 - **Fans from a corner of the square.** Triangles to the edges along two of its sides are so
   thin that rounding decides about them. Sea showed in 14 of 400 views of a world without any.
-- **Fans from a place near the viewer.** From the square's nearest place they are longer: up to a fifth
-  more time near the ground (23.9 ms instead of 19.8, 100 m over Bergen at 1080 x 2400). No farther
-  behind it than 8, 32 or 128 heights: all close the same, in the same time, and so does the middle
-  since land is drawn beyond the borders of the picture ([above](#how-it-is-drawn)). Before that up to
-  13 of 100 views were open from there.
+- **Fans from another place near the viewer.** From the square's nearest place itself they are
+  longer: up to a fifth more time near the ground (23.9 ms instead of 19.8, 100 m over Bergen at
+  1080 x 2400). No farther behind it than 8, 32 or 128 heights: all close the same, in the same
+  time. Always from the middle, with corners only kept those 0.045 pixels below the viewer's
+  height: up to 13 of 100 views were open.
 - **Keeping corners below the viewer's height once more**, after they are moved out by the hair
   that is between two levels: something was open in 19 of 30,000 views instead of in 3.
 - **No ground more than 110 degrees away**, to keep clear of the place opposite the viewer:
@@ -512,9 +498,6 @@ The land, in whole pictures, up to their border and to the edge of the globe
   are right, and 127,936 on a coast are off by 0.038 on average.
 - **Two straight coasts** of 1100 km from 30 m to 3 km away: 4.1 million pixels right, and
   65,982 on the coast off by 0.026 on average.
-- **Right above a coast**: 12 views from 0.8 to 25 m up of one that goes through the middle of
-  squares, where which way round its triangles go hangs on the last sixteenth of a pixel. 36,021
-  pixels right, and 1,857 on the coast off by 0.10 on average (see [Known flaws](#known-flaws)).
 - 26 places that everybody can look up, from five heights each.
 - Colours: land and sea in their own, under lines and air (1.3 million pixels).
 
@@ -550,7 +533,7 @@ What is on the land (`lakes_and_ice.rs`):
 - 39 places that everybody can look up: lakes, islands in lakes, glaciers and ice shelves.
 - The colour of ice under light and air (585,912 pixels).
 
-In the crate itself: the one tree has on every level what each of the mosaics has there; nothing
+In the crate itself: on every level a tile has what each of the mosaics has there; nothing
 that is in a picture is left out of it, of any layer. (4000 views of islands anywhere in their
 tiles. 34,187 of them were seen, 46,408 left out, and 5,841 drawn for nothing.)
 
@@ -621,12 +604,6 @@ layer that is off and still asks for finer tiles.
   km, whose middle is 10 cm deep: seen from a height of 2 m, a coast is up to 5% nearer than it
   is. Lines along the border of a tile are cut at squares only, so a coast exactly there would
   be as much as 49 m deep on the last level.
-- **A coast right below somebody who is low over it may be drawn in another direction.** One edge of
-  it goes from far ahead of them to far behind. In the picture both ends are next to one point of the
-  horizon, and from there to the ground at their feet the edge goes where these two show it, which are
-  rounded to a sixteenth of a pixel. In 200 pictures from exactly above a straight coast, 64 x 64 pixels
-  from 0.5 to 316 m up, 4,099 of 629,545 pixels that are clear of it were on the wrong side of it. They
-  are in 31 pictures, none from more than 12 m up, and nine of ten of them from less than 2 m.
 - Where an edge is cut (there, and at the sides of squares) the new corner is on a whole step:
   up to 0.75 of a step beside the line, 36 m on the last level.
 - Where two levels meet, a coast ends on the straight line of the coarser tile: up to 0.55
@@ -639,13 +616,6 @@ layer that is off and still asks for finer tiles.
   meet, and their sides then do not. So close to the ground may be pixels finer than 3.3
   millionths of a radian (a lens of 0.02 degrees from 1.1 km up), for which
   [the globe](globe.md#known-flaws) is not made either.
-- **A picture that shows all but the last sixth of a degree below the viewer's own height**, on both
-  sides of somebody who looks straight down, is not land up to its sides. In one of 4096 x 16 pixels,
-  179.7 degrees wide, 307 columns were open at one side from 40 cm up, and half of one of 8192 x 16.
-  One that is 179.4 degrees wide had none. The room that a corner keeps below that height is measured
-  in pixels as they are where the corner was before it was brought down. For somebody who looks down
-  that is much farther ahead, and so it is too much: the ground that is drawn ends some 4,000 km behind
-  the horizon, and there that can be seen.
 - Where the horizon runs in the last row of a picture a sample is open more often than
   elsewhere: in one of 981,215 such pixels, in 8,800 pictures.
 - **More than 128 tiles** would be needed for some pictures (table above), most often for large
@@ -682,8 +652,9 @@ layer that is off and still asks for finer tiles.
   25 million vertices for a frame. (17.5 million took 1.9 s on SwiftShader.) While they are made
   the program takes up to 250 MB. If there are more, that part on the land which has the most of
   them is left out, and its file named.
-- At rest the first frame without land, the first with land and the first with ice each have a program
-  compiled, 140 ms on this driver. In motion they have one together.
+- The first frame without land, the first with land and the first with ice each have a program
+  compiled: a hitch, 140 ms on this driver, until that happens in the background
+  ([roadmap](../ROADMAP.md), 3d).
 - Switching land, lakes, ice, rivers or borders on or off takes up to 150 ms (more on a
   phone), in which the window stands still. All files are read again each time, and all corners
   made again.

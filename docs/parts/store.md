@@ -1,10 +1,10 @@
 # The Earth in one file
 
-Today the land, the lakes, the ice, the rivers and the borders are five files of 6.2 MB, which
+The land, the lakes, the ice, the rivers and the borders come as five files of 6.2 MB, which
 are read whole when the program starts. That ends when there are roads and houses: the whole
 Earth shall fit in [100 GB](../ROADMAP.md#the-100-gb-budget), and nobody has as much memory.
 What is wanted is one file with all layers, as small as can be, of which only that is read,
-unpacked and kept which is in view.
+unpacked and kept which is in view. There is one, and `atlas --world FILE` shows what is in it.
 
 ## What exists
 
@@ -77,7 +77,7 @@ may ask for the blocks below: their places, and what the pieces above them have.
 
 **The writer** ([assembler.md](assembler.md#one-file)) and a command that makes one file of these
 five: `cargo run -p xtask -- world earth.world`, and with `--check` before the name it proves that
-a file was made of them. The file is not in the repository: nothing reads it yet.
+a file was made of them. The file is not in the repository yet: without `--world` the program takes the five.
 
 **What is in memory** (`atlas_store`) of a file that is far larger than that. For every picture a
 `Store` is told which tiles are wanted, and how much of the picture each of them is. It says of each
@@ -120,7 +120,7 @@ stays is what it takes to go down to a tile: of every piece where its quarters a
 the places of those below it, and what the pieces above these have. `limits` says how many blocks may be
 there with those that are on their way, how many words may be kept of all of them together, how many
 orders may be out, and how much memory all this may take.
-[What is in view](#what-is-in-view) says how it decides, and why so. The program does not use it yet.
+[What is in view](#what-is-in-view) says how it decides, and why so.
 
 **An order goes round.** `next` gives it out, with memory for the bytes of the largest block. It is
 unpacked elsewhere, comes back, and `arrived` takes from it what the store needs. But it belongs to
@@ -193,11 +193,9 @@ head. They have 135 bytes less.)
   the city, with two layers of 16 levels in 504 blocks, it is 9, 22 and 30 µs for 19 of 20. It grows
   with how many blocks there are whose places are known, and not with how many the file has. (The least
   of five times for each picture, on one core of an M1 Pro that had other work.)
-- **Machine code.** Nothing of the reader or of `atlas_store` is in `atlas` yet. It is 1,608 bytes larger
-  only because the builders of `atlas_geo` can be used again now. Built once with a way in for this
-  file beside the one for the five, it had 15,400 bytes more with the reader, 24,592 with `atlas_store`
-  as well, and 27,528 with [a thread](sys.md#threads) that reads. (At opt-level "s", where unpacking takes
-  7% longer, it is 13,544, 21,696 and 24,816.) The reader was meant to be 4 KB.
+- **Machine code.** All that it takes for `atlas` to show the Earth out of this file is 36,900 bytes ([where
+  they go](app.md#how-large-it-is)). The reader has 8,500 of them, and was meant to have 4 KB. (If the gate were
+  compiled to be small it would have 2,800 bytes less altogether, and unpacking would take 7% longer.)
 
 This part began with the question what a corner of an outline or a line has to cost.
 
@@ -519,20 +517,34 @@ all that is wanted** (asserted). With less, what matters most has the room, and 
 left in peace after a while (asserted as well).
 
 **Which tiles to want.** All that a view asks for, down to the size that it asks for. But where `want`
-or `find` says of every layer that nothing is finer the quarters need not be looked at: a tile is as
-much of the picture as they would be together, so no block matters more or less for that. It saves an
-engine every tenth tile over the five layers, and over the city more than a third. Whoever stands still
-comes to rest all the same, in however little room (asserted for 25 views; tried with 100 over the five
-layers and 100 over the city, with room for 6 to 64 blocks). That takes weights that add up. A block
-once mattered twice as much for each level that was missing. Then what was known to have nothing finer
-mattered less, went for something else, mattered more again, and came back: for ever, and with nobody
-moving. A review found that.
+or `find` says of every layer that nothing is finer the quarters need not be looked at, if the tile is wanted for
+as much of the picture as they would be together. It saves an engine every tenth tile over the five layers, and
+over the city more than a third.
 
-**On the GPU.** This is not built. How it is meant to be, as the engine draws [areas](land.md) and
-[lines](lines.md) now:
+**A block has to matter as much when it is there as while it is missing.** Else two of them can go for each other:
+one comes, matters less now that it is known what is in it, goes for the other, matters more again, and comes back,
+for ever, and with nobody moving. That happened twice here, and each time a review found it. First a block mattered
+twice as much for each level that was missing. Then an engine wanted only the tiles that it draws. But while a block is
+missing everything below it is wanted, because nobody knows that most of it is empty. So a tile with nothing in it is wanted
+like any other, and a large one for as many pixels as its quarters would have in the picture (`atlas_land/src/choice.rs`).
+In 150 views from 1 to 30,000 km up, each of them once with all blocks and then without one after the other, 329 of
+1,020 blocks mattered more than twice as much while they were missing. Now all of them matter the same, to the pixel.
 
-- *One buffer* in place of today's, made once, in as many slots of the same size as there may be blocks.
-  The number of a slot says where the words of its block are, and nothing ever has to be moved.
+And should somebody get that wrong once more: a picture may say that it shows the same view as the last one
+(`Store::again`, and not `begin`). For as long as that goes on nothing comes back that came for this view and had to go. So
+each block comes once at most, and whoever stands still comes to rest in however little room, whatever they say that matters
+(asserted, with tiles that matter up to 22 times as much while something of them is missing).
+
+**On the GPU.** The engine draws land that is there as a whole (`atlas_land::Land`), or out of such a file
+(`atlas_land::blocks::Blocks`). Both are the same code. A list says what each piece has, and there is one
+for every layer that is there as a whole, or one for every slot (`atlas_land/src/pieces.rs`). Which tiles
+are drawn, what of them, and what the shaders get to know is asked of these lists
+(`atlas_land/src/choice.rs`). Only where the quarters of a tile are has another answer: for blocks the store
+gives it. `atlas` has the land as a whole, and in blocks with `--world`.
+
+- *One buffer*, made with the land and gone with it. It begins with the corners of tiles that are covered
+  as a whole. Behind them are as many slots of the same size as there may be blocks. The number of a slot
+  says where the words of its block are, and nothing ever has to be moved.
 - *A slot has 128 KB.* What the words of a tile take is counted by `atlas_land::size`, and the writer
   ends a block before it has more. That costs next to nothing:
 
@@ -551,32 +563,125 @@ moving. A review found that.
   an error with the name of the tile: with the houses of that city in tiles of 2.4 km as well, where
   nobody could tell them apart, four tiles would take 501 KB. Whoever makes such a layer has to leave
   some out there.
-- *The thread that unpacks makes the words*: squares and fans of areas, corners with ranks of lines, and
-  the box around each piece. It writes them to the place that belongs to the order. What is more than a
-  slot takes it refuses, whoever made the file.
-- *The processor copies them* to where the GPU reads, before it records the picture, as today's buffer
+- *In every picture* first the corners that have come are copied (`Blocks::put` with
+  `Engine::put_corners`). Then `build_frame_of_blocks` chooses the tiles, adds what is there of them, and
+  wants what is missing. Then `Blocks::to_read` says what to read, four at a time at most.
+- *Who reads makes the corners*: a `Job` has room for the bytes of a block, for its words, and for a list
+  of what each of its pieces has, with a box around it. It needs nothing of what draws, so it can go to
+  another thread and come back. What takes more than a slot is refused there, whoever made the file, and
+  so is an outline or a line that nobody could see any closer.
+- *The processor copies them* to where the GPU reads, before the picture is recorded, as the whole buffer
   is filled when it is made: four blocks at most, because there are four orders. That takes no call that
-  the engine does not have.
+  the engine did not have, but it waits for the last picture but one, as the next one would. Behind the
+  words goes one that ends the last line, whatever was there before.
 - *A slot that is still drawn from* has to wait. Two pictures are on their way at a time, and when one
-  begins the last but one is done. So a slot from which the last one drew gets nothing before the next,
-  and the order is given back after that.
-- *What to draw*: first `want` for every tile, then `next`. What `want` finds can be drawn in this
-  picture, also what `next` gives up after that.
-- *A tile is replaced by its quarters* only if all four are there: `Finer::Here` says so for one layer,
-  and because the four are always in one block it is never true for some of them. So each layer goes
-  down by itself, and what is drawn of it covers everything once. A tile that several others are drawn
-  from, because nothing finer is there, is drawn once.
-- *Next to a tile that is coarser than it should be* the borders have to fit. Now they do if the two are
-  not more than two levels apart, or up to four beside the coarsest ones (`sides` in
-  `atlas_land/src/choice.rs`). That is so if each tile is as fine as it should be, but not while
-  blocks are missing. Then what touches the coarse one is drawn coarser as well, until it is so again.
-- *When a block has come* there has to be another picture, even if nobody moves. And when any order
-  comes back, read or not, `next` has to be asked again: its place is free, and something else may be
-  missing. As long as `counts` says that something is on its way, waiting or refused, there is something
-  to wait for.
+  begins the last but one is done. So corners for a slot from which the last one drew stay with their order
+  until the next. The engine notes for each slot which picture drew from it, and how many words are in it:
+  it refuses to overwrite what is in use, and a tile that names words that nobody put there. It does not
+  have to trust whoever calls it.
+- *Which tiles* says the view alone, whatever is there: those of today's picture if all of it were. Each is
+  wanted for every layer that is on, with the part of the picture that it takes, also if there is nothing in it.
+- *The coarsest is always there*: of every layer that is on the six faces, and of areas their quarters, whatever
+  is in view. They matter more than anything else. So they are read first, 21 blocks of the five layers, and stay.
+  Wherever somebody looks next there is something of everything, and never a hole. It takes the quarters because
+  a face cannot be drawn as a whole while the place opposite the viewer is in it, or less than 7.2 degrees beside
+  it: its outlines would go round the whole picture.
+- *Where something finer of a layer is missing* the finest tile above it is drawn that is there, once for
+  all that are missing below it. The four quarters of a tile are always in one block, so what is drawn of a
+  layer covers everything once. Each layer goes by itself.
+- *Beside a tile that is coarser than it should be* the borders have to fit. They do if the two are not
+  more than two levels apart, or three or four beside the coarsest ones. That is so if each tile is as
+  fine as it should be, but not while blocks are missing. Then what touches the coarse one is drawn coarser
+  as well, until it is so everywhere.
+- *Closer to the viewer than a square of the coarser tile* the two have to be of one level. The finer one puts its
+  corners on the line between two corners of the coarser one ([land.md](land.md#nothing-is-open)). Where that side goes
+  past the viewer one of the two is far ahead and the other far behind. In the picture they are next to each other
+  then, and where the line through them goes depends on how they are rounded. In a flight 14 m over the ground they
+  were 0.56 pixels apart, 33 km ahead and 20 km behind: the line was off by 0.2 to 0.4 pixels, and sea showed there in the
+  middle of land. Three metres over the ground both can be rounded to one point, and the line goes anywhere: in one
+  picture 1,154 of 43,200 pixels were open (by a model of the shader on the CPU). A square away or more it is off
+  by 0.08 pixels at most, in a picture of 80 degrees from corner to corner, and the finer tile goes an eighth of a
+  pixel beyond it. Where nothing is missing no coarser tile is as close as that.
+- *What covers what*: under ice as large as its tile no land is drawn, nor under such a lake. While any
+  layer is drawn coarser than it should be nothing is left out for that: the coarser ice may end earlier.
+- *When a block has come* there has to be another picture, even if nobody moves. And when any job comes
+  back, read or not, `to_read` has to be asked again: its place is free, and something else may be missing. As
+  long as `counts` says that something is on its way, waiting or refused, there is something to wait for.
+- *Land that is new to the engine* (`set_land`) begins with empty slots. So whoever sets it begins with new
+  `Blocks`: pictures of the old ones are refused, and their jobs change nothing in the new ones.
 - *What will soon be in view* can be wanted with a small weight: it is read after all that is in the
   picture. With a weight of 0 a tile is not read, but what is there of it stays for as long as there is
-  room.
+  room. Nobody does that yet.
+
+What it takes, for the five layers, however large the file is that they are in:
+
+| | room for 64 blocks | for 96 |
+|---|---:|---:|
+| memory: what is there and what is in it, four orders, and room for their corners | 6,758,352 bytes | 9,513,424 |
+| memory of the GPU | 8,388,608 | 12,582,912 |
+
+A thread that unpacks them needs 453,344 bytes more. All five layers as a whole take 800,560 bytes and
+15,622,836 of the GPU's. So this saves next to nothing with the Earth of today. But it stays as it is when there
+are roads and houses.
+
+To choose the tiles takes longer than with [land that is there as a whole](land.md#measured), because each layer
+has to be asked what is there of it. With everything there, half of 3,000 times for each (one core of an Apple M1 Pro):
+
+| | tiles of land | as a whole | in blocks |
+|---|---:|---:|---:|
+| the globe, 1440 x 900 | 5 | 3.0 µs | 4.0 µs |
+| Europe from 2000 km | 23 | 13.8 µs | 16.1 µs |
+| Norway from 400 km | 21 | 12.9 µs | 16.4 µs |
+| Norway from 50 km, along the ground | 21 | 13.3 µs | 17.0 µs |
+| Norway from 400 km, 2880 x 1800 | 46 | 24.7 µs | 32.6 µs |
+| the same, with two pixels where others have one | 46 | 27.1 µs | 37.7 µs |
+
+It takes no longer while something is missing: 28 µs for half of the pictures of the last kind on the way to 150
+places, and 83 at most, and with 10, 30 or 60 of 100 blocks that cannot be read 28 to 32, and 76 to 88.
+
+## In the program
+
+`atlas --world FILE` shows the land and what is on it out of one file, in place of the five
+(`crates/atlas_app/src/world.rs`). A thread opens the file and looks at its first 4 KB.
+
+- *The thread* reads and unpacks one block after the other, and makes corners of it. It has the file and a
+  `Room`. What goes there and what comes back are two short lists behind one lock, which nobody holds while
+  they read, unpack or draw. It asks for a whole block at a time, and is not told whether the bytes are in a
+  file or, as on a phone (below), in memory.
+- *The first picture waits* for all that is in it, as it does for the five files. So does every picture of a
+  script: the same script gives the same pictures, however long the disk takes. (And so do those with which a
+  phone [measures itself](android.md#the-first-run-on-a-phone): a coarser one would cost less.) It waits for all
+  that has been ordered before it orders more. So it is not up to the disk which blocks are there in the end where
+  there is no room for all that is in view (asserted).
+- *Whoever flies waits for nothing*, and sees something coarser until a block has come. While one is on its way
+  the window looks every 2 ms whether it is there, and less often if that takes long: after an eighth of the time that it
+  has taken, down to four times a second. When it is there is another picture, even if nobody moves, and
+  when nothing is on its way any more it sleeps as it did. A window that nobody can see looks at nothing.
+- *Nobody waits for a disk that does not answer*, or for no longer than a second: that is how long the first picture
+  in a window waits, and whoever switches the ground on with a key. What has not come by then is shown when it comes.
+  Only at the start of the program and for the pictures of a script there is no such end.
+- *What cannot be read* is said once, and tried again: after a quarter of a second, then after twice as long each
+  time, up to 4 s. So long that place stays coarse. But whoever starts the program with this very file gets an error
+  if something of the first picture cannot be had, and no picture that is not what the file says.
+- *Room* is there for 96 blocks, which is what a picture of 2880 x 1800 needs to read nothing again that it has
+  just had, and four orders. That is 8,463,824 bytes of memory and 12,582,912 of the GPU's.
+- *The start* is 100 to 120 ms shorter than with the five files, since little is read and few corners are made.
+  A picture of 640 x 360, from the start of the program to its end, with the most memory that it had (half of five
+  runs each, SwiftShader on an Apple M1 Pro):
+
+  | | five files | one | no land at all |
+  |---|---:|---:|---:|
+  | the globe | 590 ms, 127 MB | 470 ms, 95 MB | 150 ms, 37 MB |
+  | Europe from 3000 km | 670 ms, 128 MB | 560 ms, 98 MB | 220 ms, 44 MB |
+  | Norway from 300 km | 640 ms, 123 MB | 540 ms, 93 MB | 220 ms, 40 MB |
+
+  (Most of what is left is the driver's, which compiles programs for land and lines.)
+- *On a phone* a name without a folder is that of a file in the program's package
+  ([android](android.md#files)). The system hands such a file out from its beginning to its end, and only to the
+  program's own thread. So all of it is in memory there: 2.3 MB for the Earth. A file of 64 MB or more is refused,
+  and that is said. (`AAsset_openFileDescriptor64` would say where in the package it is, which would do for reading
+  block by block.) A file that is on the phone by itself is read as it is here. And if the GPU is late for corners,
+  that is no more than when it is late for a picture: the next one goes on from there.
 
 ## How it is judged
 
@@ -599,13 +704,63 @@ back, and in every third of them with calls in any order, for tiles and layers t
 thread reads a real file while somebody flies. Its disk fails now and then and a block is damaged, and
 it goes on until everything that can be had is there.
 
+What is drawn of blocks is held against what is drawn of land that is there as a whole: 400 views from
+anywhere, in four sizes and up to three pixels where an ordinary screen has one. Once all has come that
+a view asks for, both frames have the same tiles, and every tile the same corners, to the last bit.
+While something is missing no place is drawn twice in a layer, what is drawn is what the file has in
+that tile, the sides of neighbours have the same corners, and at 50,160 places on lakes, ice and land
+one sees what the finest says that is there. In a made-up world that has something close to every side
+of every tile it is known what has to be drawn, whatever is missing: 182 pictures have just those tiles,
+and no coarser ones. Whoever stands still never sees a place get coarser. What is read first, after the
+coarsest of everything, is what most of the picture waits for: 90% of what it could be, as a grid of
+2,560 places in it says.
+
+Then somebody flies 12 times, with room for 3 to 40 blocks beside the coarsest ones, which is less than
+539 of the 1,200 pictures ask for. Blocks come late, or not at all because every third is bad for a
+while, and the GPU is still busy with some of the slots. At 37,827 places of these pictures that are
+land, lake or ice in every tile that has them nothing is open. Nothing is drawn twice or wrong, the
+coarsest blocks are read once and stay, nothing is copied to where the last picture has something from,
+and neither a picture nor a block that has been there before takes memory. And whoever waits for all
+that has been ordered sees the same in every picture, in whatever order the blocks come, with too little
+room and with blocks that never come.
+
+On the GPU both make the same picture, to the last pixel, for the same work, whatever was in the slots
+before. Of a world of nothing but land, of which something is always missing, no pixel is open. On a
+surface, where pictures are in flight, the engine refuses corners for a slot that one of them reads.
+
+The program has to show the same out of one file as out of the five, to the last byte: seven pictures, and a flight
+with parts that go and come back and a window that changes its size. A file that ends too early or late, or is damaged
+where the first picture needs it, is refused by name. If it goes bad while somebody flies the program says so once and goes
+on, shows the same coarse pictures every time, and the sharp ones when the file is good again. And a window over which
+nobody moves comes to rest with nothing left to be read. On [the stand-in for a phone](android.md#the-stand-in) the
+file comes out of the package. People see the same there, and the first picture with land has all of it, also if the GPU
+was late for its corners three times.
+
 The writer is asked for slots of many sizes, and no block may need more than one, nor be cut off if it
 would have fitted into the one above it. And `xtask world` counts for each block of the file that it has
 made, after reading it, that it fits: a file for which that is not so is not written.
 
 ## Known flaws
 
-- Nothing in the program reads such a file yet.
+- The Earth that comes with the program is still in five files.
+- Out of the package of a phone a file is in memory as a whole. What reads it was never tried on a phone.
+- **What comes late is shown late, and at once.** An outline moves by 1.4 pixels then where one level was
+  missing, twice as much as it does anyway from level to level, and a river that begins to be seen is there
+  all at once. Nobody asks for what will soon be in view. From a disk that would win next to nothing: it was
+  reckoned for 12 flights of 20 seconds, 60 pictures a second of 2880 x 1800 pixels and the 0.76 ms that the
+  thread took for a block beside much other work. Something is too coarse in 0.5% of the pictures, for one or two
+  of them each time and for nine at most, and in none if it is asked for a quarter of a second ahead. If a block
+  takes 50 ms, as over a net, that is 2.6% of them and 0.8.
+- Two levels of a layer that are both there are never drawn over each other, or blended.
+- **At the horizon there can be sea where a coarser tile stands for finer ones.** It ends behind the horizon in straight
+  lines as long as its own squares, and the tiles beyond were left out because the squares of the finer ones are small. By a
+  model of the shader on the CPU that was so in 6 of 697 pictures of 240 x 180 pixels with something missing, in the first
+  one or two rows that show ground: in 251 pixels together, 107 at most in one picture. Never where nothing is missing.
+- **Where a picture would need more than 128 tiles** those with dashes could be others than they are with the land as a
+  whole. Whether there are dashes in the quarters of a tile is not known here if these are in another block, so more tiles
+  are looked at. No view is known in which that shows.
+- With the five files of the program nobody has a thread: whoever switches the ground on with a key waits for the disk, however
+  long that takes.
 - The reader is almost four times as large as it was meant to be.
 - **Nothing can be read without all that is above it**: a view has to read 3.6 blocks one after the
   other on average, and six at most. From a disk that is nothing. Over a net each of them is a way
@@ -614,21 +769,18 @@ made, after reading it, that it fits: a file for which that is not so is not wri
   twice.
 - A layer has all six faces in its first block, however much that is: 32,348 bytes for the land. Those
   of the land and of the lakes have nothing else.
-- **Land can be missing at the edge of the globe.** A face cannot be drawn as a whole while the place
-  opposite the viewer is in it or less than 7.2 degrees beside it, only its quarters can. If these are
-  not there, there is no land where that face reaches round to the edge of the globe. It is seen from
-  12,700 km up on: from 25,000 km in one of 15 directions, 0.3% of the globe's disc on average and 0.8
-  at most; from 64,000 km in one of six, 0.6 and 1.7% (reckoned, for a globe that is land everywhere).
-  Whoever draws should want these quarters earlier. From 14 degrees on, it is seen if the globe turns by
-  more than 400 degrees a second, when the block is there with the next picture, and by more than 100 if
-  it comes over a net, four pictures later.
+- **Where the quarters of a face cannot be read**, because the file is damaged there, land can be missing at
+  the edge of the globe: the face is not drawn while the place opposite the viewer is in it or close beside
+  it. From 25,000 km up that is so in one of 15 directions, for 0.3% of the globe's disc on average and 0.8
+  at most, and from 64,000 km in one of six, for 0.6 and 1.7% (reckoned, for a globe that is land everywhere).
 - What ways through the piece above there are is known only when its corners are. So a block is read
   from its beginning to its end, on one core. Whoever has more can read several blocks at once.
 - **What is kept for the blocks below is most of the memory over a dense city**: up to 8.8 of 10.3 MB.
 - With less room than all views need, a block may take the place of several that matter less than half
   as much each, but more than it does together.
 - With very little room the first blocks of some layers may have none, and others may fill all of it.
-  Then these layers are not there at all, and `counts` says so.
+  Then these layers are not there at all, and `counts` says so. (What `atlas_land::blocks` wants of the five
+  layers in every picture takes 21 blocks.)
 - A block is given up when the order for the next one goes out, and not when that has come. Until then
   the slot is of no use to anybody.
 - An order that never comes back keeps its slot, its memory and its place among those on their way,

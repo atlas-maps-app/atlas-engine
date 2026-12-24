@@ -47,7 +47,6 @@ use crate::{Refused, Why, sums};
 use alloc::{vec, vec::Vec};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::heights::{Bounds, DOUBTS, Grid, MAX_LEVELS, METRE, POSSIBLE, Room, Steps, finer};
-use core::borrow::Borrow;
 use core::ops::Range;
 
 /// Kinds of numbers that have no other digits, and all kinds.
@@ -341,8 +340,8 @@ impl Heights {
     }
 
     /// For somebody who has the whole file in memory.
-    pub fn way<'a>(&'a self, file: &'a [u8]) -> Way<&'a Self, &'a [u8]> {
-        Way::new(self, file)
+    pub fn way<'a>(&'a self, file: &'a [u8]) -> Way<'a> {
+        Way { heights: self, file, tiles: vec![Unpacked::default(); self.steps.len()], room: Room::default() }
     }
 
     /// Where a tile stands among all.
@@ -381,33 +380,26 @@ impl Unpacked {
 }
 
 /// Goes from tile to tile of a file that is in memory. The last one of each level stays, so to one
-/// that is near it is not far. Both the heights and the file can be borrowed, or belong to it.
-pub struct Way<H, F> {
-    heights: H,
-    file: F,
+/// that is near it is not far.
+pub struct Way<'a> {
+    heights: &'a Heights,
+    file: &'a [u8],
     tiles: Vec<Unpacked>,
     room: Room,
 }
 
-impl<H: Borrow<Heights>, F: AsRef<[u8]>> Way<H, F> {
-    /// `file` is the one that these are the heights of.
-    pub fn new(heights: H, file: F) -> Self {
-        let tiles = vec![Unpacked::default(); heights.borrow().levels().into()];
-        Self { heights, file, tiles, room: Room::default() }
-    }
-
+impl Way<'_> {
     /// The heights of a tile.
     pub fn to(&mut self, tile: Tile) -> Result<&Grid, Refused> {
-        let (heights, file): (&Heights, &[u8]) = (self.heights.borrow(), self.file.as_ref());
-        let parts = heights.parts(tile)?;
+        let parts = self.heights.parts(tile)?;
         // From the finest on that is there.
         let there = parts.clone().rposition(|(part, _)| self.tiles[usize::from(part.level)].tile() == Some(part));
         for (part, range) in parts.skip(there.map_or(0, |there| there + 1)) {
             let place = usize::try_from(range.start).ok().zip(usize::try_from(range.end).ok());
-            let bytes = place.and_then(|(start, end)| file.get(start..end));
-            let bytes = bytes.ok_or(Refused { at: file.len(), why: Why::Truncated })?;
+            let bytes = place.and_then(|(start, end)| self.file.get(start..end));
+            let bytes = bytes.ok_or(Refused { at: self.file.len(), why: Why::Truncated })?;
             let (above, own) = self.tiles.split_at_mut(usize::from(part.level));
-            heights.read(part, bytes, above.last(), &mut self.room, &mut own[0])?;
+            self.heights.read(part, bytes, above.last(), &mut self.room, &mut own[0])?;
         }
         self.tiles[usize::from(tile.level)].grid().ok_or(MISSING)
     }

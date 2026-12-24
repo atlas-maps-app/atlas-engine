@@ -1,0 +1,10 @@
+# A GPU that is late for corners ends the program, although a phone's is forgiven when it is late for a picture.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
+--- find
+            if copied.is_err() {
+                return Ok(copied);
+            }
+--- replace
+            copied.as_ref().map_err(|e| e.to_string())?;
+--- end

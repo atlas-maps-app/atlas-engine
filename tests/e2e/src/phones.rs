@@ -12,7 +12,7 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::{above, few_hills};
+use crate::life::above;
 use crate::names::{Named, made_up};
 use crate::sky::stars_of;
 use crate::vulkan_library;
@@ -58,8 +58,7 @@ const BY_DAY: Features = Features::ALL
     .with(Features::RIVERS)
     .with(Features::BORDERS)
     .with(Features::NAMES)
-    .with(SKY)
-    .with(Features::RELIEF);
+    .with(SKY);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -92,7 +91,6 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
-        ("light and shadow", Features::RELIEF),
         ("the Moon", Features::MOON),
         ("planets and stars", POINTS),
         ("Moon, planets and stars", SKY),
@@ -127,7 +125,7 @@ impl Above {
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        in_the_frame(pipeline_key(self.features, self.tier, self.output))
+        pipeline_key(self.features, self.tier, self.output)
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
@@ -142,8 +140,6 @@ impl Picture {
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
-            relief: atlas_relief::side(few_hills().levels()),
-            in_motion: false,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -155,16 +151,6 @@ impl Picture {
         }
         Ok(frame)
     }
-}
-
-/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
-/// the image is that it reads, too, or half of it.)
-pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
-    if atlas_globe::reads_relief(&key) {
-        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[key.spec_len as usize - 1] = half.to_bits();
-    }
-    key
 }
 
 /// One of the engine's programs.
@@ -369,7 +355,6 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
         engine.set_stars(Some(&sky.stars)).map_err(|e| e.to_string())?;
-        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
         }
@@ -473,9 +458,6 @@ const WHOLE: (&str, &str) = ("BIFROST_MESA_DEBUG", "noidvs");
 /// without all others.
 const FIRST_TRY: &str = "--without";
 const SECOND_TRY: &str = "--only";
-/// Before each line of what it has to tell. What else it prints is not ours: a driver, or a layer above it, may
-/// say what it likes.
-const TOLD: &str = "told: ";
 
 /// What came of such a process.
 enum Tried {
@@ -491,13 +473,12 @@ fn try_it(args: &[&str], settings: &[(&str, &str)]) -> Result<Tried, String> {
     let program = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let ran = Command::new(&program).args(args).envs(settings.iter().copied()).output();
     let ran = ran.map_err(|e| format!("{}: {e}", program.display()))?;
-    let (printed, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
-    let told: String = printed.lines().filter_map(|line| line.strip_prefix(TOLD)).flat_map(|line| [line, "\n"]).collect();
+    let (told, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
     let is_note = |line: &&str| line.starts_with(MAKING) || line.starts_with(MADE);
     // What the driver has to say.
     said.lines().filter(|line| !is_note(line)).for_each(|line| eprintln!("{line}"));
     if ran.status.success() {
-        return Ok(Tried::Told(told));
+        return Ok(Tried::Told(told.into_owned()));
     }
     let last = said.lines().rfind(is_note).unwrap_or("made nothing");
     match (last.strip_prefix(MAKING), ran.status.code()) {
@@ -558,7 +539,7 @@ pub fn command(args: &[String]) -> ExitCode {
             Ok(table) => (table, ExitCode::SUCCESS),
             Err(why) => (why, ExitCode::FAILURE),
         };
-        told.trim_end().lines().for_each(|line| println!("{TOLD}{line}"));
+        println!("{}", told.trim_end());
         return code;
     }
     let done = match args[..] {

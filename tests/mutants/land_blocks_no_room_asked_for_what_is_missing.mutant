@@ -1,0 +1,16 @@
+# Whether a picture has room for lines in tiles of two sizes is asked without those of which something is missing, though
+# coarser ones are drawn in their place.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_a_picture_full_of_lines_has_room_for_what_is_drawn_in_place_of_others
+--- find
+                    if self.is_behind(others, part_of(line)) {
+                        others = self.there(eye, rest, others, false, &mut own_others);
+                    }
+                    if with(tiles, here) + with(others, rest) <= MAX_TILES {
+--- replace
+                    let count = with(tiles, here) + with(others, rest);
+                    if self.is_behind(others, part_of(line)) {
+                        others = self.there(eye, rest, others, false, &mut own_others);
+                    }
+                    if count <= MAX_TILES {
+--- end

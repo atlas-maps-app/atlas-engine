@@ -27,9 +27,14 @@
 //! The size of every image is noted as well, for nothing may be drawn beyond
 //! one, and no driver has to say so if something is. So is what each pass is made
 //! of: a program draws only in the part it was made for of a pass like the one it
-//! was made for, and a pass draws only to a framebuffer that was made for one like
-//! it. (All of it is easy to mix up when there are several passes and one of
+//! was made for. (Both are easy to mix up when there are several passes and one of
 //! them is made again. The picture is right all the same on many drivers.)
+//!
+//! Vulkan does not hear of it when the CPU writes to memory that shaders read. The engine says
+//! so ([`written`]), and nobody may write what a frame in flight reads. Which words a draw reads only
+//! its shader knows: it is taken to read one for every three vertices, and the one behind them, as
+//! those do that draw what is on the ground (`shaders/land.vert`, `line.vert`). Other buffers are
+//! written once, before anybody knows of them.
 //!
 //! Not watched: image layouts, memory barriers, query pools, anything on several
 //! queues.
@@ -146,6 +151,11 @@ pub struct Watch {
     parts: Vec<(Object, Part)>,
     /// `(command buffer, part)`: what the program that was bound last was made for.
     bound: Vec<(Handle, Part)>,
+    /// `(command buffer, number, descriptor set)`: those that are bound.
+    sets: Vec<(Handle, u32, Handle)>,
+    /// `(command buffer, descriptor set, [first, end])`: the words that a draw reads from a buffer that
+    /// the set leads to.
+    reads: Vec<(Handle, Handle, [usize; 2])>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
     /// In submission order.
@@ -159,6 +169,7 @@ pub struct Watch {
     queues: Vec<(Handle, Handle)>,
     /// Bit `i`: swapchain image `i` was acquired.
     images_acquired: u32,
+    words_written: usize,
     violations: Vec<String>,
 }
 
@@ -175,12 +186,15 @@ impl Default for Watch {
             sizes: Vec::with_capacity(ROOM),
             parts: Vec::with_capacity(ROOM),
             bound: Vec::with_capacity(ROOM),
+            sets: Vec::with_capacity(ROOM),
+            reads: Vec::with_capacity(8 * ROOM),
             acquired_from: Vec::with_capacity(ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
             presented: Vec::with_capacity(ROOM),
             queues: Vec::with_capacity(ROOM),
             images_acquired: 0,
+            words_written: 0,
             violations: Vec::new(),
         }
     }
@@ -196,6 +210,11 @@ impl Watch {
     /// stands for image `i`.
     pub fn take_images_acquired(&mut self) -> u32 {
         core::mem::take(&mut self.images_acquired)
+    }
+
+    /// How many words the CPU has written since the last call to buffers that shaders read.
+    pub fn take_words_written(&mut self) -> usize {
+        core::mem::take(&mut self.words_written)
     }
 
     fn broken(&mut self, rule: String) {
@@ -289,6 +308,8 @@ impl Watch {
         self.one_time.retain(|c| *c != command);
         self.parts.retain(|(o, _)| *o != ("command buffer", command));
         self.bound.retain(|(c, _)| *c != command);
+        self.sets.retain(|(c, ..)| *c != command);
+        self.reads.retain(|(c, ..)| *c != command);
         self.set_recording(command, Recording::Open);
     }
 
@@ -365,11 +386,6 @@ impl Watch {
         self.forget(whole);
     }
 
-    /// `framebuffer` was made for `pass`, and may be drawn to by all that are like that one.
-    pub fn framebuffer_for(&mut self, framebuffer: Handle, pass: Handle) {
-        self.set_part(("framebuffer", framebuffer), self.part_of(("render pass", pass)));
-    }
-
     /// `framebuffer` was made for `view`.
     pub fn framebuffer_of(&mut self, framebuffer: Handle, view: Handle) {
         self.need(("framebuffer", framebuffer), 0, ("image view", view));
@@ -431,17 +447,10 @@ impl Watch {
         self.set_part(("pipeline", pipeline), Part { index, ..self.part_of(("render pass", pass)) });
     }
 
-    /// `vkCmdBeginRenderPass`. (What nobody has told is not judged here either.)
-    pub fn enter(&mut self, command: Handle, pass: Handle, framebuffer: Handle) {
-        let [here, there] = [("render pass", pass), ("framebuffer", framebuffer)].map(|object| self.part_of(object));
-        if framebuffer == 0 {
-            self.broken("vkCmdBeginRenderPass without a framebuffer".into());
-        } else if here.alike.is_some() && there.alike.is_some() && here.alike != there.alike {
-            self.broken("vkCmdBeginRenderPass draws to a framebuffer that was made for a pass unlike this one".into());
-        }
+    /// `vkCmdBeginRenderPass`.
+    pub fn enter(&mut self, command: Handle, pass: Handle) {
         self.uses(command, "render pass", pass);
-        self.uses(command, "framebuffer", framebuffer);
-        self.set_part(("command buffer", command), here);
+        self.set_part(("command buffer", command), self.part_of(("render pass", pass)));
     }
 
     /// `vkCmdNextSubpass`.
@@ -472,6 +481,35 @@ impl Watch {
             format!("in part {} and not in part {}", here.index, bound.index)
         };
         self.broken(format!("vkCmdDraw draws {what} that its program was made for"));
+    }
+
+    /// `vkCmdBindDescriptorSets`: `set` is the one with this number from now on.
+    pub fn bind_set(&mut self, command: Handle, number: u32, set: Handle) {
+        self.uses(command, "descriptor set", set);
+        self.sets.retain(|(c, n, _)| (*c, *n) != (command, number));
+        self.sets.push((command, number, set));
+    }
+
+    /// `vkCmdDraw`, too: so many vertices behind `first` others read words of the sets that are bound (see the
+    /// module's documentation).
+    pub fn draw_reads(&mut self, command: Handle, first: u32, vertices: u32) {
+        let words = [first as usize / 3, (first as usize + vertices as usize) / 3 + 1];
+        for (_, _, set) in self.sets.iter().filter(|(c, ..)| *c == command) {
+            self.reads.push((command, *set, words));
+        }
+    }
+
+    /// Before the CPU writes so many words to `buffer`, behind `from` others.
+    pub fn written(&mut self, buffer: Handle, from: usize, count: usize) {
+        let leads_there = |set: Handle| {
+            let needed = |(user, _, needed): &(Object, u32, Object)| *user == ("descriptor set", set) && *needed == ("buffer", buffer);
+            self.needs.iter().any(needed)
+        };
+        self.words_written += count;
+        let mut read = self.reads.iter().filter(|(.., [first, end])| from.max(*first) < (from + count).min(*end));
+        if read.any(|(command, set, _)| self.is_in_flight(*command) && leads_there(*set)) {
+            self.broken("words of a buffer are written while a frame in flight reads them".into());
+        }
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -507,21 +545,6 @@ impl Watch {
         }
         self.needs.retain(|(user, place, _)| (*user, *place) != (set, binding));
         self.need(set, binding, (kind, object));
-    }
-
-    /// After [`describe`](Self::describe): what `set` leads to at `binding` is read with `sampler`.
-    pub fn read_with(&mut self, set: Handle, binding: u32, sampler: Handle) {
-        self.need(("descriptor set", set), binding, ("sampler", sampler));
-    }
-
-    /// `vkCmdCopyBufferToImage`, for each region of it: it ends at `end` in mip `mip` of `image`,
-    /// which is half as wide and high as the one before it.
-    pub fn copy_to(&mut self, image: Handle, mip: u32, end: [u32; 2]) {
-        let Some(size) = self.size_of(("image", image)) else { return };
-        let room = size.map(|n| n.checked_shr(mip).unwrap_or(0).max(1));
-        if end[0] > room[0] || end[1] > room[1] {
-            self.broken(format!("vkCmdCopyBufferToImage writes up to {end:?} in mip {mip} of an image, which has {room:?} pixels"));
-        }
     }
 
     /// Before `vkQueueSubmit`, for each batch. `fence` is 0 without one.
@@ -706,6 +729,8 @@ impl Watch {
         self.pools.retain(|(p, _)| *p != pool);
         self.commands.retain(|(c, _)| !gone.contains(c));
         self.needs.retain(|((kind, user), ..)| *kind != "command buffer" || !gone.contains(user));
+        self.sets.retain(|(c, ..)| !gone.contains(c));
+        self.reads.retain(|(c, ..)| !gone.contains(c));
     }
 
     /// Before `vkDestroySemaphore`.
@@ -750,7 +775,6 @@ impl Watch {
 static DEVICE: OnceLock<DeviceFns> = OnceLock::new();
 static SWAPCHAIN: OnceLock<SwapchainFns> = OnceLock::new();
 static LAYERS: OnceLock<LayerFns> = OnceLock::new();
-static SAMPLERS: OnceLock<SamplerFns> = OnceLock::new();
 static WATCH: LazyLock<Mutex<Watch>> = LazyLock::new(Default::default);
 
 fn watch() -> MutexGuard<'static, Watch> {
@@ -772,9 +796,19 @@ pub fn device_destroyed(device: VkDevice) {
     watch().device_destroyed(device.0 as Handle);
 }
 
+/// See [`Watch::written`].
+pub fn written(buffer: VkBuffer, from: usize, count: usize) {
+    watch().written(buffer.0, from, count);
+}
+
 /// See [`Watch::take_images_acquired`].
 pub fn take_images_acquired() -> u32 {
     watch().take_images_acquired()
+}
+
+/// See [`Watch::take_words_written`].
+pub fn take_words_written() -> usize {
+    watch().take_words_written()
 }
 
 /// The display played by [`hold_shown_images`].
@@ -835,10 +869,6 @@ fn next_swapchain() -> &'static SwapchainFns {
 
 fn next_layers() -> &'static LayerFns {
     LAYERS.get().expect("a watched command was called, so `layers` was too")
-}
-
-fn next_samplers() -> &'static SamplerFns {
-    SAMPLERS.get().expect("a watched command was called, so `samplers` was too")
 }
 
 /// A device's command table with the watched commands put in front.
@@ -924,17 +954,6 @@ pub unsafe fn layers(table: LayerFns) -> LayerFns {
     }
 }
 
-/// The same for the commands of images that are read with a sampler.
-///
-/// # Safety
-/// `table` holds the driver's commands.
-#[must_use]
-pub unsafe fn samplers(table: SamplerFns) -> SamplerFns {
-    drop(watch());
-    SAMPLERS.get_or_init(|| table);
-    SamplerFns { vkCreateSampler: create_sampler, vkDestroySampler: destroy_sampler, vkCmdCopyBufferToImage: cmd_copy_buffer_to_image }
-}
-
 /// `count` handles behind `items`, as numbers.
 ///
 /// # Safety
@@ -952,11 +971,6 @@ unsafe fn list<T: Copy>(items: *const T, count: u32, number: impl Fn(T) -> Handl
 
 fn command(c: VkCommandBuffer) -> Handle {
     c.0 as Handle
-}
-
-/// Where something ends that begins at `offset`. (Before the beginning there is nothing.)
-fn far_end(offset: i32, length: u32) -> u32 {
-    u32::try_from(offset).unwrap_or(u32::MAX).saturating_add(length)
 }
 
 // Every function below stands for the Vulkan command it is named after. Its
@@ -1019,7 +1033,6 @@ unsafe extern "system" fn create_framebuffer(
             let size = [(*info).width, (*info).height];
             let mut w = watch();
             w.sized(("framebuffer", (*out).0), size);
-            w.framebuffer_for((*out).0, (*info).renderPass.0);
             for view in views.iter() {
                 w.framebuffer_of((*out).0, view);
                 w.fits("a framebuffer", size, ("image view", view));
@@ -1066,7 +1079,6 @@ makers! {
     create_buffer: next, vkCreateBuffer(VkBufferCreateInfo) -> VkBuffer, "buffer";
     create_descriptor_pool: next_layers, vkCreateDescriptorPool(VkDescriptorPoolCreateInfo) -> VkDescriptorPool, "descriptor pool";
     allocate_memory: next, vkAllocateMemory(VkMemoryAllocateInfo) -> VkDeviceMemory, "piece of memory";
-    create_sampler: next_samplers, vkCreateSampler(VkSamplerCreateInfo) -> VkSampler, "sampler";
 }
 
 /// All that has to be the same of two passes for a program made for the one to be used in the other
@@ -1230,9 +1242,11 @@ unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *con
     unsafe {
         let (pass, framebuffer, area) = ((*info).renderPass, (*info).framebuffer, (*info).renderArea);
         let mut w = watch();
+        let far_end = |offset: i32, length: u32| u32::try_from(offset).unwrap_or(u32::MAX).saturating_add(length);
         let end = [far_end(area.offset.x, area.extent.width), far_end(area.offset.y, area.extent.height)];
         w.fits("a render area", end, ("framebuffer", framebuffer.0));
-        w.enter(command(cmd), pass.0, framebuffer.0);
+        w.enter(command(cmd), pass.0);
+        w.uses(command(cmd), "framebuffer", framebuffer.0);
         drop(w);
         (next().vkCmdBeginRenderPass)(cmd, info, contents);
     }
@@ -1251,7 +1265,10 @@ unsafe extern "system" fn cmd_next_subpass(cmd: VkCommandBuffer, contents: u32) 
 }
 
 unsafe extern "system" fn cmd_draw(cmd: VkCommandBuffer, vertices: u32, instances: u32, first: u32, first_instance: u32) {
-    watch().draw(command(cmd));
+    let mut w = watch();
+    w.draw(command(cmd));
+    w.draw_reads(command(cmd), first, vertices);
+    drop(w);
     // SAFETY: see above.
     unsafe { (next().vkCmdDraw)(cmd, vertices, instances, first, first_instance) }
 }
@@ -1285,24 +1302,16 @@ unsafe extern "system" fn update_descriptor_sets(
     for i in 0..count as usize {
         // SAFETY: see above; `writes` points to `count` readable values, each
         // with as many descriptors of its type as it states.
-        let (write, kind, object, sampler) = unsafe {
+        let (write, kind, object) = unsafe {
             let write = &*writes.add(i);
             assert!(write.descriptorCount == 1, "atlas_vk::trace::order watches one descriptor per write");
             match write.descriptorType {
-                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER => (write, "buffer", (*write.pBufferInfo).buffer.0, None),
-                VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT => (write, "image view", (*write.pImageInfo).imageView.0, None),
-                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER => {
-                    let read = *write.pImageInfo;
-                    (write, "image view", read.imageView.0, Some(read.sampler.0))
-                }
+                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER => (write, "buffer", (*write.pBufferInfo).buffer.0),
+                VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT => (write, "image view", (*write.pImageInfo).imageView.0),
                 other => panic!("atlas_vk::trace::order does not watch descriptors of type {other}"),
             }
         };
-        let mut w = watch();
-        w.describe(write.dstSet.0, write.dstBinding, kind, object);
-        if let Some(sampler) = sampler {
-            w.read_with(write.dstSet.0, write.dstBinding, sampler);
-        }
+        watch().describe(write.dstSet.0, write.dstBinding, kind, object);
     }
     // SAFETY: see above.
     unsafe { (next_layers().vkUpdateDescriptorSets)(device, count, writes, copies, copied) }
@@ -1321,8 +1330,8 @@ unsafe extern "system" fn cmd_bind_descriptor_sets(
 ) {
     // SAFETY: see above; `sets` points to `count` handles.
     let bound = unsafe { list(sets, count, |s| s.0) };
-    for set in bound.iter() {
-        watch().uses(command(cmd), "descriptor set", set);
+    for (number, set) in (first..).zip(bound.iter()) {
+        watch().bind_set(command(cmd), number, set);
     }
     // SAFETY: see above.
     unsafe { (next_layers().vkCmdBindDescriptorSets)(cmd, bind_point, layout, first, count, sets, offsets, offset) }
@@ -1348,28 +1357,6 @@ unsafe extern "system" fn cmd_copy_image_to_buffer(
     drop(w);
     // SAFETY: see above.
     unsafe { (next().vkCmdCopyImageToBuffer)(cmd, image, layout, buffer, count, regions) }
-}
-
-unsafe extern "system" fn cmd_copy_buffer_to_image(
-    cmd: VkCommandBuffer,
-    buffer: VkBuffer,
-    image: VkImage,
-    layout: u32,
-    count: u32,
-    regions: *const VkBufferImageCopy,
-) {
-    let mut w = watch();
-    w.uses(command(cmd), "buffer", buffer.0);
-    w.uses(command(cmd), "image", image.0);
-    for i in 0..count as usize {
-        // SAFETY: see above; `regions` points to `count` readable values.
-        let region = unsafe { *regions.add(i) };
-        let (from, size) = (region.imageOffset, region.imageExtent);
-        w.copy_to(image.0, region.imageSubresource.mipLevel, [far_end(from.x, size.width), far_end(from.y, size.height)]);
-    }
-    drop(w);
-    // SAFETY: see above.
-    unsafe { (next_samplers().vkCmdCopyBufferToImage)(cmd, buffer, image, layout, count, regions) }
 }
 
 unsafe extern "system" fn queue_submit(queue: VkQueue, count: u32, infos: *const VkSubmitInfo, fence: VkFence) -> VkResult {
@@ -1440,23 +1427,22 @@ unsafe extern "system" fn destroy_semaphore(device: VkDevice, semaphore: VkSemap
 }
 
 macro_rules! destroyers {
-    ($( $name:ident: $next:ident, $command:ident($handle:ty), $kind:literal; )*) => {$(
+    ($( $name:ident: $command:ident($handle:ty), $kind:literal; )*) => {$(
         unsafe extern "system" fn $name(device: VkDevice, object: $handle, alloc: *const c_void) {
             watch().destroy($kind, object.0);
             // SAFETY: see above.
-            unsafe { ($next().$command)(device, object, alloc) }
+            unsafe { (next().$command)(device, object, alloc) }
         }
     )*};
 }
 
 destroyers! {
-    destroy_pipeline: next, vkDestroyPipeline(VkPipeline), "pipeline";
-    destroy_framebuffer: next, vkDestroyFramebuffer(VkFramebuffer), "framebuffer";
-    destroy_render_pass: next, vkDestroyRenderPass(VkRenderPass), "render pass";
-    destroy_buffer: next, vkDestroyBuffer(VkBuffer), "buffer";
-    destroy_image: next, vkDestroyImage(VkImage), "image";
-    free_memory: next, vkFreeMemory(VkDeviceMemory), "piece of memory";
-    destroy_sampler: next_samplers, vkDestroySampler(VkSampler), "sampler";
+    destroy_pipeline: vkDestroyPipeline(VkPipeline), "pipeline";
+    destroy_framebuffer: vkDestroyFramebuffer(VkFramebuffer), "framebuffer";
+    destroy_render_pass: vkDestroyRenderPass(VkRenderPass), "render pass";
+    destroy_buffer: vkDestroyBuffer(VkBuffer), "buffer";
+    destroy_image: vkDestroyImage(VkImage), "image";
+    free_memory: vkFreeMemory(VkDeviceMemory), "piece of memory";
 }
 
 unsafe extern "system" fn acquire_next_image(

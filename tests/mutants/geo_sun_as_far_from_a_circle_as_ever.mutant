@@ -1,9 +1,0 @@
-# The Earth's way round the sun gets rounder. Here it stays as it was in 2000: 8 seconds of arc
-# off in 1950 and in 2050.
-file: crates/atlas_geo/src/sun.rs
-killed-by: -p atlas_geo --test sun sun_keeps_to_its_way_within_five_seconds_of_arc
---- find
-1.914_602 - 0.004_817 * t
---- replace
-1.914_602
---- end

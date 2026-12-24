@@ -6,7 +6,7 @@
 //! It is a place, not a direction. The Moon is only 60 radii of the Earth away: seen from two
 //! sides of the Earth it stands almost two degrees apart, more than three times its own width.
 
-use crate::sun::{even_centuries, gmst};
+use crate::sun::{gmst, julian_date};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
@@ -83,7 +83,13 @@ static MEAN: [[f64; 2]; 7] = [
 
 /// The centre of the Moon in ECEF, metres.
 pub fn moon_ecef(unix_seconds: f64) -> DVec3 {
-    let t = even_centuries(unix_seconds);
+    // Centuries since the year 2000.
+    let t = (julian_date(unix_seconds) - 2_451_545.0) / 36_525.0;
+    // The Moon keeps an even time. The Earth turns ever more slowly, and our clocks follow it: they
+    // were 29 s behind in 1950, 64 s in 2000, and are 69 s behind since 2017. In that time the Moon
+    // goes on by 38 seconds of arc.
+    let t = t + (64.0 + 70.0 * t).min(69.0) / (36_525.0 * 86_400.0);
+
     let angles = MEAN.map(|[in_2000, in_a_century]| (in_2000 + in_a_century * t).to_radians());
     let [.., from_node, longitude, venus, tilt] = angles;
     // What Venus adds to longitude and latitude, and that the Earth is not a ball. Then the terms.

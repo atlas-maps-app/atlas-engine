@@ -118,11 +118,11 @@ them counted from there, too, 29% from the Moon's distance and 89% from 157 radi
 No GPU memory, no textures, no extra pass, no extra bytes: only fragment
 shader time.
 
-The program keeps 45 numbers at a time with it as the only part, and 53 with
+The program keeps 47 numbers at a time with it as the only part, and 53 with
 everything that shows by day ([why that counts](../PHONES.md#how-many-numbers-a-program-keeps)).
 So the sun's direction in unit space is worked out again at every step, how
 light turns into the ray after the last one, and the light on the ground before
-the first. As long as they were kept on the way it was 51 and 61.
+the first. As long as they were kept on the way it was 56 and 61.
 
 ## Measured
 

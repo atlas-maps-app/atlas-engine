@@ -72,11 +72,6 @@ impl StarLayer {
         self.layouts[usize::from(land)]
     }
 
-    /// What the globe's program finds them with, for others that it reads in the same pass.
-    pub fn bindings(&self) -> &Bindings {
-        &self.bindings
-    }
-
     /// Checks that `packet`, which reads stars, draws no more than there are.
     pub fn check(&self, packet: &DrawPacket) -> Result<(), GpuError> {
         // (The globe has three vertices too, and there is one star at least.)

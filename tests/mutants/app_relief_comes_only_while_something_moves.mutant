@@ -1,8 +1,0 @@
-# A window at rest draws no more pictures, though more of light and shadow would come with them.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_at_rest_has_all_of_the_relief
---- find
-            slopes: self.relief.as_ref().map_or(0, Relief::given),
---- replace
-            slopes: 0,
---- end

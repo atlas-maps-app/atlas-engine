@@ -685,21 +685,6 @@ pub fn crossings() -> (&'static (World, [Courses; 2]), [DVec3; 2]) {
     (made, faces.map(|face| Edge::OnTheSphere([Tile::whole(face).at(0.5, 0.5); 2]).at(0.0)))
 }
 
-/// One river and one border, each straight through a whole face: along the steps of a tile, and from
-/// corner to corner. A tile has a single edge of them, so the engine cuts it, into edges as long as there
-/// are any on its level.
-pub fn straight() -> &'static (World, [Courses; 2]) {
-    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
-    MADE.get_or_init(|| {
-        let half = LATTICE / 2;
-        let mut next = [(0, [[0, half], [LATTICE, half]]), (2, [[0, 0], [LATTICE, LATTICE]])].into_iter();
-        of_walks(&mut Rng(0), move |_| {
-            let (face, way) = next.next().expect("a river, and then a border");
-            vec![((face, way.to_vec(), 0), LATTICE)]
-        })
-    })
-}
-
 /// Lines that go straight for a thousand kilometres and more, but in pieces of 3 or of 12 steps.
 pub fn in_short_pieces() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();

@@ -1,0 +1,8 @@
+# What cannot be read is tried again every quarter of a second for as long as the program runs.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib what_cannot_be_read_is_said_once
+--- find
+(2 * after).min(LATER)
+--- replace
+after
+--- end

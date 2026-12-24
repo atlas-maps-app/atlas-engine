@@ -29,7 +29,6 @@ use e2e::land::World;
 use e2e::life::{SDR, above, calls, few_names, live, norway};
 use e2e::names::Named;
 use e2e::reference::screen_ray;
-use e2e::relief::{Hills, Relief};
 use e2e::sky::{Heaven, Point, from, in_space, stars_of};
 use e2e::spirv::Module;
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, orbit_view, vulkan_library};
@@ -349,63 +348,6 @@ fn e2e_a_turned_display_shows_the_same_sky() {
             let found = apart(&rgb(&android::shown(1).expect("a picture")), &right);
             println!("{what}, {turns} quarters: {found:?}");
             assert!(found.0 <= 2 && found.1 <= 0.02, "{what}, {turns} quarters: {found:?}");
-        }
-    }
-}
-
-/// Light on the ground comes from the upper left of what people see, and not of the image that is drawn: a mountain is a
-/// mountain on a phone that lies on its side, too, and no valley. One program does that for all the ways to turn, and none of
-/// them costs more than another.
-#[test]
-fn e2e_a_turned_display_has_light_from_the_same_side() {
-    let _gpu = on_android();
-    let (size, shaded) = ((192, 120), GLOBE.with(Features::RELIEF));
-    let cost = |s: &FrameStats| (s.presents, s.draw_calls, s.vertices, s.pipeline_binds, s.push_constant_bytes);
-    let draw = |engine: &mut Engine, view: &View, features: Features| {
-        let (mut frame, scene) = (Frame::new(), Scene { relief: engine.relief(), ..Scene::default() });
-        build_frame_turned(&mut frame, view, engine.turn(), &scene, &Settings { features, tier: 1, output: SDR }).expect("frame");
-        engine.render(&frame).expect("a picture")
-    };
-    android::look(true);
-    place(1, window(size, 0));
-    let (mut off, mut eng) = (engine(size.0, size.1, SDR), engine_on(1));
-    // A picture that is drawn turned may be 2 steps off in a fiftieth of its pixels, and what is wrong has to be ten times
-    // that. So the hills are not the few ones of other tests, which rise by some hundredths and make a difference of 4 steps:
-    // these waves are a third as long, and higher.
-    let steep = Hills::in_waves(0x7475, 3, 1.0e6);
-    let steep = Relief::new(1, |_, at| steep.height(at));
-    steep.given_to(&mut off);
-    steep.given_to(&mut eng);
-    let view = globe(size);
-    let mut upright = |view: &View, features: Features| {
-        off.resize(view.width, view.height).unwrap();
-        draw(&mut off, view, features);
-        decode_rgb8(off.pixel_layout(), off.pixels())
-    };
-    let right = upright(&view, shaded);
-    let missed = apart(&upright(&view, GLOBE), &right);
-    assert!(missed.0 > 20 && missed.1 > 0.2, "nobody would miss it: {missed:?}");
-    let mut costs = None;
-    for turns in 0..4 {
-        eng.detach_surface().unwrap();
-        place(1, window(size, turns));
-        eng.attach_surface(SurfaceSource::played(1)).unwrap();
-        let stats = draw(&mut eng, &view, shaded);
-        assert_eq!(stats.pipelines_created, u32::from(turns == 0), "{turns} quarters");
-        assert_eq!(cost(&stats), *costs.get_or_insert(cost(&stats)), "{turns} quarters");
-        let found = apart(&rgb(&android::shown(1).expect("a picture")), &right);
-        println!("{turns} quarters: {found:?}");
-        assert!(found.0 <= 2 && found.1 <= 0.02, "{turns} quarters: {found:?}");
-        // Light from the upper left of the image would be another one, and be seen as such.
-        if turns > 0 {
-            let image = upright(&view.turned(turns), shaded);
-            let across = if turns == 2 { size.0 } else { size.1 };
-            let back = |k: usize| {
-                let (x, y) = turned((k as u32 % size.0, k as u32 / size.0), size, turns);
-                image[(y * across + x) as usize]
-            };
-            let other = apart(&(0..right.len()).map(back).collect::<Vec<_>>(), &right);
-            assert!(other.0 > 20 && other.1 > 0.2, "{turns} quarters would hide a mistake: {other:?}");
         }
     }
 }
@@ -992,51 +934,6 @@ fn e2e_a_size_that_the_surface_learns_late() {
     assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (after.0, after.1, false, false));
     // And that was it.
     assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
-}
-
-/// The land's images are as large as the target, and a picture is drawn to a swapchain that is old as soon as it
-/// is made. So they are made for that one, too, and once more for the next. (Whoever hears that they are not there
-/// takes the land away for good.) A new surface learns it late if its window changes before the first picture.
-#[test]
-fn e2e_land_fits_a_size_that_is_learned_late() {
-    let _gpu = on_android();
-    let (before, after) = ((96, 60), (120, 50));
-    android::look(true);
-    let land = &World::with_lines().corners;
-    let mut off = engine(before.0, before.1, SDR);
-    off.set_land(Some(land)).unwrap();
-    let features = GLOBE.with(Features::LAND).with(Features::RIVERS);
-    let mut differs = |shown: &Shown, view: &View, features: Features| apart(&rgb(shown), &upright(&mut off, view, features)).1;
-    for is_new in [false, true] {
-        place(1, window(before, 1));
-        let mut eng = engine_on(1);
-        eng.set_land(Some(land)).unwrap();
-        let round = |eng: &mut Engine| {
-            let stats = eng.render(&frame_of(&globe(eng.size()), eng.turn(), features));
-            let stats = stats.unwrap_or_else(|e| panic!("a new surface: {is_new}: {e}"));
-            (stats.presents, stats.swapchain_recreations)
-        };
-        assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
-        if is_new {
-            eng.attach_surface(SurfaceSource::played(1)).unwrap();
-        }
-        place(1, window(after, 1));
-        eng.resize(after.0, after.1).unwrap();
-        // The next swapchain still has the old size, and so has the picture.
-        assert_eq!((round(&mut eng), eng.size()), ((1, 1), before), "a new surface: {is_new}");
-        let old = android::shown(1).unwrap();
-        assert_eq!(round(&mut eng), (0, 1), "a new surface: {is_new}");
-        assert_eq!((eng.size(), round(&mut eng)), (after, (1, 0)), "a new surface: {is_new}");
-        let new = android::shown(1).unwrap();
-        for (shown, size, is_old) in [(old, before, true), (new, after, false)] {
-            assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, is_old));
-            // (At a coast, and at the edge of the Earth, a picture that is turned has other samples.)
-            let [with_land, without] = [features, GLOBE].map(|features| differs(&shown, &globe(size), features));
-            assert!(with_land < 0.03 && without > 0.1, "a new surface: {is_new}, {size:?}: {with_land}, without land {without}");
-        }
-        drop(eng);
-        assert_eq!(android::surfaces(1), 0);
-    }
 }
 
 /// Everything asked for is on Android's list. (The rest of it is watched: whoever breaks a rule of

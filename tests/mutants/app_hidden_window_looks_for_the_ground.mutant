@@ -1,0 +1,8 @@
+# A window that nobody can see looks as often whether more of the ground has come.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --lib a_window_sleeps_until_something_can_be_seen
+--- find
+_ if !visible => return Duration::from_millis(250),
+--- replace
+_ if !visible => 0.25,
+--- end

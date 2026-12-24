@@ -1,0 +1,8 @@
+# A slot rests for one picture more than it has to.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test blocks e2e_nobody_writes_where_a_picture_in_flight_reads
+--- find
+it.drawn >= last {
+--- replace
+it.drawn + 1 >= last {
+--- end

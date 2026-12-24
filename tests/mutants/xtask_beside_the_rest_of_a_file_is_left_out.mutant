@@ -2,7 +2,8 @@
 file: xtask/src/beside.rs
 killed-by: -p xtask what_measures_time_is_taken_out_of_its_file
 --- find
-    let mut runs = vec![start(&[&["--exact"], &others[..]].concat(), false, how_long(source))];
+    vec![start(&[&["--exact"], &others[..]].concat(), false), start(&[&["--exact"], &these[..]].concat(), true)]
 --- replace
-    let (_, mut runs) = (others, Vec::new());
+    let _ = others;
+    vec![start(&[&["--exact"], &these[..]].concat(), true)]
 --- end

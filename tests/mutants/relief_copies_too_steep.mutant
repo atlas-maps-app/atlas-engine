@@ -1,8 +1,0 @@
-# The smaller copies of a face are steeper than it is, each twice as steep as the one before.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
---- find
-/ (4 * cells * cells * METRE as usize) as f64
---- replace
-/ (4 * cells * METRE as usize) as f64
---- end

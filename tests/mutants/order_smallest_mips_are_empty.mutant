@@ -1,8 +1,0 @@
-# To the order watch the smallest mips of an image that is not square have no pixels.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_copies_into_an_image_are_watched
---- find
-.checked_shr(mip).unwrap_or(0).max(1)
---- replace
-.checked_shr(mip).unwrap_or(0)
---- end

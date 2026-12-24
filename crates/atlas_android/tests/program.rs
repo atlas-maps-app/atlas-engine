@@ -26,7 +26,6 @@ use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packe
 use atlas_window::{Key, ndk};
 use e2e::land::World;
 use e2e::names::Named;
-use e2e::relief::Relief;
 use e2e::sky::shipped as shipped_stars;
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, vulkan_library};
 use std::sync::Arc;
@@ -78,7 +77,7 @@ fn calls(before: &[(&'static str, u64)], name: &str) -> u64 {
 
 /// The files of the package, as they are in this repository.
 fn shipped() -> Vec<Packed> {
-    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes", "ground.heights"];
+    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
     let file = |name| Packed {
         name,
         bytes: std::fs::read(e2e::source::root().join("assets").join(name)).expect("it is there").into(),
@@ -160,11 +159,11 @@ impl Stage {
         assert_eq!(want.differs_from(activity), "", "what people see at rest");
     }
 
-    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others.)
+    /// Waits until nothing is drawn any more.
     fn rests(&self) {
         for _ in 0..100 {
             let before = counts();
-            std::thread::sleep(6 * A_MOMENT);
+            std::thread::sleep(3 * A_MOMENT);
             if calls(&before, "vkQueuePresentKHR") == 0 {
                 return;
             }
@@ -204,6 +203,13 @@ impl Picture {
         Self { stretched: true, ..self }
     }
 
+    /// How many pixels are others there, and not only rounded otherwise.
+    fn others_than(&self, other: &Self) -> usize {
+        assert_eq!(self.size, other.size);
+        let differs = |(a, b): &(&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
+        self.pixels.iter().zip(&other.pixels).filter(differs).count()
+    }
+
     /// The largest difference of a pixel to what people see, in steps of 255.
     fn steps_from(&self, activity: &Activity<'_>) -> u8 {
         let steps = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).map(|c| a[c].abs_diff(b[c])).max();
@@ -241,7 +247,7 @@ impl Beside {
         Self::with(Features::ALL)
     }
 
-    /// With land and what is on it, with names, with stars and with light and shadow on the ground, if these have any.
+    /// With land and what is on it, with names and with stars, if these have any.
     fn with(parts: Features) -> Self {
         let mut engine = engine(UPRIGHT.width as u32, UPRIGHT.height as u32, OutputMode::SdrSrgb);
         engine.set_stars(parts.contains(Features::STARS).then(shipped_stars)).expect("stars");
@@ -249,9 +255,6 @@ impl Beside {
         let world = parts.contains(Features::LAND).then(World::with_lines);
         let land = world.and_then(|world| world.given_to(&mut engine, parts));
         let names = Named::given(&mut engine, parts);
-        if parts.contains(Features::RELIEF) {
-            Relief::shipped().given_to(&mut engine);
-        }
         Self { engine, parts: with_a_sky(parts), land, names }
     }
 
@@ -267,8 +270,7 @@ impl Beside {
         let settings = Settings { features, tier, output: OutputMode::SdrSrgb };
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
-        let relief = self.engine.relief();
-        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -670,8 +672,7 @@ fn e2e_on_android_a_window_may_go_before_there_is_an_engine() {
 fn e2e_on_android_the_land_comes_out_of_the_package() {
     let _gpu = on_android();
     let on_the_ground = [Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
-    let parts = Features::ALL.with(Features::LAND).with(Features::NAMES).with(Features::RELIEF);
-    let everything = on_the_ground.into_iter().fold(parts, Features::with);
+    let everything = on_the_ground.into_iter().fold(Features::ALL.with(Features::LAND).with(Features::NAMES), Features::with);
     let mut whole = Beside::with(everything);
     // All of the globe, and the Alps with the lakes around them.
     let near = start(46.0, 8.0, 8.0e5, UPRIGHT);
@@ -705,6 +706,74 @@ fn e2e_on_android_the_land_comes_out_of_the_package() {
     }
 }
 
+/// The land and what is on it may also be one file (`--world`), of which elsewhere no more than what is in view is in
+/// memory. The system hands out a file of the package from its beginning to its end, so here all of it is, and one that
+/// is too large for that is refused. What people see is the same as with five files, from the first picture with land on,
+/// also if the GPU is late for the corners.
+#[test]
+fn e2e_on_android_the_land_may_be_one_file() {
+    let _gpu = on_android();
+    let on_the_ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
+    let ground = on_the_ground.into_iter().fold(Features::ALL, Features::with);
+    let pack = |bytes: Vec<u8>| vec![Packed { name: "w", bytes: bytes.into(), breaks_after: None }];
+    let files = pack(World::with_lines().in_one_file(16 << 10));
+    // The Alps. (Android has no room for more options.)
+    let with_five = "--time 1.75e9 --exposure 1 --tier 1 --no-dither --lat 46 --alt 8e5";
+    let options = format!("{with_five} --world w");
+    let mut beside = Beside::with(ground);
+    let mut picture = |shape: Shape, parts: Features| {
+        let view = seen_from(start(46.0, 10.0, 8.0e5, shape), shape, TIME);
+        beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), 1)
+    };
+    // (On its side a picture is drawn turned. Which triangle has a sample that is right on its edge is not the same then: so
+    // there and in a picture that nobody turned some pixels at coasts and borders are others, whatever the files are.)
+    let on_its_side = UPRIGHT.turned();
+    let stage = Stage::with(with_five, shipped().into_iter().take(5).collect());
+    let activity = stage.launch();
+    activity.open(on_its_side);
+    within("the land out of five files", || activity.life().window.and_then(vulkan::shown).is_some());
+    stage.rests();
+    let on_its_side_with_five = Picture::of(&activity);
+    let others = on_its_side_with_five.others_than(&picture(on_its_side, ground));
+    assert!(others < 72, "{others} pixels are others than in a picture that was not turned");
+    stage.end(&activity);
+    drop(stage);
+
+    let stage = Stage::with(&options, files.clone());
+    let activity = stage.launch();
+    activity.open(on_its_side);
+    stage.shows(&activity, &on_its_side_with_five);
+    activity.reshape(UPRIGHT);
+    let [bare, whole] = [Features::ALL, ground].map(|parts| picture(UPRIGHT, parts));
+    stage.shows(&activity, &whole);
+    assert_eq!(stage.said("no land") + stage.said("coarse"), 0, "{:#?}", stage.phone.log());
+    stage.end(&activity);
+    drop(stage);
+
+    // Somebody switches it on later, and three times the GPU does not say in time that it is done with what it had.
+    let stage = Stage::with(&format!("{options} --no-land"), files);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    stage.shows(&activity, &bare);
+    stage.rests();
+    let one = vulkan::ration(1);
+    let late = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 3, result: VK_TIMEOUT, done: false }]);
+    activity.input(Input::Key { code: code_from_key(Key::C), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
+    within("a picture with land", || activity.life().finishing || !bare.differs_from(&activity).is_empty());
+    assert_eq!(whole.differs_from(&activity), "", "the first one\n{:#?}", stage.phone.log());
+    assert_eq!((late.given(), stage.said("a picture is late")), (3, 3), "{:#?}", stage.phone.log());
+    drop((late, one));
+    stage.end(&activity);
+    drop(stage);
+
+    let stage = Stage::with("--world w", pack(vec![0; 64 << 20]));
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    within("it wants to end", || activity.life().finishing);
+    assert_eq!(stage.said("error: w: too large: a file of the package is in memory as a whole"), 1, "{:#?}", stage.phone.log());
+    activity.end();
+}
+
 /// So do names, which stand upright on a phone that lies on its side. Without their letters there are
 /// none, and the log says why.
 #[test]
@@ -715,7 +784,7 @@ fn e2e_on_android_names_come_out_of_the_package() {
     let (mut named, mut nameless) = (Beside::with(Features::ALL.with(Features::NAMES)), Beside::new());
     // Larger than the pictures of the other tests, so that there is room for more than one.
     let upright = Shape { width: 240, height: 420, turns: 0 };
-    let mut files = shipped().split_off(6);
+    let mut files = shipped().split_off(5);
     let stage = Stage::with(&options, files.clone());
     let activity = stage.launch();
     activity.open(upright);
@@ -742,76 +811,6 @@ fn e2e_on_android_names_come_out_of_the_package() {
     stage.end(&activity);
 }
 
-/// And so does light and shadow on the ground, which comes little by little and from the same side, whichever way the phone
-/// is held. If its file cannot be read there is none, and the log says why.
-#[test]
-fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
-    let _gpu = on_android();
-    // The Andes: mountains from one side of the picture to the other.
-    let above = |shape| start(-25.0, -68.0, 1.0e6, shape);
-    let options = format!("{STILL} --lat -25 --lon -68 --alt 1e6");
-    let (mut shaded, mut flat) = (Beside::with(Features::ALL.with(Features::RELIEF)), Beside::new());
-    let mut files = shipped().split_off(5);
-    files.truncate(1);
-    let stage = Stage::with(&options, files.clone());
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    for shape in all_ways(UPRIGHT) {
-        if shape != UPRIGHT {
-            activity.reshape(shape);
-        }
-        let picture = shaded.picture(above(shape), shape);
-        let without = flat.picture(above(shape), shape);
-        // What people see may be one step off, in a fiftieth of all pixels. This is more than that, and in ten times as many.
-        let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
-        let lit = picture.pixels.iter().zip(&without.pixels).filter(|(a, b)| differs((a, b))).count();
-        assert!(5 * lit > picture.pixels.len(), "light or shadow is on {lit} pixels");
-        stage.shows(&activity, &picture);
-    }
-    assert_eq!(stage.said("no relief"), 0, "{:#?}", stage.phone.log());
-    stage.rests();
-    stage.end(&activity);
-    drop(stage);
-
-    files[0].breaks_after = Some(100_000);
-    let stage = Stage::with(&options, files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    stage.shows(&activity, &flat.picture(above(UPRIGHT), UPRIGHT));
-    assert_eq!(stage.said("no relief: ground.heights: the system cannot read it"), 1, "{:#?}", stage.phone.log());
-    stage.end(&activity);
-}
-
-/// They come with 85 pictures, or with more, and these are drawn as in flight. So by then the program knows how quick the
-/// GPU is: whoever puts a finger on the screen does not see the lowest quality.
-#[test]
-fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
-    let _gpu = on_android();
-    // (Its clock says that pictures take it no time to speak of. One tier more takes 30 of them.)
-    let _clock = change_reports(|report| {
-        if let Report::Device(device) = report {
-            device.limits.timestampPeriod *= 1.0e-3;
-        }
-    });
-    let mut files = shipped().split_off(5);
-    files.truncate(1);
-    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither", files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
-    stage.rests();
-
-    let mut alone = Alone::new(UPRIGHT);
-    activity.inputs(vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)])]);
-    let (parts, view) = (Features::ALL.with(Features::RELIEF), seen_from(alone.camera, UPRIGHT, TIME));
-    let mut beside = Beside::with(parts);
-    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), tier));
-    within("a better quality", || better.iter().any(|picture| picture.differs_from(&activity).is_empty()));
-    assert_ne!(lowest.differs_from(&activity), "", "one cannot be told from the other");
-    activity.input(alone.after(1.0).up(0, 6.0, 8.0));
-    stage.end(&activity);
-}
-
 /// And so do the stars. (What else shines at night needs no file.) If theirs cannot be read there are none,
 /// and the log says why.
 #[test]
@@ -827,7 +826,7 @@ fn e2e_on_android_stars_come_out_of_the_package() {
         let view = View { exposure: NIGHT_EXPOSURE, ..seen_from(from(shape), shape, NIGHT) };
         beside.draw(&view, NIGHT, Sky::default(), with_a_sky(parts), 1)
     };
-    let mut files = shipped().split_off(8);
+    let mut files = shipped().split_off(7);
     let stage = Stage::with(options, files.clone());
     let activity = stage.launch();
     activity.open(UPRIGHT);
@@ -1186,99 +1185,6 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
     }
 }
 
-/// The first picture is one as in flight. The best one takes the GPU many times as long, and its program has
-/// to be made first: so it comes when nothing has moved for a moment. A finger that lies on the screen may
-/// move at any time, so it waits until that has left. When the finger does move, nothing has to be made.
-#[test]
-fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
-    const MOMENT: Duration = Duration::from_millis(300);
-    let _gpu = on_android();
-    let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
-    let mut alone = Alone::new(UPRIGHT);
-    let [quick, best] = from(alone.camera);
-
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
-    let (activity, images) = (stage.launch(), vulkan::ration(0));
-    activity.open(UPRIGHT);
-    let first = |quick: &Picture, best: &Picture| {
-        let window = activity.life().window.expect("a window");
-        within("the first picture", || vulkan::shown(window).is_some());
-        assert_eq!(quick.differs_from(&activity), "", "the first picture\n{:#?}", stage.phone.log());
-        assert_ne!(best.differs_from(&activity), "", "one cannot be told from the other");
-    };
-    // It takes longer than such a moment. That is no rest: nobody has seen anything yet.
-    within("it is being drawn", vulkan::somebody_waits);
-    std::thread::sleep(MOMENT);
-    let begin = Instant::now();
-    images.more(1);
-    first(&quick, &best);
-    within("the next one is being drawn", vulkan::somebody_waits);
-    assert!(begin.elapsed() >= MOMENT, "the next one after {:?}", begin.elapsed());
-    images.more(1);
-    stage.shows(&activity, &best);
-    drop(images);
-
-    // The finger takes the ground along, and lies still.
-    let (down, moved) = (alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]));
-    let [quick_there, _] = from(alone.camera);
-    let before = counts();
-    activity.inputs(vec![down, moved]);
-    stage.shows(&activity, &quick_there);
-    stage.rests_with(&activity, &quick_there);
-    // It goes on, lies still again, and leaves. It may be back at once, and so the best one waits for a whole
-    // moment from then on.
-    let moved = alone.after(1.0).moved(&[(0, 2.0, 3.0)]);
-    let [quick_there, best_there] = from(alone.camera);
-    let images = vulkan::ration(1);
-    activity.input(moved);
-    stage.shows(&activity, &quick_there);
-    std::thread::sleep(MOMENT / 3);
-    let begin = Instant::now();
-    activity.input(alone.after(1.0).up(0, 2.0, 3.0));
-    within("the best one is being drawn", vulkan::somebody_waits);
-    assert!(begin.elapsed() >= MOMENT, "the best one after {:?}", begin.elapsed());
-    drop(images);
-    stage.shows(&activity, &best_there);
-    assert_eq!(calls(&before, "vkCreateGraphicsPipelines"), 0, "all of them were there");
-
-    // Whoever comes back from something else sees one soon as well.
-    activity.leave();
-    let images = vulkan::ration(1);
-    activity.come_back(UPRIGHT);
-    first(&quick_there, &best_there);
-    drop(images);
-    stage.rests_with(&activity, &best_there);
-    stage.end(&activity);
-}
-
-/// In flight one program of the GPU draws the ground, whatever comes into sight: the first picture has the program for all
-/// of it. Here somebody flies west from the sea between Iceland and Greenland, whose ice comes next, then the sea again,
-/// and then land with rivers and borders.
-#[test]
-fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
-    const MADE: &str = "vkCreateGraphicsPipelines";
-    let _gpu = on_android();
-    let options = "--time 1.75e9 --exposure 1 --tier 1 --no-aurora --lat 62 --lon -30 --pitch -50 --alt 3e5";
-    let mut ground = shipped();
-    ground.truncate(6);
-    let stage = Stage::with(options, ground);
-    let activity = stage.launch();
-    let begun = counts();
-    activity.open(UPRIGHT);
-    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
-    let first = counts();
-    assert!(calls(&begun, MADE) > 0);
-    let down = |key| Input::Key { code: code_from_key(key), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false };
-    activity.inputs(vec![down(Key::A), down(Key::Shift)]);
-    for pictures in [200, 400, 600] {
-        within("a flight", || calls(&first, "vkQueuePresentKHR") > pictures);
-    }
-    assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
-    stage.end(&activity);
-}
-
 /// A phone changes how often its display shows a picture, to save power or for a game, and what a picture
 /// may take changes with that. Of those that take the GPU 10 milliseconds there may be sixty in a second,
 /// and no better ones. If there are thirty there is time for the best, and if there are 120 not even for the
@@ -1474,7 +1380,7 @@ fn to_the_front(activity: &Activity<'_>, rng: &mut Rng) -> Shape {
 
 /// All that is on at the start.
 fn everything() -> Features {
-    let more = [Features::DITHER, Features::AURORA, Features::NAMES, Features::STARS, Features::RELIEF];
+    let more = [Features::DITHER, Features::AURORA, Features::NAMES, Features::STARS];
     let ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
     more.into_iter().chain(ground).fold(with_a_sky(Features::ALL), Features::with)
 }
@@ -1502,7 +1408,6 @@ fn cases(parts: Features) -> Vec<Case> {
     all.push(case(EUROPE, "no names", 3, parts.without(Features::NAMES)));
     all.push(case(EUROPE, "no lines", 3, parts.without(Features::RIVERS).without(Features::BORDERS)));
     all.push(case(EUROPE, "no land", 3, parts.without(Features::LAND)));
-    all.push(case(EUROPE, "no relief", 3, parts.without(Features::RELIEF)));
     all.push(case(FINLAND, "no air", 3, parts.without(Features::ATMOSPHERE)));
     all.push(case(AURORA, "no aurora", 3, parts.without(Features::AURORA)));
     all.push(case(AURORA, "no stars", 3, parts.without(Features::STARS)));
@@ -1557,25 +1462,15 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let has_less = |other: &([u32; 5], usize)| sum(other.0) < sum(europe.0) && other.1 < europe.1;
         assert!([globe, finland, aurora].iter().all(has_less), "{globe:?} {europe:?} {finland:?} {aurora:?}");
         assert!(europe.0.iter().all(|corners| *corners > 0), "land, lakes, ice, rivers, borders: {europe:?}");
-        // How much of the picture is something else then, by so many steps or more. (Light and shadow on the ground make it a little
-        // lighter or darker. From here 16 steps are a slope of some 8%, which one cell in a hundred has, and 4 steps are one of
-        // 2%: docs/parts/relief.md.)
-        let missed = [
-            (7, 16, 16, 0.01),
-            (7, 17, 16, 0.01),
-            (7, 18, 16, 0.1),
-            (7, 19, 4, 0.01),
-            (11, 20, 16, 0.9),
-            (15, 21, 16, 0.1),
-            (15, 22, 16, 0.001),
-        ];
-        for (with, without, steps, at_least) in missed {
+        // How much of the picture is something else then.
+        let missed = [(7, 16, 0.01), (7, 17, 0.01), (7, 18, 0.1), (11, 19, 0.9), (15, 20, 0.1), (15, 21, 0.001)];
+        for (with, without, at_least) in missed {
             let [with, without]: [&Case; 2] = [&all[with], &all[without]];
             let [a, b] = [with, without].map(|case| {
                 let (view, sky) = on(coarse, flown(case, n, held(coarse)));
                 beside.draw(&view, case.1.4, sky, case.3, case.2).pixels
             });
-            let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= steps);
+            let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= 16);
             let share = a.iter().zip(&b).filter(|(a, b)| differs((a, b))).count() as f64 / a.len() as f64;
             assert!(share > at_least && with.1 == without.1, "{} is {} in {share} of the picture", without.0, with.0);
         }
@@ -1771,12 +1666,11 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     let rows = table(&stage.phone.log());
     assert_eq!(rows[0].made[0], 1.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
-    // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
-    // be left out either.)
+    // (There is no land in this package, and there are no names, so they cannot be left out either.)
     let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "globe again"];
     let expected: Vec<_> = whats.iter().chain(&whats).map(|what| ((*what).to_owned(), 0)).collect();
     assert_eq!(rows, expected);
-    let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::RELIEF).without(Features::DITHER);
+    let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::DITHER);
     let last = Beside::with(parts).measured(&case(GLOBE, "again", 0, parts), 4, UPRIGHT);
     assert_eq!(last.differs_from(&activity), "", "the last picture");
     stage.end(&activity);

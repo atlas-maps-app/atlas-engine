@@ -1,0 +1,8 @@
+# Corners are copied to a slot of which the last picture still shows what was there before.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_a_flight_takes_no_memory_and_shows_nothing_wrong
+--- find
+if self.drawn[slot as usize] == self.pictures || !copy
+--- replace
+if !copy
+--- end

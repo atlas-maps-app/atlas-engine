@@ -1,8 +1,0 @@
-# A heading gets another name, and whoever follows a link to it lands at the top of the document.
-file: tests/e2e/tests/rules.rs
-killed-by: -p e2e --test rules e2e_link_check_knows_what_leads_nowhere
---- find
-!headings(&text(&to)).contains(heading) {
---- replace
-!headings(&text(&to)).contains(heading) && heading.is_empty() {
---- end

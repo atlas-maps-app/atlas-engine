@@ -1,8 +1,0 @@
-# Light comes from 55 degrees to the left of up instead of 45.
-file: shaders/globe.vert
-killed-by: -p e2e --test relief e2e_light_comes_from_the_upper_left
---- find
-v_upper_left = sqrt(0.5) * TO_ECEF * (u * (up / wide.y) + r * (aside / wide.x));
---- replace
-v_upper_left = TO_ECEF * (u * (0.574 * up / wide.y) + r * (0.819 * aside / wide.x));
---- end

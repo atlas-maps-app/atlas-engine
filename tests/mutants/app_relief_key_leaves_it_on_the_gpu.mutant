@@ -1,8 +1,0 @@
-# Light and shadow that are switched off stay in the memory of the GPU.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_switches_the_relief
---- find
-            true => self.engine.set_relief(None).map(|()| None).map_err(|e| e.to_string()),
---- replace
-            true => Ok(None),
---- end

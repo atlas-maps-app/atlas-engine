@@ -1,8 +1,0 @@
-# Relief is what the sun does: at noon there is next to none, and it changes with the hour.
-file: shaders/globe.vert
-killed-by: -p e2e --test relief e2e_relief_does_not_change_with_the_hour
---- find
-v_upper_left = sqrt(0.5) * TO_ECEF * (u * (up / wide.y) + r * (aside / wide.x));
---- replace
-v_upper_left = pc.sun.xyz;
---- end

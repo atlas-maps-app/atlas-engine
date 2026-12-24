@@ -34,9 +34,8 @@ fn atlas() -> Command {
 /// The same, with the exposure that it finds.
 fn atlas_by_itself() -> Command {
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    // (Stars came later than this, and are what `stars.rs` is about. Then came light and shadow on the ground, and
-    // `relief.rs`.)
-    atlas.args(["--size", "160x100", "--tier", "1", "--no-land", "--no-names", "--no-stars", "--no-relief", "--no-aurora"]);
+    // (Stars came later than this, and are what `stars.rs` is about.)
+    atlas.args(["--size", "160x100", "--tier", "1", "--no-land", "--no-names", "--no-stars", "--no-aurora"]);
     atlas.args(["--time", &TIME.to_string()]);
     for (option, value) in PLACE {
         atlas.args([option, &value.to_string()]);
@@ -116,7 +115,7 @@ fn e2e_window_switches_the_moon_and_moves_it_with_the_time() {
         assert!(!ended_well && complaint.contains("windows are not supported on this platform yet"), "{said}{complaint}");
         return;
     }
-    assert!(ended_well && e2e::watched(&said), "{said}{complaint}");
+    assert!(ended_well && said.contains("the order of Vulkan calls was watched"), "{said}{complaint}");
     // Four frames of a sixtieth of a second, in each of which an hour goes by per second.
     let moved = (0..4).fold(TIME, |time, _| time + 3600.0 / 60.0);
     let expected = [picture(TIME, PARTS), picture(TIME, PARTS.without(Features::MOON)), picture(TIME, PARTS), picture(moved, PARTS)];
@@ -145,7 +144,7 @@ fn e2e_window_eyes_get_used_to_moonlight() {
         assert!(!ended_well && complaint.contains("windows are not supported on this platform yet"), "{said}{complaint}");
         return;
     }
-    assert!(ended_well && e2e::watched(&said), "{said}{complaint}");
+    assert!(ended_well && said.contains("the order of Vulkan calls was watched"), "{said}{complaint}");
 
     let moonlit = exposure_for(light_in_view_with(&view(TIME, 1.0), PARTS, Some(moon_ecef(TIME))));
     assert!((2.0e5..3.0e5).contains(&moonlit), "no night by full Moon: {moonlit}");

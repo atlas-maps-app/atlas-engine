@@ -1,0 +1,8 @@
+# How close is close is told by the squares of the finer level.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_beside_the_viewer_no_two_levels_meet
+--- find
+eye.distance(nearest(tile, WHOLE, eye.under)) < square(coarser)
+--- replace
+eye.distance(nearest(tile, WHOLE, eye.under)) < square(coarser + 1)
+--- end

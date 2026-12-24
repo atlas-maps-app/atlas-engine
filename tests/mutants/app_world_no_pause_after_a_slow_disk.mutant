@@ -1,0 +1,8 @@
+# If it takes longer than the pause until something cannot be read there is no pause before it is tried again.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib what_cannot_be_read_is_said_once_however_long_the_window_is_hidden
+--- find
+Some((_, after)) if why.is_some() => self.again
+--- replace
+Some((_, after)) if why.is_some() && after > LATER => self.again
+--- end
