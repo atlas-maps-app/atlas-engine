@@ -5,7 +5,8 @@
 //! nothing else: no levels, no triangles, no GPU. It asks the ground that a pixel shows, at 64
 //! places, how far it is from there to the next line.
 
-use crate::land::{Pixels, World, land_frame, lit};
+use crate::land::{Pixels, World, exposure_of_its_own, land_frame, lit};
+use crate::light_of;
 use crate::reference::screen_ray;
 use crate::{Rng, Shot, source};
 use atlas_assembler::Kind;
@@ -17,7 +18,7 @@ use atlas_geo::mosaic::STEPS;
 use atlas_geo::strokes::{Builder, FARTHEST, Size, Strokes};
 use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
-use atlas_math::{DVec3, f16_to_f32};
+use atlas_math::DVec3;
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::path::PathBuf;
@@ -434,7 +435,7 @@ pub fn draw(engine: &mut Engine, view: &View, world: &World, features: Features)
     let frame = land_frame(view, Some(world), Settings { features, tier: 0, output: OutputMode::LinearHdr });
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
     let shot = Shot { width, height, rgba, stats };
     let is_ground = |x: f64, y: f64| {
         let there = ray_ellipsoid(view.camera.pos, screen_ray(view, x, y).normalize());
@@ -486,6 +487,8 @@ impl Apart {
 /// Pictures of lines, and what they have to show.
 #[derive(Default, Debug)]
 pub struct Found {
+    /// How many there are.
+    pictures: u32,
     /// Rivers and borders.
     pub apart: [Apart; 2],
     /// Pixels that have no line in them, nor any of those up to two away.
@@ -515,6 +518,11 @@ pub struct Limits {
 
 impl Found {
     /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
+    ///
+    /// Each has [an exposure of its own](exposure_of_its_own), whatever `view` says. With one for all a
+    /// border that covers all of a pixel seemed to cover 0.08 % less, and with a driver that cuts light off
+    /// instead of rounding it 0.05 % more. Added up over all pictures that was the most of what lines had
+    /// too much or too little.
     pub fn add(
         &mut self,
         engine: &mut Engine,
@@ -523,6 +531,8 @@ impl Found {
         unsure: Option<&[Courses; 2]>,
         is_meant: impl FnOnce(&Frame) -> bool,
     ) {
+        let view = &View { exposure: exposure_of_its_own(self.pictures as usize), ..*view };
+        self.pictures += 1;
         let (drawn, frame) = draw(engine, view, world, LINES);
         if !is_meant(&frame) {
             return;

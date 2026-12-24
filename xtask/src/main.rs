@@ -6,6 +6,7 @@
 //!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
+//!   cargo run -p xtask -- tests             the last step of that alone: every test in the ledger ran and passed
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
@@ -56,6 +57,7 @@ fn main() {
         }
         ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
+        ["tests"] => ledger::run_tests(&root).map(|found| println!("\ntests: {found}")),
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
@@ -64,7 +66,7 @@ fn main() {
         ["names", ref options @ ..] => names::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
             );
             std::process::exit(2);
         }
@@ -830,6 +832,12 @@ mod ledger {
         format!("{file}::{name}")
     }
 
+    /// The tests in the ledger that only a Mac has: those in the code for its windows, which the compiler sees
+    /// nowhere else (`crates/atlas_window/src/lib.rs`).
+    pub fn only_on_a_mac(ledger: &BTreeSet<String>) -> BTreeSet<String> {
+        ledger.iter().filter(|entry| entry.starts_with("crates/atlas_window/src/macos/")).cloned().collect()
+    }
+
     /// Every way in which what ran is not what the ledger promises.
     pub fn problems(ledger: &BTreeSet<String>, ran: &[(String, Outcome)]) -> Vec<String> {
         let mut outcomes: BTreeMap<&str, Vec<Outcome>> = BTreeMap::new();
@@ -905,11 +913,13 @@ mod ledger {
 
         let text = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
         let ledger = entries(&text);
-        broken.extend(problems(&ledger, &ran));
+        let elsewhere = if cfg!(all(target_os = "macos", target_arch = "aarch64")) { BTreeSet::new() } else { only_on_a_mac(&ledger) };
+        broken.extend(problems(&ledger.difference(&elsewhere).cloned().collect(), &ran));
         if !broken.is_empty() {
             return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}", broken.join("\n  ")));
         }
-        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries", ran.len(), ledger.len(), binaries.len()))
+        let rest = if elsewhere.is_empty() { String::new() } else { format!("; the other {} are for a Mac's windows", elsewhere.len()) };
+        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries{rest}", ran.len(), ledger.len(), binaries.len()))
     }
 }
 
@@ -1841,6 +1851,19 @@ mod tests {
         );
         // One passing run does not excuse another that was skipped.
         assert_eq!(judge(&[("a.rs::x", Outcome::Ok), ("a.rs::x", Outcome::Ignored), ("a.rs::y", Outcome::Ok)]), ["ignored: a.rs::x"]);
+    }
+
+    #[test]
+    fn only_tests_of_a_macs_windows_may_be_missing_elsewhere() {
+        let ledger = std::fs::read_to_string(root().join("tests/e2e/LEDGER.txt")).expect("the ledger");
+        let found = ledger::only_on_a_mac(&ledger::entries(&ledger));
+        let files: std::collections::BTreeSet<&str> = found.iter().filter_map(|entry| entry.split("::").next()).collect();
+        assert_eq!(
+            files.into_iter().collect::<Vec<_>>(),
+            ["crates/atlas_window/src/macos/mod.rs", "crates/atlas_window/src/macos/objc.rs"]
+        );
+        let some = ledger::entries("crates/atlas_window/src/lib.rs::a\ncrates/atlas_window/src/macos/x.rs::b\ntests/macos/x.rs::c\n");
+        assert_eq!(ledger::only_on_a_mac(&some).into_iter().collect::<Vec<_>>(), ["crates/atlas_window/src/macos/x.rs::b"]);
     }
 
     #[test]

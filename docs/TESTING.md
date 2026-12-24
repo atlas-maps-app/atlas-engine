@@ -6,6 +6,8 @@ cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, Android
                                 # type-check
+cargo run -p xtask -- tests     # the last step of that alone: every test in
+                                # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -97,7 +99,7 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and two in `names.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and three in `names.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -107,6 +109,39 @@ review, on the argument checks, on the asserted command lists, on the order watc
 and on the validation layer. The command lists say what the author believes the
 specification asks for, with the reasons beside them (`commands.rs`); the layer
 is a second opinion.
+
+## On other machines
+
+After every push to the main branch GitHub runs every test on two machines that are not the one
+where all this is written: Linux on Intel and Linux on ARM, four processors each, with Mesa's
+Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
+specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
+driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
+one has to have run and passed there as well. (21 of them, of windows and of a Mac's bundle, see there
+no more than that the program says it has none.) The other steps of `ci` are for whoever publishes.
+
+It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
+Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
+machines:
+
+| what | tests | what was behind it |
+|---|---:|---|
+| the graticule beside its place, by 8 m at 40° of latitude; the aurora's outer edge by 1.4 km | 4 | Vulkan lets a driver compute `atan` and `asin` with 4096 times the error of a rounding, and Mesa makes use of it. The program has functions of its own for both now ([globe](parts/globe.md)) |
+| light too dark, by 0.04% on average, and by up to half a step in an output of ten bits | 2 | The engine is right: Vulkan leaves it to the driver whether it rounds to the numbers that an output has or drops the bits that do not fit. Tests know both kinds now (`e2e_a_half_float_is_read_as_the_light_it_was_made_of`, `e2e_a_step_of_ten_bits_is_the_nearest_to_where_a_number_stands`) |
+| the air at the Earth's edge wrong by up to 1.6%, seen from 157 radii | 1 | The same, and more: a GPU rounds what it interpolates between the corners of a triangle, here the direction of a ray, and that times the distance is how far the ray is beside its place. With SwiftShader the ground was up to 137 m beside its place as seen from the Moon, too, and no test had looked close enough. Rays start out beside the Earth now |
+| windows without a size | 4 | The engine is right here, too, but nobody had asked: Mesa's surface has no size of its own, as Wayland's windows have none, and takes the one that it is given. These tests give it one now, and `e2e_a_surface_may_leave_its_size_to_the_engine` asks for the other |
+| lines through wide lenses and from close over the ground: up to 208 pixels of a river where there is none, borders 0.1% too wide, dashes that jump by more than a test allows | 3 | The land ended some pixels before the picture did: a driver may cut triangles off where the picture ends, and in 32 bits a side of a tile with corners 50 km apart is cut some pixels beside its place. Areas are drawn to twice the picture now ([land](parts/land.md#how-it-is-drawn)). The rest was the tests' own: all land was in one and the same light, which a half float rounds by the same amount everywhere, and from 10 to 20 cm over the ground they allowed what one set of places had happened to show ([lines](parts/lines.md#known-flaws)). With the lines of a day later it was 5 |
+
+When the land went on beyond the picture, one more was left, on both machines: there was 0.00101 too little
+land in all pixels at the shores of 60 pictures together, and 0.001 is allowed. That, too, was what light is
+rounded by. SwiftShader had from 0.0002 to 0.0018 there, by which exposure all of these pictures have. In the
+two tests that look this closely each has one of its own now, and it is 0.0003.
+
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
+driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
+repository's owner; such a run can do no more than read.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 

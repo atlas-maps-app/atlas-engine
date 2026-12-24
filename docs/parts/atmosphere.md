@@ -107,10 +107,10 @@ and 3.6% at 5°.
 The sky inside the planet's shadow is exactly black in every tier.
 
 **From far away** the air at the globe's edge is as exact as from near by: tier 3 is within
-1.3% from 3, 60 and 157 radii, and 4.6% from 600, where a pixel is 13 km high and `f32` moves
-a ray by up to 0.04 of one. Until ways along a ray were counted from its place nearest to the
-Earth's centre ([globe](globe.md)), the largest error was 29% from the Moon's distance and 89%
-from 157 radii, and from 600 radii the sums ran out of all bounds.
+1.3% from 3, 60 and 157 radii, and within 0.8% from 600, where a pixel is 13 km high. With as many
+samples as one likes it is 0.1% from everywhere. That is because rays start out beside the Earth
+([globe](globe.md)). When they came from the viewer it was 4.6% from 600 radii, and with ways along
+them counted from there, too, 29% from the Moon's distance and 89% from 157 radii.
 
 ## Budget
 

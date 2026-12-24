@@ -1,0 +1,9 @@
+# The check of the test run overlooks the line by which GitHub fetches and starts a program of somebody else's.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_workflow_check_knows_what_is_foreign
+--- find
+            ("run", "|") => script = true,
+--- replace
+            ("run", "|") => script = true,
+            ("uses", _) => {}
+--- end

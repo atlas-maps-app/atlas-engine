@@ -435,7 +435,7 @@ ellipsoid can never be taken for these.
 
 - **The program** is as large as before: nothing in it asks for heights yet. (569,728 bytes, 16 more, but
   320 bytes less of machine code.) The file has 2.88 MB.
-- **Time.** A tile takes 53 to 62 µs on one core of an Apple M1 Pro, 3.2 to 3.7 ns for a height, with
+- **Time.** A tile takes 54 to 62 µs on one core of an Apple M1 Pro, 3.2 to 3.7 ns for a height, with
   its checksum and its bounds. On a small ARM core nothing has been measured yet.
 - **Memory** is taken once, when a file is opened: 75 KB for the file that ships and 0.66 MB for the one
   with all detail, which is 66 KB for the chances and 18 bytes for each tile that there is. More than the
@@ -443,12 +443,12 @@ ellipsoid can never be taken for these.
   out, and 85 KB to work in for each thread. Reading takes nothing more (all of that is asserted).
 - **Reading.** The beginning of the file has 7.8 KB, or 395 KB with all detail. Then a tile of level 3
   has 6 KB, one of level 6 3 KB, the largest of all 13 KB.
-- **Making the file that ships** takes 51 s of one core of an Apple M1 Pro and 222 MB of memory at most.
-  (With other work on the same machine it was 72 s on the clock.) The one with all detail took 98 s and 480
-  MB before the ground was gone over once more to see how far it is from what came out. That is half of the
-  time for what ships. For the other one it was not measured yet. The picture would take 933 MB: only 64 MB
-  of it stay in memory, those parts that were needed last. The numbers of all tiles would take still more.
-  So every tile is worked out twice, once to count them and once to pack them.
+- **Making the file that ships** takes 55 s of one core of an Apple M1 Pro and 221 MB of memory at most, the
+  one with all detail 109 s and 481 MB. (With much other work on the same machine it was 145 s and 345 s on
+  the clock.) The picture would take 933 MB: only 64 MB of it stay in memory, those parts that were needed
+  last. The numbers of all tiles would take still more. So every tile is worked out twice, once to count
+  them and once to pack them. At the end the ground is gone over once more, to see how far it is from what
+  came out.
 
 ## How it is judged
 

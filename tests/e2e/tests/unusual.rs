@@ -14,7 +14,7 @@ use atlas_engine::{Engine, FRAMES_IN_FLIGHT, GpuError, SurfaceSource};
 use atlas_frame::{Features, Frame, OutputMode};
 use atlas_math::DVec3;
 use atlas_vk::*;
-use e2e::{decode_rgb8, globe_frame, gpu_lock, orbit_view, surface_engine};
+use e2e::{OWN_SIZE, decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, surface_engine};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -309,10 +309,10 @@ fn e2e_a_window_without_area_costs_nothing_and_comes_back() {
     let _gpu = gpu_lock();
     static AREA: AtomicU32 = AtomicU32::new(1);
     AREA.store(1, Ordering::Relaxed);
+    // (A window with a size of its own, on every driver: see `window_with_a_size_of_its_own`.)
     let _changed = change_surface_capabilities(|c| {
-        if AREA.load(Ordering::Relaxed) == 0 {
-            c.currentExtent = VkExtent2D { width: 0, height: 0 };
-        }
+        let has_area = AREA.load(Ordering::Relaxed) != 0;
+        c.currentExtent = if has_area { OWN_SIZE } else { VkExtent2D { width: 0, height: 0 } };
     });
     let mut eng = surface_engine(640, 360, SDR);
     let size = eng.size();
@@ -331,6 +331,34 @@ fn e2e_a_window_without_area_costs_nothing_and_comes_back() {
     assert_eq!(shows(&mut eng), 0, "built for nothing; from now on the size is known again");
     assert_eq!(eng.size(), size);
     assert_eq!(shows(&mut eng), 1);
+}
+
+/// Some windows have no size of their own but that of what is drawn (Wayland's, and Mesa's surface
+/// without one): they get what the application asks for, no more than they can take, and no less.
+#[test]
+fn e2e_a_surface_may_leave_its_size_to_the_engine() {
+    let _gpu = gpu_lock();
+    let _changed = change_surface_capabilities(|c| {
+        c.currentExtent = VkExtent2D { width: u32::MAX, height: u32::MAX };
+        c.minImageExtent = VkExtent2D { width: 16, height: 8 };
+        c.maxImageExtent = VkExtent2D { width: 700, height: 500 };
+    });
+    let mut eng = surface_engine(320, 200, SDR);
+    assert_eq!((eng.size(), shows(&mut eng)), ((320, 200), 1));
+    for (asked, given) in [((400, 100), (400, 100)), ((5000, 90), (700, 90)), ((1, 1), (16, 8)), ((64, 4000), (64, 500))] {
+        eng.resize(asked.0, asked.1).unwrap();
+        assert_eq!(eng.size(), given, "{asked:?}");
+        let built = calls("vkCreateSwapchainKHR", || (0..4).for_each(|_| assert_eq!(shows(&mut eng), 1, "{asked:?}")));
+        assert_eq!(built, 1, "{asked:?}");
+        // What is shown is the picture that an engine without a surface draws in that size.
+        let f = frame(&eng);
+        assert!(eng.capture_next_frame());
+        eng.render(&f).unwrap();
+        let mut offscreen = engine(given.0, given.1, SDR);
+        offscreen.render(&f).unwrap();
+        let shown = decode_rgb8(eng.pixel_layout(), eng.pixels());
+        assert!(shown == decode_rgb8(offscreen.pixel_layout(), offscreen.pixels()), "{asked:?}: another picture");
+    }
 }
 
 /// The time limit is for the whole call, not for each wait in it.

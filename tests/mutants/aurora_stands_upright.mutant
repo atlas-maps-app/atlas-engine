@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
 --- find
-min(off * sqrt(AURORA_FOOT / length(p)), 1.0)
+degrees_off(off * sqrt(AURORA_FOOT / length(p)))
 --- replace
-min(off, 1.0)
+degrees_off(off)
 --- end

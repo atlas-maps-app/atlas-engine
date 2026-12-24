@@ -161,8 +161,8 @@ asked for is not in it).
   of it. Without that, and with lists that grow as they are filled, a file of
   196 KB could make its reader hold 1.2 GB.
 - **ETOPO 2022** (466 MB, 233 million heights in 3,655 tiles) takes 2.6 s to read on the same core, 11 ns
-  for a height, and one degree of the Copernicus DEM (12.6 MB, 13 million) 0.10 s. Three quarters and two
-  thirds of that is decompression. Of the engine's own heights a tile of 129 x 129 takes 53 to 62 µs.
+  for a height, and one degree of the Copernicus DEM (12.6 MB, 13 million) 0.105 s. Three quarters of that
+  is decompression. Of the engine's own heights a tile of 129 x 129 takes 54 to 62 µs.
 - **Decompression per byte written**, in MB/s, on the same core (a virtual
   machine under other load, best of 15). The two kinds of map data are imitated:
   numbers with small differences as in PBF, and pairs of `f64` as in shapefiles.

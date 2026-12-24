@@ -11,6 +11,8 @@ window. There are no roads yet and no 3D world, and it has not run on a real GPU
 number here comes from a CPU implementation of Vulkan. What comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+[![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
+
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
@@ -121,8 +123,10 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **850 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1615 deliberate defects** that the tests are required to notice.
+- **861 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1643 deliberate defects** that the tests are required to notice. After every push GitHub runs
+  every test on Linux, too, on Intel and on ARM, with another driver
+  ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

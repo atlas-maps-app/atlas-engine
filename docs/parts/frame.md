@@ -51,7 +51,8 @@ trusted:
 
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
-[land](land.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
+[land](land.md#budget-asserted-by-tests). With lines 104 more, and 20 for each of theirs:
+[lines](lines.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
 [names](names.md#budget-asserted-by-tests).)
 
 ## Adaptive quality controller

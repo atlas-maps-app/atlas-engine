@@ -11,7 +11,9 @@ use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::*;
 use e2e::failing::command;
 use e2e::land::{World, anywhere};
-use e2e::life::{SDR, Simple, above, calls, fails_anywhere, fails_in_a_window, frame_of, list_of, live, moves_to_another_format, norway};
+use e2e::life::{
+    SDR, Simple, above, calls, fails_anywhere, fails_in_a_window, frame_of, list_of, live, moves_to_another_format, norway, viewport,
+};
 use e2e::lines::LINES;
 use e2e::{Rng, engine, gpu_lock};
 
@@ -113,7 +115,10 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
         // On top of it one program for all lines, and what each of their tiles is drawn with.
         assert_eq!((stats.passes, stats.draw_calls), (1, areas + coats + 1 + lines), "{what}");
         assert_eq!(stats.pipeline_binds, 2 * coats + 1 + u32::from(lines > 0), "{what}");
-        assert_eq!(stats.push_constant_bytes, 80 + 104 + 20 * (areas + lines), "{what}");
+        // (What tiles share is sent for the areas, and again for the lines, since areas are drawn to twice as
+        // much as the picture: `e2e_a_frame_with_lines_is_these_commands_in_this_order`.)
+        let kinds = u32::from(areas > 0) + u32::from(lines > 0);
+        assert_eq!(stats.push_constant_bytes, 80 + 104 * kinds + 20 * (areas + lines), "{what}");
         assert_eq!(frame.push_bytes(), stats.push_constant_bytes, "the frame says so itself");
         assert_eq!((stats.upload_bytes, stats.pipelines_created), (0, 0), "{what}");
         // A triangle for every edge, be it of an area or of a line.
@@ -384,7 +389,9 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
                 clear.len(),
                 list_of(clear)
             ),
-            format!("vkCmdSetViewport({cmd}, 0, 1, [VkViewport {{ x: 0, y: 0, width: {w}, height: {h}, minDepth: 0, maxDepth: 1 }}])"),
+            // (Areas are drawn to twice as much as the picture:
+            // `e2e_a_frame_with_land_is_these_commands_in_this_order` says why.)
+            viewport(cmd, [-(w as i32) / 2, -(h as i32) / 2], [2 * w, 2 * h]),
             format!("vkCmdSetScissor({cmd}, 0, 1, [{area}])"),
             format!(
                 "vkCmdBindDescriptorSets({cmd}, {VK_PIPELINE_BIND_POINT_GRAPHICS}, VkPipelineLayout#1, 0, 1, [VkDescriptorSet#1], 0, null)"
@@ -397,6 +404,10 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
         tiles.iter().flat_map(commands).collect::<Vec<_>>()
     };
     let globe = |n: u32| vec![next(), bind(n), push(0, 80), draw(3, 0)];
+    // Lines are drawn to the picture alone, as the globe is. So what tiles share is sent once more: how large
+    // the picture is, and with it across and down. (Before there was one viewport for all, and they had
+    // what the areas have.)
+    let picture = || viewport(cmd, [0, 0], [w, h]);
 
     // The journal numbers programs as it meets them.
     let frame = frame_of(&norway(0, (w, h)), Some(world), WITH_ALL);
@@ -407,7 +418,7 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
         drawn(frame.tiles_of(Layer::Lakes)),
         vec![bind(2), draw(3, 0), bind(1)],
         drawn(frame.tiles_of(Layer::Ice)),
-        vec![bind(3), draw(3, 0), next(), bind(4)],
+        vec![bind(3), draw(3, 0), picture(), next(), bind(4), push(0, 104)],
         drawn(frame.lines_of(Line::Rivers)),
         drawn(frame.lines_of(Line::Borders)),
         globe(5),
@@ -421,7 +432,7 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
         begin(true),
         vec![bind(1), push(0, 104)],
         drawn(frame.tiles_of(Layer::Land)),
-        vec![bind(2), draw(3, 0), next(), bind(3)],
+        vec![bind(2), draw(3, 0), picture(), next(), bind(3), push(0, 104)],
         drawn(frame.lines_of(Line::Borders)),
         globe(4),
     ];
@@ -429,17 +440,18 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
 
     // None: the pass that has never heard of any.
     let frame = frame_of(&hawaii((w, h)), Some(world), WITH_ALL);
-    let expected = [begin(false), vec![bind(1), push(0, 104)], drawn(frame.tiles_of(Layer::Land)), vec![bind(2), draw(3, 0)], globe(3)];
+    let expected =
+        [begin(false), vec![bind(1), push(0, 104)], drawn(frame.tiles_of(Layer::Land)), vec![bind(2), draw(3, 0), picture()], globe(3)];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
 
-    // Nothing else: what all tiles share comes with the first program that needs it.
+    // Nothing else: what tiles share comes with the first program that needs it.
     let water = nothing_but_lines();
     eng.set_land(Some(&water.corners)).unwrap();
     let frame = frame_of(&norway(0, (w, h)), Some(&water), WITH_ALL);
     assert_eq!(frame.tile_count(), 0);
     let expected = [
         begin(true),
-        vec![next(), bind(1), push(0, 104)],
+        vec![picture(), next(), bind(1), push(0, 104)],
         drawn(frame.lines_of(Line::Rivers)),
         drawn(frame.lines_of(Line::Borders)),
         globe(2),

@@ -6,6 +6,7 @@
 //! no GPU. Together with the rays of [`crate::reference`] it says what every pixel
 //! has to show.
 
+use crate::light_of;
 use crate::lines::shipped_strokes;
 use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
@@ -17,7 +18,7 @@ use atlas_geo::strokes::Strokes;
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
 use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO};
 use atlas_land::{Corners, Ground, Land, Lines};
-use atlas_math::{DVec3, f16_to_f32};
+use atlas_math::DVec3;
 use std::f64::consts::TAU;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -526,6 +527,15 @@ pub fn lit(camera: Camera, (width, height): Pixels) -> View {
     View { camera, width, height, density: 1.0, sun_dir: camera.pos.normalize(), sun_illuminance: SUN, exposure: 1.0 }
 }
 
+/// An exposure for picture `n` of a test, from 1 to 2, each as far as can be from those before it.
+///
+/// Light becomes a number of 16 bits. Seen from close by all of the ground is in the same light, and with
+/// one exposure for all pictures a colour is at one and the same place between two such numbers in every
+/// pixel of them all. What it is off by there does not go away, however many pixels are added up.
+pub fn exposure_of_its_own(n: usize) -> f32 {
+    (n as f64 * 0.618_033_988_749_895).fract().exp2() as f32
+}
+
 /// From 2 m to 50,000 km over any place, in any direction from up to down. Every fourth
 /// one is close to an edge of the cube that the tiles are on, every eighth to a corner.
 pub fn anywhere(rng: &mut Rng, n: usize, size: Pixels) -> View {
@@ -569,7 +579,7 @@ pub fn shoot_land(engine: &mut Engine, view: &View, world: &World, features: Fea
     let frame = land_frame(view, Some(world), Settings { features, tier, output: OutputMode::LinearHdr });
     let stats = engine.render(&frame).expect("render");
     let (width, height) = engine.size();
-    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect();
+    let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
     (Shot { width, height, rgba, stats }, frame.tiles().len())
 }
 
