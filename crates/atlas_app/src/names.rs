@@ -2,10 +2,11 @@
 //! the gate (`atlas_gate`).
 
 use crate::Args;
-use crate::land::{named_file, read};
+use crate::land::{own_file, read};
 use atlas_engine::Engine;
 use atlas_frame::Features;
 use atlas_names::{Names, Words};
+use std::path::PathBuf;
 
 /// Gives the engine the names, if they are switched on, and returns what frames need of them. Without
 /// their files the program goes on without names, and says so. But if somebody named one of the
@@ -27,9 +28,13 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
 
 /// The names and the letters they are written with, out of their files.
 pub fn load(args: &Args) -> Result<(Names, Words), String> {
-    let drawn = named_file(args, &args.letters, "--letters", "open_sans.letters")?;
+    let path = |named: &Option<String>, option: &str, own: &str| match named {
+        Some(named) => Ok(PathBuf::from(named)),
+        None => own_file(args, own).ok_or_else(|| format!("{own} is not where it should be; {option} FILE says where it is")),
+    };
+    let drawn = path(&args.letters, "--letters", "open_sans.letters")?;
     let letters = read(&drawn, atlas_gate::letters)?;
-    let path = named_file(args, &args.names, "--names", "places.names")?;
+    let path = path(&args.names, "--names", "places.names")?;
     let names = read(&path, atlas_gate::names)?;
     // (Each is right by itself. It may be either that the other one does not go with.)
     Names::new(&names, &letters).map_err(|why| format!("{} with {}: {why}", path.display(), drawn.display()))

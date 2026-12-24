@@ -2,8 +2,8 @@
 file: tests/e2e/tests/rules.rs
 killed-by: -p e2e --test rules e2e_workflow_check_knows_what_is_foreign
 --- find
-            None => out.push(format!("another key: {line}")),
+            ("run", "|") => script = true,
 --- replace
-            None if key == "uses" => {}
-            None => out.push(format!("another key: {line}")),
+            ("run", "|") => script = true,
+            ("uses", _) => {}
 --- end

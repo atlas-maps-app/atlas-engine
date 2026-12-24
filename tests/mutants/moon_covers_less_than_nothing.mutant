@@ -1,9 +1,0 @@
-# Rounding makes the covered share of a pixel beside the Moon a little less than nothing, and
-# nothing puts that right.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_disc_of_the_moon_changes_only_the_pixels_it_covers
---- find
-float disc = max(dot(inside - COUNTS * smoothstep(-h.x, h.x, -limb - at.x), vec4(1.0)), 0.0);
---- replace
-float disc = dot(inside - COUNTS * smoothstep(-h.x, h.x, -limb - at.x), vec4(1.0));
---- end

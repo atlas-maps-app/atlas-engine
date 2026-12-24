@@ -11,7 +11,7 @@ real GPU.
 | driver | where | status |
 |---|---|---|
 | SwiftShader (CPU, Vulkan 1.3) | development machine | every test runs on it |
-| lavapipe (CPU, Mesa 25.2.8, Vulkan 1.4) | GitHub's machines, Linux on Intel and on ARM | every test runs on it after every push ([testing](TESTING.md#on-other-machines)) |
+| lavapipe (CPU, Mesa 25.2.8, Vulkan 1.4) | GitHub's machines, Linux on Intel and on ARM | every test but those of windows runs on it after every push ([testing](TESTING.md#on-other-machines)) |
 | KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
 | Android drivers (Mali, Adreno, PowerVR, ...) | devices | never run; the code type-checks for `aarch64-linux-android` |
@@ -61,13 +61,12 @@ cargo run -p xtask -- bundle --driver /path/to/libvulkan_kosmickrisp.dylib \
                              --notice /path/to/its/licence
 ```
 
-makes `target/Atlas.app` with the program, the driver, the seven files of the Earth and that
-of the stars, the licences of program, driver and letters, whose the stars are, and an ad hoc
-signature. The program in it opens that driver and no other; neither `ATLAS_VK_LIB` nor an
-option can name another one. Started from the Finder it opens its window.
-`crates/atlas_app/tests/bundle.rs` makes such a bundle with a stand-in for the driver and runs
-it. Giving a bundle to other people takes a developer certificate and notarisation, which this
-project does not have.
+makes `target/Atlas.app` with the program, the driver, the seven files of the Earth, the
+licences of program, driver and letters, and an ad hoc signature. The program in it opens
+that driver and no other; neither `ATLAS_VK_LIB` nor an option can name another one. Started
+from the Finder it opens its window. `crates/atlas_app/tests/bundle.rs` makes such a bundle
+with a stand-in for the driver and runs it. Giving a bundle to other people takes a developer
+certificate and notarisation, which this project does not have.
 
 **With the Vulkan loader** (the way LunarG documents, **read**, [2][4][7]; not
 needed here, listed for the case that layers are wanted; the engine draws through the
@@ -101,18 +100,6 @@ Open points:
   order). Results therefore depend on what is installed, and the tests load
   code from a third-party bundle. Naming the driver with `ATLAS_VK_LIB` avoids
   both.
-
-## What the programs avoid
-
-`e2e_no_program_leaves_an_angle_to_the_driver` (`tests/e2e/tests/rules.rs`) holds all of them to this:
-
-- **Angles from the driver**: `sin`, `atan` and the like may be as wrong as their makers like, or nearly. The
-  programs have [their own](parts/globe.md).
-- **`pow()`.** Qualcomm's compiler, which the drivers of Adreno GPUs have, crashes on some of them. Dawn, which is
-  Chrome's way to Vulkan, writes something else for all of its versions (**read in source**, [17]). So
-  does this engine: `exp2(y * log2(x))`, and `x * sqrt(x)` for a power of 1.5. Vulkan asks `pow(x, y)`
-  to be as exact as the first of these and no more (**read**, [18]). The logarithm of 0 is not defined, so where x can be 0
-  it is kept a little above it.
 
 ## HDR on a display
 
@@ -185,7 +172,3 @@ here; later versions may differ.
     docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
 15. Dolby, Dolby Vision for games: professional.dolby.com (page dated 2025)
 16. Rattle: github.com/anthropics/rattle
-17. Dawn, read on 2026-12-24: github.com/google/dawn
-    (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`, `PolyfillPow`)
-18. Vulkan specification, precision of GLSL.std.450 instructions:
-    docs.vulkan.org/spec/latest/appendices/spirvenv.html

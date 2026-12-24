@@ -1,8 +1,0 @@
-# On an ordinary screen a point is half a pixel wide, and brighter and darker as it moves over them.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test planets e2e_a_light_is_as_bright_wherever_between_the_pixels_it_is
---- find
-pub const COARSEST: f32 = 1.4;
---- replace
-pub const COARSEST: f32 = 1.0;
---- end

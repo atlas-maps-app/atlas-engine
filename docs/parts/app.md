@@ -7,7 +7,7 @@ from the inside. `atlas --help` lists what can be said to it.
 ## What comes in
 
 - **Files.** What the program needs of the world comes with it: the land and what is on it, names,
-  the letters for them, and the stars. It looks for them beside itself, then two folders up in `assets`, where
+  and the letters for them. It looks for them beside itself, then two folders up in `assets`, where
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land

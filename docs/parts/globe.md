@@ -37,8 +37,13 @@ much of it [rivers and borders](lines.md) cover.)
   functions for them, but asks for no more than an error of 4096 times that of a rounding, and drivers
   make use of that: Mesa's `atan` puts the 40th parallel 8 m beside its place, and its
   `asin` the outer edge of an aurora 1.4 km. Those here are right to 3e-7 radians and 3e-5
-  degrees, on every GPU, and no slower than SwiftShader's: with the graticule a picture takes
-  30 ms of processor time instead of 33, with an aurora 355 instead of 365.
+  degrees (to 4e-7 radians on a GPU that divides as badly as Vulkan allows), and no slower than
+  SwiftShader's: with the graticule a picture takes 30 ms of processor time instead of 33, with an
+  aurora 355 instead of 365. They choose between two numbers with `mix`, not with `?:`, of which
+  the compiler makes branches. In the aurora there is a loop around them, which has eleven branches
+  as it is, and Qualcomm's compiler is
+  [said](https://github.com/google/dawn/blob/main/src/dawn/native/vulkan/PhysicalDeviceVk.cpp) to
+  crash at some loops. The pictures are the same to the last bit (60 compared).
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
   coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
   covered, fading out over 1 px on each side), in a neutral grey of
@@ -53,8 +58,8 @@ much of it [rivers and borders](lines.md) cover.)
   the sea and go over the land, but not over the ice. Borders come last, over the graticule, too.
 - **Optional parts** in the same program, each with its own document:
   [land and ice](land.md), [rivers and borders](lines.md), [atmosphere](atmosphere.md),
-  [aurora](aurora.md), [sun](sun.md), [Moon](moon.md), [planets](planets.md), [stars](stars.md) and
-  [dithering](output.md#dithering). Eighteen specialization constants switch them,
+  [aurora](aurora.md), [sun](sun.md) and
+  [dithering](output.md#dithering). Fourteen specialization constants switch them,
   set their sample counts and choose the output. The driver gets the program without
   the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
@@ -74,7 +79,7 @@ Without land, whose budget is in [its own document](land.md#budget-asserted-by-t
 | per frame | value |
 |-----------|-------|
 | passes / draws / vertices | 1 / 1 / 3 |
-| push constants | 80 bytes, 112 with the Moon, 128 with planets or stars |
+| push constants | 80 bytes |
 | uploads, heap allocations | 0 |
 | GPU memory of its own | 0 (only the pipeline) |
 
@@ -151,6 +156,13 @@ absolute terms.
   shader's root, mostly along
   the ray, where it does not show. Irrelevant for the base globe; real
   geometry (tiles, buildings) must use relative-to-centre coordinates.
+- **Pixels of less than 3.3e-6 radians** (a lens of 0.2° on 1080 rows) are finer than what `f32`
+  makes of a ray's direction, for viewers up to 2 640 km: at a fifth of that up to 3 % of the pixels
+  at the globe's edge are wrong. From further away that begins at pixels that show less than about
+  10 m there.
+- **Lenses of more than 179°.** Rays of a viewer above 2 640 km start out beside the Earth, and the
+  widest of them run far past it. At 179.9° that puts 0.5 % of the pixels at the globe's edge up to
+  half a pixel beside their places. `atlas` takes lenses of 1° to 170°.
 - **Graticule lines break up close to the ground.** One step of
   `f32` longitude is 0.8 m at the equator beyond 57° east or west, 1.5 m
   beyond 115°. Seen from 200 m, straight down, at 36 meridians

@@ -1,8 +1,0 @@
-# The stars are bound where the globe's program looks for the land.
-file: crates/atlas_engine/src/stars.rs
-killed-by: -p e2e --test stars_life e2e_a_frame_with_stars_is_these_commands_in_this_order
---- find
-layout, 1, 1, &self.bindings.set
---- replace
-layout, 0, 1, &self.bindings.set
---- end

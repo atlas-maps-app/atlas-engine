@@ -1,8 +1,0 @@
-# A Moon that is drawn larger than it is does not get fainter for that.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_a_moon_of_less_than_a_pixel_keeps_its_light
---- find
-vec3 arrives = air * (sine * sine / (radius * radius));
---- replace
-vec3 arrives = air;
---- end

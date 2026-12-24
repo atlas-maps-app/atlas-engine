@@ -1,9 +1,0 @@
-# The curve of SDR is a pow() again. Every picture is right for that, on the drivers there are here, and
-# the compilers of some Adreno GPUs crash on it.
-file: shaders/globe.frag
-killed-by: -p e2e --test rules e2e_no_program_leaves_an_angle_to_the_driver
---- find
-1.055 * exp2(log2(max(x, STRAIGHT)) / 2.4) - 0.055
---- replace
-1.055 * pow(max(x, STRAIGHT), vec3(1.0 / 2.4)) - 0.055
---- end

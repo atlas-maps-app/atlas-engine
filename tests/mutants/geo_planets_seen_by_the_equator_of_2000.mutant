@@ -1,8 +1,0 @@
-# The axis of the Earth turns among the stars, but not here.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test planets planets_stand_where_they_are_published_to_stand
---- find
-let half = |seconds: f64| (seconds * t / 7200.0).to_radians();
---- replace
-let half = |seconds: f64| (seconds * t * 0.0).to_radians();
---- end

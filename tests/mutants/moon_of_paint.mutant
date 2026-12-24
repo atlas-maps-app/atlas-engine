@@ -1,8 +1,0 @@
-# The ground of the Moon reflects like paint (Lambert), so the full Moon fades towards its edge.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_moon_is_a_ball_that_the_sun_lights
---- find
-sun_up / (sun_up + eye_up + 1e-6)
---- replace
-sun_up * 0.75
---- end

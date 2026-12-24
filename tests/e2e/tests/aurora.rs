@@ -31,6 +31,14 @@ fn winter() -> (DVec3, DVec3) {
     (sun, (m * sun.dot(m) - sun).normalize())
 }
 
+/// A sun that is below the horizon where `up` is up, though it is so many hours after magnetic midnight there.
+fn dark_at(hours: f64, up: DVec3) -> DVec3 {
+    let m = magnetic_pole();
+    let here = (up - m * up.dot(m)).normalize();
+    let east = ((12.0 - hours) * 15.0).to_radians();
+    (here * east.cos() + m.cross(here) * east.sin() - m * 0.7).normalize()
+}
+
 /// Renders. Pixels that show sunlit ground, a million times too bright at this
 /// exposure, are reported black.
 /// ([`sunlit`] tells which.)
@@ -430,7 +438,8 @@ fn e2e_aurora_is_what_its_model_says() {
     let mut eng = engine(size.0, size.1, LINEAR);
     let mut rng = Rng(7);
     // Latitude, longitude, height; heading, pitch, field of view; Kp, seconds;
-    // and by how much the picture may be off, in percent of its light.
+    // and by how much the picture may be off, in percent of its light. For all of these it is midnight at
+    // the magnetic pole ("at noon" had been meant, and is not), and for those behind them another hour.
     #[rustfmt::skip]
     let views = [
         ("overhead",          [66.0, 19.0, 100.0],      [10.0, 25.0, 60.0],  (5.0, 100.0), 1.0),
@@ -443,10 +452,18 @@ fn e2e_aurora_is_what_its_model_says() {
         ("the south",         [-55.0, 120.0, 420.0e3],  [180.0, -25.0, 30.0], (7.0, 250.0), 3.0),
         ("from high up",      [70.0, 19.0, 3000.0e3],   [0.0, -80.0, 40.0],  (8.0, 10.0), 5.0),
     ];
-    for (name, [lat, lon, height], [heading, pitch, fov], (kp, seconds), allowed) in views {
+    #[rustfmt::skip]
+    let at_other_hours = [
+        (12.0, ("noon",       [62.0, -72.7, 100.0],     [180.0, 30.0, 60.0], (7.0, 100.0), 1.0)),
+        (8.0,  ("morning",    [66.0, 19.0, 100.0],      [10.0, 25.0, 60.0],  (6.0, 500.0), 1.5)),
+    ];
+    let views = views.into_iter().map(|view| (0.0, view)).chain(at_other_hours);
+    for (hours, (name, [lat, lon, height], [heading, pitch, fov], (kp, seconds), allowed)) in views {
         let place = Geodetic::from_degrees(lat, lon, height);
         let camera = Camera::from_geodetic(place, f64::to_radians(heading), f64::to_radians(pitch), 0.0, f64::to_radians(fov));
-        let v = View { exposure: 1.0e6, ..view(camera, size, -camera.pos.normalize()) };
+        let up = camera.pos.normalize();
+        let sun = if hours == 0.0 { -up } else { dark_at(hours, up) };
+        let v = View { exposure: 1.0e6, ..view(camera, size, sun) };
         let sky = Sky { kp, seconds };
         let shot = drawn(&mut eng, &v, sky, Features::AURORA, Some(512));
         let at: Vec<(u32, u32)> = (0..100).map(|_| (rng.next_u64() as u32 % size.0, rng.next_u64() as u32 % size.1)).collect();

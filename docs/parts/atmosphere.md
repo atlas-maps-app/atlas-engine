@@ -104,8 +104,7 @@ Nadir radiance over the day side, seen from orbit, is off by at most 11.1%,
 ground (tier 3) is off by 0.5% with the sun overhead, 1.0% at 30°, 2.5% at 10°
 and 3.6% at 5°.
 
-The sky inside the planet's shadow is exactly black in every tier. (With a Moon it has
-[its light](moon.md#moonlight), by the same model.)
+The sky inside the planet's shadow is exactly black in every tier.
 
 **From far away** the air at the globe's edge is as exact as from near by: tier 3 is within
 1.3% from 3, 60 and 157 radii, and within 0.8% from 600, where a pixel is 13 km high. With as many
@@ -213,8 +212,8 @@ smallest of four runs:
   99.66 km at the poles. Above 80 km the radiance is below 2.3e-4 and off by at
   most 5e-6, far below the first code of an 8-bit display.
 - Accuracy is measured on SwiftShader only. Real GPUs may evaluate `exp` and
-  `sqrt` less precisely.
-- No clouds yet (roadmap). The sun's disc is a part of its own
+  `pow` less precisely.
+- No stars and no clouds yet (roadmap). The sun's disc is a part of its own
   ([sun](sun.md)), which the light that this one lets through dims and reddens.
 - No aerial perspective on geometry other than the ellipsoid (there is none
   yet).
