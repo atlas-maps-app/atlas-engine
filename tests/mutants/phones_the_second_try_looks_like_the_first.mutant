@@ -1,0 +1,9 @@
+# A vertex program that was left whole stands in the table like all the others, of which these numbers are
+# only half.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_what_a_compiler_goes_down_with_gets_a_second_try
+--- find
+if second { format!("{} {SECOND}", part.name) } else { part.name.clone() }
+--- replace
+part.name.clone()
+--- end

@@ -90,3 +90,5 @@ sig vkAllocateDescriptorSets fn(VkDevice, *const VkDescriptorSetAllocateInfo, *m
 sig vkUpdateDescriptorSets fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet)
 sig vkCmdBindDescriptorSets fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32)
 sig vkCmdNextSubpass fn(VkCommandBuffer, u32)
+sig vkGetPipelineExecutablePropertiesKHR fn(VkDevice, *const VkPipelineInfoKHR, *mut u32, *mut VkPipelineExecutablePropertiesKHR) -> VkResult
+sig vkGetPipelineExecutableStatisticsKHR fn(VkDevice, *const VkPipelineExecutableInfoKHR, *mut u32, *mut VkPipelineExecutableStatisticKHR) -> VkResult

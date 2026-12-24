@@ -7,7 +7,7 @@ mutant to a copy of the repository in a temporary directory outside it (the
 working tree is never written to) and fails if any of them survives.
 `mutants land_,gpu_mask` takes only those with one of these in their names, and
 `mutants 2/4` every fourth from the second on: four such shares at the same time do the
-work of one run.
+work of one run. On another system than a Mac those are left out by name that only a Mac can judge.
 
 The first independent review found eight defects that the suite of the time
 did not notice. Those eight, the holes found since, and one mutant for each

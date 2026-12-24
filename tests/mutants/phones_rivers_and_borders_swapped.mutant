@@ -1,0 +1,10 @@
+# The table says how much the globe's program would cost without rivers, and means borders.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
+--- find
+        ("rivers", Features::RIVERS),
+        ("borders", Features::BORDERS),
+--- replace
+        ("rivers", Features::BORDERS),
+        ("borders", Features::RIVERS),
+--- end

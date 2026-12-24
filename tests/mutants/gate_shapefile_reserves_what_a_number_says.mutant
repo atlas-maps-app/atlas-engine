@@ -1,8 +1,10 @@
-# Memory for corners is reserved by a number in the file.
+# Memory for corners is reserved by a number in the file, the one that says how large it is. (That had a
+# name in this function until it was read in another one. Then the defect did not compile any more, and
+# nobody noticed.)
 file: crates/atlas_gate/src/shapefile.rs
 killed-by: -p atlas_gate --test shapefile e2e_memory_for_areas_is_bounded_by_the_file
 --- find
     let mut places: Vec<Place> = Vec::with_capacity(file.len() / CORNER);
 --- replace
-    let mut places: Vec<Place> = Vec::with_capacity(size as usize);
+    let mut places: Vec<Place> = Vec::with_capacity(2 * u32::from_be_bytes([file[24], file[25], file[26], file[27]]) as usize);
 --- end
