@@ -130,7 +130,6 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 13. **Small things, to be measured with and without.**
     - Names read a buffer up to 8 times for a pixel (`name.frag`), though Mali filters textures at full speed ([Arm][arm], "Texture sampling performance").
     - Command buffers are reset singly (`create_empty_command_pool`): 1.16% of the time, whole pools 0.45% ([Khronos][khronos], "Command buffer usage").
-    - `line.vert` picks from three arrays by a changing index. That is not so small: on Mali it [overfills the registers](#what-compilers-say).
     - Painting the mask covers the picture with four samples, twice with ice (`LandLayer::record`): about 1 ms each (r).
 
 ## What compilers say
@@ -161,8 +160,9 @@ There is far more: other kinds of `globe.frag`, each unit by itself, bytes, wait
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
 of it:
 
-1. **Lines on Mali.** `line.vert` needs more numbers at a time than there are registers. 22 are in arrays that it reads by a changing index. On a G52 it writes
-   89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
+1. **Lines on Mali.** `line.vert` needed more numbers at a time than there are registers. 22 were in arrays that it read by a changing index. On a G52 it wrote
+   89 to memory and read 254. In the example, with the lines of Africa (38,265 corners), that made 7 ms out of 0.7 (r). It has no arrays now, and keeps 50
+   numbers instead of 81 ([lines](parts/lines.md#room-for-64-numbers)). The table above still has the program as it was.
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
    ([aurora](parts/aurora.md#measured)).
@@ -215,7 +215,7 @@ alive where most of them are, each from where it is made to where it is needed f
 | `land.vert` | 32 | |
 | `cover.vert` | 2 | |
 | `cover.frag` | 0 | |
-| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
+| `line.vert` | 50 | both ends of an edge, and the planes that cut it off at the sides of the picture |
 | `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
@@ -225,7 +225,7 @@ named in the test with its number, and the test fails when that number changes, 
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
 and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
+They agree where it matters: on both Malis the programs with more than 60 were the ones that spilled, and no others. The limit has been tried from both sides:
 the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says less:
 `line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
 of them go into a register. No program has such numbers yet.

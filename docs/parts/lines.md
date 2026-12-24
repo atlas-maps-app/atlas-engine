@@ -67,10 +67,11 @@ then and look the same, and so have dashes and what is between them.
    works out how a pixel's worth of the ground is seen there, along the edge and across it. From
    that follows how far its band is seen to every side, with round ends and soft edges, but no
    farther than the picture, and a triangle that has all of that inside: one side along the edge,
-   the other two at the angle that makes it small. Which way the edge goes says the end that is
-   closer to the middle of the picture, for the other one may be a million pixels away. A GPU
-   rounds the corners of a triangle, so the shader does it first, and gives each of them the
-   numbers that belong to where it is then.
+   the other two at the angle that makes it small. Which way the edge goes says the plane through
+   it and the viewer, which is the same for all of it. From where, says the end that is closer to
+   the middle of the picture, for the other one may be a million pixels away. A GPU rounds the
+   corners of a triangle, so the shader does it first, and gives each of them the numbers that
+   belong to where it is then.
 3. **How much of a pixel** (`line.frag`). How far the ground that a pixel shows is beside the
    edge, and before or behind its ends, is linear in the picture if it is taken as a part of how
    far ahead of the viewer that ground is. So is the distance from which on the line is seen.
@@ -107,6 +108,13 @@ as can be elsewhere. That is an angle of at most a quarter of its length over th
 radius, less than a fifth of a pixel for 720 rows at 45 degrees. On the other levels an edge may
 be so long that its middle is a quarter of a pixel under the ground. Raised in the same way it is
 one of its ends that is beside its place, and by more (see the [known flaws](#known-flaws)).
+
+**Where it touches the ground** is not told from its two ends. 32 bits say to a fifth of a
+millimetre where they are if that is five kilometres away, and for somebody who looks from 10 cm up
+a pixel may show half as much. So it is worked out from the steps of the cube, counted from the
+place under the viewer. To a 4096th of the way from corner to corner they are exact in 32 bits, and
+then the place is as exact as it is near. All that is far away on such an edge may be off by as much
+as before, which nobody sees from there.
 
 **A line beside the picture** can have a part of its band in it. So an edge is cut off only where
 nothing of that would be left. The ground that a band covers is seen within an angle of its line
@@ -232,6 +240,39 @@ driver so much longer to compile since.)
 was taken off again when [its shaders were packed](spirv.md#packed). Tiles of their own for dashes
 and lines at the corners of wide pictures came later, and are 4 KB together.
 
+## Room for 64 numbers
+
+A GPU keeps the numbers that a program works with in registers. ARM's Mali has 64 for a corner, of
+32 bits each. What does not fit is written to memory and read again. The program as it was at first
+had up to 81 numbers at a time, 22 of them in arrays that it read by a changing index. Mesa's
+compilers for these GPUs say what that means: on a Mali-G52 359 cycles for a corner to write and to
+read, and 37 for all it works out; on a G610 365 and 8.
+
+Now it has 50 (and 823 instructions for single numbers instead of 953; a corner that looks at one
+more corner of its line at both ends runs through 963 of them, and it was 1,223). They are counted
+in the program that the engine carries, each from where it is made to where it is needed for the last
+time. What made the difference:
+
+- **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
+  plane through it and the viewer are worked out once. An end is then no more than a distance along
+  it. Before, each of them had all of this for itself: its place, its direction, its side.
+- **No arrays.** If a program picks from an array by a changing index a compiler has to keep all of
+  it, from the first time to the last.
+- **What comes late is worked out late.** The next corners of a line are looked at in a loop, and
+  whatever else is known stays in its register meanwhile. So that comes before anything is worked
+  out about the picture.
+- **Everything is a part of how far ahead it is**, in the picture's own measure from the beginning.
+
+It is the same picture. Of 900 of all kinds, 640 x 480, 2,560 x 100 and 8,192 x 16 pixels large, 393 are
+the same to the bit as before. In the others 14,606 of 208 million pixels are not, 560 of them by more
+than a hundredth, and none by more than 0.12. Rays say that 720 such pictures are as right as they were:
+rivers are 0.0219 apart and borders 0.0096, with the one program and with the other. (For somebody
+[close to the ground](#how-it-is-judged) it is a better picture.)
+
+On the way there was a form with 45 numbers. It took both ends of the line in space as they are when
+they are rounded, and in some pictures that look along a line from 10 cm to 10 m up it was up to 0.03
+farther off. That is why the place where an edge touches the ground is taken from the steps now.
+
 ## Ways to draw a line, measured against each other
 
 All of these were built (the prototypes are not in the repository). Two questions: how close is
@@ -297,9 +338,8 @@ like them, with the code changed for it.)
 - **The direction of an edge from its first end**, or from both, instead of the one that is closer
   to the picture: no worse as long as no lens is too wide for its lines (see the known flaws).
   Beyond that 384 of 18.8 million pixels had a line where none is, and those with one were 0.087
-  and 0.075 off, where it is none and 0.009 and 0.028 now. (In 25,000 random views of every shape,
-  up to that limit and beyond it, the sides of 2.6 million edges are at most 0.07 pixels from
-  where they would be if a GPU worked in 64 bits.)
+  and 0.075 off, where it is none and 0.009 and 0.028 now. (Since then the direction is that of
+  the plane through the edge and the viewer. Where it lies is still counted from that end.)
 - **The product of how far a pixel is inside along the edge and across it**: 0.064.
 - **All lines in tiles as large as their dashes need**, on a finer screen: half as many draws,
   but no line has more detail there than on an ordinary screen. With two, three and four pixels
@@ -525,10 +565,11 @@ of these). What failed was
   from all pixels, also where there is no line but only what light is rounded by. In the picture
   with the fewest lines it was a quarter more than they cover here, and as much less there. Now
   only pixels count that show 0.004 of a line or more.
-- **what was allowed from 10 to 20 cm over the ground.** So close to it 32 bits are hardly enough
-  ([known flaws](#known-flaws)), and what rounds elsewhere is off elsewhere: rivers by 0.0312 in the
-  40 pictures in which they are by 0.0243 here. 0.03 was allowed, for no better reason than what
-  these pictures had shown. Now there are 160, and the limit holds for any others, too.
+- **what was allowed from 10 to 20 cm over the ground.** So close to it 32 bits were hardly enough,
+  and what rounds elsewhere is off elsewhere: rivers by 0.0312 in the 40 pictures in which they were
+  by 0.0243 here. 0.03 was allowed, for no better reason than what these pictures had shown. Now there
+  are 160, and the limit held for any others, too. (Later an edge got its place [from the
+  steps](#how-it-is-drawn), and lines are as right from down there as from anywhere else.)
 
 ## Known flaws
 
@@ -576,13 +617,11 @@ of these). What failed was
   line near shows up to a seventh of one, and everywhere else one of 235,000 or fewer, up to a
   third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
   to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
-- **Closer to the ground than two metres** lines get less exact. An edge may be 5 km long, 32 bits
-  say to a quarter of a millimetre where its ends are, and a pixel right before one's feet may be no
-  larger than that. So a line may be up to a pixel beside its place there. Looking back to where they
-  come from, from 10 to 20 cm up, rivers are 0.015 to 0.032 off and borders 0.017 to 0.034, in 32 sets
-  of 160 pictures, each set with places of its own, and one pixel of all these missed 0.41 of a line.
-  A test looks at one of the sets and allows 0.04, and half a pixel. From 5 to 10 cm up it is 0.02 to
-  0.044. The program stays two metres over the ground, other callers need not.
+- **Closer to the ground than two centimetres** lines get less exact, for 32 bits say to some
+  thousandths of a millimetre where the viewer is. Looking along a line they are 0.010 apart from 5 to
+  10 mm up, and 0.048 from 1 to 2 mm up, where up to 0.3 of a line is missing in a pixel (40 pictures
+  each; from two centimetres on it is 0.006, and nothing is missing). The program stays two metres over
+  the ground, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
   the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
 - **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at

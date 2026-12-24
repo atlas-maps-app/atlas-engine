@@ -1681,13 +1681,5 @@ tests/e2e/src/lib.rs::<helpers> @ 3a58bdbbd4a6c893
 tests/e2e/src/registers.rs::<helpers> @ 320d13e5a7915562
 tests/e2e/tests/registers.rs::<helpers> @ 9ec3b49c3fcce2eb
 tests/e2e/tests/rules.rs::<helpers> @ fbf928590686555e
-tests/e2e/src/walks.rs::walks_turn_by_the_angle_and_to_all_sides @ 826a7642673639a2
-tests/e2e/src/walks.rs::walks_turn_by_the_law_that_they_weigh_by @ dbd8f619bd171970
-tests/e2e/tests/atmosphere_reference.rs::e2e_atmosphere_sky_in_the_planets_shadow_is_black @ 05f39430704a9440
-tests/e2e/tests/walks.rs::e2e_walks_lose_no_light_where_nothing_takes_any @ 9280752eab3dda8a
-tests/e2e/tests/walks.rs::e2e_walks_see_a_deep_layer_as_chandrasekhar_says @ e7e61c61c7a0c18f
-tests/e2e/tests/walks.rs::e2e_walks_see_the_first_turn_as_the_other_reference_does @ 94c4dab3112fe3cc
-tests/e2e/tests/walks.rs::e2e_walks_through_haze_agree_with_van_de_hulst @ 4e7d4d0ec88ff660
-tests/e2e/src/lib.rs::<helpers> @ dcc39d080cac6ab3
-tests/e2e/src/walks.rs::<helpers> @ 742e49bff8cb2e6f
-tests/e2e/tests/walks.rs::<helpers> @ 5b135f21fb7126d1
+tests/e2e/tests/lines_anywhere.rs::e2e_lines_are_right_from_a_fingers_width_up @ 8c466a86a73d7fcf
+tests/e2e/tests/registers.rs::<helpers> @ d908790d7d084d71

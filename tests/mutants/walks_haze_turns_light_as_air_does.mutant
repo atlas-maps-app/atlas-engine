@@ -1,9 +1,0 @@
-# After the first turn in haze a walk goes on by the law of the air, which sends as much back
-# as ahead. What the sun sends there is still weighed by the haze's own law.
-file: tests/e2e/src/walks.rs
-killed-by: -p e2e --test walks e2e_walks_through_haze_agree_with_van_de_hulst
---- find
-if is_air { air_turns(rng.unit()) } else { haze_turns(self.air.mie_g, rng.unit()) }
---- replace
-if is_air { air_turns(rng.unit()) } else { air_turns(rng.unit()) }
---- end

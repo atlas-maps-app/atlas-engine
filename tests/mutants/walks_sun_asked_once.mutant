@@ -1,9 +1,0 @@
-# The sun's light is asked for at the first turn only: whatever has been scattered more often
-# is missing, and the judge says of a sky without it that it is right.
-file: tests/e2e/src/walks.rs
-killed-by: -p e2e --test walks e2e_walks_see_a_deep_layer_as_chandrasekhar_says
---- find
-if sent > 0.0 {
---- replace
-if sent > 0.0 && turn == 0 {
---- end

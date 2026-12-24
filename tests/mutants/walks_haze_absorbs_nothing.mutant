@@ -1,8 +1,0 @@
-# The judge's haze only scatters. In truth a tenth of what it stops is gone.
-file: tests/e2e/src/walks.rs
-killed-by: -p e2e --test walks e2e_walks_through_haze_agree_with_van_de_hulst
---- find
-by_air + self.air.mie_extinction * haze
---- replace
-by_air + self.air.mie_scattering * haze
---- end
