@@ -1,0 +1,8 @@
+# A server that asks for time does not get it.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_does_not_answer_is_asked_less_and_less
+--- find
+                if pause > wait {
+--- replace
+                if pause > DAY {
+--- end

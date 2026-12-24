@@ -1,0 +1,9 @@
+# The sine and the cosine of the same number are asked for one by one. On a Mac the sine is another one
+# then, sometimes: what the program calculates is no longer what it was with the standard library.
+file: crates/atlas_sys/src/number.rs
+killed-by: -p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair
+--- find
+            let c::SinCos { sin, cos } = unsafe { c::__sincos_stret(self) };
+--- replace
+            let (sin, cos) = unsafe { (c::sin(self), c::cos(self)) };
+--- end

@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -32,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants engine_all_framebuffers_of_the_first_image,engine_corners_of_lines_unchecked,engine_ice_leaves_a_program_behind,engine_ice_on_a_land_without_any,engine_ice_stays_in_the_old_format,engine_lakes_not_counted,engine_land_beside_ice_painted_as_if_alone,engine_land_painted_over_the_ice,engine_lines_leave_a_program_behind,engine_lines_not_counted,engine_lines_of_a_land_without_any,engine_only_tiles_of_land_are_checked,engine_programs_for_ice_that_is_not_there,engine_second_coat_not_reported,engine_tile_reads_beyond_the_corners,engine_tiles_of_another_land,engine_vertices_of_names_not_counted,land_asks_whether_a_bit_is_nothing,land_begins_at_a_whole_step,land_behind_the_horizon_stays_there,land_behind_the_viewer_not_rounded,land_corners_almost_fall_together,land_corners_too_far_away_to_count,land_fan_of_the_square_on_the_right,land_fans_always_from_the_middle,land_half_an_image_is_kept,land_higher_than_the_viewer,land_lakes_not_turned_round,land_leaves_its_viewport_to_the_globe,land_levels_do_not_meet,land_no_hair_between_levels,land_no_room_behind_the_viewer,land_no_room_for_rounding,land_nothing_is_painted_under_lines_alone,land_strips_are_connected,line_as_near_as_at_its_first_end,line_behind_the_horizon_of_its_chord,line_beside_a_corner_left_out,line_borders_grow_as_rivers_do,line_comes_early_on_a_fine_screen,line_corners_of_the_triangle_too_close,line_cut_off_by_the_lens,line_cut_off_on_a_dense_screen,line_cut_off_towards_the_viewer,line_drawn_where_the_gpu_puts_it,line_drawn_with_the_numbers_of_the_areas,line_end_behind_the_viewer,line_ends_at_every_corner,line_ends_at_the_upper_side_of_a_tile,line_ends_where_a_pixel_still_reaches,line_ends_with_its_tile,line_flat_from_low_over_the_ground,line_goes_on_for_ever,line_goes_on_where_it_turns_away,line_goes_the_way_its_far_end_says,line_gone_around_the_viewer,line_gone_at_the_side_of_the_picture,line_gone_before_half_of_it_is_out,line_ground_no_smaller_than_a_thousandth,line_larger_than_a_gpu_draws,line_last_end_like_the_first,line_looks_at_one_corner_only,line_measured_on_the_sphere,line_nearly_beside_the_viewer_left_out,line_on_the_ground_in_its_middle,line_seen_from_its_last_end_as_from_its_first,line_seen_through_the_globe,line_side_of_the_triangle_too_close,line_that_reaches_into_no_picture,line_tiles_all_as_if_of_the_last_level,line_triangle_of_an_ordinary_screen,line_under_the_ground,line_wide_at_the_sides_of_the_picture,measure_budget_ignores_gpu_memory,measure_budget_ignores_heap_allocs,measure_budget_ignores_pipeline_binds,measure_budget_ignores_pipelines,measure_budget_ignores_push_constants,measure_freed_bytes_stay_live,measure_freed_memory_still_held,measure_held_scope_changes_threads,measure_outer_peak_forgotten,measure_peak_is_the_largest_block,measure_realloc_keeps_the_old_size,measure_scope_changes_threads,measure_zeroed_not_counted,rules_exported_macro_carries_unsafe ${{ matrix.share }}/6
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

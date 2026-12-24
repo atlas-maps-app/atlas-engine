@@ -1,0 +1,8 @@
+# A clock that stands in 1980 is believed, and a request goes out that is in no list.
+file: crates/atlas_ask/src/lib.rs
+killed-by: -p atlas_ask --test every_request
+--- find
+(FIRST..=LAST).contains(&day).then_some(Self(day))
+--- replace
+(day > 0).then_some(Self(day))
+--- end

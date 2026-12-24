@@ -1,0 +1,8 @@
+# What was asked yesterday counts for today as well: after 24 questions there is one a day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_day_has_a_limit_of_its_own
+--- find
+let today = if same_day { known.today } else { 0 };
+--- replace
+let today = if same_day || known.today > 0 { known.today } else { 0 };
+--- end

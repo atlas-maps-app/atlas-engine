@@ -1,0 +1,8 @@
+# The program says which version it is: those who have not updated can be told from the others.
+file: crates/atlas_ask/src/lib.rs
+killed-by: -p atlas_ask --test every_request
+--- find
+const USER_AGENT: &str = "atlas-maps-app";
+--- replace
+const USER_AGENT: &str = concat!("atlas-maps-app/", env!("CARGO_PKG_VERSION"));
+--- end

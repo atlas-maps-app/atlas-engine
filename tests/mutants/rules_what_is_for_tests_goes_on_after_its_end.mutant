@@ -1,0 +1,9 @@
+# A field that is there for tests only has no end of its own: everything up to the next `;` counts as for tests, too,
+# and may name the standard library.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+                    Some(")" | "]" | "}") | None => break end,
+--- replace
+                    None => break end,
+--- end

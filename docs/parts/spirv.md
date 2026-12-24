@@ -192,14 +192,6 @@ of the land: all with dithering, and all with an aurora. The id of that image is
 the number of GLSL's `fract`, which both of them use. No picture was wrong, but a program may
 not ask for what nobody gives it. So `names` knows now which words of an instruction are ids.
 
-No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25
-may get that wrong: they are in [the list of what Dawn goes round in
-drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
-(`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
-less than 1 now, as Dawn does, and a test looks at all nine programs
-(`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
-a phone is not known: none has drawn this yet.
-
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used

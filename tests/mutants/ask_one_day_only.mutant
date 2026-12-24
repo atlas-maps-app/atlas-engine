@@ -1,0 +1,8 @@
+# Just after midnight there is no number yet of the new day, and nothing else was asked for.
+file: crates/atlas_ask/src/lib.rs
+killed-by: -p atlas_ask --test every_request
+--- find
+Self(self.0 - 1)
+--- replace
+self
+--- end

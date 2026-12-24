@@ -6,6 +6,7 @@ version = 4
 name = "atlas_app"
 version = "0.1.0"
 dependencies = [
+ "atlas_ask",
  "atlas_assembler",
  "atlas_camera",
  "atlas_engine",
@@ -18,10 +19,15 @@ dependencies = [
  "atlas_measure",
  "atlas_names",
  "atlas_png",
+ "atlas_sys",
  "atlas_text",
  "atlas_window",
  "e2e",
 ]
+
+[[package]]
+name = "atlas_ask"
+version = "0.1.0"
 
 [[package]]
 name = "atlas_assembler"
@@ -53,6 +59,7 @@ dependencies = [
  "atlas_measure",
  "atlas_names",
  "atlas_spirv",
+ "atlas_sys",
  "atlas_vk",
 ]
 
@@ -69,6 +76,7 @@ name = "atlas_gate"
 version = "0.1.0"
 dependencies = [
  "atlas_geo",
+ "atlas_math",
  "atlas_measure",
  "atlas_text",
 ]
@@ -94,6 +102,7 @@ dependencies = [
 name = "atlas_gpu"
 version = "0.1.0"
 dependencies = [
+ "atlas_sys",
  "atlas_vk",
 ]
 
@@ -109,12 +118,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas_live"
+version = "0.1.0"
+dependencies = [
+ "atlas_ask",
+ "atlas_gate",
+ "atlas_measure",
+ "atlas_sys",
+]
+
+[[package]]
 name = "atlas_math"
 version = "0.1.0"
+dependencies = [
+ "atlas_sys",
+]
 
 [[package]]
 name = "atlas_measure"
 version = "0.1.0"
+dependencies = [
+ "atlas_sys",
+]
 
 [[package]]
 name = "atlas_names"
@@ -136,6 +161,10 @@ name = "atlas_spirv"
 version = "0.1.0"
 
 [[package]]
+name = "atlas_sys"
+version = "0.1.0"
+
+[[package]]
 name = "atlas_text"
 version = "0.1.0"
 
@@ -151,6 +180,7 @@ name = "atlas_window"
 version = "0.1.0"
 dependencies = [
  "atlas_gpu",
+ "atlas_sys",
 ]
 
 [[package]]
@@ -173,6 +203,13 @@ dependencies = [
  "atlas_spirv",
  "atlas_text",
  "atlas_vk",
+]
+
+[[package]]
+name = "ends"
+version = "0.1.0"
+dependencies = [
+ "atlas_sys",
 ]
 
 [[package]]

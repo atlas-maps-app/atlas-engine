@@ -334,7 +334,7 @@ impl Adaptive {
 
     fn learn(&mut self) {
         let extra = |above_ns: f64, below_ns: f64| (above_ns / below_ns.max(1.0) - 1.0).clamp(0.0, MAX_EXTRA);
-        match std::mem::replace(&mut self.lesson, Lesson::Learnt) {
+        match core::mem::replace(&mut self.lesson, Lesson::Learnt) {
             Lesson::Learnt => {}
             Lesson::Up { below_ns } => self.extra[self.tier as usize - 1] = percent(extra(self.cost_ns(), below_ns)),
             Lesson::Down { above_ns } => self.extra_now = extra(above_ns, self.cost_ns()),

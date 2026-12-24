@@ -1,0 +1,8 @@
+# The same for an answer in pieces.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+return if at == end { Ok(length) } else {
+--- replace
+return if at <= end { Ok(length) } else {
+--- end

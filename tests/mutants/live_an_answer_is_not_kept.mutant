@@ -1,0 +1,8 @@
+# That an answer came is written down, but not when: it is as old as the program.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_what_was_kept_is_shown_without_asking
+--- find
+again: now + later(about.period, chance), answered: now, failures: 0, answer: &answer, ..known });
+--- replace
+again: now + later(about.period, chance), failures: 0, ..known });
+--- end

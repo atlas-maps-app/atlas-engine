@@ -1,0 +1,8 @@
+# The thread sleeps for an hour by a clock that stands still while the machine sleeps.
+file: crates/atlas_live/src/lib.rs
+killed-by: -p atlas_live --lib
+--- find
+if asked { pause } else { wait.min(LOOKS) }
+--- replace
+if asked { pause } else { wait }
+--- end

@@ -1,0 +1,8 @@
+# Whoever sets the clock forward makes it ask again within minutes.
+file: crates/atlas_live/src/lib.rs
+killed-by: -p atlas_live --lib
+--- find
+if asked { pause } else { wait.min(LOOKS) }
+--- replace
+wait.min(LOOKS)
+--- end

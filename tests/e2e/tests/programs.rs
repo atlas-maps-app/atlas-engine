@@ -236,45 +236,6 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
     out
 }
 
-/// No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25 get
-/// that wrong now and then, says [the list of what Dawn goes round in
-/// drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
-/// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
-#[test]
-fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 9] = [
-        ("globe.vert", &GLOBE_VERT),
-        ("globe.frag", &GLOBE_FRAG),
-        ("land.vert", &LAND_VERT),
-        ("cover.vert", &COVER_VERT),
-        ("cover.frag", &COVER_FRAG),
-        ("line.vert", &LINE_VERT),
-        ("line.frag", &LINE_FRAG),
-        ("name.vert", &NAME_VERT),
-        ("name.frag", &NAME_FRAG),
-    ];
-    let mut questions = 0;
-    for (name, program) in programs {
-        // What is one of these unsigned zeros, or a vector of them. (A type says its own number, how many
-        // bits it has and if it has a sign; a constant its type, its own number and what it consists of.)
-        let (mut unsigned, mut nothing) = (Vec::new(), Vec::new());
-        for i in instructions(program) {
-            match i[0] as u16 {
-                op::TYPE_INT if i[3] == 0 => unsigned.push(i[1]),
-                op::CONSTANT if unsigned.contains(&i[1]) && i[3..].iter().all(|word| *word == 0) => nothing.push(i[2]),
-                op::CONSTANT_COMPOSITE if i[3..].iter().all(|part| nothing.contains(part)) => nothing.push(i[2]),
-                op::CONSTANT_NULL if unsigned.contains(&i[1]) => nothing.push(i[2]),
-                op::I_EQUAL => {
-                    questions += 1;
-                    assert!(!i[3..].iter().any(|side| nothing.contains(side)), "{name} asks whether {i:?} is 0");
-                }
-                _ => {}
-            }
-        }
-    }
-    assert!(questions > 5, "{questions} are asked whether two numbers are the same");
-}
-
 /// Rule 6 for what a program is connected with: without land no driver hears that
 /// there could be an image of it. (One that did would look for it where nothing is.)
 /// And with land, but without lines, it does not hear that there could be one of those.

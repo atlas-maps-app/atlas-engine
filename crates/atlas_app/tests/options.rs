@@ -43,7 +43,7 @@ fn run(place: &Place, options: &[&str]) -> (Vec<u8>, String) {
     let path = e2e::source::artefacts("options").join("picture.png");
     let land = shipped_file();
     let named = ["--land", land.to_str().expect("a path of letters")];
-    let run = start(Path::new(env!("CARGO_BIN_EXE_atlas")), place, &[&named, options].concat(), &path);
+    let run = start(&e2e::program(env!("CARGO_BIN_EXE_atlas")), place, &[&named, options].concat(), &path);
     let (out, err) = said(&run);
     assert!(run.status.success(), "{options:?}: the program failed\n{out}{err}");
     (std::fs::read(&path).expect("the picture"), out)
@@ -175,7 +175,7 @@ fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let shipped = std::fs::read(shipped_file()).expect("the land");
 
     let look = |program: &Path, options: &[&str]| {
@@ -281,7 +281,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let files = shipped_files().map(|file| file.to_str().expect("a path of letters").to_string());
     let [land, lakes, ice] = files.each_ref().map(String::as_str);
     let own = |name: &str| home.join(format!("{name}.mosaic"));
@@ -360,7 +360,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let files: Vec<_> = shipped_files().into_iter().chain(shipped_line_files()).collect();
     for file in &files {
         std::fs::copy(file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
@@ -504,7 +504,7 @@ fn e2e_no_memory_for_the_land_is_said() {
     let _gpu = gpu_lock();
     let place = e2e::source::artefacts("options_land_memory");
     let (program, out) = (place.join("atlas"), place.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     std::fs::copy(shipped_file(), place.join("land.mosaic")).expect("a copy of the land");
     // Without a window memory is asked for twice before that: for the picture, and to read it.
     let look = |options: &[&str]| {
@@ -526,7 +526,7 @@ fn e2e_no_memory_for_the_land_is_said() {
 #[test]
 fn e2e_numbers_that_make_no_sense_are_refused() {
     let refused = |option: &str, value: &str| {
-        let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args([option, value]).output().expect("start the program");
+        let run = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas"))).args([option, value]).output().expect("start the program");
         let err = String::from_utf8_lossy(&run.stderr).to_string();
         assert!(!run.status.success() && err.contains(option), "{option} {value}: {err}");
     };

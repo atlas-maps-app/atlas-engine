@@ -4,7 +4,18 @@
 //! specification. Layouts and constant values are not trusted to memory: the
 //! `abi-table` feature exports them and a test compares them with numbers a C
 //! compiler produced from the real `vulkan_core.h` (see `abi/expected.txt`).
+#![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
+
+// Tests look at the tables and watch the calls. What ships does neither, and needs no memory here.
+#[cfg(any(feature = "abi-table", feature = "trace"))]
+extern crate alloc;
+#[cfg(feature = "trace")]
+extern crate std;
+#[cfg(feature = "abi-table")]
+use alloc::string::{String, ToString};
+#[cfg(feature = "abi-table")]
+use alloc::{format, vec, vec::Vec};
 
 mod loader;
 #[cfg(feature = "trace")]

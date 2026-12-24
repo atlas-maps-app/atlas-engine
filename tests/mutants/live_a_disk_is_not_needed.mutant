@@ -1,0 +1,8 @@
+# Whether the disk has it is not looked at: without one every start asks.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_without_a_disk_nobody_is_asked
+--- find
+let good = there.is_ok_and(|there| there == bytes);
+--- replace
+let good = there.is_ok() || true;
+--- end

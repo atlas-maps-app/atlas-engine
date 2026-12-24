@@ -1,0 +1,8 @@
+# A number that is not there yet is taken for 0: the aurora goes out every three hours.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+(true, 1000) => Some(None),
+--- replace
+(true, 1000) => Some(Some(0)),
+--- end

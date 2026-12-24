@@ -1,0 +1,10 @@
+# Two lengths in two lines: one of them is wrong, and nobody says so.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+            if length.is_some() {
+                return refuse(Why::Malformed("a length that is there twice"));
+            }
+--- replace
+
+--- end

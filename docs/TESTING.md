@@ -5,9 +5,10 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, Android
-                                # type-check
-cargo run -p xtask -- tests     # the last step of that alone: every test in
-                                # the ledger ran and passed
+                                # type-check, what ships as it ships
+cargo run -p xtask -- tests     # the last two steps of that alone: every test
+                                # in the ledger ran and passed, and those that
+                                # start the program passed with what ships
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -99,7 +100,7 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and three in `names.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and four in `names.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -117,8 +118,10 @@ where all this is written: Linux on Intel and Linux on ARM, four processors each
 Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. (21 of them, of windows and of a Mac's bundle, see there
-no more than that the program says it has none.) The other steps of `ci` are for whoever publishes.
+one has to have run and passed there as well. (22 of them, of windows and of a Mac's bundle, see there
+no more than that the program says it has none.) Then the program is linked as it ships, without Rust's
+standard library, and the tests that start it run again: nothing else shows whether Linux has all that
+it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
 
 It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
 Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
@@ -143,9 +146,9 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 48 that only a Mac shows, in its windows and bundles, and those in shaders wherever the compiler
-makes other words of the shaders than the ones in the repository. GitHub's machines have the very compiler
-that made these.
+That is 50 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
+in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
+machines have the very compiler that made these.
 
 The first two runs, on 2026-12-24, found four more that nothing noticed. Around two of them the program had
 changed, so that they made no difference any more, and one did not compile. They plant their defects where
@@ -280,15 +283,26 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only five crates may contain it, and none may export a macro
-  that contains it. Whether what is inside them is
-  sound is a matter of review.
+- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
+  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
+  it. Whether what is inside them is sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
-  cannot see (`docs/ARCHITECTURE.md`).
+  cannot see (`docs/ARCHITECTURE.md`). Only three crates may ask the system for anything, and the
+  standard library is named in places that tests alone build.
+- **What ships.** Cargo builds a program for tests with the standard library, to be unwound when
+  something fails, and compiles it in another way than for a release. `atlas` ships without all
+  that. So `ci` makes the release builds, and runs the tests that start a program with those as
+  well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
+  leaves out six tests that have the driver answer something wrong: only a build for tests can do
+  that. Its lists, of the files with such tests and of those six, have to be complete (`rules.rs`).
+- **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
+  by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
+  `atlas` is also linked for Android: only a linker says that every function is there
+  (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 600 KB fails. The numbers
+  verified, how large the program is. A program over 350 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs: a test holds `docs/parts/spirv.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
@@ -307,6 +321,7 @@ mapped) so a failure can be looked at.
 | area | tests |
 |------|-------|
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
+| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 14 wrong ones rejected |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |

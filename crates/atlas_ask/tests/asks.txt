@@ -1,0 +1,13 @@
+# Every request that this program can make, one paragraph for each kind, as it goes out: a line here is a
+# line there, and ends with CR and LF. What stands in braces is a day in UTC, from the first to the last one
+# that the first line names, written as 2026-12-24; {day before} is the one before it.
+#
+# A test (every_request.rs) fills this in and compares it with what the program makes. So whoever changes
+# what leaves the program changes this file.
+
+kp 2026-12-24 2100-12-31
+GET /app/json/?start={day before}T00:00:00Z&end={day}T23:59:59Z&index=Kp HTTP/1.1
+Host: kp.gfz.de
+User-Agent: atlas-maps-app
+Accept-Encoding: identity
+Connection: close

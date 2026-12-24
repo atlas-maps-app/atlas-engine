@@ -1,0 +1,9 @@
+# Moments go by the clock on the wall on a Mac, and on no other system. The list of what its headers accept says which
+# clock it is, so whoever works on another machine sees it as well.
+file: crates/atlas_sys/src/c.rs
+killed-by: -p xtask the_system_is_declared
+--- find
+    pub const CLOCK_STEADY: Clock = CLOCK_UPTIME_RAW;
+--- replace
+    pub const CLOCK_STEADY: Clock = CLOCK_REALTIME;
+--- end

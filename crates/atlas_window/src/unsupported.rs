@@ -2,7 +2,7 @@
 
 use crate::{Event, Key, WindowConfig, WindowError};
 use atlas_gpu::SurfaceSource;
-use std::time::Duration;
+use core::time::Duration;
 
 /// Cannot exist on this platform.
 pub enum Window {}

@@ -1,0 +1,13 @@
+# One of those who wait wakes up. If it waits for something else, it sleeps again, and the one who
+# is meant never wakes.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test thread whoever_is_meant
+--- find
+        done(unsafe { c::pthread_cond_broadcast(self.0.changed.get()) }, "to wake");
+--- replace
+        unsafe extern "C" {
+            fn pthread_cond_signal(changed: *mut c::Condition) -> c_int;
+        }
+        // SAFETY: as above.
+        done(unsafe { pthread_cond_signal(self.0.changed.get()) }, "to wake");
+--- end

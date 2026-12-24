@@ -1,0 +1,8 @@
+# If every second answer fails, somebody is asked nearly 40 times a day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_day_has_a_limit_of_its_own
+--- find
+if now >= known.again && today >= DAY / about.period {
+--- replace
+if now >= known.again && today >= DAY {
+--- end

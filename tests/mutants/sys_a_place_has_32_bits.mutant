@@ -1,0 +1,8 @@
+# Behind 4 GB a file begins again from the front.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files more_than_four_gigabytes
+--- find
+c::Offset::try_from(place).ok()
+--- replace
+Some(place as u32 as c::Offset)
+--- end

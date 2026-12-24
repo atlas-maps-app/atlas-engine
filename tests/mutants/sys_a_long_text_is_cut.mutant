@@ -1,0 +1,8 @@
+# What is longer than the room for one line is not printed to its end.
+file: crates/atlas_sys/src/output.rs
+killed-by: -p ends e2e_what_the_program_is_told_arrives
+--- find
+        for part in text.as_bytes().chunks(self.text.len()) {
+--- replace
+        for part in text.as_bytes().chunks(self.text.len()).take(1) {
+--- end
