@@ -1,0 +1,11 @@
+# The order watch does not note that a copy needs the buffer that it comes from.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_copies_into_an_image_are_watched
+--- find
+    w.uses(command(cmd), "buffer", buffer.0);
+    w.uses(command(cmd), "image", image.0);
+    for i in
+--- replace
+    w.uses(command(cmd), "image", image.0);
+    for i in
+--- end

@@ -1,0 +1,8 @@
+# The sets for a cube that is being filled name the layout that it gets at the end.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_a_cube_is_made_for_what_is_done_with_it
+--- find
+imageLayout: if finest == 0 { FILLED } else { FILLING },
+--- replace
+imageLayout: FILLED,
+--- end

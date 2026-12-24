@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_aurora_is_as_tall_from_the_moon
 --- find
-side < 0.0 ? max(-b - far, eye) : end;
+vec4 span = vec4(max(-b - far, eye), turn, turn, end);
 --- replace
-side < 0.0 ? max(-b - far, 0.0) : end;
+vec4 span = vec4(max(-b - far, 0.0), turn, turn, end);
 --- end

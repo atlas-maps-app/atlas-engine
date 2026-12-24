@@ -1,0 +1,8 @@
+# A square may go to a mip behind the last one: every mip has at least one texel.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+image_side.checked_shr(self.mip).unwrap_or(0);
+--- replace
+image_side.checked_shr(self.mip).unwrap_or(0).max(1);
+--- end

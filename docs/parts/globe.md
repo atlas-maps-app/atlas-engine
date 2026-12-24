@@ -4,7 +4,8 @@ Renders the WGS84 ellipsoid exactly, per pixel, by ray casting in the
 fragment shader of one screen-covering triangle. No vertex buffers, no
 textures, no descriptor sets. (With [land](land.md) in the picture there is one, for the
 image that says how much of each pixel is land, and how much ice, and for the one that says how
-much of it [rivers and borders](lines.md) cover.)
+much of it [rivers and borders](lines.md) cover. And there is one for how steep the ground is, the
+only image that is read through a sampler, with [light and shadow on it](relief.md).)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -40,7 +41,7 @@ much of it [rivers and borders](lines.md) cover.)
   degrees (to 4e-7 radians on a GPU that divides as badly as Vulkan allows), and no slower than
   SwiftShader's: with the graticule a picture takes 30 ms of processor time instead of 33, with an
   aurora 355 instead of 365. They choose between two numbers with `mix`, not with `?:`, of which
-  the compiler makes branches. In the aurora there is a loop around them, which has eight branches
+  the compiler makes branches. In the aurora there is a loop around them, which has eleven branches
   as it is, and Qualcomm's compiler is
   [said](https://github.com/google/dawn/blob/main/src/dawn/native/vulkan/PhysicalDeviceVk.cpp) to
   crash at some loops. The pictures are the same to the last bit (60 compared).
@@ -55,13 +56,14 @@ much of it [rivers and borders](lines.md) cover.)
   proportion, to 1 px at 1.4°.
 - **Surface.** One colour for the sea and lakes, one for land and one for ice, mixed by how
   much of the pixel each has. Without the land part all of it is sea. Rivers have the colour of
-  the sea and go over the land, but not over the ice. Borders come last, over the graticule, too.
+  the sea and go over the land, but not over the ice. Relief makes all of this lighter or darker. Then
+  the graticule goes over it, and borders come last.
 - **Optional parts** in the same program, each with its own document:
-  [land and ice](land.md), [rivers and borders](lines.md), [atmosphere](atmosphere.md),
-  [aurora](aurora.md), [sun](sun.md) and
-  [dithering](output.md#dithering). Fourteen specialization constants switch them,
-  set their sample counts and choose the output. The driver gets the program without
-  the parts that are off ([spirv](spirv.md)).
+  [land and ice](land.md), [rivers and borders](lines.md), [relief](relief.md),
+  [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md) and
+  [dithering](output.md#dithering). Sixteen specialization constants switch them,
+  set their sample counts, say how large an image is and choose the output. The driver gets the
+  program without the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
   the view is (`brightest`: at most 96 rays, 5 to 11 µs at dusk and by night, 0.1
   to 4 µs by day), whether the sun blinds in it
@@ -74,7 +76,8 @@ much of it [rivers and borders](lines.md) cover.)
 
 ## Budget (asserted by tests)
 
-Without land, whose budget is in [its own document](land.md#budget-asserted-by-tests):
+Without land and relief, whose budgets are in their own documents ([land](land.md#budget-asserted-by-tests),
+[relief](relief.md#budget-asserted-by-tests)):
 
 | per frame | value |
 |-----------|-------|

@@ -1,0 +1,7 @@
+# Texels may begin at any byte of a buffer.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+ && self.offset % 4 == 0
+--- replace
+--- end

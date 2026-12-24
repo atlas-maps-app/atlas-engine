@@ -1,0 +1,8 @@
+# The program is told of all texels along a face instead of half of them.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe
+--- find
+(0.5 * cells as f32).to_bits()
+--- replace
+(cells as f32).to_bits()
+--- end

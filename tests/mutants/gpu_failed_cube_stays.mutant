@@ -1,0 +1,9 @@
+# If a cube cannot be made, what had been made of it stays.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_a_cube_that_cannot_be_made_leaves_nothing_behind
+--- find
+            unsafe { self.destroy_cube(out) };
+            return Err(e);
+--- replace
+            return Err(e);
+--- end

@@ -10,6 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1290,6 +1291,18 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
+    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
+    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "relief",
+        feature: Features::RELIEF,
+        switch: 14,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[15],
+    },
 ];
 const OUTPUT_MODE: u32 = 4;
 
@@ -1392,7 +1405,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// half a degree to spare on either side.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 9] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1402,6 +1415,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("probe.vert", &PROBE_VERT, 0),
+        ("probe.frag", &PROBE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1462,25 +1477,23 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
 ///
-/// 19 more in the aurora are what it works out again, where before it was kept in registers. A
-/// phone's GPU has too few for all that was in them, and wrote 62 to 85 numbers to memory for every
-/// pixel. By a compiler for such GPUs a pixel at night takes 49 cycles of a Mali-G52 now and took 148,
-/// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
-/// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
-/// as long as before (0.6% more, which is as much as measurements differ).
-const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
+/// Light and shadow on the ground add 79, for every pixel of ground, whatever else is on it, and no loop:
+/// which way east and north are and where the light comes from as seen from there, how large the
+/// pixel is on the ground and which of the smaller copies of the image that is, and what a slope makes of
+/// the light (`docs/parts/relief.md`).
+const PROGRAM_BUDGET: [(Features, usize, usize); 17] = [
     (Features::NONE, 60, 0),
     (Features::GRATICULE, 154, 0),
     (Features::ATMOSPHERE, 261, 3),
     (Features::ALL, 355, 3),
-    (Features::AURORA, 622, 2),
-    (Features::ALL.with(Features::AURORA), 917, 5),
+    (Features::AURORA, 603, 2),
+    (Features::ALL.with(Features::AURORA), 898, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 960, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 974, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 984, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1491,7 +1504,20 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        994,
+        975,
+        5,
+    ),
+    (Features::RELIEF, 139, 0),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1054,
         5,
     ),
 ];
@@ -1511,6 +1537,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
+        (14, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
