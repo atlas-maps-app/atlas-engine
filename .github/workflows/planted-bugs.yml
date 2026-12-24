@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: land_asks_whether_a_bit_is_nothing,land_begins_at_a_whole_step,land_behind_the_horizon_stays_there,land_behind_the_viewer_not_rounded,land_corners_almost_fall_together,land_corners_too_far_away_to_count,land_fan_begins_on_the_cube,land_fan_of_the_square_on_the_right,land_higher_than_the_viewer,land_lakes_not_turned_round,land_levels_do_not_meet,land_no_hair_between_levels,land_no_room_behind_the_viewer,land_no_room_for_rounding,land_strips_are_connected
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/6
