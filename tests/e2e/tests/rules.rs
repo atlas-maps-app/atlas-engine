@@ -1929,7 +1929,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 111, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)

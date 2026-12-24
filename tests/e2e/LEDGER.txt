@@ -2333,4 +2333,4 @@ tests/e2e/src/sky.rs::<helpers> @ a1b6a8fd232fea5f
 tests/e2e/tests/glare.rs::<helpers> @ 4646b12b2e01aa8e
 tests/e2e/tests/planets.rs::<helpers> @ 56e7ac7eb5f1d4bb
 tests/e2e/tests/registers.rs::<helpers> @ 3d5a712bdb2f94f4
-tests/e2e/tests/rules.rs::<helpers> @ 78c348b27c3e11a6
+tests/e2e/tests/rules.rs::<helpers> @ ed02bc5377aae27f

@@ -180,12 +180,13 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
   instead of 1,015 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
   without it (56), by day 53 instead of 49, without air 27 instead of 25.
-- Its glare takes no draw, no program and no byte more: 5 of the [37 instructions](planets.md#budget) that points of light
-  take when there is a Moon. When there is none a pixel goes through one of them, as before there was one. Compilers for phones count 0.3 cycles
-  of 46.3 for it on a Mali-G52 by day, and 0.1 of 14.0 on a G610. **While there is one, every pixel goes through all of the 37**, and
-  not only those around a point: by the same count 1.3 of 71.3 cycles at night on a G52 and 0.4 of 22.0 on a G610, 2% of a night.
-  On an Adreno 618 the program for a night keeps 24 registers instead of 19 since then and has 8 waves instead of 10, and the one for
-  corners has 508 and 600 instructions instead of 445 and 493.
+- Its glare takes no draw, no program and no byte more: 5 of the [37 instructions](planets.md#budget) that points of light take.
+  (They are there without a Moon as well. One of them, a `max`, does nothing then.) When there is none a pixel goes through one
+  of them, as before there was one. Compilers for phones count 0.3 cycles of 46.3 for it on a Mali-G52 by day, and 0.1 of 14.0
+  on a G610. **While there is one, every pixel goes through all of the 37**, and not only those around a point: by the same
+  count 1.3 of 71.3 cycles at night on a G52 and 0.4 of 22.0 on a G610, 2% of a night. On an Adreno 618 the program for a night
+  keeps 24 registers instead of 19 since then and has 8 waves instead of 10, and the one for corners has 508 and 600
+  instructions instead of 445 and 493.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
   nobody works out where it is.
 - The program is 3,600 bytes larger than before there was a Moon: 1,812 are in the shader (packed), 471 of
