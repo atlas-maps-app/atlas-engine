@@ -176,7 +176,7 @@ all, and any draw counts as work there.
 
 | only while the engine has a land with lines | |
 |---|---|
-| corners | 3,554,760 bytes: rivers 2,641,860, borders 912,896, and a last word |
+| corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
 | the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
@@ -279,8 +279,9 @@ time. None goes to memory any more: by the same compilers a corner takes 30 cycl
 the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
 seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
 shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
-(To raise an edge for somebody far away came later: 41 instructions more, and still 50 numbers. That
-makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the G610, and 13 or 16 registers on Adreno's.)
+(To raise an edge for somebody far away came later: 861 instructions for single numbers instead of
+820, and still 50 numbers at a time. That makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the
+G610, and 13 or 16 registers on Adreno's.)
 What made the difference:
 
 - **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
@@ -435,8 +436,7 @@ for somebody far away in a way of their own:
 All rows together are 3,626 pictures. The rows from "from close by" on were measured before an edge
 was raised for somebody far away, and but for that from 2 to 20 cm before the program for corners was
 [written anew](#room-for-64-numbers). Neither changes much in such pictures. The five before them are
-measured with the program as it is. All that ship were seen as they were before [every tile was made of
-what touches it](assembler.md#a-tile-by-itself): 143 of 12,864 tiles have another corner since then.
+measured with the program as it is.
 
 What is off in the third row are lines that are simplified, and shorter for it. The fifth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of

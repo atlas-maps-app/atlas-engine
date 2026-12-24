@@ -1,27 +1,14 @@
 //! The way of an edge of the map over the globe, worked out with nothing but what every computer rounds in
-//! the same way.
+//! the same way. ([`crate::rings`] does the same with the sine of the system's library. What ships was made
+//! so on a Mac, and has to come out again to the last byte for whoever checks it there.)
 
+use crate::rings::{LONGEST, OFF, POINTS};
 use crate::sine::sine_and_cosine;
 use atlas_geo::{Place, WGS84_A, WGS84_B, WGS84_E2};
 use atlas_math::DVec3;
 
-/// So far may an outline be from where the map has it, in parts of the Earth's radius: 5 mm, less
-/// than half a step of the map.
-const OFF: f64 = 0.005 / WGS84_A;
-/// No way between two points is longer, in steps. (From half of the globe on, the straight one goes
-/// the other way round.)
-const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
-/// All curves together have no more points than this, their ends not counted. (Those of Natural
-/// Earth's finest land have 1.6 million. An edge from pole to pole, half way round the globe, has
-/// 57,000.)
-const POINTS: usize = 10_000_000;
-
-/// The direction of a place in unit space, from latitude and longitude in steps.
-///
-/// The meridians of 0, 90 and 180 degrees go through the middle of the cube's faces, where on all
-/// levels but the first the tiles have a border. What is on them is so to the last bit. (The sine of
-/// 180 degrees is 1.2e-16 for a computer. With that a coast along such a meridian would be in the
-/// tile on one side of the border here, and in the one on the other side there.)
+/// The direction of a place in unit space, from latitude and longitude in steps. What is on the meridians of
+/// 0, 90 and 180 degrees, where tiles have a border, or in a pole, is there to the last bit.
 pub fn direction(lat: f64, lon: f64) -> DVec3 {
     let [[up, out], [y, x]] = [lat, lon].map(sine_and_cosine);
     // Out to the surface of the ellipsoid, whose axes are 1 here.
@@ -29,8 +16,8 @@ pub fn direction(lat: f64, lon: f64) -> DVec3 {
     DVec3::new(far * out * x, far * out * y, far * (WGS84_B / WGS84_A) * up)
 }
 
-/// An edge of the map on the globe, without its last point. It is straight in latitude and
-/// longitude, which on the globe is a curve, and goes in as many parts as that asks for.
+/// An edge of the map on the globe, without its last point, in as many parts as its curve asks for. (Why it
+/// is so many, `rings.rs` says.)
 pub fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
     let [from, to] = [a, b].map(|p| [p.lat(), p.lon()].map(f64::from));
     let steps = [to[0] - from[0], to[1] - from[1]];
@@ -40,12 +27,7 @@ pub fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
     let far = sine_and_cosine(a.max(b))[0];
     let near = sine_and_cosine(if (from[0] < 0.0) == (to[0] < 0.0) { a.min(b) } else { 0.0 })[1];
     let long = (north * north + east * near * (east * near)).sqrt();
-    // What goes evenly by `north` and `east` leaves the straight way over the globe like something
-    // that is pulled aside, by `east` times the sine of the latitude times what is in brackets. (So
-    // along a meridian it is straight, and along the equator.) In the middle it is off by an
-    // eighth of that. If it is pulled everywhere as much as where that is most:
     let off = east.abs() * far * (long + north * north / long) / 8.0;
-    // Each of so many parts is off by the square of that less.
     let parts = (off / OFF).sqrt().max(steps[0].abs().max(steps[1].abs()) / LONGEST).ceil().max(1.0);
     (0..parts as u32).map(move |part| {
         let t = f64::from(part) / parts;

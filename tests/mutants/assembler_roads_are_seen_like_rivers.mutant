@@ -2,7 +2,7 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes a_road_is_cut_like_another_line_that_is_seen_from_as_far
 --- find
-.map(|rank| everywhere(seen_from(rank))).collect()
+on_level(&ways, level, level == last, seen_from)
 --- replace
-.map(|rank| everywhere(atlas_geo::strokes::seen_from(rank))).collect()
+on_level(&ways, level, level == last, self::seen_from)
 --- end

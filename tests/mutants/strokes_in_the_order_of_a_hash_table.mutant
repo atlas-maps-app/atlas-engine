@@ -1,9 +1,0 @@
-# Which way comes first, and at which of its ends it begins, is said by the order of a hash table, which is
-# another one each time: so are the dashes, and the file.
-file: assembler/src/strokes.rs
-killed-by: -p atlas_assembler --test alone every_machine_makes_the_same_earth
---- find
-for begin in all().filter(|end| beyond(*end).is_none()).chain((0..courses.len()).map(|i| (i, 0))) {
---- replace
-for begin in there.values().flatten().copied().filter(|end| beyond(*end).is_none()).chain((0..courses.len()).map(|i| (i, 0))) {
---- end

@@ -583,16 +583,10 @@ fn detail_in_a_small_place_takes_no_longer() {
     };
     let turned = |ring: Vec<Place>| ring.into_iter().map(|p| place(p.lon(), p.lat())).collect::<Vec<_>>();
     let flat = (0..8000).map(|k| vec![vec![place(100 * k, -1_700_000_000), place(100 * k, 1_700_000_000), place(100 * k + 50, 0)]]);
-    // The least of three. A machine that has much else to do may let this one wait for half a minute, and
-    // that is not how long it takes.
     let time = |areas: Areas| {
-        let areas = [areas];
-        let once = || {
-            let begin = std::time::Instant::now();
-            let one = union(&areas);
-            (begin.elapsed().as_secs_f64(), one.places().len())
-        };
-        (0..3).map(|_| once()).reduce(|a, b| (a.0.min(b.0), a.1)).unwrap()
+        let begin = std::time::Instant::now();
+        let one = union(&[areas]);
+        (begin.elapsed().as_secs_f64(), one.places().len())
     };
     let (many, corners) = time(areas_of(&[vec![island(100_000_000)]]));
     assert_eq!(corners, 80_000);

@@ -1,0 +1,72 @@
+# The first start on a real phone
+
+Atlas has never run on a phone. So whatever happens is news, and the log is worth having even if nothing is seen.
+
+**Which phone?** One with Android 10 or later that is not older than about 2021. Best is a GPU called Mali-G57 or later, or Adreno 660 or
+later. A phone with a "PowerVR" should not be the first one: other programs have had to give up on those.
+
+**On the computer:** the package, a terminal, and `adb`, the program that talks to the phone. That is a part of Android's
+[platform tools](https://developer.android.com/tools/releases/platform-tools), which come with Android Studio, too. The package is called
+`atlas.apk` here, and `atlas-0.1.0-android-arm64.apk` or the like in a [release](https://github.com/atlas-maps-app/atlas-engine/releases). The commands
+below are for a Mac or for Linux, and are typed in the folder in which it is.
+
+**Once, on the phone:**
+
+1. Settings, About phone (on a Samsung also "Software information"): tap "Build number" seven times. That unlocks the "Developer options".
+2. In the Developer options (at the end of the settings, or under System) switch on **USB debugging**.
+   - Samsung: if that switch is grey, first Settings, Security and privacy, **Auto Blocker** off. Switch it on again when all is done.
+   - Xiaomi, Redmi, POCO: also switch on **Install via USB**, just below.
+3. Plug the phone into the computer and say yes to the question on its screen. Battery saver off, and leave it unlocked.
+
+**Can it work at all?** This only asks, and changes nothing:
+
+```sh
+adb shell "getprop ro.product.model; getprop ro.build.version.release; getprop ro.product.cpu.abilist; pm list features | grep vulkan"
+```
+
+It should show the phone's name, 10 or more, a line with `arm64-v8a` in it, and `android.hardware.vulkan.version=` with 4198400 or more. If one of
+these is missing, Atlas cannot run on that phone, and another one is needed. (`no devices`: another cable, or another USB port.
+`unauthorized`: the question on the phone's screen still waits for a yes.)
+
+**1. Onto the phone:** `adb install -r atlas.apk` (with the name that yours has). It says `Success`. The program asks for no rights and
+sends nothing. Away again: `adb uninstall io.github.atlas_maps_app.atlas`. That is needed, too, if it says
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`: an older one is there with another key.
+
+**2. Start it:** tap "Atlas" among the programs. (It has no icon of its own yet.) **Leave it alone for the first ten seconds:** the phone has to
+prepare a few things, and if it is called away meanwhile it may ask whether to close Atlas.
+
+**3. What should come, in this order:**
+
+- for a moment an empty screen, then the Earth with Africa in the middle, lit as it is right now, with a few names on it;
+- within a few seconds light and shadow on its mountains, and when nothing moves the picture gets a little better once more;
+- one finger pulls the globe along, and it turns on for a while when let go; two fingers part and it comes closer, down to coasts,
+  rivers and towns; two fingers going around each other turn it, going up together they tilt it;
+- hold the phone sideways: the picture stands upright at once, and nothing is stretched;
+- go to the home screen and come back: the same place as before.
+
+**4. What would be wrong:** it closes by itself; it stays black; land, names or stars are missing; stripes, blocks or wrong colours; the
+picture lies on its side; it stands still for a moment whenever something new comes into view. A photo or one sentence is enough.
+
+**5. The numbers.** Copy all of this at once. Atlas flies by itself, measures and closes: a minute on a quick phone, about two on a slow one. Do not
+touch the phone meanwhile. It is over when the terminal waits for the next command.
+
+```sh
+adb shell cmd gpu vkjson > gpu.json
+T=$(adb shell "date '+%m-%d %H:%M:%S.000'")
+adb logcat -T "$T" -s atlas vulkan linker libc DEBUG AndroidRuntime ActivityManager:E Adreno-GSL AdrenoVK-0 Adreno IMGSRV mali > atlas.log & L=$!
+sleep 1; adb shell "setprop debug.atlas ' --measure'; am start -S -W -n io.github.atlas_maps_app.atlas/android.app.NativeActivity" | tee start.log
+sleep 8; adb exec-out screencap -p > atlas.png
+for i in $(seq 300); do sleep 1; grep -qE "the program has ended|Fatal signal|FATAL EXCEPTION|ANR in" atlas.log && break; done
+sleep 3; kill $L; adb shell "setprop debug.atlas ''"
+```
+
+(If that was stopped in the middle, run its last line once more, or Atlas goes on measuring at every start.)
+
+**What to send back**, from the same folder: `atlas.log`, `start.log`, `gpu.json` and `atlas.png`. They say which phone, GPU and driver it is, how
+long the first picture took, what a picture costs with every part and without, and if it did not work, over what it stopped.
+(The package of release 0.1.0 is older than this page, and says less.)
+`atlas.png` is a picture of the whole screen eight seconds after the start, and `atlas.log` may also name other programs that crashed: look at
+both before they go to anybody.
+
+**Only two minutes?** The switches, step 1 and step 5, and look at the phone while it flies. That answers the three questions that nobody
+can answer today: does it start on a real phone, does the picture look right, and what does it cost on a real GPU.

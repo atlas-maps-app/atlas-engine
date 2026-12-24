@@ -164,6 +164,8 @@ struct App<'a> {
     /// Keys and drags that have arrived, for scripts to wait for.
     input_seen: u64,
     frame: Frame,
+    /// When the program did, for its log to say how long people waited for the first picture.
+    began: Instant,
     /// Frames shown so far.
     drawn: u64,
 }
@@ -536,6 +538,13 @@ impl App<'_> {
             result => result.map_err(|e| e.to_string())?,
         };
         stats.cpu_build_ns = built;
+        if self.drawn == 0 && stats.presents > 0 && self.window.is_handheld() {
+            let (after, (programs, took)) = (self.began.elapsed().as_millis(), self.engine.programs_heard_of());
+            say(format_args!(
+                "the first picture is on its way after {after} ms, and {programs} programs took {} of them",
+                took.as_millis()
+            ));
+        }
         self.drawn += stats.presents as u64;
         Ok(stats)
     }
@@ -567,6 +576,7 @@ fn angle_along(args: &Args, (width, height): (u32, u32)) -> f64 {
 }
 
 pub fn run(args: &Args) -> Result<(), String> {
+    let began = Instant::now();
     let script = match &args.script {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
@@ -580,6 +590,11 @@ pub fn run(args: &Args) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())?;
     let mut engine = engine_for(&mut window, args)?;
+    if window.is_handheld() {
+        // Whatever goes wrong from here on, its log says on what.
+        introduce(args, &window, &engine);
+        engine.tell_of_programs(crate::tells_of_a_program);
+    }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let land = land::give(args, wanted, &mut engine)?;
@@ -593,6 +608,9 @@ pub fn run(args: &Args) -> Result<(), String> {
     let time = sky + moved;
     if window.is_handheld() {
         engine.set_frame_timeout(PATIENCE);
+        if window.waits_without_a_limit() {
+            engine.wait_for_images_without_a_limit();
+        }
         camera.fov_y = angle_along(args, engine.size());
     }
     // Nobody waits in the dark for their eyes when the window opens by night.
@@ -624,15 +642,14 @@ pub fn run(args: &Args) -> Result<(), String> {
         events: Vec::with_capacity(64),
         input_seen: 0,
         frame: Frame::new(),
+        began,
         drawn: 0,
     };
     app.features = shaded(app.features, app.relief.as_ref());
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
-            if app.window.is_handheld() {
-                introduce(&app);
-            } else {
+            if !app.window.is_handheld() {
                 say(format_args!("Atlas on {}\n\n{KEYS}", harmless(app.engine.device().name())));
             }
             if measures {
@@ -679,13 +696,14 @@ fn engine_for(window: &mut Window, args: &Args) -> Result<Engine, String> {
 }
 
 /// Says what this runs on, for whoever reads the log of a phone that nobody here has seen.
-fn introduce(app: &App) {
-    let (engine, device) = (&app.engine, app.engine.device());
+fn introduce(args: &Args, window: &Window, engine: &Engine) {
+    let device = engine.device();
     let [major, minor, patch] = [device.api_version >> 22 & 0x7f, device.api_version >> 12 & 0x3ff, device.api_version & 0xfff];
     let (vendor, driver) = (device.vendor, device.driver_version);
     say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", harmless(device.name())));
     let ((width, height), made) = (engine.size(), engine.swapchain());
-    say(format_args!("{width} x {height} at {} pixels to a point, {:.0} Hz, {made:?}", app.density(), app.window.refresh_rate()));
+    let density = args.density.unwrap_or(window.density() as f32);
+    say(format_args!("{width} x {height} at {density} pixels to a point, {:.0} Hz, {made:?}", window.refresh_rate()));
     say(format_args!("the GPU's clock has {} bits and ticks every {} ns", device.timestamp_bits, device.timestamp_period));
 }
 

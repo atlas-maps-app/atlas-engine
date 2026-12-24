@@ -1,0 +1,9 @@
+# A program for the GPU is named only once the driver has made it: if it does not, nobody knows which one it was.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_went_wrong_is_an_error_in_the_log
+--- find
+            hears(desc.what, None);
+            Instant::now()
+--- replace
+            Instant::now()
+--- end

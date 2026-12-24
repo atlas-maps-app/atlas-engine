@@ -2,9 +2,7 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes courses_that_follow_each_other_are_one_line
 --- find
-if is_back {
-                    turn_back(&mut steps[begin..]);
+courses[i].iter().rev().copied().collect()
 --- replace
-if is_back && begin == usize::MAX {
-                    turn_back(&mut steps[begin..]);
+courses[i].to_vec()
 --- end

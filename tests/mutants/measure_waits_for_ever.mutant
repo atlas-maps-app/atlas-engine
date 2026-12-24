@@ -1,0 +1,8 @@
+# If no picture comes the program goes on measuring for as long as somebody lets it.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_measuring_ends_if_no_picture_comes
+--- find
+if takes_already >= AT_MOST {
+--- replace
+if takes_already >= Duration::MAX {
+--- end

@@ -642,6 +642,12 @@ const FILES: [&str; 8] = ["dylib", "heights", "letters", "lights", "mosaic", "na
 /// And those whose ends a server's name could have as well, and what Android calls the options.
 const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
 
+/// What Android calls what it knows of a phone: who made it, its name, its version of Android and its chip. The
+/// log of a phone begins with them. They look like names of servers, but are only ever looked up in the phone's own
+/// memory (`__system_property_get`). So these four may stand there, whole, in the one folder that asks for them.
+const OF_A_PHONE: [&str; 4] = ["ro.board.platform", "ro.build.version.release", "ro.product.manufacturer", "ro.product.model"];
+const ASKS_THE_PHONE: &str = "crates/atlas_window/src/android/";
+
 /// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
 /// address; words with points between them, the last of which has two letters or more, as the names of all
 /// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
@@ -695,8 +701,10 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     }
     let root = root();
     let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
-    let (mut here, mut answers, mut elsewhere) = (0, 0, Vec::new());
+    let (mut here, mut answers, mut of_a_phone, mut elsewhere) = (0, 0, BTreeSet::new(), Vec::new());
+    let is_whole = |t: &Token, name: &str| [format!("b\"{name}\""), format!("c\"{name}\"")].iter().any(|whole| whole == t.text);
     for file in &all {
+        let asks_the_phone = file.starts_with(ASKS_THE_PHONE);
         let text = read(&root, file);
         let tokens = lex(&text).unwrap();
         for t in outside_of_tests(&tokens).filter(|t| t.kind == Kind::Literal && leads_away(t.text)) {
@@ -704,6 +712,8 @@ fn e2e_nobody_else_knows_whom_to_ask() {
                 here += 1;
             } else if (file.as_str(), t.text) == ANSWER {
                 answers += 1;
+            } else if let Some(name) = OF_A_PHONE.iter().find(|name| asks_the_phone && is_whole(t, name)) {
+                of_a_phone.insert(*name);
             } else {
                 elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
             }
@@ -712,6 +722,7 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     assert!(here >= 2, "{ASK} knows nobody: this looks in the wrong place");
     assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
     assert_eq!(answers, 1, "how an answer begins stands in one place");
+    assert_eq!(of_a_phone.len(), OF_A_PHONE.len(), "nobody asks for the others: {of_a_phone:?}");
 
     // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
     let of_others = |text: &str| -> Vec<String> {

@@ -140,14 +140,14 @@ picture is finished need not guess: it is when none is on its way and none is wa
 
 | | blocks | bytes | its own file now | bits for each corner | memory to read any of them |
 |---|---:|---:|---:|---:|---:|
-| borders | 14 | 172,063 | 479,799 | 7.48 | 225,212 |
-| ice | 32 | 345,223 | 928,916 | 6.58 | 276,648 |
-| lakes | 25 | 292,508 | 819,981 | 6.59 | 264,652 |
-| land | 92 | 931,075 | 2,619,004 | 6.63 | 335,352 |
-| rivers | 51 | 541,229 | 1,389,985 | 7.62 | 177,900 |
-| all | 214 | 2,282,484 | 6,237,685 | 6.89 | 453,316 |
+| borders | 14 | 172,066 | 479,789 | 7.48 | 225,212 |
+| ice | 32 | 345,220 | 928,950 | 6.58 | 276,648 |
+| lakes | 25 | 292,506 | 819,992 | 6.59 | 264,652 |
+| land | 92 | 930,877 | 2,619,026 | 6.63 | 335,380 |
+| rivers | 51 | 541,229 | 1,389,983 | 7.62 | 177,900 |
+| all | 214 | 2,282,284 | 6,237,740 | 6.89 | 453,344 |
 
-Every corner of every tile comes out as it went in, and so does which of the 31,517 strokes are dashes
+Every corner of every tile comes out as it went in, and so does which of the 31,516 strokes are dashes
 (8,481). To say that takes 125 bytes, because most strokes go on where one of the piece above does, and are
 what that is. (The files that are compared below are older than that, and than the room for a tile in the
 head. They have 135 bytes less.)
@@ -203,9 +203,8 @@ This part began with the question what a corner of an outline or a line has to c
 
 ## Ways to write corners, measured against each other
 
-What was measured is what shipped then: the five layers with 2,649,531 corners in 28,782 pieces. They have
-2,649,507 since [every tile is made of what touches it](assembler.md#a-tile-by-itself). (The prototypes are not
-in the repository.)
+What was measured is what ships: the five layers with 2,649,531 corners in 28,782 pieces. (The
+prototypes are not in the repository.)
 
 **What says something about a corner?** Bits for each, with all that belongs to its piece and its
 chain:
@@ -307,7 +306,7 @@ look at the one above it.
 | 5760 x 3600 | 53.2 | 128 | 25.3 | 70 | 288 | 800 | 304,000 | 909,000 |
 
 (There are never more than 128 tiles in a picture: `docs/parts/land.md`.) On the machine where this was
-measured that is 3 to 5 ms on average. Now all five files are read at the start, with 2,649,507
+measured that is 3 to 5 ms on average. Now all five files are read at the start, with 2,649,531
 corners, in 24 ms.
 
 **On a small phone.** Nothing of this was measured on one. Phones that have nothing but Cortex-A53 or

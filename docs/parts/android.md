@@ -14,45 +14,75 @@ constants that are used, declared by hand (`crates/atlas_window/src/ndk.rs`).
 
 ## The first run on a phone
 
-It takes a phone with Android 10 or later and a 64-bit ARM processor, with [USB
-debugging](https://developer.android.com/studio/debug/dev-options) switched on, and a cable. `adb`
-is in the platform-tools of the Android SDK.
+**[The first start](../FIRST_START.md) says what to do, step by step**, for somebody who has never used `adb`: what to
+switch on, how to see beforehand whether it can work, what should be seen, and one command by which the program
+measures itself, and that brings back what it said, what the driver says of the GPU, and a picture. It takes a phone
+with Android 10 or later and a 64-bit ARM processor, and a cable. What it takes to make the package is
+[below](#the-package). Whoever works on the program needs no more than this:
 
 ```sh
-cargo run -p xtask -- apk
+cargo run -p xtask -- apk              # makes target/apk/atlas.apk
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
-adb logcat -s atlas
+adb logcat -s atlas                    # what the program says; control-C ends it
 ```
 
-The first line makes `target/apk/atlas.apk`, and the last one shows what the program says, until control-C ends it.
+Why those steps are what they are:
 
-(Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and
-more ways and countries. Of what comes by `adb` it [asks
-nothing](https://developer.android.com/developer-verification/guides/faq).)
+- On newer Samsungs nothing can be installed by cable as long as "Auto Blocker" is on, which it
+  [is by itself](https://www.samsung.com/uk/support/mobile-devices/protect-your-galaxy-device-with-the-new-auto-blocker-feature/).
+- A 64-bit processor is not enough, for some phones have an Android of 32 bits on one. And 4198400 is Vulkan 1.1.
+- Older GPUs than a Mali-G57 or an Adreno 660 have drivers that other programs had to go round, and nobody has seen
+  yet how this one gets on with them ([drivers](../DRIVERS.md)). On PowerVR's Flutter [has given
+  up](https://github.com/flutter/flutter/pull/161841) on Vulkan.
+- Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and more ways and
+  countries. Of what comes by `adb` it [asks nothing](https://developer.android.com/developer-verification/guides/faq).
+- For its first moments a program shows nothing, or what Android shows for one without a picture of its own; from
+  Android 12 on [until there is one](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
+  time the driver has to make its programs then, and if the phone wants the screen back meanwhile, it may ask whether to
+  close this one. So it is best left alone for ten seconds.
+- To measure, the program flies by itself over four places, in every quality and then without one part after another,
+  and ends. The phone should be cool and should not save its battery.
+- The log is read along until the program has ended, at most for five minutes. So nothing of it gets lost, however slow
+  the phone is, and what the system and the GPU's driver have to say is in it too. It is read from the phone's own time
+  on: the last words of an earlier start would end the waiting at once.
+- What the GPU can do and which driver it has is asked first, and the picture is all that was on the screen after eight
+  seconds: both are there even if the program is not.
+- The last line takes back that the program measures. (Without it that lasts until the phone is started again.)
 
-**What should be seen.** For a moment nothing, or what Android shows for a program without a
-picture of its own; from Android 12 on [until there is
-one](https://developer.android.com/develop/ui/views/launch/splash-screen). Then the Earth, lit as it is
-right now, with Africa in the middle, the names of a few of its countries, and space around it. If it
-is night there, stars are around it, and the planets and the Moon if they are on that side. One
-finger takes hold of the ground and pulls it along; if it lets go in motion the Earth goes on
-turning for a while. Two fingers come closer by parting, turn the view by going around each other,
-and raise it by going up together. The picture turns with the phone, and is there again after a
-visit to another program, and after another wallpaper or another size of everything on the screen
-(Settings, Display) was chosen meanwhile. The log says which GPU it is.
+What should be seen, in full: the Earth, lit as it is right now, with Africa in the middle, the names of a few of its
+countries, and space around it. If it is night there, stars are around it, and the planets and the Moon if they are on
+that side. In the first seconds light and shadow come on the mountains, little by little, and when nothing has moved for
+a moment the picture gets better once more. One finger takes hold of the ground and pulls it along; if it lets go in
+motion the Earth goes on turning for a while. Two fingers come closer by parting, turn the view by going around each
+other, and raise it by going up together. The picture turns with the phone, and is there again after a visit to another
+program, and after another wallpaper or another size of everything on the screen (Settings, Display) was chosen meanwhile.
 
-**What pictures cost.**
+The log begins with the phone, Android and the GPU. Then there is a line for each program that the GPU's driver
+has to make, before it does, and one after, with how long that took; and one with the first picture, how
+long it was in coming, and how much of that time went into those programs. (`TotalTime` in `start.log` is Android's
+own measure of the same, but only up to a second: the program does not let Android wait for longer.)
 
-```sh
-adb shell "setprop debug.atlas ' --measure'"   # holds until the phone is restarted, or it is set to ''
-adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
-adb logcat -s atlas
-```
+| the last that `atlas` says | what it is |
+|---|---|
+| nothing at all | not started, or Android could not load it: `linker` or `AndroidRuntime` says why |
+| `makes a program: ...` | the driver crashed or hangs over that one |
+| `error: ...` | the program could not go on, and says why. On the screen nothing does: also a phone without Vulkan 1.1, or one whose display takes no picture as the engine makes them, only closes it again |
+| `a picture is late`, or an error -4, with words of `Adreno-GSL` beside it | the GPU was stopped because a picture took too long |
+| anything, and `ActivityManager` says `ANR in` | the main thread waited for longer than five seconds |
+| anything, and `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
+| `measured everything` and `the program has ended` | all is well. If what was seen was wrong all the same: in motion, at rest, or always? At rest it is the best of the four qualities, in motion as good as there is time for, and each has a program of its own. Does it stay with `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
 
-The program flies by itself over four places, in every quality and then without one part after
-another, for about a minute, and ends. The phone should be cool, should not save its battery, and
-nobody should touch it. Each line of the log is one of these flights, in milliseconds:
+Before that, `adb install` may say:
+
+| | |
+|---|---|
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | the one on the phone has another key: `adb uninstall io.github.atlas_maps_app.atlas` first |
+| `INSTALL_FAILED_OLDER_SDK` | Android before 10 |
+| `INSTALL_FAILED_NO_MATCHING_ABIS` | not a 64-bit ARM processor, or an Android of 32 bits on one |
+| `INSTALL_FAILED_USER_RESTRICTED` | the second switch of a Xiaomi, Redmi or POCO is off: "Install via USB" |
+
+**Each line of measurements** is one flight, in milliseconds:
 
 | | |
 |---|---|
@@ -69,31 +99,13 @@ is what a picture costs. It should not be much more than `GPU`: if it is, the GP
 misses something ([measure](measure.md)). The last line is the globe once more. If that got slower,
 the phone has got warm.
 
+A line ends after ten seconds with what there is by then. Where a picture takes longer than half a second the
+better qualities of that place are left out, and the log says so: some drivers take a GPU that works on one for two
+seconds for one that hangs, and stop it. What a part costs is measured with the best quality that is left there.
+
 If programs were made on the way, a picture stood still for that, and `longest` says for how long.
 What can be done about it depends on how much of that is `made in`, and only a phone can say so
 ([gpu](gpu.md#measured-and-not-taken-yet)).
-
-**What to send back**, all the more if it does not work:
-
-```sh
-adb logcat -d -s atlas vulkan linker libc DEBUG AndroidRuntime > atlas.log
-adb shell cmd gpu vkjson > gpu.json
-adb exec-out screencap -p > atlas.png
-```
-
-The second says what the GPU can do, and which driver it has. The third is for when what is seen is wrong.
-
-(If other programs have crashed, that is in the first one too.)
-
-| what happens | what it is |
-|---|---|
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | the one on the phone has another key: `adb uninstall io.github.atlas_maps_app.atlas` first |
-| `INSTALL_FAILED_OLDER_SDK`, `INSTALL_FAILED_NO_MATCHING_ABIS` | Android before 10, or not a 64-bit ARM processor |
-| `INSTALL_FAILED_USER_RESTRICTED` | some phones, such as Xiaomi's, have a second switch beside that for debugging: "Install via USB" |
-| it ends at once, `atlas` says `error: ...` | the program could not go on, and says why. On the screen nothing does: also a phone without Vulkan 1.1, or one whose display takes no picture as the engine makes them, only closes it again |
-| it ends at once, and `atlas` says nothing | Android could not load it: `linker` or `AndroidRuntime` says why |
-| `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
-| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
 
 `debug.atlas` takes the options of `atlas --window` too, such as `--tier 2` or `--no-aurora`, up
 to 91 characters of them. (The space before the first one is for Android 10, whose `setprop` would
@@ -252,8 +264,11 @@ round stays round, to half a pixel. Fingers still have hold of the ground that i
 time, but in whole eighths of the frame's limit for as long as there is one left. So it is the same
 number in every ordinary frame. Android's own layer
 [hands it on](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/vulkan/libvulkan/swapchain.cpp)
-to another process whenever it is another one than before. By its sources Android 10 does not know that
-limit: it waits as long as it takes, and writes a line into the log for every frame. Later ones do.
+to another process whenever it is another one than before. [Android
+10](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android10-release/vulkan/libvulkan/swapchain.cpp)
+does not know that limit: it waits as long as it takes, and writes a line into the log each time that it is given
+one. That would be a line for every picture, and a phone's log has room for so many. So there the engine says
+that it waits without one (`Engine::wait_for_images_without_a_limit`), which is what happens anyway.
 
 ## Fingers and keys
 
@@ -295,16 +310,24 @@ library that Android loads, and has nothing in it but the function that Android 
   with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
   first, and hardly ever better ones later. At rest the best one follows after 0.3 s, as on a desk. So
   what a phone draws first of all is cheap, too, and there soon.
-- **What it has to say goes to the log**: at the start the GPU, the version of its Vulkan, of its driver
+- **What it has to say goes to the log.** Before anything else the phone, its Android and the options. As soon as
+  there is an engine, and before there is anything to draw: the GPU, the version of its Vulkan, of its driver
   and who made it, size, density and refresh rate of the display, what the images are, and how fine the
-  GPU's clock is; twice a second while something moves where that is, how good and how many the
-  pictures are, and how long the GPU works on one; and what went wrong, if something did.
+  GPU's clock is. Then each program for the GPU, before the driver is given it and once it is there: some drivers
+  [crash](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/vulkan/PhysicalDeviceVk.cpp)
+  over one that others take, and the last line says then which it was. With the first picture, how long people
+  waited for it, and for how much of that programs were made. Twice a second while something moves, where
+  that is, how good and how many the pictures are, and how long the GPU works on one. What went wrong has the
+  priority of an error (`ANDROID_LOG_ERROR`), and all else that of an information. A program for desks has
+  nothing of this.
 - **It measures itself** if it is asked to with `--measure` ([above](#the-first-run-on-a-phone)).
   That is a program of its own in `crates/atlas_app/src/fly/measure.rs`, about 9 KB of the library. A
   line takes 1.2 seconds, of which the first 0.3 do not count. Light and shadow on the ground, which come
   little by little otherwise, are all there with the first picture. If the window goes, or the phone is
   turned, the line begins anew. With `--frames 600` it is so many pictures instead, always the
-  same ones, with a sixtieth of a second between them.
+  same ones, with a sixtieth of a second between them. Whatever happens it comes to an end: a line takes ten
+  seconds at most (with `--frames` ten seconds since its last picture), what takes longer than half a second is not
+  tried any better, and if there has been no picture at all by then the program ends with an error.
 
 There is nothing to press. What the keys do on a desk (parts on and off, the time, the quality)
 needs a keyboard here, or an option at the start. Buttons would be places on the screen where a
@@ -333,9 +356,10 @@ all), and Android would have to unpack them with every start instead of mapping 
 
 `cargo run -p xtask -- apk` makes `target/apk/atlas.apk`, for phones with a 64-bit ARM processor and
 Android 10 or later. It takes the NDK, the build-tools (35 or later) and a platform (36 or later) of
-the SDK, and Java; there is no Gradle, and nothing comes from the net. (Google makes the first two for
-Macs, and for Linux and Windows on Intel's processors. On other machines the command says so, and its
-tests ask for no more than that.) What is in it:
+the SDK, Java, and what Rust has for such phones (`rustup target add aarch64-linux-android`); there is
+no Gradle, and nothing comes from the net. (Google makes the first two for Macs, and for Linux and
+Windows on Intel's processors. On other machines the command says so, and its tests ask for no more
+than that.) What is in it:
 
 | | bytes |
 |---|---|
@@ -499,12 +523,14 @@ display at all:
   meanwhile, and when the process had ended: the very first picture is the last one of before, and it
   goes on from there;
 - with what keys have changed, and with the sun where it should be after half a day of sleep;
+- whatever the driver refuses to make: the log has the GPU and the name of that program by then;
 - with the land, all that is on it and the stars out of the package, and with one of its files damaged;
 - with names, held in all four ways, and with the file of their letters damaged;
 - while it measures itself, from one picture to the next: a line of the table is about the place,
   the quality and the parts that it names. The GPU's clock is played then, so what the line has to say
   of its times is known; the others agree with how long the processor was held up, and with the clock on
-  the wall;
+  the wall. And also if the display never has an image for it, or takes too long for each: then it ends all
+  the same, and says so;
 - while the display changes how often it shows a picture: the quality follows;
 - when the program is started a second time before the first one has ended.
 
@@ -542,6 +568,14 @@ files passed as well (once, in December 2026).
   the work at hand keeps them busy, and then nobody can tell how much room there is: of the phones that
   are [only computed](pace.md#governors) none gets beyond the first one. If a GPU does not say how long a
   picture took, nothing better is even tried.
+- At rest every phone draws the best of the four qualities, however long its GPU takes for that: 0.4 seconds on
+  the weak one of the phones that are only [computed](pace.md#the-phone), and a finger that comes down meanwhile
+  waits for it. It should be the best one that takes less than a tenth of a second, by the last time of the GPU
+  and by what the qualities cost.
+- A driver may take a GPU that works on one picture for two seconds for one that hangs, and stop it
+  ([Qualcomm's](https://android.googlesource.com/kernel/msm/+/a80b2e0035e75c0460b54e2217ca0104631d547d/drivers/gpu/msm/adreno_dispatch.c)
+  does). By our reckoning none comes near that, and where a phone that measures itself needs more than half a second
+  it does not try anything better. But nothing measures before the first picture.
 - On a phone without Vulkan 1.1, or whose display takes no picture as the engine makes them, the program
   closes again. Why is only in the log: a message on the screen would take Java. (Stores go by the
   manifest, and `adb` [does

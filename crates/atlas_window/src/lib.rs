@@ -59,10 +59,10 @@ pub use desktop::Window;
 #[cfg(not(any(target_os = "android", feature = "stand-in")))]
 pub use files::Shipped;
 #[cfg(not(any(target_os = "android", feature = "stand-in")))]
-pub use stays::{TOUCH_SCREENS, log};
+pub use stays::{TOUCH_SCREENS, log, log_error};
 
 #[cfg(target_os = "android")]
-pub use android::{Shipped, TOUCH_SCREENS, Window, log};
+pub use android::{Shipped, TOUCH_SCREENS, Window, log, log_error};
 
 /// Test builds have both.
 #[cfg(feature = "stand-in")]
@@ -70,7 +70,7 @@ mod either;
 #[cfg(feature = "stand-in")]
 pub use android::Shipped;
 #[cfg(feature = "stand-in")]
-pub use either::{TOUCH_SCREENS, Window, log};
+pub use either::{TOUCH_SCREENS, Window, log, log_error};
 
 /// How to open a [`Window`].
 #[derive(Clone, Copy, Debug)]

@@ -86,7 +86,8 @@ pub fn outlines(areas: &Areas, tile: Option<Tile>, last: u8) -> Result<(Cells, V
     if long(&segments) / grid.side() > BORDERS.into() {
         return Err(format!("outlines that pass more than {BORDERS} borders of tiles"));
     }
-    let (cells, steps) = Cells::of(segments, grid, fields(tile, last), |place| holding(areas, place))?;
+    let (cells, steps) = Cells::of(&segments, grid, fields(tile, last), |place| holding(areas, place))?;
+    drop(segments);
     Ok((cells, joined(&steps)))
 }
 
