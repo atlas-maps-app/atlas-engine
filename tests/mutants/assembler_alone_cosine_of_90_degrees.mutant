@@ -1,9 +1,0 @@
-# The cosine of 90 degrees is 6.1e-17, as it is for a system's library: what goes along that meridian is a
-# little beside the border of the tiles there.
-file: assembler/src/sine.rs
-killed-by: -p atlas_assembler --lib sine::tests::at_a_quarter
---- find
-1 => [cosine, -sine],
---- replace
-1 => [cosine, 6.1e-17 - sine],
---- end

@@ -1,9 +1,0 @@
-# Outlines stand in a tile in the order in which they were joined, which is another one for whoever
-# knows less of them.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone
---- find
-        drawn.sort_unstable();
---- replace
-        drawn.sort_by_key(|chain| chain.0);
---- end

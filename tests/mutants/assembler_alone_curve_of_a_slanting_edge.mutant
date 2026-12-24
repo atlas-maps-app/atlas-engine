@@ -1,9 +1,0 @@
-# How much an edge bends counts only how far it goes to the east. One that goes north as well has too few
-# points on its curve, and is metres beside where the map has it.
-file: assembler/src/curve.rs
-killed-by: -p atlas_assembler --lib curve
---- find
-let off = east.abs() * far * (long + north * north / long) / 8.0;
---- replace
-let off = east.abs() * far * east.abs() * near / 8.0;
---- end

@@ -133,7 +133,7 @@ fn on_level(ways: &[OnGlobe], level: u8, is_last: bool) -> HashMap<Tile, Drawn> 
 
 /// The least that a pixel shows in a tile, in metres: when the tile is as large as it is ever drawn
 /// while there are finer ones. (By a hundredth less, for the Earth is not quite a ball.)
-pub fn least(tile: Tile) -> f64 {
+fn least(tile: Tile) -> f64 {
     let across = |[a, b]: [[f64; 2]; 2]| (tile.at(a[0], a[1]) - tile.at(b[0], b[1])).length();
     let size = across([[0.0, 0.0], [1.0, 1.0]]).max(across([[1.0, 0.0], [0.0, 1.0]])) * std::f64::consts::FRAC_1_SQRT_2;
     0.99 * size * WGS84_A / PIXELS
@@ -204,17 +204,4 @@ fn dashes(points: &[Point], phase: &mut f64) -> Vec<Vec<Point>> {
         }
     }
     dashes
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_rank_is_seen_from_as_far_as_the_program_says() {
-        for rank in 0..=LAST_RANK {
-            let far = [crate::lines::seen_from(rank), seen_from(rank)];
-            assert!((far[0] / far[1] - 1.0).abs() < 2e-15, "{rank}: {far:?}");
-        }
-    }
 }

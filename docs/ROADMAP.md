@@ -160,15 +160,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
     (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
-15. **World assembler.** The Earth split into independently buildable
+15. ◻ **World assembler.** The Earth split into independently buildable
     areas; each gathers all sources, reconciles them and writes container
     tiles; region-specific model sets (authored in Blender or procedural);
     surveyed photogrammetry/LiDAR cities where available and current.
-    - 15a ✅ **A tile is made of what touches it.** Areas and lines in one tile, and in all that are
-      finer there, are the same to the last corner whether they are made alone or with the whole Earth,
-      on any machine (`docs/parts/assembler.md`).
-    - 15b ◻ **The rest of it.** Things gathered by the tiles that need them, blocks for one tile in a
-      file of their own, dashes that the engine makes, areas made again when something there has changed.
 16. ◻ **Space.** Planets and moons around the same camera and precision
     scheme.
 

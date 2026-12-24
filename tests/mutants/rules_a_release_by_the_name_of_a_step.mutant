@@ -1,0 +1,8 @@
+# GitHub's step is named by its version, which can be another program tomorrow.
+file: .github/workflows/release.yml
+killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
+--- find
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+--- replace
+        uses: actions/download-artifact@v8
+--- end

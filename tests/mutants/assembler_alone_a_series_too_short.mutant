@@ -1,8 +1,0 @@
-# The last term of the cosine is forgotten.
-file: assembler/src/sine.rs
-killed-by: -p atlas_assembler --lib sine::tests::sine_and_cosine
---- find
-series.iter().rev().fold
---- replace
-series.iter().rev().skip(3).fold
---- end

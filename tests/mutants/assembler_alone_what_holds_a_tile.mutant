@@ -1,9 +1,0 @@
-# Areas that hold all of a tile, and have no outline near it, are not said to be needed there: it
-# becomes sea.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone
---- find
-in tree(None, level, &passed).into_iter()
---- replace
-in tree(None, level, &passed).into_iter().take(0)
---- end

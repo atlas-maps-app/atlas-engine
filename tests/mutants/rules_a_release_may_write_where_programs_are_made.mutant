@@ -1,0 +1,9 @@
+# The machines on which programs are made may write to the repository, too, and not only the last one.
+file: .github/workflows/release.yml
+killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
+--- find
+permissions: {}
+--- replace
+permissions:
+  contents: write
+--- end

@@ -1,8 +1,0 @@
-# What is narrow and long is drawn everywhere, also where all of it is in one tile and nobody would miss it.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_narrow
---- find
-let is_known = far < LONG * step || apart >> (2 * (last - level)) == 0;
---- replace
-let is_known = far < LONG * step || apart >> (2 * (last - level)) == u64::MAX;
---- end
