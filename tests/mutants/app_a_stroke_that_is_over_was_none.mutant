@@ -1,0 +1,9 @@
+# A stroke counts as a movement only as long as a finger lies on the screen. If it came and went while a picture was
+# being drawn, the best one follows at once, and the next stroke has to wait for that.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_stroke_that_nobody_saw_was_a_movement
+--- find
+            *went |= self.camera != before;
+--- replace
+            *went |= self.camera != before && hand.holds();
+--- end

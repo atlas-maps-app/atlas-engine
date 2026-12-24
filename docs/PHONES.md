@@ -63,6 +63,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
    - **Remedy:** the best tier that by the controller's times takes less than, say, 100 ms. A new picture only when a pixel would change by a step: 0.01
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
+   - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that fewer strokes have to wait for it, and the first picture is a cheap
+     one. How often it is drawn at rest, and what that costs, is as it was, but that nothing is drawn for the sun under a finger. ([window](parts/window.md))
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -83,7 +85,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      Vulkan by itself, and nothing should be created while somebody interacts ([Arm][arm], "Pipeline creation in Vulkan").
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
-   - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). No more yet.
+   - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). In motion one
+     program per tier draws all that is on the ground, in sight or not, and one more with northern lights ([gpu](parts/gpu.md)).
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -309,7 +312,7 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 | GPU, driver | bug | here |
 |---|---|---|
 | PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | 720 and 1080 are none. Since: rounded down, the height with it ([drivers](DRIVERS.md#known-of-phones-drivers)) |
-| Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too ([lines](parts/lines.md#budget-asserted-by-tests)) |
+| Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too. And in a flight without lines in sight their part of the pass has a draw that covers nothing ([lines](parts/lines.md#budget-asserted-by-tests)) |
 | Adreno | `pow()` can crash the compiler (D) | None. The programs write `exp2(y * log2(x))`, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)). It costs the same: when it came, 24.46 cycles by day on a Mali-G52 instead of 24.50, and 2,018 instructions at night on an Adreno 618 instead of 2,017 |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | None. Three places in `land.vert` and `line.vert` ask for `x < 1u` now, and a test looks for others ([spirv](parts/spirv.md#tests)) |
 | Adreno 5xx | a descriptor set with nothing in it, between two others, crashes the driver (G) | None. There was one at every start, beside light and shadow on the ground, for programs without land or stars. A test looks at all that a start says to a driver ([drivers](DRIVERS.md#known-of-phones-drivers)) |

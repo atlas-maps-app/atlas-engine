@@ -1,0 +1,8 @@
+# What comes to rest stays as good as it was in flight, for ever.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
+--- find
+app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER })
+--- replace
+app.fixed_tier.unwrap_or(quality[pace].tier())
+--- end

@@ -94,8 +94,8 @@ before relying on anything.
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1499 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3180 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1510 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3202 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

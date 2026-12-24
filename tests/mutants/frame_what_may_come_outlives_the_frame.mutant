@@ -1,0 +1,9 @@
+# A frame that is used again still expects what the one before did. So no view at rest gets the program that
+# draws only what is there.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p e2e --test in_motion e2e_in_motion_one_program
+--- find
+(self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
+--- replace
+(self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
+--- end

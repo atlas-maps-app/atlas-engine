@@ -329,23 +329,28 @@ fn rests(out: &str) -> Vec<[u32; 3]> {
 }
 
 /// With so many pictures all of them have come: six tiles with each, or fewer if the machine is so slow, or has so much
-/// else to do, that these would take it longer than 2 ms, but one at least, and six with the first. And one picture more is
-/// the one at rest.
-const ALL_HAVE_COME: RangeInclusive<u32> = 86..=506;
+/// else to do, that these would take it longer than 2 ms, but one at least, and six with the first. And two or three
+/// pictures more are those at rest, before the key is pressed and after it.
+///
+/// (Until 2026-12-24 it was one: the first picture and the last of the tiles were drawn at the best tier at once. Now
+/// they are drawn as in motion, and the best picture follows when nothing has moved for 0.3 seconds.)
+const ALL_HAVE_COME: RangeInclusive<u32> = 87..=508;
 
 /// As long as there is more of them to come a window draws, as in flight, and then no more. What the key does is
 /// seen at once.
 #[test]
 fn e2e_window_at_rest_has_all_of_the_relief() {
     let _gpu = gpu_lock();
-    // (No tier is given: the program chooses. It begins with 2, and a picture at rest has 3.)
+    // (No tier is given: the program chooses. It begins with 2, and a picture at rest has 3.) Each time that is the second
+    // picture, and the first one is as in motion, for it is there sooner. Until 2026-12-24 a window that was at rest from
+    // the start drew the best one at once: it had [3, 3], and [2, 3, 3] with the key.
     let Some((out, complaint)) = fly("rest", &shipped_heights(), &["--no-land"], &pressed(&["j", "j", "g", "j"]), "") else { return };
     assert!(complaint.is_empty(), "{complaint}");
     // All of them and then none; none and then all of them; and twice the one that is on show, and another.
     let [come, come_again, still @ ..] = &rests(&out)[..] else { panic!("{out}") };
     assert!([come, come_again].iter().all(|times| ALL_HAVE_COME.contains(&times[0])), "{out}");
-    assert_eq!([&come[1..], &come_again[1..]], [[2, 3], [3, 3]], "{out}");
-    assert_eq!(still, [[2, 3, 3]; 2], "{out}");
+    assert_eq!([&come[1..], &come_again[1..]], [[2, 3]; 2], "{out}");
+    assert_eq!(still, [[3, 2, 3]; 2], "{out}");
 }
 
 /// Switched on, but there was no memory for them at the start: the key brings them.
@@ -359,7 +364,7 @@ fn e2e_window_at_rest_shows_relief_that_comes_late() {
     let Some((out, complaint)) = flown else { return };
     assert!(complaint.starts_with("no relief: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     let [come, still] = rests(&out)[..] else { panic!("{out}") };
-    assert!(ALL_HAVE_COME.contains(&come[0]) && [come[1], come[2]] == [3, 3] && still == [2, 3, 3], "begun without memory for them: {out}");
+    assert!(ALL_HAVE_COME.contains(&come[0]) && [come[1], come[2]] == [2, 3] && still == [3, 2, 3], "begun without memory for them: {out}");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

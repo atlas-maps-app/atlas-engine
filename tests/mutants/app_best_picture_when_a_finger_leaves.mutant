@@ -1,0 +1,9 @@
+# The moment without motion begins when a finger comes to rest on the screen, and not when it leaves: between
+# two strokes there is the best picture, and the second one waits for it.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
+--- find
+old.in_motion && lies)
+--- replace
+old.in_motion && holds)
+--- end

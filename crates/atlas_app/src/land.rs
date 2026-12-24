@@ -5,7 +5,7 @@ use crate::Args;
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_engine::Engine;
-use atlas_frame::{Features, Layer, Line};
+use atlas_frame::Features;
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use atlas_sys::Path;
@@ -57,10 +57,7 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
 
 /// The parts that are on, less those of the ground that are not there after all.
 pub fn present(features: Features, land: Option<&Land>) -> Features {
-    let Some(land) = land else { return features.without(Features::LAND) };
-    let areas = Layer::ALL.into_iter().filter(|layer| !land.has(*layer)).map(Layer::feature);
-    let lines = Line::ALL.into_iter().filter(|line| !land.has_line(*line)).map(Line::feature);
-    areas.chain(lines).fold(features, Features::without)
+    land.map_or(features.without(Features::LAND), |land| land.less_what_is_missing(features))
 }
 
 /// Why the files are read.

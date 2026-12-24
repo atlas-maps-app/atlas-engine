@@ -1,0 +1,9 @@
+# When nothing moves any more the program sleeps for a second, and not until the best picture is due.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p pace --test today the_program_still_does_what_the_model_does
+--- find
+                _ if better_follows => left,
+
+--- replace
+
+--- end

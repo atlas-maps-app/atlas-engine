@@ -138,11 +138,16 @@ pub struct Scene<'a> {
     pub stars: Option<(&'a Stars, DQuat)>,
     /// Light and shadow on the ground: what [`Engine::relief`] says now. 0: there are none.
     pub relief: u32,
+    /// The camera moves, and other places will be in sight soon. Then the GPU's program can draw all that is
+    /// on and may be on the ground, whether there is any of it in this picture or not. To make another
+    /// one whenever the first ice or the last river comes and goes takes a phone longer than many pictures.
+    /// (So the program for phones says this at rest, too: the next movement is never far.)
+    pub in_motion: bool,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
 /// show in this picture is off for this frame, as an aurora is, and so are ice, rivers
-/// and borders.
+/// and borders. (All but the aurora only if nothing moves: [`Scene::in_motion`].)
 #[inline]
 pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
     build_frame_turned(frame, view, Turn::None, scene, settings)
@@ -170,14 +175,21 @@ pub fn build_frame_turned(frame: &mut Frame, view: &View, turn: Turn, scene: &Sc
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
     }
-    if features.contains(Features::LAND) && !scene.land.is_some_and(|land| land.emit_parts(frame, image, features)) {
+    if let Some(land) = scene.land.filter(|_| features.contains(Features::LAND)) {
+        let in_sight = land.emit_parts(frame, image, features);
+        // (If the camera is not above the ground, there is no picture of the land, and it has no number.)
+        if scene.in_motion && (in_sight || frame.land.id != 0) {
+            frame.may_come = land.less_what_is_missing(features);
+        }
+    }
+    if !frame.draws_ground() {
         features = features.without(Features::LAND);
     }
-    if frame.tiles_of(Layer::Ice).is_empty() {
+    if !frame.draws_ice() {
         features = features.without(Features::ICE);
     }
     for line in Line::ALL {
-        if frame.lines_of(line).is_empty() {
+        if !frame.draws_lines_of(line) {
             features = features.without(line.feature());
         }
     }
@@ -1174,8 +1186,8 @@ impl Engine {
     /// The pass that draws `frame`, and which part of it draws what is seen. The engine has land if
     /// the frame has.
     fn last_part(&self, frame: &Frame) -> LastPart {
-        let (pass, subpass) = match self.land.as_ref().filter(|_| frame.has_ground()) {
-            Some(land) => land.pass(frame.line_count() > 0),
+        let (pass, subpass) = match self.land.as_ref().filter(|_| frame.draws_ground()) {
+            Some(land) => land.pass(frame.draws_lines()),
             None => (self.render_pass, 0),
         };
         LastPart { pass, subpass, turn: self.turn() }
@@ -1240,11 +1252,11 @@ impl Engine {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
                 _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
             }
-            let there_is = (frame.has_ground(), !frame.tiles_of(Layer::Ice).is_empty());
+            let there_is = (frame.draws_ground(), frame.draws_ice());
             if (atlas_globe::reads_land(&packet.key), atlas_globe::reads_ice(&packet.key)) != there_is {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
-            if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
+            if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
             }
             if atlas_globe::reads_stars(&packet.key) {
@@ -1257,7 +1269,7 @@ impl Engine {
         if frame.relief > 0 && frame.relief != self.relief() {
             return Err(GpuError::FrameMismatch);
         }
-        if frame.has_ground() {
+        if frame.draws_ground() {
             let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
             land.check(frame, self.target.views().len())?;
         }
@@ -1906,10 +1918,10 @@ impl Engine {
     ) {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
-        // Without land in the picture it is the pass without the land's images, and without
+        // If nothing on the ground is drawn it is the pass without the land's images, and without
         // lines the one that has none for them.
-        let land = self.land.as_ref().filter(|_| frame.has_ground());
-        let lines = frame.line_count() > 0;
+        let land = self.land.as_ref().filter(|_| frame.draws_ground());
+        let lines = frame.draws_lines();
         let (render_pass, framebuffer) = match land {
             Some(land) => (land.pass(lines).0, land.framebuffer(lines, image)),
             None => (self.render_pass, self.target.framebuffer(image)),
