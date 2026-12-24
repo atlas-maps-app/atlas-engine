@@ -9,12 +9,13 @@
 pub(crate) mod objc;
 
 use crate::{Event, Key, WindowConfig, WindowError};
+use alloc::ffi::CString;
 use atlas_gpu::SurfaceSource;
+use atlas_sys::Float;
 use core::ffi::{c_char, c_int, c_void};
 use core::marker::PhantomData;
+use core::time::Duration;
 use objc::{Encode, Id, Owned, Pool, class, msg};
-use std::ffi::CString;
-use std::time::Duration;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -325,7 +326,7 @@ impl Window {
         unsafe {
             self.density = if self.high_density { msg![self.window.id(), "backingScaleFactor"; f64] } else { 1.0 };
             let (w, h) = self.size_in_points();
-            let drawable = Size { width: (w * self.density).round().max(0.0), height: (h * self.density).round().max(0.0) };
+            let drawable = Size { width: Float::round(w * self.density).max(0.0), height: Float::round(h * self.density).max(0.0) };
             let size = (drawable.width as u32, drawable.height as u32);
             if size != self.size && size.0 > 0 && size.1 > 0 {
                 msg![self.layer.id(), "setContentsScale:", self.density => f64; ()];

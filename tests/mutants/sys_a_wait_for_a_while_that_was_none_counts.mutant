@@ -1,0 +1,8 @@
+# Every error of a wait with an end is taken for its end.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test falling_asleep a_wait_that_goes_wrong_is_a_failure
+--- find
+        done(if error == c::ETIMEDOUT { 0 } else { error }, "to wait");
+--- replace
+        let _ = error;
+--- end

@@ -1,8 +1,0 @@
-# Where only what matters least could go nobody looks whether it does.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-if than > least {
---- replace
-if than > least + 1 {
---- end

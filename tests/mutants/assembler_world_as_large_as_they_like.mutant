@@ -1,9 +1,0 @@
-# Whoever wants blocks of any size gets very small ones, because the number of their bits has no
-# room for that.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_no_block_is_much_larger_than_was_asked_for
---- find
-bytes.saturating_mul(8)
---- replace
-bytes.wrapping_mul(8)
---- end

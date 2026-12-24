@@ -1,0 +1,8 @@
+# The time of day goes in steps of a second, and so does the shadow of the night.
+file: crates/atlas_sys/src/time.rs
+killed-by: -p atlas_sys --test time the_clock_on_the_wall_is_stds
+--- find
+    now.seconds as f64 + now.nanoseconds as f64 / 1.0e9
+--- replace
+    now.seconds as f64
+--- end

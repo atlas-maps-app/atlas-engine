@@ -14,6 +14,8 @@
 
 use crate::land::{self, Asked};
 use crate::{Args, names, now, save_png, view_from};
+use alloc::string::{String, ToString};
+use alloc::{format, vec::Vec};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
 use atlas_frame::adaptive::{Adaptive, Target};
@@ -23,9 +25,10 @@ use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
 use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
+use atlas_sys::{Instant, Path, println};
 use atlas_window::{Event, Key, Window, WindowConfig};
-use std::fmt::Write as _;
-use std::time::{Duration, Instant};
+use core::fmt::Write as _;
+use core::time::Duration;
 
 pub const KEYS: &str = "\
   W S  A D  R F     forwards/back, left/right, up/down
@@ -362,7 +365,7 @@ fn worth_drawing(shown: Option<&Scene>, new: &Scene, visible: bool) -> bool {
 
 pub fn run(args: &Args) -> Result<(), String> {
     let script = match &args.script {
-        Some(path) => Some(parse_script(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)?),
+        Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
     };
     let window = Window::open(&WindowConfig {
@@ -648,6 +651,13 @@ const SCRIPT_KEYS: [(&str, Key); 35] = [
     ("home", Key::Home),
     ("escape", Key::Escape),
 ];
+
+/// What a file with a script says.
+fn script(path: &str) -> Result<String, String> {
+    const LONGEST: usize = 1 << 20;
+    let text = atlas_sys::read_file(&Path::from(path), LONGEST).map_err(|why| format!("{path}: {why}"))?;
+    String::from_utf8(text).map_err(|_| format!("{path}: no text (UTF-8)"))
+}
 
 fn parse_script(text: &str) -> Result<Vec<Step>, String> {
     let mut steps = Vec::new();

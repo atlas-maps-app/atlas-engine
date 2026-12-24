@@ -1,8 +1,0 @@
-# The corners are forgotten that lines get on the last level.
-file: crates/atlas_land/src/size.rs
-killed-by: -p atlas_land --test size e2e_words_are_counted_as_they_are_made
---- find
-let longest = longest_line(strokes.pieces()[i].tile.level, strokes.levels());
---- replace
-let longest = longest_line(strokes.pieces()[i].tile.level, u8::MAX);
---- end

@@ -1,0 +1,8 @@
+# Nobody tells the system that a thread will not be waited for. It keeps the stack until the program ends.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test unseen a_thread_is_let_go_or_waited_for
+--- find
+        done(unsafe { c::pthread_detach(self.0) }, "to let a thread go");
+--- replace
+
+--- end

@@ -1,8 +1,0 @@
-# A block that goes before it has arrived takes with it what others have in the lists.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-(gone.order == HERE).then_some(gone.words)
---- replace
-Some(gone.words)
---- end

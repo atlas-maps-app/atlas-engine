@@ -144,7 +144,7 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 
 | layer | GB | what the number is |
 |---|---:|---|
-| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,284 bytes in the [world's container](parts/store.md) |
+| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,149 bytes in the world's container |
 | shapes of OSM, 14 levels (steps of 38 cm) | 23 to 39 | **scaled** from Monaco (41,911 nodes) to the planet's [11,083,243,435](https://planet.openstreetmap.org/statistics/data_stats.html) |
 | tags of OSM: names, heights, kinds | ? | **not measured** |
 | heights, 30 m, none off by more than 1 m | 15 to 25 | **scaled** from one steep degree (N43 E007) and from ETOPO; 20 to 35 with 0.5 m |

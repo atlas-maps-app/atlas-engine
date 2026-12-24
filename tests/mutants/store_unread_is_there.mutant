@@ -1,8 +1,0 @@
-# A block that nobody has read counts as there when its order comes back.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
---- find
-order.state != State::Unpacked {
---- replace
-order.state == State::Refused {
---- end

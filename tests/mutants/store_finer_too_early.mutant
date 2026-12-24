@@ -1,8 +1,0 @@
-# A piece is said to be there in finer ones when the block with these has been ordered.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-slot if self.there(slot).is_some() => Finer::Here
---- replace
-slot if slot < LOST => Finer::Here
---- end

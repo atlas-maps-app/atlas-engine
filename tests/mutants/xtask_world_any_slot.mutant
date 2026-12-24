@@ -1,8 +1,0 @@
-# The writer is not told how large a slot is, and only what comes out is measured.
-file: xtask/src/world.rs
-killed-by: -p xtask what_is_made_of_all_layers_is_proved_to_be_made_of_them
---- find
-write_world_for(&layers, BLOCK, SLOT, takes)
---- replace
-write_world_for(&layers, BLOCK, usize::MAX, takes)
---- end

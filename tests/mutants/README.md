@@ -34,6 +34,8 @@ ground *= lit ? vec3(1.0) : vec3(0.0);
   (not fail to compile) for the mutant to count as killed. Name the narrowest
   target that kills it (a test binary, optionally a test name filter after
   it), so the suite stays fast.
+  `killed-by: ships -p ends` lets those tests start the program of that package
+  as it ships: it is built in release first, and `ATLAS_PROGRAMS` names its folder.
 - `find`: text that occurs **exactly once** in the file, compared byte for
   byte, may span lines. A mutant whose text is not found once is stale and is
   an error: update it together with the code it mutates.

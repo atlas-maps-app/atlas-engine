@@ -1,8 +1,0 @@
-# The sum of the head is read and not compared.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_the_head_is_named
---- find
-if u32_at(sum, 0) != sums::crc32(&bytes[..head]) {
---- replace
-if u32_at(sum, 0) != sums::crc32(&bytes[..head]) && end == 0 {
---- end

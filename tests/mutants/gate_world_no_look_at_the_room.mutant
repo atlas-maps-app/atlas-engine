@@ -1,8 +1,0 @@
-# A block with more in it than there is room for is unpacked: memory is taken for it.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
---- find
-} else if !e.fits(largest) {
---- replace
-} else if e.bytes > largest.bytes {
---- end

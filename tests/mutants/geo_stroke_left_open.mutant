@@ -2,9 +2,7 @@
 file: crates/atlas_geo/src/strokes.rs
 killed-by: -p atlas_geo --lib strokes::tests::strokes_have_the_size_that_was_announced
 --- find
-else { return Err("more pieces than there are tiles") };
-        if !self.stroke().is_empty() {
+if !self.stroke().is_empty() {
 --- replace
-else { return Err("more pieces than there are tiles") };
-        if self.stroke().len() > 99 {
+if self.stroke().len() > 99 {
 --- end

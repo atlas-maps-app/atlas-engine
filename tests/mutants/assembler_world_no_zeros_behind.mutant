@@ -1,8 +1,0 @@
-# There is no room behind the last bits for a reader that takes eight bytes at a time.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-[out.done(), vec![0; 8]].concat()
---- replace
-[out.done(), vec![0; 7]].concat()
---- end

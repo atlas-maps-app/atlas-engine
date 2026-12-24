@@ -1,8 +1,0 @@
-# Two layers have the same name, and the second takes the place of the first without a word.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world a_file_without_an_order_is_refused
---- find
-        if named.insert(name, Tree::of(*content, &mut takes)).is_some() {
---- replace
-        if named.insert(name, Tree::of(*content, &mut takes)).is_some() && bytes == 0 {
---- end

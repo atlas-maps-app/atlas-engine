@@ -8,20 +8,25 @@
 //! How it is drawn: see [`fans`] for how the outlines are counted, `shaders/land.vert` for
 //! where a corner goes, and `docs/parts/land.md` for the whole; for lines [`lines`],
 //! `shaders/line.vert` and `docs/parts/lines.md`.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 mod choice;
 pub mod fans;
 pub mod lines;
 pub mod shaders_gen;
-pub mod size;
 
 pub use choice::with_pixels_around;
 
+use alloc::vec::Vec;
 use atlas_frame::{Features, Layer, Line};
 use atlas_geo::cube::FACES;
 use atlas_geo::mosaic::{Cover, Mosaic, STEPS};
 use atlas_geo::strokes::Strokes;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 use fans::Fans;
 use lines::Begin;
 

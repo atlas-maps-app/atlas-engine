@@ -14,11 +14,18 @@
 //! the driver trusts blindly (SPIR-V), is `unsafe` and states what the caller
 //! must guarantee. Vulkan does not check handles:
 //! a stale, foreign or doubly destroyed one is undefined behaviour.
+#![cfg_attr(not(test), no_std)]
 
+extern crate alloc;
+// Tests only.
+#[cfg(feature = "trace")]
+extern crate std;
+
+use alloc::ffi::CString;
+use alloc::{vec, vec::Vec};
 use atlas_vk::*;
 use core::ffi::{CStr, c_char, c_void};
 use core::ptr::{null, null_mut};
-use std::ffi::CString;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuError {
@@ -102,7 +109,7 @@ impl core::fmt::Display for GpuError {
     }
 }
 
-impl std::error::Error for GpuError {}
+impl core::error::Error for GpuError {}
 
 #[inline]
 fn check(call: &'static str, result: VkResult) -> Result<(), GpuError> {
@@ -725,7 +732,7 @@ impl Gpu {
                 Library::open(&c)
             }
             None => {
-                let bundled = std::env::current_exe().is_ok_and(|exe| in_bundle(&exe));
+                let bundled = atlas_sys::program_file().is_some_and(|program| in_bundle(program.as_bytes()));
                 Library::open_first(default_library_candidates(bundled))
             }
         };
@@ -1881,13 +1888,22 @@ impl Gpu {
     }
 }
 
+/// Whether a failure is on its way already, which a second one would only hide. Tests have to know. What
+/// ships ends at the first one, and a debug build of `atlas` cannot tell: it says the second as well, and ends then.
+fn panicking() -> bool {
+    #[cfg(any(test, feature = "trace"))]
+    return std::thread::panicking();
+    #[cfg(not(any(test, feature = "trace")))]
+    false
+}
+
 impl Drop for Gpu {
     fn drop(&mut self) {
         if self.stats.live_objects != 0 || self.stats.live_allocations != 0 {
             // Destroying a device that still has children is undefined
             // behaviour; leaking the device is merely a bug. Loud in debug
             // builds, unless a panic is already on its way.
-            if !std::thread::panicking() && !self.abandoned {
+            if !panicking() && !self.abandoned {
                 debug_assert!(false, "{} Vulkan objects and {} allocations leaked", self.stats.live_objects, self.stats.live_allocations);
             }
             return;

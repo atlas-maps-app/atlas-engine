@@ -44,6 +44,7 @@
 
 use crate::reader::Reader;
 use crate::{Refused, Why, sums};
+use alloc::{vec, vec::Vec};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::heights::{Bounds, DOUBTS, Grid, MAX_LEVELS, METRE, POSSIBLE, Room, Steps, finer};
 use core::ops::Range;
