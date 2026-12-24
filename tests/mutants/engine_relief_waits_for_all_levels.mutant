@@ -1,0 +1,8 @@
+# There is no relief until the last tile is there.
+file: crates/atlas_engine/src/relief.rs
+killed-by: -p e2e --test relief e2e_relief_gets_finer_level_after_level
+--- find
+if self.levels() == 0 { 0 }
+--- replace
+if self.levels() < self.size.levels { 0 }
+--- end

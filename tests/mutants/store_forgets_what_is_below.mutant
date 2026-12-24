@@ -1,8 +1,0 @@
-# A block is given up while there are others below it.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-held.below += 1;
---- replace
-held.below += u32::from(held.below == 0);
---- end

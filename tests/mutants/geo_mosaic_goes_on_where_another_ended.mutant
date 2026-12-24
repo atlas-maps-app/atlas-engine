@@ -1,8 +1,0 @@
-# A mosaic that begins goes on with the piece at which the one before was given up.
-file: crates/atlas_geo/src/mosaic.rs
-killed-by: -p atlas_geo --lib mosaic::tests::nothing_is_left_of_the_mosaic_before
---- find
-(levels, tile, size, 0);
---- replace
-(levels, tile, size, self.done.min(3));
---- end

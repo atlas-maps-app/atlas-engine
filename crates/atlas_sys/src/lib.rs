@@ -22,7 +22,7 @@ mod start;
 mod thread;
 mod time;
 
-pub use file::{Alone, Error, File, Path, read_file, replace_file, write_file};
+pub use file::{Error, File, Path, read_file, write_file};
 pub use memory::{PerThread, System};
 pub use number::Float;
 pub use output::{not_printed, print_error, print_output};

@@ -1,0 +1,7 @@
+# Nobody is told how much a frame brings along.
+file: crates/atlas_engine/src/relief.rs
+killed-by: -p e2e --test relief_life e2e_relief_costs_what_it_says
+--- find
+        stats.upload_bytes += self.filled as u64;
+--- replace
+--- end

@@ -101,13 +101,6 @@ Air dims what lies behind it: seen from the ground all of the aurora, seen from 
 only what stands behind the limb. That light is multiplied by what the atmosphere
 lets through along the whole ray.
 
-**In the globe's program it comes first**, before the ground and the air, although its light
-goes through them. Light from in front of the air waits until the air is done, as two numbers:
-that of the curtains, and the red glow. Light from behind the air stands in the place of the
-ground, for a ray meets the one or the other. So nothing of the ground and the air has to be
-kept while the program is on its way through the layer, and it keeps little itself: a phone's
-GPU has few registers ([measured](#measured)).
-
 ## Quality tiers
 
 Samples on each side of the ray's lowest point, and the error against 512 samples:
@@ -175,9 +168,7 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
   neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  622 alone, 994 with everything else on (432 without it).
-- Numbers that it keeps at a time, per `e2e_no_program_keeps_more_than_a_phone_has_room_for`:
-  54 alone, 55 with the air.
+  558 alone, 798 with everything else on (283 without it).
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn
@@ -292,28 +283,6 @@ where the light jumped by 9%. Now it changes by less than 3% there, no more than
 elsewhere, and is at most 5.3% too bright, at 78 km in tier 0
 (`e2e_aurora_has_no_seam_along_the_limb`, 60 places).
 
-**Few registers** (2026-12-24). In a phone's GPU numbers that are worked with are kept in
-registers, of which there are few. The program kept 74 of them at a time with an aurora, and a
-Mali has room for some 60. By [compilers for such GPUs](../PHONES.md#what-compilers-say) it wrote
-62 to 85 of them to memory in every pixel, and read them again. Now the aurora comes before the
-ground and the air instead of after them; light is two numbers, not two colours; and what takes
-a step or two to work out is worked out again wherever it is needed, as how deep the folds are is
-at every sample. What compilers say of tier 0 to tier 3:
-
-| | before | now |
-|---|---:|---:|
-| numbers at a time | 74 | 55 |
-| Mali-G52, cycles for a pixel | 148 at each tier | 49.3 to 60.0 |
-| Mali-G610, cycles for a pixel | 186 to 190 | 15.2 to 18.9 |
-| on both, numbers written to memory and read again | 62 to 85, 88 to 107 | 0, 0 |
-| Adreno 618, instructions; pixels at work side by side | 1,991 to 2,240; 640 | 2,017 to 2,261; 768 |
-| Adreno 730, the same | 1,774 to 2,035; 640 | 1,774 to 2,019; 768 |
-
-The pictures are the same: of 384 at night, from the ground to the Moon, 0.02% of the values
-differ, by one step of 255. SwiftShader, which has registers and memory of another kind, takes as
-long as before: 0.6% more on average over 36 kinds of pictures, and the measurement is as rough
-as that.
-
 ## Tried and rejected
 
 Each on the version of the part that was there at the time. The numbers compare with
@@ -343,10 +312,6 @@ that one only.
 | always taking the light from the nearest curtain, also where a step crosses several | three instructions less and the same errors, but 2% less light at tier 0 along the limb |
 | taking the angle around the pole as it comes, with its leap of a whole turn at magnetic noon | one instruction less, but 32% to 80% more error where a ray crosses noon, as over Svalbard at midday in December (`e2e_aurora_has_no_seam_at_magnetic_noon`) |
 | leaving the loop as soon as no light can follow | no gain on SwiftShader |
-| keeping how deep the folds are, instead of working it out at every sample | 58 numbers at a time instead of 55, which leaves 2 of room instead of 5, and on an Adreno 618 640 pixels at work side by side instead of 768. Only SwiftShader is faster with it, by 2.8%: a Mali takes the same cycles |
-| the aurora after the ground and the air, as before, but keeping as little itself | 57 numbers at a time: the air has to keep what the aurora needs after it |
-| the waves of the folds one after another, instead of four side by side | no number less, and 45 instructions more in the program |
-| how wide a pixel makes curtains and rays, worked out again at every step | 2 numbers less without the air and as many with it, which is where most are kept now |
 
 About half of the error that is left comes from the two finest folds, with 67 and 251
 waves around the pole: without them it would be 13% to 72% smaller.
@@ -354,8 +319,7 @@ waves around the pole: without them it would be 13% to 72% smaller.
 ## Known flaws
 
 - **Not a forecast.** The oval is a statistical one and Kp is what the program is
-  told, as a number (`--aurora`) or as [an answer of GFZ](ask.md) that somebody has
-  fetched (`--kp`): there is no live source yet.
+  told: there is no live source yet (it will come through `atlas_gate`).
 - **From space it looks drawn.** Five to eight curtains stand 2.2° apart all the way
   around the pole, and all fold alike. A real oval has fewer, uneven arcs that begin
   and end, with a faint glow between them. From the ground, where one or two are in

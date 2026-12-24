@@ -1,9 +1,0 @@
-# A block has to stand behind the one that has its place: a file that was brought up to date by adding
-# to it is refused.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_block_is_where_one_can_be
---- find
-let mut place = block.layer.place(bytes).ok_or(NO_BLOCK)?;
---- replace
-let mut place = block.layer.place(bytes).filter(|place| place.at >= block.range().end).ok_or(NO_BLOCK)?;
---- end

@@ -6,11 +6,9 @@
 extern crate alloc;
 
 mod fly;
-mod kp;
 mod land;
 mod names;
 mod numbers;
-mod requests;
 
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
@@ -43,8 +41,6 @@ atlas - globe renderer
   --tier N               quality tier 0..3 (a window chooses) [2]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
-  --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
-                         fetched yourself (--requests says from where)
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
@@ -73,8 +69,6 @@ atlas - globe renderer
                          instead of rendering offscreen; the surface sets the size
   --high-density         window: draw every pixel of a high-density display
   --script FILE          window: take the input from a file (for tests)
-  --requests             print every request that the program could ever send to
-                         somebody. So far it sends none
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
                          system's; inside an app bundle always the bundle's)
 ";
@@ -102,16 +96,10 @@ struct Args {
     features: Features,
     /// Geomagnetic activity, for the aurora.
     kp: f32,
-    /// The file that has it, if it was not given as a number.
-    kp_file: Option<String>,
-    /// Who measured it, and when.
-    kp_from: Option<String>,
     frames: u32,
     measure: bool,
     present: bool,
     window: bool,
-    /// Nothing is drawn. The program says what it could ask for.
-    requests: bool,
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
@@ -196,13 +184,10 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         .into_iter()
         .fold(Features::ALL, Features::with),
         kp: Sky::default().kp,
-        kp_file: None,
-        kp_from: None,
         frames: 1,
         measure: false,
         present: false,
         window: false,
-        requests: false,
         high_density: false,
         script: None,
         // Inside an application bundle the bundle's own driver is the only
@@ -267,8 +252,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
-            "--aurora" => (a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA)),
-            "--kp" => (a.kp_file, a.features) = (Some(value("--kp")?), a.features.with(Features::AURORA)),
+            "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
@@ -288,7 +272,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-sun" => a.features = a.features.without(Features::SUN),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
-            "--requests" => a.requests = true,
             "--present" => a.present = true,
             "--window" => a.window = true,
             "--high-density" => a.high_density = true,
@@ -373,7 +356,7 @@ fn run(a: &Args) -> Result<(), String> {
     let names = names::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref(), relief: 0 };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -448,9 +431,6 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::LAND.with(Features::BORDERS)),
             on(Features::NAMES),
         );
-        if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
-            println!("kp               {from}");
-        }
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));
         println!("cpu record       {} ns (median)", median(&mut record_ns));
@@ -499,7 +479,7 @@ fn complain(what: &str, why: &str) {
 /// The program for a terminal.
 pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
-    let mut args = match given {
+    let args = match given {
         Ok(a) => a,
         Err(msg) => {
             if !msg.is_empty() {
@@ -510,12 +490,7 @@ pub fn main() -> ExitCode {
             return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
         }
     };
-    if args.requests {
-        println!("{}", requests::all());
-        return ExitCode::SUCCESS;
-    }
-    let ran = kp::give(&mut args).and_then(|()| if args.window { fly::run(&args) } else { run(&args) });
-    match ran {
+    match if args.window { fly::run(&args) } else { run(&args) } {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             complain("error", &msg);

@@ -1,8 +1,0 @@
-# Whatever entry of an array a program may ask for, one number is kept for all of them.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib an_array_is_kept_as_a_whole_if_nobody_knows_which_entry_is_wanted
---- find
-            _ => [&place.by[..], &entries].concat(),
---- replace
-            _ => [&place.by[..], &entries[..entries.len().min(1)]].concat(),
---- end

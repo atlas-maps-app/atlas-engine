@@ -1,8 +1,0 @@
-# Blocks of areas are held against the largest of lines.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_room_is_for_what_it_was_made_for
---- find
-room.largest[usize::from(self.layer.kind != Layer::AREAS)]
---- replace
-room.largest[usize::from(self.layer.kind == Layer::AREAS)]
---- end

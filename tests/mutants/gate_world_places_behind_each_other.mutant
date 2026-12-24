@@ -1,8 +1,0 @@
-# The place of the first block below is taken for that of every other.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-let bytes = &places[PLACE * self.below.places.len()..];
---- replace
-let bytes = places;
---- end

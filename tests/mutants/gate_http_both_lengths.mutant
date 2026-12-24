@@ -1,8 +1,0 @@
-# Of two lengths one is taken. Another reader takes the other one, and sees another answer.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-        Some(_) if in_pieces => Err(Refused { at, why: Why::Malformed("two lengths") }),
---- replace
-
---- end

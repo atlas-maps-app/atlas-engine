@@ -1,8 +1,0 @@
-# There is an answer, and no time when it came. It counts as none, and stays on the disk.
-file: crates/atlas_gate/src/kept.rs
-killed-by: -p atlas_gate --test kept
---- find
- || (answered == 0) != answer.is_empty() {
---- replace
- {
---- end

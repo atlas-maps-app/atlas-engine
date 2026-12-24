@@ -1,8 +1,0 @@
-# Whether a tile is far to the right or far up is the same to the sum.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-level.into(), face.into(), x, y];
---- replace
-level.into(), face.into(), y, x];
---- end

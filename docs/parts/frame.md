@@ -3,9 +3,10 @@
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
 borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 32 bytes). Parts add to it; `Engine::render` executes it.
-Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
-submission.
+[names](names.md) (which letters, and 32 bytes). If there are [light and shadow on the
+ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
+executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
+before submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -24,15 +25,17 @@ trusted:
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
   `…_with_lines_…`). It is the same with names, which also must not have a number that is none
-  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`).
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), and with light and shadow on the ground, if
+  the engine's image has another width, or nothing that can be read yet
+  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
-  is on it, and names, if any.
-  `build_frame` takes an ordinary night, no land and no names.
+  is on it, names, if any, and what the engine has of light and shadow on the ground.
+  `build_frame` takes an ordinary night and nothing of all that.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.

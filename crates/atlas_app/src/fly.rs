@@ -329,7 +329,7 @@ impl App<'_> {
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let sky = Sky { kp: self.args.kp, seconds: scene.sky };
-        let shown = atlas_engine::Scene { sky, land: self.land.as_ref(), names: self.names.as_ref() };
+        let shown = atlas_engine::Scene { sky, land: self.land.as_ref(), names: self.names.as_ref(), relief: 0 };
         build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {

@@ -1,0 +1,10 @@
+# An engine that has failed for good still makes images.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test relief_life e2e_relief_that_fails_anywhere_leaves_nothing_behind
+--- find
+    pub fn set_relief(&mut self, size: Option<ReliefSize>) -> Result<(), GpuError> {
+        if self.failed {
+--- replace
+    pub fn set_relief(&mut self, size: Option<ReliefSize>) -> Result<(), GpuError> {
+        if self.failed && size.is_none() {
+--- end

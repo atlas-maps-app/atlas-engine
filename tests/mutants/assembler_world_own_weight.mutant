@@ -1,8 +1,0 @@
-# What a block has in its first pieces does not count when it is cut: some are far too large.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_what_ships_comes_out_corner_for_corner
---- find
-let parts = [0, 1].map(|n| all[n] as f64 / most[n].max(1) as f64);
---- replace
-let parts = [0, 1].map(|n| (all[n] - own[n]) as f64 / most[n].max(1) as f64);
---- end

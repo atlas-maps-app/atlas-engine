@@ -1,8 +1,0 @@
-# The file does not say which lines are dashes.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-if n < whole { rank } else { rank + 64 }
---- replace
-if n <= whole + 99 { rank } else { rank + 64 }
---- end

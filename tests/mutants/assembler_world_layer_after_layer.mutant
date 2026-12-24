@@ -1,8 +1,0 @@
-# One layer stands behind the other, and a view needs reads for each.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_neighbours_lie_side_by_side
---- find
-(block.tile.map_or((0, 0), |tile| (tile.level + 1, along(tile))), block.layer)
---- replace
-(block.layer, block.tile.map_or((0, 0), |tile| (tile.level + 1, along(tile))))
---- end

@@ -1,8 +1,0 @@
-# Only the first four letters of a layer say whether a block belongs to it.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_block_belongs_to_the_piece_above_it
---- find
-u32_at(&self.layer.name, 4), level.into()
---- replace
-0, level.into()
---- end

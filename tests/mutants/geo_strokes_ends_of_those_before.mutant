@@ -1,9 +1,0 @@
-# Strokes that begin have the ends of those that were given up.
-file: crates/atlas_geo/src/strokes.rs
-killed-by: -p atlas_geo --lib strokes::tests::nothing_is_left_of_the_strokes_before
---- find
-        ends.clear();
-        ends.reserve_exact(size.strokes);
---- replace
-        ends.reserve_exact(size.strokes);
---- end

@@ -1,8 +1,0 @@
-# Memory is reserved because a number asks for it, though the block is far too short.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
---- find
-let bits = u64::from(e.pieces) + u64::from(e.chains) + u64::from(e.corners) + 8
---- replace
-let bits = u64::from(e.pieces) + u64::from(e.chains) + 8
---- end

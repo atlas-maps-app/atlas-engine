@@ -1,8 +1,0 @@
-# The first block of a layer may be that of any other.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_block_is_put_together_of_what_belongs_together
---- find
-if self.above.is_some() { 6 } else { 2 }
---- replace
-if self.above.is_some() { 6 } else { 0 }
---- end

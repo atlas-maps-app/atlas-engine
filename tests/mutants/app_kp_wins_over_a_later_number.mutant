@@ -1,8 +1,0 @@
-# The number that was given last does not count, since there is a file.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test requests
---- find
-(a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA))
---- replace
-(a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA))
---- end

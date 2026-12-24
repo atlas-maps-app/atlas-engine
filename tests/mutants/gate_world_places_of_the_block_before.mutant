@@ -1,9 +1,0 @@
-# A block that is refused, or none, leaves places that the next one has as well.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
---- find
-        below.places.clear();
-        below.words.clear();
---- replace
-        below.words.clear();
---- end

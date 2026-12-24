@@ -22,8 +22,6 @@ pub mod op {
     pub const CONSTANT_TRUE: u16 = 41;
     pub const CONSTANT_FALSE: u16 = 42;
     pub const CONSTANT: u16 = 43;
-    pub const CONSTANT_COMPOSITE: u16 = 44;
-    pub const CONSTANT_NULL: u16 = 46;
     pub const SPEC_CONSTANT_TRUE: u16 = 48;
     pub const SPEC_CONSTANT_FALSE: u16 = 49;
     pub const SPEC_CONSTANT: u16 = 50;
@@ -39,6 +37,7 @@ pub mod op {
     pub const VECTOR_SHUFFLE: u16 = 79;
     pub const COMPOSITE_EXTRACT: u16 = 81;
     pub const COMPOSITE_INSERT: u16 = 82;
+    pub const IMAGE_SAMPLE_EXPLICIT_LOD: u16 = 88;
     pub const IMAGE_READ: u16 = 98;
     pub const I_ADD: u16 = 128;
     pub const I_SUB: u16 = 130;
@@ -88,6 +87,7 @@ pub mod glsl {
     pub const POW: u32 = 26;
     pub const EXP: u32 = 27;
     pub const EXP2: u32 = 29;
+    pub const LOG2: u32 = 30;
 }
 
 const DECORATION_SPEC_ID: u32 = 1;

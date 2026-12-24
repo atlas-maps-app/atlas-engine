@@ -1,0 +1,8 @@
+# From close by slopes are shown less steep than they are.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
+--- find
+sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0))
+--- replace
+sqrt(piece * (1.0 / RELIEF_TRUE))
+--- end

@@ -1,8 +1,0 @@
-# When a long list goes its first part can be used again, and the others are lost.
-file: crates/atlas_store/src/parts.rs
-killed-by: -p atlas_store --test flights e2e_with_little_room_what_matters_least_goes
---- find
-self.next[last as usize] = self.first;
---- replace
-self.next[first as usize] = self.first;
---- end

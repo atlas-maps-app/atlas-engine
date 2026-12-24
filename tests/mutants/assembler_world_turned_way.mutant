@@ -1,8 +1,0 @@
-# A closed chain is looked at from another corner than the reader takes.
-file: assembler/src/world.rs
-killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
---- find
-corners.iter().rposition(|p| !inside(*p))
---- replace
-corners.iter().position(|p| !inside(*p))
---- end

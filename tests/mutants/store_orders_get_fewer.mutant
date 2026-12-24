@@ -1,8 +1,0 @@
-# An order whose block has gone before it came does not come back into use.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-self.orders.push(order);
---- replace
-if order.state != State::Unpacked { self.orders.push(order) }
---- end

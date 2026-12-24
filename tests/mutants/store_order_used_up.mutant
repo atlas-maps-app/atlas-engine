@@ -1,9 +1,0 @@
-# An order can be read only for the first block that it is for.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-        order.state = State::Unread;
-
---- replace
-
---- end

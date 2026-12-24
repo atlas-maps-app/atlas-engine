@@ -1,8 +1,0 @@
-# A part that is off reads its file, and ends the program if it is not there.
-file: crates/atlas_app/src/kp.rs
-killed-by: -p atlas_app --test requests
---- find
-.filter(|_| args.features.contains(Features::AURORA))
---- replace
-
---- end
