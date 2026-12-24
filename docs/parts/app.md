@@ -17,7 +17,9 @@ from the inside. `atlas --help` lists what can be said to it.
 - **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
   ([window](window.md)).
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
-  its own and no other ([drivers](../DRIVERS.md)).
+  its own and no other ([drivers](../DRIVERS.md)). [Where a library is looked for](vk.md#loader)
+  is never the current folder, nor the program's own. None of the files above is taken from the current
+  folder either, unless somebody names one so.
 
 What goes wrong is said in one line (and what can be said to it follows if an option was wrong). A
 file's name may be in it, or a line of a script, which somebody else may have thought up: characters

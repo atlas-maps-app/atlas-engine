@@ -1318,9 +1318,16 @@ mod mutants {
 
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
-    /// and cosines, which other systems calculate alike whether one asks for both at once or not.
-    const OF_A_MAC: [&str; 5] =
-        ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else", "a_sine_and_its_cosine_are_stds_pair"];
+    /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
+    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other.
+    const OF_A_MAC: [&str; 6] = [
+        "window",
+        "night",
+        "bundle",
+        "e2e_a_program_in_a_bundle_looks_nowhere_else",
+        "a_sine_and_its_cosine_are_stds_pair",
+        "e2e_nothing_is_taken_from_the_folder_it_is_started_in",
+    ];
 
     /// Those that this machine can judge, and the others with the reason. What is only on a Mac is not even
     /// compiled elsewhere, or [not looked at](OF_A_MAC). And where the shaders are compiled to other words

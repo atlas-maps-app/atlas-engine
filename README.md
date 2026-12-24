@@ -141,8 +141,8 @@ dashed](docs/images/lines_himalaya.png)
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1297 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2685 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1298 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2689 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
