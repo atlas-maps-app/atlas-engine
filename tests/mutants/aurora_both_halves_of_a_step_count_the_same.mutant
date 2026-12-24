@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
 --- find
-    vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many) * own);
+vec2 share = mix(vec2(1.0), aside * aside, w.sharp * (1.0 - many) * (abs(rise) / tall));
 --- replace
-    vec2 share = vec2(1.0);
+vec2 share = vec2(1.0);
 --- end

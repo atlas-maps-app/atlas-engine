@@ -1,0 +1,8 @@
+# What the flattening of the Earth does to the Moon's way is left out: 8 seconds of arc.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+, -11.175 * longitude.sin()];
+--- replace
+, 0.0];
+--- end

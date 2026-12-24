@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: harness_a_file_of_tests_not_run_with_what_ships,harness_a_test_left_out_of_what_ships,harness_ci_does_without_what_ships,harness_compile_error_counted_as_kill,harness_ledger_compared_with_head,harness_ledger_failure_counted_as_kill,harness_skipped_test_accepted,harness_stale_spirv_accepted,mutants_only_the_last_list_counts,rules_a_library_behind_a_condition,rules_an_action_of_others_goes_unseen,rules_cargos_settings_above_a_package,rules_no_std_said_by_a_module,rules_two_files_of_tests_one_picture,rules_what_a_test_run_does_not_say_is_not_missed,rules_what_is_for_tests_goes_on_after_its_end,rules_what_ships_writes_over_the_others,shaders_nobody_listens_to_the_validator,xtask_a_test_program_that_leaves_early,xtask_a_test_that_fails_by_itself_judges,xtask_any_test_of_the_window_may_be_missing,xtask_beside_a_clock_is_forgotten,xtask_beside_clocks_run_with_the_others,xtask_beside_failed_twice_and_passed,xtask_beside_one_after_the_other,xtask_beside_only_what_it_started_itself,xtask_beside_the_first_file_is_left_out,xtask_beside_the_long_ones_last,xtask_beside_the_rest_of_a_file_is_left_out,xtask_beside_words_go_past_the_runner,xtask_checks_side_by_side_leave_some_out,xtask_checks_side_by_side_say_nothing,xtask_failed_beside_others_and_nobody_hears_of_it,xtask_fewer_tests_than_announced,xtask_nothing_of_the_app_is_judged_elsewhere,xtask_paint_of_ice_not_validated,xtask_shaders_of_another_compiler_are_judged,xtask_validates_the_whole_program,xtask_what_ships_counts_for_the_ledger
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

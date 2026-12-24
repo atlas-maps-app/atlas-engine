@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
 --- find
-.chain(&on_the_ground).any(
+.chain(&others).any(
 --- replace
-.chain([&on_the_ground[0], &on_the_ground[2], &on_the_ground[3]]).any(
+.chain([&others[0], &others[2], &others[3], &others[4], &others[5]]).any(
 --- end

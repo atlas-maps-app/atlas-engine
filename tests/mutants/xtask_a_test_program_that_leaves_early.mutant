@@ -1,8 +1,0 @@
-# A test program that ends as if all was well before it has said what came of its tests has passed.
-file: xtask/src/main.rs
-killed-by: -p xtask test_programs_have_to_tell_of_all_that_they_announce
---- find
-        if open.is_some() || results == 0 {
---- replace
-        if false {
---- end

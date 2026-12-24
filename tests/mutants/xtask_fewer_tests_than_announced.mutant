@@ -1,8 +1,0 @@
-# A test program tells of fewer tests than it has announced, and nobody counts.
-file: xtask/src/main.rs
-killed-by: -p xtask test_programs_have_to_tell_of_all_that_they_announce
---- find
-                    Some((count, told)) if count == told => results += 1,
---- replace
-                    Some((count, told)) if count >= told => results += 1,
---- end

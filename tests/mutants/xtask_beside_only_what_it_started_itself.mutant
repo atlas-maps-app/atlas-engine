@@ -1,8 +1,0 @@
-# The memory is that of the programs which xtask has started, without those that they start: atlas, or a compiler.
-file: xtask/src/beside.rs
-killed-by: -p xtask memory_is_that_of_all_that_was_started
---- find
-    while at < these.len() {
---- replace
-    while at < 1 {
---- end

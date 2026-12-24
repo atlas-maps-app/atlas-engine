@@ -1,0 +1,9 @@
+# Who is far away is taken for somebody who stands high above the ground: the glare of a light behind
+# the Earth lies over it.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_the_glare_of_a_light_comes_through_the_air_as_well
+--- find
+bool is_far = pc.cam_o.w > FAR;
+--- replace
+bool is_far = false;
+--- end

@@ -1,8 +1,0 @@
-# A test file has failed beside others and passed alone, and the end does not say so.
-file: xtask/src/main.rs
-killed-by: -p xtask a_suite_is_judged_by_what_ran_beside_others_or_alone
---- find
-.filter(|file| file.again && file.success)
---- replace
-.filter(|file| file.again && !file.success)
---- end

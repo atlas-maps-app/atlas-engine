@@ -1,0 +1,8 @@
+# Three vertices that follow each other are not the three corners of a triangle for every other star.
+file: shaders/globe.vert
+killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
+--- find
+corner %= 3;
+--- replace
+corner %= 6;
+--- end

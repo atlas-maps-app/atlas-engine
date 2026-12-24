@@ -1,0 +1,11 @@
+# Stars go, and one of their programs that had to make room is left.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test stars_life e2e_stars_go_with_all_of_their_programs
+--- find
+            self.wait_for_all(&mut 0)?;
+            self.destroy_retired(u64::MAX);
+            self.drop_stars();
+--- replace
+            self.wait_for_all(&mut 0)?;
+            self.drop_stars();
+--- end

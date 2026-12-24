@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test geometry_strict e2e_silhouette_is_as_exact_through_a_telescope
 --- find
-    o += v_aside * ahead;
+    o += aside * ahead;
 --- replace
     o += (dir - pc.cam_f.xyz) * ahead;
 --- end

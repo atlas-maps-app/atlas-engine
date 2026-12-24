@@ -1,0 +1,8 @@
+# A window that cannot have its stars again says nothing about it.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test stars e2e_window_goes_on_when_the_stars_cannot_come
+--- find
+Err(why) => crate::complain("the stars stay as they are", &why),
+--- replace
+Err(_) => {}
+--- end

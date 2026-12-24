@@ -1,0 +1,9 @@
+# What goes into HDR's curve is kept above 0, whose logarithm is not defined. Too far above it, black
+# is a grey of 22 of 1023 steps.
+file: shaders/globe.frag
+killed-by: -p e2e --test dither e2e_dithering_leaves_what_is_on_a_step_alone
+--- find
+max(y, vec3(1.0e-30))
+--- replace
+max(y, vec3(1.0e-6))
+--- end

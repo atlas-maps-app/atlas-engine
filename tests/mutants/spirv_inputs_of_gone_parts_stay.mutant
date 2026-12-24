@@ -1,0 +1,8 @@
+# What the vertex stage hands over for a part that is off stays in both programs.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib an_input_goes_with_the_only_part_that_reads_it
+--- find
+(!matches!(*within, INPUT | OUTPUT) || mentioned(false))
+--- replace
+!matches!(*within, INPUT | OUTPUT)
+--- end
