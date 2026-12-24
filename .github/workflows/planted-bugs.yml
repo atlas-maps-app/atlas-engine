@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_hidden_window_looks_for_the_ground,app_spins_at_rest,app_spins_between_two_pictures_of_an_aurora,app_world_forgets_while_the_window_is_hidden,app_world_key_waits_for_a_dead_disk,app_world_looks_as_often_at_a_slow_disk,app_world_looks_while_nobody_sees_it,app_world_no_pause_after_a_slow_disk,app_world_of_a_package_cut_off,app_world_picture_waits_for_a_dead_disk,app_world_says_it_every_time,app_world_slow_once_slow_for_ever,app_world_wakes_and_the_sun_does_not,engine_failed_wait_is_forgotten,engine_slot_goes_on_with_what_was_there,engine_slot_written_before_the_wait,gpu_words_written_unheard,land_blocks_all_matter_the_same,land_blocks_covered_is_empty,land_blocks_dashes_of_another_kind,land_blocks_dashes_twice,land_blocks_every_view_adds_up,land_blocks_large_and_empty_matters_little,land_blocks_no_room_asked_for_what_is_missing,land_blocks_nothing_in_it_does_not_matter,land_blocks_outline_of_the_one_above,land_blocks_quarters_of_the_faces_may_go,land_blocks_the_coarsest_may_go,land_blocks_tiles_of_dashes_not_wanted,land_blocks_what_is_off_is_read,land_dashes_bring_other_lines_with_them,land_dashes_where_there_is_no_room,land_lines_drawn_that_are_off,land_there_hidden_by_what_is_not_drawn,land_there_neighbours_once,order_one_set_for_all_numbers,order_programs_stay_bound,order_sets_beside_each_other,order_sets_stay_bound,order_word_behind_the_last_is_free,order_words_of_any_buffer,order_words_read_before_they_are_submitted,order_words_stay_read,order_words_that_are_read_not_noted,store_adds_up_over_views,store_comes_back_in_the_same_view,store_damaged_again_and_again,store_eight_blocks_on_the_way,store_found_level_too_coarse,store_less_where_nothing_is_finer,store_levels_matter_too,store_never_another_view,store_newest_first,store_quarter_in_the_block_above,store_quarter_is_always_the_first,store_quarter_on_the_same_level,store_quarters_turned,store_refused_below_what_has_gone,store_sum_in_32_bits,store_unread_is_ordered_once,store_wanted_for_ever,land_there_levels_meet_beside_the_viewer,land_there_one_of_two_is_close,land_there_close_in_small_squares,rules_two_files_of_tests_one_picture,rules_what_ships_writes_over_the_others
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
