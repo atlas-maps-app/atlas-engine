@@ -126,8 +126,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
      NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
      one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
-   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
-     upper left, as maps have it, and weaker on the floor of the sea than on land.
+   - 8b ✅ **Relief.** Light and shadow on the map as it is, out of one image of slopes on the faces of
+     a cube, which a pixel reads once, or four times from close by: from the upper left, as maps have it,
+     and weaker on the floor of the sea than on land. To be measured on the first GPU
+     (`docs/parts/relief.md`).
    - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
      to level, borders between levels that are closed exactly, the map on top of it, and depth, which
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.

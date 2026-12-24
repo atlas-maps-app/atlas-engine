@@ -77,35 +77,14 @@ cut off, and it was left out. Three things in the shader prevent that:
 - **Corners are rounded there already**, to a sixteenth of a pixel, before the viewer and behind
   them. Then a triangle is nothing also where it is cut off, or it goes the right way round. In
   2400 views of a straight coast 541 samples in 19 of them were missing before.
-- **Every corner stays below the viewer's own height**, also when it has been rounded
-  ([below](#nothing-is-open)). All of a square is next to the horizon for somebody low over the
-  ground, and a corner that came up to that height would turn half of the picture over.
+- **Low over the ground a fan begins near the viewer.** All sides of a square are next to the
+  horizon there, and so is its middle. A triangle between them may cover half of the picture and
+  be no more than a line. So it begins on the way from the square's nearest place to its middle,
+  no farther behind that place than 32 times as far as the viewer is up. Before that all land
+  was sea in 121 of 200 views from half a metre up (64 x 64 pixels, 120 degrees), and with fine
+  pixels a row of them was open at the border of the picture in up to 20 of 60 views.
 - **No corner is more than 2^30 sixteenths away.** One that is beside the viewer, neither before
   nor behind them, can be, and that is more than a GPU counts to.
-
-**Where a fan begins makes no difference**, if that is one place for all edges of a square, and lower
-than the viewer, as every corner is when it is drawn. Take two such places, F and G, and an edge from
-A to B. These four are the corners of a body with four sides, all of which is below the viewer's
-height. So the viewer is outside of it, and a ray that begins there comes out of it as often as it
-goes in: what its sides count is nothing together. Two of them are the triangles that the two fans
-make of this edge. The other two are F G A and F G B. The edge that ends in A and the one that begins
-in B have them as well, the other way round, and every outline is closed. So all edges of the square
-together count the same from F as from G, along every ray. The middle of the square makes the
-smallest triangles.
-
-That is about corners as the GPU gets them, already rounded, and to the last bit. It ends in two
-places. Where a GPU cuts triangles off it counts with corners of its own, and so nobody should see
-where that is (the next paragraph). And 32 bits know how far a corner is below the viewer's height to
-a ten-millionth of how far away it is: that is as much as there is only for somebody less than a
-hundredth of a millimetre up. In 25,510 pictures of a world without sea, from 5 cm up, with 1,420
-million pixels, none was open. `e2e_nothing_is_open_low_over_the_ground` looks at 1,661 others.
-
-(A fan used to begin close to the viewer: on the way from the square's nearest place to its middle, no
-farther behind that place than 32 times as far as the viewer is up. When corners were not rounded in
-the shader yet, all land was sea without that in 121 of 200 views from half a metre up, 64 x 64 pixels
-and 120 degrees large. And until land was drawn beyond the borders of the picture a row of fine pixels
-was open there in up to 20 of 60 views. Now it is the same picture without it, and a corner takes 395
-instructions for single numbers instead of 569.)
 
 **Cut off beside the picture.** Land goes on where the picture ends. A driver may cut every
 triangle off right there. SwiftShader and Mesa's llvmpipe do, and work out the new corners in
@@ -157,9 +136,10 @@ machine can tell: 1,057 ms on all threads together for a frame of each of seven 
 to 12% slower or 22% faster, which is what else the machine did.) A GPU with a guard band lets them
 through anyway.
 
-(Tried as well: a fan that begins right under the viewer. That cuts the sides better that meet there,
-but not the one that passes by. 1,646 pixels in 5 pictures of the first row were left, and SwiftShader
-had an open one in the middle of a picture.)
+(Tried as well: a fan that begins right under the viewer, and no longer up to 32 times as far
+behind that place as they are up. That cuts the sides better that meet there, but not the one that
+passes by. 1,646 pixels in 5 pictures of the first row were left, and SwiftShader had an open one
+in the middle of a picture.)
 
 ## Nothing is open
 
@@ -435,11 +415,11 @@ pass for Mali.
   MB instead of 6.1.
 - **Fans from a corner of the square.** Triangles to the edges along two of its sides are so
   thin that rounding decides about them. Sea showed in 14 of 400 views of a world without any.
-- **Fans from a place near the viewer.** From the square's nearest place they are longer: up to a fifth
-  more time near the ground (23.9 ms instead of 19.8, 100 m over Bergen at 1080 x 2400). No farther
-  behind it than 8, 32 or 128 heights: all close the same, in the same time, and so does the middle
-  since land is drawn beyond the borders of the picture ([above](#how-it-is-drawn)). Before that up to
-  13 of 100 views were open from there.
+- **Fans from another place near the viewer.** From the square's nearest place itself they are
+  longer: up to a fifth more time near the ground (23.9 ms instead of 19.8, 100 m over Bergen at
+  1080 x 2400). No farther behind it than 8, 32 or 128 heights: all close the same, in the same
+  time. Always from the middle, with corners only kept those 0.045 pixels below the viewer's
+  height: up to 13 of 100 views were open.
 - **Keeping corners below the viewer's height once more**, after they are moved out by the hair
   that is between two levels: something was open in 19 of 30,000 views instead of in 3.
 - **No ground more than 110 degrees away**, to keep clear of the place opposite the viewer:
@@ -625,13 +605,6 @@ layer that is off and still asks for finer tiles.
   meet, and their sides then do not. So close to the ground may be pixels finer than 3.3
   millionths of a radian (a lens of 0.02 degrees from 1.1 km up), for which
   [the globe](globe.md#known-flaws) is not made either.
-- **A picture that shows all but the last sixth of a degree below the viewer's own height**, on both
-  sides of somebody who looks straight down, is not land up to its sides. In one of 4096 x 16 pixels,
-  179.7 degrees wide, 307 columns were open at one side from 40 cm up, and half of one of 8192 x 16.
-  One that is 179.4 degrees wide had none. The room that a corner keeps below that height is measured
-  in pixels as they are where the corner was before it was brought down. For somebody who looks down
-  that is much farther ahead, and so it is too much: the ground that is drawn ends some 4,000 km behind
-  the horizon, and there that can be seen.
 - Where the horizon runs in the last row of a picture a sample is open more often than
   elsewhere: in one of 981,215 such pixels, in 8,800 pictures.
 - **More than 128 tiles** would be needed for some pictures (table above), most often for large

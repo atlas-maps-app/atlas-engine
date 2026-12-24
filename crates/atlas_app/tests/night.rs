@@ -56,8 +56,9 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     // (Names came later than all of this, and lie over it: they are what `names.rs` is about. Then stars came,
-    // which `stars.rs` is about.)
-    atlas.args(["--window", "--no-names", "--no-stars", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
+    // which `stars.rs` is about, and light and shadow on the ground, which `relief.rs` is about.)
+    let later = ["--no-names", "--no-stars", "--no-relief"];
+    atlas.arg("--window").args(later).args(["--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);

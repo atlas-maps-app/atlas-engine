@@ -1,8 +1,8 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// land, optional graticule, optional atmosphere, optional aurora, optional sun,
-// optional Moon, optional points of light in the sky, the output transform, and
-// optional dithering.
+// land, optional light and shadow on the ground, optional graticule, optional
+// atmosphere, optional aurora, optional sun, optional Moon, optional points of
+// light in the sky, the output transform, and optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -16,6 +16,10 @@
 // direction u in ECEF is S u (normalised) in unit space, and a length t along a
 // unit-space unit vector d is t |S^-1 d| in ECEF: the factor lies between b and
 // a and belongs to the ray, so view and sun rays each carry their own.
+
+// Numbers have 32 bits, but for what is said to do with 16 (mediump).
+precision highp float;
+precision highp int;
 
 layout(constant_id = 0) const bool F_ATMOSPHERE = true;
 layout(constant_id = 1) const bool F_GRATICULE = true;
@@ -34,6 +38,8 @@ layout(constant_id = 12) const bool F_RIVERS = true;
 layout(constant_id = 13) const bool F_BORDERS = true;
 layout(constant_id = 14) const bool F_MOON = true;
 layout(constant_id = 15) const bool F_POINTS = true;
+layout(constant_id = 18) const bool F_RELIEF = true;
+layout(constant_id = 19) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -58,6 +64,9 @@ layout(push_constant, std430) uniform Push {
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 // How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
+// How much the ground rises to the east and to the north on the way there: of both the root, by the
+// root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
+layout(set = 2, binding = 0) uniform mediump samplerCube u_relief;
 
 // Where the middle of the picture is, in pixels (xy), and how far it is from one to the next if the
 // picture goes from -1 to 1 (zw).
@@ -67,6 +76,8 @@ layout(location = 0) flat in vec4 v_picture;
 layout(location = 1) flat in vec3 v_point;
 layout(location = 2) flat in vec4 v_light;
 layout(location = 3) flat in vec4 v_glare;
+// Only with light and shadow on the ground: where they come from.
+layout(location = 4) flat in vec3 v_upper_left;
 layout(location = 0) out vec4 o_color;
 
 const float PI = 3.14159265358979;
@@ -84,6 +95,10 @@ const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
 const float GRATICULE_MAX_LAT = 1.48352986; // 85 degrees: meridians stop here
+
+// Light and shadow on the ground (docs/parts/relief.md).
+const float RELIEF_MOST = 0.5; // (keep in sync with atlas_relief)
+const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of ground are shown as steep as they are
 
 // |o|^2 - 1 of a viewer who is far away: from 1.41 radii on, 2 600 km up. There both ways
 // to find the globe's edge are about as exact (docs/parts/globe.md).
@@ -575,8 +590,9 @@ void main() {
         // Geodetic normal: gradient of the ellipsoid, back in ECEF.
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
+        float land = 0.0; // how much of the pixel is land or ice
         if (F_LAND) {
-            float land = subpassLoad(u_ground).x;
+            land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
             if (F_RIVERS) {
                 its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
@@ -604,6 +620,56 @@ void main() {
                 land = step(below < 0.1 ? 0.125 : 0.375, land);
             }
             albedo = mix(albedo, its_albedo, land);
+        }
+        if (F_RELIEF) {
+            // So far a pixel goes on the ground, along the way in which one looks, and across it. (The first is
+            // what the graticule asks for, too. It is more than nothing also as seen from below the ground.)
+            float slant = max(-dot(d, s), 0.05);
+            float along = max((t_ground - eye) * pc.cam_u.w / (dir_len * slant), 1e-9);
+            float across = along * slant;
+            // The copy of the image whose texels are about as large as the pixel is long there. To the
+            // edges and corners of the cube they get smaller, in one direction as `m` does and in the
+            // other as its square.
+            vec3 to = abs(s);
+            float m = max(to.x, max(to.y, to.z));
+            float texels = RELIEF_HALF * along;
+            float copy = 0.5 * log2(texels * texels / (m * m * m));
+            vec2 root;
+            if (copy > -2.0) {
+                root = textureLod(u_relief, s, copy).xy;
+            } else {
+                // Here a texel is more than four pixels wide. A GPU mixes four of them in straight lines from middle to
+                // middle, light bends at each of those, and the bends would be seen as a lattice. So these are nine texels,
+                // mixed along a curve without a bend (a quadratic B-spline): as far from the middle of its texel as the place is,
+                // f, the mean of four reads 0.25 + f² beside it, across and up, is just that. It sets in
+                // little by little, until a texel is eight pixels wide. And no read goes beyond the face, where rows
+                // lie another way: along its axis `m - to` is 0, and at its edges it comes to that.
+                vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
+                vec3 aside = min((f * f + 0.25) * (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), m - to);
+                vec3 a = s + aside, b = s - aside;
+                root = 0.25 * (textureLod(u_relief, a, 0.0).xy + textureLod(u_relief, vec3(a.x, b.yz), 0.0).xy
+                             + textureLod(u_relief, vec3(b.x, a.y, b.z), 0.0).xy + textureLod(u_relief, vec3(b.xy, a.z), 0.0).xy);
+            }
+            // The wider a piece of ground, the gentler it is, by the root of how wide. So by that much it
+            // is shown steeper, and mountains look alike from any height. A piece is what is in a pixel. Where a
+            // texel is wider than that, it is between the two: with the pixel's width relief would be
+            // gone, and with the texel's the texels would show.
+            // (`piece` is one over that: a GPU has one over a root at once, and needs two steps for a root.)
+            float piece = inversesqrt(across * max(across, 1.0 / RELIEF_HALF));
+            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
+            // On the floor of the sea slopes are steeper than on land. Half as steep they are quieter.
+            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            // As on maps, light comes from the upper left of the picture, half way up the sky. It is
+            // a factor on the light that there is: how much more or less of it the ground gets than if
+            // it were flat. So flat ground looks as ever, and the sun makes day and night as ever.
+            vec3 light = v_upper_left;
+            // How far to the east that is of here, and how far to the north. (At a pole nothing is.)
+            float off = dot(n.xy, n.xy);
+            float by = inversesqrt(max(off, 1e-12));
+            vec2 out_of_axis = n.xy * by;
+            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
+                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
+            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
         }
         if (F_GRATICULE) {
             float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic

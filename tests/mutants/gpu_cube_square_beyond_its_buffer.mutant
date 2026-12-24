@@ -1,0 +1,8 @@
+# Texels are copied from behind the end of the buffer that they are in.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+ && self.offset.checked_add(bytes).is_some_and(|end| end <= size)
+--- replace
+ && bytes <= size
+--- end

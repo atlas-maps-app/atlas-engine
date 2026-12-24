@@ -265,6 +265,7 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[3e-4f32.to_bits()],
             &[0, 1],
+            &[0, 1],
         ],
     ),
     // The parts and the output in every combination. Numbers of steps decide
@@ -292,6 +293,8 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0],
             &[0],
+            &[0, 1],
+            &[512f32.to_bits()],
         ],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -311,6 +314,9 @@ const SHADERS: &[Shader] = &[
     // would be another one also where no display ever is.)
     ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
     ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
+    // For tests only.
+    ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
+    ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.
@@ -829,13 +835,14 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 10] = [
+const STARTING: [&str; 11] = [
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs",
     "crates/atlas_app/tests/planets.rs",
+    "crates/atlas_app/tests/relief.rs",
     "crates/atlas_app/tests/requests.rs",
     "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
@@ -844,14 +851,17 @@ const STARTING: [&str; 10] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 8] = [
+const ANSWERED: [&str; 11] = [
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
+    "e2e_no_memory_for_the_relief_is_said",
     "e2e_no_memory_for_the_stars_is_said",
     "e2e_window_at_rest_shows_names_that_come_late",
+    "e2e_window_at_rest_shows_relief_that_comes_late",
     "e2e_window_goes_on_when_the_names_cannot_come",
     "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
+    "e2e_window_goes_on_when_there_is_no_memory_for_the_relief",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
 ];
 
@@ -2134,10 +2144,10 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The eleven parts and the three outputs of the globe. (Seven, until there were rivers and
-        // borders, nine until there was the Moon, and ten until there were planets.)
+        // The twelve parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders, nine until there was the Moon, ten until there were planets, and eleven until there was relief.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -2146,10 +2156,10 @@ mod tests {
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
         // Of the globe there are four times as many as before there were rivers and borders, with the
-        // Moon twice as many again, and once more with planets.
-        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0];
+        // Moon twice as many again, once more with planets, and once more with relief.
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 6144, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 12288, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

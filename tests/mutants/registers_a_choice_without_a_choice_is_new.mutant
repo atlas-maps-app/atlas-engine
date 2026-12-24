@@ -1,8 +1,0 @@
-# What a part that is off leaves of a choice counts as a number of its own, beside the one that it is.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib what_a_part_that_is_off_leaves_of_a_choice_is_a_copy
---- find
-            (245, [ty, id, value, _, others @ ..]) if others.chunks_exact(2).all(|pair| pair[0] == *value) => {
---- replace
-            (245, [ty, id, value, _, others @ ..]) if others.len() == 1 => {
---- end

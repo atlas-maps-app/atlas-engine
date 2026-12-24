@@ -1,0 +1,8 @@
+# As long as the time for tiles is not over another one is begun, however long it takes, and the picture comes late.
+file: crates/atlas_app/src/relief.rs
+killed-by: -p atlas_app no_more_tiles_are_begun_than_there_is_time_for
+--- find
+    took.as_nanos() * u128::from(done + 1) <= time.as_nanos() * u128::from(done)
+--- replace
+    took.as_nanos() * u128::from(done) <= time.as_nanos() * u128::from(done)
+--- end

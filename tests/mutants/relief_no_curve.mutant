@@ -1,0 +1,9 @@
+# From close by four texels are mixed, as everywhere, and light has a bend along every row and column
+# of them: a lattice.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
+--- find
+if (copy > -2.0) {
+--- replace
+if (copy > -20.0) {
+--- end

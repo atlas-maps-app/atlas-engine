@@ -1,0 +1,10 @@
+# When all of light and shadow is there the window goes on drawing as if it was not.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test relief e2e_window_at_rest_has_all_of_the_relief
+--- find
+        } else if relief.is_done() {
+            self.relief = None; // and with it the file, and all that was unpacked
+        }
+--- replace
+        }
+--- end

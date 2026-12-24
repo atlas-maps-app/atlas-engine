@@ -1,0 +1,9 @@
+# One of the four reads is where another one has been: more of what is above a place is mixed in than of what
+# is below it.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
+--- find
+textureLod(u_relief, vec3(b.xy, a.z), 0.0).xy
+--- replace
+textureLod(u_relief, vec3(b.x, a.y, b.z), 0.0).xy
+--- end

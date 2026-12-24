@@ -11,6 +11,7 @@ mod kp;
 mod land;
 mod names;
 mod numbers;
+mod relief;
 mod requests;
 mod stars;
 
@@ -65,6 +66,8 @@ atlas - globe renderer
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
   --no-names             turn the names off
   --stars FILE           the stars                           [stars.lights, likewise]
+  --heights FILE         the heights of the ground, for light and shadow on it
+                                                             [ground.heights, likewise]
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -76,6 +79,7 @@ atlas - globe renderer
   --no-moon              turn the Moon off
   --no-planets           turn the planets off
   --no-stars             turn the stars off
+  --no-relief            turn light and shadow on the ground off
   --no-dither            turn off the fine pattern that hides the steps of
                          8 and 10 bit colours
   --frames N             frames to render                    [1]
@@ -138,6 +142,8 @@ struct Args {
     letters: Option<String>,
     /// And the one with the stars.
     stars: Option<String>,
+    /// And the one with the heights of the ground.
+    heights: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<Path>,
     bundled: bool,
@@ -227,6 +233,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             Features::MOON,
             Features::PLANETS,
             Features::STARS,
+            Features::RELIEF,
         ]
         .into_iter()
         .fold(Features::ALL, Features::with),
@@ -251,6 +258,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         names: None,
         letters: None,
         stars: None,
+        heights: None,
         program,
         bundled,
     };
@@ -315,6 +323,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--letters" => a.letters = Some(value("--letters")?),
             "--no-names" => a.features = a.features.without(Features::NAMES),
             "--stars" => a.stars = Some(value("--stars")?),
+            "--heights" => a.heights = Some(value("--heights")?),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -326,6 +335,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-moon" => a.features = a.features.without(Features::MOON),
             "--no-planets" => a.features = a.features.without(Features::PLANETS),
             "--no-stars" => a.features = a.features.without(Features::STARS),
+            "--no-relief" => a.features = a.features.without(Features::RELIEF),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
             "--requests" => a.requests = true,
@@ -435,13 +445,16 @@ fn run(a: &Args) -> Result<(), String> {
     let land = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
+    // (The first picture brings all of it along: nobody wants to see how it gets finer.)
+    let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };
+    let features = if relief > 0 { features } else { features.without(Features::RELIEF) };
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars };
+    let scene = Scene { sky, land, names, moon, planets, stars, relief };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -502,7 +515,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}",
             width,
             height,
             settings.tier,
@@ -521,6 +534,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::MOON),
             on(Features::PLANETS),
             on(Features::STARS),
+            on(Features::RELIEF),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
             println!("kp               {from}");
@@ -540,7 +554,7 @@ fn run(a: &Args) -> Result<(), String> {
         println!("pipelines built  first frame {}, last frame {}", first.pipelines_created, last.pipelines_created);
         println!("programs made    {} in {} ns, longest picture {} ns", made.programs, made.time, made.longest);
         println!("push constants   {} bytes", last.push_constant_bytes);
-        println!("uploads          {} bytes", last.upload_bytes);
+        println!("uploads          first frame {}, last frame {} bytes", first.upload_bytes, last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
         println!("frame interval   {} ns (median, build to return)", median(&mut interval_ns));
         if let Some(sc) = engine.swapchain() {

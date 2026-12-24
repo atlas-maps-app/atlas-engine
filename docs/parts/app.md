@@ -6,8 +6,8 @@ from the inside. `atlas --help` lists what can be said to it.
 
 ## What comes in
 
-- **Files.** What the program needs of the world comes with it: the land and what is on it, names,
-  the letters for them, and the stars. It looks for them beside itself, then two folders up in `assets`, where
+- **Files.** What the program needs of the world comes with it: the land and what is on it, how high the
+  ground is, names, the letters for them, and the stars. It looks for them beside itself, then two folders up in `assets`, where
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
@@ -28,30 +28,29 @@ be.
 
 ## How large it is
 
-**The limit is 370,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 351,472. The file grows in steps of 16 KB, and there is room
-for 0.6 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 384,592. The file grows in steps of 16 KB, and there is room
+for 6.7 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
-[stars](stars.md) came, which take 17 KB.
+[stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
+These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.
 
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure | 70,000 |
-| the engine, and what is said to the driver | 54,400 |
-| what comes with Rust: texts, sorting, memory | 33,000 |
-| land, lines, names, and what they are read into | 27,900 |
+| the application: options, files, flying, exposure, and what it gives the engine of heights | 89,200 |
+| the engine, and what is said to the driver | 60,600 |
+| what comes with Rust: texts, sorting, memory | 33,700 |
+| land, lines, names, and what they are read into | 29,200 |
 | and to write and read numbers | 15,300 |
 | the globe, the sky, frames, the camera | 9,900 |
-| the window, pictures, the gate | 5,600 |
-| pieces that the compiler found in several of these, and wrote down once | 5,200 |
-| [what is asked of the system](sys.md) | 4,700 |
-| together | 225,900 |
+| the window, pictures, the gate | 7,100 |
+| pieces that the compiler found in several of these, and wrote down once | 6,200 |
+| [what is asked of the system](sys.md) | 4,600 |
+| together | 255,800 |
 
-(That was counted before [the requests](ask.md#what-it-costs), which have added 6,600.)
-
-There are 68 KB of constants besides (35 of them are [the GPU's programs](spirv.md#packed)), 9 KB
+There are 73 KB of constants besides (36 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**

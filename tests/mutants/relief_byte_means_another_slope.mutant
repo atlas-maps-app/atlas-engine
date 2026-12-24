@@ -1,0 +1,8 @@
+# The program thinks that the largest byte is a slope of 0.45.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
+--- find
+const float RELIEF_MOST = 0.5;
+--- replace
+const float RELIEF_MOST = 0.45;
+--- end

@@ -1,0 +1,8 @@
+# All six faces of a cube are written into the first one.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
+--- find
+baseArrayLayer: self.face,
+--- replace
+baseArrayLayer: 0,
+--- end

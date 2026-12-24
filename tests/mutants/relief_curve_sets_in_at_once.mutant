@@ -1,0 +1,8 @@
+# The curve is all there from where it begins: as one comes closer light jumps.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_the_curve_sets_in_little_by_little
+--- find
+min(-2.0 - copy, 1.0)
+--- replace
+1.0
+--- end
