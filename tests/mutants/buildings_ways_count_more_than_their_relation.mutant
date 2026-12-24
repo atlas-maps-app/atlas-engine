@@ -1,0 +1,8 @@
+# What the way says of a building counts more than what the relation says.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+said.map_or(self.said, |way| self.said.or(&areas[way].said))
+--- replace
+said.map_or(self.said, |way| areas[way].said.or(&self.said))
+--- end

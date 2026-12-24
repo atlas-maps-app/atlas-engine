@@ -1,0 +1,8 @@
+# The lengths of pieces are read as if written with ten digits.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+let piece = number(&received[begin..at], 16);
+--- replace
+let piece = number(&received[begin..at], 10);
+--- end

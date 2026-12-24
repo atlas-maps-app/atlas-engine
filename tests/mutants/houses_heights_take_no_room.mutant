@@ -1,0 +1,9 @@
+# The heights of the corners of a roof are not counted when somebody asks how much memory a solid
+# takes.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_memory_for_buildings
+--- find
+let parts = [(self.corners, 6),
+--- replace
+let parts = [(self.corners, 4),
+--- end

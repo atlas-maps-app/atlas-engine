@@ -1,0 +1,11 @@
+# What comes after somebody has switched it off is kept all the same.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test live
+--- find
+        if !around.wanted() {
+            return None;
+        }
+
+--- replace
+
+--- end

@@ -1,0 +1,8 @@
+# One place can be written in several ways.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if bits > 0 && to.iter().all(
+--- replace
+if bits > 16 && to.iter().all(
+--- end

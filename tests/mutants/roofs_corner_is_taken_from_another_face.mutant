@@ -1,0 +1,9 @@
+# A triangle whose corners all say already where another face looks turns one of them round: the
+# light on that face is wrong.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test roofs any_roof_becomes
+--- find
+match says(normal).or_else(|| says(NONE)) {
+--- replace
+match says(normal).or_else(|| says(NONE)).or(Some(0)) {
+--- end

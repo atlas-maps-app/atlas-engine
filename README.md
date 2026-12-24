@@ -136,8 +136,13 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **1143 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2215 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **Buildings out of OpenStreetMap**, with their parts and 16 shapes of roofs, also hipped and gabled
+  ones on any outline. What ships are no meshes but outlines, heights and the faces of roofs: 23 bytes
+  for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
+  tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
+  ([docs/parts/buildings.md](docs/parts/buildings.md)).
+- **1299 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2690 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

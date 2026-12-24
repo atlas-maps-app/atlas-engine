@@ -1,0 +1,8 @@
+# One more than there is room for.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+if n == MOST {
+--- replace
+if n > MOST {
+--- end

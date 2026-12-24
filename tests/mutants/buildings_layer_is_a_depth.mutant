@@ -1,0 +1,8 @@
+# A building with stops on a level below the ground and one on it lies in the ground.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+levels.split(';').all(below)
+--- replace
+levels.split(';').any(below)
+--- end

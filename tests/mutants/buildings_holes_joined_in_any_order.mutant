@@ -1,0 +1,9 @@
+# Holes are joined in the order in which they come. All that one of them sees may be others that
+# are not joined yet.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+let hole = apart.clone().map(|i| self.place(i)).min()?;
+--- replace
+let hole = apart.clone().map(|i| self.place(i)).next()?;
+--- end

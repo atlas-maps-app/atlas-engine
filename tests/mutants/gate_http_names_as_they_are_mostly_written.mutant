@@ -1,0 +1,8 @@
+# `content-length` is not known: names of lines may be written in any case.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+same(name, known.as_bytes())
+--- replace
+name == known.as_bytes() || name == b"Content-Length" || name == b"Transfer-Encoding" || name == b"Retry-After"
+--- end

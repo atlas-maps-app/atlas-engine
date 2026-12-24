@@ -1,0 +1,10 @@
+# The end of a piece is not looked for: two bytes of each are taken for the length of the next one.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+        (at, length) = (at + piece, length + piece);
+        ended(received, &mut at)?;
+--- replace
+        (at, length) = (at + piece, length + piece);
+        at = (at + 2).min(end);
+--- end

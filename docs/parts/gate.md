@@ -46,6 +46,11 @@ stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 world(head)                 -> Result<World { bytes, layers }, Refused>
 Room::of(layers, limit)     -> Result<Room, Refused>
 Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)}, &Below), Refused>
+http(&mut received, limit)  -> Result<Answer { status, pause, length }, Refused>
+kp_index(answer)            -> Result<KpIndex, Refused>
+kept(file, name)            -> Result<Kept, Refused>
+buildings::File::new(file, limit)  -> Result<buildings::File, Refused>
+buildings::Solids::next(&mut room) -> Result<Option<buildings::Next>, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -149,33 +154,79 @@ asked for is not in it).
   billion. A layer that is not known here may be whatever it likes.
   The format is described in `crates/atlas_gate/src/world.rs`, together with what its writer is free to
   choose; all else can be written in one way only.
+- **What a server answers in HTTP/1.1** ([RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html)),
+  all of it from the first byte to the end of the connection. So far nothing in the program calls
+  this: it opens no connection. The RFC tells readers how to be lenient, and this one is not, since
+  two that mend differently see different answers. The content of a `200` is let in, and of all
+  others no more than their number and, in seconds, how long the server does not want to be asked
+  again (the most there is, if it says that in another way). What it says before it answers (`100`,
+  `103`) is passed over. Its length has to be there, once: said beforehand (`Content-Length`), or in pieces
+  (`chunked`), and not both. **Neither of them is refused as well**, which the RFC allows: then
+  nobody could tell the end from a connection that was cut. So is what is packed, since nobody asks
+  for that, more after the end, a line that ends in another way than with CR and LF, and more than 8
+  KB before the content, with all that came before the answer. **What may be said about a piece, and
+  lines behind the last one, are refused** (`2;a=b`, trailers), though the RFC wants readers to pass
+  over what they do not know: nobody needs them, and two programs could take them differently. A
+  server that wants something else (to send the reader elsewhere, say) does not get it: such lines
+  are looked at for their form only.
+- **What the program may ask** ([ask.md](ask.md)) is the only thing here that goes the other way:
+  `ask.rs` has every request that there can be, and nothing else of the gate has anything to do with
+  it. It is here because of rule 9: what builds requests is in the same place as what reads answers.
+- **The Kp index** out of what GFZ Potsdam answers when it is asked for it ([ask.md](ask.md)): up to
+  16 numbers, each for three hours, in thirds from 0 to 9. The answer is JSON, but not all of JSON
+  is an answer: four keys are known, each may be there once, and any other is refused. The times
+  have to be days that there are, and to follow each other without a gap. A number has to be a
+  third, written with up to three decimals; `-1` and `null` stand for none. Of what is said about
+  the whole only the form is looked at. `KpIndex::at` has the newest number for a moment, and none
+  if that is older than nine hours: what an answer says of the time to come does not count.
+- **What is kept on the disk of somebody who is asked** ([ask.md](ask.md#what-is-kept-on-the-disk)):
+  when that was, when it may be asked again, and the last answer as it came, which has to go through
+  the reader for it like any other. A file that says that nobody is to be asked for more than 37 days
+  is refused, and so is one after which more than a day is used up: it could switch the program off
+  for good.
+- **Buildings in tiles**: outlines, heights and roofs ([buildings.md](buildings.md)), described in
+  `crates/atlas_gate/src/buildings.rs`. They are bits that say only what is not known already, so
+  most of them mean something, whatever they are. What comes out goes round something, on the right
+  side, and all numbers are of corners and heights that are there. No more than 10,000 corners go
+  round anything that is cut into triangles at once. Whether ways cross each other is not looked at:
+  `atlas_buildings` refuses some that do, and makes triangles of the others that lie on each other.
+  Of each height a bit says whether somebody has said it, or whether it is only what is usual. One
+  solid is in memory at a time. A file says where its map comes from, in 1 to 1,000 bytes of
+  UTF-8 without control characters, and is refused if it does not.
 
 ## Budget
 
 - **Memory.** Decompression allocates nothing (asserted); two sets of tables of 10.5 KB each are on
   the stack. `unzip` allocates once, for the result. Reading a shapefile allocates three times, 0.6
   times the size of the file at most for areas and 0.7 times for lines, and once for points, 0.3
-  times; a table once for its rows (asserted). A typeface allocates four times: for the characters that
-  are asked for, and to the piece for their outlines, of which there are no more than the caller allows
-  (asserted, also for a file of 80 KB with a letter of 10 to the power of 24 pieces). Of an
-  OpenStreetMap file one block is in memory at a time, unpacked and as what was
-  made of it, each within the caller's limit (asserted to the byte, for blocks full of nothing but
-  nodes, texts, tags, references, members ...). To know what a block needs, its entries are counted
-  before anything is reserved. Memory is reserved anew only for a block that needs more than all
-  before it: once for a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below,
-  which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB, and what is made
-  of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
-  first bytes. It is compared with the limit and with the length of the file, then reserved to the
-  byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
-  names, letters and stars, but for the borders. For a list of stars memory is reserved once, less than
-  2.4 times the size of the file (asserted). Blocks of the world are read in a `Room`, whose memory is
-  reserved once, for the largest that the head says there is, and compared with the limit. After that
-  they take none, however many they are, and whether they are let in or not (asserted, to the byte), but
-  for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one of them as it
-  is in the file, and twice that tile unpacked: all of it is compared with the limit before the list is
-  made, and used again for the next tile (asserted). A tile that cannot be as large as it says, because
-  it has too few bytes for that, is refused before. Heights in tiles take what is said in their first ten
-  bytes, and nothing more after that: a tile is unpacked into what the caller hands in (asserted).
+  times; a table once for its rows (asserted). A typeface allocates four times: for the characters
+  that are asked for, and to the piece for their outlines, of which there are no more than the
+  caller allows (asserted, also for a file of 80 KB with a letter of 10 to the power of 24 pieces).
+  Of an OpenStreetMap file one block is in memory at a time, unpacked and as what was made of it,
+  each within the caller's limit (asserted to the byte, for blocks full of nothing but nodes, texts,
+  tags, references, members ...). To know what a block needs, its entries are counted before
+  anything is reserved. Memory is reserved anew only for a block that needs more than all before it:
+  once for a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below, which
+  holds 1.4 MB at most. By the format's own rule a block has less than 32 MB, and what is made of it
+  needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their first
+  bytes. It is compared with the limit and with the length of the file, then reserved to the byte.
+  Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with names,
+  letters and stars, but for the borders. For a list of stars memory is reserved once, less than 2.4
+  times the size of the file (asserted). Blocks of the world are read in a `Room`, whose memory is
+  reserved once, for the largest that the head says there is, and compared with the limit. After
+  that they take none, however many they are, and whether they are let in or not (asserted, to the
+  byte), but for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one
+  of them as it is in the file, and twice that tile unpacked: all of it is compared with the limit
+  before the list is made, and used again for the next tile (asserted). A tile that cannot be as
+  large as it says, because it has too few bytes for that, is refused before. Heights in tiles take
+  what is said in their first ten bytes, and nothing more after that: a tile is unpacked into what
+  the caller hands in (asserted). What the largest solid of a file of buildings takes is in its
+  first bytes too, what a mesh of it needs with it. It is compared with the limit, and with how many
+  bits the longest tile has. It is reserved once, to the byte, and nothing else is while they are
+  read (asserted, for 20,000 heads made by chance as well). 12 KB are on the stack: what the codes
+  mean, and the last walls.
+- **An answer of a server** is read without any memory, and so is the Kp index in it (asserted). The
+  content is put together where it is, at the beginning of what was received.
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
@@ -292,6 +343,23 @@ asked for is not in it).
   that do not belong together are refused, and 900 that do are let in. So are 64 lines refused that
   differ from the right one only in the highest bits of a corner and in the lowest of the next: with a sum
   that mixes less, two of them got through.
+- **Answers of servers** are written by the tests, after RFC 9112: 2,000 random ones, each whole and
+  in pieces of random sizes, 40 that break one rule (lengths among them that are right for whoever
+  goes on from 0 after the last number there is), two cut off after each byte. The Kp index as
+  well: every number that there is, a calendar of 300 years counted day by day, 54 broken rules. Of
+  both, answers with every single bit wrong in turn and tens of thousands with random damage are
+  read by a second, lenient reader in the tests that shares nothing with the gate's. Whatever the
+  gate lets in, the two have to agree on what it says.
+- **What is kept on the disk** is written by the program itself and compared with one written by
+  hand: 5,000 random ones come back as they were, 20 that break a rule are refused, as are all that
+  were cut off or have zeros from some byte on, and every single wrong bit. Of 100,000 with random
+  damage and a sum that fits, all that are let in are what the program would write, to the byte.
+- **Buildings in tiles** as well, with codes made by chance and every choice that a writer has: 400
+  tiles with more than 10,000 solids, some with the largest number that there can be of everything,
+  45 broken rules, each with 20 sets of codes, a tile cut off after each byte, and rooms that are
+  too small by one of anything. With every single bit wrong in turn and out of random bytes, 527,000
+  solids are let in: each is what the format promises, and a device can make a mesh of it or refuse
+  it. Of the file around them each rule is broken once, and every bit is wrong in turn.
 - **Eight real files** of maps were let in at the first attempt: Natural Earth's land for maps at 1:10,
   1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
   and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,

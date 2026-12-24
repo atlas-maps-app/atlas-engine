@@ -1,0 +1,8 @@
+# A server needs 20 seconds to say that it wants to have an hour, and gets 20 seconds less.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_an_answer_takes_time_and_not_too_much
+--- find
+let after = |seconds: u32| then + later(seconds, chance);
+--- replace
+let after = |seconds: u32| then.min(now) + later(seconds, chance);
+--- end

@@ -1,0 +1,9 @@
+# Of the two triangles of a wall the second one goes along the wrong diagonal: where it was there
+# is a hole.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test prisms outlines_become
+--- find
+self.triangle([a, b + count, a + count], false)?;
+--- replace
+self.triangle([b, b + count, a + count], false)?;
+--- end

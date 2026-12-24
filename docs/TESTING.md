@@ -45,6 +45,17 @@ read back and judged. Four kinds of judgement, in order of preference:
      name's place says. And 256 places in every pixel, asked whether they are inside of the
      typeface's outlines. `names_chosen.rs` follows the rule by which names are chosen in another
      space, and needs no GPU.
+   - `buildings.rs`: where the corners of a building are on the ellipsoid, and how much lies inside
+     of its outlines, from the map alone. The mesh is asked in whole numbers whether it is closed,
+     what is in it and where it looks. What parts make of a building is asked at many places in it
+     and around it, at each height.
+   - `slopes.rs`: how high a roof with a face above every wall is, by two rules that know no faces:
+     distances measured in squares, and the lowest of slabs on walls and tracks.
+   - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
+     ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
+     against it, and the engine's pictures can be as soon as there are any.
+   - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
+     asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -121,6 +132,12 @@ not keep eight processors busy with that.
 - **How many:** one more than the machine has pairs of processors, which is 5 on eight processors and 3 on
   four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
   they started took together at the most, looked at once a second.
+- **With how many threads:** a driver on the CPU starts one for every processor, in every program, and they
+  look out for work for a while before they sleep. With 5 programs on eight processors there would be 40 of
+  them, in each other's way. So beside others it is told to start as many as there are processors for each
+  file, which is 2 both on eight and on four: SwiftShader by a file in `target/beside`, where these tests start,
+  and Mesa by `LP_NUM_THREADS`. What runs alone has the driver as everybody has it.
+  `ATLAS_TESTS_DRIVER_THREADS=4` asks for another number, and 0 for as many as the driver likes.
 - **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
   those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
   take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.

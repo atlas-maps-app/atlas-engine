@@ -1,0 +1,8 @@
+# The levels of a dome do not count if somebody says its angle, and nor does that.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+.filter(|_| kind.is_some_and(has_angle))
+--- replace
+.filter(|_| kind.is_some())
+--- end

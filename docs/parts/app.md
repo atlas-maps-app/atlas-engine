@@ -47,6 +47,8 @@ What its machine code consists of, in bytes:
 | [what is asked of the system](sys.md) | 4,700 |
 | together | 225,900 |
 
+(That was counted before [the requests](ask.md#what-it-costs), which have added 6,600.)
+
 There are 67 KB of constants besides (35 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 

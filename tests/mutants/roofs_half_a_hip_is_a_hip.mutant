@@ -1,0 +1,8 @@
+# A half-hipped roof has no gables.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_ridges_end
+--- find
+Kind::HalfHipped => ([0.5; 2], None),
+--- replace
+Kind::HalfHipped => ([0.0; 2], None),
+--- end

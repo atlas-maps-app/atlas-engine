@@ -1,0 +1,9 @@
+# Buildings are looked for only in the box in which the middle of a part is, and are only in that
+# of their own middle.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_parts_say_what
+--- find
+if far < WIDEST { of(at - far)..of(at + far) + 1 } else { 0..0 }
+--- replace
+if far < WIDEST { of(at)..of(at) + 1 } else { 0..0 }
+--- end

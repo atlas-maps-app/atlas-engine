@@ -1,0 +1,9 @@
+# Where an outline touches itself, or where another hole is joined, two corners are in one place. The
+# first of them is taken, whether it faces the hole or not.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+(at[0] > to[0] || from.is_none())) && self.faces(i, hole) {
+--- replace
+(at[0] > to[0] || from.is_none())) {
+--- end

@@ -1,0 +1,8 @@
+# A roof on posts that says that it ends where it begins is left out.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+true if self.min_height.is_none() || bottom == top =>
+--- replace
+true if self.min_height.is_none() =>
+--- end

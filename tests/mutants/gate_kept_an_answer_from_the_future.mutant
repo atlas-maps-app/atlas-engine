@@ -1,0 +1,8 @@
+# An answer that came later than it was asked for is let in: nothing that comes is newer.
+file: crates/atlas_gate/src/kept.rs
+killed-by: -p atlas_gate --test kept
+--- find
+    if !(0..=asked).contains(&answered) ||
+--- replace
+    if answered < 0 ||
+--- end

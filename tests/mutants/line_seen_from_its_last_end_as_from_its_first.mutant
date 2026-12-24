@@ -4,7 +4,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_through_any_lens
 --- find
-(i == 0 ? pixel : -pixel) * along.z
+(lean.x * beyond_closer + lean.y * beside)
 --- replace
-pixel * along.z
+(lean.x * (from_last ? -beyond_closer : beyond_closer) + lean.y * beside)
 --- end

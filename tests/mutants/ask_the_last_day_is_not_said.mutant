@@ -1,0 +1,8 @@
+# The list of all requests leaves out the last one, which can be made.
+file: crates/atlas_gate/src/ask.rs
+killed-by: -p atlas_gate --test every_request
+--- find
+(0..COUNT).map(Self)
+--- replace
+(0..COUNT - 1).map(Self)
+--- end

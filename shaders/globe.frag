@@ -455,9 +455,6 @@ void main() {
     // has the very same ray in each of them. (Where an image is turned, as on some phones, `cam_r` and
     // `cam_u` are what is turned, and nothing here.)
     vec2 at = (gl_FragCoord.xy - v_picture.xy) * v_picture.zw;
-    // Which pixel this is, in one number instead of two. It is needed again at the end, and has to be kept on all
-    // the ways through the lights and the air.
-    uint pixel_at = uint(gl_FragCoord.x) | uint(gl_FragCoord.y) << 16;
     vec3 aside = at.x * pc.cam_r.xyz - at.y * pc.cam_u.xyz; // up is towards -y
     vec3 dir = pc.cam_f.xyz + aside;
     float dir_len = length(dir);
@@ -713,7 +710,7 @@ void main() {
     if (F_POINTS) {
         if (v_light.w > 0.0) {
             // At a distance of 1 a pixel gets 1/e of the light.
-            vec2 away = (vec2(pixel_at & 0xffffu, pixel_at >> 16) + 0.5 - v_point.xy) * v_point.z;
+            vec2 away = (gl_FragCoord.xy - v_point.xy) * v_point.z;
             float off = dot(away, away);
             // What is over white scatters in the eye, and lies over all that is around it: the glare of
             // a light at an angle of so many degrees is 1.5e5 / (1 + (angle / 0.045)^2)^1.5 per steradian
@@ -828,7 +825,7 @@ void main() {
         // black. Green, most of the brightness, goes against red and blue, so
         // that the grain is one of colour more than of brightness. x and y
         // change places because the aurora's samples follow the same pattern.
-        float n = grain(vec2(pixel_at >> 16, pixel_at & 0xffffu) + 0.5) - 0.5;
+        float n = grain(gl_FragCoord.yx) - 0.5;
         color += vec3(n, -n, n) * (OUTPUT_STEPS == 255 ? 0.99 / 255.0 : 0.99 / 1023.0);
     }
     o_color = vec4(color, 1.0);

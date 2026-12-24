@@ -1,0 +1,15 @@
+# Only outlines that cross are cut. Those that touch each other, or lie on each other, go on as
+# they are.
+file: assembler/src/buildings/outline.rs
+killed-by: -p e2e --test buildings e2e_whatever_is_mapped
+--- find
+    from * to < 0 && begin * end < 0
+        || from == 0 && within([a, b], c)
+        || to == 0 && within([a, b], d)
+        || begin == 0 && within([c, d], a)
+        || end == 0 && within([c, d], b)
+
+--- replace
+    from * to < 0 && begin * end < 0 && within([a, b], a)
+
+--- end

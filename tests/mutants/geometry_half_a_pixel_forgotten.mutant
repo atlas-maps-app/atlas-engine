@@ -1,6 +1,6 @@
 # A ray goes through the corner of its pixel and not through the middle: half a pixel up and to the left.
 file: shaders/globe.frag
-killed-by: -p e2e --test globe_geometry e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel
+killed-by: -p e2e --test geometry_strict e2e_silhouette_matches_geodetic_reference_to_a_tenth_of_a_pixel
 --- find
 (gl_FragCoord.xy - v_picture.xy)
 --- replace

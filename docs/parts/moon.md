@@ -286,6 +286,10 @@ eyes in a window get used to its light and to its going.
 - **From far away the night side stays black.** From two of the Earth's radii up the last glow of the day around
   it keeps eyes at an exposure of 19. Moonlight shows there only when the exposure is fixed.
 - The Moon does not blind, as the sun does. Through a telescope at night it is one white surface.
+- **It has no glare, and a bright planet has one**: beside it the planet looks brighter. Seen from 420 km above 23.84° S,
+  96.55° E on 2026-11-02 at 18:00 UTC, 39% of the Moon are lit, and Jupiter stands 2.0° beside it with a 1,165th of its
+  light. In 540 lines of 25° the Moon is 9 pixels wide, and Jupiter with its glare 13 at an exposure of 300,000 and 19 at
+  1,000,000 (where green is at least half of what it can be).
 - **By moonlight a night costs a GPU as much as a day.**
 - **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 18 to 41 km too far north, a
   fifth of its width, and all is 47 s late, because on that day the sun stands 16.9" beside its place, the Moon
