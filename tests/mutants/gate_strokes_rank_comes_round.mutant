@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/strokes.rs
 killed-by: -p atlas_gate --test strokes e2e_every_broken_rule_of_strokes_is_named
 --- find
-rank.min(u32::from(u8::MAX)) as u8
+order.min(u32::from(u8::MAX)) as u8
 --- replace
-rank as u8
+order as u8
 --- end

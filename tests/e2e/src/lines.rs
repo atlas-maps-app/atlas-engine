@@ -12,7 +12,7 @@ use atlas_assembler::Kind;
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Settings};
 use atlas_frame::{Features, Frame, Line, OutputMode, View};
-use atlas_geo::cube::{FACES, Tile};
+use atlas_geo::cube::{FACES, Tile, axes, to_unit};
 use atlas_geo::mosaic::STEPS;
 use atlas_geo::strokes::{Builder, FARTHEST, Size, Strokes};
 use atlas_geo::{Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
@@ -107,33 +107,37 @@ impl Courses {
         Self { line, edges: Self::edges_of(strokes, |_, _| true), more: 0.0 }
     }
 
+    /// Of these the ones that are drawn as a whole.
+    pub fn that_are_whole(line: Line, strokes: &Strokes) -> Self {
+        Self { line, edges: Self::edges_of(strokes, |is_dash, _| !is_dash), more: 0.0 }
+    }
+
     /// Of these the ones that nobody can tell the place of from close by. An edge of more than 90 steps
     /// is cut, or it would lie too deep under the ground, and where it is cut it goes to a whole step
     /// (`atlas_land::lines`): it may run up to half a step, 25 m, beside its line.
     pub fn that_are_cut(line: Line, strokes: &Strokes) -> Self {
-        Self { line, edges: Self::edges_of(strokes, |_, edge| edge > 90.0), more: 26.0 }
+        Self { line, edges: Self::edges_of(strokes, |_, long| long > 90.0), more: 26.0 }
     }
 
     /// The dashes, and the gaps between them. On every level they are elsewhere on their line, for they
-    /// are as long in the picture. (A dash has 48 steps, and is 56 from the next one. What else is as
-    /// short is taken for one.)
+    /// are as long in the picture. (A dash has 48 steps, and is 56 from the next one.)
     pub fn that_are_dashed(line: Line, strokes: &Strokes) -> Self {
-        Self { line, edges: Self::edges_of(strokes, |stroke, _| stroke < 50.0), more: 29.0 * 50.0 }
+        Self { line, edges: Self::edges_of(strokes, |is_dash, _| is_dash), more: 29.0 * 50.0 }
     }
 
-    /// The edges on the last level of which `is_meant` says so: how long the stroke is that they are
-    /// of, and they themselves, in steps.
-    fn edges_of(strokes: &Strokes, is_meant: impl Fn(f64, f64) -> bool) -> Vec<(Edge, u8)> {
+    /// The edges on the last level of which `is_meant` says so: whether they are of a dash, and how long
+    /// they are, in steps.
+    fn edges_of(strokes: &Strokes, is_meant: impl Fn(bool, f64) -> bool) -> Vec<(Edge, u8)> {
         let mut edges = Vec::new();
         for (i, piece) in strokes.pieces().iter().enumerate().filter(|(_, piece)| piece.tile.level + 1 == strokes.levels()) {
             let at = |corner: [u16; 2]| {
                 let [x, y] = corner.map(|steps| f64::from(steps) / f64::from(STEPS));
                 piece.tile.at(x, y)
             };
-            for stroke in strokes.of(i) {
+            let whole = strokes.of(i).len() - strokes.dashes(i);
+            for (n, stroke) in strokes.of(i).enumerate() {
                 let long = |two: &[[u16; 2]]| (0..2).map(|axis| f64::from(two[0][axis]) - f64::from(two[1][axis])).fold(0.0, f64::hypot);
-                let all = stroke.corners.windows(2).map(long).sum();
-                let meant = stroke.corners.windows(2).filter(|two| is_meant(all, long(two)));
+                let meant = stroke.corners.windows(2).filter(|two| is_meant(n >= whole, long(two)));
                 edges.extend(meant.map(|two| (Edge::OnTheSphere([at(two[0]), at(two[1])]), stroke.rank)));
             }
         }
@@ -207,7 +211,19 @@ impl Courses {
                     continue;
                 }
                 let long = (b - a).length();
-                chords.push(Chord { from: a, way: (b - a) * (1.0 / long), long, line: self.line, rank: *rank, more: self.more, viewer });
+                // (On a map it turns all the time, and what is beside a joint may be beyond both pieces.)
+                let turns = matches!(edge, Edge::OnAMap(_));
+                let ends = [from == 0.0 || turns, to == 1.0 || turns];
+                chords.push(Chord {
+                    from: a,
+                    way: (b - a) * (1.0 / long),
+                    long,
+                    ends,
+                    line: self.line,
+                    rank: *rank,
+                    more: self.more,
+                    viewer,
+                });
             }
         }
         chords
@@ -277,6 +293,8 @@ struct Chord {
     from: DVec3,
     way: DVec3,
     long: f64,
+    /// Whether the edge ends there too, or goes straight on.
+    ends: [bool; 2],
     line: Line,
     rank: u8,
     more: f64,
@@ -289,9 +307,16 @@ impl Chord {
         self.from + self.way * (place - self.from).dot(self.way).clamp(0.0, self.long)
     }
 
+    /// What is beyond an end where the edge goes straight on is for its next piece to say, which is nearer
+    /// to it. (A line gets wider with the distance. So this one would claim too much before its nearer
+    /// end: a millionth of the line's width in ordinary pictures, but a 70th where the line is 20 degrees
+    /// wide, and through a wide lens that is several pixels.)
     fn covers(&self, ground: DVec3) -> bool {
+        let along = (ground - self.from).dot(self.way);
+        let is_beyond = along < 0.0 && !self.ends[0] || along > self.long && !self.ends[1];
         let next = self.next(ground);
-        (ground - next).length() <= self.viewer.half(self.line, self.rank, (next - self.viewer.eye).length()) + self.more
+        let half = self.viewer.half(self.line, self.rank, (next - self.viewer.eye).length());
+        (ground - next).length() <= half + self.more && !(is_beyond && self.more == 0.0)
     }
 
     /// Tells the pixels that it may be seen in, and a few more. It does not ask where in the picture
@@ -385,6 +410,22 @@ pub fn covered_in(rgba: [f32; 4]) -> Option<[f64; 2]> {
     let brightness = shares.iter().sum::<f64>();
     let [water, land, border] = shares.map(|share| share / brightness);
     (seen.z > 0.0).then(|| [if border < 0.99 { water / (water + land) } else { 0.0 }, border])
+}
+
+/// The tile that lines are drawn in, by what the shader is told about it: one of its corners, in steps of
+/// the last level from the place under the viewer, which way it lies, and how many finer levels there are.
+pub fn tile_of(push: &[u32], view: &View, levels: u8) -> Tile {
+    let under = to_unit(view.camera.pos);
+    let most = under.x.abs().max(under.y.abs()).max(under.z.abs());
+    let half = f64::from(STEPS) * 0.5 * f64::from(levels - 1).exp2();
+    let (out, finer) = (push[3] & 3, push[3] >> 4 & 15);
+    let face = (0..FACES).find(|face| axes(*face)[2] as u32 == out && u32::from(face % 2) == push[3] >> 2 & 1).expect("a face");
+    let [across, up, _] = axes(face);
+    let [x, y] = [across, up].map(|axis| {
+        let from_the_middle = f64::from(push[axis] as i32) + ([under.x, under.y, under.z][axis] / most * half).floor();
+        ((from_the_middle + half) / f64::from(u32::from(STEPS) << finer)).round() as u32
+    });
+    Tile { level: levels - 1 - finer as u8, face, x, y }
 }
 
 /// Draws a picture with `world`'s land and lines, and says how much of every pixel is covered by
@@ -570,6 +611,26 @@ pub fn shipped_on_all_land() -> &'static (World, [Courses; 2]) {
 pub fn of_the_shipped(of: impl Fn(Line, &Strokes) -> Courses) -> [Courses; 2] {
     let (world, _) = shipped_on_all_land();
     [(Line::Rivers, &world.rivers), (Line::Borders, &world.borders)].map(|(line, strokes)| of(line, strokes.as_ref().expect("lines")))
+}
+
+/// Of these lines those that are drawn as a whole, or the dashes, in the same tiles.
+pub fn only(dashes: bool, strokes: &Strokes) -> Strokes {
+    let these = |i: usize| {
+        let whole = strokes.of(i).len() - strokes.dashes(i);
+        strokes.of(i).enumerate().filter(move |(n, _)| (*n >= whole) == dashes).map(|(_, stroke)| stroke)
+    };
+    let pieces = strokes.pieces().len();
+    let all = || (0..pieces).flat_map(these);
+    let size = Size { pieces, strokes: all().count(), corners: all().map(|stroke| stroke.corners.len()).sum() };
+    let mut builder = Builder::new(strokes.levels(), size).expect("as many levels");
+    for (i, piece) in strokes.pieces().iter().enumerate() {
+        for stroke in these(i) {
+            stroke.corners.iter().for_each(|corner| builder.corner(*corner).expect("a corner of these"));
+            if dashes { builder.end_dash(stroke.rank) } else { builder.end_stroke(stroke.rank) }.expect("one of these");
+        }
+        builder.end_piece(piece.quarters().is_some()).expect("a piece of these");
+    }
+    builder.finish().expect("some of these")
 }
 
 /// How many levels the made-up worlds below have: as many as what ships.

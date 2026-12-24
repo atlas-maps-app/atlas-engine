@@ -1,0 +1,9 @@
+# Tiles are drawn larger than their lines are simplified for. Where one is replaced by its quarters
+# lines move by more than a pixel.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test lines e2e_nothing_but_dashes_jumps_where_tiles_change
+--- find
+const LARGEST: f64 = PIXELS;
+--- replace
+const LARGEST: f64 = 1.6 * PIXELS;
+--- end

@@ -1,7 +1,7 @@
 //! Which tiles a picture needs, and what the GPU has to know about each of them.
 
 use crate::lines::END;
-use crate::{Content, Land, bit, line_bit, part_of, squares};
+use crate::{Content, Land, bit, dashes_of, line_bit, part_of, squares};
 use atlas_frame::{Features, Frame, LAND_WORDS, LandDraw, Layer, Line, MAX_DENSITY, MAX_TILES, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile, axes, to_face, to_unit};
 use atlas_geo::mosaic::{PIXELS, STEPS};
@@ -201,7 +201,8 @@ impl Land {
         let Some(mut eye) = Eye::new(view, self.levels) else { return false };
         eye.parts = Layer::ALL.into_iter().filter(|layer| features.contains(layer.feature())).fold(0, |set, layer| set | bit(layer));
         let lines = Line::ALL.into_iter().filter(|line| features.contains(line.feature())).fold(0, |set, line| set | line_bit(line));
-        if self.parts & lines != 0 {
+        let lines = lines & self.parts;
+        if lines != 0 {
             eye.parts |= lines;
             // Half a line's width, and a pixel for its soft edge.
             eye.room = (HALF_A_LINE * eye.density + 1.0) * eye.pixel;
@@ -222,10 +223,49 @@ impl Land {
                 frame.push_tile_of(layer, TileDraw { first, count, push }).expect("a frame has room for as many tiles as are chosen");
             }
         }
+        let push = land_words(&eye);
+        self.emit_lines(frame, eye, tiles, lines);
+        if !frame.has_ground() {
+            return false;
+        }
+        frame.land = LandDraw { id: self.id, push };
+        true
+    }
+
+    /// Adds the lines that are in the picture, of these parts, in these tiles.
+    ///
+    /// A dash has as many steps in every tile, and so has a gap. On a finer screen a line is so many
+    /// times as many pixels wide, and its dashes have to be as many times as long, or their round ends
+    /// would close the gaps. So there they are drawn in tiles of their own, that may be as many times
+    /// as large. The same goes for a picture of few rows, and for a wide lens: no tile of the land is
+    /// larger than it is far away, and there it has fewer pixels for that. Everything else keeps the
+    /// detail that it has.
+    fn emit_lines(&self, frame: &mut Frame, mut eye: Eye, tiles: &[Candidate], lines: u8) {
+        let with = |tiles: &[Candidate], part: u8| tiles.iter().filter(|tile| tile.outline & part != 0).count();
+        let (on, largest) = (eye.parts, LARGEST * eye.density * eye.pixel);
+        let is_larger = largest > eye.largest;
         for line in Line::ALL {
-            for candidate in tiles.iter().filter(|candidate| candidate.outline & line_bit(line) != 0) {
-                let hidden = line == Line::Rivers && candidate.is_hidden();
-                if let Some((first, count)) = if hidden { None } else { self.lines(&eye, candidate, line) } {
+            let (whole, dashes) = (1 << part_of(line), 1 << dashes_of(line));
+            let mut room;
+            // What is drawn in the tiles of the land, and the tiles for the rest.
+            let (mut here, mut others) = (whole | dashes, &[][..]);
+            if is_larger && lines & dashes != 0 {
+                room = [Candidate::NONE; MAX_TILES];
+                (eye.parts, eye.largest) = (dashes, largest);
+                (here, others) = (whole, self.choose(&eye, &mut room));
+                if with(tiles, whole) + with(others, dashes) > MAX_TILES {
+                    // A frame has no room for so many tiles: the other lines have to be content with the
+                    // larger ones.
+                    eye.parts = whole | dashes;
+                    (here, others) = (0, self.choose(&eye, &mut room));
+                }
+            }
+            let others = others.iter().map(|tile| (tile, whole | dashes));
+            for (candidate, parts) in tiles.iter().map(|tile| (tile, here)).chain(others) {
+                // (What covers a tile the tree says. Who looks for dashes only has not asked.)
+                let all = self.nodes.get(candidate.node as usize).map_or(0, |node| node.all & on);
+                let hidden = line == Line::Rivers && Candidate { all, ..*candidate }.is_hidden();
+                if let Some((first, count)) = if hidden { None } else { self.lines(&eye, candidate, line, parts) } {
                     let mut push = tile_words(&eye, self.levels, candidate.tile, 0, 0);
                     push[3] |= if line == Line::Borders { BORDER } else { 0 };
                     push[4] = word(eye.density);
@@ -233,11 +273,6 @@ impl Land {
                 }
             }
         }
-        if !frame.has_ground() {
-            return false;
-        }
-        frame.land = LandDraw { id: self.id, push: land_words(&eye) };
-        true
     }
 
     /// The tiles that together show all there is in the picture, none of them too large. If
@@ -279,16 +314,27 @@ impl Land {
     }
 
     /// The first corner of the lines in a tile that are to be drawn, and how many. Lines of higher
-    /// ranks than that cannot be seen from as far away as the viewer is.
-    fn lines(&self, eye: &Eye, candidate: &Candidate, line: Line) -> Option<(u32, u32)> {
-        let lines = self.content(candidate.node, part_of(line))?;
-        let nearest = eye.look(candidate.tile, within(lines), eye.room)?.nearest;
-        // As many metres as a pixel of an ordinary screen would show there.
-        let pixel = eye.distance(nearest) * eye.pixel * eye.density * WGS84_A;
-        let begins = &self.begins[lines.first as usize..][..lines.count as usize];
-        let end = begins.iter().find(|begin| begin.rank == END || seen_from(begin.rank) <= pixel)?;
-        let count = end.at - begins[0].at;
-        (count > 0).then_some((begins[0].at, count))
+    /// ranks than that cannot be seen from as far away as the viewer is. `parts`: those that are drawn as
+    /// a whole, or dashes, or both. (Of these it is what the tile has been chosen for.)
+    fn lines(&self, eye: &Eye, candidate: &Candidate, line: Line, parts: u8) -> Option<(u32, u32)> {
+        let mut all: Option<(u32, u32)> = None;
+        for (part, is_dashed) in [(dashes_of(line), true), (part_of(line), false)] {
+            let is_meant = candidate.outline & parts & 1 << part != 0;
+            let Some(lines) = self.content(candidate.node, part).filter(|_| is_meant) else { continue };
+            let Some(Seen { nearest, .. }) = eye.look(candidate.tile, within(lines), eye.room) else { continue };
+            // As many metres as a pixel of an ordinary screen would show there.
+            let pixel = eye.distance(nearest) * eye.pixel * eye.density * WGS84_A;
+            let begins = &self.begins[lines.first as usize..][..lines.count as usize];
+            // Dashes that can be seen are the last ones, and lines the first.
+            let turn = begins.iter().find(|begin| begin.rank == END || (seen_from(begin.rank) > pixel) == is_dashed)?.at;
+            let (from, to) = if is_dashed { (turn, begins[begins.len() - 1].at) } else { (begins[0].at, turn) };
+            if from < to {
+                // (Where the dashes end the lines begin.)
+                let (first, count) = all.unwrap_or((from, 0));
+                all = Some((first, count + to - from));
+            }
+        }
+        all
     }
 
     /// The first of a layer's corners there, their number, and squares along a side (as a power
@@ -473,6 +519,7 @@ fn tile_words(eye: &Eye, levels: u8, tile: Tile, squares: u32, sides: u32) -> [u
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::DASHES;
     use crate::{Ground, LAYERS, Lines};
     use atlas_camera::Camera;
     use atlas_geo::cube::{face_of, from_face};
@@ -480,6 +527,7 @@ mod tests {
     use atlas_geo::strokes::{self, Strokes};
     use atlas_geo::{Geodetic, ray_ellipsoid};
     use core::array::from_fn;
+    use std::collections::HashSet;
 
     struct Random(u64);
 
@@ -764,6 +812,11 @@ mod tests {
     /// Both kinds of lines, short ones of any rank, somewhere in every tile of all levels; and what
     /// there is in each, with nothing but `cover` under them.
     fn courses(random: &mut Random, covers: [Cover; LAYERS]) -> (Land, Vec<Courses>) {
+        courses_with(random, covers, 0)
+    }
+
+    /// The same, but the last ones of a kind in every tile are dashes: so many of them.
+    fn courses_with(random: &mut Random, covers: [Cover; LAYERS], dashes: usize) -> (Land, Vec<Courses>) {
         const LEVELS: u8 = 5;
         let on_level = |level: u8| usize::from(FACES) << (2 * level);
         let pieces: usize = (0..LEVELS).map(on_level).sum();
@@ -773,12 +826,17 @@ mod tests {
             let mut builder = strokes::Builder::new(LEVELS, size).unwrap();
             for (n, places) in places.iter_mut().enumerate() {
                 let mut ranks = [(); COURSES].map(|()| random.range(0.0, 45.0) as u8);
-                ranks.sort_unstable();
-                for (course, rank) in places[line].iter_mut().zip(ranks) {
+                ranks[..COURSES - dashes].sort_unstable();
+                ranks[COURSES - dashes..].sort_unstable();
+                for (nth, (course, rank)) in places[line].iter_mut().zip(ranks).enumerate() {
                     let from = [(); 2].map(|()| random.range(1.0, 4000.0) as u16);
                     let to = from.map(|at| at + random.range(1.0, 60.0) as u16);
                     [from, to].iter().for_each(|corner| builder.corner(*corner).unwrap());
-                    builder.end_stroke(rank).unwrap();
+                    if nth < COURSES - dashes {
+                        builder.end_stroke(rank).unwrap()
+                    } else {
+                        builder.end_dash(rank).unwrap()
+                    }
                     *course = (rank, [from, to].map(|corner| corner.map(|at| f64::from(at) / f64::from(STEPS))));
                 }
                 builder.end_piece(n < pieces - on_level(LEVELS - 1)).unwrap();
@@ -795,6 +853,27 @@ mod tests {
         (Land::with(ground, Lines { rivers: Some(rivers), borders: Some(borders) }).unwrap().0, places)
     }
 
+    /// Whether a place on a line of a rank is in the picture, be it with the edge of the line only: then
+    /// it says whether the place itself is beside it. How wide lines are is what `docs/parts/lines.md` says.
+    fn shows(view: &View, place: DVec3, line: Line, rank: u8) -> Option<bool> {
+        let (camera, density) = (&view.camera, f64::from(view.density));
+        let tan = (camera.fov_y * 0.5).tan();
+        let wide = tan * f64::from(view.width) / f64::from(view.height);
+        let pixel = 2.0 * tan / f64::from(view.height);
+        let ray = place.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)) - camera.pos;
+        let [ahead, right, up] = [camera.forward(), camera.right(), camera.up()].map(|axis| ray.dot(axis));
+        if place.dot(to_unit(camera.pos)) <= 1.0 || ahead <= 0.0 {
+            return None;
+        }
+        let levels = (seen_from(rank) / (ray.length() * pixel * density)).log2();
+        let width = if line == Line::Rivers { (0.7 * levels).min(3.0) } else { (4.0 * levels).min(1.8) };
+        // How far beside the picture it is, in pixels.
+        let out = ((right / ahead).abs() - wide).max((up / ahead).abs() - tan) / pixel;
+        // (The engine takes distances in unit space, where they are up to 0.3% longer: where a
+        // line begins, that is a 60th of a pixel of its width.)
+        (width > 0.0167 && out < 0.5 * width * density).then_some(out > 0.0)
+    }
+
     /// Of the lines in a tile all are drawn that anything can be seen of, be it that only their edge
     /// reaches into the picture; and few others. How wide they are is what `docs/parts/lines.md` says.
     #[test]
@@ -807,29 +886,10 @@ mod tests {
         for n in 0..6000 {
             let density = [1.0, 1.0, 2.6, 4.0][n % 4];
             let view = View { density, ..random.view(SIZES[n % SIZES.len()]) };
-            let density = f64::from(density);
             let eye = Eye::new(&view, land.levels).expect("above the ground");
             let mut tiles = [Candidate::NONE; MAX_TILES];
             let mut frame = Frame::new();
             land.emit_parts(&mut frame, &view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS));
-            let camera = &view.camera;
-            let tan = (camera.fov_y * 0.5).tan();
-            let wide = tan * f64::from(view.width) / f64::from(view.height);
-            let pixel = 2.0 * tan / f64::from(view.height);
-            // How far beside the picture a place is, in pixels, and how wide a line of a rank is there.
-            let shows = |place: DVec3, line: Line, rank: u8| {
-                let ray = place.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)) - camera.pos;
-                let [ahead, right, up] = [camera.forward(), camera.right(), camera.up()].map(|axis| ray.dot(axis));
-                if place.dot(to_unit(camera.pos)) <= 1.0 || ahead <= 0.0 {
-                    return None;
-                }
-                let levels = (seen_from(rank) / (ray.length() * pixel * density)).log2();
-                let width = if line == Line::Rivers { (0.7 * levels).min(3.0) } else { (4.0 * levels).min(1.8) };
-                let out = ((right / ahead).abs() - wide).max((up / ahead).abs() - tan) / pixel;
-                // (The engine takes distances in unit space, where they are up to 0.3% longer: where a
-                // line begins, that is a 60th of a pixel of its width.)
-                (width > 0.0167 && out < 0.5 * width * density).then_some(out > 0.0)
-            };
             // (The choice, as `emit_parts` makes it.)
             let eye = Eye { parts: land.parts, room: (HALF_A_LINE * eye.density + 1.0) * eye.pixel, ..eye };
             for candidate in land.choose(&eye, &mut tiles) {
@@ -839,7 +899,7 @@ mod tests {
                     let drawn = frame.lines_of(line).iter().find(|tile| tile.first == first).map_or(0, |tile| tile.count as usize / 2);
                     for (nth, (rank, [from, to])) in places[candidate.node as usize][line as usize].iter().enumerate() {
                         let at = |t: f64| candidate.tile.at(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
-                        let found: Vec<bool> = (0..=8).filter_map(|i| shows(at(f64::from(i) / 8.0), line, *rank)).collect();
+                        let found: Vec<bool> = (0..=8).filter_map(|i| shows(&view, at(f64::from(i) / 8.0), line, *rank)).collect();
                         assert!(nth < drawn || found.is_empty(), "{line:?} {nth} in {:?} is missing for {view:?}", candidate.tile);
                         seen += usize::from(!found.is_empty());
                         beside += usize::from(!found.is_empty() && found.iter().all(|out| *out));
@@ -851,6 +911,192 @@ mod tests {
         }
         // (Those of a tile that are drawn needlessly are of a higher rank than its nearest place shows.)
         assert!(seen > 40_000 && beside > 80 && left_out > 100_000 && needless < left_out / 3, "{seen} {beside} {left_out} {needless}");
+    }
+
+    /// The words that are drawn of a kind of line. None of them is drawn twice.
+    fn drawn(frame: &Frame, line: Line) -> Vec<u32> {
+        let mut words: Vec<u32> = frame.lines_of(line).iter().flat_map(|tile| tile.first..tile.first + tile.count).collect();
+        let all = words.len();
+        words.sort_unstable();
+        words.dedup();
+        assert_eq!(words.len(), all, "a line in two draws");
+        words
+    }
+
+    /// Dashes are drawn in tiles that may be so many times as large as others as the screen is finer than
+    /// an ordinary one, and all other lines in the tiles of the land. If a frame has no room for both
+    /// then all are in the larger ones. Of either all are drawn that show, once, and nothing from other
+    /// tiles. Where both would be the same tiles a tile is one draw.
+    #[test]
+    fn every_dash_that_shows_is_drawn_in_a_tile_as_large_as_it_needs() {
+        let mut random = Random(0xda_5e5);
+        const DASHED: usize = 2;
+        let (land, places) = courses_with(&mut random, [Cover::All, Cover::None, Cover::None], DASHED);
+        // Where the tiles are the same, where they are not, and where there is no room for both: pictures,
+        // and dashes that show in them.
+        let mut counts = [[0; 2]; 3];
+        for n in 0..6000 {
+            let view = match n % 5 {
+                // Where there are too many tiles for a frame.
+                0 => View { density: 1.2, ..random.view_of_the_horizon([7680, 4320]) },
+                k => View { density: [1.0, 2.6, 4.0, 8.0][k - 1], ..random.view(SIZES[n % SIZES.len()]) },
+            };
+            let mut frame = Frame::new();
+            land.emit_parts(&mut frame, &view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS));
+            // (The choices, as `emit_parts` makes them.)
+            let eye = Eye::new(&view, land.levels).expect("above the ground");
+            let eye = Eye { parts: land.parts, room: (HALF_A_LINE * eye.density + 1.0) * eye.pixel, ..eye };
+            let mut tiles = [[Candidate::NONE; MAX_TILES]; 2];
+            let [ground, larger] = &mut tiles;
+            let ground = land.choose(&eye, ground);
+            // (No tile of the land is larger than it is far away. A dash does not ask for that.)
+            let largest = 724.0 * eye.density * eye.pixel;
+            let larger = land.choose(&Eye { parts: DASHES, largest, ..eye }, larger);
+            // (There are lines of every kind in every tile.)
+            let (case, whole, dashes) = match ground.len() + larger.len() {
+                _ if view.density == 1.0 && largest <= 1.0 => (0, ground, ground),
+                all if all <= MAX_TILES => (1, ground, larger),
+                _ => (2, larger, larger),
+            };
+            counts[case][0] += 1;
+            for line in Line::ALL {
+                let drawn = drawn(&frame, line);
+                let tiles: HashSet<&[u32]> = frame.lines_of(line).iter().map(|tile| &tile.push[..4]).collect();
+                assert!(case != 0 || tiles.len() == frame.lines_of(line).len(), "a tile in two draws for {view:?}");
+                let mut from_these = 0;
+                for (part, tiles) in [(part_of(line), whole), (dashes_of(line), dashes)] {
+                    let dashed = part == dashes_of(line);
+                    for candidate in tiles {
+                        let first = land.begins[land.content(candidate.node, part).expect("lines everywhere").first as usize].at;
+                        for (nth, (rank, ends)) in places[candidate.node as usize][line as usize].iter().enumerate() {
+                            if (nth >= COURSES - DASHED) != dashed {
+                                continue;
+                            }
+                            // Two corners each, and dashes from the last to the first.
+                            let before = if dashed { COURSES - 1 - nth } else { nth };
+                            let is_drawn = drawn.binary_search(&(first + 2 * before as u32)).is_ok();
+                            let at = |axis: usize, t: f64| ends[0][axis] + (ends[1][axis] - ends[0][axis]) * t;
+                            let place = |i: u32| candidate.tile.at(at(0, f64::from(i) / 8.0), at(1, f64::from(i) / 8.0));
+                            let is_seen = (0..=8).any(|i| shows(&view, place(i), line, *rank).is_some());
+                            assert!(is_drawn || !is_seen, "{line:?} {nth} in {:?} is missing for {view:?}", candidate.tile);
+                            from_these += 2 * usize::from(is_drawn);
+                            counts[case][1] += usize::from(is_seen && dashed);
+                        }
+                    }
+                }
+                assert_eq!(drawn.len(), from_these, "{line:?} out of other tiles for {view:?}");
+            }
+        }
+        assert!(counts.iter().all(|[pictures, dashes]| *pictures > 50 && *dashes > 5000), "{counts:?}");
+    }
+
+    /// The dashes of a finer screen are those of an ordinary one that is as large.
+    #[test]
+    fn a_finer_screen_shows_the_same_dashes() {
+        let mut random = Random(0xf1_4e5);
+        let (land, _) = courses_with(&mut random, [Cover::All, Cover::None, Cover::None], 2);
+        let mut dashes: Vec<(u32, u32)> = Vec::new();
+        for (node, line) in (0..land.nodes.len() as u32).flat_map(|node| Line::ALL.map(|line| (node, line))) {
+            let begins = land.content(node, dashes_of(line)).map(|lines| &land.begins[lines.first as usize..][..lines.count as usize]);
+            dashes.extend(begins.map(|begins| (begins[0].at, begins[begins.len() - 1].at)));
+        }
+        dashes.sort_unstable();
+        let is_dash = |word: u32| dashes[..dashes.partition_point(|(from, _)| *from <= word)].last().is_some_and(|(_, to)| word < *to);
+        let (mut all, mut more) = (0, 0);
+        for n in 0..4000 {
+            let times = [2, 3, 4, 8][n % 4];
+            let small = random.view([[360, 800], [640, 360], [960, 540]][n % 3]);
+            let fine = View { width: small.width * times, height: small.height * times, density: times as f32, ..small };
+            for line in Line::ALL {
+                let [here, there] = [&small, &fine].map(|view| {
+                    let mut frame = Frame::new();
+                    land.emit_parts(&mut frame, view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS));
+                    drawn(&frame, line).into_iter().filter(|word| is_dash(*word)).collect::<Vec<_>>()
+                });
+                // (Some that are just beside the picture are drawn on an ordinary screen only: the soft edge
+                // of a line is one pixel there, and here it is one of the smaller ones.)
+                assert!(there.iter().all(|word| here.binary_search(word).is_ok()), "{fine:?}");
+                all += here.len();
+                more += here.len() - there.len();
+            }
+        }
+        assert!(all > 20_000 && more < all / 20, "{more} of {all}");
+    }
+
+    /// A dash is 48 steps long, and about as long in every picture: 4 to 8 pixels of an ordinary screen, on
+    /// a screen of any density, in a picture of any shape and through any lens. This asks no tile how large
+    /// it is drawn, but how long 48 steps of it are where the viewer is right above them. (A review found
+    /// them half as long and less on a phone that is held sideways, and through wide lenses.)
+    #[test]
+    fn a_dash_is_as_long_in_every_picture() {
+        const LEVELS: u8 = 7;
+        // Two dashes in every tile, in its corners: the box around them is all of it.
+        let pieces: usize = (0..LEVELS).map(|level| usize::from(FACES) << (2 * level)).sum();
+        let mut builder = strokes::Builder::new(LEVELS, strokes::Size { pieces, strokes: 2 * pieces, corners: 4 * pieces }).unwrap();
+        for n in 0..pieces {
+            for dash in [[[0, 0], [48, 0]], [[STEPS - 48, STEPS], [STEPS, STEPS]]] {
+                dash.iter().for_each(|corner| builder.corner(*corner).unwrap());
+                builder.end_dash(0).unwrap();
+            }
+            builder.end_piece(n < pieces - (usize::from(FACES) << (2 * (LEVELS - 1)))).unwrap();
+        }
+        let dashes = builder.finish().unwrap();
+        let (land, _) = Land::with(
+            Ground { land: &world(|| (Cover::All, false)).0, lakes: None, ice: None },
+            Lines { rivers: None, borders: Some(&dashes) },
+        )
+        .unwrap();
+        let mut random = Random(0xda54);
+        let mut asked = 0;
+        for _ in 0..4000 {
+            // So many rows and columns an ordinary screen would have there.
+            let [rows, columns] = [(); 2].map(|()| random.range(200f64.ln(), 2000f64.ln()).exp());
+            let (density, fov_y) = (random.range(1.0, 8.0).floor(), random.range(20.0, 120.0f64).to_radians());
+            let place = random.direction();
+            let height = random.range(3e4f64.ln(), 8e6f64.ln()).exp();
+            let over = Geodetic { lat: place.z.atan2(place.x.hypot(place.y)), lon: place.y.atan2(place.x), height };
+            let view = View {
+                camera: Camera::from_geodetic(over, random.range(0.0, 6.0), -0.5 * PI, 0.0, fov_y),
+                width: (columns * density) as u32,
+                height: (rows * density) as u32,
+                density: density as f32,
+                ..random.view([1, 1])
+            };
+            let mut frame = Frame::new();
+            land.emit_parts(&mut frame, &view, Features::LAND.with(Features::BORDERS));
+            let eye = Eye::new(&view, land.levels).expect("above the ground");
+            // The one tile that has the place under the viewer in it, and where in it that is.
+            let under = |tile: &TileDraw| {
+                let finer = tile.push[3] >> 4 & 15;
+                let level = land.levels - 1 - finer as u8;
+                let face = (0..FACES).find(|face| {
+                    tile_words(&eye, land.levels, Tile { level, face: *face, x: 0, y: 0 }, 0, 0)[3] & 0xf7 == tile.push[3] & 0xf7
+                });
+                let face = face.expect("one of the six");
+                (0..1u32 << level).flat_map(|x| (0..1u32 << level).map(move |y| Tile { level, face, x, y })).find_map(|there| {
+                    let at = within(there, eye.under)?;
+                    (tile_words(&eye, land.levels, there, 0, 0)[..3] == tile.push[..3]).then_some((there, at))
+                })
+            };
+            let there: Vec<(Tile, [f64; 2])> = frame.lines_of(Line::Borders).iter().filter_map(under).collect();
+            let [(tile, [x, y])] = there[..] else { panic!("{} tiles under {view:?}", there.len()) };
+            // (Of the last level a dash is as long as it is, and of the first one it cannot be longer.)
+            if tile.level + 1 == land.levels || tile.level == 0 {
+                continue;
+            }
+            let on_the_ground = |at: DVec3| at.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B));
+            let from = on_the_ground(tile.at(x, y));
+            for to in [tile.at(x + 48.0 / 4096.0, y), tile.at(x, y + 48.0 / 4096.0)] {
+                let angle = (on_the_ground(to) - from).length() / (from - view.camera.pos).length();
+                let long = angle / (2.0 * (0.5 * fov_y).tan() / f64::from(view.height)) / density;
+                // It would be 4.2 to 8.5 if a tile were a square with the same steps everywhere. Towards the
+                // edges of a face its sides are not equal, and its steps get shorter. (Of 42,602 the
+                // shortest was 2.9 and the longest 10.1, and 12.0 on the first level but one.)
+                assert!((2.8..12.1).contains(&long), "{long} pixels in {tile:?} for {view:?}");
+                asked += 1;
+            }
+        }
+        assert!(asked > 4000, "{asked}");
     }
 
     /// A river under ice or in a lake nobody sees. A border goes over both.
@@ -872,6 +1118,29 @@ mod tests {
                 }
                 assert!((tiles[0] == 0) == hidden && tiles[1] > 300, "{lakes:?}, {ice:?}, {features:?}: {tiles:?}");
             }
+        }
+    }
+
+    /// The same for one that is dry for a part of the year, on a screen where dashes have tiles of their
+    /// own, and where a frame has no room for these and all others.
+    #[test]
+    fn dry_rivers_are_left_out_where_nobody_can_see_them() {
+        let mut random = Random(0x1_dee);
+        let all = Features::LAND.with(Features::LAKES).with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS);
+        for (lakes, ice) in [(Cover::None, Cover::None), (Cover::None, Cover::All), (Cover::All, Cover::None)] {
+            let (land, _) = courses_with(&mut random, [Cover::All, lakes, ice], 2);
+            let mut tiles = [0; 2];
+            for n in 0..200 {
+                let view = match n % 2 {
+                    0 => View { density: 3.0, ..random.view([1080, 2400]) },
+                    _ => View { density: 1.2, ..random.view_of_the_horizon([7680, 4320]) },
+                };
+                let mut frame = Frame::new();
+                land.emit_parts(&mut frame, &view, all);
+                tiles = [0, 1].map(|k| tiles[k] + frame.lines_of(Line::ALL[k]).len());
+            }
+            let hidden = lakes == Cover::All || ice == Cover::All;
+            assert!((tiles[0] == 0) == hidden && tiles[1] > 300, "{lakes:?}, {ice:?}: {tiles:?}");
         }
     }
 

@@ -2,7 +2,7 @@
 file: shaders/line.frag
 killed-by: -p e2e --test lines_anywhere e2e_the_finest_lines_grow_along_their_edges
 --- find
-min(4.0 * levels, 1.8)
+clamp(4.0 * levels, 0.0, 1.8)
 --- replace
-min(0.7 * levels, 1.8)
+clamp(0.7 * levels, 0.0, 1.8)
 --- end

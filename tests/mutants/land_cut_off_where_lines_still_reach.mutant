@@ -1,0 +1,9 @@
+# What is close before the viewer is left out up to a little less than what a picture shows of the
+# ground. Lines that are closer reach into the picture all the same.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
+--- find
+near: 0.25 * height
+--- replace
+near: 0.6 * height
+--- end

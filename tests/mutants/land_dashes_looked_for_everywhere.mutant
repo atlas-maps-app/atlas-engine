@@ -1,0 +1,8 @@
+# Who looks for dashes goes through all tiles that have a line in them.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib dashes_are_looked_for_where_they_are
+--- find
+            end_with_the_last(&mut parts[dashes_of(line)]);
+--- replace
+            let _ = end_with_the_last;
+--- end

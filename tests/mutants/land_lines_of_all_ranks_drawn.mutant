@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib every_line_that_shows_is_drawn_and_few_others
 --- find
-begin.rank == END || seen_from(begin.rank) <= pixel
+begin.rank == END || (seen_from(begin.rank) > pixel) == is_dashed
 --- replace
-begin.rank == END || seen_from(begin.rank) <= 0.0 * pixel
+begin.rank == END || (seen_from(begin.rank) > 0.0 * pixel) == is_dashed
 --- end

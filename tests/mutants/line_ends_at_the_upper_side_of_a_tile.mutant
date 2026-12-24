@@ -1,0 +1,8 @@
+# A line that goes on in the tile above or below is taken to end there.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
+--- find
+if (ends_here && steps.x != 0u && steps.y != 0u) {
+--- replace
+if (ends_here && steps.x != 0u) {
+--- end

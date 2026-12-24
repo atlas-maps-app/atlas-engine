@@ -61,9 +61,9 @@ dashed](docs/images/lines_himalaya.png)
 - **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each
   begins as nothing and grows as you come closer, so nothing is there all at once. A border on
   which countries do not agree is dashed. A line is drawn as one small triangle for every edge,
-  and a pixel works out how much of its square the line covers. Held against rays in 2,724
+  and a pixel works out how much of its square the line covers. Held against rays in 3,306
   pictures, from 10 cm to 30,000 km up and through lenses of up to 170 degrees, lines cover 98%
-  to 100% of what they should, and a pixel is usually off by 0.075 or less. (Only an extreme lens
+  to 100% of what they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens
   can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
   5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
 - **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
@@ -117,8 +117,8 @@ dashed](docs/images/lines_himalaya.png)
   [Open Sans](https://github.com/googlefonts/opensans). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **797 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1411 deliberate defects** that the tests are required to notice.
+- **811 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1439 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_are_as_wide_as_a_screen_is_dense
 --- find
-2.0 * (1.0 + pc.density) *
+(1.0 + 1.5 * pc.density) *
 --- replace
-2.0 *
+2.5 *
 --- end

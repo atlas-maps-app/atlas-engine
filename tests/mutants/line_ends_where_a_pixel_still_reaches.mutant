@@ -1,0 +1,9 @@
+# How far a pixel reaches along a line is taken from how long the picture draws a way along it. Seen
+# from low and aslant it reaches much farther, and the line ends too early.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_line_beside_the_picture_reaches_into_it
+--- find
+float enough = 1.5 * (abs(ground[1].x) + abs(ground[1].y)) / max(abs(determinant(ground)), LEAST);
+--- replace
+float enough = 1.5 / max(length(ground[0]), LEAST);
+--- end

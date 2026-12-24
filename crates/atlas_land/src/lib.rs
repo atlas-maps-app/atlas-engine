@@ -32,8 +32,9 @@ const LONGEST: f64 = 45.0;
 /// The most corners there can be: 32 MiB, more than twice what ships.
 pub const MAX_CORNERS: usize = 8 << 20;
 const LAYERS: usize = Layer::ALL.len();
-/// All that a tile can have in it: areas first, then lines.
-const PARTS: usize = LAYERS + Line::ALL.len();
+/// All that a tile can have in it: areas first, then the lines that are drawn as a whole, then the
+/// dashes of the others.
+const PARTS: usize = LAYERS + 2 * Line::ALL.len();
 /// How long an edge of a line may be, in steps, but for the 17 more that one may get where it is cut.
 /// Between two places it is straight in space, and its middle under the ground: on the last level by up
 /// to 53 cm. So `shaders/line.vert` raises it: where it is nearest to the viewer it is on the ground,
@@ -92,8 +93,8 @@ impl Corners {
     }
 }
 
-/// A tile, and what every part has in it, that is every layer and every kind of line. In sets of
-/// parts each is a bit ([`bit`], [`line_bit`]).
+/// A tile, and what every part has in it, that is every layer, every kind of line, and the dashes of
+/// each kind. In sets of parts each is a bit ([`bit`], [`line_bit`]).
 ///
 /// There is one tree for all parts: to go through it takes the same time however many there
 /// are.
@@ -132,12 +133,19 @@ const fn bit(layer: Layer) -> u8 {
     1 << layer as usize
 }
 
+/// Lines of a kind that are drawn as a whole.
 const fn part_of(line: Line) -> usize {
     LAYERS + line as usize
 }
 
+/// The dashes of the others.
+const fn dashes_of(line: Line) -> usize {
+    part_of(line) + Line::ALL.len()
+}
+
+/// All lines of a kind.
 const fn line_bit(line: Line) -> u8 {
-    1 << part_of(line)
+    1 << part_of(line) | 1 << dashes_of(line)
 }
 
 /// What there is on the globe, layer by layer.
@@ -244,25 +252,31 @@ impl Land {
             debug_assert!(pieces.len() >= usize::from(FACES));
         }
         let mut begins = Vec::new();
-        for ((pieces, strokes), line) in parts[LAYERS..].iter_mut().zip(lines).zip(Line::ALL) {
+        for (strokes, line) in lines.into_iter().zip(Line::ALL) {
             from.push(words.len());
             let Some(strokes) = strokes else { continue };
             let unfit = |why| Unfit { part: line.feature(), why };
             for (i, piece) in strokes.pieces().iter().enumerate() {
                 let (level, quarters) = (piece.tile.level, piece.quarters().unwrap_or(0) as u32);
-                let first = begins.len() as u32;
-                let mut content = Content { within: [[0; 2]; 2], first, count: 0 };
-                if strokes.of(i).len() > 0 {
-                    if quarters == 0 && level + 1 < levels {
-                        return Err(unfit("lines that nobody can see any closer"));
-                    }
-                    let longest = longest_line(level, levels);
-                    content.within =
-                        lines::tile(strokes.of(i), longest, MAX_CORNERS, &mut words, &mut begins).ok_or_else(|| too_many(&from))?;
-                    content.count = begins.len() as u32 - first;
+                let (count, dashes) = (strokes.of(i).len(), strokes.dashes(i));
+                if count > 0 && quarters == 0 && level + 1 < levels {
+                    return Err(unfit("lines that nobody can see any closer"));
                 }
-                pieces.push(Piece { content, quarters, all: false });
+                // Dashes come first, and last of them those that are seen from farthest away. So what can
+                // be seen of both from somewhere stands together, and one draw is enough for it.
+                for (part, these) in [(dashes_of(line), 0..dashes), (part_of(line), dashes..count)] {
+                    let mut content = Content { within: [[0; 2]; 2], first: begins.len() as u32, count: 0 };
+                    if !these.is_empty() {
+                        let strokes = these.map(|n| strokes.one_of(i, if n < dashes { count - 1 - n } else { n - dashes }));
+                        let longest = longest_line(level, levels);
+                        content.within =
+                            lines::tile(strokes, longest, MAX_CORNERS, &mut words, &mut begins).ok_or_else(|| too_many(&from))?;
+                        content.count = begins.len() as u32 - content.first;
+                    }
+                    parts[part].push(Piece { content, quarters, all: false });
+                }
             }
+            end_with_the_last(&mut parts[dashes_of(line)]);
         }
         // After every corner of a line there is one more, for the shader to look at.
         if lines.iter().any(Option::is_some) {
@@ -289,6 +303,22 @@ impl Land {
         let node = self.nodes.get(node as usize).filter(|node| node.outline & 1 << part != 0)?;
         let before = node.outline & ((1 << part) - 1);
         Some(&self.contents[(node.contents + before.count_ones()) as usize])
+    }
+}
+
+/// A piece of strokes has quarters where there is any line. This leaves them only where something of
+/// this one part is in the piece, or below: who looks for nothing else has not to look any further. If
+/// there is nothing at all of it, no piece is left.
+fn end_with_the_last(pieces: &mut Vec<Piece>) {
+    let is_empty = |piece: &Piece| piece.content.count == 0 && piece.quarters == 0;
+    for i in (0..pieces.len()).rev() {
+        // (For one that has no quarters it does not matter which are looked at.)
+        if pieces[i].content.count == 0 && pieces[pieces[i].quarters as usize..][..4].iter().all(is_empty) {
+            pieces[i].quarters = 0;
+        }
+    }
+    if pieces.iter().all(is_empty) {
+        pieces.clear();
     }
 }
 
@@ -435,6 +465,79 @@ mod tests {
             let there = [(with_rivers, 500.0), (with_borders, 80.0)].into_iter().filter(|(with, _)| *with);
             assert_eq!(corners.words().len() - bare.words().len(), there.map(|(_, side)| edges(side)).sum::<usize>() + 1);
         }
+    }
+
+    /// The dashes of all lines.
+    pub(crate) const DASHES: u8 = 1 << dashes_of(Line::Rivers) | 1 << dashes_of(Line::Borders);
+
+    /// Strokes on the first face and in its quarters, by their ranks: lines that are drawn as a whole, and
+    /// dashes. Each goes from its number to one step beside it.
+    fn dashed_lines(pieces: [[&[u8]; 2]; 10]) -> Strokes {
+        let strokes = pieces.concat().concat().len();
+        let mut builder = strokes::Builder::new(2, strokes::Size { pieces: 10, strokes, corners: 2 * strokes }).unwrap();
+        let mut number = 0;
+        for (n, [whole, dashes]) in pieces.into_iter().enumerate() {
+            for (rank, is_dash) in whole.iter().map(|rank| (*rank, false)).chain(dashes.iter().map(|rank| (*rank, true))) {
+                [[number, 0], [number, 1]].iter().for_each(|corner| builder.corner(*corner).unwrap());
+                if is_dash {
+                    builder.end_dash(rank).unwrap()
+                } else {
+                    builder.end_stroke(rank).unwrap()
+                }
+                number += 1;
+            }
+            builder.end_piece(n == 0).unwrap();
+        }
+        builder.finish().unwrap()
+    }
+
+    /// What is seen from farthest away stands in the middle: dashes come before the lines that are drawn
+    /// as a whole, and in the opposite order. So what is seen of both from somewhere is one piece.
+    #[test]
+    fn dashes_and_other_lines_that_are_seen_stand_together() {
+        let land = squares_of(1000, 2, true);
+        let ground = Ground { land: &land, lakes: None, ice: None };
+        let before = Land::of(ground).unwrap().1.words().len();
+        let mut pieces: [[&[u8]; 2]; 10] = [[&[]; 2]; 10];
+        pieces[0] = [&[2, 5], &[1, 7, 7, 9]];
+        pieces[8] = [&[], &[30]];
+        pieces[9] = [&[40], &[]];
+        let borders = dashed_lines(pieces);
+        let (it, corners) = Land::with(ground, Lines { rivers: None, borders: Some(&borders) }).unwrap();
+        // Every second word begins a stroke, and says how far across it is: that is its number.
+        let words = &corners.words()[before..corners.words().len() - 1];
+        assert_eq!(words.iter().step_by(2).map(|word| word >> 13 & 0x1fff).collect::<Vec<_>>(), [5, 4, 3, 2, 0, 1, 6, 7]);
+        let (whole, dashes) = (part_of(Line::Borders), dashes_of(Line::Borders));
+        let begins = |node: u32, part: usize| {
+            let begins = it.content(node, part).map(|lines| &it.begins[lines.first as usize..][..lines.count as usize]);
+            begins.unwrap_or(&[]).iter().map(|begin| (begin.rank, begin.at as usize - before)).collect::<Vec<_>>()
+        };
+        assert_eq!(begins(0, dashes), [(9, 0), (7, 2), (1, 6), (lines::END, 8)]);
+        assert_eq!(begins(0, whole), [(2, 8), (5, 10), (lines::END, 12)]);
+        assert_eq!((begins(8, dashes), begins(8, whole)), (vec![(30, 12), (lines::END, 14)], vec![]));
+        assert_eq!((begins(9, dashes), begins(9, whole)), (vec![], vec![(40, 14), (lines::END, 16)]));
+    }
+
+    /// Who looks for dashes alone is not sent to tiles without any. But where there are some they end where
+    /// others would, even if there are none in the quarters.
+    #[test]
+    fn dashes_are_looked_for_where_they_are() {
+        let land = squares_of(1000, 2, true);
+        let ground = Ground { land: &land, lakes: None, ice: None };
+        let dashes = 1 << dashes_of(Line::Borders);
+        let finer = |face: &'static [u8], quarter: &'static [u8]| {
+            let mut pieces: [[&[u8]; 2]; 10] = [[&[]; 2]; 10];
+            (pieces[0], pieces[7]) = ([&[2], face], [&[2], quarter]);
+            let borders = dashed_lines(pieces);
+            let (it, _) = Land::with(ground, Lines { rivers: None, borders: Some(&borders) }).unwrap();
+            assert!(it.has_line(Line::Borders) && !it.has_line(Line::Rivers));
+            assert_ne!(it.nodes[0].finer & 1 << part_of(Line::Borders), 0);
+            (it.parts & DASHES, it.nodes[0].finer & DASHES)
+        };
+        assert_eq!([finer(&[], &[]), finer(&[4], &[]), finer(&[], &[4])], [(0, 0), (dashes, dashes), (dashes, dashes)]);
+        // On no level that is not the last one is a tile without quarters looked into.
+        let (rest, _) = Land::with(ground, Lines { rivers: Some(&lines_of(80, 2, true)), borders: None }).unwrap();
+        assert_eq!(rest.parts & DASHES, 0);
     }
 
     #[test]

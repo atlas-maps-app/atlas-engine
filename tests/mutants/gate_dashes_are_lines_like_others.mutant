@@ -1,0 +1,8 @@
+# What the file says of dashes is not passed on.
+file: crates/atlas_gate/src/strokes.rs
+killed-by: -p atlas_gate --test strokes e2e_dashes_are_told_from_other_lines
+--- find
+if number < DASH { all.end_stroke(number) } else { all.end_dash(number - DASH) }
+--- replace
+if number < DASH { all.end_stroke(number) } else { all.end_stroke(DASH - 2) }
+--- end

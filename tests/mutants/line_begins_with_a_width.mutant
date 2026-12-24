@@ -1,0 +1,8 @@
+# A river is there all at once where it begins to be seen, though it is thin.
+file: shaders/line.frag
+killed-by: -p e2e --test lines e2e_nothing_but_dashes_jumps_where_tiles_change
+--- find
+clamp(0.7 * levels, 0.0, 3.0)
+--- replace
+clamp(0.7 * levels + 0.05, 0.0, 3.0)
+--- end

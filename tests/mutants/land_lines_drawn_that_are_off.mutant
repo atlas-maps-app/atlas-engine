@@ -1,0 +1,8 @@
+# Whether a kind of line is on is asked for the choice of tiles only, not when they are drawn.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p e2e --test lines_life e2e_rivers_or_borders_that_are_off_are_not_there
+--- find
+let is_meant = candidate.outline & parts & 1 << part != 0;
+--- replace
+let is_meant = parts & 1 << part != 0;
+--- end
