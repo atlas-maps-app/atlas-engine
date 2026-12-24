@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_goes_on_under_ones_feet
 --- find
-float larger = max(1.0 - band * pixel * length(vec2(along.z, aside.z)), 1e-4);
+float larger = max(1.0 - band * pixel * length(lean), 1e-4);
 --- replace
-float larger = 1.0 - band * pixel * length(vec2(along.z, aside.z));
+float larger = 1.0 - band * pixel * length(lean);
 --- end

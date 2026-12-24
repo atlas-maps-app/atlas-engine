@@ -20,15 +20,13 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 
 /// The programs that keep more than they should, and how much. None of them gets worse from here on, and one that
 /// gets better is to be written down as that.
-const EXCEPTIONS: [(&str, usize); 4] = [
+const EXCEPTIONS: [(&str, usize); 3] = [
     // From every step on the way through the air another way leads to the sun. What both need is kept, and the
     // ground's light.
     (WITH_AIR, 53),
     // The same, and the light in front of the air. (That comes first, and keeps 54 where it looks for curtains and
     // rays between two steps. When it came last, and the ground and the air had to be kept for it, it was 74.)
     (WITH_LIGHTS, 55),
-    // Its loop asks arrays for the points of a line, by a number. (It is to be written anew.)
-    ("line.vert", 81),
     // It works out four distances at a time, and how each changes from pixel to pixel.
     ("line.frag", 38),
 ];

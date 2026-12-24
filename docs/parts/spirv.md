@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 90,996 bytes. In the application they take 30,032 (`pack.rs`). A word
+The nine programs have 90,756 bytes. In the application they take 29,916 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -199,6 +199,12 @@ drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Togg
 less than 1 now, as Dawn does, and a test looks at all nine programs
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
+
+No program for corners has a way out (`return`) before its end. glslc puts all of a program that has
+one into a `switch` with nothing but a default case, and if a loop comes after the way out Mesa's
+compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
+program for lines had four of them. They are ifs around the rest now, and a test looks at all five
+programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 
 ## Known flaws
 

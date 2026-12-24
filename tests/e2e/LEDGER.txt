@@ -1879,3 +1879,6 @@ tests/e2e/tests/houses.rs::<helpers> @ a50210dd15980b7f
 tests/e2e/tests/roofs.rs::<helpers> @ 9d4e3c48b7dcb894
 tests/e2e/tests/skeleton.rs::<helpers> @ 3bb6e071b676cf3c
 tests/e2e/tests/slopes.rs::<helpers> @ 7455f5183179b4ed
+tests/e2e/tests/lines_anywhere.rs::e2e_lines_are_right_from_a_fingers_width_up @ 8c466a86a73d7fcf
+tests/e2e/tests/programs.rs::e2e_no_program_for_corners_is_left_before_its_end @ 2a1a9d0c10ea8177
+tests/e2e/tests/registers.rs::<helpers> @ d908790d7d084d71
