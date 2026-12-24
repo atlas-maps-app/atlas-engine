@@ -148,12 +148,19 @@ struct Try {
     fills: bool,
 }
 
+/// TRIAL ONLY: programs for corners.
+const R3_VERT: &[u8] = include_bytes!("trial/r3.vert.spv");
+const F2_VERT: &[u8] = include_bytes!("trial/f2.vert.spv");
+
+fn program_words(bytes: &[u8]) -> Vec<u32> {
+    bytes.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+}
+
 /// TRIAL ONLY.
 fn trials() -> Vec<Try> {
-    let words = |bytes: &[u8]| bytes.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<u32>>();
     macro_rules! program {
         ($name:literal) => {
-            words(include_bytes!(concat!("trial/", $name, ".spv")))
+            program_words(include_bytes!(concat!("trial/", $name, ".spv")))
         };
     }
     let night = BY_DAY.with(Features::AURORA);
@@ -168,7 +175,7 @@ fn trials() -> Vec<Try> {
     };
     // (These are cut already: with their steps written out they are too long for `atlas_spirv`.)
     let ready = |name: &str, words| Try { name: format!("trial: {name}"), vert: None, words, fills: false };
-    let corners = || Some(program!("r3.vert"));
+    let corners = || Some(program_words(R3_VERT));
     vec![
         Try {
             name: "trial: fills the table, numbers pushed".into(),
@@ -178,7 +185,7 @@ fn trials() -> Vec<Try> {
         },
         Try {
             name: "trial: fills the table, numbers from its corners".into(),
-            vert: Some(program!("f2.vert")),
+            vert: Some(program_words(F2_VERT)),
             words: program!("f2.frag"),
             fills: true,
         },
@@ -235,6 +242,10 @@ fn programs() -> Vec<Known> {
     // (The trials are made beside it, on a second try too.)
     all[1].shared = true;
     all.extend(trials().into_iter().map(|t| program(&t.name, FRAGMENT, t.words, false)));
+    // (Those programs for corners that are not the engine's own.)
+    let corners =
+        [("trial: corners, the 3 numbers flat", program_words(R3_VERT)), ("trial: corners, for the filling", program_words(F2_VERT))];
+    all.extend(corners.into_iter().map(|(name, words)| program(name, VERTEX, words, true)));
     all
 }
 
