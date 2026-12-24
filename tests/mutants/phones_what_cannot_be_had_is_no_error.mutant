@@ -1,0 +1,8 @@
+# There is an empty line in the table, and the run says that all is well.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_a_program_whose_cost_cannot_be_had_is_an_error
+--- find
+missing += 1;
+--- replace
+missing += 0;
+--- end

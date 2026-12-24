@@ -1,0 +1,8 @@
+# What the compiler goes down with is tried again in the same way, and it goes down again.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_what_a_compiler_goes_down_with_gets_a_second_try
+--- find
+&[SECOND_TRY, gpu, at], &[WHOLE])
+--- replace
+&[SECOND_TRY, gpu, at], &[])
+--- end

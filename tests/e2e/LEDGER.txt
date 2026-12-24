@@ -1475,3 +1475,17 @@ tests/e2e/tests/output.rs::<helpers> @ 48d18fba0f50029f
 tests/e2e/tests/present.rs::<helpers> @ eab702d35a00693f
 tests/e2e/tests/rules.rs::<helpers> @ bc480ea8d22b3cb8
 tests/e2e/tests/unusual.rs::<helpers> @ e573e64e837126b5
+tests/e2e/src/phones.rs::e2e_a_table_of_costs_is_whole_or_there_is_none @ 25c1e2b0bbfd933c
+tests/e2e/tests/phones.rs::e2e_a_driver_without_costs_and_another_gpu_are_errors @ adb5b8fba71ad09e
+tests/e2e/tests/phones.rs::e2e_a_program_whose_cost_cannot_be_had_is_an_error @ 9786340997071904
+tests/e2e/tests/phones.rs::e2e_costs_are_those_of_the_programs_that_frames_need @ d91277b7543c20df
+tests/e2e/tests/phones.rs::e2e_no_frame_asks_what_programs_cost @ 0826c407d64cd185
+tests/e2e/tests/phones.rs::e2e_what_a_compiler_goes_down_with_gets_a_second_try @ 307fa7c01fe1a7d5
+xtask/src/phones.rs::a_program_that_could_ask_for_costs_is_found @ 1e074dbf4bf5aeec
+xtask/src/phones.rs::phones_are_chosen_by_a_part_of_their_name @ 74b138072535f725
+tests/e2e/src/bin/phones.rs::<helpers> @ f93e0cf2f305e42a
+tests/e2e/src/lib.rs::<helpers> @ 0b5aef41bf8b5e71
+tests/e2e/src/phones.rs::<helpers> @ 645a627b16c8ff93
+tests/e2e/src/shim.rs::<helpers> @ 6fe37f03dd2f2e28
+tests/e2e/tests/phones.rs::<helpers> @ 0113aee8715fb9e5
+tests/e2e/tests/rules.rs::<helpers> @ 6fa22d248c8255b6
