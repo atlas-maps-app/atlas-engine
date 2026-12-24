@@ -1,0 +1,9 @@
+# A program that reads a cube and has something else as set 0 gets a layout in which that is
+# missing.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_a_cube_is_made_for_what_is_done_with_it
+--- find
+other.map_or(cube.nothing, |other| other.set_layout)
+--- replace
+other.map_or(cube.nothing, |_| cube.nothing)
+--- end

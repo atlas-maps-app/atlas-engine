@@ -173,14 +173,6 @@ pub fn abi_table() -> Vec<(String, u64)> {
     abi_structs(&mut out);
     out.push(("size VkClearValue".to_string(), core::mem::size_of::<VkClearValue>() as u64));
     out.push(("align VkClearValue".to_string(), core::mem::align_of::<VkClearValue>() as u64));
-    out.push((
-        "size VkPipelineExecutableStatisticValueKHR".to_string(),
-        core::mem::size_of::<VkPipelineExecutableStatisticValueKHR>() as u64,
-    ));
-    out.push((
-        "align VkPipelineExecutableStatisticValueKHR".to_string(),
-        core::mem::align_of::<VkPipelineExecutableStatisticValueKHR>() as u64,
-    ));
     out.retain(|(k, _)| !k.contains("._"));
     out
 }
@@ -193,10 +185,6 @@ pub fn abi_table() -> Vec<(String, u64)> {
 pub fn abi_field_types() -> Vec<(String, String)> {
     let mut out = Vec::new();
     abi_struct_fields(&mut out);
-    out.extend(
-        [("b32", "VkBool32"), ("i64", "i64"), ("u64", "u64"), ("f64", "f64")]
-            .map(|(form, ty)| (format!("VkPipelineExecutableStatisticValueKHR.{form}"), ty.to_string())),
-    );
     out.retain(|(k, _)| !k.contains("._"));
     for (_, ty) in &mut out {
         *ty = ty.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut");
@@ -226,7 +214,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(SwapchainFns::signatures());
     raw.extend(TimingFns::signatures());
     raw.extend(LayerFns::signatures());
-    raw.extend(CostFns::signatures());
+    raw.extend(SamplerFns::signatures());
     let norm = |s: &str| {
         s.split_whitespace().collect::<Vec<_>>().join(" ").replace("* const", "*const").replace("* mut", "*mut").replace(" ,", ",")
     };
@@ -302,6 +290,7 @@ vk_consts! {
     VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO: u32 = 27;
     VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO: u32 = 28;
     VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO: u32 = 30;
+    VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO: u32 = 31;
     VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO: u32 = 32;
     VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO: u32 = 33;
     VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO: u32 = 34;
@@ -320,11 +309,6 @@ vk_consts! {
     VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR: u32 = 1000008000;
     VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT: u32 = 1000217000;
     VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT: u32 = 1000256000;
-    VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR: u32 = 1000269000;
-    VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR: u32 = 1000269001;
-    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR: u32 = 1000269002;
-    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR: u32 = 1000269003;
-    VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR: u32 = 1000269004;
 
     VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR: u32 = 0x1;
 
@@ -345,6 +329,7 @@ vk_consts! {
     VK_FORMAT_UNDEFINED: u32 = 0;
     VK_FORMAT_R8_UNORM: u32 = 9;
     VK_FORMAT_R8G8_UNORM: u32 = 16;
+    VK_FORMAT_R8G8_SNORM: u32 = 17;
     VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
     VK_FORMAT_R8G8B8A8_SRGB: u32 = 43;
     VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
@@ -358,12 +343,17 @@ vk_consts! {
     VK_FORMAT_D24_UNORM_S8_UINT: u32 = 129;
     VK_FORMAT_D32_SFLOAT_S8_UINT: u32 = 130;
 
+    VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT: u32 = 0x1;
     VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT: u32 = 0x80;
     VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT: u32 = 0x100;
     VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT: u32 = 0x200;
+    VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT: u32 = 0x1000;
+    VK_FORMAT_FEATURE_TRANSFER_DST_BIT: u32 = 0x8000;
 
+    VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: u32 = 0x10;
     VK_IMAGE_TYPE_2D: u32 = 1;
     VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
+    VK_IMAGE_VIEW_TYPE_CUBE: u32 = 3;
     VK_SAMPLE_COUNT_1_BIT: u32 = 0x1;
     VK_SAMPLE_COUNT_4_BIT: u32 = 0x4;
     VK_IMAGE_TILING_OPTIMAL: u32 = 0;
@@ -427,6 +417,7 @@ vk_consts! {
     VK_PIPELINE_STAGE_HOST_BIT: u32 = 0x4000;
 
     VK_ACCESS_INPUT_ATTACHMENT_READ_BIT: u32 = 0x10;
+    VK_ACCESS_SHADER_READ_BIT: u32 = 0x20;
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT: u32 = 0x80;
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
     VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT: u32 = 0x200;
@@ -439,12 +430,6 @@ vk_consts! {
 
     VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
     VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
-
-    VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR: u32 = 0x40;
-    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_BOOL32_KHR: u32 = 0;
-    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR: u32 = 1;
-    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR: u32 = 2;
-    VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR: u32 = 3;
 
     VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST: u32 = 3;
     VK_POLYGON_MODE_FILL: u32 = 0;
@@ -480,6 +465,11 @@ vk_consts! {
     VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 0x40;
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT: u32 = 0x80;
 
+    VK_FILTER_LINEAR: u32 = 1;
+    VK_SAMPLER_MIPMAP_MODE_LINEAR: u32 = 1;
+    VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: u32 = 2;
+
+    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER: u32 = 7;
     VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT: u32 = 10;
 
@@ -589,6 +579,12 @@ vk_structs! {
     struct VkImageViewCreateInfo = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, image: VkImage, viewType: u32, format: u32,
         components: VkComponentMapping, subresourceRange: VkImageSubresourceRange,
+    }
+    struct VkSamplerCreateInfo = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO {
+        sType: u32, pNext: *const c_void, flags: VkFlags, magFilter: u32, minFilter: u32, mipmapMode: u32,
+        addressModeU: u32, addressModeV: u32, addressModeW: u32, mipLodBias: f32, anisotropyEnable: VkBool32,
+        maxAnisotropy: f32, compareEnable: VkBool32, compareOp: u32, minLod: f32, maxLod: f32, borderColor: u32,
+        unnormalizedCoordinates: VkBool32,
     }
     struct VkBufferCreateInfo = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO {
         sType: u32, pNext: *const c_void, flags: VkFlags, size: VkDeviceSize, usage: VkFlags, sharingMode: u32,
@@ -790,25 +786,6 @@ vk_structs! {
     struct VkAndroidSurfaceCreateInfoKHR = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR {
         sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut ANativeWindow,
     }
-
-    // --- VK_KHR_pipeline_executable_properties: only the tests' tools ask for it (`trace::costs`) ---
-    struct VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR
-        = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR {
-        sType: u32, pNext: *mut c_void, pipelineExecutableInfo: VkBool32,
-    }
-    struct VkPipelineInfoKHR = VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR {
-        sType: u32, pNext: *const c_void, pipeline: VkPipeline,
-    }
-    struct VkPipelineExecutablePropertiesKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR {
-        sType: u32, pNext: *mut c_void, stages: VkFlags, name: [c_char; 256], description: [c_char; 256], subgroupSize: u32,
-    }
-    struct VkPipelineExecutableInfoKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR {
-        sType: u32, pNext: *const c_void, pipeline: VkPipeline, executableIndex: u32,
-    }
-    struct VkPipelineExecutableStatisticKHR = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR {
-        sType: u32, pNext: *mut c_void, name: [c_char; 256], description: [c_char; 256], format: u32,
-        value: VkPipelineExecutableStatisticValueKHR,
-    }
 }
 
 /// `VkClearValue`: a union of a colour (as four floats) and depth/stencil.
@@ -817,16 +794,6 @@ vk_structs! {
 pub union VkClearValue {
     pub color: [f32; 4],
     pub depthStencil: VkClearDepthStencilValue,
-}
-
-/// `VkPipelineExecutableStatisticValueKHR`: one number, of the kind that `format` beside it says.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union VkPipelineExecutableStatisticValueKHR {
-    pub b32: VkBool32,
-    pub i64: i64,
-    pub u64: u64,
-    pub f64: f64,
 }
 
 /// `PFN_vkVoidFunction`: an untyped command pointer, kept as a data pointer
@@ -1007,12 +974,12 @@ vk_fns! {
 }
 
 vk_fns! {
-    /// `VK_KHR_pipeline_executable_properties` (device-level): what the driver's compiler
-    /// says about the programs it made. The engine never asks. The tests' tools do
-    /// (`trace::costs`).
-    CostFns {
-        vkGetPipelineExecutablePropertiesKHR: fn(VkDevice, *const VkPipelineInfoKHR, *mut u32, *mut VkPipelineExecutablePropertiesKHR) -> VkResult;
-        vkGetPipelineExecutableStatisticsKHR: fn(VkDevice, *const VkPipelineExecutableInfoKHR, *mut u32, *mut VkPipelineExecutableStatisticKHR) -> VkResult;
+    /// What images need that shaders read between their texels (device-level). Loaded with the
+    /// first one.
+    SamplerFns {
+        vkCreateSampler: fn(VkDevice, *const VkSamplerCreateInfo, Alloc, *mut VkSampler) -> VkResult;
+        vkDestroySampler: fn(VkDevice, VkSampler, Alloc);
+        vkCmdCopyBufferToImage: fn(VkCommandBuffer, VkBuffer, VkImage, u32, u32, *const VkBufferImageCopy);
     }
 }
 

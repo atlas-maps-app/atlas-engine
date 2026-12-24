@@ -1,9 +1,0 @@
-# Where a surface leaves its size to the engine, it takes what the application asks for, though
-# the surface says how much it can take at most.
-file: crates/atlas_engine/src/surface.rs
-killed-by: -p e2e --test unusual e2e_a_surface_may_leave_its_size_to_the_engine
---- find
-        width: requested.0.clamp(caps.minImageExtent.width, caps.maxImageExtent.width.max(caps.minImageExtent.width)),
---- replace
-        width: requested.0.max(caps.minImageExtent.width),
---- end

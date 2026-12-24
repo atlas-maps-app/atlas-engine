@@ -1,0 +1,9 @@
+# The order watch does not hear of new samplers: one with the handle of an old one is taken for
+# that.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_sampler_is_watched_like_the_image_that_it_reads
+--- find
+vkCreateSampler: create_sampler,
+--- replace
+vkCreateSampler: table.vkCreateSampler,
+--- end

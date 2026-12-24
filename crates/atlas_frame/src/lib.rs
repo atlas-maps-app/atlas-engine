@@ -28,7 +28,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 14;
+pub const MAX_SPEC_WORDS: usize = 16;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -57,8 +57,10 @@ impl Features {
     pub const RIVERS: Self = Self(1 << 8);
     /// Borders between countries. No effect without the data, or without the land.
     pub const BORDERS: Self = Self(1 << 9);
-    /// Names of countries, seas and towns. No effect without the data (`atlas_names`).
+    /// Names of countries and towns. No effect without the data (`atlas_names`).
     pub const NAMES: Self = Self(1 << 10);
+    /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
+    pub const RELIEF: Self = Self(1 << 14);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -317,6 +319,9 @@ pub struct Frame {
     drawn: [NameDraw; MAX_NAMES],
     /// Of no meaning in a frame without names.
     pub names: NamesDraw,
+    /// How many cells the image has along a face that says how steep the ground is (`atlas_relief`). 0: the
+    /// frame has no light and shadow. The engine draws them only out of an image with so many.
+    pub relief: u32,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -342,6 +347,7 @@ impl Frame {
             drawn_len: 0,
             drawn: [NameDraw::EMPTY; MAX_NAMES],
             names: NamesDraw::EMPTY,
+            relief: 0,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
         }
@@ -351,6 +357,7 @@ impl Frame {
         (self.len, self.land) = (0, LandDraw::EMPTY);
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
+        self.relief = 0;
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -427,9 +434,8 @@ impl Frame {
     }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
-        // (What all tiles share is sent once for the areas, and once for the lines.)
-        let kinds = [self.tile_count(), self.line_count()].into_iter().filter(|tiles| *tiles > 0);
-        let land = kinds.map(|tiles| 4 * (LAND_WORDS + tiles * TILE_WORDS)).sum::<usize>();
+        let tiles = self.tile_count() + self.line_count();
+        let land = if tiles == 0 { 0 } else { 4 * (LAND_WORDS + tiles * TILE_WORDS) };
         let names = if self.drawn_len == 0 { 0 } else { 4 * (NAMES_WORDS + self.drawn_len * NAME_WORDS) };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names) as u32
     }
@@ -528,10 +534,7 @@ mod tests {
         }
         let lines = f.push_bytes();
         f.push_tile(TileDraw::EMPTY).unwrap();
-        // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
-        // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
-        let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (4 * TILE_WORDS as u32, 2 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();
@@ -567,6 +570,21 @@ mod tests {
         // Its switch is that of no other part.
         let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
         assert!(others.chain([Features::ALL]).all(|part| part.0 & Features::NAMES.0 == 0));
+    }
+
+    #[test]
+    fn relief_is_gone_with_the_next_frame() {
+        let mut f = Frame::new();
+        assert_eq!(f.relief, 0);
+        f.relief = 1024;
+        // It is nothing that is drawn, and nothing that is sent.
+        assert_eq!((f.has_ground(), f.push_bytes(), f.packets().len()), (false, 0, 0));
+        f.reset();
+        assert_eq!(f.relief, 0);
+        // Its switch is that of no other part.
+        let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
+        let more = [Features::ALL, Features::AURORA, Features::DITHER, Features::SUN, Features::NAMES];
+        assert!(others.chain(more).all(|part| part.0 & Features::RELIEF.0 == 0));
     }
 
     #[test]

@@ -3,14 +3,14 @@ file: shaders/globe.frag
 killed-by: -p e2e --test lines_anywhere e2e_lines_have_the_light_of_the_ground_on_every_screen
 --- find
         if (F_GRATICULE) {
-            float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
-            float lon = angle(s.y, s.x);
+            float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
+            float lon = atan(s.y, s.x);
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
             float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
-            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
+            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * cos(lat);
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
             float line = clamp(1.5 - dist / w, 0.0, 1.0);
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
@@ -28,14 +28,14 @@ killed-by: -p e2e --test lines_anywhere e2e_lines_have_the_light_of_the_ground_o
             }
         }
         if (F_GRATICULE) {
-            float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
-            float lon = angle(s.y, s.x);
+            float lat = atan(s.z * A_OVER_B, length(s.xy)); // geodetic
+            float lon = atan(s.y, s.x);
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
             float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
-            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
+            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * cos(lat);
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
             float line = clamp(1.5 - dist / w, 0.0, 1.0);
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);

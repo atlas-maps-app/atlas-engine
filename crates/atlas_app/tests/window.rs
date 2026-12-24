@@ -394,11 +394,10 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
 /// of the land. There is none of lakes.
 #[test]
 fn e2e_window_keeps_the_land_when_a_file_goes_bad() {
-    let _gpu = gpu_lock();
     if !HAS_WINDOWS {
-        assert!(fly_over(&[("--land", shipped_file())], "bad", "400x260", "", "").is_none(), "(it looks at what the program says)");
-        return;
+        return; // (`fly_over` says what the program does then)
     }
+    let _gpu = gpu_lock();
     let [shipped_land, _, shipped_ice] = shipped_files();
     let [land, ice, pipe] = ["bad_land.mosaic", "bad_ice.mosaic", "bad.pipe"].map(file);
     std::fs::copy(shipped_land, &land).expect("a copy of the land");

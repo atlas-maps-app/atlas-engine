@@ -1,0 +1,8 @@
+# Two faces that are turned and mirrored in the image are only turned over.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes layers_are_the_faces_in_another_order
+--- find
+        0 | 5 => [above, right],
+--- replace
+        0 | 5 => [x, above],
+--- end

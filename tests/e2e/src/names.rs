@@ -6,13 +6,13 @@
 //! which names there are, and how clearly each is to be seen, is taken from the frame ([`Named::seen`]):
 //! whether that is right is another question (`tests/names_chosen.rs`).
 
-use crate::light_of;
 use crate::reference::project;
 use crate::source;
 use atlas_engine::{Engine, PixelLayout};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::names::{Kind, Name};
 use atlas_geo::{Place, geodetic_to_ecef};
+use atlas_math::f16_to_f32;
 use atlas_names::Words;
 use atlas_text::{EDGE, Letters, STEPS, UNITS};
 use std::collections::HashMap;
@@ -249,7 +249,9 @@ pub fn pixels_of(engine: &Engine) -> Vec<[f64; 4]> {
         PixelLayout::Bgra8 => bytes.chunks_exact(4).map(|p| [2, 1, 0, 3].map(|i| f64::from(p[i]) / 255.0)).collect(),
         PixelLayout::Rgb10A2 => words().map(|word| ten(word, [0, 10, 20])).collect(),
         PixelLayout::Bgr10A2 => words().map(|word| ten(word, [20, 10, 0])).collect(),
-        PixelLayout::RgbaF16 => bytes.chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f64::from(light_of([p[i], p[i + 1]])))).collect(),
+        PixelLayout::RgbaF16 => {
+            bytes.chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f64::from(f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]]))))).collect()
+        }
     }
 }
 

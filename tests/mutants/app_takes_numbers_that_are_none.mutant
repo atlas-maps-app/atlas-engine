@@ -1,13 +1,8 @@
-# "nan" and "inf" are taken for numbers. (Until the program read numbers by itself, that made a window
-# that draws for ever. Since then such words do not come to where the range of a number is looked at.
-# The defect was planted there and had become none, and nobody noticed.)
-file: crates/atlas_app/src/numbers.rs
-killed-by: -p atlas_app what_is_no_number_is_none
+# "nan" and "inf" are taken for numbers: a window with such an exposure draws for ever.
+file: crates/atlas_app/src/main.rs
+killed-by: -p atlas_app --test options e2e_numbers
 --- find
-    let (text, sign) = match text.strip_prefix('-') {
+if (least..=most).contains(&x) {
 --- replace
-    if let Some(none) = text.parse::<f64>().ok().filter(|number| !number.is_finite()) {
-        return Some(none);
-    }
-    let (text, sign) = match text.strip_prefix('-') {
+if !(x < least || x > most) {
 --- end

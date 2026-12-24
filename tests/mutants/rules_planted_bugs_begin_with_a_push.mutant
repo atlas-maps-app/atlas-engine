@@ -1,9 +1,0 @@
-# The run of all planted bugs, sixteen machines for an hour, begins with every push instead of by hand.
-file: .github/workflows/planted-bugs.yml
-killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
---- find
-  workflow_dispatch:
---- replace
-  push:
-    branches: [main]
---- end

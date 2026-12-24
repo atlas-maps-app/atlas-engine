@@ -11,7 +11,8 @@
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
 //! The corners of the land's outlines are in the GPU's memory once and for all
-//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]).
+//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]). The image that
+//! light and shadow on the ground come from is filled by the first frames ([`Engine::set_relief`]).
 //!
 //! # Safety boundary
 //!
@@ -34,20 +35,24 @@
 mod land;
 mod names;
 mod packed;
+mod relief;
 pub mod surface;
 
 use atlas_frame::{Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View};
+use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
-use atlas_land::{Corners, Land, with_pixels_around};
+use atlas_land::{Corners, Land};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
+use atlas_relief::Slopes;
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
+use relief::ReliefLayer;
 use std::time::{Duration, Instant};
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
@@ -56,6 +61,7 @@ pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
 #[cfg(feature = "trace")]
 pub use atlas_vk::trace as vulkan_trace;
 pub use atlas_vk::{Entry, in_bundle};
+pub use relief::{MAX_RELIEF_LEVELS, ReliefSize};
 
 /// Distinct pipelines kept alive. At least `MAX_PACKETS`, so one frame can
 /// never evict a pipeline it is itself using.
@@ -110,6 +116,8 @@ pub struct Scene<'a> {
     /// The names, if there are data. The engine has to have their letters
     /// ([`Engine::set_names`]).
     pub names: Option<&'a Names>,
+    /// Light and shadow on the ground: what [`Engine::relief`] says now. 0: there are none.
+    pub relief: u32,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
@@ -136,6 +144,9 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
     }
     if let Some(names) = scene.names.filter(|_| features.contains(Features::NAMES)) {
         names.emit(frame, view, settings.output);
+    }
+    if features.contains(Features::RELIEF) {
+        frame.relief = scene.relief;
     }
     atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
@@ -437,6 +448,8 @@ pub struct Engine {
     land: Option<LandLayer>,
     /// `None` while there are no names, likewise.
     names: Option<NameLayer>,
+    /// `None` while there are no light and shadow on the ground, likewise.
+    relief: Option<ReliefLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -470,6 +483,7 @@ impl Engine {
             timing: None,
             land: None,
             names: None,
+            relief: None,
             failed: false,
             gpu,
         };
@@ -829,8 +843,9 @@ impl Engine {
             self.drop_land();
         }
         let Some(corners) = corners else { return Ok(()) };
-        self.land = Some(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
-        self.fit_land().inspect_err(|_| self.drop_land())
+        let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
+        let joined = self.relief.as_mut().map_or(Ok(()), |relief| relief.join(&mut self.gpu, &land.bindings));
+        joined.and_then(|()| self.fit_land()).inspect_err(|_| self.drop_land())
     }
 
     /// Makes what the land needs for the images of the target, of which there are
@@ -856,14 +871,87 @@ impl Engine {
             // (In its passes, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
         }
+        self.forget_programs(atlas_globe::reads_land);
+        if let Some(relief) = &mut self.relief {
+            relief.part(&mut self.gpu);
+        }
+        land.destroy(&mut self.gpu);
+    }
+
+    /// Lets the engine have light and shadow on the ground, or takes them away. Without (as an engine
+    /// starts) nothing of them exists: no image, no buffer, no program. With them the engine has an
+    /// image of this size, with nothing in it yet. It says which tile it wants next
+    /// ([`wanted_slopes`](Self::wanted_slopes)), and every frame brings into the image what it was given
+    /// before ([`give_slopes`](Self::give_slopes)). Once it is full, frames bring nothing any more, and
+    /// the buffer that they did it with is gone.
+    ///
+    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from then on
+    /// there is none.
+    pub fn set_relief(&mut self, size: Option<ReliefSize>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.relief.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            self.destroy_retired(u64::MAX);
+            self.drop_relief();
+        }
+        if let Some(size) = size {
+            let places = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 };
+            let land = self.land.as_ref().map(|land| &land.bindings);
+            self.relief = Some(ReliefLayer::new(&mut self.gpu, size, places, land)?);
+        }
+        Ok(())
+    }
+
+    /// How light and shadow on the ground can be read by a frame that is built and rendered now
+    /// ([`Scene::relief`]). 0 if not at all: there are none, or not even the coarsest level of them was
+    /// given to the engine yet. From then on the picture gets finer with every level that is complete.
+    pub fn relief(&self) -> u32 {
+        self.relief.as_ref().map_or(0, ReliefLayer::cells)
+    }
+
+    /// The tile whose slopes the engine wants now ([`give_slopes`](Self::give_slopes)): as long as there
+    /// is one, the next frame can bring more tiles along. `None` if it has all of them, or if it has as
+    /// many as a frame may bring ([`ReliefSize::at_once`]); then ask again after the next frame.
+    pub fn wanted_slopes(&self) -> Option<Tile> {
+        self.relief.as_ref().and_then(ReliefLayer::wants)
+    }
+
+    /// Gives the engine the slopes of the tile that it wants. It keeps a copy, and the next frame brings
+    /// it into the image. Those of another tile are refused.
+    pub fn give_slopes(&mut self, slopes: &Slopes) -> Result<(), GpuError> {
+        self.relief.as_mut().ok_or(GpuError::InvalidArgument("slopes for an engine without relief"))?.take(slopes)
+    }
+
+    /// Destroys light and shadow and the programs that read them. No frame in flight uses any of
+    /// that.
+    fn drop_relief(&mut self) {
+        let Some(mut relief) = self.relief.take() else { return };
+        self.forget_programs(atlas_globe::reads_relief);
+        relief.destroy(&mut self.gpu);
+    }
+
+    /// Destroys the programs of the globe that read this. No frame in flight uses them.
+    fn forget_programs(&mut self, that_read: fn(&PipelineKey) -> bool) {
         for slot in &mut self.pipelines {
-            if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key)) {
+            if let Some(c) = slot.take_if(|c| that_read(&c.key)) {
                 // SAFETY: a pipeline in the cache is live, and it leaves the cache;
                 // nothing uses it, per the contract above.
                 unsafe { self.gpu.destroy_pipeline(c.pipeline) };
             }
         }
-        land.destroy(&mut self.gpu);
+    }
+
+    /// The layout that the globe's program is made for, and drawn with. The engine has what the
+    /// program reads.
+    fn layout_for(&self, key: &PipelineKey) -> VkPipelineLayout {
+        let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
+        match &self.relief {
+            Some(relief) if atlas_globe::reads_relief(key) => relief.layout(land.is_some()),
+            _ => land.map_or(self.layout, |land| land.bindings.layout),
+        }
     }
 
     /// Gives the engine names and the letters they consist of (`atlas_names::Names::new`), of which
@@ -909,7 +997,7 @@ impl Engine {
     ///
     /// The caller has checked the packet the key belongs to with its part's
     /// `check_packet`, so its settings are valid, and that there is land if it
-    /// draws with that.
+    /// draws with that, and light and shadow on the ground.
     fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
         if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
@@ -936,20 +1024,18 @@ impl Engine {
                 victim
             }
         };
-        let (layout, render_pass, subpass) = match &self.land {
-            Some(land) if atlas_globe::reads_land(key) => {
-                let (pass, seen) = land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)));
-                (land.bindings.layout, pass, seen)
-            }
-            _ => (self.layout, self.render_pass, 0),
+        let layout = self.layout_for(key);
+        let (render_pass, subpass) = match &self.land {
+            Some(land) if atlas_globe::reads_land(key) => land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line))),
+            _ => (self.render_pass, 0),
         };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
-        // `main`, use only the push-constant block of that layout, and the mask and
-        // the lines if the key says so (then there are some, see above), and write
-        // one colour. Cut in any way they are valid (`xtask shaders` asks
-        // `spirv-val`), and `check_packet` accepted the settings (see above).
+        // `main`, use only the push-constant block of that layout, and the mask,
+        // the lines and the image of slopes if the key says so (then there are some,
+        // see above), and write one colour. Cut in any way they are valid (`xtask
+        // shaders` asks `spirv-val`), and `check_packet` accepted the settings (see above).
         let pipeline = unsafe { self.gpu.create_screen_pipeline(&ScreenPipelineDesc { vert: &vert, frag, layout, render_pass, subpass })? };
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
         Ok((pipeline, true))
@@ -970,6 +1056,12 @@ impl Engine {
             if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
             }
+            if !atlas_globe::has_relief_of(&packet.key, frame.relief) {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about light and shadow on the ground"));
+            }
+        }
+        if frame.relief > 0 && frame.relief != self.relief() {
+            return Err(GpuError::FrameMismatch);
         }
         if frame.has_ground() {
             let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
@@ -1050,6 +1142,9 @@ impl Engine {
         // SAFETY: the fence is signalled, so the queue no longer uses it.
         vk("vkResetFences", unsafe { (self.gpu.fns().vkResetFences)(self.gpu.device(), 1, &fence) })?;
         self.slots[index].pending = false;
+        if let Some(relief) = &mut self.relief {
+            relief.over(&mut self.gpu, index);
+        }
         if self.readback_state == Readback::Pending(index) {
             self.readback_state = Readback::Ready;
         }
@@ -1153,6 +1248,9 @@ impl Engine {
     /// The frame in slot `index` was submitted: its fence is pending.
     fn mark_submitted(&mut self, index: usize) {
         self.slots[index].pending = true;
+        if let Some(relief) = &mut self.relief {
+            relief.sent(index);
+        }
         if let Some(t) = &mut self.timing {
             t.submitted[index] = true;
         }
@@ -1260,7 +1358,8 @@ impl Engine {
     ///
     /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
     /// (the frame was built for another output, for another size of an
-    /// offscreen target, or with a land or names that the engine does not have),
+    /// offscreen target, or with a land, with names, or with light and shadow on
+    /// the ground that the engine does not have),
     /// [`GpuError::InvalidArgument`] (a packet no program
     /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again),
     /// [`GpuError::SurfaceLost`] (attach another surface),
@@ -1342,6 +1441,7 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, 0);
+            self.record_copies(cmd, stats);
             self.record_pass(cmd, 0, frame, &resolved, stats);
             self.record_readback(cmd, image);
             self.record_timing_end(cmd, 0);
@@ -1448,6 +1548,7 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, slot_index);
+            self.record_copies(cmd, stats);
             self.record_pass(cmd, image_index as usize, frame, &resolved, stats);
             if capture {
                 // The render pass left the image ready to present, and its
@@ -1561,6 +1662,19 @@ impl Engine {
         Ok(())
     }
 
+    /// Records what the frame brings into images, before its pass: on a GPU that draws in tiles a
+    /// copy in the middle of one would break it up.
+    ///
+    /// # Safety
+    /// `cmd` is recording outside a render pass. It is submitted next, and then
+    /// [`mark_submitted`](Self::mark_submitted) is called.
+    unsafe fn record_copies(&self, cmd: VkCommandBuffer, stats: &mut FrameStats) {
+        if let Some(relief) = &self.relief {
+            // SAFETY: per the contract above; the layer was made by this `Gpu`.
+            unsafe { relief.record(&self.gpu, cmd, stats) };
+        }
+    }
+
     /// Records the render pass with the land and every packet of `frame`.
     ///
     /// # Safety
@@ -1581,9 +1695,9 @@ impl Engine {
         // lines the one that has none for them.
         let land = self.land.as_ref().filter(|_| frame.has_ground());
         let lines = frame.line_count() > 0;
-        let (render_pass, framebuffer, layout) = match land {
-            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image), land.bindings.layout),
-            None => (self.render_pass, self.target.framebuffer(image), self.layout),
+        let (render_pass, framebuffer) = match land {
+            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image)),
+            None => (self.render_pass, self.target.framebuffer(image)),
         };
         // SAFETY: per the contract above; pointers reference live locals; a
         // checked packet's push constants are a multiple of four bytes, lie
@@ -1604,28 +1718,24 @@ impl Engine {
                 ..VkRenderPassBeginInfo::new()
             };
             (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
-            // All programs draw to the picture, but for those of the areas: they draw to twice as much, or
-            // to some pixels around it, which the scissor throws away.
-            let picture = [self.width, self.height];
-            let show = |size: [u32; 2]| {
-                let [x, y] = [0, 1].map(|i| (picture[i] as f32 - size[i] as f32) * 0.5);
-                let viewport = VkViewport { x, y, width: size[0] as f32, height: size[1] as f32, minDepth: 0.0, maxDepth: 1.0 };
-                (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
-            };
-            let around = land.map(|land| (land, with_pixels_around(&frame.land, self.gpu.info().max_target_dimension)));
-            show(around.map_or(picture, |(_, (_, size))| size));
+            let viewport =
+                VkViewport { x: 0.0, y: 0.0, width: self.width as f32, height: self.height as f32, minDepth: 0.0, maxDepth: 1.0 };
+            (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
             let scissor = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent };
             (d.vkCmdSetScissor)(cmd, 0, 1, &scissor);
-            if let Some((land, (shared, _))) = &around {
-                land.record(d, cmd, frame, shared, || show(picture), stats);
+            if let Some(land) = land {
+                land.record(d, cmd, frame, stats);
             }
 
-            let mut bound = VkPipeline::NULL;
+            let (mut bound, mut layout) = (VkPipeline::NULL, VkPipelineLayout::NULL);
             for (packet, &pipeline) in frame.packets().iter().zip(resolved) {
                 if pipeline != bound {
                     (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-                    bound = pipeline;
+                    (bound, layout) = (pipeline, self.layout_for(&packet.key));
                     stats.pipeline_binds += 1;
+                    if let Some(relief) = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(&packet.key)) {
+                        relief.bind(cmd, layout);
+                    }
                 }
                 if packet.push_len > 0 {
                     (d.vkCmdPushConstants)(
@@ -1808,6 +1918,7 @@ impl Drop for Engine {
             return self.gpu.abandon();
         }
         self.destroy_retired(u64::MAX);
+        self.drop_relief();
         self.drop_land();
         self.drop_names();
         // SAFETY: every handle is the engine's own, null or live, and is

@@ -1,9 +1,0 @@
-# The shader is told the size of the picture that is seen, and not of the larger one that it draws to. It
-# rounds corners to an eighth of a pixel then, and no longer as GPUs do.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land the_picture_is_the_middle_of_a_larger_one
---- find
-    push[25] = larger[0] | larger[1] << 16;
---- replace
-    push[25] = picture[0] | picture[1] << 16;
---- end

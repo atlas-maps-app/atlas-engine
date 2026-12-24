@@ -4,7 +4,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test geometry_strict e2e_graticule_lines_have_true_places_and_one_width
 --- find
-* GRATICULE_STEP) * length(n.xy);
+* GRATICULE_STEP) * cos(lat);
 --- replace
 * GRATICULE_STEP);
 --- end

@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_land_goes_with_all_of_its_programs
 --- find
-            if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key)) {
+self.forget_programs(atlas_globe::reads_land);
 --- replace
-            if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key) && c.last_used == u64::MAX) {
+self.forget_programs(|_| false);
 --- end

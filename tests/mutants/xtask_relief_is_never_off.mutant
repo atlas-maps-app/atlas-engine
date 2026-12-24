@@ -1,0 +1,10 @@
+# The programs without relief are not looked at.
+file: xtask/src/main.rs
+killed-by: -p xtask
+--- find
+            &[0, 1],
+            &[512f32.to_bits()],
+--- replace
+            &[1],
+            &[512f32.to_bits()],
+--- end

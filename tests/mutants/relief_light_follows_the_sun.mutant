@@ -1,0 +1,8 @@
+# Relief is what the sun does: at noon there is next to none, and it changes with the hour.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_relief_does_not_change_with_the_hour
+--- find
+vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
+--- replace
+vec3 light = l;
+--- end

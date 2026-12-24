@@ -183,8 +183,8 @@ pub struct FrameStats {
     pub pipelines_created: u32,
     /// Bytes of push constants sent.
     pub push_constant_bytes: u32,
-    /// Bytes uploaded into GPU buffers/textures. Always 0 so far: push
-    /// constants are the only data a frame sends.
+    /// Bytes that go into the GPU's images with this frame. 0 in steady state:
+    /// then push constants are the only data a frame sends.
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from

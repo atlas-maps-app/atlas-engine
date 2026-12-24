@@ -1,0 +1,8 @@
+# The tiles of every frame are written to the first place.
+file: crates/atlas_engine/src/relief.rs
+killed-by: -p e2e --test relief_life e2e_tiles_go_to_the_gpu_once
+--- find
+let from = self.next * self.place + self.filled;
+--- replace
+let from = self.filled;
+--- end

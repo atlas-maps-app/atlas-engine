@@ -1,9 +1,0 @@
-# The tests take every driver for one that drops bits where it should round to ten, and look half a
-# step too low at those that round.
-file: tests/e2e/src/lib.rs
-killed-by: -p e2e --test output e2e_a_step_of_ten_bits_is_the_nearest_to_where_a_number_stands
---- find
-        shown == less
---- replace
-        shown == less || shown == less + 1.0
---- end

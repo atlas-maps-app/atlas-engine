@@ -12,9 +12,10 @@ use atlas_camera::Camera;
 use atlas_engine::{Engine, Settings, build_frame_under};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, enu_basis, surface_normal};
+use atlas_math::f16_to_f32;
 use core::f64::consts::PI;
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature};
-use e2e::{SUN, Shot, engine, gpu_lock, light_of, shoot};
+use e2e::{SUN, Shot, engine, gpu_lock, shoot};
 
 const W: u32 = 64;
 const H: u32 = 48;
@@ -137,7 +138,7 @@ fn e2e_an_aurora_is_proportional_to_the_sun_too() {
         let settings = Settings { features: Features::AURORA, tier: 3, output: OutputMode::LinearHdr };
         build_frame_under(&mut frame, &v, &Sky { kp: 6.0, seconds: 100.0 }, &settings).expect("frame");
         eng.render(&frame).expect("render");
-        eng.pixels().chunks_exact(8).map(|p| f64::from(light_of([p[2], p[3]]))).collect()
+        eng.pixels().chunks_exact(8).map(|p| f64::from(f16_to_f32(u16::from_le_bytes([p[2], p[3]])))).collect()
     };
     let unit = green(SUN);
     let bright = unit.iter().filter(|g| **g > 0.05).count();

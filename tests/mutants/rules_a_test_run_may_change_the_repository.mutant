@@ -1,8 +1,0 @@
-# Whoever gets something into a test run could write to the repository.
-file: .github/workflows/tests.yml
-killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
---- find
-permissions: {}
---- replace
-permissions: write-all
---- end

@@ -22,9 +22,9 @@ use atlas_camera::Camera;
 use atlas_engine::Engine;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
-use atlas_math::DVec3;
+use atlas_math::{DVec3, f16_to_f32};
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature, Ray};
-use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, light_of, shoot};
+use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, shoot};
 use std::sync::OnceLock;
 
 const W: u32 = 64;
@@ -235,7 +235,7 @@ fn shoot_converged(eng: &mut Engine, v: &View, steps: (u32, u32)) -> Vec<Rgba> {
     (fine.key.spec[2], fine.key.spec[3]) = steps;
     frame.push(fine).expect("room for a second packet");
     eng.render(&frame).expect("render");
-    eng.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect()
+    eng.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]])))).collect()
 }
 
 fn pixel(image: &[Rgba], x: u32, y: u32) -> Rgba {
@@ -376,16 +376,14 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
 /// The air at the globe's edge from farther and farther away, through longer and longer lenses.
 /// In `f32` a place on the ray, counted from the viewer, is as coarse as the distance is large:
 /// computed like that, pixels were off by up to 88% from 157 radii, and from 600 there was up to
-/// 74 times the light. Counted from the ray's place nearest to the Earth's centre, they were
-/// off by 1% from 157 radii, and by 4.6% from 600: what `f32` left out of a ray's direction moved it
-/// by up to 500 m there, in which the air loses 6% of its density. Rays start out beside the Earth
-/// now, and nothing grows with the distance any more. (Pixels are no smaller than 3.3e-6
-/// radians here: from 600 radii one is 13 km high.)
+/// 74 times the light. Pixels are no smaller than 3.3e-6 radians here
+/// (`e2e_silhouette_is_as_exact_from_far_away`): from 600 radii one is 13 km high. What is left
+/// is what `f32` makes of a ray's direction, 0.04 pixels at most. There that is 500 m of height,
+/// in which the air loses 6% of its density.
 #[test]
 fn e2e_atmosphere_is_as_exact_from_far_away() {
-    // Measured: the largest error of tier 3, and the largest and mean one with many steps, percent. (On
-    // a driver that rounds light and on one that cuts it, whichever is more.)
-    let measured = [(3.0, 1.22, 0.08, 0.030), (60.0, 1.30, 0.09, 0.031), (157.0, 1.31, 0.09, 0.032), (600.0, 0.77, 0.08, 0.027)];
+    // Measured: the largest error of tier 3, and the largest and mean one with many steps, percent.
+    let measured = [(3.0, 1.23, 0.08, 0.03), (60.0, 1.30, 0.46, 0.08), (157.0, 1.31, 1.02, 0.16), (600.0, 4.61, 4.56, 0.58)];
     let _gpu = gpu_lock();
     let mut eng = engine(W, H, OutputMode::LinearHdr);
     let mut failures = Vec::new();

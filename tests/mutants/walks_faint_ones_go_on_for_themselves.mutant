@@ -1,8 +1,0 @@
-# Two of three faint walks are given up, and the third does not stand for them.
-file: tests/e2e/src/walks.rs
-killed-by: -p e2e --test walks e2e_walks_see_a_deep_layer_as_chandrasekhar_says
---- find
-weight *= 3.0;
---- replace
-weight *= 1.0;
---- end

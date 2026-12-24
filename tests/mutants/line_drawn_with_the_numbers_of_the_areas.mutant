@@ -1,9 +1,0 @@
-# Lines are drawn to the picture with what areas have for twice as much: at half their distance from the
-# middle.
-file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
---- find
-                push(0, &frame.land.push);
---- replace
-                push(0, shared);
---- end

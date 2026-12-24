@@ -1,0 +1,8 @@
+# In a window there is room for the tiles of one frame only: every second one brings nothing.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test relief_life e2e_tiles_go_to_the_gpu_once
+--- find
+if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 }
+--- replace
+1
+--- end

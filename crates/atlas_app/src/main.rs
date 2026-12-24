@@ -357,7 +357,7 @@ fn run(a: &Args) -> Result<(), String> {
     let names = names::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref(), relief: 0 };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
