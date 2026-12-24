@@ -1,0 +1,8 @@
+# An order that comes when its slot has another block is taken for that one.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+as_mut().filter(|held| held.order == order.number)?
+--- replace
+as_mut().filter(|held| held.order != HERE)?
+--- end

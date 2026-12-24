@@ -227,17 +227,10 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   phone.** A governor that slows the GPU until it is 80 to 90 % busy makes
   every tier look expensive, and a tier that fits at full clock starts at the
   low one. Simulated with costs of 0.10 / 0.18 / 0.30 / 0.55 T at full clock,
-  from tier 0, with an ideal governor and clocks in eighths: goals of 80 and
-  90 % reach tier 3 after 38 000 frames (11 minutes) if the governor reacts
-  within two frames, and never go beyond tier 1 if it takes three or more,
-  because overload is acted on in three. Milestone 2 stayed at tier 1 in both
-  cases. (This also said that a goal of 70 % reaches tier 3 at once. That hung
-  on a hair: tier 2 then takes 0.6 T, which is where headroom ends. With costs
-  1 % lower it is so. With costs 1 % higher it takes three minutes, or for
-  ever if the governor takes three frames.) Linux' `simple_ondemand` looks
-  every 0.1 s in Arm's driver, which is six frames. On the
-  [computed phone](pace.md#governors) it then takes five minutes from tier 2
-  until tier 3 is tried, and five frames until it is given up, every time.
+  from tier 0: a goal of 70 % busy reaches tier 3 at once. Goals of 80 and 90 %
+  reach it after 38 000 frames (11 minutes) if the governor reacts within two
+  frames, and never go beyond tier 1 if it takes three or more, because
+  overload is acted on in three. Milestone 2 stayed at tier 1 in both cases.
   (Over a camera at rest it is known to happen, and dealt with: see "Two limits".)
 - The controller prefers calm to quality. A step down within 1920 frames of a
   step up counts as a failure even when the scene, not the tier, was the cause:

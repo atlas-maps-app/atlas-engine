@@ -1,0 +1,8 @@
+# Of what nobody wants that goes first which was wanted last.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+Some((self.matters(link), link.view, slot))
+--- replace
+Some((self.matters(link), u64::MAX - link.view, slot))
+--- end

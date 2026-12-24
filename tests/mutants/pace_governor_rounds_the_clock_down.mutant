@@ -1,9 +1,0 @@
-# The governor takes the highest clock that is not above what is asked for, not the lowest that is
-# not below it: the GPU would be busier than the rule allows.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone the_governor_keeps_to_the_published_rule
---- find
-.position(|clock| *clock >= wanted).unwrap_or(self.allowed)
---- replace
-.rposition(|clock| *clock <= wanted).unwrap_or(0)
---- end

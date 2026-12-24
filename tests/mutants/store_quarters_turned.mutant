@@ -1,0 +1,8 @@
+# Right and up are taken for each other on the way down to a tile.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+(tile.y >> to & 1) << 1 | (tile.x >> to & 1)
+--- replace
+(tile.x >> to & 1) << 1 | (tile.y >> to & 1)
+--- end

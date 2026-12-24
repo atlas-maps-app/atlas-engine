@@ -1,0 +1,8 @@
+# A refusal names a place that lies up to seven bytes behind the one where it is wrong.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+bytes.len().min(unpacker.b.used() / 8)
+--- replace
+bytes.len().min(unpacker.b.at)
+--- end

@@ -1,0 +1,8 @@
+# The first block of a layer says that it has the quarters of a tile.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_damaged_block_is_refused
+--- find
+self.above.map(|_| self.place.tile)
+--- replace
+Some(self.place.tile)
+--- end

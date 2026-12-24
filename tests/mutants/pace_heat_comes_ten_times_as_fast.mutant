@@ -1,8 +1,0 @@
-# A phone is as hot as it will get after seconds, not minutes.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone a_full_load_makes_it_hot
---- find
-* TOUCH / 150.0;
---- replace
-* TOUCH / 15.0;
---- end

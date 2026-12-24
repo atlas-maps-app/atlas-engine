@@ -1,9 +1,0 @@
-# The clock is chosen for a GPU that is busy up to the threshold of 90 %. The published rule aims at
-# 88: less by half of the second number.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone the_governor_keeps_to_the_published_rule
---- find
-f64::from(up - down / 2)
---- replace
-f64::from(up)
---- end

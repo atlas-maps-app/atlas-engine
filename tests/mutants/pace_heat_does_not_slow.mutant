@@ -1,8 +1,0 @@
-# A phone that gets hot stays as fast as it is.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone a_full_load_makes_it_hot
---- find
-if self.heat > 1.0 {
---- replace
-if self.heat > 2.0 {
---- end

@@ -1,8 +1,0 @@
-# A pixel with nothing in it is charged like one with ground or air.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone a_picture_takes_the_weak_phone
---- find
-let earth = f64::from(seen.ground + seen.air);
---- replace
-let earth = f64::from(ALL_RAYS);
---- end

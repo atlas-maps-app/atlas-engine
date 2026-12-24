@@ -14,6 +14,7 @@ mod choice;
 pub mod fans;
 pub mod lines;
 pub mod shaders_gen;
+pub mod size;
 
 pub use choice::with_pixels_around;
 

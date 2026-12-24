@@ -1,0 +1,8 @@
+# A chain that comes at once may leave its tile upwards.
+file: crates/atlas_geo/src/mosaic.rs
+killed-by: -p atlas_geo --lib mosaic::tests::a_whole_chain_is_the_same_as_its_corners
+--- find
+if corner[0].max(corner[1]) > STEPS {
+--- replace
+if corner[0] > STEPS {
+--- end

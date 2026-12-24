@@ -1,0 +1,8 @@
+# A chain that goes round is looked at from the first corner outside, not from the last.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+chain.iter().rposition(|c| !self.within(c)).unwrap_or(0)
+--- replace
+chain.iter().position(|c| !self.within(c)).unwrap_or(0)
+--- end

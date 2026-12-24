@@ -1,8 +1,0 @@
-# A time that was measured at the tier before is taken for one of the present tier.
-file: tests/pace/src/today.rs
-killed-by: -p pace --test today overload_costs_a_tier
---- find
-quality.update_drawn_at(timed.tier, 
---- replace
-quality.update_drawn_at(quality.tier(), 
---- end

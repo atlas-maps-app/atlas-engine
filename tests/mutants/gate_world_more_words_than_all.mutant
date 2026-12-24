@@ -1,0 +1,9 @@
+# The pieces above others are said to have more in them than all pieces: memory is reserved
+# because a number asks for it.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_is_where_one_can_be
+--- find
+&& (!self.is_known() || u64::from(extent.words) <= 2 * u64::from(extent.chains) + u64::from(extent.corners));
+--- replace
+;
+--- end

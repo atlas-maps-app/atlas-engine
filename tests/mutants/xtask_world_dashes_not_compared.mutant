@@ -1,0 +1,8 @@
+# Whether a line is a dash is not looked at when the file is compared with what went in.
+file: xtask/src/world.rs
+killed-by: -p xtask what_comes_out_is_compared_with_what_went_in
+--- find
+one.dashes(i) == other.dashes(k) && one.of(i)
+--- replace
+one.of(i)
+--- end

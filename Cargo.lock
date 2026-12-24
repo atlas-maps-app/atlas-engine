@@ -136,6 +136,18 @@ name = "atlas_spirv"
 version = "0.1.0"
 
 [[package]]
+name = "atlas_store"
+version = "0.1.0"
+dependencies = [
+ "atlas_assembler",
+ "atlas_gate",
+ "atlas_geo",
+ "atlas_land",
+ "atlas_math",
+ "atlas_measure",
+]
+
+[[package]]
 name = "atlas_text"
 version = "0.1.0"
 
@@ -173,17 +185,6 @@ dependencies = [
  "atlas_spirv",
  "atlas_text",
  "atlas_vk",
-]
-
-[[package]]
-name = "pace"
-version = "0.1.0"
-dependencies = [
- "atlas_camera",
- "atlas_frame",
- "atlas_geo",
- "atlas_globe",
- "atlas_math",
 ]
 
 [[package]]

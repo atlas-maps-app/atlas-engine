@@ -2,8 +2,9 @@
 //! they are stored for drawing: whoever looks at the whole Earth needs few corners of
 //! a coast, whoever stands on it needs few tiles.
 
-use crate::cube::{FACES, Tile, face_of, to_face};
+use crate::cube::{Tile, face_of, to_face};
 use atlas_math::DVec3;
+use core::ops::Range;
 
 /// Steps along a side of a tile. The corners of outlines are on whole steps.
 pub const STEPS: u16 = 4096;
@@ -73,9 +74,13 @@ impl Size {
 /// The outlines in a piece are chains of corners, straight from one to the next, with
 /// the area on their left. A chain begins and ends on the border of the tile, or it ends
 /// where it began. All the way round the border, inside and outside take turns.
+///
+/// What is in one tile may be a mosaic of its own. It begins with the four quarters of that
+/// tile instead of the faces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mosaic {
     levels: u8,
+    tile: Option<Tile>,
     pieces: Vec<Piece>,
     chain_ends: Vec<u32>,
     corners: Vec<Corner>,
@@ -86,15 +91,30 @@ impl Mosaic {
         self.levels
     }
 
+    /// The tile whose quarters the first pieces are. `None` if they are the faces.
+    pub fn tile(&self) -> Option<Tile> {
+        self.tile
+    }
+
     pub fn pieces(&self) -> &[Piece] {
         &self.pieces
     }
 
     /// The outlines in piece `i`. Panics if there is no such piece.
     pub fn chains(&self, i: usize) -> impl ExactSizeIterator<Item = &[Corner]> {
-        let begin = |ends: &[u32], i: usize| if i == 0 { 0 } else { ends[i - 1] as usize };
+        self.numbers(i).map(|n| self.chain(n))
+    }
+
+    /// Which of all chains the outlines in piece `i` are. Panics if there is no such piece.
+    pub fn numbers(&self, i: usize) -> Range<usize> {
         let first = if i == 0 { 0 } else { self.pieces[i - 1].chains as usize };
-        (first..self.pieces[i].chains as usize).map(move |c| &self.corners[begin(&self.chain_ends, c)..self.chain_ends[c] as usize])
+        first..self.pieces[i].chains as usize
+    }
+
+    /// One of all chains. Panics if there are not so many.
+    pub fn chain(&self, n: usize) -> &[Corner] {
+        let first = if n == 0 { 0 } else { self.chain_ends[n - 1] as usize };
+        &self.corners[first..self.chain_ends[n] as usize]
     }
 
     pub fn size(&self) -> Size {
@@ -103,17 +123,24 @@ impl Mosaic {
 
     /// The piece that shows what is seen from the centre in the direction `s` (unit space):
     /// the one of this level, or the finest there is before it. And where in it that is, in
-    /// steps.
+    /// steps. Panics if the mosaic is of one tile, and that is not in it.
     pub fn find(&self, s: DVec3, level: u8) -> (usize, [f64; 2]) {
         let face = face_of(s);
         let q = to_face(face, s);
         let [mut x, mut y] = [q.x / q.z, q.y / q.z].map(|at| (at + 1.0) * 0.5);
         let mut i = face as usize;
-        while let Some(quarters) = self.pieces[i].quarters().filter(|_| self.pieces[i].tile.level < level) {
+        // The first pieces are the quarters of the mosaic's tile, as others are those of a piece.
+        let mut finer = self.tile.map(|tile| {
+            [x, y] = [(x, tile.x), (y, tile.y)].map(|(at, tiles)| at * f64::from(tile.level).exp2() - f64::from(tiles));
+            assert!(tile.face == face && [x, y].iter().all(|at| (0.0..=1.0).contains(at)), "a place that is not in the tile");
+            0
+        });
+        while let Some(quarters) = finer.or_else(|| self.pieces[i].quarters().filter(|_| self.pieces[i].tile.level < level)) {
             let (right, upper) = (x >= 0.5, y >= 0.5);
             x = 2.0 * x - f64::from(right);
             y = 2.0 * y - f64::from(upper);
             i = quarters + usize::from(right) + 2 * usize::from(upper);
+            finer = None;
         }
         (i, [x, y].map(|at| at * f64::from(STEPS)))
     }
@@ -179,29 +206,119 @@ pub fn place_and_turn(turn: u64) -> (u32, i32) {
 }
 
 /// Twice as many as there are steps round a tile.
-const ENDS: usize = 8 * STEPS as usize;
+pub const ENDS: usize = 8 * STEPS as usize;
+
+/// What a mosaic or strokes begin with, if they are not of one tile.
+pub(crate) const WHOLE: [Tile; 6] = [Tile::whole(0), Tile::whole(1), Tile::whole(2), Tile::whole(3), Tile::whole(4), Tile::whole(5)];
+
+pub(crate) fn quarters(tile: Tile) -> [Tile; 4] {
+    [0, 1, 2, 3].map(|i| tile.quarter(i))
+}
+
+/// Whether so many levels and pieces are enough for what is in this tile, or on the faces.
+#[inline(never)]
+pub(crate) fn enough(tile: Option<Tile>, levels: u8, pieces: usize) -> Result<(), &'static str> {
+    let (level, first, few) = match tile {
+        None => (0, 6, "fewer pieces than faces"),
+        Some(tile) => (tile.level + 1, 4, "fewer pieces than quarters"),
+    };
+    if level >= levels || levels > MAX_LEVELS {
+        return Err("no such number of levels");
+    }
+    if pieces < first {
+        return Err(few);
+    }
+    Ok(())
+}
+
+/// Whether these corners, of which there may be so many, can be a chain.
+#[inline(never)]
+pub(crate) fn check(corners: &[Corner], most: usize) -> Result<(), &'static str> {
+    let mut before = &[u16::MAX; 2];
+    for corner in corners {
+        if corner[0].max(corner[1]) > STEPS {
+            return Err("a corner outside of its tile");
+        }
+        if corner == before {
+            return Err("the same corner twice");
+        }
+        before = corner;
+    }
+    if corners.len() > most {
+        return Err("more corners than announced");
+    }
+    Ok(())
+}
 
 impl Builder {
     /// For a mosaic of exactly this size, whose memory is taken now.
     pub fn new(levels: u8, size: Size) -> Result<Self, &'static str> {
-        if levels == 0 || levels > MAX_LEVELS {
-            return Err("no such number of levels");
-        }
-        if size.pieces < FACES as usize {
-            return Err("fewer pieces than faces");
-        }
+        Self::of(None, levels, size)
+    }
+
+    /// The same for what is in one tile, if there is one: a mosaic that begins with its quarters.
+    pub fn of(tile: Option<Tile>, levels: u8, size: Size) -> Result<Self, &'static str> {
+        let mut builder = Self::with_room(Size::default());
+        builder.begin(tile, levels, size)?;
+        Ok(builder)
+    }
+
+    /// One that makes mosaics of up to this size, one after the other, in memory that is taken now:
+    /// that of a mosaic, and 8 bytes for each of two ends of a chain, but not for more than [`ENDS`].
+    /// It has to [`begin`](Self::begin) each of them.
+    pub fn with_room(size: Size) -> Self {
+        let mosaic = Mosaic { levels: 0, tile: None, pieces: Vec::new(), chain_ends: Vec::new(), corners: Vec::new() };
+        // (What has not begun lacks a piece: it is not finished.)
+        let nothing = Size { pieces: 1, chains: 0, corners: 0 };
+        let mut builder = Self { mosaic, size: nothing, done: 0, ends: Vec::with_capacity(ENDS.min(size.chains.saturating_mul(2))) };
+        builder.clear(size);
+        builder
+    }
+
+    /// Forgets what is there, and has room for so much.
+    #[inline(never)]
+    fn clear(&mut self, size: Size) {
+        let Mosaic { pieces, chain_ends, corners, .. } = &mut self.mosaic;
+        self.ends.clear();
+        pieces.clear();
+        pieces.reserve_exact(size.pieces);
+        chain_ends.clear();
+        chain_ends.reserve_exact(size.chains);
+        corners.clear();
+        corners.reserve_exact(size.corners);
+    }
+
+    /// Forgets what is there and begins another one. Memory is taken only if there has never been as
+    /// much.
+    pub fn begin(&mut self, tile: Option<Tile>, levels: u8, size: Size) -> Result<(), &'static str> {
+        enough(tile, levels, size.pieces)?;
         if [size.pieces, size.chains, size.corners].iter().any(|n| u32::try_from(*n).is_err()) {
             return Err("more than can be counted");
         }
-        let mut pieces = Vec::with_capacity(size.pieces);
-        pieces.extend((0..FACES).map(|face| Piece { tile: Tile::whole(face), cover: Cover::None, quarters: 0, chains: 0 }));
-        let mosaic = Mosaic { levels, pieces, chain_ends: Vec::with_capacity(size.chains), corners: Vec::with_capacity(size.corners) };
-        Ok(Self { mosaic, size, done: 0, ends: Vec::new() })
+        self.clear(size);
+        (self.mosaic.levels, self.mosaic.tile, self.size, self.done) = (levels, tile, size, 0);
+        match tile {
+            None => self.announce(&WHOLE),
+            Some(tile) => self.announce(&quarters(tile)),
+        }
+        Ok(())
+    }
+
+    /// The tiles of the pieces that come next.
+    #[inline(never)]
+    fn announce(&mut self, tiles: &[Tile]) {
+        self.mosaic.pieces.extend(tiles.iter().map(|tile| Piece { tile: *tile, cover: Cover::None, quarters: 0, chains: 0 }));
     }
 
     /// The tile of the piece in work, or `None` if all are finished.
     pub fn tile(&self) -> Option<Tile> {
         self.mosaic.pieces.get(self.done).map(|piece| piece.tile)
+    }
+
+    /// What is there already. Of the pieces that are not finished nothing is known but their
+    /// tiles.
+    pub fn so_far(&self) -> &Mosaic {
+        &self.mosaic
     }
 
     /// Corners of the chain in work.
@@ -224,8 +341,22 @@ impl Builder {
         Ok(())
     }
 
+    /// All corners of a chain, and its end.
+    pub fn chain_of(&mut self, corners: &[Corner]) -> Result<(), &'static str> {
+        if !self.chain().is_empty() {
+            return Err("a chain without an end");
+        }
+        check(corners, self.size.corners - self.mosaic.corners.len())?;
+        self.mosaic.corners.extend_from_slice(corners);
+        self.end_chain()
+    }
+
     /// The chain in work is finished.
     pub fn end_chain(&mut self) -> Result<(), &'static str> {
+        // (Before its ends are kept: there is no room for those of one too many.)
+        if self.mosaic.chain_ends.len() == self.size.chains {
+            return Err("more chains than announced");
+        }
         let (from, to) = match *self.chain() {
             [first, .., last] if first == last => (None, None),
             [first, .., last] => (along(first), along(last)),
@@ -242,9 +373,6 @@ impl Builder {
                 }
             }
             _ => return Err("a chain that ends inside of its tile"),
-        }
-        if self.mosaic.chain_ends.len() == self.size.chains {
-            return Err("more chains than announced");
         }
         self.mosaic.chain_ends.push(self.mosaic.corners.len() as u32);
         Ok(())
@@ -276,7 +404,7 @@ impl Builder {
             if announced + 4 > self.size.pieces {
                 return Err("more pieces than announced");
             }
-            self.mosaic.pieces.extend([0, 1, 2, 3].map(|i| Piece { tile: tile.quarter(i), cover: Cover::None, quarters: 0, chains: 0 }));
+            self.announce(&quarters(tile));
         }
         let quarters = if finer { announced as u32 } else { 0 };
         self.mosaic.pieces[self.done] = Piece { tile, cover, quarters, chains: chains as u32 };
@@ -320,13 +448,19 @@ impl Builder {
 
     /// The mosaic, if everything that was announced is there.
     pub fn finish(self) -> Result<Mosaic, &'static str> {
+        self.finished()?;
+        Ok(self.mosaic)
+    }
+
+    /// The same, but its memory is still here for the next.
+    pub fn finished(&self) -> Result<&Mosaic, &'static str> {
         if self.done != self.size.pieces {
             return Err("fewer pieces than announced");
         }
         if self.mosaic.size() != self.size {
             return Err("fewer chains or corners than announced");
         }
-        Ok(self.mosaic)
+        Ok(&self.mosaic)
     }
 }
 
@@ -469,6 +603,153 @@ mod tests {
     }
 
     #[test]
+    fn what_is_in_one_tile_is_a_mosaic_of_its_own() {
+        // The first face has quarters, and so have the second of these and the last of those.
+        let none: (Cover, bool, &[&[Corner]]) = (Cover::None, false, &[]);
+        let second: [(Cover, bool, &[&[Corner]]); 8] = [
+            (PART, false, &[UPPER, ISLAND]),
+            none,
+            (Cover::All, false, &[]),
+            (PART_CORNER, true, &[LOWER]),
+            (PART, false, &[ISLAND]),
+            (Cover::All, false, &[]),
+            (PART_CORNER, false, &[LOWER, ISLAND]),
+            none,
+        ];
+        let mut pieces = vec![(PART, true, [ISLAND].as_slice()), none, (PART, true, &[UPPER]), none, none];
+        pieces.extend(second);
+        let whole = build(4, &pieces).unwrap();
+        let tile = Tile::whole(0).quarter(1);
+
+        let chains = || second.iter().flat_map(|piece| piece.2);
+        let size = Size { pieces: 8, chains: chains().count(), corners: chains().map(|chain| chain.len()).sum() };
+        let mut b = Builder::of(Some(tile), 4, size).unwrap();
+        for (i, (cover, finer, chains)) in second.iter().enumerate() {
+            chains.iter().for_each(|chain| b.chain_of(chain).unwrap());
+            b.end_piece(*cover, *finer).unwrap();
+            // All of it can be seen at once.
+            assert_eq!((b.so_far().pieces()[i].cover, b.so_far().chains(i).collect::<Vec<_>>()), (*cover, chains.to_vec()));
+        }
+        let part = b.finish().unwrap();
+        assert_eq!((part.tile(), part.levels(), part.size(), whole.tile()), (Some(tile), 4, size, None));
+        for (i, piece) in part.pieces().iter().enumerate() {
+            let same = whole.pieces().iter().position(|other| other.tile == piece.tile).expect("the same tile");
+            assert_eq!((piece.cover, piece.quarters().is_some()), (whole.pieces()[same].cover, whole.pieces()[same].quarters().is_some()));
+            assert!(part.chains(i).eq(whole.chains(same)));
+        }
+        assert_eq!(part.pieces()[0].tile, tile.quarter(0));
+        assert_eq!((part.pieces()[3].quarters(), part.pieces()[4].tile), (Some(4), tile.quarter(3).quarter(0)));
+
+        // The same place is found in both.
+        for i in 0..400 {
+            let s = tile.at((f64::from(i % 20) + 0.5) / 20.0, (f64::from(i / 20) + 0.5) / 20.0);
+            for level in 2..5 {
+                let ((a, place), (b, other)) = (part.find(s, level), whole.find(s, level));
+                assert_eq!(part.pieces()[a].tile, whole.pieces()[b].tile);
+                assert!((0..2).all(|axis| (place[axis] - other[axis]).abs() < 1e-9));
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a place that is not in the tile")]
+    fn a_mosaic_of_one_tile_knows_no_other() {
+        let mut b = Builder::of(Some(Tile::whole(0).quarter(1)), 3, Size { pieces: 4, ..Size::default() }).unwrap();
+        (0..4).for_each(|_| b.end_piece(Cover::All, false).unwrap());
+        b.finish().unwrap().find(Tile::whole(0).at(0.4, 0.4), 2);
+    }
+
+    #[test]
+    fn a_whole_chain_is_the_same_as_its_corners() {
+        let chains: [&[Corner]; 15] = [
+            LOWER,
+            UPPER,
+            ISLAND,
+            &[],
+            &[[0, 5]],
+            &[[0, 5], [0, 5]],
+            &[[0, 5], [7, 7], [7, 7], [0, 9]],
+            &[[5, 5], [6, 6], [5, 5]],
+            &[[0, 5], [6, 6]],
+            &[[0, 5], [T + 1, 5]],
+            &[[0, 5], [5, T + 1], [0, 9]],
+            &[[u16::MAX, u16::MAX], [0, 9]],
+            &[[0, 5], [T, T]],
+            &[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]],
+            &[[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [0, 6]],
+        ];
+        for first in chains {
+            for second in chains {
+                let size = Size { pieces: 6, chains: 2, corners: 9 };
+                let mut at_once = Builder::new(1, size).unwrap();
+                let mut one_by_one = Builder::new(1, size).unwrap();
+                let a = [first, second].iter().try_for_each(|chain| at_once.chain_of(chain));
+                let b = [first, second].iter().try_for_each(|chain| {
+                    chain.iter().try_for_each(|corner| one_by_one.corner(*corner))?;
+                    one_by_one.end_chain()
+                });
+                assert_eq!(a, b, "{first:?} {second:?}");
+                if a.is_ok() {
+                    assert_eq!(at_once.so_far(), one_by_one.so_far());
+                }
+            }
+        }
+        let mut b = Builder::new(1, Size { pieces: 6, chains: 2, corners: 9 }).unwrap();
+        b.corner([0, 5]).unwrap();
+        assert_eq!(b.chain_of(LOWER), Err("a chain without an end"));
+    }
+
+    #[test]
+    fn nothing_is_left_of_the_mosaic_before() {
+        // One that is given up after each of these.
+        type Step = fn(&mut Builder) -> Result<(), &'static str>;
+        let steps: [Step; 7] = [
+            |b| b.corner([0, 9]),
+            |b| b.corner([9, 0]),
+            |b| b.end_chain(),
+            |b| b.chain_of(ISLAND),
+            |b| b.end_piece(PART, true),
+            |b| b.end_piece(Cover::All, false),
+            |b| b.chain_of(UPPER),
+        ];
+        let next = |b: &mut Builder| {
+            b.chain_of(ISLAND)?;
+            b.chain_of(LOWER)?;
+            b.end_piece(PART_CORNER, false)?;
+            (0..3).try_for_each(|_| b.end_piece(Cover::All, false))
+        };
+        let (tile, size) = (Tile::whole(4).quarter(3), Size { pieces: 4, chains: 2, corners: ISLAND.len() + LOWER.len() });
+        let mut alone = Builder::of(Some(tile), 5, size).unwrap();
+        next(&mut alone).unwrap();
+        let alone = alone.finish().unwrap();
+        for given_up in 0..=steps.len() {
+            let mut b = Builder::with_room(size);
+            assert_eq!((b.tile(), b.finished()), (None, Err("fewer pieces than announced")));
+            b.begin(None, 3, Size { pieces: 10, chains: 3, corners: 20 }).unwrap();
+            steps[..given_up].iter().try_for_each(|step| step(&mut b)).unwrap();
+            b.begin(Some(tile), 5, size).unwrap();
+            next(&mut b).unwrap();
+            assert_eq!(b.finished(), Ok(&alone), "{given_up}");
+            // What cannot begin leaves everything as it is.
+            assert_eq!(b.begin(Some(tile), 2, size), Err("no such number of levels"));
+            assert_eq!(b.finish().as_ref(), Ok(&alone));
+        }
+    }
+
+    #[test]
+    fn a_mosaic_of_one_tile_needs_a_level_below_it() {
+        let begin = |level: u8, levels, pieces| {
+            let tile = (0..level).fold(Tile::whole(3), |tile, i| tile.quarter(u32::from(i % 4)));
+            Builder::of(Some(tile), levels, Size { pieces, ..Size::default() }).map(|b| b.tile().unwrap().level)
+        };
+        assert_eq!((begin(0, 2, 4), begin(3, 5, 4), begin(MAX_LEVELS - 2, MAX_LEVELS, 8)), (Ok(1), Ok(4), Ok(MAX_LEVELS - 1)));
+        assert_eq!(begin(0, 1, 4), Err("no such number of levels"));
+        assert_eq!(begin(4, 5, 4), Err("no such number of levels"));
+        assert_eq!(begin(3, MAX_LEVELS + 1, 4), Err("no such number of levels"));
+        assert_eq!(begin(3, 5, 3), Err("fewer pieces than quarters"));
+    }
+
+    #[test]
     fn every_broken_promise_is_noticed() {
         let one = |cover, chains: &[&[Corner]]| build(1, &[(cover, false, chains)]).map(|_| ());
         assert_eq!(one(PART_CORNER, &[LOWER]), Ok(()));
@@ -524,7 +805,9 @@ mod tests {
         assert_eq!(island(Size { chains: 2, ..right }), Err("fewer chains or corners than announced"));
         assert_eq!(island(Size { corners: 3, ..right }), Err("more corners than announced"));
         assert_eq!(island(Size { corners: 5, ..right }), Err("fewer chains or corners than announced"));
-        assert_eq!(island(Size { corners: 1 << 32, ..right }), Err("more than can be counted"));
+        for more in [Size { pieces: 1 << 32, ..right }, Size { chains: 1 << 32, ..right }, Size { corners: 1 << 32, ..right }] {
+            assert_eq!(island(more), Err("more than can be counted"));
+        }
         // A chain that is begun and not ended.
         let mut b = Builder::new(1, right).unwrap();
         b.corner([1, 1]).unwrap();

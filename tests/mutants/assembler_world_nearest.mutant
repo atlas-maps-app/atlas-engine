@@ -1,0 +1,8 @@
+# A new corner is measured from the way rounded down, where the reader takes the nearest.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
+--- find
+(((d[1 - steep] + long) * along + long / 2) / long - along)
+--- replace
+(((d[1 - steep] + long) * along) / long - along)
+--- end

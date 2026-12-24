@@ -1,0 +1,8 @@
+# The lakes are packed twice, once as the ice.
+file: xtask/src/world.rs
+killed-by: -p xtask what_is_made_of_all_layers_is_proved_to_be_made_of_them
+--- find
+("ice", Content::Areas(&ice)),
+--- replace
+("ice", Content::Areas(&lakes)),
+--- end

@@ -1,0 +1,8 @@
+# What is cut off first is the smallest part, not the heaviest: there are far more blocks.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_what_ships_comes_out_corner_for_corner
+--- find
+max_by_key(|n| (below[finer[*n]][more], finer[*n]))
+--- replace
+min_by_key(|n| (below[finer[*n]][more], finer[*n]))
+--- end
