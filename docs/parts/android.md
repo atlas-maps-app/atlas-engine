@@ -93,7 +93,7 @@ The second says what the GPU can do, and which driver it has. The third is for w
 | it ends at once, `atlas` says `error: ...` | the program could not go on, and says why. On the screen nothing does: also a phone without Vulkan 1.1, or one whose display takes no picture as the engine makes them, only closes it again |
 | it ends at once, and `atlas` says nothing | Android could not load it: `linker` or `AndroidRuntime` says why |
 | `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
-| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
+| a wrong picture | does it stay with `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
 
 `debug.atlas` takes the options of `atlas --window` too, such as `--tier 2` or `--no-aurora`, up
 to 91 characters of them. (The space before the first one is for Android 10, whose `setprop` would
@@ -296,7 +296,8 @@ library that Android loads, and has nothing in it but the function that Android 
   pictures are, and how long the GPU works on one; and what went wrong, if something did.
 - **It measures itself** if it is asked to with `--measure` ([above](#the-first-run-on-a-phone)).
   That is a program of its own in `crates/atlas_app/src/fly/measure.rs`, about 9 KB of the library. A
-  line takes 1.2 seconds, of which the first 0.3 do not count. If the window goes, or the phone is
+  line takes 1.2 seconds, of which the first 0.3 do not count. Light and shadow on the ground, which come
+  little by little otherwise, are all there with the first picture. If the window goes, or the phone is
   turned, the line begins anew. With `--frames 600` it is so many pictures instead, always the
   same ones, with a sixtieth of a second between them.
 
@@ -308,8 +309,8 @@ names.
 
 ## Files
 
-The land, the lakes, the ice, the rivers, the borders, the names, their letters and the stars are in
-the package, and stay there: nothing is copied to anywhere, and nothing else on the phone has a path to
+The land, the lakes, the ice, the rivers, the borders, how high the ground is, the names, their letters and
+the stars are in the package, and stay there: nothing is copied to anywhere, and nothing else on the phone has a path to
 them. Android hands out what is in them (`AAssetManager_open`, `AAsset_read`, `AAsset_close`), and
 `atlas_window::Shipped` makes something of it that can be read once, from the beginning to the end,
 like any file. From there the bytes go the way that they go everywhere: into memory up to a limit,
@@ -320,8 +321,8 @@ A file that is not in the package is not shown, one that cannot be read is said 
 (`no lakes: ...`), and the rest is drawn. With an option a file from elsewhere can be named, by its
 path; a name without a folder is that of a file in the package.
 
-The files are in the package as they are. Compressed they would take 15 % less, and Android would
-have to unpack them with every start instead of mapping them.
+The files are in the package as they are. Compressed they would take 10 % less (the heights nothing at
+all), and Android would have to unpack them with every start instead of mapping them.
 
 ## The package
 
@@ -335,14 +336,15 @@ tests ask for no more than that.) What is in it:
 |---|---|
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,312 |
-| `lib/arm64-v8a/libatlas_android.so` | 389,760 |
-| gaps, the directory, the signature | 12,421 |
-| all of it (budget: 7,200,000, of which the library 400,000) | 7,099,249 |
+| `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
+| `lib/arm64-v8a/libatlas_android.so` | 421,088 |
+| gaps, the directory, the signature | 10,786 |
+| all of it (budget: 10,100,000, of which the library 430,000) | 10,011,572 |
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 35,700
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 38,200
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 

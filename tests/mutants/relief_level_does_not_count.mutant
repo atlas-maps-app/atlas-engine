@@ -1,0 +1,8 @@
+# A finer tile has the slopes of one that is as wide as a face, so its hills are flat.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
+--- find
+let tiles = (1u32 << tile.level) as f64;
+--- replace
+let tiles = 1.0;
+--- end

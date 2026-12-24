@@ -1,0 +1,8 @@
+# The first texels are copied into an image that has no layout yet. A CPU driver has only one.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_copies_into_a_cube_are_ordered
+--- find
+        if first {
+--- replace
+        if first && last {
+--- end

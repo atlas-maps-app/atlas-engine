@@ -66,8 +66,8 @@ fn command(program: &Path, place: &Place, options: &[&str], path: &Path) -> Comm
     let mut atlas = Command::new(program);
     // All that is tested here lies under the names, which the program shows by itself since there are
     // some. They came later, and `names.rs` has what is to be said of their switch and their files. So it is
-    // with stars, and `stars.rs`.
-    atlas.args(["--no-names", "--no-stars"]);
+    // with stars, and `stars.rs`, and with light and shadow on the ground, and `relief.rs`.
+    atlas.args(["--no-names", "--no-stars", "--no-relief"]);
     atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
     atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
     atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(path);
@@ -616,8 +616,9 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
     for name in ["libvulkan_driver.dylib", "libvulkan.1.dylib"] {
         std::fs::copy(&stranger, frameworks.join(name)).expect("a copy of the library");
     }
-    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain([shipped_star_file()]);
-    for file in files {
+    let heights = e2e::source::root().join("assets/ground.heights");
+    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files());
+    for file in files.chain([shipped_star_file(), heights]) {
         for folder in [&downloads, &downloads.join("assets")] {
             std::fs::copy(&file, folder.join(file.file_name().expect("a name"))).expect("a copy of the file");
         }
@@ -646,8 +647,13 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
 
     let (out, err) = start(alone, &downloads, &["--vulkan", &real]);
     assert!(out.contains("land off, lakes off, ice off, rivers off, borders off, names off, "), "{out}{err}");
-    assert!(out.contains("stars off"), "{out}{err}");
-    for missing in ["no land: land.mosaic is not", "no names: open_sans.letters is not", "no stars: stars.lights is not"] {
+    assert!(out.contains("stars off, relief off"), "{out}{err}");
+    for missing in [
+        "no land: land.mosaic is not",
+        "no names: open_sans.letters is not",
+        "no stars: stars.lights is not",
+        "no relief: ground.heights is not",
+    ] {
         assert!(err.contains(missing), "{missing}: {out}{err}");
     }
     std::fs::remove_dir_all(&place).expect("clean up");
@@ -687,7 +693,7 @@ fn times(out: &str, name: &str) -> (String, [u64; 3]) {
 /// What `--measure` says of a bare globe by day. `answer`: what the driver says to a call (`ATLAS_ANSWERS`).
 fn measured(options: &[&str], library: Option<&Path>, answer: Option<&str>) -> String {
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    atlas.args(["--no-land", "--no-names", "--no-stars", "--size", "160x100", "--time", "1700045000", "--measure"]);
+    atlas.args(["--no-land", "--no-names", "--no-stars", "--no-relief", "--size", "160x100", "--time", "1700045000", "--measure"]);
     match library {
         Some(library) => atlas.arg("--vulkan").arg(library),
         None => atlas.args(e2e::vulkan_library().iter().flat_map(|library| ["--vulkan", library])),

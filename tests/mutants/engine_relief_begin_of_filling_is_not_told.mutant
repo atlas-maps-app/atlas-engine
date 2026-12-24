@@ -1,0 +1,8 @@
+# The first tiles are copied like all others: into an image that would have to be in the layout for that already.
+file: crates/atlas_engine/src/relief.rs
+killed-by: -p e2e --test relief_life e2e_relief_is_in_the_layout_that_is_named
+--- find
+let first_and_last = [self.there == 0,
+--- replace
+let first_and_last = [false,
+--- end

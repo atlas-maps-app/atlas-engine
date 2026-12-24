@@ -1,0 +1,11 @@
+# Tiles are copied after the pass: the frame that says that it has a level reads it before it is
+# there.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_is_these_commands_in_this_order
+--- find
+            self.record_copies(cmd, stats);
+            self.record_pass(cmd, 0, frame, &resolved, stats);
+--- replace
+            self.record_pass(cmd, 0, frame, &resolved, stats);
+            self.record_copies(cmd, stats);
+--- end

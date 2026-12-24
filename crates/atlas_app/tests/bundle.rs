@@ -61,14 +61,16 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
     assert!(run.status.success(), "{}", text(&run));
     assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
-    let all = "land on, lakes on, ice on, rivers on, borders on, names on, moon on, planets on, stars on";
+    let all = "land on, lakes on, ice on, rivers on, borders on, names on, moon on, planets on, stars on, relief on";
     assert!(text(&run).contains(all), "{}", text(&run));
     // (Until there were lakes and ice the land was all that shipped, and all that was named here.
-    // Then came rivers and borders, then names, and then stars.)
+    // Then came rivers and borders, then names, then stars, and then light and shadow on the ground.)
     let mut same = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
-    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain([shipped_star_file()]);
-    for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters", "--stars"].iter().zip(files) {
+    let others = [shipped_star_file(), root().join("assets/ground.heights")];
+    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain(others);
+    let options = ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters", "--stars", "--heights"];
+    for (option, file) in options.iter().zip(files) {
         same.arg(option).arg(file);
     }
     let run = same.output().expect("start");

@@ -1,0 +1,9 @@
+# How much light ground gets depends on which way it leans. That it is wider than the place it
+# stands on is forgotten.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
+--- find
+max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope))
+--- replace
+max(1.0 - dot(slope, at), 0.0)
+--- end

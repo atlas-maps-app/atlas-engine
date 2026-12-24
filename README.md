@@ -5,10 +5,10 @@ designed for the GPUs of phones first.
 
 ![The Earth from space with its land and borders, half in the night](docs/images/globe_terminator.png)
 
-It draws the land of the Earth with its lakes, ice, rivers and borders, the names of countries, seas and
-towns, a graticule, the air and the light in it, northern lights, the sun, the Moon, the planets and the
-stars, in SDR, HDR10 or scene-linear float, and says what each frame costs. On a Mac you can fly around in
-it, in a window.
+It draws the land of the Earth with its lakes, ice, rivers and borders, light and shadow on its mountains,
+the names of countries, seas and towns, a graticule, the air and the light in it, northern lights, the sun,
+the Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and says what each frame costs. On
+a Mac you can fly around in it, in a window.
 
 **It is the foundation, and the first layers of a map.** There are no roads yet and no 3D world, and it has
 not run on a real GPU: every picture and number here comes from a driver that draws on the processor. What
@@ -18,8 +18,9 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | | |
 |---|---|
+| ![Mountains](docs/images/relief_himalaya.png)<br>Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500 km | ![The floor of the sea](docs/images/relief_atlantic.png)<br>The floor of the North Atlantic from 3500 km, without the graticule |
 | ![Names](docs/images/names_europe.png)<br>Countries, seas and towns, Europe from 700 km | ![Lines](docs/images/lines_europe.png)<br>Rivers and borders of the same place |
-| ![Mountains](docs/images/lines_himalaya.png)<br>The Himalaya from 1500 km: borders on which countries do not agree are dashed | ![Ice](docs/images/ice_greenland.png)<br>Greenland and its ice from 1500 km |
+| ![Dashed borders](docs/images/lines_himalaya.png)<br>The Himalaya from 1500 km: borders on which countries do not agree are dashed | ![Ice](docs/images/ice_greenland.png)<br>Greenland and its ice from 1500 km |
 | ![Lakes](docs/images/lakes_america.png)<br>The Great Lakes from 900 km | ![A coast](docs/images/land_mediterranean.png)<br>The Mediterranean from 900 km |
 | ![Another coast](docs/images/land_norway.png)<br>The fjords of Norway from 400 km | ![Sunset](docs/images/orbit_sunset.png)<br>Sunset seen from a 400 km orbit |
 | ![Northern lights](docs/images/aurora_tromso.png)<br>Northern lights over Tromsø | ![Northern lights from above](docs/images/aurora_orbit.png)<br>The same oval from a 415 km orbit over Canada |
@@ -36,6 +37,10 @@ before relying on anything.
 - **[Land, lakes and ice](docs/parts/land.md)**, down to two metres above a beach. Outlines are not cut into
   triangles that fit together but counted, four samples to a pixel. Held against Natural Earth's own polygons
   in 80 views, all 3.5 million pixels that are not on a coast are right.
+- **[Light and shadow](docs/parts/relief.md)** on land and on the floor of the sea, as maps have it: from the
+  upper left, whatever the hour. Slopes are shown steeper than they are, or nothing would be seen of them from
+  space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
+  by four times.
 - **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
   rays in 3,506 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
@@ -69,26 +74,26 @@ before relying on anything.
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 875 layouts and constants,
-  500 field types, 92 function signatures. The release binary has about 368 KB on a Mac (`ci` refuses one over
-  370 KB).
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
+  518 field types, 95 function signatures. The release binary has about 385 KB on a Mac (`ci` refuses one over
+  386 KB).
 
 **The data**
 
-- **[A gate](docs/parts/gate.md)** is the only way in for data from outside: strict readers in safe Rust, with
-  limits, for OpenStreetMap's files (PBF), zipped shapefiles, GeoTIFF, typefaces and a list of stars. Its
-  decompressor says the same as the original zlib about 23,000 damaged streams.
+- **[A gate](docs/parts/gate.md)** is the only way in for files that others have made: strict readers in safe
+  Rust, with limits, for OpenStreetMap's files (PBF), zipped shapefiles, GeoTIFF, typefaces and a list of
+  stars. Its decompressor says the same as the original zlib about 23,000 damaged streams.
 - **[An assembler](docs/parts/assembler.md)** makes the files in `assets` from
   [Natural Earth](https://www.naturalearthdata.com/), the typeface
   [Open Sans](https://github.com/googlefonts/opensans), the stars of
   [Sky Map](https://github.com/sky-map-team/stardroid) and NOAA's
   [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
-- **Not drawn yet**: [the heights of the ground](docs/parts/heights.md), on land and under the sea, and
-  [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map of those comes with
-  this. A building of Monaco takes 23 bytes.)
+- **Not drawn yet**: [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map
+  of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
+  ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1423 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**2972 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1476 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3139 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

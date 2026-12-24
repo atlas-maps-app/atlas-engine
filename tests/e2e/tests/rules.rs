@@ -10,6 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -180,8 +181,9 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.) Where the program comes in a package, that has them.
+    // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
+    // which go through the gate. (Whether one is there is asked of the program's own only.) Where the program comes
+    // in a package, that has them.
     ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
     // (`--out`, or `capture` in a script).
@@ -636,7 +638,7 @@ const ASK: &str = "crates/atlas_gate/src/ask.rs";
 const ANSWER: (&str, &str) = ("crates/atlas_gate/src/http.rs", "b\"HTTP/1.1 \"");
 
 /// The names of files that the program has in its texts, by their ends. No server's name ends like this.
-const FILES: [&str; 7] = ["dylib", "letters", "lights", "mosaic", "names", "png", "strokes"];
+const FILES: [&str; 8] = ["dylib", "heights", "letters", "lights", "mosaic", "names", "png", "strokes"];
 /// And those whose ends a server's name could have as well, and what Android calls the options.
 const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
 
@@ -1638,6 +1640,18 @@ const PARTS: &[Part] = &[
         certain: &[glsl::EXP],
         settings: &[],
     },
+    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
+    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "relief",
+        feature: Features::RELIEF,
+        switch: 18,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[19],
+    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
@@ -1761,7 +1775,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 9] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1771,6 +1785,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("probe.vert", &PROBE_VERT, 0),
+        ("probe.frag", &PROBE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1865,7 +1881,12 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// above it was missing (`docs/parts/globe.md`). Nothing takes longer for that. In processor time for a picture
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
-const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
+///
+/// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
+/// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
+/// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
+/// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
+const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
     (Features::ATMOSPHERE, 284, 3),
@@ -1893,6 +1914,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
     ),
     (Features::MOON, 217, 2),
     (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
+    (Features::RELIEF, 186, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1919,6 +1941,20 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
         1224,
         7,
     ),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1333,
+        7,
+    ),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -1938,6 +1974,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (13, on(Features::BORDERS)),
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
+        (18, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

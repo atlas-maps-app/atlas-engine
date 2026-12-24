@@ -1,0 +1,8 @@
+# The first picture of a window has a tile or two. Nothing is seen of them, and a program of the GPU is made only for that.
+file: crates/atlas_app/src/relief.rs
+killed-by: -p atlas_app --test relief e2e_window_goes_on_when_there_is_no_memory_for_the_relief
+--- find
+            if self.given >= tiles(1) && !one_more_fits
+--- replace
+            if !one_more_fits
+--- end

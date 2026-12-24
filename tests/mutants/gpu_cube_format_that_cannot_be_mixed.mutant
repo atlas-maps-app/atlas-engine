@@ -1,0 +1,8 @@
+# A format is good enough if the device can do anything with it, not all that is done here.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_what_no_cube_can_be_is_refused
+--- find
+if props.optimalTilingFeatures & READ != READ {
+--- replace
+if props.optimalTilingFeatures & READ == 0 {
+--- end

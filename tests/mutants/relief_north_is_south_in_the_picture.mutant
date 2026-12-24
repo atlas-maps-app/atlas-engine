@@ -1,0 +1,8 @@
+# Slopes to the north count as slopes to the south.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
+--- find
+off * by * light.z - n.z * dot(out_of_axis, light.xy)
+--- replace
+n.z * dot(out_of_axis, light.xy) - off * by * light.z
+--- end
