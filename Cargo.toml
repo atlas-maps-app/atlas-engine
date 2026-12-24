@@ -27,7 +27,10 @@ atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
+atlas_app = { path = "crates/atlas_app" }
+atlas_buildings = { path = "crates/atlas_buildings" }
 atlas_names = { path = "crates/atlas_names" }
+atlas_relief = { path = "crates/atlas_relief" }
 atlas_text = { path = "crates/atlas_text" }
 atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
@@ -58,6 +61,10 @@ strip = "symbols"
 [profile.release.package.atlas_app]
 opt-level = "z"
 strip = "symbols"
+
+# What is asked of others, once an hour.
+[profile.release.package.atlas_live]
+opt-level = "z"
 
 # The window, which is asked once a frame what has happened.
 [profile.release.package.atlas_window]

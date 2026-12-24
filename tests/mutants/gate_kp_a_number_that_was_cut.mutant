@@ -1,0 +1,12 @@
+# An answer ends in the middle of a number, and the half is taken for one that is wrong. Who
+# waits for the rest has to be told that there is one.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+if self.byte().is_none() {
+            return self.wrong("more digits may have followed");
+        }
+
+--- replace
+
+--- end

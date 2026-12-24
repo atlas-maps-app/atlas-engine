@@ -62,7 +62,7 @@ pub struct Phone {
     pub images: usize,
     /// The part of the truth that the GPU says about its times. There are drivers that say 0.
     pub says: f64,
-    /// The tier that the program begins with.
+    /// The tier that the program begins with if nobody asks for one.
     pub first_tier: u8,
 }
 
@@ -94,7 +94,7 @@ const WEAK: Phone = Phone {
     memory: 0.15,
     prices: Prices {
         earth: 371.0,
-        air: [1_226.0, 1_922.0, 2_966.0, 5_750.0],
+        air: [1_356.0, 2_570.0, 4_664.0, 14_560.0],
         space: 150.0,
         aurora: [5_500.0, 7_470.0, 10_430.0, 19_300.0],
         triangle: 1_280.0,
@@ -106,7 +106,7 @@ const WEAK: Phone = Phone {
     program: 0.15,
     images: 3,
     says: 1.0,
-    first_tier: 2,
+    first_tier: 0,
 };
 
 /// Four GPUs, the weakest of them with two displays.

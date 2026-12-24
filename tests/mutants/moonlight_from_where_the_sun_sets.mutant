@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test moonlight e2e_the_light_of_sun_and_moon_adds_up_in_every_tier
 --- find
-                        if (dark(over)) {
+    return min(-b, b * b - (dot(p, p) - 1.0)) > 0.0;
 --- replace
-                        if (over.x < 0.0) {
+    return b < 0.0;
 --- end

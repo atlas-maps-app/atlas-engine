@@ -1,0 +1,9 @@
+# How high the ground is above the plane is asked for where the plane touches, and not where it
+# was meant.
+file: crates/atlas_geo/src/plane.rs
+killed-by: -p atlas_geo --test plane
+--- find
+self.to_world(DVec3::new(east, north, 0.0))
+--- replace
+self.to_world(DVec3::new(0.0 * east, 0.0 * north, 0.0))
+--- end

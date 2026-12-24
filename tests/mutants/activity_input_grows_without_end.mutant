@@ -1,0 +1,9 @@
+# A program that does not look for a while is sent all that has happened since, however
+# much that is.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android keeps_no_more_input
+--- find
+        if self.events.len() == MOST_EVENTS {
+--- replace
+        if self.events.len() == usize::MAX {
+--- end

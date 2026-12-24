@@ -27,6 +27,8 @@ lines will be in one day. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
 what they take, and what is refused. What is made of the list of stars, and when two of them are one, is
 in [their own document](stars.md#where-they-come-from), too.
+Buildings come out of OpenStreetMap, and are about something else as well:
+[they have their own document](buildings.md) too.
 
 ## Where they come from
 

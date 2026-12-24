@@ -1,0 +1,10 @@
+# Somebody was asked in 2066, says the disk. So nobody is asked for 40 years.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_back_counts_as_just_asked
+--- find
+            until = until.min(over);
+
+--- replace
+            until = until.max(over);
+
+--- end

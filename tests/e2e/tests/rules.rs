@@ -10,6 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,8 +24,15 @@ fn read(root: &Path, file: &str) -> String {
 
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
-const UNSAFE_PACKAGES: &[&str] =
-    &["crates/atlas_sys", "crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
+const UNSAFE_PACKAGES: &[&str] = &[
+    "crates/atlas_sys",
+    "crates/atlas_vk",
+    "crates/atlas_gpu",
+    "crates/atlas_engine",
+    "crates/atlas_measure",
+    "crates/atlas_window",
+    "crates/atlas_android",
+];
 
 /// Files of other packages that contain it, and how often. The system starts a program by a function
 /// with C's name and C's types: that is where the program begins, and nothing else is in there. (The
@@ -162,14 +170,20 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
+    // Where Android begins it: two names that Rust's own libraries want to be there, and that are not to
+    // be seen from outside. (Debug builds have the standard library here, too.)
+    ("crates/atlas_android/src/lib.rs", &[("global_asm!", 1), ("std", 1)]),
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
     // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.)
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
+    // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
+    ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
+    // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
+    // which go through the gate. (Whether one is there is asked of the program's own only.) Where the program comes
+    // in a package, that has them.
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
     // (`--out`).
     (
@@ -179,6 +193,10 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
+    // The thread that asks others, and what is kept of that on the disk, which goes through the gate.
+    // Nothing in the program uses either yet.
+    ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
+    ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -197,19 +215,36 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("link(name=\"m\")", 1),
             ("link_name=\"__error\"", 1),
             ("link_name=\"pthread_cond_timedwait_relative_np\"", 1),
+            ("malloc", 1),
         ],
     ),
     // Where that question is answered.
     ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
+    // Where all memory comes from. (That `malloc` is looked for outside of the file above is for what one
+    // activity leaves to the next, below.)
+    ("crates/atlas_sys/src/memory.rs", &[("malloc", 1)]),
     ("crates/atlas_vk/src/lib.rs", &[("std", 1)]),
     // Declared and used once each, like most functions below.
     ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
+    ("crates/atlas_vk/src/trace/android.rs", &[("std", 3)]),
     // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
     ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
+    // On Android: what is in the package...
+    ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
+    // ...fingers and keys, as they come...
+    ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
+    // ...and the activity, its window, its density, the log, the one property of the system that has
+    // the options of the program, and memory for what one activity leaves to the next: Android gives
+    // that back itself, so it has to be from there.
+    ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
+    // All of the same once more, played for tests. (No other build has it, and none has the standard
+    // library.)
+    ("crates/atlas_window/src/android/stand_in.rs", STAND_IN),
+    ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -245,6 +280,52 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("sel_registerName", 2),
         ],
     ),
+    // What there is of Android for the program, declared once each.
+    ("crates/atlas_window/src/ndk.rs", NDK),
+];
+
+#[rustfmt::skip]
+const INPUT_OF_ANDROID: &[(&str, usize)] = &[
+    ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
+    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
+    ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
+    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1),
+];
+
+#[rustfmt::skip]
+const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
+    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
+    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
+    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
+    ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
+    ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+];
+
+#[rustfmt::skip]
+const STAND_IN: &[(&str, usize)] = &[
+    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
+    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
+    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
+    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
+    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
+    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
+    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
+    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 11), ("std::env", 1),
+];
+
+/// (The field `env` of an activity is Java's, not the environment.)
+#[rustfmt::skip]
+const NDK: &[(&str, usize)] = &[
+    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
+    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
+    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
+    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
+    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
+    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
+    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
+    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std::env", 1),
 ];
 
 /// The packages that may ask the system: for everything in general, for Vulkan's driver, for a window.
@@ -256,14 +337,14 @@ const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
 /// These functions. They have names that other things have too, so that they are not looked for in the
 /// other files; nobody outside of `atlas_sys` can call them.
 const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
-    clock_gettime close cos errno exp exp2 expm1 fcntl floor free getenv hypot log log2 lseek malloc open \
+    clock_gettime close cos errno exp exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc open \
     posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
     pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
     pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
     pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
     pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_mutexattr_destroy \
     pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc round signal sin sincos sqrt stat strerror_r tan write";
+    pthread_setspecific readlink realloc rename round signal sin sincos sqrt stat strerror_r tan unlink write";
 
 /// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
 /// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
@@ -333,6 +414,9 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
+        } else if name == "Shipped" && after(3).is_some_and(|t| t.is("open")) {
+            // `atlas_window::Shipped::open`
+            add("a file of the package".to_string());
         } else if name == "atlas_sys" {
             // `atlas_sys::name`, or `atlas_sys::{one, another}` where they are imported.
             let is_path = after(1).is_some_and(|t| t.is(":")) && after(2).is_some_and(|t| t.is(":"));
@@ -544,6 +628,109 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         problems.extend(found.into_iter().map(|why| format!("{p}/Cargo.toml: {why}")));
     }
     assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
+}
+
+/// The one file that knows whom the program may ask, and for what (`docs/parts/ask.md`).
+const ASK: &str = "crates/atlas_gate/src/ask.rs";
+
+/// How an answer begins, which the one who reads it has to know. Nobody else may have HTTP's name.
+const ANSWER: (&str, &str) = ("crates/atlas_gate/src/http.rs", "b\"HTTP/1.1 \"");
+
+/// The names of files that the program has in its texts, by their ends. No server's name ends like this.
+const FILES: [&str; 8] = ["dylib", "heights", "letters", "lights", "mosaic", "names", "png", "strokes"];
+/// And those whose ends a server's name could have as well, and what Android calls the options.
+const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
+
+/// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
+/// address; words with points between them, the last of which has two letters or more, as the names of all
+/// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
+/// with which a request names the server.
+fn leads_away(literal: &str) -> bool {
+    let text = literal.to_ascii_lowercase();
+    let is_name = |word: &str| {
+        let Some((before, end)) = word.rsplit_once('.') else { return false };
+        let letters = end.len() >= 2 && end.starts_with(|c: char| c.is_ascii_alphabetic());
+        letters && !before.is_empty() && !FILES.contains(&end) && !NAMES.contains(&word)
+    };
+    let is_number = |word: &str| word.split('.').count() == 4 && word.split('.').all(|part| part.parse::<u8>().is_ok());
+    let mut words = text.split(|c: char| !(c.is_ascii_alphanumeric() || "._-".contains(c))).map(|word| word.trim_matches('.'));
+    ["://", "http/", "host:"].iter().any(|mark| text.contains(mark)) || words.any(|word| is_name(word) || is_number(word))
+}
+
+/// Whom the program may ask is written in one file. It needs nothing of anybody: it reaches for nothing
+/// (above), and has nothing but Rust's own library without a system, not even the rest of its crate. So who
+/// has read it has read everything.
+#[test]
+fn e2e_nobody_else_knows_whom_to_ask() {
+    for address in [
+        "\"https://a.b\"",
+        "b\"kp.gfz.de\"",
+        "c\"data.ecmwf.int:443\"",
+        "\"Host: Example.ORG\\r\\n\"",
+        "\"GET / HTTP/1.1\"",
+        "\"HTTP/1.1\"",
+        "b\"HTTP/1.1 \"",
+        "\"host: {}\"",
+        "\"a.museum\"",
+        "\"tiles.example.xn--p1ai\"",
+        "\"ask some.server.rs.\"",
+        "\"192.168.0.1\"",
+        "\"at 10.0.0.1:80\"",
+    ] {
+        assert!(leads_away(address), "{address}");
+    }
+    for other in [
+        "\"land.mosaic\"",
+        "\"libvulkan.so.1\"",
+        "\"{:.2} from {}.\"",
+        "\"a file. No.\"",
+        "\".de\"",
+        "\"main\"",
+        "\"e.g.\"",
+        "\"1.2.3\"",
+        "\"by HTTPS to {}\"",
+    ] {
+        assert!(!leads_away(other), "{other}");
+    }
+    let root = root();
+    let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
+    let (mut here, mut answers, mut elsewhere) = (0, 0, Vec::new());
+    for file in &all {
+        let text = read(&root, file);
+        let tokens = lex(&text).unwrap();
+        for t in outside_of_tests(&tokens).filter(|t| t.kind == Kind::Literal && leads_away(t.text)) {
+            if file == ASK {
+                here += 1;
+            } else if (file.as_str(), t.text) == ANSWER {
+                answers += 1;
+            } else {
+                elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
+            }
+        }
+    }
+    assert!(here >= 2, "{ASK} knows nobody: this looks in the wrong place");
+    assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
+    assert_eq!(answers, 1, "how an answer begins stands in one place");
+
+    // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
+    let of_others = |text: &str| -> Vec<String> {
+        let tokens = lex(text).unwrap();
+        let ours: Vec<&Token> = outside_of_tests(&tokens).filter(|t| t.kind == Kind::Word).collect();
+        let named = ours
+            .iter()
+            .map(|t| name_of(Some(t)))
+            .filter(|name| ["crate", "super", "std", "extern", "mod"].contains(name) || name.starts_with("atlas"));
+        let used = ours
+            .windows(2)
+            .filter(|two| two[0].is("use"))
+            .map(|two| name_of(Some(two[1])))
+            .filter(|name| !["alloc", "core"].contains(name));
+        named.chain(used).map(str::to_string).collect()
+    };
+    assert_eq!(of_others("use crate::a; use atlas_sys::b; fn f() { super::c() }"), ["crate", "atlas_sys", "super", "crate", "atlas_sys"]);
+    assert_eq!(of_others("use alloc::format; use core::fmt; #[cfg(test)] mod t { use super::*; }"), [""; 0]);
+    let text = read(&root, ASK);
+    assert_eq!(of_others(&text), [""; 0], "{ASK} needs somebody else");
 }
 
 /// The functions in which the driver is told what to answer, as in `"vkAllocateMemory 2 1 -2"`.
@@ -975,6 +1162,45 @@ fn e2e_every_manifest_entry_is_a_path_dependency() {
     assert!(problems.is_empty(), "CLAUDE.md rule 1:\n  {}", problems.join("\n  "));
 }
 
+/// With `stand-in` the Android side of `atlas_window` runs on any machine, and Android's functions
+/// are played by functions of the tests. Nothing that ships may have that in it.
+#[test]
+fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
+    /// What switches it on, but for tests and the features that only hand it on under this name.
+    fn switches(manifest: &Table) -> Vec<String> {
+        let asks = |names: &Toml| matches!(names, Toml::Array(all) if format!("{all:?}").contains("stand-in"));
+        let dependencies = dependencies(manifest).into_iter().filter(|(section, _, value)| {
+            !section.contains("dev") && matches!(value, Toml::Table(entry) if entry.get("features").is_some_and(asks))
+        });
+        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
+        if let Some(Toml::Table(features)) = manifest.get("features") {
+            out.extend(features.iter().filter(|(name, on)| *name != "stand-in" && asks(on)).map(|(name, _)| format!("[features] {name}")));
+        }
+        out
+    }
+    // The check itself first.
+    let found = |text: &str| switches(&parse_toml(text).unwrap());
+    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"), ["[dependencies] a"]);
+    assert_eq!(
+        found("[target.'cfg(unix)'.dependencies.a]\npath = \"a\"\nfeatures = [\"stand-in\"]"),
+        ["[target.cfg(unix).dependencies] a"]
+    );
+    assert_eq!(found("[features]\ndefault = [\"b\", \"stand-in\"]\nb = [\"a/stand-in\"]"), ["[features] b", "[features] default"]);
+    assert_eq!(
+        found("[features]\nstand-in = [\"a/stand-in\"]\n[dev-dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"),
+        [""; 0]
+    );
+
+    let root = root();
+    let mut offers = 0;
+    for file in files(&root, &|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, &file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(switches(&manifest), [""; 0], "{file}");
+        offers += usize::from(matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("stand-in")));
+    }
+    assert!(offers >= 1, "it has another name by now, and nobody looks for that");
+}
+
 #[test]
 fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
@@ -1383,6 +1609,18 @@ const PARTS: &[Part] = &[
         certain: &[glsl::EXP],
         settings: &[],
     },
+    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
+    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "relief",
+        feature: Features::RELIEF,
+        switch: 18,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[19],
+    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
@@ -1506,7 +1744,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 9] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1516,6 +1754,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("probe.vert", &PROBE_VERT, 0),
+        ("probe.frag", &PROBE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1586,7 +1826,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 ///
 /// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
 /// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 32 more, which let that light into the air. They cost 4% of a
+/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
 /// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
@@ -1611,23 +1851,23 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
 ///
-/// 42 more, and two loops fewer, in sets with an atmosphere are a formula for how deep the air is on the way to the
-/// sun (`docs/parts/atmosphere.md`). Every step through the air went that way in 2, 3, 4 or 8 steps of its own.
-/// So a pixel goes through less: in the four tiers 1,398, 2,094, 3,138 and 5,922 numbers are worked out for one that
-/// shows nothing but ground and air, and were 1,577, 2,849, 5,043 and 15,411. In processor time for a picture that is @@.
-const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
+/// Light and shadow on the ground add 108, whatever else is on it, and no loop: which way east and north
+/// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
+/// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
+/// where nine texels are mixed along a curve, 105. (Where the light comes from is worked out for the corners.)
+const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 326, 1),
-    (Features::ALL, 420, 1),
+    (Features::ATMOSPHERE, 284, 3),
+    (Features::ALL, 378, 3),
     (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 980, 3),
+    (Features::ALL.with(Features::AURORA), 938, 5),
     (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1023, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
     (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1037, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
     (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1047, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
     (Features::LAND.with(Features::RIVERS), 96, 0),
     (Features::LAND.with(Features::BORDERS), 96, 0),
     (
@@ -1638,11 +1878,12 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1057,
-        3,
+        1015,
+        5,
     ),
     (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 498, 3),
+    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
+    (Features::RELIEF, 185, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1652,8 +1893,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1229,
-        5,
+        1192,
+        7,
     ),
     (Features::PLANETS, 109, 0),
     (
@@ -1666,8 +1907,22 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1261,
-        5,
+        1224,
+        7,
+    ),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1332,
+        7,
     ),
 ];
 
@@ -1675,13 +1930,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
-    // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
-    assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
     let on = |part: Features| u32::from(features.contains(part));
     let fixed = [
         (0, on(Features::ATMOSPHERE)),
         (1, on(Features::GRATICULE)),
-        (3, 1),
         (5, on(Features::AURORA)),
         (7, on(Features::DITHER)),
         (8, on(Features::SUN)),
@@ -1691,6 +1943,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (13, on(Features::BORDERS)),
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
+        (18, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

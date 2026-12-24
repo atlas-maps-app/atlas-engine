@@ -194,8 +194,8 @@ pub struct FrameStats {
     pub pipelines_created: u32,
     /// Bytes of push constants sent.
     pub push_constant_bytes: u32,
-    /// Bytes uploaded into GPU buffers/textures. Always 0 so far: push
-    /// constants are the only data a frame sends.
+    /// Bytes that go into the GPU's images with this frame. 0 in steady state:
+    /// then push constants are the only data a frame sends.
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from
@@ -206,7 +206,8 @@ pub struct FrameStats {
     /// Time the GPU worked on the newest frame known to be finished, from its
     /// own timestamps. Offscreen that is this frame, on a surface the one two
     /// frames back. `None` unless the engine was asked to time the GPU
-    /// (`Engine::set_gpu_timing`) and the device can.
+    /// (`Engine::set_gpu_timing`) and the device can, and never 0: a device that
+    /// says so does not know.
     pub gpu_ns: Option<u64>,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,

@@ -1,0 +1,9 @@
+# The height of a corner of a roof may be said in full although one that is not the last has the
+# same.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if symbol > 6 && before.0[..before.1].contains(&high) {
+--- replace
+if symbol > 6 && before.0[..before.1 - 1].contains(&high) {
+--- end

@@ -1,0 +1,8 @@
+# Every surface that is lost has its line in the log, however many there are in a second.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android gives_up_a_surface_that_shows_nothing
+--- find
+now.saturating_duration_since(then) >= COMPLAINS_AFTER
+--- replace
+now >= then
+--- end

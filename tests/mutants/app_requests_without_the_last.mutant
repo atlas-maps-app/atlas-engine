@@ -1,0 +1,8 @@
+# What the program prints is not what the document says: the last request is missing.
+file: crates/atlas_app/src/requests.rs
+killed-by: -p atlas_app --test requests
+--- find
+.chain(of(source).next_back())
+--- replace
+
+--- end

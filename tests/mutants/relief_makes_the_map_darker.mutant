@@ -1,0 +1,8 @@
+# Flat ground gets what light from half way up the sky gives it, and not what it had.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_flat_ground_looks_as_ever
+--- find
+inversesqrt(1.0 + dot(slope, slope))
+--- replace
+inversesqrt(2.0 + dot(slope, slope))
+--- end

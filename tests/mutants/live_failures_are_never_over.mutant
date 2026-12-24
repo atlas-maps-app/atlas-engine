@@ -1,0 +1,8 @@
+# After a good answer the failures before it still count: the next one costs six hours.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_after_a_good_answer_the_waits_begin_anew
+--- find
+answered: now, failures: 0, refusals: 0,
+--- replace
+answered: now, refusals: 0,
+--- end

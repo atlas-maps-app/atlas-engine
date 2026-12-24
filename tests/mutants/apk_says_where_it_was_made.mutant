@@ -1,0 +1,9 @@
+# Paths of the machine are looked for in the manifest only, but it is the compiler that
+# leaves them behind.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+if has_it(&library) || has_it(&manifest) {
+--- replace
+if has_it(&manifest) {
+--- end

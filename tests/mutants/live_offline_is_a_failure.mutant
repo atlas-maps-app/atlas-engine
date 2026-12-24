@@ -1,0 +1,8 @@
+# The longer a machine was without a connection, the longer it takes until something is new after that.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_machine_without_a_connection_is_no_server_that_fails
+--- find
+used: before.used.max(now), failures: before.failures, ..asked
+--- replace
+used: before.used.max(now), ..asked
+--- end

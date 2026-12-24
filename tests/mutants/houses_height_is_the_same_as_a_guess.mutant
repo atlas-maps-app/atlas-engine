@@ -1,0 +1,8 @@
+# A height that somebody says is refused if a building before it is as high because nobody says it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+.contains(&height);
+--- replace
+.iter().any(|other| other.0 == height.0);
+--- end

@@ -70,7 +70,7 @@ const INPUT: u32 = 1;
 const OUTPUT: u32 = 3;
 
 /// The most blocks (runs of instructions without a branch) a program may have.
-const MAX_BLOCKS: usize = 1024;
+const MAX_BLOCKS: usize = 256;
 /// Ids are smaller than this.
 const MAX_IDS: usize = 8192;
 

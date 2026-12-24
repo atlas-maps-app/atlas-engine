@@ -112,10 +112,66 @@ empty place for it (`create_joint_layout`). Where there are
 refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
 one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
 
+## Measured and not taken yet
+
+**Programs made in the background.** A program for the GPU is made when it is first needed, and that
+picture waits for it. This happens in flight as well: ice, an aurora or the first name comes into
+sight, or the controller takes another tier. Three times around the Earth and from pole to pole, 200 km
+up, takes 9 programs for the globe at one tier, and 16 with an aurora. Another thread could make them,
+while what is there already draws the picture without the part that is missing. A rough version of
+that was built to measure it, and is not in here.
+
+What one more program costs with the only driver here (SwiftShader, 960 x 600), in milliseconds of all
+threads together, the least of five:
+
+| | in `vkCreateGraphicsPipelines` | in all, up to the end of the first picture |
+|---|---:|---:|
+| the globe alone, tier 1 | 3.5 | 52 |
+| with an atmosphere, tiers 1 to 4 | 7 | 72 to 82 |
+| with an aurora, tiers 1 and 4 | 14 | 149 to 162 |
+| the first name | 4 | 62 |
+
+A thread hides what is in the call, which are 4 to 14 of 52 to 162 ms here. The rest of the work this
+driver does when something is first drawn with the program. For so little the thread, and frames
+that are drawn by another program than their own, are not worth it (`atlas` would grow by 4 to 17 KB).
+
+What drivers of phones do nobody has measured with this engine. Their log says it: each line of
+`--measure` ends with how many programs were made, how long the calls took and how long the longest
+picture was there ([android](android.md)).
+
+- If the calls take long, longer than a picture may, a thread hides them, and this should be built.
+- If the calls are short and the longest picture is not, a thread hides nothing. Then something that
+  nobody sees has to be drawn with each program beforehand.
+- If both are short there is nothing to hide.
+
+## Images on the faces of a cube (`cube.rs`)
+
+For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
+needed for the first time, and only then are its commands loaded:
+
+- an **image** of six faces with all their smaller copies, the mips, down to a single texel. A texel
+  is two signed bytes. The specification asks every device to read that
+  [between its texels](https://docs.vulkan.org/spec/latest/chapters/formats.html#features-required-format-support),
+  and to have [faces of 4096](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax);
+- **descriptor sets**, each with a sampler of its own. The first reads all mips, the second all but the
+  largest, and so on. The image is filled while it is in use, small mips first, and a frame binds the
+  set for what is there: programs need not know, and cannot read what nobody has written. As long
+  as that goes on, the image has the layout `GENERAL`, because a set names one for all mips that it
+  leads to. With the last copy it gets the one that is best for reading, once and for all;
+- the **copies** of squares of texels into it, `record_squares`. These are the only commands that are
+  recorded here and not in the engine: where a square may go, which layout the image has then, and
+  what has to wait for what, all follow from how it was made. They belong before the pass, which on
+  a GPU that draws in tiles must not be broken up.
+
+`crates/atlas_gpu/tests/cube.rs` holds what a program reads against a reference in `f64`, which is
+written from the specification's table of the six faces and from how it says texels are mixed: in all
+directions, across edges and corners, in every mip and between them, also while the image is being
+filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
+
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the nine there are with land, lines, names and stars; a
-  sub-allocator is needed before textures arrive, and tiles that come and go.
+- One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
+  tiles are all in one image); a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,
@@ -135,5 +191,5 @@ one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
   and limit negotiation (and the "adaptive" device tiers built on it) are
   not written yet.
 - No pipeline cache object (`VkPipelineCache`) and no on-disk cache: first
-  use of a pipeline compiles it.
+  use of a pipeline compiles it, and that picture waits (see above).
 - Device loss is reported as an error; there is no recovery path.

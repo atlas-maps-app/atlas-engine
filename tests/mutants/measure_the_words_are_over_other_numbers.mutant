@@ -1,0 +1,8 @@
+# The numbers are right, and the words above them have changed places.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_app --lib a_line_says_what_the_words_above_it_say
+--- find
+9 in 10   build  record
+--- replace
+9 in 10  record   build
+--- end

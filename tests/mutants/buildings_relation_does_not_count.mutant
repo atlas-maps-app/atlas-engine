@@ -1,0 +1,8 @@
+# What relations of the type `building` hold together is not heard.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_part_belongs
+--- find
+Some("building") => {
+--- replace
+Some("house") => {
+--- end

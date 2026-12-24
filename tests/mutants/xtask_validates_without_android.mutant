@@ -1,0 +1,8 @@
+# The tests of the program as Android starts it are not among those that are watched.
+file: xtask/src/validate.rs
+killed-by: -p xtask every_test_that_draws_is_looked_at
+--- find
+const PACKAGES: [&str; 5] = ["atlas_android", "atlas_app", "atlas_engine", "atlas_gpu", "e2e"];
+--- replace
+const PACKAGES: [&str; 4] = ["atlas_app", "atlas_engine", "atlas_gpu", "e2e"];
+--- end

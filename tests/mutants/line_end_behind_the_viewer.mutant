@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_lines_around_ones_feet_are_right_in_any_direction
 --- find
-vec2 cut = clamp((closest - far) / (far.yx - far), 0.0, 1.0);
+bvec2 is_cut = lessThan(far, vec2(closest));
 --- replace
-vec2 cut = vec2(0.0);
+bvec2 is_cut = bvec2(false);
 --- end

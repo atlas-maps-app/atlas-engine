@@ -1,0 +1,8 @@
+# The day that is added counts from January on: two months in four years are a day off.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+year / 4 - year / 100
+--- replace
+(year + u32::from(month > 9)) / 4 - year / 100
+--- end

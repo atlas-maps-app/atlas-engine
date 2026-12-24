@@ -1,0 +1,8 @@
+# The picture shows another moment than now, and the number is not the one of that.
+file: crates/atlas_app/src/kp.rs
+killed-by: -p atlas_app --test requests
+--- find
+args.time.unwrap_or_else(crate::now) as i64
+--- replace
+crate::now() as i64
+--- end

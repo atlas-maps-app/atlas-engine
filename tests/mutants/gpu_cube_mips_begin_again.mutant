@@ -1,0 +1,8 @@
+# Mip 32 is taken for mip 0: a shift by 32 bits is one by none.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+image_side.checked_shr(self.mip).unwrap_or(0);
+--- replace
+image_side.wrapping_shr(self.mip);
+--- end

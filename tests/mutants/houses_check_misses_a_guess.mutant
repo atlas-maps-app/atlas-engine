@@ -1,0 +1,9 @@
+# Before a file leaves nobody asks whether it says of the right ones that nobody knows how high they
+# are.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_a_file_with_anything_else
+--- find
+Solid::from(next).settled()
+--- replace
+Solid { guessed: solid.guessed, ..Solid::from(next) }.settled()
+--- end

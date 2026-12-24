@@ -1,0 +1,176 @@
+# Each line was accepted by the compiler of the NDK (revision 30.0.16248370) as what its headers have,
+# for API level 29; what is there only later, for the level it names.
+# Regenerate: cargo run -p xtask -- abi
+sig ANativeActivity_finish fn(*mut ANativeActivity)
+sig ANativeActivity_setWindowFlags fn(*mut ANativeActivity, u32, u32)
+sig ALooper_forThread fn() -> *mut ALooper
+sig AInputQueue_attachLooper fn(*mut AInputQueue, *mut ALooper, c_int, Option<ALooper_callbackFunc>, *mut c_void)
+sig AInputQueue_detachLooper fn(*mut AInputQueue)
+sig AInputQueue_getEvent fn(*mut AInputQueue, *mut *mut AInputEvent) -> i32
+sig AInputQueue_preDispatchEvent fn(*mut AInputQueue, *mut AInputEvent) -> i32
+sig AInputQueue_finishEvent fn(*mut AInputQueue, *mut AInputEvent, c_int)
+sig AInputEvent_getType fn(*const AInputEvent) -> i32
+sig AInputEvent_getSource fn(*const AInputEvent) -> i32
+sig AKeyEvent_getAction fn(*const AInputEvent) -> i32
+sig AKeyEvent_getKeyCode fn(*const AInputEvent) -> i32
+sig AKeyEvent_getRepeatCount fn(*const AInputEvent) -> i32
+sig AMotionEvent_getAction fn(*const AInputEvent) -> i32
+sig AMotionEvent_getEventTime fn(*const AInputEvent) -> i64
+sig AMotionEvent_getPointerCount fn(*const AInputEvent) -> usize
+sig AMotionEvent_getPointerId fn(*const AInputEvent, usize) -> i32
+sig AMotionEvent_getX fn(*const AInputEvent, usize) -> f32
+sig AMotionEvent_getY fn(*const AInputEvent, usize) -> f32
+sig ANativeWindow_acquire fn(*mut ANativeWindow)
+sig ANativeWindow_release fn(*mut ANativeWindow)
+sig ANativeWindow_getWidth fn(*mut ANativeWindow) -> i32
+sig ANativeWindow_getHeight fn(*mut ANativeWindow) -> i32
+sig AAssetManager_open fn(*mut AAssetManager, *const c_char, c_int) -> *mut AAsset
+sig AAsset_read fn(*mut AAsset, *mut c_void, usize) -> c_int
+sig AAsset_close fn(*mut AAsset)
+sig AConfiguration_new fn() -> *mut AConfiguration
+sig AConfiguration_delete fn(*mut AConfiguration)
+sig AConfiguration_fromAssetManager fn(*mut AConfiguration, *mut AAssetManager)
+sig AConfiguration_getDensity fn(*mut AConfiguration) -> i32
+sig AChoreographer_getInstance fn() -> *mut AChoreographer
+sig __android_log_write fn(c_int, *const c_char, *const c_char) -> c_int
+sig malloc fn(usize) -> *mut c_void
+sig __system_property_get fn(*const c_char, *mut c_char) -> c_int
+sig dlsym fn(*mut c_void, *const c_char) -> *mut c_void
+later AChoreographer_registerRefreshRateCallback 30 fn(*mut AChoreographer, Option<AChoreographer_refreshRateCallback>, *mut c_void)
+later AChoreographer_unregisterRefreshRateCallback 30 fn(*mut AChoreographer, Option<AChoreographer_refreshRateCallback>, *mut c_void)
+callback ALooper_callbackFunc fn(c_int, c_int, *mut c_void) -> c_int
+callback AChoreographer_refreshRateCallback fn(i64, *mut c_void)
+size ANativeActivity 80
+align ANativeActivity 8
+off ANativeActivity.callbacks 0
+field ANativeActivity.callbacks *mut ANativeActivityCallbacks
+off ANativeActivity.vm 8
+field ANativeActivity.vm *mut JavaVM
+off ANativeActivity.env 16
+field ANativeActivity.env *mut JNIEnv
+off ANativeActivity.clazz 24
+field ANativeActivity.clazz jobject
+off ANativeActivity.internalDataPath 32
+field ANativeActivity.internalDataPath *const c_char
+off ANativeActivity.externalDataPath 40
+field ANativeActivity.externalDataPath *const c_char
+off ANativeActivity.sdkVersion 48
+field ANativeActivity.sdkVersion i32
+off ANativeActivity.instance 56
+field ANativeActivity.instance *mut c_void
+off ANativeActivity.assetManager 64
+field ANativeActivity.assetManager *mut AAssetManager
+off ANativeActivity.obbPath 72
+field ANativeActivity.obbPath *const c_char
+size ANativeActivityCallbacks 128
+align ANativeActivityCallbacks 8
+off ANativeActivityCallbacks.onStart 0
+field ANativeActivityCallbacks.onStart Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onResume 8
+field ANativeActivityCallbacks.onResume Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onSaveInstanceState 16
+field ANativeActivityCallbacks.onSaveInstanceState Option<unsafe extern "C" fn(*mut ANativeActivity, *mut usize) -> *mut c_void>
+off ANativeActivityCallbacks.onPause 24
+field ANativeActivityCallbacks.onPause Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onStop 32
+field ANativeActivityCallbacks.onStop Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onDestroy 40
+field ANativeActivityCallbacks.onDestroy Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onWindowFocusChanged 48
+field ANativeActivityCallbacks.onWindowFocusChanged Option<unsafe extern "C" fn(*mut ANativeActivity, c_int)>
+off ANativeActivityCallbacks.onNativeWindowCreated 56
+field ANativeActivityCallbacks.onNativeWindowCreated Option<unsafe extern "C" fn(*mut ANativeActivity, *mut ANativeWindow)>
+off ANativeActivityCallbacks.onNativeWindowResized 64
+field ANativeActivityCallbacks.onNativeWindowResized Option<unsafe extern "C" fn(*mut ANativeActivity, *mut ANativeWindow)>
+off ANativeActivityCallbacks.onNativeWindowRedrawNeeded 72
+field ANativeActivityCallbacks.onNativeWindowRedrawNeeded Option<unsafe extern "C" fn(*mut ANativeActivity, *mut ANativeWindow)>
+off ANativeActivityCallbacks.onNativeWindowDestroyed 80
+field ANativeActivityCallbacks.onNativeWindowDestroyed Option<unsafe extern "C" fn(*mut ANativeActivity, *mut ANativeWindow)>
+off ANativeActivityCallbacks.onInputQueueCreated 88
+field ANativeActivityCallbacks.onInputQueueCreated Option<unsafe extern "C" fn(*mut ANativeActivity, *mut AInputQueue)>
+off ANativeActivityCallbacks.onInputQueueDestroyed 96
+field ANativeActivityCallbacks.onInputQueueDestroyed Option<unsafe extern "C" fn(*mut ANativeActivity, *mut AInputQueue)>
+off ANativeActivityCallbacks.onContentRectChanged 104
+field ANativeActivityCallbacks.onContentRectChanged Option<unsafe extern "C" fn(*mut ANativeActivity, *const ARect)>
+off ANativeActivityCallbacks.onConfigurationChanged 112
+field ANativeActivityCallbacks.onConfigurationChanged Option<unsafe extern "C" fn(*mut ANativeActivity)>
+off ANativeActivityCallbacks.onLowMemory 120
+field ANativeActivityCallbacks.onLowMemory Option<unsafe extern "C" fn(*mut ANativeActivity)>
+const ANDROID_LOG_INFO 4
+const PROP_VALUE_MAX 92
+const ALOOPER_POLL_CALLBACK -2
+const AWINDOW_FLAG_KEEP_SCREEN_ON 128
+const AASSET_MODE_STREAMING 2
+const AINPUT_EVENT_TYPE_KEY 1
+const AINPUT_EVENT_TYPE_MOTION 2
+const AINPUT_SOURCE_CLASS_POINTER 2
+const AKEY_EVENT_ACTION_DOWN 0
+const AKEY_EVENT_ACTION_UP 1
+const AMOTION_EVENT_ACTION_MASK 255
+const AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT 8
+const AMOTION_EVENT_ACTION_DOWN 0
+const AMOTION_EVENT_ACTION_UP 1
+const AMOTION_EVENT_ACTION_MOVE 2
+const AMOTION_EVENT_ACTION_CANCEL 3
+const AMOTION_EVENT_ACTION_POINTER_DOWN 5
+const AMOTION_EVENT_ACTION_POINTER_UP 6
+const ACONFIGURATION_DENSITY_DEFAULT 0
+const ACONFIGURATION_DENSITY_MEDIUM 160
+const ACONFIGURATION_DENSITY_ANY 65534
+const ACONFIGURATION_DENSITY_NONE 65535
+const AKEYCODE_0 7
+const AKEYCODE_1 8
+const AKEYCODE_2 9
+const AKEYCODE_3 10
+const AKEYCODE_4 11
+const AKEYCODE_5 12
+const AKEYCODE_6 13
+const AKEYCODE_7 14
+const AKEYCODE_8 15
+const AKEYCODE_9 16
+const AKEYCODE_DPAD_UP 19
+const AKEYCODE_DPAD_DOWN 20
+const AKEYCODE_DPAD_LEFT 21
+const AKEYCODE_DPAD_RIGHT 22
+const AKEYCODE_A 29
+const AKEYCODE_B 30
+const AKEYCODE_C 31
+const AKEYCODE_D 32
+const AKEYCODE_E 33
+const AKEYCODE_F 34
+const AKEYCODE_G 35
+const AKEYCODE_H 36
+const AKEYCODE_I 37
+const AKEYCODE_J 38
+const AKEYCODE_K 39
+const AKEYCODE_L 40
+const AKEYCODE_M 41
+const AKEYCODE_N 42
+const AKEYCODE_O 43
+const AKEYCODE_P 44
+const AKEYCODE_Q 45
+const AKEYCODE_R 46
+const AKEYCODE_S 47
+const AKEYCODE_T 48
+const AKEYCODE_U 49
+const AKEYCODE_V 50
+const AKEYCODE_W 51
+const AKEYCODE_X 52
+const AKEYCODE_Y 53
+const AKEYCODE_Z 54
+const AKEYCODE_COMMA 55
+const AKEYCODE_PERIOD 56
+const AKEYCODE_ALT_LEFT 57
+const AKEYCODE_SHIFT_LEFT 59
+const AKEYCODE_TAB 61
+const AKEYCODE_SPACE 62
+const AKEYCODE_ENTER 66
+const AKEYCODE_DEL 67
+const AKEYCODE_MINUS 69
+const AKEYCODE_EQUALS 70
+const AKEYCODE_PAGE_UP 92
+const AKEYCODE_PAGE_DOWN 93
+const AKEYCODE_ESCAPE 111
+const AKEYCODE_CTRL_LEFT 113
+const AKEYCODE_MOVE_HOME 122
+const AKEYCODE_MOVE_END 123

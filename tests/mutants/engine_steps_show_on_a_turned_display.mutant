@@ -1,0 +1,10 @@
+# On a display that is turned nothing hides the steps of colour in a sky.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned shows_the_same_through_its_grain
+--- find
+    let mut features = settings.features;
+    if features.contains(Features::AURORA)
+--- replace
+    let mut features = if turn == Turn::None { settings.features } else { settings.features.without(Features::DITHER) };
+    if features.contains(Features::AURORA)
+--- end

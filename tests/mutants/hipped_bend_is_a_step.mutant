@@ -1,0 +1,8 @@
+# Above its bend a roof goes on from where it would be without one.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_ridges_end
+--- find
+Some([at, up]) => up + (part - at) / (1.0 - at) * (1.0 - up),
+--- replace
+Some([at, _]) => part.max(at),
+--- end

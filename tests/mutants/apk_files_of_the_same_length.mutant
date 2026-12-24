@@ -1,0 +1,8 @@
+# What is in a file is not compared with what should be, but only how long it is.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+if inside(name)? != read(file)? {
+--- replace
+if inside(name)?.len() != read(file)?.len() {
+--- end

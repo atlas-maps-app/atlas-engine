@@ -1,0 +1,9 @@
+# The manifest says that the program copes with another density by itself. Android does not
+# tell it then: names and lines would keep their size, and fingers their distances.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_has_what_a_phone_needs
+--- find
+android:configChanges="assetsPaths|colorMode|
+--- replace
+android:configChanges="assetsPaths|density|colorMode|
+--- end

@@ -4,16 +4,21 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
-land of the Earth, its coasts, lakes, ice, rivers and borders, the names of countries, seas and
-towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the Moon, the
-planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can
-fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
+land of the Earth, its coasts, lakes, ice, rivers and borders, light and shadow on the ground, the names of
+countries, seas and towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the
+Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac
+you can fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
 every picture and number here comes from a CPU implementation of Vulkan. What comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
+
+![Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500
+km](docs/images/relief_himalaya.png)
+
+![The floor of the North Atlantic from 7000 km](docs/images/relief_atlantic.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
 
@@ -40,9 +45,9 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 872 layouts and constants, 500 field types, 92
-  function signatures. The release binary has about 351 KB on a Mac (`ci`
-  refuses one over 370 KB).
+  real `vulkan_core.h`: 907 layouts and constants, 518 field types, 95
+  function signatures. The release binary has about 385 KB on a Mac (`ci`
+  refuses one over 386 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
   geocentric) coordinates and the horizon from 2 m above the ground, also
@@ -68,6 +73,14 @@ dashed](docs/images/lines_himalaya.png)
   to 100% of what they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens
   can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
   5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
+- **Light and shadow on the ground**, on land and on the floor of the sea, as maps have it: from the
+  upper left, whatever the hour. The slopes of the whole Earth are one image on the faces of a cube, 16.8
+  MB with its smaller copies, in bytes that have the root of a slope. A pixel reads it once and does 71
+  instructions more, or from close by, where a curve through nine texels takes away their lattice, four times
+  and 105. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
+  first, and costs nothing after that but this. Slopes are shown steeper than they are, or nothing would be
+  seen of them from space, and the document says by how much
+  ([docs/parts/relief.md](docs/parts/relief.md)).
 - **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
   every frame those are chosen that there is room for, from the view alone, mostly in less than 10
   µs: none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views
@@ -119,6 +132,12 @@ dashed](docs/images/lines_himalaya.png)
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind. The exposure
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
+- **A package for Android phones**, without Gradle and without a line of Java, that **has never run on
+  a phone**. One finger takes the globe along, two come closer, turn the view and tilt it. All that is
+  different there (a window that comes and goes, a program that Android ends and begins anew where it
+  was, pictures drawn turned for the display, files that stay in the package) is tested here against a
+  stand-in for Android, in thousands of orders. On a phone it can measure itself, and writes what a
+  picture costs into the log ([docs/parts/android.md](docs/parts/android.md)).
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
@@ -134,10 +153,15 @@ dashed](docs/images/lines_himalaya.png)
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
 - **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
-  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
-  draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **1143 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2215 deliberate defects** that the tests are required to notice. After every push GitHub runs
+  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). So far only
+  light and shadow come of them ([docs/parts/heights.md](docs/parts/heights.md)).
+- **Buildings out of OpenStreetMap**, with their parts and 16 shapes of roofs, also hipped and gabled
+  ones on any outline. What ships are no meshes but outlines, heights and the faces of roofs: 23 bytes
+  for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
+  tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
+  ([docs/parts/buildings.md](docs/parts/buildings.md)).
+- **1463 tests**, edge to edge where it matters, in an append-only ledger, and
+  **3105 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

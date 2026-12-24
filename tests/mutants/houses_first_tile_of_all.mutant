@@ -1,0 +1,10 @@
+# The first tile that there can be, the whole first face of the cube, is refused.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
+--- find
+(None, 0, 0);
+
+--- replace
+(Some(Tile { level: 0, face: 0, x: 0, y: 0 }), 0, 0);
+
+--- end

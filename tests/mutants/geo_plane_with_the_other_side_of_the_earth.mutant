@@ -1,0 +1,8 @@
+# The ground is looked for on the other side of the Earth, where a line through it comes out.
+file: crates/atlas_geo/src/plane.rs
+killed-by: -p atlas_geo --test plane
+--- find
+let (_, far) = ray_ellipsoid
+--- replace
+let (far, _) = ray_ellipsoid
+--- end

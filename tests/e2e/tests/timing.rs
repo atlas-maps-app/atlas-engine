@@ -5,9 +5,11 @@
 
 use std::time::Instant;
 
+use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_reports};
 use atlas_engine::{Engine, FRAMES_IN_FLIGHT, vulkan_trace};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_math::DVec3;
+use atlas_vk::VK_SUCCESS;
 use e2e::{engine, globe_frame, gpu_lock, orbit_view, surface_engine};
 
 const SDR: OutputMode = OutputMode::SdrSrgb;
@@ -75,6 +77,43 @@ fn e2e_gpu_timing_is_absent_until_asked_for() {
     }
 }
 
+/// There are phones whose GPU says that it has drawn a picture in no time at all, for every picture
+/// or for some. It does not know then, and that is what a program should hear: with a number it would
+/// think that there is time for much more.
+#[test]
+fn e2e_no_time_at_all_is_no_gpu_time() {
+    let _gpu = gpu_lock();
+    let frame = globe_frame(&view(96, 64), Features::ALL, 0, SDR);
+    let timed = || {
+        let mut eng = engine(96, 64, SDR);
+        eng.render(&frame).unwrap(); // compiles
+        assert_eq!(eng.set_gpu_timing(true), Ok(true));
+        eng
+    };
+    // It says that all is well, and both of its clocks are at 0. What comes after that is judged by
+    // the frame alone, and not by how far away a 0 is.
+    let mut eng = timed();
+    let zeros = answer(&[Answer { command: "vkGetQueryPoolResults", after: 1, times: 2, result: VK_SUCCESS, done: false }]);
+    for known in [true, false, false, true, true] {
+        let stats = eng.render(&frame).unwrap();
+        assert_eq!(stats.gpu_ns.is_some(), known, "{:?}", stats.gpu_ns);
+        assert!(stats.gpu_ns.is_none_or(|ns| 0 < ns && ns <= stats.gpu_wait_ns), "{stats:?}");
+    }
+    assert_eq!(zeros.given(), 2);
+    drop(zeros);
+    // Or a tick of its clock takes no time.
+    let still = change_reports(|report| {
+        if let Report::Device(device) = report {
+            device.limits.timestampPeriod = 0.0;
+        }
+    });
+    let mut eng = timed();
+    drop(still);
+    for _ in 0..4 {
+        assert_eq!(render(&mut eng, &frame), None);
+    }
+}
+
 // The tests below compare times, on a CPU driver, on a machine that may be busy
 // with something else. That can make a frame slower but never faster, so a
 // frame is judged by its fastest run, and frames are large, since on a busy
@@ -120,16 +159,8 @@ fn e2e_gpu_time_measures_the_work_of_the_frame() {
 }
 
 /// On the night side the planet blocks every sun ray low down, and a blocked
-/// ray is not marched: it brings no light. Most of the work of a tier was
-/// marching towards the sun, so a frame at night cost well under a day's.
-///
-/// No tier marches that way any more. How deep the air is there a formula says at once
-/// (`docs/parts/atmosphere.md`), so what this test said of the tiers is no longer true: their day has come
-/// down to the night. In processor time these two pictures took 785 and 266 ms at tier 3, and now
-/// take 267 and 266. The march is still in the program, for the formula to be held against it, behind the
-/// same question whether the planet is in the way. So that is asked with it now, with the 8 steps that tier 3 had
-/// and the limit that there was. It would not show with the formula: a driver for CPUs goes through both sides of
-/// a branch without a loop in it.
+/// ray is not marched: it brings no light. Most of the work of a tier is
+/// marching towards the sun, so a frame at night costs well under a day's.
 #[test]
 fn e2e_a_night_frame_costs_far_less_than_a_day_frame() {
     let _gpu = gpu_lock();
@@ -142,32 +173,17 @@ fn e2e_a_night_frame_costs_far_less_than_a_day_frame() {
         (v.camera, v.sun_dir) = (orbit_view(5.0, 11.0, 2.2, 50.0, w, h, sun).camera, sun.normalize());
         globe_frame(&v, Features::ATMOSPHERE, 3, SDR)
     };
-    let marched = |shipped: &Frame| {
-        let mut packet = shipped.packets()[0];
-        assert_eq!(packet.key.spec[3], 1, "a tier goes to the sun in steps again");
-        packet.key.spec[3] = 8;
-        let mut frame = Frame::new();
-        frame.target = shipped.target;
-        frame.push(packet).expect("frame");
-        frame
-    };
-    let [day, night] = [from(over), from(-over)];
-    let frames = [marched(&day), marched(&night), day, night];
-    let mut fastest = [u64::MAX; 4];
-    for f in [&frames[0], &frames[2]] {
-        eng.render(f).unwrap(); // compiles
-    }
+    let frames = [from(over), from(-over)];
+    eng.render(&frames[0]).unwrap(); // compiles
+    let mut fastest = [u64::MAX; 2];
     for _ in 0..5 {
         for (ns, f) in fastest.iter_mut().zip(&frames) {
             *ns = (*ns).min(eng.render(f).unwrap().gpu_ns.expect("timed"));
         }
     }
-    let [day, night, shipped_day, shipped_night] = fastest;
-    // Measured: 0.34 of the day's.
+    let [day, night] = fastest;
+    // Measured: 0.38 of the day's.
     assert!(10 * night < 6 * day, "day {day} ns, night {night} ns");
-    // A tier's day costs no more than 0.34 of that either, and its night no more than its day.
-    assert!(10 * shipped_day < 6 * day, "day {shipped_day} ns, and in steps {day} ns");
-    assert!(10 * shipped_night < 12 * shipped_day, "day {shipped_day} ns, night {shipped_night} ns");
 }
 
 /// On a surface the engine does not wait for the frame it has just handed

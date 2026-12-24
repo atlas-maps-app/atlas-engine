@@ -133,11 +133,14 @@ fn undisturbed(mut ask: impl FnMut() -> isize) -> Result<usize, Error> {
     }
 }
 
+/// Who may do what with a file that is made, less what the user's `umask` takes away.
+const ALL_MAY_READ_AND_WRITE: c_int = 0o666;
+const ITS_USER_ALONE: c_int = 0o600;
+
 /// Opens what has this name, which ends with a 0. A program that is started meanwhile does not get it.
-fn open(path: &[u8], how: c_int) -> Result<c_int, Error> {
-    const ALL_MAY_READ_AND_WRITE: c_int = 0o666; // a file that is made, less what the user's `umask` takes away
+fn open(path: &[u8], how: c_int, who: c_int) -> Result<c_int, Error> {
     // SAFETY: a text that ends with a 0, and the third argument that goes with `O_CREAT`.
-    let opened = undisturbed(|| unsafe { c::open(path.as_ptr().cast(), how | c::O_CLOEXEC, ALL_MAY_READ_AND_WRITE) } as isize)?;
+    let opened = undisturbed(|| unsafe { c::open(path.as_ptr().cast(), how | c::O_CLOEXEC, who) } as isize)?;
     Ok(opened as c_int)
 }
 
@@ -167,7 +170,7 @@ impl File {
         if !is_ordinary(&path)? {
             return Err(Error::NotAFile);
         }
-        open(&path, c::O_RDONLY).map(Self)
+        open(&path, c::O_RDONLY, 0).map(Self)
     }
 
     /// How many bytes it has.
@@ -216,15 +219,77 @@ pub fn read_file(path: &Path, most: usize) -> Result<Vec<u8>, Error> {
 
 /// Makes a file of these bytes, in the place of one that is there.
 pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let file = open(&path.for_the_system()?, c::O_WRONLY | c::O_CREAT | c::O_TRUNC)?;
-    let written = write_all(file, bytes);
-    // SAFETY: opened above, and not used any more.
+    let file = open(&path.for_the_system()?, c::O_WRONLY | c::O_CREAT | c::O_TRUNC, ALL_MAY_READ_AND_WRITE)?;
+    closed(file, write_all(file, bytes))
+}
+
+/// Closes a file that was written, of which nobody else knows. What went wrong with it before comes first.
+fn closed(file: c_int, written: Result<(), Error>) -> Result<(), Error> {
+    // SAFETY: open until now, and not used any more.
     let closed = unsafe { c::close(file) };
     // Some systems only say here that it did not go well. (Interrupted, it is closed all the same.)
     if written.is_ok() && closed != 0 && c::last_error() != c::EINTR {
         return Err(Error::last());
     }
     written
+}
+
+/// Makes a file of these bytes in the place of what has this name, which only its user may read, and all of it
+/// or nothing: whoever looks finds what was there before or what is there now, also if the program ends in the
+/// middle of it.
+///
+/// It is written beside it first, as `name.new`, and that one is made anew. What has either of the two names is
+/// never opened: it could be a pipe, or a link to somewhere else. Two of these for the same name at the same
+/// time are in each other's way, so whoever may not be alone takes an [`Alone`].
+pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let to = path.for_the_system()?;
+    let beside = Path([&path.0, &b".new"[..]].concat()).for_the_system()?;
+    // One may be left from a time when this ended in the middle.
+    gone(&beside)?;
+    let file = open(&beside, c::O_WRONLY | c::O_CREAT | c::O_EXCL, ITS_USER_ALONE)?;
+    let written = closed(file, write_all(file, bytes).and_then(|()| synced(file)));
+    // SAFETY: two texts that end with a 0.
+    let renamed = written.and_then(|()| undisturbed(|| unsafe { c::rename(beside.as_ptr().cast(), to.as_ptr().cast()) } as isize));
+    if renamed.is_err() {
+        let _ = gone(&beside); // Why there is none is the first thing that went wrong.
+    }
+    renamed.map(|_| ())
+}
+
+/// Takes a name away, if it is there.
+fn gone(path: &[u8]) -> Result<(), Error> {
+    // SAFETY: a text that ends with a 0.
+    match undisturbed(|| unsafe { c::unlink(path.as_ptr().cast()) } as isize) {
+        Ok(_) | Err(Error::System(c::ENOENT)) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Waits until the system has given to the disk what was written. (On a Mac the disk may still have it in a
+/// memory of its own then. If the power fails at that moment, the file is an older one, or damaged.)
+fn synced(file: c_int) -> Result<(), Error> {
+    // SAFETY: an open file.
+    undisturbed(|| unsafe { c::fsync(file) } as isize).map(|_| ())
+}
+
+/// What only one can have at a time, of all programs that run and of all threads in them: a file that is locked
+/// for as long as this is there. The system gives it back as well when the program ends, however it does. (If a
+/// program starts another one, that has it too, until it has begun. So it may be taken a moment longer.)
+#[derive(Debug)]
+pub struct Alone(#[allow(dead_code, reason = "it is what is locked, and it is closed when this goes")] File);
+
+impl Alone {
+    /// Makes the file, which stays, and locks it. `None` if somebody else has it. Nobody waits here.
+    pub fn at(path: &Path) -> Result<Option<Self>, Error> {
+        // (A pipe that is opened for both does not wait for anybody.)
+        let file = File(open(&path.for_the_system()?, c::O_RDWR | c::O_CREAT, ITS_USER_ALONE)?);
+        // SAFETY: an open file.
+        match undisturbed(|| unsafe { c::flock(file.0, c::LOCK_EX | c::LOCK_NB) } as isize) {
+            Ok(_) => Ok(Some(Self(file))),
+            Err(Error::System(c::EWOULDBLOCK)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
 }
 
 /// Bytes of the system's as text, if they are.

@@ -1,0 +1,13 @@
+# Something is wrong with an option or with the GPU, and the program ends without a
+# word. Whoever has the phone can only say that it does not start.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_is_wrong_is_said
+--- find
+    if let Err(why) = ran {
+        complain("error", &why);
+    }
+
+--- replace
+    let _ = ran;
+
+--- end

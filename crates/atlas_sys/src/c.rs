@@ -73,7 +73,9 @@ mod own {
 
     pub const O_CREAT: c_int = 0x200;
     pub const O_TRUNC: c_int = 0x400;
+    pub const O_EXCL: c_int = 0x800;
     pub const O_CLOEXEC: c_int = 0x100_0000;
+    pub const EWOULDBLOCK: c_int = 35;
     pub const ETIMEDOUT: c_int = 60;
     pub const PTHREAD_MUTEX_ERRORCHECK: c_int = 1;
     pub const CLOCK_UPTIME_RAW: Clock = 8;
@@ -124,8 +126,10 @@ mod own {
     pub type ThreadKey = c_uint;
 
     pub const O_CREAT: c_int = 0x40;
+    pub const O_EXCL: c_int = 0x80;
     pub const O_TRUNC: c_int = 0x200;
     pub const O_CLOEXEC: c_int = 0x8_0000;
+    pub const EWOULDBLOCK: c_int = 11;
     pub const ETIMEDOUT: c_int = 110;
     pub const PTHREAD_MUTEX_ERRORCHECK: c_int = 2;
     pub const CLOCK_MONOTONIC: Clock = 1;
@@ -169,6 +173,8 @@ pub const O_RDONLY: c_int = 0;
 pub const O_WRONLY: c_int = 1;
 pub const O_RDWR: c_int = 2;
 pub const F_GETFD: c_int = 1;
+pub const LOCK_EX: c_int = 2;
+pub const LOCK_NB: c_int = 4;
 pub const SEEK_END: c_int = 2;
 /// The bits of a mode that say what kind of file it is, and how an ordinary one has them.
 pub const S_IFMT: Mode = 0o170000;
@@ -177,6 +183,7 @@ pub const CLOCK_REALTIME: Clock = 0;
 pub const SIGPIPE: c_int = 13;
 pub const SIG_IGN: Handler = 1;
 
+pub const ENOENT: c_int = 2;
 pub const EINTR: c_int = 4;
 pub const EIO: c_int = 5;
 pub const EBADF: c_int = 9;
@@ -193,6 +200,10 @@ unsafe extern "C" {
     pub fn close(file: c_int) -> c_int;
     pub fn write(file: c_int, bytes: *const c_void, count: usize) -> isize;
     pub fn fcntl(file: c_int, what: c_int, ...) -> c_int;
+    pub fn fsync(file: c_int) -> c_int;
+    pub fn flock(file: c_int, how: c_int) -> c_int;
+    pub fn rename(from: *const c_char, to: *const c_char) -> c_int;
+    pub fn unlink(path: *const c_char) -> c_int;
 
     pub fn clock_gettime(clock: Clock, into: *mut Moment) -> c_int;
     pub fn getenv(name: *const c_char) -> *mut c_char;

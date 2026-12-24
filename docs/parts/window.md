@@ -11,6 +11,10 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
   `CAMetalLayer`. No library beyond what comes with the system. The
   application owns the loop: `poll` hands over what has happened, `wait`
   sleeps until something does. There are no callbacks into Rust.
+- **Android** has a document of its own, [android](android.md): an activity, touch, and a
+  window that comes and goes. What a program asks of it is the same (`follow_surface`,
+  `wants_picture`, ...), and on a desk the answers are known when the program is built, so
+  that nothing of it is in the program there.
 - **Elsewhere** `Window::open` returns `Unsupported`.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
@@ -33,6 +37,11 @@ engine may outlive the window.
   tier, exposure, or the sun by more than 0.01 degrees). At rest the program
   sleeps until something happens; with the real time running it draws a new
   frame every few seconds, as the sun moves. The Moon, the planets and the stars go no faster than that.
+- **The sun and all else in the sky are where the clock says**, which is asked before each picture. What
+  tells how long something lasts, a flight or the drift of an aurora, is another
+  clock: that one stands still while the machine sleeps, and does not care when
+  somebody sets the time. By that one alone the sun would be hours behind after
+  a night.
 - **An aurora over a camera at rest** is drawn 15 times a second, which is all
   its slow drift needs ([aurora](aurora.md)). In between the program sleeps.
   It has a quality controller of its own: the work on a picture should take the
@@ -40,6 +49,9 @@ engine may outlive the window.
   after 57 ms: with so little to do a GPU slows down, and takes several times as
   long ([frame](frame.md#adaptive-quality-controller)). By day, or with the oval out
   of view, there is nothing to draw.
+- **While light and shadow on the ground come** ([relief](relief.md#in-the-program)), at the start and
+  after their key, every frame brings some of them along. So one is drawn after the other until all are
+  there: 85 of them, or more if the processor needs longer than 2 ms for what comes with one.
 - **While the eyes adapt** (below) every frame is another one. Once they have
   settled they rest until the light has changed by 2%. At dusk, when it changes
   all the time, that is a new picture every few seconds, as for the sun itself.
@@ -104,6 +116,7 @@ are always the same.
 | C, K, I | land (its coasts), lakes, ice on or off |
 | V, B | rivers, borders on or off |
 | P | names of places on or off |
+| J | light and shadow on the ground on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -141,6 +154,9 @@ on show and the program says why. The order of all Vulkan calls is watched in th
 their key, with the memory they take, and a window that goes on without them if their files are
 gone. And it presses each key that switches something while the camera stands still and nothing
 is drawn any more (the step `press KEY at rest`): one picture has to come, another one than before.
+`relief.rs` does it for [light and shadow on the ground](relief.md), which come little by little: the
+pictures on the way, those that it takes until a window is at rest, and a file that turns out to be
+damaged in the middle of it.
 
 `crates/atlas_app/tests/moon.rs` switches the Moon off and on, turns time and looks where it is then,
 and lets eyes get used to its light, to the dark without it, and to its light again.
@@ -150,8 +166,9 @@ whose memory comes and goes with their key. If they cannot come, the window goes
 while the eyes adapt, with the lights on and off, byte for byte; what the keys do to the
 exposure; a sun that blinds until it is switched off; how many frames and rounds of the loop a
 still aurora takes, eyes that adapt, and an evening at dusk; and that neither the flight nor the
-eyes leap after a pause. Rounds that something outside began, like a pointer that moves over the
-window, are counted apart.
+eyes leap after a pause. The sun does, if the clock has: by a night, as while the machine slept, or
+back, as when somebody sets it. Rounds that something outside began, like a pointer that moves over
+the window, are counted apart.
 
 A small window appears several times, for up to ten seconds, and does not take
 the keyboard.
@@ -159,9 +176,8 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
 
-- **Only macOS.** Android needs an activity, touch input and pre-rotation;
-  the engine's side of it (`SurfaceSource::android`) type-checks and has never
-  run.
+- **Only macOS has been seen.** Android's side has only run against a stand-in
+  ([android](android.md)).
 - **Never run on a GPU.** The CPU driver copies each frame into the window.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to

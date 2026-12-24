@@ -2,7 +2,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_a_line_in_short_pieces_is_one_line
 --- find
-if (ends_here && steps.x != 0u && steps.y != 0u) {
+if (ends_here && (word & 0x1ffe000u) > 0u && (word & 0xfffu) > 0u) {
 --- replace
-if (ends_here && steps.x != 0u) {
+if (ends_here && (word & 0x1ffe000u) > 0u) {
 --- end

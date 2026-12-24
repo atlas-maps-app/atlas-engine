@@ -1,0 +1,8 @@
+# The limit begins anew with every question: what was asked before does not count.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_day_has_a_limit_of_its_own
+--- find
+let used = before.used.max(now) + self.share();
+--- replace
+let used = now + self.share();
+--- end

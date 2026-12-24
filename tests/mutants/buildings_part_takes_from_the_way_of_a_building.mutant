@@ -1,0 +1,9 @@
+# A part with the outline of a building has the roof of that building, though it says how high it is
+# itself.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+self.said.building && said.building || self.said.part && said.part
+--- replace
+said.building || said.part
+--- end

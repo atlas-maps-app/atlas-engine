@@ -1,0 +1,9 @@
+# What cannot be read counts as the end of the file: whoever asks gets a part of it and
+# believes that this is all.
+file: crates/atlas_window/src/android/files.rs
+killed-by: -p atlas_window --test android reads_the_files_of_its_package
+--- find
+            let read = usize::try_from(read).map_err(|_| "the system cannot read it")?;
+--- replace
+            let read = usize::try_from(read).unwrap_or(0);
+--- end

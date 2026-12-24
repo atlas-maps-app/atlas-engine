@@ -1,0 +1,8 @@
+# Faces that look down are cut as if they looked up.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p e2e --test roofs e2e_roofs_are_what
+--- find
+let axes = match z > 0 {
+--- replace
+let axes = match z > i64::MIN {
+--- end

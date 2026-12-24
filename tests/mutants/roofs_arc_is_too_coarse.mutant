@@ -1,0 +1,10 @@
+# An arc is cut into pieces that are up to a metre from it.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_are_what
+--- find
+2.0 * (1.0 - 4.0 / radius.max(4.0)).acos();
+    (angle / widest.clamp(PI / 18.0, PI / 6.0)
+--- replace
+2.0 * (1.0 - 32.0 / radius.max(32.0)).acos();
+    (angle / widest.clamp(PI / 18.0, PI / 2.0)
+--- end

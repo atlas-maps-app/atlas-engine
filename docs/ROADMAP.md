@@ -32,9 +32,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
      Apple silicon. Needs a physical Mac. (The validation layer watches the tests
      already, with the CPU driver behind it: `docs/TESTING.md`.)
-   - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
-     pre-rotation, surface loss and return, frame pacing; first numbers from
-     Mali and Adreno; resolution as a second axis of the controller.
+   - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
+     window coming and going, the flight that goes on when it is made anew,
+     touch, pictures drawn turned, maps out of the package, the package itself
+     (`docs/parts/android.md`). Established against a stand-in for Android;
+     nothing of it has run on a phone. Next the first start on one and numbers
+     from Mali and Adreno, for which the program flies and measures by itself,
+     then frame pacing and resolution as a second axis of the controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
@@ -47,7 +51,9 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
      (`docs/parts/stars.md`): by night they are what gives a sense of direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
-     the first use of a tier, is not a hitch.
+     the first use of a tier, is not a hitch. Planned and measured; it waits for a
+     phone's word that it hides something
+     (`docs/parts/gpu.md`, "Measured and not taken yet").
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
      (`docs/parts/output.md`).
 
@@ -63,7 +69,16 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
+   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one.
+     - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
+       that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
+       that somebody has fetched themselves is shown.
+     - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
+     - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
+       that are functions; nothing in the program uses it yet.
+     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
+       same machine.
+     - 4d5 ◻ **The first request**, if somebody switches it on.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.
@@ -111,8 +126,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
      NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
      one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
-   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
-     upper left, as maps have it, and weaker on the floor of the sea than on land.
+   - 8b ✅ **Relief.** Light and shadow on the map as it is, out of one image of slopes on the faces of
+     a cube, which a pixel reads once, or four times from close by: from the upper left, as maps have it,
+     and weaker on the floor of the sea than on land. To be measured on the first GPU
+     (`docs/parts/relief.md`).
    - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
      to level, borders between levels that are closed exactly, the map on top of it, and depth, which
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.
@@ -125,7 +142,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests.
+   acceptance tests. The geometry of buildings comes first, before anything
+   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
+   roofs of all shapes that are often mapped, and a file with 23 bytes for a
+   building of Monaco and 8 for a house in a village. Drawing it comes next.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
@@ -155,8 +175,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
   validation layer too, with the part of it that watches programs on the GPU.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
-- Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan
-  loader and KosmicKrisp.
+- macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
 
 ## The 100 GB budget
 

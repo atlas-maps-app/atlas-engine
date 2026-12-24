@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
 --- find
-vec2 of_sun = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k);
+vec2 phase = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k.x);
 --- replace
-vec2 of_sun = phases(dot(d, sun_in_unit_space(k_sun)));
+vec2 phase = phases(dot(d, sun_in_unit_space(k.y)));
 --- end

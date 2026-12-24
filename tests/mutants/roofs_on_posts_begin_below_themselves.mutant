@@ -1,0 +1,8 @@
+# A roof without walls begins where it would if nothing limited its height.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin
+--- find
+let under = if is_flat { top - roof.max(SLAB) } else { eaves };
+--- replace
+let under = top - roof.max(SLAB);
+--- end

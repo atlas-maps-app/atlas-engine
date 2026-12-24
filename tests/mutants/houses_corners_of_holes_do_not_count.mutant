@@ -1,0 +1,8 @@
+# An outline may have more corners than are cut at once, if they are on several ways round it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+self.at_once(from + n)?;
+--- replace
+self.at_once(n)?;
+--- end

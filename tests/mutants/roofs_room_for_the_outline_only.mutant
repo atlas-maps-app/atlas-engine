@@ -1,0 +1,8 @@
+# A face with more corners than the outline finds no room to be cut.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test roofs a_face_may_have
+--- find
+triangles::room(self.corners.len(), self.ends.len()).max(triangles::room(ways.len(), ends.len()))
+--- replace
+triangles::room(self.corners.len(), self.ends.len()).max(ways.len().min(0))
+--- end

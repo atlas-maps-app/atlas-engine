@@ -1,0 +1,8 @@
+# Smaller copies of an image on a cube are all written into its largest mip, one over the other.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
+--- find
+mipLevel: self.mip,
+--- replace
+mipLevel: 0,
+--- end

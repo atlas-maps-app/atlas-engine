@@ -1,0 +1,8 @@
+# An outline that a relation says again, with the holes in it, is built twice, and its yards are
+# filled.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_nothing_is_left_out
+--- find
+        _ if area.twice => Some(Not::Twice),
+--- replace
+--- end

@@ -1,0 +1,232 @@
+//! Reads a package back: whether everything is in there that should be, and nothing else, and whether
+//! a phone would install it and load what is in it.
+
+use super::{LIBRARY, PLACE, Tools, read, run, shipped, write};
+use atlas_gate::unzip;
+use atlas_window::ndk::OLDEST;
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::{env, fmt};
+
+/// Budgets, in bytes. Whoever needs more writes it down here. (All of it was 7,100,000 until the stars came. Light and
+/// shadow on the ground take 2,882,630 for how high the ground is, and 31,328 of the library, which was 400,000.)
+pub const LARGEST_LIBRARY: usize = 430_000;
+pub const LARGEST_PACKAGE: usize = 10_100_000;
+
+/// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
+/// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.
+const MANIFEST: &str = include_str!("manifest.txt");
+
+/// The largest pages of memory that there are on phones. A library is mapped part by part, and
+/// each has to begin where such a page can.
+const PAGE: u64 = 0x4000;
+
+/// What may have to be there when the program is loaded. (Vulkan is looked for when it runs. It can
+/// say so then if there is none.)
+const SYSTEM: [&str; 5] = ["libandroid.so", "liblog.so", "libdl.so", "libm.so", "libc.so"];
+
+/// What there is to say about a package if nothing is wrong with it.
+#[derive(Debug, PartialEq)]
+pub struct Found {
+    size: usize,
+    library: usize,
+    /// How many functions of the system the program uses...
+    pub functions: usize,
+    /// ...and from which API level on Android has all of them.
+    pub since: u32,
+}
+
+impl fmt::Display for Found {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let Self { size, library, functions, since } = self;
+        write!(f, "{size} bytes, {library} of them the program, which uses {functions} functions that Android has since API level {since}")
+    }
+}
+
+/// Reads a package back. What had to be unpacked for that is left in the folder `work`.
+pub fn package(root: &Path, tools: &Tools, package: &Path, work: &Path) -> Result<Found, String> {
+    let wrong = |what: String| format!("apk: {}: {what}", package.display());
+    let bytes = read(package)?;
+    if bytes.len() > LARGEST_PACKAGE {
+        return Err(wrong(format!("{} bytes are more than its budget of {LARGEST_PACKAGE}", bytes.len())));
+    }
+    let there = files(&bytes).map_err(wrong)?;
+    let plain = without_signature(&bytes, there.last().map_or(0, |(_, place)| place.end));
+    let shipped = shipped(root);
+    let is_known = |name: &str| ["AndroidManifest.xml", PLACE].contains(&name) || shipped.iter().any(|(known, _)| known == name);
+    if let Some((name, _)) = there.iter().find(|(name, _)| !is_known(name)) {
+        return Err(wrong(format!("{name} has no business in there")));
+    }
+    // The gate looks at the whole archive, whichever file it is asked for.
+    let inside = |name: &str| unzip(&plain, name, LARGEST_PACKAGE).map_err(|refused| wrong(format!("{name}: {refused}")));
+    for (name, file) in &shipped {
+        if inside(name)? != read(file)? {
+            return Err(wrong(format!("{name} is not what {} is", file.display())));
+        }
+    }
+    let (manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);
+    // A library has to begin at a multiple of 16 KB, everything else at one of 4 bytes.
+    let aligned = run(tools.build("zipalign").args(["-c", "-P", "16", "4"]).arg(package));
+    aligned.map_err(|_| wrong("Android cannot map what is in it from where it is".into()))?;
+    manifest_fits(tools, package).map_err(wrong)?;
+
+    if library.len() > LARGEST_LIBRARY {
+        return Err(wrong(format!("the {} bytes of its library are more than their budget of {LARGEST_LIBRARY}", library.len())));
+    }
+    // A path says who made it.
+    for path in [Some(root.into()), env::var_os("HOME")].into_iter().flatten() {
+        let path = path.as_encoded_bytes();
+        let has_it = |bytes: &[u8]| path.len() > 1 && bytes.windows(path.len()).any(|part| part == path);
+        if has_it(&library) || has_it(&manifest) {
+            return Err(wrong("there is a path of this machine in it".into()));
+        }
+    }
+    let unpacked = work.join("unpacked.so");
+    write(&unpacked, &library)?;
+    let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;
+
+    let mut asking = tools.build("apksigner");
+    let verified = run(asking.args(["verify", "--verbose", "--min-sdk-version", &OLDEST.to_string()]).arg(package));
+    if !verified.is_ok_and(|said| said.contains("(APK Signature Scheme v3): true")) {
+        return Err(wrong("its signature is not right".into()));
+    }
+    Ok(Found { size: bytes.len(), library: library.len(), functions, since })
+}
+
+/// The number in these bytes, the least first; 0 if they are not there.
+fn number(bytes: &[u8], place: Range<usize>) -> usize {
+    bytes.get(place).map_or(0, |bytes| bytes.iter().rev().fold(0, |number, byte| (number << 8) | usize::from(*byte)))
+}
+
+/// The archive without its signature, which stands between the files, which end at `end`, and their
+/// directory. The format of an archive knows nothing of it, and neither does the gate.
+fn without_signature(package: &[u8], end: usize) -> Vec<u8> {
+    let tail = package.len().saturating_sub(22);
+    let directory = number(package, tail + 16..tail + 20);
+    // At its end it has its size, which does not count the eight bytes at its beginning, and its name.
+    let [size, name] = [24, 16].map(|back| directory.saturating_sub(back));
+    let start = directory.saturating_sub(number(package, size..name).saturating_add(8));
+    // It begins at a multiple of 4 KB, and before it there is nothing.
+    let nothing = package.get(end..start).is_some_and(|gap| gap.len() < 4096 && gap.iter().all(|&byte| byte == 0));
+    if package.get(name..directory) != Some(b"APK Sig Block 42") || !nothing {
+        return package.to_vec();
+    }
+    let mut plain = [&package[..end], &package[directory..]].concat();
+    let tail = plain.len() - 22;
+    plain[tail + 16..tail + 20].copy_from_slice(&(end as u32).to_le_bytes());
+    plain
+}
+
+/// The files of an archive, one after the other, and where their bytes are. Android maps them, and
+/// so none may be compressed.
+fn files(archive: &[u8]) -> Result<Vec<(String, Range<usize>)>, String> {
+    let (mut at, mut found) = (0, Vec::new());
+    while archive.get(at..at + 4) == Some(b"PK\x03\x04") {
+        let name = at + 30..at + 30 + number(archive, at + 26..at + 28);
+        let start = name.end + number(archive, at + 28..at + 30);
+        let name = String::from_utf8_lossy(archive.get(name).unwrap_or_default()).into_owned();
+        if number(archive, at + 8..at + 10) != 0 {
+            return Err(format!("{name} is compressed"));
+        }
+        at = start + number(archive, at + 18..at + 22);
+        found.push((name, start..at));
+    }
+    Ok(found)
+}
+
+/// What the SDK's own reader says of a manifest, line by line, but not where in its source something was.
+fn facts(tree: &str) -> impl Iterator<Item = String> + '_ {
+    let fact =
+        |line: &str| line.split(" (line=").next().map(|line| line.replace("http://schemas.android.com/apk/res/android:", "android:"));
+    tree.lines().filter_map(fact)
+}
+
+/// Whether the manifest says what it should, from the first line to the last, and nothing else. A phone goes
+/// by what it says, and in most cases has no word for what is wrong with it.
+fn manifest_fits(tools: &Tools, package: &Path) -> Result<(), String> {
+    let tree = run(tools.build("aapt2").args(["dump", "xmltree", "--file", "AndroidManifest.xml"]).arg(package))?;
+    let (mut said, mut known) = (facts(&tree), facts(MANIFEST));
+    loop {
+        match (said.next(), known.next()) {
+            (None, None) => return Ok(()),
+            (is, should) if is == should => {}
+            (is, should) => {
+                let [is, should] = [is, should].map(|line| line.map_or("nothing more".into(), |line| line.trim().to_string()));
+                return Err(format!("its manifest says {is}, and not {should}"));
+            }
+        }
+    }
+}
+
+/// Whether each phone that the package is for loads this library. How many functions of the system
+/// it uses, and from which API level on they are all there.
+pub fn loads(tools: &Tools, library: &Path) -> Result<(usize, u32), String> {
+    let text = run(tools.ndk("llvm-readelf").args(["-W", "-h", "-l", "-d"]).arg(library))?;
+    let lines = || text.lines().map(|line| line.split_whitespace().collect::<Vec<_>>());
+    if !lines().any(|line| line == ["Machine:", "AArch64"]) {
+        return Err("its library is for another processor".into());
+    }
+
+    // `LOAD  place in the file, address, address, size in the file, size, rights, alignment`
+    let hex = |word: &str| u64::from_str_radix(word.trim_start_matches("0x"), 16).unwrap_or(u64::MAX);
+    let parts = |kind: &'static str| {
+        lines().filter(move |line| line.len() > 7 && line[0] == kind).map(move |line| {
+            let begin = hex(line[2]);
+            (begin, begin.saturating_add(hex(line[5])), hex(line[line.len() - 1]))
+        })
+    };
+    if parts("LOAD").count() == 0 || parts("LOAD").any(|(.., alignment)| alignment % PAGE != 0) {
+        return Err("its library cannot be mapped in pages of 16 KB".into());
+    }
+    // What only changes while it is loaded is locked afterwards, by whole pages, and with it whatever
+    // else is on the last one.
+    for (_, end, _) in parts("GNU_RELRO") {
+        if end % PAGE != 0 && parts("LOAD").any(|(begin, last, _)| begin < end && end < last) {
+            return Err("its library locks what it writes to, in pages of 16 KB".into());
+        }
+    }
+
+    // `0x000000000000000e (SONAME)  Library soname: [libatlas_android.so]`
+    let named = |tag: &'static str| {
+        let lines = lines().filter(move |line| line.get(1) == Some(&tag));
+        lines.filter_map(|line| Some(line.last()?.trim_matches(['[', ']']).to_string())).collect::<Vec<_>>()
+    };
+    if named("(SONAME)") != [LIBRARY] {
+        return Err("its library calls itself something else".into());
+    }
+    let needed = named("(NEEDED)");
+    if let Some(other) = needed.iter().find(|name| !SYSTEM.contains(&name.as_str())) {
+        return Err(format!("its library needs {other}"));
+    }
+    // There is a list of places that depend on where the library is mapped. Before API level 30
+    // Android only knows its own kind of it.
+    if OLDEST < 30 && !named("(RELR)").is_empty() {
+        return Err(format!("API level {OLDEST} does not know how to load its library"));
+    }
+
+    // For each API level the NDK has the libraries of the system without what is in them.
+    let of_the_system = tools.ndk.join("../sysroot/usr/lib/aarch64-linux-android");
+    let names = |which: &str, files: &[PathBuf]| -> Result<BTreeSet<String>, String> {
+        let text = run(tools.ndk("llvm-nm").args(["-D", "-j", which]).args(files))?;
+        // `libm.so:`, and `sin@LIBC` with the version of a name
+        let names = text.lines().filter(|line| !line.is_empty() && !line.ends_with(':'));
+        Ok(names.filter_map(|line| line.split('@').next()).map(str::to_string).collect())
+    };
+    let library = [library.to_path_buf()];
+    let shown = names("--defined-only", &library)?;
+    if !shown.iter().eq(["ANativeActivity_onCreate"]) {
+        return Err(format!("its library shows {shown:?}, and not the one function that Android looks for"));
+    }
+    let used = names("--undefined-only", &library)?;
+    let missing = |level: u32| -> Result<BTreeSet<String>, String> {
+        let libraries: Vec<PathBuf> = needed.iter().map(|name| of_the_system.join(level.to_string()).join(name)).collect();
+        Ok(&used - &names("--defined-only", &libraries)?)
+    };
+    let not_there = missing(OLDEST)?;
+    if !not_there.is_empty() {
+        return Err(format!("API level {OLDEST} does not have {not_there:?}"));
+    }
+    let since = (1..OLDEST).rev().take_while(|&level| missing(level).is_ok_and(|names| names.is_empty())).last();
+    Ok((used.len(), since.unwrap_or(OLDEST)))
+}

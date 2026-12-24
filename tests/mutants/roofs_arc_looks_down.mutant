@@ -1,0 +1,8 @@
+# The light falls on a round roof as if it was hollow.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_light_falls
+--- find
+let level = -rise * cos;
+--- replace
+let level = rise * cos;
+--- end

@@ -1,0 +1,7 @@
+# What says that it is not there yet is built all the same.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_nothing_is_left_out
+--- find
+        _ if area.said.gone => Some(Not::Gone),
+--- replace
+--- end
