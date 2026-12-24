@@ -143,7 +143,6 @@ impl Picture {
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
             relief: atlas_relief::side(few_hills().levels()),
-            in_motion: false,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };

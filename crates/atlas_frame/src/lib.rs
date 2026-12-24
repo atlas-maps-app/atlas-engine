@@ -339,11 +339,6 @@ pub struct FrameTarget {
     pub output: OutputMode,
 }
 
-/// A picture with depth ([`Frame::deep`]) begins so many metres before the viewer, along the way that he looks:
-/// what is closer cannot be seen. This is the one place that says so. The depth of a thing is this divided by
-/// how far ahead it is: 1 where the picture begins, and 0 infinitely far away.
-pub const NEAR: f64 = 0.1;
-
 /// A frame under construction. Allocate once, [`reset`](Frame::reset) per frame.
 pub struct Frame {
     len: usize,
@@ -354,7 +349,7 @@ pub struct Frame {
     /// The same for the lines.
     lines_len: [usize; Line::ALL.len()],
     lines: [[TileDraw; MAX_TILES]; Line::ALL.len()],
-    /// Of no meaning in a frame that draws nothing on the ground.
+    /// Of no meaning in a frame without tiles.
     pub land: LandDraw,
     drawn_len: usize,
     drawn: [NameDraw; MAX_NAMES],
@@ -364,16 +359,9 @@ pub struct Frame {
     /// frame has no light and shadow. The engine draws them only out of an image with so many.
     pub relief: u32,
     pub clear_color: [f32; 4],
-    /// Something stands in this picture: it is drawn with a depth buffer, and a pixel shows the mean of
-    /// four samples. Where nothing stands the picture is the same as without.
-    pub deep: bool,
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
     pub target: FrameTarget,
-    /// Parts that are on, for a frame in motion: its programs can draw what there is of them on the
-    /// ground whether any of it is in sight or not, so that the next frames need no others. The picture is
-    /// the same, but for what the last bit of a number is worth.
-    pub may_come: Features,
     /// How far what they draw is turned for a display that wants it so: clockwise, in quarters. The
     /// numbers of names are the same however far, since those stand upright in the picture that people
     /// see. All others were made for a view that is turned ([`View::turned`]).
@@ -401,9 +389,7 @@ impl Frame {
             names: NamesDraw::EMPTY,
             relief: 0,
             clear_color: [0.0, 0.0, 0.0, 1.0],
-            deep: false,
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
-            may_come: Features::NONE,
             turned: 0,
         }
     }
@@ -411,9 +397,8 @@ impl Frame {
     pub fn reset(&mut self) {
         (self.len, self.land) = (0, LandDraw::EMPTY);
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
-        (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
+        (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
         self.relief = 0;
-        self.deep = false;
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -476,27 +461,6 @@ impl Frame {
     #[inline]
     pub fn has_ground(&self) -> bool {
         self.tile_count() + self.line_count() > 0
-    }
-    /// Whether the programs of this frame can draw something on the ground: some of it is in sight, or
-    /// it [`may_come`](Self::may_come).
-    #[inline]
-    pub fn draws_ground(&self) -> bool {
-        self.has_ground() || self.may_come.contains(Features::LAND)
-    }
-    /// The same of ice.
-    #[inline]
-    pub fn draws_ice(&self) -> bool {
-        !self.tiles_of(Layer::Ice).is_empty() || self.may_come.contains(Features::ICE)
-    }
-    /// The same of one kind of lines.
-    #[inline]
-    pub fn draws_lines_of(&self, line: Line) -> bool {
-        !self.lines_of(line).is_empty() || self.may_come.contains(line.feature())
-    }
-    /// The same of any.
-    #[inline]
-    pub fn draws_lines(&self) -> bool {
-        Line::ALL.into_iter().any(|line| self.draws_lines_of(line))
     }
     /// Adds a name. The engine draws them after the packets, in this order.
     #[inline]

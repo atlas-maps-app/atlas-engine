@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_hurries
 --- find
-if left > 0.0 { quality[pace].tier() } else { MAX_TIER }
+if moving { quality[pace].tier() } else { MAX_TIER }
 --- replace
-if left <= 0.0 { MAX_TIER } else if moving && !flying { 0 } else { quality[pace].tier() }
+if flying { quality[pace].tier() } else if moving { 0 } else { MAX_TIER }
 --- end

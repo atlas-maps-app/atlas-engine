@@ -1,9 +1,10 @@
 # The Moon goes by our clocks, which are 69 s behind: it is 38 seconds of arc short of its
 # place today.
-file: crates/atlas_geo/src/sun.rs
+file: crates/atlas_geo/src/moon.rs
 killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
 --- find
-    t + (64.0 + 70.0 * t).min(69.0) / (36_525.0 * 86_400.0)
+    let t = t + (64.0 + 70.0 * t).min(69.0) / (36_525.0 * 86_400.0);
+
 --- replace
-    t
+
 --- end

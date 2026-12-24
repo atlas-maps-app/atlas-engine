@@ -1,9 +1,9 @@
 # The smaller of the two terms that make the orbit an ellipse is missing. The
-# sun is up to 0.02 degrees off, more than its documented error.
+# sun is up to 0.033 degrees off, twice its documented error.
 file: crates/atlas_geo/src/sun.rs
 killed-by: -p atlas_geo --test sun sun_is_within_its_documented_error_for_a_century
 --- find
-wave(34_894, 4.6261, 12_566.039_1)
+ + (0.020f64).to_radians() * (2.0 * mean_anom).sin()
 --- replace
-wave(0, 4.6261, 12_566.039_1)
+
 --- end

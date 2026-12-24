@@ -204,8 +204,8 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 ## Known flaws
 
 - One render pass and one colour target. The land comes before the globe, names after it, and
-  nothing in another order. What stands on the globe will come between land and globe, with a
-  [depth buffer](depth.md). Index buffers and further passes come with the first mesh part.
+  nothing in another order. Vertex and index buffers, depth and further passes come with the first
+  mesh part.
 - The engine knows all parts by name (`resolve_pipelines` and `pipeline_for` the globe's program,
   `LandLayer` the land's, `NameLayer` those of names, and `StarLayer` has the stars, which the globe's
   program draws). One with programs of its own needs a new arm in the engine, or the table of parts that

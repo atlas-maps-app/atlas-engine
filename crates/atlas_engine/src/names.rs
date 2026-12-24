@@ -17,14 +17,11 @@ use core::ops::RangeInclusive;
 pub(crate) struct LastPart {
     pub pass: VkRenderPass,
     pub subpass: u32,
-    /// It has depth.
-    pub deep: bool,
     pub turn: Turn,
 }
 
 /// Kinds of passes: one without land, one with, and one with lines, too. In all passes of a kind the
-/// part that draws what is seen has the same number, so that tells them apart. There are as many again in
-/// which something stands.
+/// part that draws what is seen has the same number, so that tells them apart.
 const KINDS: usize = 3;
 
 /// The ways in which a display can be turned. Names stand upright in what people see, so for each of
@@ -48,14 +45,14 @@ pub(crate) struct NameLayer {
     end: u32,
     words: HostBuffer,
     bindings: Bindings,
-    /// One for each kind of pass, and for each with depth, and that for each way that the display is
-    /// turned. Null until a frame needs it.
-    programs: [[VkPipeline; 2 * KINDS]; TURNS],
+    /// One for each kind of pass, and for each way that the display is turned. Null until a frame
+    /// needs it.
+    programs: [[VkPipeline; KINDS]; TURNS],
 }
 
 /// Which of the programs of a layer draws there.
 fn place(to: LastPart) -> (usize, usize) {
-    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize + if to.deep { KINDS } else { 0 })
+    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize)
 }
 
 impl NameLayer {
@@ -68,7 +65,7 @@ impl NameLayer {
             end: words.words().len() as u32,
             words: HostBuffer::NULL,
             bindings,
-            programs: [[VkPipeline::NULL; 2 * KINDS]; TURNS],
+            programs: [[VkPipeline::NULL; KINDS]; TURNS],
         };
         match gpu.create_word_buffer(words.words()) {
             Ok(buffer) => layer.words = buffer,
@@ -109,7 +106,7 @@ impl NameLayer {
     /// Makes the program for such a pass, unless it is there. Whether it was made.
     ///
     /// # Safety
-    /// The pass is a live object of `gpu`, and the last one of its parts has this number, and depth if it says so.
+    /// The pass is a live object of `gpu`, and the last one of its parts has this number.
     pub unsafe fn prepare(&mut self, gpu: &mut Gpu, to: LastPart) -> Result<bool, GpuError> {
         let (way, kind) = place(to);
         let program = &mut self.programs[way][kind];
@@ -118,7 +115,7 @@ impl NameLayer {
         }
         let layout = self.bindings.layout;
         let mut made_of = |vert: &[u32], frag: &[u32]| {
-            let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: to.pass, subpass: to.subpass, deep: to.deep };
+            let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: to.pass, subpass: to.subpass };
             // SAFETY: the layout is this layer's own, and the pass is as the contract above says. The
             // programs are what `glslc` produced from this repository's shaders for Vulkan 1.1, and the
             // device is no older. They have an entry point `main`, use of the layout the push constants
@@ -142,17 +139,8 @@ impl NameLayer {
     /// Destroys the programs for all passes whose last part has this number, or a higher one: before
     /// the passes are. No frame in flight uses them.
     pub fn forget(&mut self, gpu: &mut Gpu, from: usize) {
-        self.forget_kinds(gpu, |kind| kind % KINDS >= from);
-    }
-
-    /// The same for those of all passes with depth.
-    pub fn flatten(&mut self, gpu: &mut Gpu) {
-        self.forget_kinds(gpu, |kind| kind >= KINDS);
-    }
-
-    fn forget_kinds(&mut self, gpu: &mut Gpu, these: impl Fn(usize) -> bool) {
         for programs in &mut self.programs {
-            for (_, program) in programs.iter_mut().enumerate().filter(|(kind, _)| these(*kind)) {
+            for program in &mut programs[from..] {
                 // SAFETY: the layer's own program (or null), replaced by null; nothing uses it, per the
                 // contract above.
                 unsafe { gpu.destroy_pipeline(core::mem::replace(program, VkPipeline::NULL)) };

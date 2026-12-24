@@ -225,10 +225,13 @@ impl Land {
                 frame.push_tile_of(layer, TileDraw { first, count, push }).expect("a frame has room for as many tiles as are chosen");
             }
         }
-        // (Whose picture it is says it also if there is nothing of it in sight.)
-        frame.land = LandDraw { id: self.id, push: land_words(&eye) };
+        let push = land_words(&eye);
         self.emit_lines(frame, eye, tiles, lines);
-        frame.has_ground()
+        if !frame.has_ground() {
+            return false;
+        }
+        frame.land = LandDraw { id: self.id, push };
+        true
     }
 
     /// Adds the lines that are in the picture, of these parts, in these tiles.

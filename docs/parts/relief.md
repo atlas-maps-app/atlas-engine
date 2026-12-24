@@ -210,7 +210,7 @@ left is, the program for the corners has said, once for all pixels. The numbers 
 |---|---|
 | the image, four levels | 16,777,212 bytes; with three 4.2 MB, with five 67 MB |
 | the buffer, until the image is full | 174,768 bytes for four tiles that come with a frame, 262,152 for six, and 32,768 more for each beyond these; three times as much in a window, where two frames are under way while the next one is written |
-| Vulkan objects | 9, and two allocations: the image and its view, four samplers, the layout of the sets and a pool of them, and the buffer. And what programs find: one more without land and stars, two with one of them, and four with both. When the image is full the buffer goes, with its memory |
+| Vulkan objects | 10, and two allocations: the image and its view, four samplers, two kinds of sets and a pool of them, and the buffer. And what programs find: one more without land and stars, two with one of them, and four with both. When the image is full the buffer goes, with its memory |
 | programs | one more for each kind of picture |
 
 Without relief none of this exists. The globe's program does what it did, and only declares some constants more
@@ -218,9 +218,9 @@ Without relief none of this exists. The globe's program does what it did, and on
 
 ## Measured
 
-**The program**: 109 instructions that do work more, whatever else is on (from 1,229 to 1,338 with everything, from 77
+**The program**: 109 instructions that do work more, whatever else is on (from 1,224 to 1,333 with everything, from 77
 to 186 for the bare globe). A pixel does 71 of them and one read, which mixes 8 texels of 2 bytes, or, from close by, 106
-and four reads of 4 texels each. The program for the corners has 18 more, which say where light comes from. No other part
+and four reads of 4 texels each. The program for the corners has 15 more, which say where light comes from. No other part
 reads through a sampler.
 
 **What compilers for phones make of it.** No phone has drawn it yet. This is what Mesa's compilers (25.2.8) say of the

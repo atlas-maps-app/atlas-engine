@@ -149,11 +149,6 @@ pub fn srgb_oetf(x: f64) -> f64 {
     if x <= 0.003_130_8 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }
 }
 
-/// And the other way round.
-pub fn srgb_eotf(v: f64) -> f64 {
-    if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-}
-
 /// SMPTE ST 2084 (PQ) encoding of luminance / 10 000 cd/m².
 pub fn pq_oetf(y: f64) -> f64 {
     let (m1, m2) = (2610.0 / 16384.0, 2523.0 / 4096.0 * 128.0);

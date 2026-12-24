@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test stars e2e_stars_that_nobody_sees_take_no_pixel
 --- find
-float z = dot(to * TO_ECEF, f) / light;
+float z = dot(to, front) / light;
 --- replace
-float z = abs(dot(to * TO_ECEF, f)) / light;
+float z = abs(dot(to, front)) / light;
 --- end

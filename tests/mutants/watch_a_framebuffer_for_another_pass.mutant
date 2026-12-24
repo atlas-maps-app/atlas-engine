@@ -1,8 +1,0 @@
-# A pass draws to a framebuffer that was made for a pass with other images, and nobody says so.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_a_pass_draws_only_to_what_was_made_for_it
---- find
-here.alike != there.alike {
---- replace
-here.index != there.index {
---- end

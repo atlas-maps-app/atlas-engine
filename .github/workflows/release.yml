@@ -1,0 +1,118 @@
+# Programs for others. It makes them on GitHub's machines, tries each one there, and publishes them as
+# a release. Nothing starts it but somebody of the project, by hand, and it takes only a commit of which
+# `tests.yml` has passed. `docs/RELEASES.md` says how, and what is in a release.
+#
+# What makes the programs may do nothing to the repository. The last job may add a release. It
+# makes nothing itself, and starts no program of this repository. `tests/e2e/tests/rules.rs` holds this file to that.
+name: release
+
+on:
+  push:
+    branches: [linux]
+
+permissions: {}
+
+jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Ask whether this version is new and its tests have passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
+          there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
+          test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
+          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit b4e10a4bd53d68e11012bc8646fbde9e8e82ff4d --status success --json databaseId --jq length)"
+          test "$passed" -gt 0 || { echo "the tests of $GITHUB_SHA have not passed, or not yet"; exit 1; }
+
+  programs:
+    needs: ready
+    strategy:
+      matrix:
+        include:
+          - machine: macos-26
+            driver: /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Libraries/libvk_swiftshader.dylib
+          - machine: ubuntu-24.04
+            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    env:
+      ATLAS_VK_LIB: ${{ matrix.driver }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          rustc --version
+      - name: Install a driver to try it with
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers
+      - name: Make the archive and try it
+        run: cargo run -q -p xtask -- release --out files
+      - name: Keep it for the last job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.machine }}
+          path: files
+          if-no-files-found: error
+
+  phone:
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          rustc --version
+      - name: Fetch what Rust needs for phones
+        run: rustup target add aarch64-linux-android
+      - name: Make the package and read it back
+        run: cargo run -q -p xtask -- release --phone --out files
+      - name: Keep it for the last job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone
+          path: files
+          if-no-files-found: error
+
+  publish:
+    needs: [programs, phone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Fetch what the others have made
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          sha256sum files/*
+          test "$(ls files | grep -c "^atlas-$version-")" -eq 4 || { echo "not four files"; exit 1; }
+          echo gh release create "v$version" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "docs/releases/$version.md"

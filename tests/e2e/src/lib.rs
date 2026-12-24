@@ -14,7 +14,6 @@ pub mod failing;
 pub mod land;
 pub mod life;
 pub mod lines;
-pub mod middle;
 pub mod names;
 pub mod osm;
 pub mod phones;

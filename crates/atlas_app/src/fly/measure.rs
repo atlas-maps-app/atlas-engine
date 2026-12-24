@@ -243,7 +243,7 @@ fn scene(app: &mut App, case: &Case, seconds: f64) -> Scene {
     let light = light_in_view_with(&view, app.features, moon_at(app.features, app.time));
     app.eyes = Eyes::used_to(exposure_for(light));
     let seen = app.look_around(0.0);
-    app.scene(case.tier, seen, true)
+    app.scene(case.tier, seen)
 }
 
 #[cfg(test)]

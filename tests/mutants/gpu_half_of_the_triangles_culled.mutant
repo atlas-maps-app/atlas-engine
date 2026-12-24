@@ -3,7 +3,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test commands e2e_what_every_frame_is_recorded_with
 --- find
-cullMode: if paints == Paints::Stands { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
+            cullMode: VK_CULL_MODE_NONE,
 --- replace
-cullMode: VK_CULL_MODE_BACK_BIT,
+            cullMode: 0x2,
 --- end

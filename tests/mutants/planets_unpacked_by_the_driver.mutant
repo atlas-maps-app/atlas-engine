@@ -1,9 +1,0 @@
-# The driver takes the colour of a light out of its word. Arm's gets that wrong now and then (docs/DRIVERS.md); the one of the
-# tests does not, so no picture says anything.
-file: shaders/globe.vert
-killed-by: -p e2e --test rules e2e_no_program_leaves_an_angle_to_the_driver
---- find
-            vec3 color = vec3(uvec3(look) >> uvec3(0, 8, 16) & 255u) / 100.0;
---- replace
-            vec3 color = unpackUnorm4x8(look).xyz * 2.55;
---- end

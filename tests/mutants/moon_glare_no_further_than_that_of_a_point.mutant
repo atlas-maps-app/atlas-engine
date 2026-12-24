@@ -1,8 +1,0 @@
-# The Moon counts as one of the brightest points when it is asked how far its glare reaches: beside the picture it has none.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test glare e2e_a_glare_that_nobody_sees_is_not_there
---- find
-let end = if moon { bright } else { bright.min(BRIGHTEST) };
---- replace
-let end = bright.min(BRIGHTEST);
---- end

@@ -1,9 +1,8 @@
-# The sun stands where it is, and not where its light shows it, 20 seconds of arc behind. An eclipse is total
-# somewhere else.
+# The sun stands where it is, and not where its light shows it, 20 seconds of arc behind. An eclipse is total somewhere else.
 file: crates/atlas_geo/src/sun.rs
-killed-by: -p atlas_geo --test sun sun_keeps_to_its_way_within_five_seconds_of_arc
+killed-by: -p e2e --test moon e2e_an_eclipse_is_not_total_at_the_edge_of_where_it_was
 --- find
-280.458_53
+280.460 + 0.985_647_4
 --- replace
-280.464_22
+280.466 + 0.985_647_4
 --- end

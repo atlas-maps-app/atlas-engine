@@ -1,8 +1,0 @@
-# Depth goes, and the passes with land and depth stay.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_depth_that_is_off_is_not_there
---- find
-            land.flatten(&mut self.gpu);
---- replace
-            let _ = land;
---- end

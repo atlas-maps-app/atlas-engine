@@ -1,9 +1,0 @@
-# Once there was no room for the images of depth. A smaller window has room for them, and never
-# gets any.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_depth_without_room_is_not_tried_with_every_frame
---- find
-            depth.has_no_room = false;
-
---- replace
---- end

@@ -470,7 +470,7 @@ fn run(a: &Args) -> Result<(), String> {
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars, relief, in_motion: false };
+    let scene = Scene { sky, land, names, moon, planets, stars, relief };
     let settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;

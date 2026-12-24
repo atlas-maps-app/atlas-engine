@@ -27,7 +27,6 @@ use atlas_vk::{
 };
 use e2e::land::World;
 use e2e::life::{SDR, above, calls, few_names, live, norway};
-use e2e::middle::pixels_by_their_middle;
 use e2e::names::Named;
 use e2e::reference::screen_ray;
 use e2e::relief::{Hills, Relief};
@@ -993,114 +992,6 @@ fn e2e_a_size_that_the_surface_learns_late() {
     assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (after.0, after.1, false, false));
     // And that was it.
     assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
-}
-
-/// The land's images are as large as the target, and a picture is drawn to a swapchain that is old as soon as it
-/// is made. So they are made for that one, too, and once more for the next. (Whoever hears that they are not there
-/// takes the land away for good.) A new surface learns it late if its window changes before the first picture.
-#[test]
-fn e2e_land_fits_a_size_that_is_learned_late() {
-    let _gpu = on_android();
-    let (before, after) = ((96, 60), (120, 50));
-    android::look(true);
-    let land = &World::with_lines().corners;
-    let mut off = engine(before.0, before.1, SDR);
-    off.set_land(Some(land)).unwrap();
-    let features = GLOBE.with(Features::LAND).with(Features::RIVERS);
-    let mut differs = |shown: &Shown, view: &View, features: Features| apart(&rgb(shown), &upright(&mut off, view, features)).1;
-    for is_new in [false, true] {
-        place(1, window(before, 1));
-        let mut eng = engine_on(1);
-        eng.set_land(Some(land)).unwrap();
-        let round = |eng: &mut Engine| {
-            let stats = eng.render(&frame_of(&globe(eng.size()), eng.turn(), features));
-            let stats = stats.unwrap_or_else(|e| panic!("a new surface: {is_new}: {e}"));
-            (stats.presents, stats.swapchain_recreations)
-        };
-        assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
-        if is_new {
-            eng.attach_surface(SurfaceSource::played(1)).unwrap();
-        }
-        place(1, window(after, 1));
-        eng.resize(after.0, after.1).unwrap();
-        // The next swapchain still has the old size, and so has the picture.
-        assert_eq!((round(&mut eng), eng.size()), ((1, 1), before), "a new surface: {is_new}");
-        let old = android::shown(1).unwrap();
-        assert_eq!(round(&mut eng), (0, 1), "a new surface: {is_new}");
-        assert_eq!((eng.size(), round(&mut eng)), (after, (1, 0)), "a new surface: {is_new}");
-        let new = android::shown(1).unwrap();
-        for (shown, size, is_old) in [(old, before, true), (new, after, false)] {
-            assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, is_old));
-            // (At a coast, and at the edge of the Earth, a picture that is turned has other samples.)
-            let [with_land, without] = [features, GLOBE].map(|features| differs(&shown, &globe(size), features));
-            assert!(with_land < 0.03 && without > 0.1, "a new surface: {is_new}, {size:?}: {with_land}, without land {without}");
-        }
-        drop(eng);
-        assert_eq!(android::surfaces(1), 0);
-    }
-}
-
-/// So are the images that a picture takes in which something stands, with land in it and without.
-#[test]
-fn e2e_depth_fits_a_size_that_is_learned_late() {
-    let _gpu = on_android();
-    let _middle = pixels_by_their_middle();
-    let (before, after) = ((96, 60), (120, 50));
-    android::look(true);
-    let mut off = engine(before.0, before.1, SDR);
-    off.set_land(Some(&World::with_lines().corners)).unwrap();
-    for land in [false, true] {
-        let what = format!("land: {land}");
-        place(1, window(before, 1));
-        let mut eng = engine_on(1);
-        eng.set_land(land.then_some(&World::with_lines().corners)).unwrap();
-        eng.set_depth(true).unwrap();
-        let features = if land { GLOBE.with(Features::LAND).with(Features::RIVERS) } else { GLOBE };
-        let round = |eng: &mut Engine| {
-            let mut frame = frame_of(&globe(eng.size()), eng.turn(), features);
-            frame.deep = true;
-            let stats = eng.render(&frame).unwrap_or_else(|e| panic!("{what}: {e}"));
-            (stats.presents, stats.swapchain_recreations)
-        };
-        assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2], "{what}");
-        place(1, window(after, 1));
-        eng.resize(after.0, after.1).unwrap();
-        // The next swapchain still has the old size, and so has the frame that is drawn to it.
-        assert_eq!((round(&mut eng), eng.size()), ((1, 1), before), "{what}");
-        assert!(android::shown(1).unwrap().was_stretched, "{what}");
-        assert_eq!(round(&mut eng), (0, 1), "{what}");
-        assert_eq!((eng.size(), round(&mut eng)), (after, (1, 0)), "{what}");
-        let shown = android::shown(1).unwrap();
-        assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (after.0, after.1, false, false), "{what}");
-        let found = apart(&rgb(&shown), &upright(&mut off, &globe(after), features));
-        // (At the coast, and at the edge of the Earth, a picture that is turned has other samples.)
-        assert!(found.1 < 0.03, "{what}: {found:?}");
-        drop(eng);
-        assert_eq!(android::surfaces(1), 0);
-    }
-}
-
-/// Programs for names belong to one way in which a display can be turned. A frame that was built for another one is
-/// not drawn, and nothing is prepared for it either.
-#[test]
-fn e2e_nothing_is_prepared_for_a_display_that_was_turned_since() {
-    let _gpu = on_android();
-    let size = (160, 100);
-    place(1, window(size, 1));
-    let mut eng = engine_on(1);
-    eng.set_names(Some(&few_names().words)).unwrap();
-    let [now, before] = [eng.turn(), Turn::None].map(|turn| frame_of(&norway(0, size), turn, NAMED));
-    assert_ne!(now.turned, before.turned);
-    let sent = calls(|| assert_eq!(eng.prepare(&before), Ok(0)));
-    assert_eq!(sent, [], "for a display that is not turned like that");
-    // The globe and the names.
-    assert_eq!(eng.prepare(&now), Ok(2));
-    let stats = eng.render(&now).unwrap();
-    assert_eq!((stats.presents, stats.pipelines_created), (1, 0));
-    // On no display nothing is turned.
-    let mut off = engine(size.0, size.1, SDR);
-    assert_eq!(off.prepare(&now).err(), Some(GpuError::FrameMismatch));
-    assert_eq!(off.render(&now).err(), Some(GpuError::FrameMismatch));
 }
 
 /// Everything asked for is on Android's list. (The rest of it is watched: whoever breaks a rule of

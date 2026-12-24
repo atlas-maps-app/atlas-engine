@@ -1,0 +1,8 @@
+# The program says that it misses a file, and nobody listens.
+file: xtask/src/release.rs
+killed-by: -p xtask an_archive_that_is_not_right_is_refused
+--- find
+    if let Some(line) = said.lines().find(|line| line.contains("is not where it should be")) {
+--- replace
+    if let Some(line) = said.lines().find(|line| line.contains("is not where it should be; ever")) {
+--- end

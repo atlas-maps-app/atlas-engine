@@ -164,20 +164,11 @@ impl Stage {
         self.create_framebuffer_of(framebuffer, &[view], [0, 0])
     }
 
-    /// Likewise, and for this pass.
-    pub fn create_framebuffer_for(&self, framebuffer: u64, render_pass: u64, view: u64) -> VkResult {
-        self.framebuffer(framebuffer, VkRenderPass(self.number(render_pass)), &[view], [0, 0])
-    }
-
-    pub fn create_framebuffer_of(&self, framebuffer: u64, views: &[u64], size: [u32; 2]) -> VkResult {
-        self.framebuffer(framebuffer, VkRenderPass::NULL, views, size)
-    }
-
-    fn framebuffer(&self, framebuffer: u64, renderPass: VkRenderPass, views: &[u64], [width, height]: [u32; 2]) -> VkResult {
+    pub fn create_framebuffer_of(&self, framebuffer: u64, views: &[u64], [width, height]: [u32; 2]) -> VkResult {
         NEXT.store(self.number(framebuffer), Ordering::Relaxed);
         let views: Vec<VkImageView> = views.iter().map(|view| VkImageView(self.number(*view))).collect();
         let (attachmentCount, pAttachments) = (views.len() as u32, views.as_ptr());
-        let info = VkFramebufferCreateInfo { renderPass, attachmentCount, pAttachments, width, height, ..VkFramebufferCreateInfo::new() };
+        let info = VkFramebufferCreateInfo { attachmentCount, pAttachments, width, height, ..VkFramebufferCreateInfo::new() };
         let mut out = VkFramebuffer::NULL;
         unsafe { (self.d.vkCreateFramebuffer)(self.device(), &info, null(), &mut out) }
     }
@@ -371,7 +362,7 @@ impl Stage {
         unsafe { (self.d.vkEndCommandBuffer)(VkCommandBuffer(self.pointer(command))) }
     }
 
-    /// With an empty area to draw to. `framebuffer` 0: there is none.
+    /// With an empty area to draw to.
     pub fn begin_render_pass(&self, command: u64, render_pass: u64, framebuffer: u64) {
         self.begin_render_pass_on(command, render_pass, framebuffer, VkRenderPassBeginInfo::new().renderArea);
     }
@@ -379,7 +370,7 @@ impl Stage {
     pub fn begin_render_pass_on(&self, command: u64, render_pass: u64, framebuffer: u64, renderArea: VkRect2D) {
         let info = VkRenderPassBeginInfo {
             renderPass: VkRenderPass(self.number(render_pass)),
-            framebuffer: if framebuffer == 0 { VkFramebuffer::NULL } else { VkFramebuffer(self.number(framebuffer)) },
+            framebuffer: VkFramebuffer(self.number(framebuffer)),
             renderArea,
             ..VkRenderPassBeginInfo::new()
         };
