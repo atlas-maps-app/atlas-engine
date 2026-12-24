@@ -1,9 +1,0 @@
-# The order watch does not note that a copy needs the image that it goes to.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_copies_into_an_image_are_watched
---- find
-    w.uses(command(cmd), "image", image.0);
-    for i in
---- replace
-    for i in
---- end

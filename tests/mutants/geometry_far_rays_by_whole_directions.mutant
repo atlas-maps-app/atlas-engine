@@ -1,0 +1,9 @@
+# How far a ray goes aside is taken from its whole direction, as until 2026-12-23: what 32 bits
+# leave out of that, times the way to the Earth. From 4500 radii a kilometre.
+file: shaders/globe.frag
+killed-by: -p e2e --test geometry_strict e2e_silhouette_is_as_exact_through_a_telescope
+--- find
+    o += aside * ahead;
+--- replace
+    o += (dir - pc.cam_f.xyz) * ahead;
+--- end

@@ -1,0 +1,9 @@
+# The angle around the middle folds one half of the circle over the other: 100 degrees
+# become 80. For meridians that is no matter, they stand symmetrically. An aurora does not.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora e2e_aurora_is_what_its_model_says
+--- find
+    t = x < 0.0 ? PI - t : t;
+--- replace
+    t = x < 0.0 ? t : t;
+--- end

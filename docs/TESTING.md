@@ -6,6 +6,8 @@ cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, Android
                                 # type-check
+cargo run -p xtask -- tests     # the last step of that alone: every test in
+                                # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -97,7 +99,8 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and two in `names.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs` and `stars.rs`, all in
+`crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -107,6 +110,30 @@ review, on the argument checks, on the asserted command lists, on the order watc
 and on the validation layer. The command lists say what the author believes the
 specification asks for, with the reasons beside them (`commands.rs`); the layer
 is a second opinion.
+
+## On other machines
+
+After every push to the main branch GitHub runs every test on two machines that are not the one
+where all this is written: Linux on Intel and Linux on ARM, four processors each, with Mesa's
+Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
+specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
+driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
+one has to have run and passed there as well. The other steps of `ci` are for whoever publishes.
+
+The first run, on 2026-12-23, was worth it at once. A line in the code that traces calls did not
+compile for Linux on ARM, and 14 of 793 tests failed, the same ones on both machines:
+
+| what | tests | what was behind it |
+|---|---:|---|
+| the graticule beside its place, by 8 m at 40° of latitude; the aurora's outer edge by 1.4 km | 4 | Vulkan lets a driver compute `atan` and `asin` with 4096 times the error of a rounding, and Mesa makes use of it. The program has functions of its own for both now ([globe](parts/globe.md)) |
+| light too dark, by 0.04% on average, and by up to half a step in an output of ten bits | 2 | The engine is right: Vulkan leaves it to the driver whether it rounds to the numbers that an output has or drops the bits that do not fit. Tests know both kinds now (`e2e_a_half_float_is_read_as_the_light_it_was_made_of`, `e2e_a_step_of_ten_bits_is_the_nearest_to_where_a_number_stands`) |
+| the air at the Earth's edge wrong by up to 1.6%, seen from 157 radii | 1 | The same, and more: a GPU rounds what it interpolates between the corners of a triangle, here the direction of a ray, and that times the distance is how far the ray is beside its place. With SwiftShader the ground was up to 137 m beside its place as seen from the Moon, too, and no test had looked close enough. Rays start out beside the Earth now |
+| windows without a size | 4 | The engine is right here, too, but nobody had asked: Mesa's surface has no size of its own, as Wayland's windows have none, and takes the one that it is given. These tests give it one now, and `e2e_a_surface_may_leave_its_size_to_the_engine` asks for the other |
+@@LINES@@
+
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
+driver, no ready-made steps either, and it does not run what somebody proposes.
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the file to that.
 
 ## The validation layer
 
@@ -123,7 +150,7 @@ SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one calle
 test file that draws, but the one that compares times, through the SDK's loader and
 the layer, its check for missing synchronisation switched on, and fails if a test
 fails or if the layer says anything that is not in a short list with a reason
-(`EXPECTED` in `xtask/src/validate.rs`). In that list are nine tests that tell the
+(`EXPECTED` in `xtask/src/validate.rs`). In that list are eight tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
 them runs by itself, and its messages have to come. The layer writes into a pipe that
 this command listens to. So it is heard, too, when a test starts the program and keeps
@@ -214,7 +241,8 @@ run. `ci` does not run the mutants.
   a contract: that catches work of any kind that slips out of a part's `if`.
   `e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else` looks at every
   program on its way into the driver: with any set of parts it is the code that can run, all of
-  it, and no other. (With each of the four outputs. The 192 sets with lines have one of them each.)
+  it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
+  them each, and so has one in four of those with planets or stars.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
   compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
@@ -260,6 +288,11 @@ mapped) so a failure can be looked at.
 | Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
+| The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |
+| Moonlight | on the ground as bright as published at every phase, and from where the Moon stands; on the ground and in the air what the `f64` reference makes of a sun there with that light, by night and together with the last light of a dusk, in every tier; none by day or when the Moon has set, and no leap when it begins, on every output; a night by full Moon half as bright as a day, and eyes that open further every night after it |
+| Planets, points of light | their places, magnitudes and colours against published ones; in the picture against a bell in `f64`: where each stands, over which pixels its light goes and that none of it gets lost, through any lens and on any screen, and how the glare of what is over white lies around it; as bright for a display wherever between the pixels it is; a draw for each that has light in the picture, and for no other; 25 of them where an almanac sees them from one place on the ground; behind the Earth, the sun and the Moon; dimmed and reddened by the air; on every output; the brighter one where two overlap; by day as faint as they are beside the sky, and none in a small picture, by night all of them; changes no pixel but its own; one program for all of them and the globe; too many, and lights that are no numbers; absent when off |
+| Stars | those that ship: the 25 brightest and six double ones where and as bright as published, four constellations, as many of each magnitude as others have counted, their colours against Planck's spectra; how the sky turns against a published example and all known terms; in the picture against a second sky in `f64`: every pixel has the light and the glare of those that are there, through any lens, on any screen, from 1950 to 2050; behind the Earth, and behind the Moon when Aldebaran was; by night as many as can be seen and no more, by day none; around the pole in a day; they change no pixel but their own, and cut neither each other nor a planet; 65,536 of them, and a sky of nonsense |
+| Stars and the engine | come, go and are replaced, with and without land, in a window that changes; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; off, or without any, every word that the driver hears is the one without them; refused if they do not fit; in the program with a switch, a key and a file of their own |
 | Exposure | fits the picture in 160 random views and in 300 of the glow from space, whose line is neither lost nor white; no leap when the camera turns, at any height; half as much under twice the sun; blinded by the sun exactly when it is in the picture, in 1500 views, and no leap when it sets; an aurora in view always noticed, in 1800 views and at 100 000 places with light; one left out as too faint would not have changed a pixel |
 | Output | SDR = sRGB(ACES(linear)) and HDR10 = PQ(BT.2020(linear)) within 1.5 codes, the tone curve and the primaries pinned to published numbers; highlights above reference white; what the encodings may cost |
 | Dithering | slow gradients within 0.022 steps over 8 x 8 pixels, grain in luminance no worse than rounding, no pixel off by more than a step; black stays black; no trace of it in a float target |
@@ -272,7 +305,7 @@ mapped) so a failure can be looked at.
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
 | Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
-| GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (of the 576 sets the 192 with lines have one of the four outputs each, and so have 106 of the 288 with relief); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
+| GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets, those with lines or the Moon, with one of the four outputs each, and one in four of the 576 with planets, stars or both); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
@@ -280,8 +313,6 @@ mapped) so a failure can be looked at.
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
 | Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 3,306 pictures: made-up lines and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide, and with lines beside the picture that reach into it: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; dashes with gaps between them, the same on any screen and as long in any picture; nothing appears at once when somebody comes closer, nothing but dashes jumps where tiles change, and nothing flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |
 | Lines and the engine | drawn tile by tile, and what is not seen left out; come, go and are replaced, also in a window; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; one kind without the other; what is off decides nothing |
-| Relief in the picture | against slopes that are known in `f64`, from close by over all faces, edges and corners of the cube and around the poles, and as the whole globe: every pixel as light as the ground there makes it for a light from the upper left, however the picture is turned; slopes drawn as steep as the document says, from half a metre to 45 km for a pixel, with nothing that jumps; out of cells as large as the pixel, wherever it is and from however far to the side; the same at any hour, none at night and none on lines; half as steep under water, lakes too; flat ground as ever, on every output; finer level after level while it is filled |
-| Relief and the engine | comes, goes and is replaced, with land and without, in a window that changes, on another kind of screen; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes, while its image is filled and afterwards; every tile brought once, whatever becomes of the picture it was to go with, and none written to where one is copied from; without it a frame is what it always was, word for word; refused if it does not fit |
 | Names in the picture | against a picture in which every pixel is asked about every letter, in 27 views from the whole globe to a town, upside down, askew and towards the horizon, with up to three pixels for one, and on all four outputs; how much of every pixel is ink, against the outlines of the typeface; the dot where the town is; one GPU draw for a name shows all of its ink |
 | Which names | in 6000 views each one in sight, on its rank and in order, none closer to another than there has to be room, all there that surely have room; the documented rule followed by another program; 60,000 pairs of views next to each other in which none jumps, also in a crowd of more than there can be; cameras that are none |
 | Names and the engine | come, go and are replaced, with and without land, in a window that changes, on another kind of screen; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; without names in sight a frame is what it always was; refused if they do not fit; in the program with a switch, a key and files of their own |
@@ -289,9 +320,8 @@ mapped) so a failure can be looked at.
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; no tile taken for sea or land because of a cut a few centimetres wide or of small islands; the files that ship: the Earth's land area on every level, known places, agreement with a coarser map drawn apart, lakes on land and ice where it is |
 | Lines in tiles | both ways in latitude and longitude: a stroke wherever a line is, and none elsewhere, for all coasts of the Earth and for lines that wander over the edges and corners of the cube, a pole, both ends of the map and the borders of tiles; every rank from the level on at which it can be seen; dashes as long as they should be, told from other lines, across tiles and along the meridians where tiles meet; a line in pieces is the whole one, and the same whatever others there are; what would be too much is refused |
 | Heights in tiles | every height on every level against averages worked out in another way in `f64`, within half a step; no cracks, also at the edges and corners of the cube and at the poles; the lowest, the highest and how far the ground is off each tile against every cell of the picture; what ships against published heights, and against the coasts of the land that ships |
-| Slopes in an image | every texel of three levels against ground whose slopes are known in `f64`, where the specification says that the texel is; for any heights, and for all that ship, against how the place on the ellipsoid moves across the cell, to the last step of a byte, smaller copies too; read back from the GPU in every direction, across edges and corners, in every mip and between them, also while it is filled |
 | Areas made one | against a count in whole numbers, where edges cross, touch and lie on each other all the time; nothing moved by more than half a step each way, however often outlines all but touch; gaps closed with what lies in them, and no others; what a file can cost, in memory and in time, and that what would cost more is refused; areas that overlap refused, and those that touch taken |
 | Names and letters in files | the name of a country where there is most room for it, and from when on it fits; the same names in the same order, however they are given; every sample of a letter as far from its outline as it says |
-| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, areas and heights in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
+| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, stars, areas and heights in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

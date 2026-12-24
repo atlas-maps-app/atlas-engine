@@ -53,8 +53,8 @@ certain, "yes" is also said when only its edge might be.
 
 - No pass, no draw, no texture, no memory, no byte more per frame: the direction and
   the light of the sun are there already. One more specialization constant.
-- 46 instructions, whatever else is on: 89 instead of 43 for the bare globe, 844
-  instead of 798 for everything (`e2e_the_gpu_program_stays_within_its_budget`). A
+- 43 instructions, whatever else is on: 120 instead of 77 for the bare globe, 948
+  instead of 905 with atmosphere, graticule and aurora (`e2e_the_gpu_program_stays_within_its_budget`). A
   pixel of the sky goes through 11 of them if the sun is somewhere else, one of the
   ground through none.
 

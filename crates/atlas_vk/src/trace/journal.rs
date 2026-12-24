@@ -16,7 +16,7 @@
 //! `out`; untyped ones are `data`.
 
 use super::super::*;
-use core::ffi::{c_char, c_void};
+use core::ffi::c_void;
 use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -239,17 +239,24 @@ impl Describe for c_void {
     }
 }
 
-impl Describe for c_char {
-    unsafe fn describe(&self, j: &mut Journal) {
-        j.put(*self);
-    }
-    /// Text: Vulkan's `char` pointers are NUL-terminated strings.
-    unsafe fn describe_behind(first: *const Self, _: Option<u32>, j: &mut Journal) {
-        // SAFETY: per the trait's contract this is a NUL-terminated string.
-        let text = unsafe { core::ffi::CStr::from_ptr(first) };
-        j.put(format_args!("{text:?}"));
-    }
+/// Bytes. C's `char` has a sign on some systems and none on others (Linux and Android on ARM), so it is
+/// the one or the other of these two.
+macro_rules! bytes {
+    ($($t:ty),*) => {$(
+        impl Describe for $t {
+            unsafe fn describe(&self, j: &mut Journal) {
+                j.put(*self);
+            }
+            /// Text: Vulkan's `char` pointers are NUL-terminated strings, and it has no others to bytes.
+            unsafe fn describe_behind(first: *const Self, _: Option<u32>, j: &mut Journal) {
+                // SAFETY: per the trait's contract this is a NUL-terminated string.
+                let text = unsafe { core::ffi::CStr::from_ptr(first.cast()) };
+                j.put(format_args!("{text:?}"));
+            }
+        }
+    )*};
 }
+bytes!(i8, u8);
 
 impl Describe for u32 {
     unsafe fn describe(&self, j: &mut Journal) {
@@ -269,12 +276,21 @@ macro_rules! numbers {
         }
     )*};
 }
-numbers!(i32, u64, i64, usize, f32, u8);
+numbers!(i32, u64, i64, usize, f32);
 
 impl<T: Describe, const N: usize> Describe for [T; N] {
+    /// Its values one by one. (Not what is behind its address: of bytes that would be text, up to a 0
+    /// that need not be there.)
     unsafe fn describe(&self, j: &mut Journal) {
-        // SAFETY: an array holds N readable values.
-        unsafe { T::describe_behind(self.as_ptr(), Some(N as u32), j) }
+        j.put("[");
+        for (i, value) in self.iter().enumerate() {
+            if i > 0 {
+                j.put(", ");
+            }
+            // SAFETY: a value that Vulkan was given, like the array.
+            unsafe { value.describe(j) };
+        }
+        j.put("]");
     }
 }
 

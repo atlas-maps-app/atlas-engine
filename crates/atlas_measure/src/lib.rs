@@ -183,8 +183,8 @@ pub struct FrameStats {
     pub pipelines_created: u32,
     /// Bytes of push constants sent.
     pub push_constant_bytes: u32,
-    /// Bytes that go into the GPU's images with this frame. 0 in steady state:
-    /// then push constants are the only data a frame sends.
+    /// Bytes uploaded into GPU buffers/textures. Always 0 so far: push
+    /// constants are the only data a frame sends.
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from
@@ -201,8 +201,9 @@ pub struct FrameStats {
     pub gpu_mem_bytes: u64,
     /// Pixels that the draws over the whole target cover, width x height each:
     /// one, and with land in the picture another for its mask, or two with ice.
-    /// (The triangles that they are counted with shade nothing. Those of lines and
-    /// names do, but how many pixels, only the GPU knows.) Not a GPU counter.
+    /// (The triangles that they are counted with shade nothing. Those of lines,
+    /// names and planets do, but how many pixels, only the GPU knows.) Not a GPU
+    /// counter.
     pub shaded_pixels: u64,
     /// Bytes copied from the GPU back to memory this frame (offscreen
     /// targets: the whole frame, every frame; surfaces: only captures).

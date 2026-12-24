@@ -6,6 +6,7 @@
 //!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
+//!   cargo run -p xtask -- tests             the last step of that alone: every test in the ledger ran and passed
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
@@ -16,6 +17,7 @@
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
+//!   cargo run -p xtask -- stars stars.csv        and assets/stars.lights out of the list of Sky Map
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -29,6 +31,7 @@ mod heights;
 mod history;
 mod lines;
 mod names;
+mod stars;
 mod validate;
 
 use atlas_land::paint;
@@ -56,15 +59,17 @@ fn main() {
         }
         ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
+        ["tests"] => ledger::run_tests(&root).map(|found| println!("\ntests: {found}")),
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
+        ["stars", ref options @ ..] => stars::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...>"
             );
             std::process::exit(2);
         }
@@ -202,7 +207,32 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 type Shader = (&'static str, &'static str, &'static str, &'static [&'static [u32]]);
 
 const SHADERS: &[Shader] = &[
-    ("globe.vert", "GLOBE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
+    // It gets the settings of globe.frag, of which it has a few, and two of its own.
+    (
+        "globe.vert",
+        "GLOBE_VERT",
+        "crates/atlas_globe/src/shaders_gen.rs",
+        &[
+            &[0, 1],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0, 1],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0, 1],
+            &[0, 1],
+            &[3e-4f32.to_bits()],
+            &[0, 1],
+        ],
+    ),
     // The parts and the output in every combination. Numbers of steps decide
     // nothing, so one of each will do.
     (
@@ -225,7 +255,9 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 1],
             &[0, 1],
-            &[512f32.to_bits()],
+            &[0, 1],
+            &[0],
+            &[0],
         ],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -241,9 +273,6 @@ const SHADERS: &[Shader] = &[
     ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
     ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
-    // For tests only.
-    ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
-    ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.
@@ -850,6 +879,12 @@ mod ledger {
         format!("{file}::{name}")
     }
 
+    /// The tests in the ledger that only a Mac has: those in the code for its windows, which the compiler sees
+    /// nowhere else (`crates/atlas_window/src/lib.rs`).
+    pub fn only_on_a_mac(ledger: &BTreeSet<String>) -> BTreeSet<String> {
+        ledger.iter().filter(|entry| entry.starts_with("crates/atlas_window/src/macos/")).cloned().collect()
+    }
+
     /// Every way in which what ran is not what the ledger promises.
     pub fn problems(ledger: &BTreeSet<String>, ran: &[(String, Outcome)]) -> Vec<String> {
         let mut outcomes: BTreeMap<&str, Vec<Outcome>> = BTreeMap::new();
@@ -925,11 +960,13 @@ mod ledger {
 
         let text = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
         let ledger = entries(&text);
-        broken.extend(problems(&ledger, &ran));
+        let elsewhere = if cfg!(all(target_os = "macos", target_arch = "aarch64")) { BTreeSet::new() } else { only_on_a_mac(&ledger) };
+        broken.extend(problems(&ledger.difference(&elsewhere).cloned().collect(), &ran));
         if !broken.is_empty() {
             return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}", broken.join("\n  ")));
         }
-        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries", ran.len(), ledger.len(), binaries.len()))
+        let rest = if elsewhere.is_empty() { String::new() } else { format!("; the other {} are for a Mac's windows", elsewhere.len()) };
+        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries{rest}", ran.len(), ledger.len(), binaries.len()))
     }
 }
 
@@ -1700,10 +1737,10 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The ten parts and the three outputs of the globe. (Seven, until there were rivers and
-        // borders, and nine until there was relief.)
+        // The eleven parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders, nine until there was the Moon, and ten until there were planets.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -1711,11 +1748,11 @@ mod tests {
     #[test]
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
-        // Of the globe there are four times as many as before there were rivers and borders, and twice as
-        // many as before there was relief.
-        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 512f32.to_bits()];
+        // Of the globe there are four times as many as before there were rivers and borders, with the
+        // Moon twice as many again, and once more with planets.
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 3072, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 6144, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();
@@ -1862,6 +1899,19 @@ mod tests {
         );
         // One passing run does not excuse another that was skipped.
         assert_eq!(judge(&[("a.rs::x", Outcome::Ok), ("a.rs::x", Outcome::Ignored), ("a.rs::y", Outcome::Ok)]), ["ignored: a.rs::x"]);
+    }
+
+    #[test]
+    fn only_tests_of_a_macs_windows_may_be_missing_elsewhere() {
+        let ledger = std::fs::read_to_string(root().join("tests/e2e/LEDGER.txt")).expect("the ledger");
+        let found = ledger::only_on_a_mac(&ledger::entries(&ledger));
+        let files: std::collections::BTreeSet<&str> = found.iter().filter_map(|entry| entry.split("::").next()).collect();
+        assert_eq!(
+            files.into_iter().collect::<Vec<_>>(),
+            ["crates/atlas_window/src/macos/mod.rs", "crates/atlas_window/src/macos/objc.rs"]
+        );
+        let some = ledger::entries("crates/atlas_window/src/lib.rs::a\ncrates/atlas_window/src/macos/x.rs::b\ntests/macos/x.rs::c\n");
+        assert_eq!(ledger::only_on_a_mac(&some).into_iter().collect::<Vec<_>>(), ["crates/atlas_window/src/macos/x.rs::b"]);
     }
 
     #[test]

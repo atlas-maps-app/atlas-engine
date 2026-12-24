@@ -1,8 +1,0 @@
-# A slope counts as the next gentler one that a byte can say, not as the nearest.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
---- find
-.round() as i8 as u8
---- replace
-.trunc() as i8 as u8
---- end

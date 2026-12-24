@@ -1,8 +1,0 @@
-# The slopes of a tile go to where those of another belong.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_that_does_not_fit_is_refused
---- find
-if self.wants() != Some(slopes.tile()) {
---- replace
-if self.wants().is_none() {
---- end

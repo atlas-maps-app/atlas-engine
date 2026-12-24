@@ -1,0 +1,8 @@
+# The triangle of a point is too small for the circle in which its light can be seen.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
+--- find
+(0.8535 * sqrt(reach))
+--- replace
+(0.7 * sqrt(reach))
+--- end

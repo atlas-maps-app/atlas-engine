@@ -27,7 +27,6 @@ atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
 atlas_names = { path = "crates/atlas_names" }
-atlas_relief = { path = "crates/atlas_relief" }
 atlas_text = { path = "crates/atlas_text" }
 atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
@@ -69,3 +68,13 @@ opt-level = "z"
 
 [profile.release.package.atlas_gpu]
 opt-level = "z"
+
+# What is worked out on the CPU for the globe's packet, a few microseconds a frame: 2.1 KB less, and
+# most of it is even faster (docs/parts/moon.md).
+[profile.release.package.atlas_globe]
+opt-level = "s"
+
+# Places on the Earth and in the sky: 1.3 KB less, and nothing takes longer, the choice of tiles
+# neither (docs/parts/planets.md).
+[profile.release.package.atlas_geo]
+opt-level = "s"

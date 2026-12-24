@@ -1,8 +1,0 @@
-# Light comes from the other side of the picture.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
---- find
-(normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF))
---- replace
-(normalize(pc.cam_u.xyz * TO_ECEF) + normalize(pc.cam_r.xyz * TO_ECEF))
---- end

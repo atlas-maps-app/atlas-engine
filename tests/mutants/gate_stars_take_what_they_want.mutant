@@ -1,0 +1,8 @@
+# The limit is held against what stars take in the file, which is half of what they take in memory.
+file: crates/atlas_gate/src/stars.rs
+killed-by: -p atlas_gate --test stars e2e_memory_for_stars_is_bounded_by_the_caller
+--- find
+if count > limit / IN_MEMORY {
+--- replace
+if count > limit / STAR {
+--- end

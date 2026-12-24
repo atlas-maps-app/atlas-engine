@@ -2,23 +2,31 @@
 //! casting, with an optional graticule and atmosphere.
 //!
 //! This crate only *describes* the draw (one packet, 80 bytes of push
-//! constants, three vertices, no buffers, no textures). It never touches the
-//! GPU; `atlas_engine` executes the packet.
+//! constants, 112 with the Moon, three vertices, no buffers, no textures; with
+//! planets 128 bytes, and one more such packet for each that can be seen). It
+//! never touches the GPU; `atlas_engine` executes the packets.
 #![forbid(unsafe_code)]
 
 pub mod look;
+pub mod moon;
+pub mod points;
 pub mod shaders_gen;
 
 use atlas_frame::{DrawPacket, Features, Frame, FrameFull, Line, MAX_SPEC_WORDS, OutputMode, PipelineKey, Sky, View};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
+use moon::{Moon, pack_moonlight};
 
 /// Shader identity used in [`PipelineKey::shader`].
 pub const SHADER_ID: u16 = 1;
 /// Size of the push-constant block shared by both stages.
 pub const PUSH_BYTES: usize = 80;
-/// Number of specialization constants (`constant_id` 0 to 15 in globe.frag).
-pub const SPEC_WORDS: usize = 16;
+/// What the Moon adds to it: 16 for its disc and 16 for its light.
+pub const MOON_BYTES: usize = 32;
+/// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
+pub const POINTS_BYTES: usize = 128;
+/// Number of specialization constants (`constant_id` 0 to 15 in globe.frag, 0, 8 and 14 to 17 in globe.vert).
+pub const SPEC_WORDS: usize = 18;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag; the reference-render tests fail if they drift apart.
@@ -83,7 +91,13 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     for (word, part) in [(ICE_WORD, Features::ICE), (RIVERS_WORD, Features::RIVERS), (BORDERS_WORD, Features::BORDERS)] {
         spec[word] = features.contains(Features::LAND.with(part)) as u32;
     }
-    spec[RELIEF_WORD] = features.contains(Features::RELIEF) as u32;
+    spec[MOON_WORD] = features.contains(Features::MOON) as u32;
+    let stars = features.contains(Features::STARS);
+    if stars || features.contains(Features::PLANETS) {
+        spec[POINTS_WORD] = 1;
+        spec[FAINTEST_WORD] = (look::unseen(output) as f32).to_bits();
+        spec[STARS_WORD] = stars as u32;
+    }
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -109,11 +123,11 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes sixteen specialization constants");
+        return Err("the globe program takes eighteen specialization constants");
     }
-    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, on_the_ground @ .., _] =
+    let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ .., faintest, stars] =
         packet.key.spec;
-    if [atmosphere, graticule, aurora, dither, sun].iter().chain(&on_the_ground).any(|switch| *switch > 1) {
+    if [atmosphere, graticule, aurora, dither, sun, stars].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -131,13 +145,21 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     if dither == 1 && !matches!(steps, 255 | 1023) {
         return Err("dithering is made for the steps of 8 and of 10 bits");
     }
-    if packet.push_len as usize != PUSH_BYTES {
+    if draws_points(&packet.key) && !(1.0e-9..1.0).contains(&f32::from_bits(faintest)) {
+        return Err("a point of light has to end where nobody sees it any more");
+    }
+    if reads_stars(&packet.key) && !draws_points(&packet.key) {
+        return Err("stars are points of light");
+    }
+    let bytes = if draws_points(&packet.key) { POINTS_BYTES } else { PUSH_BYTES + MOON_BYTES * packet.key.spec[MOON_WORD] as usize };
+    if packet.push_len as usize != bytes {
         return Err("the globe program reads exactly its push-constant block");
     }
-    if packet.vertex_count != 3 {
-        return Err("the globe is one screen-covering triangle");
+    match (packet.first_vertex, packet.vertex_count) {
+        (0, 3) => Ok(()),
+        (3, count) if reads_stars(&packet.key) && count > 0 && count % 3 == 0 => Ok(()),
+        _ => Err("the globe is one screen-covering triangle, and so is every point of light, but for its size"),
     }
-    Ok(())
 }
 
 /// Where the switches for land and what is on it are among the specialization constants.
@@ -145,10 +167,12 @@ const LAND_WORD: usize = 10;
 const ICE_WORD: usize = 11;
 const RIVERS_WORD: usize = 12;
 const BORDERS_WORD: usize = 13;
-/// Where the switch for light and shadow on the ground is, and half the number of texels along a face of the image
-/// that they come from, as an `f32`.
-const RELIEF_WORD: usize = 14;
-const RELIEF_HALF_WORD: usize = 15;
+/// The switches for the Moon, for points of light in the sky, and for stars among them.
+const MOON_WORD: usize = 14;
+const POINTS_WORD: usize = 15;
+/// Where such a point ends: the light that this output does not show ([`look::unseen`]), as an `f32`.
+const FAINTEST_WORD: usize = 16;
+const STARS_WORD: usize = 17;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
@@ -162,6 +186,18 @@ pub fn reads_ice(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[ICE_WORD] == 1
 }
 
+/// Whether it draws points of light too ([`points::emit`]). Then a frame may have more packets of it,
+/// and of all that they draw on a pixel the brightest has to remain.
+pub fn draws_points(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[POINTS_WORD] == 1
+}
+
+/// Whether it reads stars, of which the engine has to have some. Then a packet can draw them, as many
+/// as a third of its vertices: the first ones of the engine's.
+pub fn reads_stars(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[STARS_WORD] == 1
+}
+
 /// Which kinds of lines it shows. Only a frame with tiles of them says where there are any.
 pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
     let word = match line {
@@ -171,43 +207,45 @@ pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
     key.shader == SHADER_ID && key.spec[word] == 1
 }
 
-/// Whether it shows light and shadow on the ground, out of an image that the engine has to have.
-pub fn reads_relief(key: &PipelineKey) -> bool {
-    key.shader == SHADER_ID && key.spec[RELIEF_WORD] == 1
-}
-
-/// Whether it shows light and shadow on the ground out of an image that is so many cells wide
-/// ([`Frame::relief`]), and with 0, whether it shows none.
-pub fn has_relief_of(key: &PipelineKey, cells: u32) -> bool {
-    let words = if key.shader == SHADER_ID { [key.spec[RELIEF_WORD], key.spec[RELIEF_HALF_WORD]] } else { [0; 2] };
-    words == relief_words(cells)
-}
-
-fn relief_words(cells: u32) -> [u32; 2] {
-    [(cells > 0) as u32, (0.5 * cells as f32).to_bits()]
-}
+/// `|o|² − 1` of a viewer who is far away from the Earth, `o` in units of its radius.
+const FAR: f64 = 1.0;
+/// Added to how far ahead a place is, so that it is more than [`FAR`] and says so.
+const AHEAD: f64 = 2.0;
 
 /// Packs the view into the shader's push-constant block.
 ///
-/// This is the single place where the globe narrows `f64` to `f32`. The
-/// camera is expressed in "unit space" (ECEF scaled so the ellipsoid is the
-/// unit sphere) and the cancellation-prone term `|o|² − 1` is computed here in
-/// `f64`, so the shader's ray/ellipsoid intersection stays within a metre from
-/// the surface up to 1000 km of altitude. Higher up the `f32` camera position
-/// limits it: 7 m at 10 000 km, 49 m at 30 000 km, far below a pixel there
-/// (measured, `docs/parts/globe.md`).
+/// This is the single place where the globe narrows `f64` to `f32` (but for the
+/// Moon, `moon::Moon::pack` and `moon::pack_moonlight`, and for points of light,
+/// `points::emit`). The camera is expressed
+/// in "unit space" (ECEF scaled so the ellipsoid is the unit sphere) and the
+/// cancellation-prone term `|o|² − 1` is computed here in `f64`, so the shader's
+/// ray/ellipsoid intersection stays within a metre from the surface up to 1000 km
+/// of altitude.
+///
+/// Higher up what `f32` leaves out of the camera's place, and of a ray's direction, times the
+/// distance, is more and more: 7 m at 10 000 km, 49 m at 30 000 km. So from [`FAR`] on the block
+/// holds another place, the one straight ahead that is nearest to the Earth's centre, and how far
+/// ahead that is. Every ray starts out from there, and the globe is as exact as from close
+/// by, whatever the distance is (measured, `docs/parts/globe.md`).
 pub fn pack_push(view: &View) -> [f32; PUSH_BYTES / 4] {
     let cam = &view.camera;
     let to_unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
     // Directions: same scaling, times `a` to keep magnitudes near 1.
     let dir_scale = DVec3::new(1.0, 1.0, WGS84_A / WGS84_B);
     let o = cam.pos.mul_elem(to_unit);
+    let f = cam.forward().mul_elem(dir_scale);
     let c = o.dot(o) - 1.0;
+    let (o, c) = if c > FAR {
+        // (If the centre is behind the viewer, nothing ahead is nearer to it than they are.)
+        let ahead = (-o.dot(f) / f.dot(f)).max(0.0);
+        (o + f * ahead, ahead + AHEAD)
+    } else {
+        (o, c)
+    };
     let tan_y = (cam.fov_y * 0.5).tan();
     let tan_x = tan_y * view.width as f64 / view.height as f64;
     let r = cam.right().mul_elem(dir_scale) * tan_x;
     let u = cam.up().mul_elem(dir_scale) * tan_y;
-    let f = cam.forward().mul_elem(dir_scale);
     let pixel_angle = 2.0 * tan_y / view.height as f64;
     let s = view.sun_dir;
     [
@@ -249,19 +287,38 @@ pub fn emit(frame: &mut Frame, view: &View, features: Features, tier: u8, output
     emit_under(frame, view, &Sky::default(), features, tier, output)
 }
 
-/// [`emit`] under a given sky. Light and shadow on the ground are shown if the frame says out of which image
-/// ([`Frame::relief`]).
+/// [`emit`] under a given sky.
 pub fn emit_under(frame: &mut Frame, view: &View, sky: &Sky, features: Features, tier: u8, output: OutputMode) -> Result<(), FrameFull> {
+    emit_with(frame, view, sky, None, features, tier, output)
+}
+
+/// [`emit_under`] a sky with a Moon: where its middle is, in ECEF metres
+/// (`atlas_geo::moon`). Without one the part is off, whatever the features say.
+pub fn emit_with(
+    frame: &mut Frame,
+    view: &View,
+    sky: &Sky,
+    moon: Option<DVec3>,
+    features: Features,
+    tier: u8,
+    output: OutputMode,
+) -> Result<(), FrameFull> {
+    let moon = moon.filter(|_| features.contains(Features::MOON)).and_then(|place| Some((Moon::seen(view, place)?, place)));
     let mut packet = DrawPacket::EMPTY;
-    packet.key = pipeline_key(features, tier, output);
-    let relief = relief_words(if features.contains(Features::RELIEF) { frame.relief } else { 0 });
-    [packet.key.spec[RELIEF_WORD], packet.key.spec[RELIEF_HALF_WORD]] = relief;
+    packet.key = pipeline_key(if moon.is_some() { features } else { features.without(Features::MOON) }, tier, output);
     packet.vertex_count = 3;
     let mut push = pack_push(view);
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
     }
     packet.set_push_f32(&push);
+    if let Some((moon, place)) = moon {
+        packet.add_push_f32(&moon.pack());
+        packet.add_push_f32(&pack_moonlight(view, place, output));
+    }
+    if draws_points(&packet.key) {
+        packet.push_len = POINTS_BYTES as u8; // zeros: this one is the whole picture
+    }
     frame.push(packet)
 }
 
@@ -433,37 +490,6 @@ mod tests {
     }
 
     #[test]
-    fn relief_has_a_switch_and_the_width_of_its_image() {
-        for features in [Features::NONE, Features::ALL.with(Features::LAND).with(Features::ICE)] {
-            let packet = |cells: u32, features: Features| {
-                let mut frame = Frame::new();
-                frame.relief = cells;
-                emit(&mut frame, &view(), features, 2, OutputMode::SdrSrgb).unwrap();
-                frame.packets()[0]
-            };
-            let without = packet(0, features);
-            assert_eq!(without.key.spec[14..], [0, 0]);
-            // Off, or without an image, it leaves nothing behind.
-            assert_eq!([packet(1024, features), packet(0, features.with(Features::RELIEF))], [without; 2]);
-            assert!(!reads_relief(&without.key) && has_relief_of(&without.key, 0) && !has_relief_of(&without.key, 128));
-            for (cells, half) in [(128, 64.0f32), (1024, 512.0), (4096, 2048.0)] {
-                let with = packet(cells, features.with(Features::RELIEF));
-                assert_eq!(with.key.spec[14..], [1, half.to_bits()]);
-                assert_eq!((&with.key.spec[..14], with.push), (&without.key.spec[..14], without.push), "it changes nothing of the others");
-                assert!(reads_relief(&with.key) && has_relief_of(&with.key, cells) && check_packet(&with) == Ok(()));
-                assert!([0, cells / 2, cells - 1, 2 * cells].iter().all(|other| !has_relief_of(&with.key, *other)));
-                let another = PipelineKey { shader: SHADER_ID + 1, ..with.key };
-                assert!(!reads_relief(&another) && has_relief_of(&another, 0), "constants of another program");
-                for neither in [2, u32::MAX] {
-                    let mut packet = with;
-                    packet.key.spec[14] = neither;
-                    assert!(check_packet(&packet).is_err() && !has_relief_of(&packet.key, cells), "a switch is {neither}");
-                }
-            }
-        }
-    }
-
-    #[test]
     fn the_land_has_a_switch_in_the_key_and_no_other_value() {
         let key = |features| pipeline_key(features, 2, OutputMode::SdrSrgb);
         for features in [Features::NONE, Features::ALL, Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::DITHER)] {
@@ -480,6 +506,50 @@ mod tests {
         for neither in [2, u32::MAX] {
             packet.key.spec[LAND_WORD] = neither;
             assert!(check_packet(&packet).is_err());
+        }
+    }
+
+    #[test]
+    fn the_moon_has_a_switch_and_bytes_of_its_own() {
+        let key = |features| pipeline_key(features, 2, OutputMode::SdrSrgb);
+        let packet = |moon, features: Features| {
+            let mut frame = Frame::new();
+            emit_with(&mut frame, &view(), &Sky::default(), moon, features, 2, OutputMode::SdrSrgb).unwrap();
+            assert_eq!(frame.packets().len(), 1);
+            frame.packets()[0]
+        };
+        let moon_place = DVec3::new(0.0, 4.0e8, 0.0);
+        let place = Some(moon_place);
+        for features in [Features::NONE, Features::ALL.with(Features::SUN).with(Features::AURORA)] {
+            let lit = features.with(Features::MOON);
+            let (without, with) = (key(features), key(lit));
+            assert_eq!((without.spec[MOON_WORD], with.spec[MOON_WORD]), (0, 1));
+            assert_eq!(without.spec[..MOON_WORD], with.spec[..MOON_WORD], "it changes nothing of the others");
+
+            let mut frame = Frame::new();
+            emit(&mut frame, &view(), features, 2, OutputMode::SdrSrgb).unwrap();
+            let bare = frame.packets()[0];
+            let packets = [packet(place, features), packet(None, lit), packet(Some(view().camera.pos), lit)];
+            assert_eq!(packets, [bare; 3], "off, without a place, or from inside it there is nothing of it");
+            let moon = packet(place, lit);
+            assert_eq!((moon.key, moon.push_len, check_packet(&moon)), (with, 112, Ok(())));
+            assert_eq!((moon.push[..80].to_vec(), bare.push_len), (bare.push[..80].to_vec(), 80));
+            let sent: Vec<f32> = moon.push[80..112].chunks_exact(4).map(|b| f32::from_ne_bytes(b.try_into().unwrap())).collect();
+            let light = pack_moonlight(&view(), moon_place, OutputMode::SdrSrgb);
+            assert_eq!(sent, [Moon::seen(&view(), moon_place).unwrap().pack(), light].concat());
+
+            // The program reads what its switch says, and a packet has neither less nor more.
+            for (packet, lengths) in [(bare, [64, 96, 112]), (moon, [80, 96, 128])] {
+                for push_len in lengths {
+                    assert!(check_packet(&DrawPacket { push_len, ..packet }).is_err(), "{push_len} bytes");
+                }
+            }
+            for neither in [2, u32::MAX] {
+                let mut packet = moon;
+                packet.key.spec[MOON_WORD] = neither;
+                // (A switch of 2 would ask for more bytes than there are in a packet, too.)
+                assert_eq!(check_packet(&packet), Err("a globe feature constant is not a boolean"), "{neither}");
+            }
         }
     }
 
@@ -515,8 +585,11 @@ mod tests {
     #[test]
     fn push_block_is_in_unit_space() {
         let p = pack_push(&view());
-        // Camera at 3a on +X -> unit-space (3, 0, 0), c = 8.
-        assert_eq!(&p[0..4], &[3.0, 0.0, 0.0, 8.0]);
+        // Camera at 3a on +X, looking at the centre: the place straight ahead that is nearest to the
+        // centre is the centre, 3 ahead. (Until 2026-12-23 the camera's own place was expected here,
+        // (3, 0, 0), and c = 8. That was how the block was laid out, and it lost what a picture from
+        // far away needs. What has to hold for every camera: the test after this one.)
+        assert_eq!(&p[0..4], &[0.0, 0.0, 0.0, 5.0]);
         // Looking down -X.
         assert!((p[12] + 1.0).abs() < 1e-6 && p[13].abs() < 1e-6 && p[14].abs() < 1e-6);
         // Up is +Z, stretched by a/b into unit space.
@@ -526,6 +599,46 @@ mod tests {
         assert!(((p[4] * p[4] + p[5] * p[5] + p[6] * p[6]).sqrt() as f64 - tan_y * 640.0 / 480.0).abs() < 1e-6);
         assert!((p[11] as f64 - 2.0 * tan_y / 480.0).abs() < 1e-9);
         assert_eq!(&p[16..20], &[0.0, 1.0, 0.0, 20.0]);
+    }
+
+    /// Wherever the viewer is and looks: the block says where that is, and from far away it does
+    /// so by the place nearest to the centre on the axis of the picture, if that is ahead.
+    #[test]
+    fn rays_from_far_away_start_out_beside_the_earth() {
+        let mut ahead_of = [0; 2];
+        for radii in [1.0001, 1.3, 1.41, 1.42, 2.0, 60.0, 4500.0] {
+            for n in 0..200 {
+                let turn = f64::from(n) * 2.399963;
+                let z = (f64::from(n) + 0.5) / 100.0 - 1.0;
+                let from = DVec3::new(turn.cos() * (1.0 - z * z).sqrt(), turn.sin() * (1.0 - z * z).sqrt(), z) * (radii * WGS84_A);
+                // At the Earth, beside it, or away from it.
+                let target = DVec3::new((0.7 * turn).sin(), z, (1.3 * turn).cos()) * (f64::from(n % 5) * WGS84_A);
+                let target = if n % 4 == 0 { from * 1.5 + target } else { target };
+                let mut v = view();
+                v.camera = Camera::look_at(from, target, DVec3::Z, 0.8);
+                let p = pack_push(&v).map(f64::from);
+                let unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
+                let (o, f) = (from.mul_elem(unit), v.camera.forward().mul_elem(unit * WGS84_A));
+                let (place, w) = (DVec3::new(p[0], p[1], p[2]), p[3]);
+                let c = o.length() * o.length() - 1.0;
+                if c <= 1.0 {
+                    assert!((place - o).length() < 1e-7 && (w - c).abs() <= 1e-7 * c.max(1e-3), "{radii} radii away, {n}: {p:?}");
+                    continue;
+                }
+                assert!(w >= 2.0, "{radii} radii away, {n}: {w} does not say so");
+                let ahead = w - 2.0;
+                assert!((place - f * ahead - o).length() < 2e-7 * radii, "{radii} radii away, {n}: that is not where the viewer is");
+                assert_eq!(ahead > 0.0, o.dot(f) < 0.0, "{radii} radii away, {n}: {ahead} ahead");
+                if ahead > 0.0 {
+                    assert!(
+                        place.dot(f).abs() < 1e-7 * place.length().max(1.0),
+                        "{radii} radii away, {n}: {place:?} is not the nearest place"
+                    );
+                }
+                ahead_of[usize::from(ahead > 0.0)] += 1;
+            }
+        }
+        assert!(ahead_of.iter().all(|n| *n > 100), "{ahead_of:?}");
     }
 
     #[test]

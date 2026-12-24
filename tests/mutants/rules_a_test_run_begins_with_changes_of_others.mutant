@@ -1,0 +1,11 @@
+# Everybody's proposals would be run, with this repository's rights.
+file: .github/workflows/tests.yml
+killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
+--- find
+on:
+  push:
+--- replace
+on:
+  pull_request_target:
+  push:
+--- end

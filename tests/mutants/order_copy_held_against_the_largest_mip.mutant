@@ -1,8 +1,0 @@
-# The order watch holds a copy against the whole image, whichever mip it goes to.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_copies_into_an_image_are_watched
---- find
-size.map(|n| n.checked_shr(mip).unwrap_or(0).max(1))
---- replace
-size.map(|n| n.max(mip.min(1)))
---- end

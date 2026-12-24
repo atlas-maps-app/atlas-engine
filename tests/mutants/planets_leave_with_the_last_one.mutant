@@ -1,0 +1,9 @@
+# The part leaves the program when all planets are behind the viewer: whoever turns around waits for a
+# new one.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test planets e2e_planets_come_into_the_picture_without_a_hitch
+--- find
+if scene.planets.is_empty() {
+--- replace
+if scene.planets.iter().all(|planet| planet.direction.dot(view.camera.forward()) < 0.0) {
+--- end

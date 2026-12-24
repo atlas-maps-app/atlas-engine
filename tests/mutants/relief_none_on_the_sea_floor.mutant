@@ -1,8 +1,0 @@
-# The floor of the sea is flat.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_the_floor_of_the_sea_is_drawn_half_as_steep
---- find
-(0.5 + 0.5 * land)
---- replace
-land
---- end

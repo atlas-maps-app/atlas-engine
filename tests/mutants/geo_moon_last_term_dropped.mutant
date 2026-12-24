@@ -1,0 +1,9 @@
+# The last term that was thought to be worth its place, an angle of 2 seconds of arc, is not
+# there. Nobody would miss it. But for the distance it is 9 km.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+term([2, 0, -1, -2], 0, 8_752)
+--- replace
+term([2, 0, -1, -2], 0, 0)
+--- end

@@ -1,0 +1,9 @@
+# When the land goes, what the globe's program found land and stars with stays, and nobody knows of it any
+# more.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test stars_life e2e_stars_and_land_come_and_go_in_any_order
+--- find
+            stars.part(&mut self.gpu);
+--- replace
+            let _ = stars;
+--- end
