@@ -1,0 +1,9 @@
+# The best picture comes as soon as a movement ends. It takes a weak phone most of a second, and the next
+# movement has to wait for it.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
+--- find
+const MOMENT: f64 = 0.3;
+--- replace
+const MOMENT: f64 = 1.0e-9;
+--- end

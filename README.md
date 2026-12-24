@@ -10,9 +10,9 @@ the names of countries, seas and towns, a graticule, the air and the light in it
 the Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and says what each frame costs. On
 a Mac you can fly around in it, in a window.
 
-**It is the foundation, and the first layers of a map.** There are no roads yet and no 3D world, and it has
-not run on a real GPU: every picture and number here comes from a driver that draws on the processor. What
-comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**It is the foundation, and the first layers of a map.** No [roads](docs/parts/roads.md) come
+with it yet, there is no 3D world, and it has not run on a real GPU: every picture and number here comes from a
+driver that draws on the processor. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
@@ -24,6 +24,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | ![Lakes](docs/images/lakes_america.png)<br>The Great Lakes from 900 km | ![A coast](docs/images/land_mediterranean.png)<br>The Mediterranean from 900 km |
 | ![Another coast](docs/images/land_norway.png)<br>The fjords of Norway from 400 km | ![Sunset](docs/images/orbit_sunset.png)<br>Sunset seen from a 400 km orbit |
 | ![Northern lights](docs/images/aurora_tromso.png)<br>Northern lights over Tromsø | ![Northern lights from above](docs/images/aurora_orbit.png)<br>The same oval from a 415 km orbit over Canada |
+| ![The Moon](docs/images/moon_orbit.png)<br>The Moon between Jupiter and Mars over the edge of the Earth, from a 420 km orbit | ![Stars](docs/images/stars_bear.png)<br>The Great Bear over northern lights, from 3 km above Scotland |
 
 ## What exists
 
@@ -42,7 +43,7 @@ before relying on anything.
   space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
   by four times.
 - **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
-  rays in 3,506 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
+  rays in 3,626 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
   and other parts of the Earth. None is in the way of another, and none appears or vanishes at once: that is
   tried in 48,000 pairs of views. Latin letters only so far.
@@ -57,7 +58,8 @@ before relying on anything.
 - **[The sun](docs/parts/sun.md)**, 46 239 times as bright as a white surface in its light: whoever looks into it
   is blinded. **[The Moon](docs/parts/moon.md)** with its phases, eclipses of the sun, and its light on the
   ground, from 1950 to 2050 within 23 seconds of arc of its place. **[The planets](docs/parts/planets.md)**,
-  Mercury to Saturn, as bright as published.
+  Mercury to Saturn, as bright as published. What is brighter than white, the Moon first of all, has a
+  [glare](docs/parts/moon.md#its-glare) around it as in an eye, made of the light that a screen cannot show.
 - **[The stars](docs/parts/stars.md)**, all 5,945 that eyes can see from a dark place, as bright as they are and
   in their colours. They come out at dusk.
 
@@ -92,16 +94,13 @@ before relying on anything.
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1483 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3146 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1521 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3215 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
 
-Programs for Macs with Apple silicon, for Linux and for Android phones come with every
-[release](https://github.com/atlas-maps-app/atlas-engine/releases) ([how they are made](docs/RELEASES.md)).
-
-To build it takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
+It takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
 
 **On a Mac** every application that is made of Chromium has such a driver inside: Chrome and Edge, and many
 that are no browsers. This takes the first that it finds:
@@ -161,7 +160,6 @@ All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which n
 - [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which licences, and
   what of it fits into 100 GB.
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the choice of language.
-- [docs/RELEASES.md](docs/RELEASES.md): how programs are made for others, and what that may do.
 - [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as that can be said
   without one.
 - [docs/parts/](docs/parts): one document per part.

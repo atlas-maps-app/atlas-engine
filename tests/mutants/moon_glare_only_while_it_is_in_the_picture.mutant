@@ -1,0 +1,8 @@
+# The glare of the Moon goes out when the Moon leaves the picture.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test glare e2e_a_glare_that_nobody_sees_is_not_there
+--- find
+(aside / depth).abs() < half + reach
+--- replace
+(aside / depth).abs() < half + if moon { 0.0 } else { reach }
+--- end

@@ -1,0 +1,8 @@
+# A land with roads gets the image that is enough for rivers and borders.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lines_life e2e_roads_have_room_in_the_image_of_the_lines
+--- find
+true if corners.has_line(Line::Roads) => LineImage::Four,
+--- replace
+true if corners.has_line(Line::Roads) => LineImage::Two,
+--- end

@@ -1,0 +1,9 @@
+# The program that draws the globe expects ice, and none is in sight. The land is painted as if it did not,
+# and is taken for ice.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test in_motion e2e_in_motion_the_picture
+--- find
+let covering = if frame.draws_ice() { it.covering_first } else { it.covering };
+--- replace
+let covering = if ice.is_empty() { it.covering } else { it.covering_first };
+--- end

@@ -1,10 +1,10 @@
 # Frame builder (`atlas_frame`, `atlas_engine`)
 
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
-vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
-borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 32 bytes). If there are [light and shadow on the
-ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
+vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers,
+borders](lines.md) and [roads](roads.md) (which corners, and 20 bytes that say where they are), and
+one of up to 128 [names](names.md) (which letters, and 32 bytes). If there are [light and shadow on
+the ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
 executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
 before submission.
 

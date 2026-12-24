@@ -48,7 +48,7 @@ const HDR: OutputMode = OutputMode::Hdr10Pq;
 /// a planet is.)
 const POINTS: Features = Features::PLANETS.with(Features::STARS);
 const SKY: Features = Features::MOON.with(POINTS);
-/// All that can be in a picture by day.
+/// All that can be in a picture by day, of what ships. (No roads do.)
 const BY_DAY: Features = Features::ALL
     .with(Features::SUN)
     .with(Features::DITHER)
@@ -77,6 +77,7 @@ struct Picture {
 ///   difference is what that part costs.
 /// - At night, when a program has the most to do, without what else is in the sky.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
+/// - By day at tier 0 with roads, for which the land is another one: so it comes last.
 fn pictures() -> Vec<Picture> {
     let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
     let mut all = Vec::new();
@@ -105,6 +106,7 @@ fn pictures() -> Vec<Picture> {
     }
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
+    all.push(picture("by day, tier 0, with roads".into(), BY_DAY.with(Features::ROADS), 0, SDR));
     all
 }
 
@@ -126,6 +128,11 @@ impl Above {
 }
 
 impl Picture {
+    /// The land in it.
+    fn world(&self) -> &'static World {
+        if self.features.contains(Features::ROADS) { World::with_some_roads() } else { World::with_lines() }
+    }
+
     fn key(&self) -> PipelineKey {
         in_the_frame(pipeline_key(self.features, self.tier, self.output))
     }
@@ -137,12 +144,13 @@ impl Picture {
         let view = if night { View { sun_dir: day.sun_dir * -1.0, exposure: NIGHT_EXPOSURE, ..day } } else { day };
         let scene = Scene {
             sky: Sky { kp: 5.0, seconds: 40.0 },
-            land: Some(&World::with_lines().land),
+            land: Some(&self.world().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
             relief: atlas_relief::side(few_hills().levels()),
+            in_motion: false,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -161,7 +169,7 @@ impl Picture {
 pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
     if atlas_globe::reads_relief(&key) {
         let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[key.spec_len as usize - 1] = half.to_bits();
+        key.spec[19] = half.to_bits();
     }
     key
 }
@@ -215,8 +223,10 @@ fn programs() -> Vec<Known> {
         program("cover.frag, land alone", FRAGMENT, cover(paint::LAND_ALONE), false),
         program("cover.frag, land", FRAGMENT, cover(paint::LAND), false),
         program("cover.frag, ice", FRAGMENT, cover(paint::ICE), false),
-        program("line.vert", VERTEX, LINE_VERT.to_vec(), false),
-        program("line.frag", FRAGMENT, LINE_FRAG.to_vec(), false),
+        program("line.vert", VERTEX, cut(&LINE_VERT, &[0]), false),
+        program("line.frag", FRAGMENT, cut(&LINE_FRAG, &[0]), false),
+        program("line.vert, with roads", VERTEX, cut(&LINE_VERT, &[1]), false),
+        program("line.frag, with roads", FRAGMENT, cut(&LINE_FRAG, &[1]), false),
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
     ]);
@@ -370,6 +380,9 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         engine.set_stars(Some(&sky.stars)).map_err(|e| e.to_string())?;
         few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
+            if picture.features.contains(Features::ROADS) {
+                engine.set_land(Some(&picture.world().corners)).map_err(|e| e.to_string())?;
+            }
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
         }
     }

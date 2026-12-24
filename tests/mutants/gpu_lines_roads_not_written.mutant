@@ -1,0 +1,8 @@
+# Of the four numbers for lines the last one, that of the roads that are no motorways, is not written.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test roads e2e_roads_cover_as_much_as_they_have_to
+--- find
+TWO | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
+--- replace
+TWO | VK_COLOR_COMPONENT_B_BIT
+--- end

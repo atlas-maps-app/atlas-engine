@@ -1,8 +1,8 @@
 # Of the two numbers for lines only the one for rivers is written.
-file: crates/atlas_gpu/src/lib.rs
+file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test lines e2e_known_rivers_and_borders_are_there
 --- find
-VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT)
+const TWO: u32 = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
 --- replace
-VK_COLOR_COMPONENT_R_BIT)
+const TWO: u32 = VK_COLOR_COMPONENT_R_BIT;
 --- end

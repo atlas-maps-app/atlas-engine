@@ -1,0 +1,8 @@
+# The word that says what a line is has other bits beyond the one for roads.
+file: shaders/line.frag
+killed-by: -p e2e --test roads e2e_what_is_over_what_where_lines_cross
+--- find
+(pc.kind >> 8 & 1u) == 1u
+--- replace
+pc.kind > 255u
+--- end

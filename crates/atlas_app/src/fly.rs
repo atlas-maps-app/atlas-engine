@@ -6,7 +6,8 @@
 //!   nothing.
 //! - While the camera moves, the quality tier follows the time the GPU works
 //!   on a frame, so that motion stays smooth.
-//! - When it stops, one last frame is drawn at the best tier.
+//! - When it has stopped for a moment, one last frame is drawn at the best
+//!   tier.
 //!
 //! Light and shadow on the ground come little by little, with the first pictures: as long as that goes on
 //! there is always a next one.
@@ -52,7 +53,7 @@ pub const KEYS: &str = "\
   1 2 3 4           fix the quality tier, 0 chooses by itself
   M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
-  K I V B           lakes, ice, rivers, borders on or off
+  K I V B Y         lakes, ice, rivers, borders, roads on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
   home              back to the start
@@ -80,6 +81,10 @@ const SLOPES_AT_ONCE: u32 = 6;
 /// And fewer if they would take longer than this. On an Apple M1 Pro it is five or six of them. A small processor does fewer:
 /// then more pictures have to come, but none of them comes late.
 const SLOPES_TIME: Duration = Duration::from_millis(2);
+/// Seconds without motion until the best picture is drawn. It takes a weak phone most of a second, for
+/// which the next movement would have to wait, and the first time its GPU program has to be made too.
+/// Between two strokes of a finger there is less than this, and it is not seen.
+const MOMENT: f64 = 0.3;
 /// The longest that one frame may wait for the GPU and the display of a phone. The system may want
 /// its window back meanwhile, and asks people whether they want to end a program that has not
 /// answered for five seconds.
@@ -102,6 +107,8 @@ struct Scene {
     exposure: f32,
     /// How many tiles of light and shadow on the ground it is out of. 0: of all, or there are none.
     slopes: u32,
+    /// It is drawn as one of many, each of another place. That is all but the same picture.
+    in_motion: bool,
 }
 
 /// What a look around found.
@@ -260,6 +267,7 @@ impl App<'_> {
             Key::I => self.toggle_ground(Features::ICE),
             Key::V => self.toggle_ground(Features::RIVERS),
             Key::B => self.toggle_ground(Features::BORDERS),
+            Key::Y => self.toggle_ground(Features::ROADS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
             Key::X => match self.fixed_exposure.take() {
@@ -463,8 +471,8 @@ impl App<'_> {
         Seen { adapting, aurora }
     }
 
-    /// The picture to draw: what is on, less what cannot be seen anyway.
-    fn scene(&self, tier: u8, seen: Seen) -> Scene {
+    /// The picture to draw: what is on, less an aurora that cannot be seen anyway.
+    fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
         Scene {
             camera: self.camera,
@@ -476,6 +484,7 @@ impl App<'_> {
             sky: self.sky,
             exposure: self.exposure(),
             slopes: self.relief.as_ref().map_or(0, Relief::given),
+            in_motion,
         }
     }
 
@@ -492,6 +501,7 @@ impl App<'_> {
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
             relief: self.engine.relief(),
+            in_motion: scene.in_motion,
         };
         // (If the display is turned, so is what is drawn. All else goes by what people see.)
         build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())?;
@@ -529,8 +539,8 @@ impl App<'_> {
 /// aurora, for a moment.
 fn looks_the_same(old: &Scene, new: &Scene) -> bool {
     let sun = |s: &Scene| atlas_geo::sun::sun_direction_ecef(s.time);
-    let but_time = |s: &Scene| Scene { time: 0.0, sky: 0.0, ..*s };
-    but_time(old) == but_time(new)
+    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, in_motion: false, ..*s };
+    but_these(old) == but_these(new)
         && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
         && !(new.features.contains(Features::AURORA) && (new.sky - old.sky).abs() >= SKY_INTERVAL)
 }
@@ -732,6 +742,8 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     // reported with the frame that uses the same slot next.
     let mut tiers_in_flight = [None; FRAMES_IN_FLIGHT];
     let mut shown: Option<Scene> = None;
+    // Until when something moved, or nothing was on show yet. And whether a finger lies on the screen.
+    let (mut moved, mut holds) = (begin, false);
     let mut last = begin.checked_sub(pause).unwrap_or(begin);
     let mut title = Title::new();
     let mut ran = Ran::default();
@@ -773,11 +785,20 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         // (Light and shadow that get finer are like a flight: better many pictures than the best.)
         let flying = flying || app.relief.is_some();
         let moving = flying || seen.aurora;
-        let pace = !flying as usize;
-        let tier = app.fixed_tier.unwrap_or(if moving { quality[pace].tier() } else { MAX_TIER });
-        let scene = app.scene(tier, seen);
+        let pace = usize::from(seen.aurora && !flying);
+        // The first picture is one as in flight, for it is there sooner. So is what is on show when a
+        // movement ends, until it is clear that no other follows. A finger that lies on the screen may
+        // begin one at any time, and when it leaves it may be back at once.
+        let held = core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds));
+        if moving || shown.is_none_or(|old| old.in_motion && (held || holds)) {
+            moved = Instant::now();
+        }
+        let left = MOMENT - moved.elapsed().as_secs_f64();
+        let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
+        let better_follows = left > 0.0 && !moving && app.fixed_tier.is_none();
+        let scene = app.scene(tier, seen, left > 0.0);
         if !worth_drawing(shown.as_ref(), &scene, visible) {
-            if let Until::AtRestAfter(key) = until {
+            if let (Until::AtRestAfter(key), false) = (until, better_follows) {
                 if arrived.is_some_and(|input| app.input_seen >= input) {
                     return Ok(ran);
                 }
@@ -791,6 +812,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 _ if !visible => 0.25,
                 _ if flying => 0.004,
                 Some(old) if seen.aurora => (old.sky + SKY_INTERVAL - app.sky).clamp(0.001, SKY_INTERVAL),
+                _ if better_follows => left,
                 _ => 1.0,
             };
             let nap = Duration::from_secs_f64(nap);
@@ -804,6 +826,9 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         app.window.picture_shown();
         ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
         shown = Some(scene);
+        if left > 0.0 {
+            moved = Instant::now(); // however long this one took
+        }
         let timed_tier = tiers_in_flight[0];
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
@@ -879,7 +904,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 39] = [
+const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -901,6 +926,7 @@ const SCRIPT_KEYS: [(&str, Key); 39] = [
     ("i", Key::I),
     ("v", Key::V),
     ("b", Key::B),
+    ("y", Key::Y),
     ("p", Key::P),
     ("j", Key::J),
     ("x", Key::X),
@@ -1050,7 +1076,7 @@ fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
     for _ in 0..10 {
         app.follow_window()?;
         app.feed(Duration::MAX)?; // the same pictures on every machine
-        let scene = app.scene(tier, seen);
+        let scene = app.scene(tier, seen, false);
         if app.draw(&scene)?.presents == 1 {
             return Ok(());
         }
@@ -1067,7 +1093,18 @@ mod tests {
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
-        Scene { camera, size: (640, 400), density: 1.0, features: Features::ALL, tier: 3, time: 1.7e9, sky: 0.0, exposure: 1.0, slopes: 0 }
+        Scene {
+            camera,
+            size: (640, 400),
+            density: 1.0,
+            features: Features::ALL,
+            tier: 3,
+            time: 1.7e9,
+            sky: 0.0,
+            exposure: 1.0,
+            slopes: 0,
+            in_motion: false,
+        }
     }
 
     #[test]
@@ -1078,6 +1115,8 @@ mod tests {
         // been drawn into shows garbage when it is uncovered.
         assert!(worth_drawing(None, &old, false));
         assert!(!worth_drawing(Some(&old), &old, true));
+        // When a flight ends another program draws what is there, and nobody sees a difference.
+        assert!(!worth_drawing(Some(&Scene { in_motion: true, ..old }), &old, true));
         let mut moved = old;
         moved.camera.pos.x += 1.0e-3;
         let changes = [

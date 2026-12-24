@@ -1,0 +1,9 @@
+# In motion a program draws all that may come into sight but for roads. A phone stops for a moment whenever the
+# first road comes and the last one goes.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test in_motion e2e_in_motion_roads_come
+--- find
+frame.may_come = land.less_what_is_missing(features);
+--- replace
+frame.may_come = land.less_what_is_missing(features).without(Features::ROADS);
+--- end

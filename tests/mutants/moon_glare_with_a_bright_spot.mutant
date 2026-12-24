@@ -1,0 +1,8 @@
+# All of the light of the Moon comes from one place: through a long lens a spot of light lies on its dark side.
+file: shaders/globe.vert
+killed-by: -p e2e --test glare e2e_the_moon_has_the_glare_of_all_its_light
+--- find
+vec4(middle + middle * at, 1.4142 / fine, 0.5 * size * size);
+--- replace
+vec4(middle + middle * at, 1.4142 / fine, 0.0);
+--- end

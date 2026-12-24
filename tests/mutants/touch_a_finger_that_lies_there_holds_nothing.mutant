@@ -1,0 +1,9 @@
+# One finger alone is not on the picture. (The program would go on with things that take time while it is
+# about to move.)
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_what_ends_a_gesture
+--- find
+self.count > 0
+--- replace
+self.count > 1
+--- end

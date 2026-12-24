@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/points.rs
 killed-by: -p e2e --test planets e2e_a_light_is_drawn_just_when_some_of_it_is_in_the_picture
 --- find
-let reach = if bright > 1.0 { wide / SPREAD * GLARE } else {
+if bright > 1.0 { GLARE * end.powf(1.0 / 3.0) } else {
 --- replace
-let reach = if bright > 1.0 { wide / SPREAD * 5.0 } else {
+if bright > 1.0 { 10.0 } else {
 --- end

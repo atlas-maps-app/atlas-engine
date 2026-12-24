@@ -31,7 +31,7 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 20;
+pub const MAX_SPEC_WORDS: usize = 21;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -70,6 +70,8 @@ impl Features {
     pub const STARS: Self = Self(1 << 13);
     /// Light and shadow on the ground. No effect without the data (`atlas_relief`).
     pub const RELIEF: Self = Self(1 << 14);
+    /// Roads. No effect without the data, or without the land.
+    pub const ROADS: Self = Self(1 << 15);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -259,16 +261,19 @@ pub enum Line {
     Rivers,
     /// On everything.
     Borders,
+    /// On everything but borders. Motorways are wider than other roads, and have another colour.
+    Roads,
 }
 
 impl Line {
-    pub const ALL: [Self; 2] = [Self::Rivers, Self::Borders];
+    pub const ALL: [Self; 3] = [Self::Rivers, Self::Borders, Self::Roads];
 
     /// The part of the engine that it is.
     pub const fn feature(self) -> Features {
         match self {
             Self::Rivers => Features::RIVERS,
             Self::Borders => Features::BORDERS,
+            Self::Roads => Features::ROADS,
         }
     }
 }
@@ -349,7 +354,7 @@ pub struct Frame {
     /// The same for the lines.
     lines_len: [usize; Line::ALL.len()],
     lines: [[TileDraw; MAX_TILES]; Line::ALL.len()],
-    /// Of no meaning in a frame without tiles.
+    /// Of no meaning in a frame that draws nothing on the ground.
     pub land: LandDraw,
     drawn_len: usize,
     drawn: [NameDraw; MAX_NAMES],
@@ -362,6 +367,10 @@ pub struct Frame {
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
     pub target: FrameTarget,
+    /// Parts that are on, for a frame in motion: its programs can draw what there is of them on the
+    /// ground whether any of it is in sight or not, so that the next frames need no others. The picture is
+    /// the same, but for what the last bit of a number is worth.
+    pub may_come: Features,
     /// How far what they draw is turned for a display that wants it so: clockwise, in quarters. The
     /// numbers of names are the same however far, since those stand upright in the picture that people
     /// see. All others were made for a view that is turned ([`View::turned`]).
@@ -390,6 +399,7 @@ impl Frame {
             relief: 0,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
+            may_come: Features::NONE,
             turned: 0,
         }
     }
@@ -397,7 +407,7 @@ impl Frame {
     pub fn reset(&mut self) {
         (self.len, self.land) = (0, LandDraw::EMPTY);
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
-        (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
+        (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
     }
     #[inline]
@@ -461,6 +471,27 @@ impl Frame {
     #[inline]
     pub fn has_ground(&self) -> bool {
         self.tile_count() + self.line_count() > 0
+    }
+    /// Whether the programs of this frame can draw something on the ground: some of it is in sight, or
+    /// it [`may_come`](Self::may_come).
+    #[inline]
+    pub fn draws_ground(&self) -> bool {
+        self.has_ground() || self.may_come.contains(Features::LAND)
+    }
+    /// The same of ice.
+    #[inline]
+    pub fn draws_ice(&self) -> bool {
+        !self.tiles_of(Layer::Ice).is_empty() || self.may_come.contains(Features::ICE)
+    }
+    /// The same of one kind of lines.
+    #[inline]
+    pub fn draws_lines_of(&self, line: Line) -> bool {
+        !self.lines_of(line).is_empty() || self.may_come.contains(line.feature())
+    }
+    /// The same of any.
+    #[inline]
+    pub fn draws_lines(&self) -> bool {
+        Line::ALL.into_iter().any(|line| self.draws_lines_of(line))
     }
     /// Adds a name. The engine draws them after the packets, in this order.
     #[inline]
@@ -566,7 +597,7 @@ mod tests {
                 assert_eq!(f.push_line(line, tile(line, i)), Ok(()));
             }
             // They cost what tiles of areas cost, without any of those too.
-            assert_eq!((f.line_count(), f.push_bytes() as usize), (2 * (i + 1), 4 * LAND_WORDS + 2 * 4 * TILE_WORDS * (i + 1)));
+            assert_eq!((f.line_count(), f.push_bytes() as usize), (3 * (i + 1), 4 * LAND_WORDS + 3 * 4 * TILE_WORDS * (i + 1)));
         }
         assert_eq!((f.tile_count(), f.has_ground()), (0, true));
         for line in Line::ALL {
@@ -579,14 +610,14 @@ mod tests {
         // (What tiles share is sent to those of areas and to those of lines, each for themselves. Once was enough
         // for both until areas were drawn to twice as much as the picture, and lines to the picture alone.)
         let area = 4 * (LAND_WORDS + TILE_WORDS) as u32;
-        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 2 * MAX_TILES, 1));
+        assert_eq!((f.push_bytes() - lines, f.line_count(), f.tile_count()), (area, 3 * MAX_TILES, 1));
         f.reset();
         assert_eq!((f.line_count(), f.push_bytes(), f.has_ground()), (0, 0, false));
         f.push_tile_of(Layer::Ice, TileDraw::EMPTY).unwrap();
         assert!(f.has_ground());
         // Each has its own switch, and it is no layer's.
         let parts = [Layer::ALL.map(Layer::feature).as_slice(), &Line::ALL.map(Line::feature)].concat();
-        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS]);
+        assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS, Features::ROADS]);
         assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
     }
 

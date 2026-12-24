@@ -62,6 +62,8 @@ atlas - globe renderer
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
   --rivers FILE          its rivers                          [rivers.strokes, likewise]
   --borders FILE         the borders between countries       [borders.strokes, likewise]
+  --roads FILE           its roads. None come with the program: its document about
+                         roads says how a file with them is made
   --names FILE           names of countries, seas and towns  [places.names, which
                          comes with the program]
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
@@ -74,6 +76,7 @@ atlas - globe renderer
   --no-ice               turn the ice part off
   --no-rivers            turn the rivers part off
   --no-borders           turn the borders part off
+  --no-roads             turn the roads part off
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
@@ -139,6 +142,7 @@ struct Args {
     ice: Option<String>,
     rivers: Option<String>,
     borders: Option<String>,
+    roads: Option<String>,
     /// And those with the names, and the letters for them.
     names: Option<String>,
     letters: Option<String>,
@@ -231,6 +235,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             Features::ICE,
             Features::RIVERS,
             Features::BORDERS,
+            Features::ROADS,
             Features::NAMES,
             Features::MOON,
             Features::PLANETS,
@@ -257,6 +262,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         ice: None,
         rivers: None,
         borders: None,
+        roads: None,
         names: None,
         letters: None,
         stars: None,
@@ -326,6 +332,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--ice" => a.ice = Some(value("--ice")?),
             "--rivers" => a.rivers = Some(value("--rivers")?),
             "--borders" => a.borders = Some(value("--borders")?),
+            "--roads" => a.roads = Some(value("--roads")?),
             "--names" => a.names = Some(value("--names")?),
             "--letters" => a.letters = Some(value("--letters")?),
             "--no-names" => a.features = a.features.without(Features::NAMES),
@@ -336,6 +343,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-ice" => a.features = a.features.without(Features::ICE),
             "--no-rivers" => a.features = a.features.without(Features::RIVERS),
             "--no-borders" => a.features = a.features.without(Features::BORDERS),
+            "--no-roads" => a.features = a.features.without(Features::ROADS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
@@ -470,7 +478,7 @@ fn run(a: &Args) -> Result<(), String> {
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
-    let scene = Scene { sky, land, names, moon, planets, stars, relief };
+    let scene = Scene { sky, land, names, moon, planets, stars, relief, in_motion: false };
     let settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
@@ -535,7 +543,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, roads {}",
             width,
             height,
             settings.tier,
@@ -555,6 +563,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::PLANETS),
             on(Features::STARS),
             on(Features::RELIEF),
+            on(Features::LAND.with(Features::ROADS)),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
             println!("kp               {from}");

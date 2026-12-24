@@ -67,7 +67,7 @@ pub use names::{Country, Town, names, names_with_seas};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use stars::stars;
-pub use strokes::{Kind, strokes};
+pub use strokes::{Kind, strokes, strokes_seen};
 pub use union::union;
 pub use world::{Content, write_world, write_world_for};
 

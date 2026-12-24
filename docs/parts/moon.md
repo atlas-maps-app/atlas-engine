@@ -38,7 +38,7 @@ The distance is within 31 km of the whole chapter's, and within 69 km of DE441's
 92 places are too few to find the worst one. A second ephemeris, fitted to DE441, was asked every six
 hours from 1950 to 2050: **the Moon is up to 23" beside its place** (1955-12-01; more than 18" for 0.2% of the
 time), and its distance up to 73 km off (1989-04-29). From 1800 on that is 57". Far outside of that it is
-only roughly right: 0.22° beside its place in the year 1000 and 0.13° in the year 3000, and the sun 0.04°.
+only roughly right: 0.22° beside its place in the year 1000 and 0.13° in the year 3000, and the sun 0.05° in both.
 
 What was left out: the squares of the time in the angles, which are up to 2.4" between 1950 and 2050, and
 that the Earth's way around the sun becomes rounder, up to 1.7". Both together are up to 1.3" in this
@@ -93,6 +93,51 @@ In the globe's program, after the sun and over it, for a ray that misses the Ear
    are mixed in behind the output's curve, for the reason that the [sun](sun.md#how-it-is-drawn) is.
 5. **It is never less than 0.7 pixels in radius**, but fainter instead.
 
+## Its glare
+
+To eyes that are used to the night the Moon is some 25,000 times as bright as white, and a screen ends at white. All that would
+be left of it is a small white disc, and a planet beside it, [which has a glare](planets.md#what-is-too-bright-for-a-screen),
+would look larger and brighter. So the Moon has one as well, by the same law: what of its light is over white scatters in the
+eye, as strongly as published, and looks as bright as the logarithm of that.
+
+**What is cut off by that, and why.** With the glare as strong as it is published the Moon would be a white ball, in which
+nobody sees a phase. An eye does see it. And with no glare around the Moon, as it was at first, a planet outshone it: seen from
+420 km above 23.84° S, 96.55° E on 2026-11-02 at 18:00 UTC 39% of the Moon are lit, and Jupiter stands 2.0° beside it with a 1,165th of
+its light. In 540 lines of 25° the Moon was 9 pixels wide there, and Jupiter with its glare 13 to 19. In a picture of 1,000 lines
+of 45° the disc is 5.5 pixels in radius, and
+
+| | times white | the published glare is over white up to | here it is, at the disc's edge | 10 pixels from its middle | 50 | 200 | it ends after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| full Moon, eyes used to its light | 26,000 | 87 pixels | 0.12 of white | 0.11 | 0.06 | 0.02 | 670 pixels |
+| half Moon, by night | 29,000 | 66 | 0.12 | 0.10 | 0.05 | 0.01 | 510 |
+| a crescent 30° from the sun, by night | 11,000 | 24 | 0.08 | 0.07 | 0.02 | none | 180 |
+
+So at every exposure the part that the sun lights can be told from the rest, and as the law is one for all lights no planet
+looks brighter than the Moon beside it. That is what the law is for, and what its test says.
+
+- **It comes from one place**: the middle of what the sun lights, 0.8 sin(α / 2) radii beside the middle of the disc. Closer to
+  that than half a radius it does not get brighter. In an eye every place of the disc has a glare of its own; how far off that
+  is stands [below](#measured).
+- **It is no draw.** The globe's own has it: its vertex shader works out colour and strength as it does for a planet's
+  triangle, and a pixel adds it where it adds a planet's. Where its light comes from and how much there is stands in the 16 bytes that
+  say so for a planet, and that were zeros for the globe.
+- **Only with points of light in the sky.** The code is that for planets and stars. When both are off the Moon has no
+  glare, and program and bytes are those of the Moon alone.
+- **It sets with what the sun lights**, and there is none when all of that is behind the Earth, whatever of the dark part is still there.
+  The light is taken to be spread evenly up and down from its middle, as far as the disc goes. The air dims and reddens the glare as it
+  does that of [a planet](planets.md#through-the-air).
+- **It lies over all of the picture**: the sky, the ground, the sun and the Moon itself.
+- **It is not sent when nobody would see it**, as when the Moon stands behind the viewer, or by day when it is darker than white.
+
+The [picture in the README](../images/moon_orbit.png) shows it from 420 km above the southern Indian Ocean on 2026-11-02 at 18:00 UTC:
+Jupiter to the lower right of the Moon, Mars to the upper left, and Regulus next to the edge of the Earth. All of it comes
+out of the program:
+
+```
+atlas --size 960x540 --tier 3 --lat -29.51 --lon 94.27 --alt 420000 --heading 81 --pitch -16.5 --fov 20 \
+      --time 1793642400 --exposure 1000000 --aurora 0 --no-names --out moon_orbit.png
+```
+
 ## Moonlight
 
 A night by full Moon is a day, 400 000 times as dark: the same ground, the same blue sky. So the code
@@ -135,6 +180,13 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
   instead of 1,015 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
   without it (56), by day 53 instead of 49, without air 27 instead of 25.
+- Its glare takes no draw, no program and no byte more: 5 of the [37 instructions](planets.md#budget) that points of light take.
+  (They are there without a Moon as well. One of them, a `max`, does nothing then.) When there is none a pixel goes through one
+  of them, as before there was one. Compilers for phones count 0.3 cycles of 46.3 for it on a Mali-G52 by day, and 0.1 of 14.0
+  on a G610. **While there is one, every pixel goes through all of the 37**, and not only those around a point: by the same
+  count 1.3 of 71.3 cycles at night on a G52 and 0.4 of 22.0 on a G610, 2% of a night. On an Adreno 618 the program for a night
+  keeps 24 registers instead of 19 since then and has 8 waves instead of 10, and the one for corners has 508 and 600
+  instructions instead of 445 and 493.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
   nobody works out where it is.
 - The program is 3,600 bytes larger than before there was a Moon: 1,812 are in the shader (packed), 471 of
@@ -167,6 +219,23 @@ the ground:
 
 Its light behind the air, against the reference's own way through it, in tiers 0 to 3: off by at most
 22.7%, 9.4%, 5.3% and 1.5%, near the horizon.
+
+Its glare, in shares of white, against that of 2,800 places on its disc together, each with its own, 21 pictures for each size at
+phases of 0.5° to 155°, exposures of 300 to 1,000,000 and on three densities, in space, where it comes to 0.12 at most:
+
+| radius of the disc, pixels | 1.5 | 6 | 20 | 60 |
+|---|---:|---:|---:|---:|
+| off by at most | 0.0005 | 0.003 | 0.014 | 0.034 |
+| root mean square | < 0.0001 | 0.0002 | 0.002 | 0.006 |
+
+These are places all over a picture. Right beside the edge that the sun lights it is worst: the glare in an eye goes along with that edge,
+and this one comes from one place. There, on a screen of density 1 by night, it is too dark by so much of white:
+
+| radius of the disc, pixels | 6 | 60 | 280 | 560 |
+|---|---:|---:|---:|---:|
+| full | 0.005 | 0.028 | 0.043 | 0.051 |
+| half | 0.007 | 0.036 | 0.055 | 0.063 |
+| a crescent, 30° from the sun | 0.007 | 0.044 | 0.069 | 0.079 |
 
 Moonlight on the ground straight below, without air, in 43 places from full Moon to 150° after it: within
 0.1% of what Allen's law says, and from within 0.1° of the Moon's direction. With air, against the `f64`
@@ -222,8 +291,8 @@ The whole chapter reproduces the worked example of the book to its last digit, a
 
 - the Earth hides as much of it as stands below the horizon, from the ground and from space, within
   0.003 of its disc, and that nothing shines through;
-- the path of an eclipse is as far beside where it was as [said below](#known-flaws): a thin crescent of the
-  sun is left in two cities that had none;
+- the path of an eclipse is as far beside where it was as [said below](#known-flaws): of two cities near its edge that
+  had none of the sun left one has none, and the other a thin crescent;
 - it changes the pixels that it covers and no other, on every output and with everything else on:
   bit for bit the same further away than its edge and one pixel;
 - the Earth's light is on its dark side and as bright as published, stays a glimmer by night, and goes through
@@ -232,6 +301,21 @@ The whole chapter reproduces the worked example of the book to its last digit, a
   that are sent, not in the program;
 - a frame with it is one draw of 112 bytes, allocates nothing, and turning towards it makes nobody
   wait for a program.
+
+`tests/e2e/tests/glare.rs`, about its glare: all that is measured above, and that
+
+- the lit part of the Moon gives off at least three times as much light as its dark part at every exposure, from where it can
+  be seen at all to the most that eyes open, by the law in `f64` and in pictures;
+- no planet's glare is brighter than the Moon's, as far from the middle of its light, on every third night of a year, but for the three
+  days around new Moon (phase angles over 160°), through lenses of 3° to 90°, from an exposure at which the Moon is three times white;
+  and that of Jupiter 2° beside it is not in pictures;
+- beside the edge of a large Moon it is too dark by what the table above says, and by no more;
+- through a lens of 150° it does not flash while the Moon passes beside the viewer;
+- it is that of as much of the Moon's light as stands above the horizon, within 0.12 of all of it (without air) at phases of 30° to 110°, from 2 m
+  and from 400 km up, and none, not even in the last bit, from the moment on when all that is lit is behind the Earth;
+- the air takes from it what the atmosphere's reference says, within 8% in red, 13% in green and 33% in blue;
+- it is there whenever somebody could see it, and not sent when nobody would, 2,000 times; by day it changes no bit, and with no
+  points of light in the sky the Moon has its 112 bytes and its own program.
 
 `tests/e2e/tests/moonlight.rs`, about its light: all that is measured above, and that
 
@@ -258,7 +342,7 @@ eyes in a window get used to its light and to its going.
   rough as the Moon: five times too dark at half Moon.
 - **Leaving it out of the program while nobody could see it**, as by day with its disc beside the picture: for the
   reason that the [sun](sun.md#tried-and-rejected) stays. Everybody would wait for another program at dusk, and
-  whenever it comes into view. What a pixel goes through then for nothing are 43 of 781 instructions, or 66 where it shows
+  whenever it comes into view. What a pixel goes through then for nothing are 43 of 886 instructions, or 66 where it shows
   the sky ([phones](../PHONES.md#what-compilers-say)). To be looked at again when programs are made beside the pictures.
 - **Dark seas.** They would need which way its face is turned: 24 bytes or more to be sent with
   every frame, where 16 are left, a list of circles, and a loop over them. At a field of view of
@@ -273,6 +357,15 @@ eyes in a window get used to its light and to its going.
   that step too: a frame without the Moon took up to 5% longer by day and 12% by night.
 - **Eyes that get used to moonlight as well as to daylight**: a night by full Moon looks like a hazy day.
   A quarter as well: as dark as if there were hardly any Moon.
+- **Other laws for how bright a glare looks**, tried on [the picture with Jupiter](#its-glare): as strong as published it is
+  a white ball. Cut off at a share of white it is a grey patch with an edge. The cube root, by which brightness grows for eyes
+  in general, has a white middle and an edge around it. The logarithm with 0.1 and 0.03 of white instead of 0.01 is a fog that fills the
+  picture, and with 0.02 still more than one sees.
+- **The glare close to the disc as one more draw**, a triangle as a planet has, and only what is further out in the globe's own: on a pixel that
+  the triangle covers the globe's whole program runs a second time. With one of 68 pixels around the Moon that is 25,000 pixels of 921,600, or as much
+  as 21 instructions more in every pixel of the picture. It saves none of the 5.
+- **It with the Moon alone**, without points of light: 16 bytes more for everybody who has a Moon and no sky, and the points' code
+  for one light.
 
 ## Known flaws
 
@@ -285,18 +378,35 @@ eyes in a window get used to its light and to its going.
   the air is up to 0.3% too long or too short, for the same reason.
 - **From far away the night side stays black.** From two of the Earth's radii up the last glow of the day around
   it keeps eyes at an exposure of 19. Moonlight shows there only when the exposure is fixed.
-- The Moon does not blind, as the sun does. Through a telescope at night it is one white surface.
-- **It has no glare, and a bright planet has one**: beside it the planet looks brighter. Seen from 420 km above 23.84° S,
-  96.55° E on 2026-11-02 at 18:00 UTC, 39% of the Moon are lit, and Jupiter stands 2.0° beside it with a 1,165th of its
-  light. In 540 lines of 25° the Moon is 9 pixels wide, and Jupiter with its glare 13 at an exposure of 300,000 and 19 at
-  1,000,000 (where green is at least half of what it can be).
+- Through a telescope at night it is one white surface: it does not blind eyes that are used to the dark.
+- **Its glare is a veil and not rays.** Eyes have some, each other ones. And it is missing where a planet or a star is
+  brighter than it, and in space it lies over the Earth as over the sky.
+- **Its glare comes from one place**, which shows from close by: the glow does not follow the edge of a large Moon, and beside
+  that it is up to 0.08 of white too dark, less than half as bright as it should be next to a crescent of 560 pixels in radius
+  ([above](#measured)).
+- **Its halo is too narrow.** What is published has a second part, 4 / angle², that is the larger one from 3.4 degrees on, and it is left
+  out: with it the glare would be 1.4 times as strong 100 pixels from the Moon (1.5 degrees for the eye), 1.9 times at 200 pixels and 2.8
+  times at 400. For a full Moon and eyes used to its light that is 34 of 255 steps instead of 27 at 200 pixels, and 15 instead of 5 at 400. One
+  more instruction would have it, but not rightly: the engine measures the angle in pixels of a flat picture, as if that went on beside
+  its edge, and a light at the side has the more of them the further out it is. In the part that is taken these two cancel, in
+  the second one they do not: by night, while the Moon goes past the viewer, the edge of a picture of 45° would grow as bright as
+  0.07 of white (calculated), and dark again at once.
+- **Through a very wide lens it goes out at once** when the Moon passes from ahead of the viewer to behind him, because of the same flat
+  picture. For a full Moon by night, on a phone's screen of 1080 lines, the edge of the picture then has 0.007 of white at 120° from top to
+  bottom and 0.013 at 150° (calculated). At 45° nothing is left of it long before.
+- **Seen from orbit the glare goes out before the Moon does**, by 3 to 4 seconds: what the air leaves of it is taken for the middle of the
+  light only, which is behind the Earth while the upper edge still shines.
 - **By moonlight a night costs a GPU as much as a day.**
-- **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 18 to 41 km too far north, a
-  fifth of its width, and all is 47 s late, because on that day the sun stands 16.9" beside its place, the Moon
-  7.4", and the one 23.6" beside the other. In Little Rock and Paducah, near the southern edge, it was
-  [dark for two to three minutes](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/).
-  Here a crescent of the sun remains, 1.9" and 7.8" wide. On 2023-10-14 all contacts in six cities are within
-  20 s. What helps is a better [sun](geo.md#known-flaws), one that Venus, Jupiter and the Moon pull at.
+- **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 7 to 10 km too far north, a
+  twentieth of its width, and all is 18 to 29 s late, because on that day the Moon stands 7.3" beside its place
+  and the [sun](geo.md#where-the-sun-is) 3.2". In Little Rock and Paducah, near the southern edge, it was [dark
+  for two to three minutes](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/). Here it
+  is for 84 s in Little Rock, and in Paducah a crescent of the sun remains, 3.2" wide. In the ring of 2023-10-14
+  all is about 24 s late in six cities, as far as times that are printed to the minute can say. (It was 14 s,
+  because the error of the sun went the other way.) What helps now is more of the terms of the Moon, about 8
+  bytes for each. And the sun is seen from the middle of the Earth here: from its surface it is up to 8.8"
+  beside that, which makes 4 to 5 km and up to 15 s of it. How it is with all eclipses of a century is said [where the sun
+  is](geo.md#where-the-sun-is).
 - **An eclipse of the sun is only seen in the sky.** The day stays as bright, there is no shadow on the
   ground, and no corona. The engine's sun has the same size all year, so in the ring of 2023 a little
   less of it was left than in reality, 0.088 instead of 0.092.

@@ -18,6 +18,10 @@ jobs:
         include:
           - machine: ubuntu-24.04
             driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04
+            driver: /opt/google/chrome/libvk_swiftshader.so
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     env:
@@ -35,4 +39,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: set +e; cargo run -q -p xtask -- release --out files; ls -l files target/release/atlas; objdump -p target/release/atlas | grep -E "NEEDED|RPATH|RUNPATH"; objdump -T target/release/atlas | grep -oE "GLIBC_[0-9.]+" | sort -V | uniq -c; objdump -T target/release/atlas | grep -E "GLIBC_2\.(2[0-9]|3[0-9])"; tar -xOzf files/atlas-*.tar.gz --wildcards "*/README.txt"; ldd --version | head -1; tar -xzf files/atlas-*.tar.gz; cd atlas-0.1.0-linux-x86_64; time ./atlas --out globe.png --measure --time 1700045000; echo "exit $?"; ls -l globe.png; env -u ATLAS_VK_LIB ./atlas --out globe2.png --measure --time 1700045000 | tail -5; echo "exit $?"; ./atlas --window; echo "exit $?"; ./atlas --help | head -20
+        run: cargo run -q -p xtask -- tests
