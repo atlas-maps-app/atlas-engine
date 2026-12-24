@@ -230,6 +230,7 @@ functions! { libc: unsafe extern "C" {
 
 consts! {
     ANDROID_LOG_INFO: c_int = 4;
+    ANDROID_LOG_ERROR: c_int = 6;
     PROP_VALUE_MAX: usize = 92;
 
     ALOOPER_POLL_CALLBACK: c_int = -2;

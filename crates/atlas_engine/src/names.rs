@@ -115,7 +115,7 @@ impl NameLayer {
         }
         let layout = self.bindings.layout;
         let mut made_of = |vert: &[u32], frag: &[u32]| {
-            let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: to.pass, subpass: to.subpass };
+            let desc = ScreenPipelineDesc { what: &"what draws names", vert, frag, layout, render_pass: to.pass, subpass: to.subpass };
             // SAFETY: the layout is this layer's own, and the pass is as the contract above says. The
             // programs are what `glslc` produced from this repository's shaders for Vulkan 1.1, and the
             // device is no older. They have an entry point `main`, use of the layout the push constants

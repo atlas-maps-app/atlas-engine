@@ -19,8 +19,8 @@ use atlas_globe::look::{NIGHT_EXPOSURE, exposure_for, light_in_view_with};
 use atlas_land::Land;
 use atlas_names::Names;
 use atlas_vk::{
-    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_SURFACE_LOST_KHR,
-    VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
+    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_OUT_OF_HOST_MEMORY,
+    VK_ERROR_SURFACE_LOST_KHR, VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
 };
 use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packed, Phone, Shape, code_from_key, window_at};
 use atlas_window::{Key, ndk};
@@ -1193,6 +1193,93 @@ fn e2e_on_android_the_log_has_every_request_if_somebody_asks() {
     assert_eq!(stage.phone.faults(), [""; 0]);
 }
 
+/// A driver may take long for a program, or crash over one. So the log says first which phone this is, then what its
+/// GPU is, and then of every program what it is, before the driver has it: whatever happens there, the last line
+/// says over what. And in the end how long people waited for the first picture, and for how much of that these
+/// programs were made.
+#[test]
+fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
+    const MADE: &str = "vkCreateGraphicsPipelines";
+    let _gpu = on_android();
+    let stage = Stage::with(STILL, shipped());
+    let activity = stage.launch();
+    let before = counts();
+    activity.open(UPRIGHT);
+    within("the first picture", || stage.said("the first picture is on its way") > 0);
+    stage.rests();
+    let (log, made) = (stage.phone.log(), calls(&before, MADE) as usize);
+    assert!(log[0].starts_with("on a Nobody Stand-in (paper) with Android 14"), "{log:#?}");
+    let place = |what: &str| log.iter().position(|line| line.starts_with(what)).unwrap_or_else(|| panic!("no \"{what}\": {log:#?}"));
+    let announced: Vec<usize> = (0..log.len()).filter(|n| log[*n].starts_with("makes a program: ")).collect();
+    assert!(place("Atlas on ") < announced[0], "{log:#?}");
+    assert_eq!(announced.len(), made, "{log:#?}");
+    // (Nobody else speaks in between: it is one thread that has them made and writes this.)
+    let of_the_program = |n: usize| log[n + 1..].iter().find(|line| line.starts_with("made in ") && line.ends_with(" ms"));
+    assert!(announced.iter().all(|n| of_the_program(*n).is_some()), "{log:#?}");
+    assert_eq!(stage.said("made in "), made);
+    for what in [
+        "what counts areas",
+        "what paints areas",
+        "what draws lines",
+        "what draws names",
+        "the globe, quality 2 of 4, sun, land, ice, rivers, borders, Moon, planets, stars, relief, grid",
+    ] {
+        assert!(place(&format!("makes a program: {what}")) < log.len());
+    }
+    let first = &log[place("the first picture is on its way after ")];
+    let numbers: Vec<usize> = first.split(' ').filter_map(|word| word.parse().ok()).collect();
+    let until_then = announced.iter().filter(|n| **n < place("the first picture")).count();
+    assert!(numbers[1] == until_then && numbers[0] >= numbers[2], "{until_then} programs: {first}");
+    assert_eq!(stage.phone.errors(), [""; 0]);
+    stage.end(&activity);
+}
+
+/// If the driver does not make one, the line above what went wrong says which. That is an error, for whoever
+/// looks for nothing else, and what the program says of itself is not.
+#[test]
+fn e2e_on_android_what_went_wrong_is_an_error_in_the_log() {
+    let _gpu = on_android();
+    let stage = Stage::with(STILL, shipped());
+    let activity = stage.launch();
+    // (Of the land the first one counts, the second one paints.)
+    let refuses = Answer { command: "vkCreateGraphicsPipelines", after: 1, times: 1, result: VK_ERROR_OUT_OF_HOST_MEMORY, done: false };
+    let answers = answer(&[refuses]);
+    activity.open(UPRIGHT);
+    within("a picture without land", || stage.said("the first picture is on its way") > 0);
+    assert_eq!(answers.given(), 1);
+    drop(answers);
+    let (log, errors) = (stage.phone.log(), stage.phone.errors());
+    let [error] = &errors[..] else { panic!("{errors:#?}") };
+    assert!(error.starts_with("no land: ") && error.contains("vkCreateGraphicsPipelines"), "{error}");
+    let before = log.iter().position(|line| line == error).and_then(|n| log.get(n - 1));
+    assert_eq!(before.map(String::as_str), Some("makes a program: what paints areas"), "{log:#?}");
+    activity.end();
+    assert_eq!(stage.phone.faults(), [""; 0]);
+}
+
+/// Android 10 waits for an image of the display as long as it takes, whatever it was told, and writes a line to the
+/// log each time that it was told anything else. So there it is not, and from the next Android on it is.
+#[test]
+fn e2e_on_android_10_has_no_reason_to_complain() {
+    let _gpu = on_android();
+    for (level, limited) in [(29, false), (30, true)] {
+        let stage = Stage { phone: Phone::new(&Model { options: STILL.into(), level, ..Model::default() }) };
+        let journal = journal::record();
+        let activity = stage.launch();
+        activity.open(UPRIGHT);
+        within("the first picture", || stage.said("the first picture is on its way") > 0);
+        stage.rests();
+        let lines = journal.take();
+        drop(journal);
+        let asks = lines.iter().filter_map(|line| line.strip_prefix("vkAcquireNextImageKHR("));
+        // (The device, the swapchain, and then the nanoseconds.)
+        let limits: Vec<u64> = asks.filter_map(|line| line.split(", ").nth(2)?.parse().ok()).collect();
+        assert!(!limits.is_empty(), "{lines:#?}");
+        assert!(limits.iter().all(|limit| if limited { *limit <= 2_000_000_000 } else { *limit == u64::MAX }), "level {level}: {limits:?}");
+        stage.end(&activity);
+    }
+}
+
 /// Without any options: the light, the time and the quality are those of the moment. The log says
 /// what it runs on, for whoever has to find out from there why it does not.
 #[test]
@@ -1978,6 +2065,57 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
         assert!(gpu.is_nan() && most.is_nan() && build + record <= every + 0.015, "{what}");
     }
     assert_eq!(stage.said("pictures always wait for this display"), 1);
+    stage.end(&activity);
+}
+
+/// A display that has no image to spare for ever, or a GPU that hangs: each picture is given up after two seconds. Then
+/// nothing can be measured, and nobody should have to wait for it. The program ends by itself, and says why.
+#[test]
+fn e2e_on_android_measuring_ends_if_no_picture_comes() {
+    let _gpu = on_android();
+    let stage = Stage::new("--measure");
+    let activity = stage.launch();
+    let busy = vulkan::busy();
+    activity.open(UPRIGHT);
+    within("it ends by itself", || activity.life().finishing);
+    drop(busy);
+    let log = stage.phone.log();
+    assert!(table(&log).is_empty() && stage.said("a picture is late") > 1, "{log:#?}");
+    assert_eq!(stage.phone.errors().last().map(String::as_str), Some("error: no picture of globe in 10 seconds"), "{log:#?}");
+    activity.end();
+    assert_eq!(stage.phone.faults(), [""; 0]);
+}
+
+/// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
+/// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
+/// measured with the best ones that are left.
+#[test]
+fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
+    let _gpu = on_android();
+    let stage = Stage::new("--measure --frames 2 --no-aurora --no-dither");
+    let activity = stage.launch();
+    // All of the first line, and what does not count of the second. The two pictures that do take long.
+    let images = vulkan::ration(5 + 3);
+    let before = counts();
+    activity.open(UPRIGHT);
+    for shown in [8, 9] {
+        within("the next picture", || calls(&before, "vkQueuePresentKHR") == shown && vulkan::somebody_waits());
+        std::thread::sleep(Duration::from_millis(700));
+        images.more(1);
+    }
+    within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
+    drop(images);
+    within("it ends by itself", || activity.life().finishing);
+    let rows = table(&stage.phone.log());
+    let mut expected: Vec<(String, u8)> = vec![("globe".into(), 0), ("globe".into(), 1)];
+    expected.extend(["Europe", "Finland", "aurora"].iter().flat_map(|place| (0..4).map(move |tier| ((*place).into(), tier))));
+    expected.extend([("Finland no air".into(), 3), ("globe again".into(), 1)]);
+    let twice: Vec<_> = expected.iter().chain(&expected).cloned().collect();
+    assert_eq!(rows.iter().map(|row| (row.what.clone(), row.tier)).collect::<Vec<_>>(), twice, "{:#?}", stage.phone.log());
+    for tier in [3, 4] {
+        let line = format!("left out: globe in tier {tier}, for in tier 2 a picture takes more than 0.5 s");
+        assert_eq!(stage.said(&line), 2, "\"{line}\" is not in {:#?}", stage.phone.log());
+    }
     stage.end(&activity);
 }
 

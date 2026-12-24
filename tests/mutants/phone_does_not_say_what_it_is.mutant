@@ -3,9 +3,8 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_the_log_says_what_it_runs_on
 --- find
-            if app.window.is_handheld() {
-                introduce(&app);
+        introduce(args, &window, &engine);
+        engine.tell_of_programs(crate::tells_of_a_program);
 --- replace
-            if !app.window.is_handheld() {
-                introduce(&app);
+        engine.tell_of_programs(crate::tells_of_a_program);
 --- end

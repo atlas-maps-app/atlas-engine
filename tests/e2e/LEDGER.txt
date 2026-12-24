@@ -2547,3 +2547,12 @@ crates/atlas_camera/tests/touch.rs::e2e_touch_two_fingers_divide_the_height @ 0d
 crates/atlas_camera/tests/touch.rs::e2e_touch_two_fingers_do_the_same_however_often_somebody_looks @ af55ef1739695b59
 crates/atlas_window/tests/android.rs::e2e_activity_does_not_sleep_over_what_it_has_not_seen @ 873b1dd41e9f600f
 tests/e2e/tests/programs.rs::e2e_the_document_says_what_a_flight_has_more_to_do @ 81b10199c1ee1a68
+crates/atlas_android/tests/program.rs::e2e_on_android_10_has_no_reason_to_complain @ d9bcb3125fa7c59e
+crates/atlas_android/tests/program.rs::e2e_on_android_measuring_ends_if_no_picture_comes @ db2b90e03c80dc65
+crates/atlas_android/tests/program.rs::e2e_on_android_the_log_names_every_program_before_it_is_made @ e1c43277bfc4fb0b
+crates/atlas_android/tests/program.rs::e2e_on_android_what_takes_too_long_is_not_measured_better @ 1102dd93a1b22cf4
+crates/atlas_android/tests/program.rs::e2e_on_android_what_went_wrong_is_an_error_in_the_log @ 820ed24c0315ca1d
+crates/atlas_globe/src/lib.rs::a_program_says_what_it_draws @ d98025d9c781e6fe
+crates/atlas_window/tests/android.rs::e2e_activity_ends_when_the_program_does @ c1df4c9d146c0d6a
+crates/atlas_android/tests/program.rs::<helpers> @ 16159f0a3ac44086
+crates/atlas_gpu/tests/cube.rs::<helpers> @ ee82fa3fbc5eab6a
