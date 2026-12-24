@@ -18,8 +18,7 @@ every picture and number here comes from a CPU implementation of Vulkan. What co
 ![Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500
 km](docs/images/relief_himalaya.png)
 
-![The floor of the North Atlantic from 3500 km, without the
-graticule](docs/images/relief_atlantic.png)
+![The floor of the North Atlantic from 7000 km](docs/images/relief_atlantic.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
 
@@ -78,7 +77,7 @@ dashed](docs/images/lines_himalaya.png)
   upper left, whatever the hour. The slopes of the whole Earth are one image on the faces of a cube, 16.8
   MB with its smaller copies, in bytes that have the root of a slope. A pixel reads it once and does 71
   instructions more, or from close by, where a curve through nine texels takes away their lattice, four times
-  and 106. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
+  and 105. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
   first, and costs nothing after that but this. Slopes are shown steeper than they are, or nothing would be
   seen of them from space, and the document says by how much
   ([docs/parts/relief.md](docs/parts/relief.md)).
@@ -139,8 +138,8 @@ dashed](docs/images/lines_himalaya.png)
   was, pictures drawn turned for the display, files that stay in the package) is tested here against a
   stand-in for Android, in thousands of orders. On a phone it can measure itself, and writes what a
   picture costs into the log ([docs/parts/android.md](docs/parts/android.md)).
-- **A gate for data from outside**, the only way in for files that others have made: strict readers in
-  safe Rust, with limits set by the caller. So far it reads OpenStreetMap's files
+- **A gate for data from outside**, the only way in: strict readers in safe
+  Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
   Natural Earth's land, rivers, towns and seas come, heights of the ground out of GeoTIFF, the
   outlines of letters out of typefaces, and a list of stars. Its decompressor says the same as the
@@ -161,8 +160,8 @@ dashed](docs/images/lines_himalaya.png)
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1472 tests**, edge to edge where it matters, in an append-only ledger, and
-  **3132 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1495 tests**, edge to edge where it matters, in an append-only ledger, and
+  **3160 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

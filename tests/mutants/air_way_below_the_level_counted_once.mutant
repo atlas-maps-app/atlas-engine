@@ -1,0 +1,9 @@
+# Towards a sun below the horizontal light crosses the air before the lowest place of its way and
+# behind it. Only one of them counts.
+file: shaders/air.glsl
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps
+--- find
+(2.5066283 - 0.6266571 * low) * exp(
+--- replace
+0.5 * (2.5066283 - 0.6266571 * low) * exp(
+--- end

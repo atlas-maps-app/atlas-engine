@@ -35,7 +35,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (12,288 for the globe) and has `spirv-val` check each
+combination of its settings (18,432 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 108,700 bytes. In the application they take 36,022 (`pack.rs`). A word
+The eleven programs have 145,100 bytes. In the application they take 48,252 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -59,7 +59,7 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
   fits into two or three of them.
 
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
-made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
+made. What comes out is what `xtask` made, word for word: tests look at each of the eleven on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
 `…_of_names_as_they_are`, and the one below for the globe's). On Android there are two more, for
 names on a display that is turned: 13,388 bytes, packed 4,223
@@ -135,32 +135,33 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 11,362 | |
-| all | 10,660 | 1,333 |
-| all but relief | 9,947 | 1,224 |
-| nor the planets | 9,699 | 1,192 |
-| nor the Moon | 8,514 | 1,015 |
-| nor rivers and borders | 8,434 | 1,005 |
-| nor ice | 8,366 | 995 |
-| nor any land | 8,215 | 981 |
-| nor the sun | 7,908 | 938 |
-| aurora | 5,808 | 637 |
-| atmosphere and graticule | 4,247 | 378 |
-| atmosphere | 3,660 | 284 |
-| relief | 2,860 | 186 |
-| Moon | 3,063 | 217 |
-| planets | 2,395 | 109 |
-| sun | 2,454 | 120 |
-| graticule | 2,734 | 171 |
-| land, rivers and borders | 2,378 | 101 |
-| land and ice | 2,366 | 101 |
-| land | 2,298 | 91 |
-| none | 2,147 | 77 |
+| the whole shader | 13,511 | |
+| all | 11,074 | 1,365 |
+| all but relief | 10,366 | 1,257 |
+| nor the planets | 10,118 | 1,225 |
+| nor the Moon | 8,955 | 1,055 |
+| nor rivers and borders | 8,875 | 1,045 |
+| nor ice | 8,807 | 1,035 |
+| nor any land | 8,656 | 1,021 |
+| nor the sun | 8,349 | 978 |
+| aurora | 6,022 | 637 |
+| atmosphere and graticule | 4,688 | 418 |
+| atmosphere | 4,101 | 324 |
+| atmosphere out of a table | 3,689 | 252 |
+| relief | 3,069 | 185 |
+| Moon | 3,277 | 217 |
+| planets | 2,609 | 109 |
+| sun | 2,668 | 120 |
+| graticule | 2,948 | 171 |
+| land, rivers and borders | 2,592 | 101 |
+| land and ice | 2,580 | 101 |
+| land | 2,512 | 91 |
+| none | 2,361 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, 28 for the planets and 61 for relief. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, 28 for the planets and 57 for relief. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
 triangles: it has 729 words and 45 instructions that do work without points of light, 1,726 and 191
 with planets, and 2,013 and 229 with stars, with planets or without. Relief takes 95 and 15 more there.

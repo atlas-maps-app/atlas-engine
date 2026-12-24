@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
 --- find
-(min(-2.0 - copy, 1.0) * m / RELIEF_HALF), 0.99 * (m - to));
+(min(-2.0 - copy, 1.0) * m / RELIEF_HALF), m - to);
 --- replace
 (min(-2.0 - copy, 1.0) * m / RELIEF_HALF), (m - to) * 1e6);
 --- end

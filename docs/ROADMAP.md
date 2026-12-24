@@ -43,9 +43,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
      the light (`docs/parts/aurora.md`).
-   - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
-     the marcher; multiple scattering; the light that the sky gives the ground.
-     *Adoption rule:* it ships only on devices where it measures faster.
+   - 3b ◻ **Atmosphere from tables.** There is: a formula for how deep the air is on the way to the sun; the air of a
+     picture out of a small table, with rows and columns of its own; random walks as the judge of light that turns more than once
+     (`docs/parts/atmosphere.md`). Next: that light in the tables, and the light that the sky gives the ground.
+     *Adoption rule:* it was to ship only on devices where it measures faster. The table is what every device starts with now, for it
+     wins by counting in every picture of more than 2,500 to 13,600 pixels, and by the compilers for phones that could be asked.
+     What a pass as small as that costs a phone is not known. A phone that measures the march faster gets the march:
+     `Features::AIR_TABLE` is the switch.
    - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
      with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
      light with their glare (`docs/parts/planets.md`), and all stars that eyes can see

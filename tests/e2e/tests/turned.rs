@@ -26,10 +26,9 @@ use atlas_vk::{
     VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_TIMEOUT,
 };
 use e2e::land::World;
-use e2e::life::{SDR, above, calls, few_names, live, norway};
+use e2e::life::{SDR, above, calls, few_hills, few_names, live, norway};
 use e2e::names::Named;
 use e2e::reference::screen_ray;
-use e2e::relief::{Hills, Relief};
 use e2e::sky::{Heaven, Point, from, in_space, stars_of};
 use e2e::spirv::Module;
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, orbit_view, vulkan_library};
@@ -369,13 +368,8 @@ fn e2e_a_turned_display_has_light_from_the_same_side() {
     android::look(true);
     place(1, window(size, 0));
     let (mut off, mut eng) = (engine(size.0, size.1, SDR), engine_on(1));
-    // A picture that is drawn turned may be 2 steps off in a fiftieth of its pixels, and what is wrong has to be ten times
-    // that. So the hills are not the few ones of other tests, which rise by some hundredths and make a difference of 4 steps:
-    // these waves are a third as long, and higher.
-    let steep = Hills::in_waves(0x7475, 3, 1.0e6);
-    let steep = Relief::new(1, |_, at| steep.height(at));
-    steep.given_to(&mut off);
-    steep.given_to(&mut eng);
+    few_hills().given_to(&mut off);
+    few_hills().given_to(&mut eng);
     let view = globe(size);
     let mut upright = |view: &View, features: Features| {
         off.resize(view.width, view.height).unwrap();

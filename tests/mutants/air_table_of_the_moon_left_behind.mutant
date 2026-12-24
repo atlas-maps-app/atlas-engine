@@ -1,0 +1,8 @@
+# When the engine goes, the table for the light of the Moon stays.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test air_life e2e_a_table_that_fails_anywhere_leaves_nothing_behind
+--- find
+for page in tables.pages.into_iter().flatten() {
+--- replace
+for page in tables.pages[0] {
+--- end

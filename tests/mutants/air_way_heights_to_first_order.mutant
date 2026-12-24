@@ -1,0 +1,9 @@
+# On the way to a sun below the horizontal the lowest place's height counts as half of |p|^2 - 1.
+# That is 60 m too high at 28 km, and the air there thinner than it is.
+file: shaders/air.glsl
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps
+--- find
+exp(low * (0.5 + 0.125 * low) * INV_H)
+--- replace
+exp(low * 0.5 * INV_H)
+--- end

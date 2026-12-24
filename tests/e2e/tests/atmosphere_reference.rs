@@ -8,7 +8,7 @@
 //!   With very many march steps its quadrature error vanishes and what is
 //!   left is the model: `e2e_atmosphere_shader_converges_to_the_f64_reference`.
 //! - How far from the truth is each *tier* with its few steps? The numbers in
-//!   the tables below are measurements (SwiftShader), and a test fails beyond
+//!   the tables below are measurements (SwiftShader and Mesa, whichever is more), and a test fails beyond
 //!   `MARGIN` times the measurement. `docs/parts/atmosphere.md` has the same
 //!   tables; `cargo test -p e2e --test atmosphere_reference -- --nocapture`
 //!   prints them.
@@ -41,6 +41,9 @@ const MARGIN: f64 = 1.1;
 /// 100 km at the equator and 99.66 km at the poles. Only rays that never come
 /// below this height can tell.
 const TOP_REGION: f64 = 80_000.0;
+
+/// The air out of a table, which a pass before that of the picture fills.
+const TABLE: Features = Features::ATMOSPHERE.with(Features::AIR_TABLE);
 
 type Rgba = [f32; 4];
 
@@ -83,7 +86,8 @@ fn at(lat: f64, lon: f64, height: f64, heading: f64, pitch: f64, fov: f64, sun: 
 struct Scene {
     name: &'static str,
     view: View,
-    /// Largest error of tier 3 at any judged pixel, measured, percent.
+    /// Largest error of tier 3 at any judged pixel, measured, percent. (Two are a little larger since a formula leads to the sun,
+    /// 2.57 for 2.49 and 5.13 for 4.80. The older number stands: no limit goes up.)
     tier3: f64,
 }
 
@@ -95,27 +99,27 @@ fn scenes() -> Vec<Scene> {
     const JUNE: f64 = 23.44;
     let s = |name, tier3, view| Scene { name, view, tier3 };
     vec![
-        s("orbit_day_midlat", 0.84, orbit(35.0, 20.0, 3.0, 40.0, sun_at(35.0, 20.0, 55.0, 160.0))),
-        s("orbit_day_equator", 0.79, orbit(0.0, 0.0, 4.0, 30.0, sun_at(0.0, 0.0, 70.0, 90.0))),
+        s("orbit_day_midlat", 0.42, orbit(35.0, 20.0, 3.0, 40.0, sun_at(35.0, 20.0, 55.0, 160.0))),
+        s("orbit_day_equator", 0.42, orbit(0.0, 0.0, 4.0, 30.0, sun_at(0.0, 0.0, 70.0, 90.0))),
         s("orbit_terminator_midlat", 2.49, orbit(45.0, -30.0, 2.5, 50.0, sun_at(45.0, -30.0, 2.0, 60.0))),
-        s("orbit_terminator_june", 2.69, orbit(20.0, -80.0, 3.0, 45.0, sun_over(JUNE, 10.0))),
-        s("orbit_polar", 2.45, orbit(82.0, 0.0, 2.0, 60.0, sun_at(82.0, 0.0, 20.0, 180.0))),
-        s("orbit_polar_night", 2.56, orbit(-75.0, 40.0, 2.2, 55.0, sun_over(JUNE, 40.0))),
-        s("limb_day_midlat", 1.78, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, 25.0, 70.0))),
-        s("limb_twilight_midlat", 1.73, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, -2.0, 70.0))),
+        s("orbit_terminator_june", 1.40, orbit(20.0, -80.0, 3.0, 45.0, sun_over(JUNE, 10.0))),
+        s("orbit_polar", 2.39, orbit(82.0, 0.0, 2.0, 60.0, sun_at(82.0, 0.0, 20.0, 180.0))),
+        s("orbit_polar_night", 2.55, orbit(-75.0, 40.0, 2.2, 55.0, sun_over(JUNE, 40.0))),
+        s("limb_day_midlat", 1.62, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, 25.0, 70.0))),
+        s("limb_twilight_midlat", 0.91, at(45.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_at(45.0, 25.0, -2.0, 70.0))),
         s("limb_night_equator", 0.00, at(0.0, 0.0, 4.0e5, 90.0, -19.0, 12.0, sun_over(-JUNE, 200.0))),
-        s("limb_day_polar", 2.02, at(70.0, 0.0, 4.0e5, 0.0, -19.0, 12.0, sun_at(85.0, 0.0, 30.0, 0.0))),
+        s("limb_day_polar", 1.87, at(70.0, 0.0, 4.0e5, 0.0, -19.0, 12.0, sun_at(85.0, 0.0, 30.0, 0.0))),
         s("limb_toward_sun_midlat", 4.80, limb_and_sun(13.0)),
-        s("aircraft_midlat", 0.75, at(60.0, 30.0, 1.0e4, 0.0, -15.0, 60.0, sun_at(60.0, 30.0, 35.0, 120.0))),
-        s("aircraft_down_polar", 1.42, at(-75.0, 0.0, 1.0e4, 90.0, -50.0, 60.0, sun_at(-75.0, 0.0, 12.0, 0.0))),
-        s("aircraft_horizon_equator", 1.27, at(0.0, 30.0, 1.0e4, 45.0, 0.0, 60.0, sun_at(0.0, 30.0, 50.0, 180.0))),
-        s("ground_sky_midlat", 3.47, at(45.0, 10.0, 2.0, 90.0, 20.0, 60.0, sun_at(45.0, 10.0, 25.0, 200.0))),
-        s("ground_zenith_equator", 17.56, at(1.0, -60.0, 2.0, 0.0, 70.0, 50.0, sun_at(1.0, -60.0, 60.0, 90.0))),
-        s("ground_polar", 14.98, at(85.0, 0.0, 2.0, 0.0, 15.0, 60.0, sun_at(85.0, 0.0, 15.0, 30.0))),
-        s("ground_low_sun_midlat", 9.84, at(50.0, 10.0, 2.0, 300.0, 5.0, 50.0, sun_at(50.0, 10.0, 4.0, 315.0))),
-        s("ground_sunset_equator", 5.36, at(-3.0, 100.0, 2.0, 270.0, 10.0, 60.0, sun_at(-3.0, 100.0, 1.0, 260.0))),
-        s("ground_twilight_midlat", 6.95, at(48.0, 0.0, 2.0, 135.0, 8.0, 60.0, sun_at(48.0, 0.0, -2.0, 315.0))),
-        s("ground_dusk_midlat", 2.55, at(-40.0, 150.0, 2.0, 250.0, 15.0, 60.0, sun_at(-40.0, 150.0, -6.0, 240.0))),
+        s("aircraft_midlat", 0.50, at(60.0, 30.0, 1.0e4, 0.0, -15.0, 60.0, sun_at(60.0, 30.0, 35.0, 120.0))),
+        s("aircraft_down_polar", 0.43, at(-75.0, 0.0, 1.0e4, 90.0, -50.0, 60.0, sun_at(-75.0, 0.0, 12.0, 0.0))),
+        s("aircraft_horizon_equator", 1.06, at(0.0, 30.0, 1.0e4, 45.0, 0.0, 60.0, sun_at(0.0, 30.0, 50.0, 180.0))),
+        s("ground_sky_midlat", 2.41, at(45.0, 10.0, 2.0, 90.0, 20.0, 60.0, sun_at(45.0, 10.0, 25.0, 200.0))),
+        s("ground_zenith_equator", 17.50, at(1.0, -60.0, 2.0, 0.0, 70.0, 50.0, sun_at(1.0, -60.0, 60.0, 90.0))),
+        s("ground_polar", 14.79, at(85.0, 0.0, 2.0, 0.0, 15.0, 60.0, sun_at(85.0, 0.0, 15.0, 30.0))),
+        s("ground_low_sun_midlat", 9.24, at(50.0, 10.0, 2.0, 300.0, 5.0, 50.0, sun_at(50.0, 10.0, 4.0, 315.0))),
+        s("ground_sunset_equator", 4.39, at(-3.0, 100.0, 2.0, 270.0, 10.0, 60.0, sun_at(-3.0, 100.0, 1.0, 260.0))),
+        s("ground_twilight_midlat", 3.06, at(48.0, 0.0, 2.0, 135.0, 8.0, 60.0, sun_at(48.0, 0.0, -2.0, 315.0))),
+        s("ground_dusk_midlat", 1.82, at(-40.0, 150.0, 2.0, 250.0, 15.0, 60.0, sun_at(-40.0, 150.0, -6.0, 240.0))),
     ]
 }
 
@@ -301,6 +305,43 @@ fn e2e_atmosphere_shader_converges_to_the_f64_reference() {
     assert!(failures.is_empty(), "the shader's model is not the documented one (limit {}):\n  {}", percent(LIMIT), failures.join("\n  "));
 }
 
+/// No tier goes to the sun in steps: a formula says how deep the air is on the whole way
+/// (`depth_to_space` in shaders/globe.frag). Here it is held against 128 steps in its place. The
+/// pictures are the same otherwise, so it cannot hide behind the few samples along the view ray.
+#[test]
+fn e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps() {
+    // Measured, percent.
+    const LARGEST: f64 = 1.23;
+    const MEAN: f64 = 0.21;
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let (mut max, mut sum, mut n) = ((0.0, ""), 0.0, 0);
+    for (scene, samples) in samples() {
+        let [formula, steps] = [1, 128].map(|sun_steps| shoot_converged(&mut eng, &scene.view, (64, sun_steps)));
+        let errors = samples.iter().map(|s| {
+            let (f, t) = (pixel(&formula, s.x, s.y), pixel(&steps, s.x, s.y));
+            (0..3).map(|c| f64::from((f[c] - t[c]).abs()) / f64::from(t[c]).max(FLOOR)).fold(0.0, f64::max)
+        });
+        let errors: Vec<f64> = errors.collect();
+        let (most, all) = (errors.iter().copied().fold(0.0, f64::max), errors.iter().sum::<f64>());
+        println!("formula to the sun  {:26} max {:>6}  mean {:>6}", scene.name, percent(most), percent(all / errors.len() as f64));
+        if most > max.0 {
+            max = (most, scene.name);
+        }
+        (sum, n) = (sum + all, n + errors.len());
+    }
+    let mean = sum / f64::from(n as u32);
+    println!("formula to the sun  {n} px  max {} ({})  mean {:.3}%", percent(max.0), max.1, mean * 100.0);
+    assert!(n > 5_000, "only {n} pixels");
+    assert!(
+        max.0 * 100.0 < LARGEST * MARGIN && mean * 100.0 < MEAN * MARGIN,
+        "up to {} off in {}, {} on average",
+        percent(max.0),
+        max.1,
+        percent(mean)
+    );
+}
+
 /// The best tier, scene by scene.
 #[test]
 fn e2e_atmosphere_tier3_matches_the_f64_reference() {
@@ -325,14 +366,15 @@ fn e2e_atmosphere_tier3_matches_the_f64_reference() {
 /// an error they share): largest and mean error per regime.
 #[test]
 fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
-    // Measured (largest, mean) error of tiers 0 to 3, percent.
+    // Measured (largest, mean) error of tiers 0 to 3, percent. (Three of the largest ones are a little larger, 5.13 for 4.80 at
+    // most, since a formula says how deep the air is on the way to the sun. There the older number stands: no limit goes up.)
     let measured = |r: Regime| match r {
-        Regime::SpaceDay => [(17.25, 11.92), (12.73, 7.50), (5.72, 2.69), (2.02, 0.80)],
-        Regime::SpaceLowSun => [(76.95, 29.22), (49.37, 16.24), (18.74, 6.57), (4.80, 1.56)],
-        Regime::Aircraft => [(32.77, 16.72), (13.62, 7.79), (5.76, 3.20), (1.42, 0.74)],
-        Regime::GroundAwayFromSun => [(60.96, 24.12), (25.60, 10.93), (17.96, 5.75), (4.52, 1.59)],
-        Regime::GroundTowardSun => [(77.54, 43.69), (66.65, 27.35), (45.98, 17.99), (17.56, 5.70)],
-        Regime::GroundTwilight => [(245.64, 69.61), (48.48, 33.26), (36.33, 10.45), (6.69, 2.67)],
+        Regime::SpaceDay => [(16.83, 9.61), (10.13, 4.48), (5.72, 2.13), (1.87, 0.63)],
+        Regime::SpaceLowSun => [(47.22, 12.19), (29.45, 6.32), (13.97, 2.70), (4.80, 0.91)],
+        Regime::Aircraft => [(28.83, 3.20), (10.70, 1.29), (4.20, 0.61), (1.06, 0.27)],
+        Regime::GroundAwayFromSun => [(58.87, 16.13), (20.13, 7.55), (12.36, 3.93), (4.46, 1.33)],
+        Regime::GroundTowardSun => [(77.50, 32.00), (66.37, 22.20), (45.98, 13.73), (17.50, 4.77)],
+        Regime::GroundTwilight => [(45.82, 22.13), (14.06, 8.00), (6.43, 3.75), (2.61, 1.52)],
     };
     let _gpu = gpu_lock();
     let mut eng = engine(W, H, OutputMode::LinearHdr);
@@ -373,6 +415,112 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
     assert!(failures.is_empty(), "tiers against the truth:\n  {}", failures.join("\n  "));
 }
 
+/// The air out of a table (docs/parts/atmosphere.md, "The table"). No tier has a say in it, and in each regime it is nearer to
+/// the truth than the best of them.
+#[test]
+fn e2e_atmosphere_out_of_a_table_matches_the_f64_reference() {
+    // Measured (largest, mean) error, percent.
+    let measured = |r: Regime| match r {
+        Regime::SpaceDay => (1.87, 0.18),
+        Regime::SpaceLowSun => (4.00, 0.93),
+        Regime::Aircraft => (1.01, 0.27),
+        Regime::GroundAwayFromSun => (0.88, 0.16),
+        Regime::GroundTowardSun => (0.97, 0.29),
+        Regime::GroundTwilight => (3.23, 1.75),
+    };
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let mut errors: Vec<[Vec<f64>; 2]> = REGIMES.iter().map(|_| Default::default()).collect();
+    for (scene, samples) in samples() {
+        let [table, tier3] = [TABLE, Features::ATMOSPHERE].map(|features| shoot(&mut eng, &scene.view, features, 3));
+        assert_eq!((table.stats.passes, tier3.stats.passes), (2, 1), "{}", scene.name);
+        let mut of_scene = Vec::new();
+        for s in samples.iter().filter(|s| s.truth.rgb.iter().any(|&c| c >= FLOOR)) {
+            let regime = &mut errors[REGIMES.iter().position(|&r| r == s.regime).unwrap()];
+            for (errors, shot) in regime.iter_mut().zip([&table, &tier3]) {
+                errors.push(error(shot.at(s.x, s.y), &s.truth));
+            }
+            of_scene.push(error(table.at(s.x, s.y), &s.truth));
+        }
+        let (max, all) = (of_scene.iter().copied().fold(0.0, f64::max), of_scene.iter().sum::<f64>());
+        println!(
+            "table  {:26} {:4} px  max {:>7}  mean {:>7}",
+            scene.name,
+            of_scene.len(),
+            percent(max),
+            percent(all / of_scene.len() as f64)
+        );
+    }
+    let mut failures = Vec::new();
+    for (regime, both) in REGIMES.iter().zip(&errors) {
+        let [(max, mean), (_, tier3)] = both.each_ref().map(|errors| {
+            let max = errors.iter().copied().fold(0.0, f64::max);
+            (100.0 * max, 100.0 * errors.iter().sum::<f64>() / errors.len() as f64)
+        });
+        println!("table  {:18} {:4} px  max {max:.2}%  mean {mean:.2}% (tier 3: {tier3:.2}%)", format!("{regime:?}"), both[0].len());
+        let (max_then, mean_then) = measured(*regime);
+        if max > max_then * MARGIN || mean > mean_then * MARGIN {
+            failures.push(format!("{regime:?}: max {max:.2}% mean {mean:.2}%, it was {max_then}% and {mean_then}%"));
+        }
+        if mean >= tier3 {
+            failures.push(format!("{regime:?}: no closer to the truth than tier 3: {mean:.2}% and {tier3:.2}% on average"));
+        }
+    }
+    assert!(failures.is_empty(), "the table left the truth:\n  {}", failures.join("\n  "));
+}
+
+/// The same from every height and under every sun, to every side, through wide lenses and long ones. The table has the same rows and
+/// columns for all of that, so there could be a place where they are too far apart.
+#[test]
+fn e2e_atmosphere_out_of_a_table_holds_everywhere() {
+    // Measured, percent.
+    const LARGEST: f64 = 8.0;
+    const MEAN: f64 = 0.6;
+    const HEIGHTS: [f64; 13] = [2.0, 300.0, 3.0e3, 1.0e4, 3.0e4, 9.9e4, 1.01e5, 4.0e5, 2.0e6, 6.4e6, 5.7e7, 3.8e8, 2.9e10];
+    // How high the sun stands where the viewer is, in degrees: around the horizon near the ground, and anywhere from space.
+    const NEAR: [f64; 10] = [85.0, 45.0, 20.0, 8.0, 3.0, 0.5, -1.0, -3.0, -6.0, -12.0];
+    const FAR: [f64; 7] = [80.0, 45.0, 15.0, -10.0, -35.0, -60.0, -80.0];
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let mut rng = Rng(0x7461_626c_65);
+    let (mut worst, mut sum, mut n, mut views) = ((0.0, String::new()), 0.0, 0, 0);
+    for height in HEIGHTS {
+        for sun in if height < 5.0e6 { &NEAR[..] } else { &FAR } {
+            let (lat, lon, azimuth) = (rng.range(-89.0, 89.0), rng.range(-180.0, 180.0), rng.range(0.0, 360.0));
+            // How large the Earth looks from there: so far around straight down it reaches.
+            let earth = (1.0 / (1.0 + height / WGS84_A)).asin().to_degrees();
+            // Towards the sun, wide; away from it or to a side, through any lens. The horizon is in all of them. (A pixel is no
+            // smaller than 3.3e-6 radians, as in the test below.)
+            let lens = [1.0, 0.3, 0.03, 0.001][views / 2 % 4] * earth;
+            for (heading, lens) in [(rng.range(-20.0, 20.0), 70.0f64.min(2.3 * earth)), (rng.range(60.0, 300.0), lens.max(0.0091))] {
+                let pitch = earth - 90.0 + rng.range(-0.3, 0.3) * lens;
+                let v = at(lat, lon, height, azimuth + heading, pitch, lens, sun_at(lat, lon, *sun, azimuth));
+                let shot = shoot(&mut eng, &v, TABLE, 0);
+                let at: Vec<(u32, u32)> = judged_pixels(&v).into_iter().skip(views % 16).step_by(16).collect();
+                for (&(x, y), r) in at.iter().zip(truth::pixels(&EARTH, &v, &at, Quadrature::DEFAULT)) {
+                    if r.length > 0.0 && r.lowest_height <= TOP_REGION && r.rgb.iter().any(|&c| c >= FLOOR) {
+                        let e = error(shot.at(x, y), &r);
+                        if e > worst.0 {
+                            worst = (e, format!("({x}, {y}) from {height} m, sun {sun} degrees high, lens {lens:.2}, lat {lat:.1}"));
+                        }
+                        (sum, n) = (sum + e, n + 1);
+                    }
+                }
+                views += 1;
+            }
+        }
+    }
+    let mean = sum / f64::from(n) * 100.0;
+    println!("table  {n} px in {views} views from everywhere: max {} at {}, mean {mean:.2}%", percent(worst.0), worst.1);
+    assert!(n > 2_500 && views == 2 * (9 * 10 + 4 * 7), "only {n} pixels in {views} views");
+    assert!(
+        worst.0 * 100.0 < LARGEST * MARGIN && mean < MEAN * MARGIN,
+        "off by {} at {}, {mean:.2}% on average",
+        percent(worst.0),
+        worst.1
+    );
+}
+
 /// The air at the globe's edge from farther and farther away, through longer and longer lenses.
 /// In `f32` a place on the ray, counted from the viewer, is as coarse as the distance is large:
 /// computed like that, pixels were off by up to 88% from 157 radii, and from 600 there was up to
@@ -385,7 +533,7 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
 fn e2e_atmosphere_is_as_exact_from_far_away() {
     // Measured: the largest error of tier 3, and the largest and mean one with many steps, percent. (On
     // a driver that rounds light and on one that cuts it, whichever is more.)
-    let measured = [(3.0, 1.22, 0.08, 0.030), (60.0, 1.30, 0.09, 0.031), (157.0, 1.31, 0.09, 0.032), (600.0, 0.77, 0.08, 0.027)];
+    let measured = [(3.0, 1.08, 0.08, 0.030), (60.0, 1.05, 0.09, 0.031), (157.0, 1.06, 0.09, 0.031), (600.0, 0.40, 0.08, 0.027)];
     let _gpu = gpu_lock();
     let mut eng = engine(W, H, OutputMode::LinearHdr);
     let mut failures = Vec::new();
@@ -474,7 +622,7 @@ fn e2e_atmosphere_forward_scattering_peak_toward_the_sun() {
     let mut failures = Vec::new();
     // The sun this far below the camera's horizontal, ahead of it; measured
     // largest error, percent.
-    for (depression, measured) in [(13.0, 2.16), (15.0, 2.15), (17.0, 2.71)] {
+    for (depression, measured) in [(13.0, 1.44), (15.0, 1.09), (17.0, 0.77)] {
         let limit = measured / 100.0 * MARGIN;
         let toward = limb_and_sun(depression);
         // The sun mirrored about the vertical where the view axis grazes the
@@ -535,14 +683,14 @@ fn e2e_atmosphere_ground_radiance_follows_beer_lambert() {
     // reference, percent. The closed form itself is good to 0.03% down to 20°
     // and to 0.3% at 10°; below that only the reference can judge.
     for (elevation, to_closed_form, to_reference) in [
-        (90.0, Some(0.49), 0.50),
-        (60.0, Some(0.57), 0.58),
-        (45.0, Some(0.68), 0.69),
-        (30.0, Some(1.02), 1.03),
-        (20.0, Some(1.44), 1.46),
-        (10.0, Some(2.71), 2.48),
-        (5.0, None, 3.58),
-        (2.0, None, 2.68),
+        (90.0, Some(0.14), 0.13),
+        (60.0, Some(0.16), 0.15),
+        (45.0, Some(0.23), 0.22),
+        (30.0, Some(0.29), 0.28),
+        (20.0, Some(0.37), 0.37),
+        (10.0, Some(0.40), 0.66),
+        (5.0, None, 1.12),
+        (2.0, None, 0.63),
     ] {
         let closed_limit = to_closed_form.map_or(f64::INFINITY, |e: f64| e / 100.0 * MARGIN);
         let limit = to_reference / 100.0 * MARGIN;
@@ -588,6 +736,14 @@ fn e2e_atmosphere_ground_radiance_follows_beer_lambert() {
 
 /// After sunset the planet's shadow climbs the sky opposite the sun. A ray
 /// that stays below its edge meets no sunlight at all: exactly black.
+///
+/// These pictures have to show the edge, or black would say nothing: there is light above it. That is
+/// counted in red. It was counted in blue at first, more than 300 pixels in the four tiers together,
+/// and no picture can hold any there. All the sunlight that comes here has crossed the air close to
+/// the ground, and the brightest blue of all 756 pixels above the edge is 2.0e-8, a third of the
+/// smallest number that a half float has. With 1024 x 128 samples the shader shows blue in none of them
+/// either. The 504 that were counted were false light of tiers 0 and 1, whose steps are too long to
+/// meet the densest air on the way to the sun. Red there is, in 693 of the 756.
 #[test]
 fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
     let _gpu = gpu_lock();
@@ -609,12 +765,13 @@ fn e2e_atmosphere_sky_in_the_planets_shadow_is_black() {
                         assert_eq!(g[..3], [0.0; 3], "tier {tier}: light in the shadow at ({x}, {y}), sun {depression}° down at {lat}°N");
                         dark += 1;
                     } else if !r.ground {
-                        lit += (g[2] > 0.0) as u32;
+                        lit += (g[0] > 0.0) as u32;
                     }
                 }
             }
         }
     }
     println!("shadow: {dark} sky pixels exactly black, {lit} lit ones above its edge");
-    assert!(dark > 5_000 && lit > 300, "{dark} pixels in the shadow, {lit} above it");
+    // Measured: 2782, and 2835 as long as the tiers went to the sun in steps.
+    assert!(dark > 5_000 && lit > 2_500, "{dark} pixels in the shadow, {lit} lit ones above it");
 }

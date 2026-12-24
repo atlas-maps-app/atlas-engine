@@ -1,8 +1,0 @@
-# Of several tests of a file that go by the clock only the first runs alone.
-file: xtask/src/beside.rs
-killed-by: -p xtask what_measures_time_is_taken_out_of_its_file
---- find
-    let (long, alone) = (of(&LONG), of(&ALONE));
---- replace
-    let (long, alone) = (of(&LONG), of(&ALONE).into_iter().take(1).collect::<Vec<_>>());
---- end

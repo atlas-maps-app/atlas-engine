@@ -16,7 +16,7 @@ use atlas_globe::MAX_TIER;
 use atlas_window::Window;
 
 /// The parts that there are, a bit each, up to the newest one.
-const PARTS: u32 = 2 * Features::RELIEF.0 - 1;
+const PARTS: u32 = 2 * Features::AIR_TABLE.0 - 1;
 
 /// Where the flight begins, and with which camera: where the options say, or where it was when the
 /// system ended the program.

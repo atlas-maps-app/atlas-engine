@@ -26,7 +26,8 @@ const SIZE: (u32, u32) = (160, 100);
 /// What the program has switched on by itself, but for the land and the names, which there are none of in this
 /// picture, and the aurora. And the same without stars.
 const WITH: Features = WITHOUT.with(Features::STARS);
-const WITHOUT: Features = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
+const WITHOUT: Features =
+    Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
 
 /// A program with this place, time and exposure.
 fn atlas(program: &Path) -> Command {

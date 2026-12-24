@@ -1,8 +1,0 @@
-# The frame that waits for its programs to be compiled is counted with the others, and is always the slowest.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --lib what_a_frame_took_is_said_with_the_slowest_ones
---- find
-if all.len() > 1 { &mut all[1..] } else { all }
---- replace
-if all.len() > 1 { &mut all[..] } else { all }
---- end

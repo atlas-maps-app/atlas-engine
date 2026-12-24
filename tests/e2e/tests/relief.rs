@@ -40,9 +40,8 @@ fn both(eng: &mut Engine, view: &View) -> [Shot; 2] {
 }
 
 /// How far from a slope of these hills to the east or to the north the one may be that is drawn there. The cells that are
-/// read are `cell` metres wide at the most, and those that are mixed lie `reach` of them apart, across and up. (At a corner of
-/// the cube only three faces meet, and of four cells one is missing.)
-fn exact(hills: &Hills, slope: f64, lat: f64, cell: f64, reach: f64, corner: bool) -> f64 {
+/// read are `cell` metres wide at the most, and those that are mixed lie `reach` of them apart, across and up.
+fn exact(hills: &Hills, slope: f64, lat: f64, cell: f64, reach: f64) -> f64 {
     let [steepest, changes, bends] = hills.most();
     // So far apart are the places that are mixed, at the most: from corner to corner of a square.
     let way = 2f64.sqrt() * cell * reach;
@@ -50,11 +49,8 @@ fn exact(hills: &Hills, slope: f64, lat: f64, cell: f64, reach: f64, corner: boo
     let turns = (way * lat.tan().abs() / WGS84_A).min(2.0);
     let apart = way * (changes + steepest / WGS84_A) + turns * steepest;
     // The root of each is mixed, and that is off by a quarter of it at the most. And how much is taken of each is right to a
-    // 16th, across, up, and from size to size. Of the cell that is missing at a corner it is a quarter at the most. The
-    // mean of the other three should be there, says the specification, but a driver may mix them in any other way
-    // (https://docs.vulkan.org/spec/latest/chapters/textures.html, "Cube Map Edge Handling").
-    let missing = if corner { 0.25 } else { 0.0 };
-    let mixed = (0.25 + 3.0 / 16.0 + missing) * apart;
+    // 16th, across, up, and from size to size.
+    let mixed = (0.25 + 3.0 / 16.0) * apart;
     // Between two places, and within a cell, slopes are not on a straight line. (Mixed along a curve they are off by as much
     // everywhere as they are half way between two cells else.)
     let bent = (2.0 / 8.0 + 2.0 / 24.0) * bends * cell * cell + 2.0 * steepest * (cell / WGS84_A).powi(2);
@@ -114,10 +110,8 @@ fn as_light_as_its_slope_says(
             // How large the cells are that such a pixel reads. (That it does is what another test is about.)
             let wide = pixel_wide(&view, ray, at);
             let unit = to_unit(at);
-            let unit = [unit.x, unit.y, unit.z].map(f64::abs);
-            let largest = unit.iter().fold(0.0, |most: f64, way| most.max(*way));
             let slant = (-ray.normalize().dot(at.normalize())).max(0.05);
-            let long = wide / slant * largest.powf(-1.5) * 1.05;
+            let long = wide / slant * unit.x.abs().max(unit.y.abs()).max(unit.z.abs()).powf(-1.5) * 1.05;
             let cells = if long < CELL { CELL } else { CELL * 2f64.powf((long / CELL).log2().ceil()) };
             // (At the edge of the globe a pixel is so long that what it reads says little about the place.)
             if cells > 16.0 * CELL {
@@ -127,11 +121,9 @@ fn as_light_as_its_slope_says(
             let times = SEA * steeper(wide, CELL);
             // Four cells side by side are mixed, and more on one side if there are smaller ones among them; or nine, from close by.
             let reach = if long >= CELL { 1.5 } else { [1.0, 2.0][usize::from(long < 0.27 * CELL)] };
-            // Whether it is less than a cell to two edges of a face. (From the middle of a face to its edge it is the radius of the Earth.)
-            let corner = unit.iter().all(|way| way / largest > 1.0 - cells / WGS84_A);
             let [east, north] = east_north(at).map(|way| {
                 let slope = rises.dot(way);
-                [way * (slope * times), way * (exact(hills, slope, lat, cells, reach, corner) * times)]
+                [way * (slope * times), way * (exact(hills, slope, lat, cells, reach) * times)]
             });
             // The least and the most light of ground that is drawn with slopes which are off by so much.
             let light = light_at(&view, at);
@@ -145,12 +137,7 @@ fn as_light_as_its_slope_says(
             let slack = 0.001 + 0.001 * (expected - 1.0).abs();
             let holds = most >= range[0] - slack && least <= range[1] + slack;
             assert!(holds, "view {n}, pixel {x}, {y}, at {at:?}: {least:.4} to {most:.4} instead of {expected:.4}, {range:.4?}");
-            seen += 1;
-            // (Around a pole east is another way in every cell, so less is known of its light. What holds there is asked for as
-            // well, but whether that says much is another question.)
-            if lat.abs() < 85f64.to_radians() {
-                (signal, noise) = (signal + (expected - 1.0).abs(), noise + (range[1] - range[0]) / 2.0);
-            }
+            (seen, signal, noise) = (seen + 1, signal + (expected - 1.0).abs(), noise + (range[1] - range[0]) / 2.0);
         }
         assert!(seen > 500, "view {n}: only {seen} pixels");
     }
@@ -312,8 +299,7 @@ fn bend(light: &[f64], size: Pixels, over: usize) -> f64 {
 /// and all of them together are seen as a lattice.) Where faces of the cube meet nothing jumps.
 ///
 /// This is the one test here that asks for more than Vulkan promises, 16 steps from texel to texel. With so few nothing is
-/// smooth from close by, whatever a program does. Nearly all GPUs have 256 (docs/parts/relief.md). And it asks for the mean of
-/// three cells where the fourth is missing, at a corner of the cube, which Vulkan only recommends.
+/// smooth from close by, whatever a program does. Nearly all GPUs have 256 (docs/parts/relief.md).
 #[test]
 fn e2e_light_has_no_bends_where_cells_meet() {
     let _gpu = gpu_lock();

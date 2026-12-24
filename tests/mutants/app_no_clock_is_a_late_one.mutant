@@ -1,8 +1,0 @@
-# A device without a clock is said to need more frames, and whoever draws more hears it again.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_a_frame_is_measured_by_the_clock_of_the_gpu_too
---- find
-                0 if timed && engine.swapchain().is_some() && a.frames < 3 =>
---- replace
-                0 if timed || a.frames < 3 =>
---- end

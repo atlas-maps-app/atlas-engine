@@ -1,0 +1,8 @@
+# The watch over the order of calls says nothing when a program samples an image that nobody has drawn to.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_what_programs_sample_has_been_written_before
+--- find
+self.image_of(view).is_some_and(empty)
+--- replace
+self.image_of(view).is_some_and(|image| image == 0 && empty(image))
+--- end

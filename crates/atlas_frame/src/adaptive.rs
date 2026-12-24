@@ -205,7 +205,7 @@ const SURE_RATIO: f64 = 0.51;
 const WATCH_FRAMES: u32 = 16;
 const _: () = assert!(WATCH_FRAMES <= UNDER_FRAMES, "a step up must not come before the last change has been understood");
 /// The largest ratio believed, less one, and the one assumed before any has
-/// been measured. The engine's tiers differ by 1.4 to 2.3.
+/// been measured. The engine's tiers differ by 1.3 to 1.8, and did by up to 2.3.
 const MAX_EXTRA: f64 = 2.0;
 /// Tiers this close (ratio less one) are not worth telling apart. A load that
 /// fell or rose at the moment of the change looks like that.
@@ -1030,18 +1030,20 @@ mod tests {
     // --- The ratio between neighbouring tiers (second review, findings 2, 3,
     // 5 and 7).
 
-    /// What the engine's tiers cost (14.4, 20.0, 29.4 and 68.1 ms, measured in
-    /// docs/parts/atmosphere.md) on a GPU where tier 2 takes `tier_2` T.
-    fn engine_costs(tier_2: f64) -> [f64; 4] {
-        [14.4, 20.0, 29.4, 68.1].map(|ms| ms / 29.4 * tier_2)
+    /// What the engine's tiers cost on a GPU where tier 2 takes `tier_2` T. First as they were measured when they
+    /// went to the sun in steps (14.4, 20.0, 29.4 and 68.1 ms). They were further apart then, and that is harder.
+    /// Then as they are now (101, 135, 181 and 316 ms of processor time, docs/parts/atmosphere.md).
+    fn engine_costs(tier_2: f64) -> [[f64; 4]; 2] {
+        [[14.4, 20.0, 29.4, 68.1], [101.0, 135.0, 181.0, 316.0]].map(|costs| costs.map(|ms| ms / costs[2] * tier_2))
     }
 
     #[test]
     fn a_stall_never_costs_a_tier_for_good() {
         // Second review, finding 2: with tier 2 at 0.9 T, tier 1 takes 0.61 T.
         // That is no headroom, and one stall cost tier 2 for ever.
-        for tier_2 in [0.85, 0.88, 0.90, 0.95, 1.0] {
-            let costs = engine_costs(tier_2);
+        for (tier_2, costs) in
+            [0.85, 0.88, 0.90, 0.95, 1.0].into_iter().flat_map(|tier_2| engine_costs(tier_2).map(|costs| (tier_2, costs)))
+        {
             for (begin, length, stall) in (1_000..1_016).flat_map(|b| (3..=8).flat_map(move |l| [(b, l, 3.0), (b, l, 600.0)])) {
                 let mut a = Adaptive::new(2, 3);
                 let log =
@@ -1063,7 +1065,7 @@ mod tests {
         // The same with every frame time off by up to 10 %, and three frames
         // of stall about every 5000. The controller before was away from the
         // first one on: 1 to 19 % of the frames at tier 2, now 88 to 96 %.
-        for seed in 1..=8 {
+        for (seed, costs) in (1..=8).flat_map(|seed| engine_costs(0.9).map(|costs| (seed, costs))) {
             let (mut rng, mut stall) = (Rng(seed), 0u32);
             let log = simulate(&mut Adaptive::new(2, 3), 100_000, |tier, _| {
                 if stall == 0 && rng.unit() < 1.0 / 5_000.0 {
@@ -1071,7 +1073,7 @@ mod tests {
                 }
                 let more = if stall > 0 { 3.0 } else { 0.0 };
                 stall = stall.saturating_sub(1);
-                t(engine_costs(0.9)[tier as usize] * (0.9 + 0.2 * rng.unit()) + more)
+                t(costs[tier as usize] * (0.9 + 0.2 * rng.unit()) + more)
             });
             assert!(log.frames_at[2] >= 80_000, "seed {seed}: {:?}", log.frames_at);
         }
@@ -1168,10 +1170,10 @@ mod tests {
 
     #[test]
     fn a_tier_that_never_fits_is_tried_less_and_less() {
-        // Tier 3 takes 1.27 T where tier 2 takes 0.55 T. Six tries, then one
+        // Tier 3 takes 1.27 T where tier 2 takes 0.55 T. (It did. Now it is 0.96 T, and fits.) Six tries, then one
         // every 4786 frames; the controller before made one every 1923.
         let mut a = Adaptive::new(2, 3);
-        let log = simulate(&mut a, 100_000, |tier, _| t(engine_costs(0.55)[tier as usize]));
+        let log = simulate(&mut a, 100_000, |tier, _| t(engine_costs(0.55)[0][tier as usize]));
         assert_eq!(log.ups[..6], [29, 92, 215, 458, 941, 1_904]);
         assert!(log.ups[5..].windows(2).all(|w| w[1] - w[0] > 4_500), "{:?}", log.ups);
         assert_eq!(log.ups.len(), 26);

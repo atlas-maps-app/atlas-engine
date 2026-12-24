@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
@@ -16,25 +16,36 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 const WITH_AIR: &str = "globe.frag with air";
+const WITH_TABLE: &str = "globe.frag with air out of a table";
 const WITH_LIGHTS: &str = "globe.frag with northern lights";
+const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
 
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 7] = [
+const EXCEPTIONS: [(&str, usize); 10] = [
     // Where a point of light is, how large and how bright. (There is room for two on both. Without points it keeps 8.)
     ("globe.vert", 30),
     // With light and shadow on the ground, land and the graticule. Without light and shadow it keeps 27, where it goes
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.
     ("globe.frag", 28),
-    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
-    // ground's light.
-    (WITH_AIR, 53),
-    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
-    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
-    // for them, it was 74.)
+    // At every step on the way through the air it works out how deep that is towards the sun or the Moon. The ray is
+    // kept for it, what came together so far, and how the light of both turns into the ray. (Without a Moon 38. When
+    // it went to the sun in steps, too, and kept the light on the ground, it was 53.)
+    (WITH_AIR, 42),
+    // With a table the air costs no loop, and is read when all of the ground is done. So all that is kept for it on the
+    // ground is where in the table that is, and where in that of the Moon's light. (Read before the ground, with all that
+    // came out of it kept, it was 34.)
+    (WITH_TABLE, 31),
+    // Where in both tables which ray is, which is worked out for the corners: once for a picture, and for each star.
+    (CORNERS_WITH_TABLE, 39),
+    // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
+    // the ground and the air had to be kept for them, it was 74.)
     (WITH_LIGHTS, 56),
+    // At every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning,
+    // and what came together so far. It runs for no more than the 6,144 texels of a table, and not for every picture.
+    ("air_table.frag", 39),
     // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
     // and keeps the first while it is at the second. (There is room for two on both.)
     ("land.vert", 32),
@@ -63,7 +74,9 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 6] = [
+    let whole: [(&'static str, &[u32]); 8] = [
+        ("air_table.vert", &AIR_TABLE_VERT),
+        ("air_table.frag", &AIR_TABLE_FRAG),
         ("land.vert", &LAND_VERT),
         ("cover.vert", &COVER_VERT),
         ("line.vert", &LINE_VERT),
@@ -114,12 +127,14 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
         let settings = &key.spec[..key.spec_len as usize];
         // To the one for corners most sets are the same, and to a pixel a star is what a planet is.
         let vert = atlas_spirv::cut(&GLOBE_VERT, settings, &mut room).unwrap();
+        let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
         if corners.insert(vert.to_vec()) {
-            count(&mut most, "globe.vert", vert);
+            count(&mut most, if table { CORNERS_WITH_TABLE } else { "globe.vert" }, vert);
         }
         if !features.contains(Features::STARS) {
             let name = match features {
                 _ if features.contains(Features::AURORA) => WITH_LIGHTS,
+                _ if table => WITH_TABLE,
                 _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
                 _ => "globe.frag",
             };

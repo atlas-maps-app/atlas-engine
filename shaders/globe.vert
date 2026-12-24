@@ -1,7 +1,9 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Globe pass, vertex stage: one screen-covering triangle, no vertex buffers. It
 // says where the middle of the picture is: a pixel finds its ray from where it is
-// itself (globe.frag, `main`), so nothing here is interpolated.
+// itself (globe.frag, `main`), so nothing here is interpolated. With a table of the
+// picture's air it says where in that which ray is, too (air.glsl).
 //
 // With points of light in the sky (docs/parts/planets.md) there is one more
 // triangle for each of them, just large enough for its light. The fragment stage
@@ -19,6 +21,7 @@ layout(constant_id = 15) const bool F_POINTS = true;
 layout(constant_id = 16) const float FAINTEST = 3e-4;
 layout(constant_id = 17) const bool F_STARS = true; // not without points
 layout(constant_id = 18) const bool F_RELIEF = true;
+layout(constant_id = 20) const bool F_AIR_TABLE = true; // (see globe.frag)
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // where the viewer is              (see globe.frag)
@@ -61,6 +64,15 @@ layout(location = 3) flat out vec4 v_glare;
 // To the upper left of the picture, in ECEF. Light on the ground comes from there (docs/parts/relief.md),
 // and from half way up the sky, so that this is sqrt(1/2) long.
 layout(location = 4) flat out vec3 v_upper_left;
+// Only with a table of the air (`Air` in air.glsl).
+layout(location = 5) flat out vec4 v_air_ground;
+layout(location = 6) flat out vec4 v_air_sky;
+layout(location = 7) flat out vec4 v_air_side;
+// And only with the Moon: that of its light has the same rows, and columns of its own.
+layout(location = 8) flat out vec4 v_moon_columns; // of rays to the ground, and of rays to the sky
+layout(location = 9) flat out vec4 v_moon_side;
+
+#include "air.glsl"
 
 // Of glare nobody misses this much: a step and a half on the screen.
 const float FAINTEST_GLARE = 2e-3;
@@ -79,7 +91,7 @@ void main() {
     vec2 ndc = around;
     vec3 r = pc.cam_r.xyz, u = pc.cam_u.xyz, f = pc.cam_f.xyz;
     // Pixels are square where the Earth is no unit sphere.
-    const vec3 TO_ECEF = vec3(1.0, 1.0, 0.9966471893352525);
+    const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
     vec3 right = r * TO_ECEF, above = u * TO_ECEF, front = f * TO_ECEF;
     vec2 half_a_screen = vec2(length(right), length(above));
     // (There is a whole number of pixels, so this is exact.)
@@ -91,6 +103,21 @@ void main() {
         int quarters = gl_InstanceIndex;
         float up = float(1 - (quarters & 2)), aside = float(((quarters + 1) & 2) - 1);
         v_upper_left = sqrt(0.5) * (above * (up / half_a_screen.y) + right * (aside / half_a_screen.x));
+    }
+    if (F_AIR_TABLE) {
+        // (Where the viewer is, also if the constants say something else, for he is far away.)
+        bool is_far = pc.cam_o.w > FAR;
+        vec3 o = pc.cam_o.xyz - (is_far ? pc.cam_o.w - AHEAD : 0.0) * f;
+        float c = is_far ? dot(o, o) - 1.0 : pc.cam_o.w;
+        Air air = air_of(o, c, pc.sun.xyz);
+        v_air_ground = air.ground;
+        v_air_sky = air.sky;
+        v_air_side = air.side;
+        if (F_MOON) {
+            air = air_of(o, c, normalize(pc.moonlight.xyz * TO_ECEF));
+            v_moon_columns = vec4(air.ground.xy, air.sky.xy);
+            v_moon_side = air.side;
+        }
     }
     if (F_POINTS) {
         v_point = vec3(0.0);

@@ -28,8 +28,13 @@ read back and judged. Four kinds of judgement, in order of preference:
      ray, limb sizes from closed forms, graticule lines from the forward
      projection of geodetic positions.
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
-     The converged shader matches it within 0.14%, tier 3 within 2% to 18%
+     The converged shader matches it within 0.14%, tier 3 within 1% to 18%
      depending on the regime.
+   - `walks.rs`: light that turns any number of times, by random walks from the eye to the sun.
+     Each answer comes with its error. They are held against published numbers for layers of air
+     and haze, against the light that an all white Earth may not lose, and for the first turn
+     against the reference above. What they will judge is not in the engine yet
+     ([atmosphere](parts/atmosphere.md#light-that-turns-more-than-once)).
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
@@ -128,7 +133,7 @@ another application's bundle is loaded into the test process. Set
 
 The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs` and
 `relief.rs`, all in `crates/atlas_app/tests`)
-open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
+open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
 
@@ -148,28 +153,11 @@ not keep eight processors busy with that.
   four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
   they started took together at the most, looked at once a second.
 - **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
-  those. A file that draws is taken for the longer the more loops it has.
-- **Two long tests have a process of their own** (`LONG`), beside the rest of their file, and they begin.
-  That file took 627 s in one run, the next longest 360 s, and all of them together 3,331 s. By these times 5 at
-  a time are done in 812 s with that file in one piece, and in 700 s like this. The best there is would be 666 s,
-  and the order in which cargo names the files 1,014 s.
-- **What asks a clock runs alone,** one after the other when all others are done: what measures how long
-  something takes, and a window that has some seconds to itself (`live 2` in its script). `ALONE` lists these,
-  a file or a single test of one. `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not
-  in it.
-- **All other windows run beside the rest.** Their scripts go by numbers of pictures, and the program draws them
-  whether or not somebody sees the window. Four that covered each other were done in 9.9 s, and one alone in
-  4.1 s, with the same pictures to the last byte.
-- **The driver has as many threads as it likes.** On the CPU that is one for each processor, so 5 files at a time
-  bring 40 to eight processors. Fewer were tried. On the machine where this is written 2 for each took 3% less
-  time, which is less than two runs of the same differ. On GitHub's, with four processors, 3 to 6 files at a time
-  and 1, 2 or all threads took 854 to 1,537 s with SwiftShader and 600 to 875 s with Mesa. But the same choice,
-  tried twice, was 44% and 21% apart, and the best on either machine was the fourth of eight on the other. Whoever
-  tries it again needs a better way to measure first.
-- **None of them has cargo run a program.** Cargo puts it in its place anew every time. A Mac checks the file of a
-  program that begins, and ends the program without a word if the file is gone at that moment. The test of the
-  application bundle needs the developer tool, and it runs twice, with what ships and without it. The runner is
-  that tool, and says where it is (`ATLAS_XTASK`). Only without a runner the test asks cargo.
+  those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
+  take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
+- **What asks a clock runs alone,** one file after the other when all others are done: windows, and what
+  measures how long something takes. `ALONE` lists these, a file or a single test of one.
+  `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not in it.
 - **What fails beside others runs once more, alone, and that counts.** A driver on the CPU that has to share it
   may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
   last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same
@@ -218,8 +206,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
-own calculates, and those
+That is 80 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
 
@@ -374,8 +361,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out twelve tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those twelve, have to be complete (`rules.rs`).
+  leaves out eleven tests that have the driver answer something wrong: only a build for tests can do
+  that. Its lists, of the files with such tests and of those eleven, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there
@@ -406,7 +393,7 @@ mapped) so a failure can be looked at.
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
-| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
+| Atmosphere | `f64` reference (the model, and every tier by regime), the formula for the way to the sun against 128 steps, forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; out of a table: the same reference in every regime and from everywhere, a thousand steps along each pixel's ray, when it is filled and for how much, no leap while the sun sets or night falls under a Moon; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |

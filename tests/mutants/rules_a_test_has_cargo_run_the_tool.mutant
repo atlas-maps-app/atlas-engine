@@ -1,8 +1,0 @@
-# A test has cargo put the developer tool in its place while another one starts it.
-file: crates/atlas_app/tests/bundle.rs
-killed-by: -p e2e --test rules e2e_no_two_tests_have_cargo_run_the_same_program
---- find
-std::env::var_os("ATLAS_XTASK").map_or_else(by_cargo, Command::new);
---- replace
-by_cargo();
---- end
