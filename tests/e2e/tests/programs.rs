@@ -47,6 +47,7 @@ const LINES: Features = Features::RIVERS.with(Features::BORDERS);
 const POINTS_AND_MOON: Features = Features::MOON.with(Features::PLANETS);
 /// Those that are on the land, and nothing without it.
 const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
+const SUN_STEPS: u32 = 3;
 const OUTPUT_MODE: u32 = 4;
 /// Where a program keeps what it is connected with, but for buffers, and where it keeps those (storage
 /// classes).
@@ -194,7 +195,8 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             let [vert, frag] = &programs[..] else { panic!("{what}: {} programs instead of one for each stage", programs.len()) };
             let is_on = |(part, _): &(Features, u32)| if *part == Features::PLANETS { points } else { features.contains(*part) };
             let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
-            fixed.push((OUTPUT_MODE, output.encoding()));
+            // (In every tier a formula says how deep the air is on the way to the sun: one step.)
+            fixed.extend([(OUTPUT_MODE, output.encoding()), (SUN_STEPS, 1)]);
             let mut fixed_vert: Vec<(u32, u32)> = of_vert.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
             fixed_vert.push((F_STARS, stars));
             *kinds.entry(fixed_vert.clone()).or_insert(0) += 1;

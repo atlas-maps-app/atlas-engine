@@ -47,17 +47,18 @@ fn a_picture_waits_for_those_before_it() {
 
 #[test]
 fn a_picture_takes_the_weak_phone_what_was_reckoned() {
-    // A reviewer's sums: with nothing but ground or air tier 0 takes 54 cycles for a pixel on two cores of
-    // 950 MHz, and 215,508 corners of triangles take 1 to 2 ms.
+    // A reviewer's sums: with nothing but ground or air tier 0 takes 50 cycles for a pixel on two cores of
+    // 950 MHz, and 215,508 corners of triangles take 1 to 2 ms. (It was 54, and 634 ms at tier 3, as long as the
+    // tiers went to the sun in steps.)
     let takes = |display: (u32, u32), tier, seen: Moment| {
         let phone = Phone { display, noise: 0.0, hiccups: 0.0, ..PHONES[1] };
         phone.work(&seen, tier, &mut Dice::new(1)) * 1.0e3
     };
     let (all, full, small) = (Moment { ground: ALL_RAYS, ..Moment::default() }, (1080, 2400), (720, 1600));
     let near = |found: f64, reckoned: f64| assert!((found / reckoned - 1.0).abs() < 0.01, "{found} ms, not {reckoned}");
-    near(takes(full, 0, all), 1080.0 * 2400.0 * 54.0 / (2.0 * 950.0e6) * 1.0e3);
-    near(takes(small, 0, Moment { ground: 500, air: ALL_RAYS - 500, ..all }), 720.0 * 1600.0 * 54.0 / (2.0 * 950.0e6) * 1.0e3);
-    near(takes(full, 3, all), 634.0);
+    near(takes(full, 0, all), 1080.0 * 2400.0 * 50.0 / (2.0 * 950.0e6) * 1.0e3);
+    near(takes(small, 0, Moment { ground: 500, air: ALL_RAYS - 500, ..all }), 720.0 * 1600.0 * 50.0 / (2.0 * 950.0e6) * 1.0e3);
+    near(takes(full, 3, all), 260.0);
     // What is in a third of the picture costs a third.
     let third = Moment { aurora: ALL_RAYS / 3, ..all };
     near(takes(full, 0, third) - takes(full, 0, all), 1080.0 * 2400.0 * 5_500.0 / 61.0e9 * 1.0e3 / 3.0);

@@ -6,7 +6,7 @@ use atlas_frame::adaptive::Adaptive;
 use atlas_geo::sun::sun_direction_ecef;
 use atlas_globe::MAX_TIER;
 use pace::flights::{ALL_RAYS, Flight, Moment, flights};
-use pace::phone::{Governor, PHONES, Phone};
+use pace::phone::{Governor, PHONES, Phone, Prices};
 use pace::score::Score;
 use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, Picture, SUN_MOVED, fly};
 
@@ -53,11 +53,14 @@ fn a_tier_is_tried_as_soon_as_promised() {
 #[test]
 fn tiers_change_as_rarely_as_promised_on_any_phone() {
     // Real flights, chance, and a governor in between; from a phone for which nothing fits to one for
-    // which all does.
+    // which all does. The harder a tier is to tell from the next, the more it is tried in vain: today's take 1.4 to 1.8 times
+    // what the one below takes, and cross 5 times at the most. As long as they went to the sun in steps
+    // it was up to 2.9 times, and up to 38 times on a flight of ten minutes. So that is flown, too.
+    let in_steps = Prices { air: [1_356.0, 2_570.0, 4_664.0, 14_560.0], ..PHONES[1].prices };
     let flights = flights();
     let mut most = 0;
-    for step in 0..16 {
-        let phone = Phone { speed: 40.0e9 * f64::from(1u32 << (step / 2)) * [1.0, 1.4][step as usize % 2], ..PHONES[1] };
+    for (step, prices) in (0..16).flat_map(|step| [(step, PHONES[1].prices), (step, in_steps)]) {
+        let phone = Phone { speed: 40.0e9 * f64::from(1u32 << (step / 2)) * [1.0, 1.4][step as usize % 2], prices, ..PHONES[1] };
         for flight in &flights {
             let pictures = fly(flight, &phone, 7).pictures;
             let tiers: Vec<u8> = pictures.iter().filter(|picture| picture.moving).map(|picture| picture.tier).collect();

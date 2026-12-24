@@ -2,11 +2,11 @@
 
 Single scattering, ray-marched in the globe's fragment shader: Rayleigh, Mie
 (Henyey-Greenstein) and ozone absorption in a 100 km shell around the WGS84
-ellipsoid. Sun optical depth is marched per view sample with quadratically
-spaced samples. The planet's shadow is hard. Whether a sample lies in it is
-decided by exact ray/ellipsoid intersection (in `f64` the same formula agrees
-with ECEF at all of 200 000 random points); where the edge falls between two
-samples it is not resolved.
+ellipsoid. How deep the air is from a sample to the sun, a formula says
+([below](#the-way-to-the-sun)). The planet's shadow is hard. Whether a sample
+lies in it is decided by exact ray/ellipsoid intersection (in `f64` the same
+formula agrees with ECEF at all of 200 000 random points); where the edge falls
+between two samples it is not resolved.
 
 ## Model
 
@@ -42,21 +42,56 @@ sphere, see globe.md). Angles and lengths do not survive that scaling, so:
 
 The ground's Lambert term uses the true normal and the true sun direction.
 
+## The way to the sun
+
+Every sample along the view ray has to know how deep the air is from there to
+the sun. The tiers went there in 2, 3, 4 and 8 steps, from each of their
+samples. That was most of their work, and in twilight and from 10 km most of
+their error. Now a formula says it, for the whole way in one
+(`depth_to_space` in `shaders/globe.frag`):
+
+- Along a straight line the square of the distance from the Earth's centre is a
+  parabola, and a height is about half of what that square is above 1. So
+  whatever gets thinner as exp(-height / H) is a bell curve along the line. The
+  rest of such a curve from a place on, over its value there, is the ratio of
+  Mills, here as a fraction that is within 7.4e-5 of it.
+- Where the sun is below the horizontal the way goes down before it goes up:
+  the whole curve but for the rest on the other side. How high its lowest place
+  is has to be known better (c / 2 - c² / 8, for c = |p|² - 1), and the line
+  goes around a larger ball there, so it stays low for longer.
+- Ozone gets denser and thinner in straight lines over the height. That is a sum
+  of three parabolas along the line, each from the place on to where the line
+  leaves a ball.
+
+Held against 128 steps in its place it is 0.21% off on average and 1.23% at
+most, over 5278 pixels in 21 scenes
+(`e2e_atmosphere_formula_to_the_sun_is_as_good_as_many_steps`). It takes the
+Earth for a ball on that way, so heights are up to 0.34% too large there. The
+steps are still in the program, for more than one of them: with 1024 x 128
+samples it has to come to the truth (see "Accuracy"), and that is how the
+formula is held against them.
+
+The program keeps fewer numbers at a time, too: 42 where most of them are alive
+instead of 53, and 38 without the Moon instead of 49 (see
+[phones](../PHONES.md#how-many-numbers-a-program-keeps)). For the formula needs
+fewer than the steps did, and the air comes before the ground now, so that nothing
+of the ground has to be kept on the way through it.
+
 ## Quality tiers
 
 `ATMOSPHERE_TIERS` sets the sample counts through specialization constants;
 with the part off no path in the shipped SPIR-V leads to its code
-(`e2e_disabled_parts_are_unreachable_in_the_gpu_program`). A pixel that shows
-sky costs
-`view * (1 + sun)` density evaluations; one that shows ground costs `sun` more,
-for the sunlight on the ground.
+(`e2e_disabled_parts_are_unreachable_in_the_gpu_program`). One sample towards the
+sun stands for the formula. A pixel that shows sky looks at the air
+`view * (1 + sun)` times; one that shows ground once more, for the sunlight on the
+ground.
 
-| tier | view x sun samples | density evaluations, sky pixel | ground pixel |
+| tier | view x sun samples | looks at the air, sky pixel | ground pixel |
 |------|--------------------|-----|-----|
-| 0 | 6 x 2 | 18 | 20 |
-| 1 | 10 x 3 | 40 | 43 |
-| 2 | 16 x 4 | 80 | 84 |
-| 3 | 32 x 8 | 288 | 296 |
+| 0 | 6 x 1 | 12 | 13 |
+| 1 | 10 x 1 | 20 | 21 |
+| 2 | 16 x 1 | 32 | 33 |
+| 3 | 32 x 1 | 64 | 65 |
 
 ## Accuracy
 
@@ -77,93 +112,128 @@ radiance of 1e-4 they are relative to 1e-4.
 **The model.** With 1024 x 128 samples the shader equals the reference within
 0.14% (mean 0.03%) over 5278 pixels in 21 scenes, from 2 m to 4 radii, equator
 to poles, day to night. Storing a half float accounts for 0.05% of that. What
-each correction above is worth, as the largest error without it:
+each correction above is worth there, as the largest error without it:
 
-| without | converged shader | tier 3 |
-|---------|------------------|--------|
-| all four (the shader before) | 30.5% (twilight, sun 2° down) | 33.3% |
-| sun direction mapped | 30.2% | 32.9% |
-| height factor | 3.5% (limb at 78 km) | 3.5% there, instead of 2.0% |
-| real scattering angle | 0.64% (0.30% if both directions are taken in unit space) | lost in its own error |
-| length factor per ray | 0.40% | lost in its own error |
+| without | converged shader |
+|---------|------------------|
+| all four (the first shader) | 30.5% (twilight, sun 2° down) |
+| sun direction mapped | 30.2% |
+| height factor | 3.5% (limb at 78 km) |
+| real scattering angle | 0.64% (0.30% if both directions are taken in unit space) |
+| length factor per ray | 0.40% |
 
 **The tiers.** Largest and mean error in percent:
 
 | seen from, sun | tier 0 | tier 1 | tier 2 | tier 3 |
 |----------------|--------|--------|--------|--------|
-| space, sun 10° up or more | 17.3 / 11.9 | 12.7 / 7.5 | 5.7 / 2.7 | 2.0 / 0.8 |
-| space, sun lower (terminator, twilight) | 77 / 29 | 49 / 16 | 18.7 / 6.6 | 4.8 / 1.6 |
-| 10 km, day | 32.8 / 16.7 | 13.6 / 7.8 | 5.8 / 3.2 | 1.4 / 0.7 |
-| 2 m, more than 30° from the sun | 61 / 24 | 25.6 / 10.9 | 18.0 / 5.8 | 4.5 / 1.6 |
-| 2 m, within 30° of the sun | 78 / 44 | 67 / 27 | 46 / 18 | 17.6 / 5.7 |
-| 2 m, sun below the horizon | 246 / 70 | 48 / 33 | 36 / 10 | 6.7 / 2.7 |
+| space, sun 10° up or more | 16.8 / 9.6 | 10.1 / 4.5 | 5.8 / 2.1 | 1.9 / 0.6 |
+| space, sun lower (terminator, twilight) | 47 / 12 | 29 / 6.3 | 14.0 / 2.7 | 5.1 / 0.9 |
+| 10 km, day | 28.8 / 3.2 | 10.7 / 1.3 | 4.2 / 0.6 | 1.1 / 0.3 |
+| 2 m, more than 30° from the sun | 59 / 16 | 20.1 / 7.6 | 12.3 / 3.9 | 4.5 / 1.3 |
+| 2 m, within 30° of the sun | 78 / 32 | 66 / 22 | 46 / 13.7 | 17.5 / 4.8 |
+| 2 m, sun below the horizon | 46 / 22 | 14.1 / 8.0 | 6.4 / 3.8 | 2.6 / 1.5 |
 
-Nadir radiance over the day side, seen from orbit, is off by at most 11.1%,
-6.3%, 2.1% and 0.5% in tiers 0 to 3; at slant angles tier 3 stays within
-0.84%, and at the limb right around the sun within 2.7%. Sunlight on the
-ground (tier 3) is off by 0.5% with the sun overhead, 1.0% at 30°, 2.5% at 10°
-and 3.6% at 5°.
+When the way to the sun was gone in steps, too, tier 0 was off by 12, 29, 17, 24, 44 and
+70% on average in these six rows, and tier 3 by 0.8, 1.6, 0.7, 1.6, 5.7 and 2.7%.
+
+Nadir radiance over the day side, seen from orbit, is off by at most 9.6%,
+3.9%, 1.6% and 0.5% in tiers 0 to 3; at slant angles tier 3 stays within
+0.42%, and at the limb right around the sun within 1.4%. Sunlight on the
+ground is off by 0.1% with the sun overhead, 0.2% at 30°, 0.7% at 10° and 1.1% at
+5°, in every tier.
 
 The sky inside the planet's shadow is exactly black in every tier. (With a Moon it has
 [its light](moon.md#moonlight), by the same model.)
 
 **From far away** the air at the globe's edge is as exact as from near by: tier 3 is within
-1.3% from 3, 60 and 157 radii, and within 0.8% from 600, where a pixel is 13 km high. With as many
+1.1% from 3, 60 and 157 radii, and within 0.4% from 600, where a pixel is 13 km high. With as many
 samples as one likes it is 0.1% from everywhere. That is because rays start out beside the Earth
 ([globe](globe.md)). When they came from the viewer it was 4.6% from 600 radii, and with ways along
 them counted from there, too, 29% from the Moon's distance and 89% from 157 radii.
+
+## Light that turns more than once
+
+The engine does not have it yet. What will judge it is there: random walks
+(`tests/e2e/src/walks.rs`) that go backwards from the eye through the reference's air, in `f64`,
+and ask at every turn what comes there from the sun. No table, no integral and no formula stands in
+for the way through the air. Every answer comes with its error, one standard deviation. The Earth
+is a ball for them, as large as at the equator.
+
+They were held against what is known without them (`tests/e2e/tests/walks.rs`: 16 million walks, 12
+s of one core; 25 times as many with `ATLAS_WALKS=25`). The same digits come out on a Mac and on
+Linux, on ARM and on Intel:
+
+| | walks | 25 times as many | known |
+|---|---:|---:|---:|
+| light back from a deep layer that scatters to all sides alike, for three pairs of slants, albedo 0.9, 0.9 and 0.99 ([Chandrasekhar's H](https://arxiv.org/abs/1611.10197), table 3) | 0.12269 ± 0.00022 | 0.12256 ± 0.00004 | 0.12257 |
+| | 0.05049 ± 0.00013 | 0.05051 ± 0.00003 | 0.05050 |
+| | 0.14542 ± 0.00028 | 0.14564 ± 0.00006 | 0.14561 |
+| a layer of haze (g = 0.75, albedo 0.9, 2 deep) straight below the sun: sent back, and scattered through ([van de Hulst](https://omlc.org/software/mc/mcml/MCman.pdf), table 6.1) | 0.0976 ± 0.0004 | 0.09742 ± 0.00007 | 0.09739 |
+| | 0.5255 ± 0.0013 | 0.5252 ± 0.0003 | 0.5256 |
+| under a sky that is bright all over, on an Earth where nothing takes any light: 8 rays in three colours, off from what they would bring if nothing were there, all together | -0.05% ± 0.09% | -0.02% ± 0.02% | 0 |
+| the first turn on 16 rays in three colours, off from the reference above, all together | -0.001% ± 0.027% | -0.009% ± 0.005% | 0 |
+
+So much of all light has turned more than once, and is missing in the picture (all ± 0.9% or better):
+
+| seen from, looking, sun | red | green | blue |
+|---|---:|---:|---:|
+| the ground, 60° up, sun 60° high | 2% | 8% | 22% |
+| the ground, 5° up, sun 50° high | 12% | 22% | 41% |
+| the ground, 3° up, sun 0.5° high in front | 4% | 14% | 59% |
+| the ground, 8° up, sun 4° down in front | 9% | 13% | 29% |
+| 10 km, the horizon, sun 60° high | 12% | 23% | 40% |
+| 400 km, straight down, sun 80° high | 5% | 11% | 24% |
+| 400 km, through the edge of the air by day | 8% | 15% | 29% |
+| 400 km, through the edge of the air at dusk | 5% | 11% | 43% |
+| 13 000 km, straight down, sun 45° high | 7% | 14% | 28% |
 
 ## Budget
 
 No GPU memory, no textures, no extra pass, no extra bytes: only fragment
 shader time.
 
-The program keeps 45 numbers at a time with it as the only part, and 53 with
+The program keeps 38 numbers at a time with it as the only part, and 42 with
 everything that shows by day ([why that counts](../PHONES.md#how-many-numbers-a-program-keeps)).
-So the sun's direction in unit space is worked out again at every step, how
-light turns into the ray after the last one, and the light on the ground before
-the first. As long as they were kept on the way it was 51 and 61.
+For that the sun's direction in unit space is worked out again at every step, and the
+light on the ground after the last one.
 
 ## Measured
 
 SwiftShader on an 8-core Apple M1 Pro VM, 1280x720 (ranking only, see
-globe.md). With the part off a frame takes 4.7 ms. The tables below were made before
-the code of parts that are off was cut out of the program ([spirv](spirv.md)); a
-frame with the atmosphere as its only part has taken about 30% less since.
+globe.md): processor time for a picture, summed over all cores, the smallest of ten runs in turns, in ms.
+First with the formula, then as it was when the way to the sun was gone in 2, 3, 4 and 8 steps.
 
-Before and after the corrections under "Space": smallest of 16 medians of 60
-frames each, builds alternating, on a machine busy with other work. The noise
-of the frame time (a typical run is 27% to 40% above the smallest, the worst
-2.7 times it) is far larger than the difference. CPU time per frame, summed
-over all cores, repeats to 1% to 3% and resolves it:
+| | without air | tier 0 | tier 1 | tier 2 | tier 3 |
+|---|---:|---:|---:|---:|---:|
+| the globe by day | 22 | 94, was 106 | 120, was 165 | 152, was 269 | 274, was 715 |
+| the globe at its terminator | 22 | 89, was 99 | 117, was 145 | 152, was 222 | 254, was 549 |
+| the globe at night | 23 | 88, was 82 | 113, was 113 | 150, was 153 | 256, was 264 |
+| from 400 km, to the horizon, by day | 22 | 88, was 109 | 111, was 163 | 146, was 260 | 245, was 684 |
+| from 10 km, to the horizon, by day | 22 | 125, was 163 | 175, was 272 | 241, was 474 | 435, was 1,339 |
+| from 2 m, over the horizon, by day | 22 | 124, was 160 | 174, was 271 | 243, was 485 | 434, was 1,318 |
 
-| tier | frame before | frame after | CPU before | CPU after | |
-|------|--------------|-------------|------------|-----------|---|
-| 0 | 14.0 ms | 14.4 ms | 96.6 ms | 100.4 ms | +3.9% |
-| 1 | 19.5 ms | 20.0 ms | 133.8 ms | 138.4 ms | +3.4% |
-| 2 | 28.0 ms | 29.4 ms | 200.6 ms | 207.3 ms | +3.3% |
-| 3 | 65.1 ms | 68.1 ms | 486.8 ms | 503.6 ms | +3.4% |
+**A formula is not dearer than two steps, and much cheaper than eight.** What a pixel computes, all
+sides of all branches, with ground, air and dithering and nothing else: 1,396, 2,092, 3,136 and 5,920
+numbers in tiers 0 to 3, and 1,577, 2,849, 5,043 and 15,411 with steps. By Mesa's compilers for phones
+([phones](../PHONES.md#what-compilers-say)) tier 0 takes as long as before on two Mali GPUs, 2% more or
+less, tier 1 takes 9 to 12% less, and the saving grows from there. So on a phone that has to stay at tier 0 a picture
+does not come sooner for it: it is nearer to the truth.
 
-In tiers 2 and 3 nearly all of it is the height factor, evaluated at every
-density sample: without it they cost 0.1% to 0.7% more than before (tier 0, 2%
-to 3%: the set-up per pixel). What it buys at
-tier 3 is the mean error from space by day, 1.04% to 0.80%; one more view step
-costs about the same and brings 1.04% to 1.01%. From inside the atmosphere,
-and in tiers 0 and 1, it buys nothing that can be told from the tier's own
-error. Computing it once per view sample instead of per density sample would
-save about 1% and adds up to 0.11 points of error on long north-south sun
-paths; not adopted.
+**Where the planet hides the sun** the way there brings no light, so the formula is not asked. A night
+costs what it did. It was a third of a day at tier 3, and now a day is as cheap.
 
-**Blocked sun paths are not marched.** Where the planet hides the sun, the path
-towards it brings no light, so its depth is not computed. The pictures are the
-same, byte for byte (five views, four tiers, SDR and HDR10). CPU time per frame,
-smallest of four runs:
+## Ways not taken
 
-| view | tier 2 before | after | tier 3 before | after |
-|------|------|------|------|------|
-| day side | 281 ms | 284 ms (+1%) | 718 ms | 725 ms (+1%) |
-| terminator | 282 ms | 252 ms (-11%) | 716 ms | 600 ms (-16%) |
-| night side | 282 ms | 166 ms (-41%) | 715 ms | 269 ms (-62%) |
+- **A table for the way to the sun**, over the height and the sun's angle, made once: 64 x 64 texels are off by
+  0.04% on average and 2.6% at most in what comes through, and the formula by 0.03% and 0.43% (12,000 places up to
+  80 km, the sun from overhead to grazing). It saves a pixel more, 38% of what tier 0 computes, and asks for an image and
+  for 7 to 33 reads.
+- **Better placed samples along the ray.** Cut where the planet's shadow begins and ends, and at the ray's lowest
+  place, with samples by Gauss and Legendre that lie evenly in the logarithm of the way from there: 5 of them in each piece are 1.4% off on
+  average over the 21 scenes and 15% at most, 8 of them 0.44% and 3.9%, where tier 3 is up to 17.5% off. But a pixel has to keep 70 numbers
+  at a time for that, more than a phone's GPU has room for (it would write them to memory, and that is slow), the program
+  is 3 KB larger, and it takes as long as tier 2 does (5 samples) or tier 3 (8). What does not do for a
+  pixel does for a table that is filled before the picture is drawn. That is what comes next ([roadmap](../ROADMAP.md), 3b).
 
 ## Known flaws
 
@@ -175,43 +245,42 @@ smallest of four runs:
   towards the sun and away from it, 76% more at right angles.
 - **A change of tier is a visible step in brightness.** Too few samples make
   the haze too dark or too bright by a few percent (table above); in SDR over
-  the day side, going from tier 1 to 2 changes two thirds of the lit channels
-  by 2 or more codes, up to 18. The controller changes tiers in motion only,
+  the day side, going from tier 0 to 1 changes half to three quarters of the lit channels
+  by 2 or more codes, up to 38, and from tier 1 to 2 one in twenty at most, up to 14. The controller changes tiers in motion only,
   but does not hide the step. Matching the tiers' mean brightness, or fading
   between them, is not done yet.
-- **This is the baseline, not the destination.** Per-pixel marching costs
-  fragment time proportional to resolution. The planned replacement
-  (roadmap increment 3) is the Hillaire 2020 scheme: a 256x64 transmittance
-  LUT, a 32x32 multi-scattering LUT and a ~200x100 sky-view LUT, which moves
-  almost all of this cost off the per-pixel path. It will be adopted only if
-  it measures faster on the target GPUs, and this marcher stays as the
-  zero-memory tier.
-- Single scattering only: no multiple scattering, so twilight and the sky
-  near the horizon are too dark, and the Earth's shadow edge is too hard. The
-  accuracy above is against the single-scattering model, not against nature.
-- **The sky gives the ground no light.** Only what comes straight from the sun
-  does, so white ice is brown where the sun is low. Worked out with the tests'
-  reference, light that is scattered once would add this much to red, green and
-  blue:
+- **Every pixel marches.** That costs time in proportion to how many there are. What is planned
+  instead (roadmap, 3b) is a small table of a picture's air, filled when viewer or sun have moved, and
+  read by each pixel. Hillaire's of 2020 is known best. It does not do for the edge of the Earth
+  seen from space, where by its rows and columns light is up to 200 times what it should be: ours will have
+  others.
+- Single scattering only: no multiple scattering, so twilight and the sky near the horizon are too
+  dark, and the Earth's shadow edge is too hard ([how much is
+  missing](#light-that-turns-more-than-once)). The accuracy above is against the single-scattering
+  model, not against nature.
+- **The sky gives the ground no light.** Only what comes straight from the sun does, so white ice
+  is brown where the sun is low. So much would be added, as a part of the sun's own light on level
+  ground, by light that has turned once, and by all of it over the sea's dark ground and over ice
+  (albedo 0.8):
 
-  | sun above the horizon | red | green | blue |
-  |---|---:|---:|---:|
-  | 90 degrees | 3% | 5% | 11% |
-  | 60 | 3% | 6% | 13% |
-  | 30 | 5% | 11% | 24% |
-  | 23, the most at the South Pole | 6% | 14% | 32% |
-  | 10 | 15% | 36% | 111% |
-  | 5 | 33% | 94% | 475% |
+  | sun above the horizon | once: red, green, blue | all, over the sea | all, over ice |
+  |---|---|---|---|
+  | 90 degrees | 3%, 5%, 11% | 3%, 7%, 19% | 6%, 14%, 36% |
+  | 60 | 3%, 6%, 13% | 3%, 8%, 21% | 7%, 15%, 39% |
+  | 30 | 5%, 11%, 24% | 6%, 13%, 39% | 9%, 21%, 58% |
+  | 23, the most at the South Pole | 6%, 14%, 32% | 7%, 17%, 51% | 11%, 25%, 72% |
+  | 10 | 15%, 36%, 111% | 17%, 45%, 175% | 21%, 55%, 214% |
+  | 5 | 33%, 94%, 475% | 38%, 118%, 751% | 43%, 132%, 872% |
 
-  At the South Pole blue is 59% of red in the light on the ground. With the sky
-  it would be 73%, and more with light that is scattered more than once.
-- **The few steps are the largest error of every tier**, not the model.
-  Looking toward the sun from the ground it is the view ray: uniform steps of
-  3 km and more meet a haze with a scale height of 1.2 km (tier 3 is up to
-  17.6% off; 5.4% with fine view steps, 17.5% with fine sun steps). In
-  twilight, and by day from 10 km, it is the sun paths: tier 0 is up to 246%
-  off in the twilight sky, 164% with fine view steps, 45% with fine sun steps.
-  Better placed samples are the obvious remedy and not tried yet.
+  At the South Pole blue is 59% of red in the light on the ground. With all that comes from the sky
+  it would be 92%.
+- **Light has no polarisation**, neither here nor for the walks. A turn polarises light, and that
+  decides where it goes at the next one. In air that is 1 deep more than a tenth of the light is
+  wrong without it in some directions ([Emde and Mayer](https://arxiv.org/abs/1901.01836)).
+  Straight up there is 0.27 of it for blue light, and less for the others.
+- **The few steps along the ray are the largest error of every tier**, not the model and not the
+  way to the sun. Looking toward the sun from the ground, uniform steps of 3 km and more meet a haze that
+  gets thinner by 1/e every 1.2 km: tier 3 is up to 17.5% off there.
 - The edge of the planet's shadow falls between view samples. That error
   shrinks only linearly with the number of view steps: toward the sun along
   the limb it is still 0.67% at 1024 steps and 0.33% at 2048.

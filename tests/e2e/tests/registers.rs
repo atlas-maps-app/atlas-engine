@@ -22,19 +22,18 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
 const EXCEPTIONS: [(&str, usize); 7] = [
-    // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
-    // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
-    ("globe.vert", 27),
+    // Where a point of light is, how large and how bright. (There is room for two on both. Without points it keeps 8.)
+    ("globe.vert", 30),
     // With light and shadow on the ground, land and the graticule. Without light and shadow it keeps 27, where it goes
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.
     ("globe.frag", 28),
-    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
-    // ground's light.
-    (WITH_AIR, 53),
-    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
-    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
-    // for them, it was 74.)
+    // At every step on the way through the air it works out how deep that is towards the sun or the Moon. The ray is
+    // kept for it, what came together so far, and how the light of both turns into the ray. (Without a Moon 38. When
+    // it went to the sun in steps, too, and kept the light on the ground, it was 53.)
+    (WITH_AIR, 42),
+    // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
+    // the ground and the air had to be kept for them, it was 74.)
     (WITH_LIGHTS, 56),
     // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
     // and keeps the first while it is at the second. (There is room for two on both.)

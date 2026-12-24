@@ -1,8 +1,0 @@
-# The glare of the Moon goes as if the light were on all of its disc: when all that the sun lights has set, a quarter of it is left.
-file: shaders/globe.vert
-killed-by: -p e2e --test glare e2e_the_glare_of_the_moon_sets_with_it
---- find
-                    high = max(sine - abs(along), high);
---- replace
-                    high = sine;
---- end
