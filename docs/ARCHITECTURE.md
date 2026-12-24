@@ -132,6 +132,47 @@ is that of a world without any.
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
 its own, as the land is, could have a cargo feature in `atlas_engine` for that.
 
+## What a new part touches
+
+There is no table that a part enters itself in. These are the places where the Moon, the planets and the
+stars had to be made known, one after the other, in the order in which one gets on with it. If one of them is
+forgotten, the compiler or a test says so, but for the documents and for what makes a still picture old.
+
+**A switch in the globe's program:**
+
+1. `atlas_frame`: a bit in `Features`. It does not go into `Features::ALL`. All settings
+   that there are, are taken, so there is one more (`MAX_SPEC_WORDS`).
+2. `shaders/globe.frag`: a `constant_id` and the code behind it. `globe.vert` if the corners need it.
+3. `xtask/src/main.rs`: the values that the setting may have, in `SHADERS`, for each program that has it. Then
+   `cargo run -p xtask -- shaders`, which writes `shaders_gen.rs` and needs Android's NDK.
+4. `atlas_globe`: `SPEC_WORDS`, the setting in `pipeline_key` (0 when the part is off, and whatever else is
+   for it alone), the values that are let through in `validate`, and what the part needs in the packet.
+5. `atlas_engine`: what it has to be told, in `Scene`, and when it is left out, in `build_frame_with`.
+6. `atlas_app/src/lib.rs`: the usual set of parts, `--no-...`, the help, and the line `frame` of `--measure`.
+   In `fly.rs` the key, in `KEYS` and in `SCRIPT_KEYS`, and *what makes a still picture old* (`looks_the_same`).
+7. Tests that go through all parts: `programs.rs` (`PARTS`, and how large the programs are), `rules.rs`
+   (`PARTS`, and what each may cost), `soundness.rs` (packets that are wrong) in `tests/e2e/tests`, and
+   `options.rs` (the usual set) in `atlas_app/tests`. The tests of the sky there (`moon.rs`, `night.rs`,
+   `planets.rs`) each have the set of parts that they draw with.
+8. Documents: one for the part in `docs/parts`, with its budget, measurements and known flaws, and its line in
+   `README.md`, `ROADMAP.md`, `globe.md`, `spirv.md` (sizes, which a test compares) and `window.md` (keys).
+
+**If it brings a file**, also: a reader in `atlas_gate`, with limits, and tests with damaged files; a writer in
+`assembler` and a command in `xtask`; the file in `assets`, with whose it is beside it; `named_file` and an
+option in `atlas_app`; the list `maps` in `xtask/src/bundle.rs`, for a Mac and for phones; and `docs/DATA.md`,
+`docs/parts/gate.md` and `docs/parts/assembler.md`.
+
+**Another kind of area or line** is one more `Layer` or `Line` in `atlas_frame`. `atlas_land`, the engine's
+`land.rs` and the assembler go through all there are. New are its file, its switch, its colour, and the way the
+globe's program puts it over the others.
+
+**Another part with programs of its own**, as names have, is a crate that makes tiles or the like out of a
+`View`, and one file in `atlas_engine` that has its objects on the GPU, and leaves none of them behind when it
+is switched off (`names_life.rs` shows how that is tested).
+
+And for each: tests in the ledger, planted bugs in `tests/mutants`, and the numbers in `README.md`, which
+`xtask ci` compares.
+
 ## Adaptive quality
 
 `atlas_frame::adaptive::Adaptive` is a deterministic controller: quick to

@@ -1,0 +1,8 @@
+# The help goes where errors go, so that nobody can page through it.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_help_is_for_reading_and_nothing_is_done_for_nobody
+--- find
+            print!("{USAGE}");
+--- replace
+            eprint!("{USAGE}");
+--- end

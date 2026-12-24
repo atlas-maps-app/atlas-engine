@@ -175,6 +175,29 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
   shader permutations are generated in-process.
 - macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
 
+## Not planned yet
+
+What a map is used for besides looking at it, and what a program owes the people who use it. None of this
+has a step above. It is here so that nobody takes it for forgotten, or for promised.
+
+- **Marking a place**, and coming back to it. A mark could be drawn as a name is, out of the same image of
+  letters. Where it is kept, and that it never leaves the device unasked, has to be thought about first.
+- **What is under a finger.** Which place on the Earth a pixel shows can be calculated exactly
+  (`atlas_geo::ray_ellipsoid`). What is there cannot be said yet: the tiles hold shapes without names. It
+  belongs after the layers of 6f, which have to bring them.
+- **One's own data on the map**: a track, a list of places, an area. It would come through the gate as all
+  else does, with limits. Lines and areas are cut into tiles by the assembler, which does not ship; for
+  something small the program could do without.
+- **Memory that the system wants back.** A phone asks for it all the time, and ends programs that give none. Some
+  parts can be given up whole today (`Engine::set_land(None)`), and what is in view will be read into a
+  fixed amount of memory (5c). To answer when the system asks belongs to 2e.
+- **Text for people who see badly**: letters as large as somebody has set them for the whole system, more
+  contrast, colours that can be told apart by those who see fewer of them, and a voice that reads what is in
+  view. Letters can be drawn in every size; what a picture has room for is chosen from their size as it is.
+  It belongs to 6f, where the map gets styles, and to 7b.
+- **Finding a place by its name, and a way from here to there.** The first could be done with the names
+  that are there. The second needs roads, and is a program of its own.
+
 ## The 100 GB budget
 
 The whole Earth within 100 GB is a target to design against, not a claim.

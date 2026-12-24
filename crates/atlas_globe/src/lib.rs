@@ -32,7 +32,9 @@ pub const POINTS_BYTES: usize = 128;
 pub const SPEC_WORDS: usize = 18;
 
 // Surface look until real data layers exist. Mirrors the constants in
-// shaders/globe.frag; the reference-render tests fail if they drift apart.
+// shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
+// (tests/e2e/src/atmosphere_reference.rs). If they drift apart the tests of pictures fail, and one in
+// tests/e2e/tests/rules.rs says which of them differ.
 pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
 pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];

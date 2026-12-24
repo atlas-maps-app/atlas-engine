@@ -22,9 +22,10 @@ use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::planets::{Light, planets};
 use atlas_geo::stars::{Stars, to_ecef};
 use atlas_geo::{Geodetic, moon::moon_ecef, sun::sun_direction_ecef};
+use atlas_globe::MAX_TIER;
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
-use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, println};
+use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, print, println};
 use core::fmt::Arguments;
 use core::time::Duration;
 
@@ -83,7 +84,8 @@ atlas - globe renderer
   --present              present to a headless surface (the swapchain path)
                          instead of rendering offscreen; the surface sets the size
   --high-density         window: draw every pixel of a high-density display
-  --script FILE          window: take the input from a file (for tests)
+  --script FILE          window: take the input from a file (for tests). It can
+                         write files, too (`capture`): play your own only
   --requests             print every request that the program could ever send to
                          somebody. So far it sends none
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
@@ -299,7 +301,12 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--fov" => a.fov = real(1.0, 170.0)?,
             "--time" => a.time = Some(real(-1.0e11, 1.0e11)?),
             "--exposure" => (a.exposure, a.exposure_given) = (real(1.0e-6, 1.0e9)? as f32, true),
-            "--tier" => (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true),
+            "--tier" => {
+                (a.tier, a.tier_given) = (num("--tier", value("--tier")?)?, true);
+                if a.tier > MAX_TIER {
+                    return Err(format!("--tier goes from 0 to {MAX_TIER}"));
+                }
+            }
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
@@ -354,6 +361,10 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     if a.out.is_some() && a.output == OutputMode::LinearHdr {
         return Err("--out cannot store linear float frames; use --output sdr, sdr10 or hdr10".into());
     }
+    // It used to draw a picture then, and to throw it away without a word.
+    if a.out.is_none() && !(a.measure || a.window || a.requests) {
+        return Err("nothing to do: say --window, --out FILE.png or --measure".into());
+    }
     Ok(a)
 }
 
@@ -390,9 +401,14 @@ fn save_png(path: &str, engine: &Engine) -> Result<(), String> {
     atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
 }
 
-fn median(values: &mut [u64]) -> u64 {
-    values.sort_unstable();
-    values[values.len() / 2]
+/// How long something took in every frame, in nanoseconds: the one in the middle, and, since what
+/// people see is the picture that comes late, the slowest too. The first frame is not counted if
+/// there are others: it may have to wait for what they find ready.
+fn times(all: &mut [u64]) -> String {
+    let counted = if all.len() > 1 { &mut all[1..] } else { all };
+    counted.sort_unstable();
+    let of_a_hundred = |n: usize| counted[(n * counted.len()).div_ceil(100) - 1];
+    format!("{} ns (median; 99 of 100 within {}, the slowest {})", counted[counted.len() / 2], of_a_hundred(99), of_a_hundred(100))
 }
 
 /// The programs that had to be made for the GPU on the way, and what people saw of that.
@@ -442,12 +458,15 @@ fn run(a: &Args) -> Result<(), String> {
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
     let scene = Scene { sky, land, names, moon, planets, stars };
-    let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
+    let settings = Settings { features, tier: a.tier, output };
+    // The GPU's own clock is read only if somebody wants to know. Not every device has one.
+    let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
 
     let mut frame = Frame::new();
     let mut first = FrameStats::default();
     let mut last = FrameStats::default();
     let mut gpu_ns = Vec::with_capacity(a.frames as usize);
+    let mut wait_ns = Vec::with_capacity(a.frames as usize);
     let mut build_ns = Vec::with_capacity(a.frames as usize);
     let mut record_ns = Vec::with_capacity(a.frames as usize);
     let mut steady_allocs = 0u64;
@@ -471,7 +490,8 @@ fn run(a: &Args) -> Result<(), String> {
             steady_allocs += stats.heap_allocs;
         }
         last = stats;
-        gpu_ns.push(stats.gpu_wait_ns);
+        gpu_ns.extend(stats.gpu_ns);
+        wait_ns.push(stats.gpu_wait_ns);
         build_ns.push(stats.cpu_build_ns);
         record_ns.push(stats.cpu_record_ns);
         let took = t.elapsed();
@@ -492,7 +512,7 @@ fn run(a: &Args) -> Result<(), String> {
             OutputMode::LinearHdr => "linear",
         };
         let g = engine.gpu_stats();
-        println!("device           {}", engine.device().name());
+        println!("device           {}", harmless(engine.device().name()));
         match engine.device().entry {
             Entry::Loader => println!("entered through  a Vulkan loader"),
             Entry::Driver { interface } => println!("entered through  the driver itself (interface version {interface})"),
@@ -526,8 +546,27 @@ fn run(a: &Args) -> Result<(), String> {
             println!("kp               {from}");
         }
         println!("frames           {}", a.frames);
-        println!("cpu build        {} ns (median)", median(&mut build_ns));
-        println!("cpu record       {} ns (median)", median(&mut record_ns));
+        println!("first frame      {} ns, not counted below if there are others", interval_ns[0]);
+        let blocked = if engine.swapchain().is_some() {
+            ", wall clock: a slot, the next image, present"
+        } else {
+            ", wall clock: handed over to finished, with the copy back"
+        };
+        let clocks = [
+            ("frame interval", &mut interval_ns, ", build to return"),
+            ("cpu build     ", &mut build_ns, ""),
+            ("cpu record    ", &mut record_ns, ""),
+            ("gpu at work   ", &mut gpu_ns, ", by its own clock"),
+            ("waited for it ", &mut wait_ns, blocked),
+        ];
+        for (name, ns, what) in clocks {
+            match ns.len() {
+                // On a surface a frame's time comes with the second one after it.
+                0 if timed && engine.swapchain().is_some() && a.frames < 3 => println!("{name}   not known yet (--frames 3 or more)"),
+                0 => println!("{name}   no timer in this device"),
+                _ => println!("{name}   {}{what}", times(ns)),
+            }
+        }
         if atlas_measure::heap_tracking_active() {
             println!("heap allocs      first frame {}, later frames {} total", first.heap_allocs, steady_allocs);
         } else {
@@ -542,9 +581,7 @@ fn run(a: &Args) -> Result<(), String> {
         println!("push constants   {} bytes", last.push_constant_bytes);
         println!("uploads          {} bytes", last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
-        println!("frame interval   {} ns (median, build to return)", median(&mut interval_ns));
         if let Some(sc) = engine.swapchain() {
-            println!("blocked          {} ns (median: frame slot, next image, present)", median(&mut gpu_ns));
             println!("presents         {presents} of {} frames", a.frames);
             println!(
                 "swapchain        {} images, {:?}, present mode {}, {} bytes (owned by the surface)",
@@ -553,8 +590,6 @@ fn run(a: &Args) -> Result<(), String> {
                 sc.present_mode,
                 sc.bytes
             );
-        } else {
-            println!("gpu frame        {} ns (median, submit to completion incl. readback copy)", median(&mut gpu_ns));
         }
         println!("readback         {} bytes", last.readback_bytes);
         println!("gpu memory       {} bytes in {} allocations ({} objects)", g.live_bytes, g.live_allocations, g.live_objects);
@@ -570,12 +605,16 @@ fn say(what: Arguments<'_>) {
     }
 }
 
-/// Says what went wrong. A file's name or a line of a script may be in it, which somebody else
-/// may have thought up: what would command the terminal, or turn the direction of writing
-/// around so that a line reads as another, is left out, and seen to be.
-fn complain(what: &str, why: &str) {
+/// What somebody else may have thought up, as it can be shown: what would command the terminal, or
+/// turn the direction of writing around so that a line reads as another, is left out, and seen to be.
+fn harmless(text: &str) -> String {
     let turns = |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    let text: String = why.chars().map(|c| if c.is_control() || turns(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
+    text.chars().map(|c| if c.is_control() || turns(c) { char::REPLACEMENT_CHARACTER } else { c }).collect()
+}
+
+/// Says what went wrong. A file's name or a line of a script may be in it.
+fn complain(what: &str, why: &str) {
+    let text = harmless(why);
     if !atlas_window::log(format_args!("{what}: {text}")) {
         eprintln!("{what}: {text}");
     }
@@ -611,13 +650,15 @@ pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
     let mut args = match given {
         Ok(a) => a,
+        // Somebody asked for the help, and may want to page through it.
+        Err(msg) if msg.is_empty() => {
+            print!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Err(msg) => {
-            if !msg.is_empty() {
-                complain("error", &msg);
-                eprintln!();
-            }
-            eprint!("{USAGE}");
-            return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
+            complain("error", &msg);
+            eprint!("\n{USAGE}");
+            return ExitCode::from(2);
         }
     };
     if args.requests {
@@ -631,5 +672,24 @@ pub fn main() -> ExitCode {
             complain("error", &msg);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::times;
+
+    #[test]
+    fn what_a_frame_took_is_said_with_the_slowest_ones() {
+        // The first one is left out as long as there are others.
+        assert_eq!(times(&mut [7]), "7 ns (median; 99 of 100 within 7, the slowest 7)");
+        assert_eq!(times(&mut [900, 7]), "7 ns (median; 99 of 100 within 7, the slowest 7)");
+        // Of a hundred, one may be slower than the second number, of two hundred two.
+        let mut hundred: Vec<u64> = [5000].into_iter().chain((1..=100).rev()).collect();
+        assert_eq!(times(&mut hundred), "51 ns (median; 99 of 100 within 99, the slowest 100)");
+        let mut more: Vec<u64> = [5000].into_iter().chain((1..=200).rev()).collect();
+        assert_eq!(times(&mut more), "101 ns (median; 99 of 100 within 198, the slowest 200)");
+        // Of fewer the slowest is the one that is too slow.
+        assert_eq!(times(&mut [5000, 30, 10, 20]), "20 ns (median; 99 of 100 within 30, the slowest 30)");
     }
 }

@@ -844,7 +844,8 @@ const STARTING: [&str; 10] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 8] = [
+const ANSWERED: [&str; 9] = [
+    "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
     "e2e_no_memory_for_the_stars_is_said",
