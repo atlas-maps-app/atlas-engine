@@ -1,9 +1,9 @@
-# What outlines say about the way from a place to the corner of its tile is taken the wrong way
+# What outlines say about the way from a place to the corner of a tile is taken the wrong way
 # round.
-file: assembler/src/tiles.rs
+file: assembler/src/cells.rs
 killed-by: -p atlas_assembler --test mosaic land_in_tiles_is_the_land_on_the_map
 --- find
-        match i32::from(holds(place)) - more {
+if segment.to[1] > segment.from[1] { -1 } else { 1 }
 --- replace
-        match i32::from(holds(place)) + more {
+if segment.to[1] > segment.from[1] { 1 } else { -1 }
 --- end

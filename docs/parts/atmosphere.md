@@ -1,15 +1,12 @@
 # Atmosphere (inside the globe pass)
 
-Single scattering: Rayleigh, Mie (Henyey-Greenstein) and ozone absorption in a
-100 km shell around the WGS84 ellipsoid. A pixel of the globe reads its air from
-[a small table](#the-table) that is filled before the picture is drawn. With the table off it
-goes through the air itself, in [6 to 40 steps](#quality-tiers): "the march". How deep the air is
-from a sample to the sun, a formula says in both ([below](#the-way-to-the-sun)).
-The planet's shadow is hard. Whether a sample lies in it is decided by exact
-ray/ellipsoid intersection (in `f64` the same formula agrees with ECEF at all of
-200 000 random points). The table cuts every ray where the shadow begins and
-where it ends. In the march the edge falls between two samples and is not
-resolved.
+Single scattering, ray-marched in the globe's fragment shader: Rayleigh, Mie
+(Henyey-Greenstein) and ozone absorption in a 100 km shell around the WGS84
+ellipsoid. How deep the air is from a sample to the sun, a formula says
+([below](#the-way-to-the-sun)). The planet's shadow is hard. Whether a sample
+lies in it is decided by exact ray/ellipsoid intersection (in `f64` the same
+formula agrees with ECEF at all of 200 000 random points); where the edge falls
+between two samples it is not resolved.
 
 ## Model
 
@@ -31,7 +28,7 @@ Bruneton 2017 / Hillaire 2020 Earth parameters, channels at 680, 550 and
 
 ## Space
 
-Rays go through the air in unit space (ECEF scaled so the ellipsoid is the unit
+The shader marches in unit space (ECEF scaled so the ellipsoid is the unit
 sphere, see globe.md). Angles and lengths do not survive that scaling, so:
 
 - the sun's direction is mapped into unit space for the sun paths and the
@@ -92,55 +89,9 @@ instead of 53, and 39 without the Moon instead of 49 (see
 fewer than the steps did, and the air comes before the ground now, so that nothing
 of the ground has to be kept on the way through it.
 
-## The table
-
-What the air sends to the viewer along a ray, and what it lets through, depends on where the viewer is, where
-the sun is, and the ray. The first two are the same for a whole picture. So a small program fills a table
-before the picture is drawn, one ray for each texel (`shaders/air_table.frag`), and a pixel reads between
-the four texels around its own ray (`shaders/globe.frag`). It is a switch of its own, `Features::AIR_TABLE`: without it, or
-without air, nothing of it is there, and with air every pixel marches.
-
-- **What is in it:** three images of 64 x 96 texels, four half floats each. The first has the light out of the
-  air itself, the second that out of the haze, both without how much of it is thrown to the viewer's side: a
-  pixel works that out for itself, for around the sun it changes from one to the next. The third has what comes
-  through. (The fourth number of each texel is free.) Light is held times 524288: as it is, half floats
-  would have few bits left for that of dusk. And it is the root of it that is held, and the pixel squares what it reads:
-  where the shadow of the Earth ends on a dark sky light falls by powers of ten from one texel to the next, and the square of a line
-  between two roots is nearer to that than a line. By day that would do harm, for through thin air a ray to the ground brings as
-  much light as its way is long. So the root is that of light over this length, and the pixel, which knows it, puts it back.
-- **Which ray is where:** 32 rows are for rays that end on the ground, and 64 for those that leave the air. So
-  nothing is ever mixed across the horizon, and in both parts the rows are finest next to it. Columns say how high the sun
-  stands over the place that the ray hits, or over the horizon in its direction. They reach from the lowest that is in
-  sight to the highest, and are finest where the sun has just set. Two rays on either side of the sun share a texel.
-  Where a ray lies in the table follows from 12 numbers, the same for a whole picture. The corners' programs work them out, that
-  of the picture and that of the table by the same lines (`shaders/air.glsl`), and hand them on as they are: no buffer,
-  nothing to upload.
-- **How it is filled:** 8 samples in each of four pieces of a ray, before the planet's shadow and after it, each cut
-  at its lowest place. In each they lie evenly in the logarithm of the way from there, by Gauss and Legendre.
-- **When:** only if it would be another one, because the viewer is somewhere else or the sun is. Not when somebody looks
-  around, zooms, or gets used to the dark. For the table the sun's direction is rounded to 1/16384, 0.0035 degrees, and it is
-  the rounded one that counts for where a ray lies in it, too. So while a picture follows the real time it is filled about once
-  a second. When it is filled anew light leaps by what it has changed meanwhile: by less than a step of a display in seven of the
-  eight views that a test looks at, and by 1.9 through a lens of 2 degrees, where the shadow of the Earth ends
-  (`e2e_when_a_table_is_filled_anew_light_leaps_by_what_it_has_changed`).
-  There is one table, however many pictures are on their way. Each finds it as the one before has left it, or waits until that has
-  read it and fills it again.
-- **By moonlight** there is a second one, for the light of the Moon in the same air, from the first picture on in which anybody
-  sees that light (`docs/parts/moon.md`). It has the same rows, so a pixel reads two more texels and adds what it finds there.
-  Without moonlight nobody makes it, fills it or reads it.
-- **If the GPU cannot make one**, for want of memory or because its driver refuses anything that it takes, that is not the end, as it is with
-  other errors: the engine says that it was the table (`Engine::lacks_table`), and the program draws the same picture without. Every
-  pixel goes through the air itself then, until the key that switches the air asks for a table anew.
-
-**What a tier says then:** how many samples northern lights get, and nothing else. All four are the same program and the
-same picture of the air. So nobody sees any more that the tier changes ([below](#known-flaws)), and when the picture comes
-to rest its air does not have to get better. The [controller](frame.md#adaptive-quality-controller) goes on choosing. Where no northern
-lights are in sight that costs nothing, and saves nothing: what it could choose then is how many pixels there are
-([pace](pace.md#what-a-tier-still-says)).
-
 ## Quality tiers
 
-Without the table, `ATMOSPHERE_TIERS` sets the sample counts through specialization constants;
+`ATMOSPHERE_TIERS` sets the sample counts through specialization constants;
 with the part off no path in the shipped SPIR-V leads to its code
 (`e2e_disabled_parts_are_unreachable_in_the_gpu_program`). One sample towards the
 sun stands for the formula. A pixel that shows sky looks at the air
@@ -189,26 +140,17 @@ each correction above is worth there, as the largest error without it:
 | real scattering angle | 0.64% (0.30% if both directions are taken in unit space) |
 | length factor per ray | 0.40% |
 
-**The table and the tiers.** Largest and mean error in percent:
+**The tiers.** Largest and mean error in percent:
 
-| seen from, sun | table | tier 0 | tier 1 | tier 2 | tier 3 |
-|----------------|-------|--------|--------|--------|--------|
-| space, sun 10° up or more | 1.9 / 0.15 | 16.8 / 9.6 | 10.1 / 4.5 | 5.8 / 2.1 | 1.2 / 0.4 |
-| space, sun lower (terminator, twilight) | 4.0 / 0.8 | 47 / 12 | 29 / 6.3 | 14.0 / 2.6 | 2.5 / 0.5 |
-| 10 km, day | 1.1 / 0.3 | 28.8 / 3.2 | 10.7 / 1.2 | 4.2 / 0.5 | 0.7 / 0.2 |
-| 10 km, 80° north, sun 2° down | 10.0 / 0.6 | 93 / 11 | 50 / 5.0 | 21.5 / 2.0 | 5.4 / 0.5 |
-| 2 m, more than 30° from the sun | 0.6 / 0.1 | 59 / 16 | 20.0 / 7.5 | 12.3 / 3.9 | 3.0 / 0.9 |
-| 2 m, within 30° of the sun | 0.6 / 0.2 | 78 / 32 | 66 / 22 | 46 / 13.7 | 11.9 / 3.2 |
-| 2 m, sun below the horizon | 3.3 / 1.8 | 45 / 22 | 13.7 / 7.5 | 5.4 / 3.3 | 2.0 / 0.8 |
-
-The table has the same rows and columns for every view. So it is also held against the reference from 13 heights between 2 m
-and 4,500 radii, with the sun from 85 degrees high to 12 down (80 down for a viewer in space), to all sides, through lenses
-from 0.01 to 90 degrees. At 2,549 pixels of 236 such pictures it is off by 0.46% on average, 99 of 100 are within 3.3%, and the worst
-is 11% off. For tier 0 that is 14, 80 and 100%, for tier 3 0.64, 5.7 and 9.4%
-(`e2e_atmosphere_out_of_a_table_holds_everywhere`). Against a thousand steps along each pixel's own ray no pixel is further off than
-0.4 steps of a display by day, and 2.1 at dusk for eyes that have got used to it, the horizon included. Only from orbit, where a pixel
-at the horizon is up to 40 km high and one ray through its middle says little, a few are: there all the light within such a pixel is
-the same within 2.7 steps (`tests/e2e/tests/air_table.rs`).
+| seen from, sun | tier 0 | tier 1 | tier 2 | tier 3 |
+|----------------|--------|--------|--------|--------|
+| space, sun 10° up or more | 16.8 / 9.6 | 10.1 / 4.5 | 5.8 / 2.1 | 1.2 / 0.4 |
+| space, sun lower (terminator, twilight) | 47 / 12 | 29 / 6.3 | 14.0 / 2.6 | 2.5 / 0.5 |
+| 10 km, day | 28.8 / 3.2 | 10.7 / 1.2 | 4.2 / 0.5 | 0.7 / 0.2 |
+| 10 km, 80° north, sun 2° down | 93 / 11 | 50 / 5.0 | 21.5 / 2.0 | 5.4 / 0.5 |
+| 2 m, more than 30° from the sun | 59 / 16 | 20.0 / 7.5 | 12.3 / 3.9 | 3.0 / 0.9 |
+| 2 m, within 30° of the sun | 78 / 32 | 66 / 22 | 46 / 13.7 | 11.9 / 3.2 |
+| 2 m, sun below the horizon | 45 / 22 | 13.7 / 7.5 | 5.4 / 3.3 | 2.0 / 0.8 |
 
 When the way to the sun was gone in steps, too, tier 0 was off by 12, 29, 17, 24, 44 and
 70% on average in the six rows but that of the dusk, and tier 3 by 0.8, 1.6, 0.7, 1.6, 5.7 and 2.7%.
@@ -269,20 +211,10 @@ So much of all light has turned more than once, and is missing in the picture (a
 
 ## Budget
 
-| | with the table | by moonlight | without it |
-|---|---|---|---|
-| memory of the GPU | 147,456 bytes, three images of 64 x 96 | as much again | none, if there never was one (below) |
-| a pixel reads | 3 texels | 5 | none |
-| a picture with the viewer or the light somewhere else | one pass of one triangle, 6,144 pixels, and 32 bytes that say from what | two | nothing |
-| any other picture | with stars: where in the table each of their corners is, some 18,000 times | the same | nothing |
-| the first picture | one program more is made | and a second table | nothing |
-| numbers that the globe's program keeps at a time ([why that counts](../PHONES.md#how-many-numbers-a-program-keeps)) | 30 | 31 | 39, and 43 with a Moon |
+No GPU memory, no textures, no extra pass, no extra bytes: only fragment
+shader time.
 
-Nothing is uploaded and nothing allocated, whatever changes (`e2e_a_table_costs_what_it_says`). Who has the table switched
-off from the start has nothing of it. Once it has been on, its images, the pass that fills them and its programs stay until the
-engine ends, 147,456 bytes, and twice that after moonlight.
-
-In the march the program keeps 39 numbers at a time with the air as the only part, and 43 with
+The program keeps 39 numbers at a time with it as the only part, and 43 with
 everything that shows by day ([why that counts](../PHONES.md#how-many-numbers-a-program-keeps)).
 For that the sun's direction in unit space is worked out again at every step, and the
 light on the ground after the last one.
@@ -314,29 +246,6 @@ does not come sooner for it: it is nearer to the truth.
 the planet hides the sun nobody went there in steps either, so nothing is saved, and to know that it is
 hidden takes a pixel a little more now. A night was a third of a day at tier 3. Now a day is as cheap.
 
-**The table.** A pixel computes 226 numbers and reads 3 texels for its air, where the march computes 1,231 to 7,147. Filling the table
-takes 2,200 numbers a texel on average, 13.5 million for all of it. So by what is computed it pays from 13,500 pixels on against tier 0, and from 2,000
-against tier 3: every picture larger than a stamp. By Mesa's compilers a pixel by day, without the Moon,
-takes 26 cycles of a Mali-G52 and 7.6 of a G610. The march with its steps written out takes 49 and 15 in tier 0, and 69 and 22 in
-tier 1, and that without points of light, and light and shadow on the ground ([phones](../PHONES.md#what-compilers-say)). While somebody moves at 60 pictures a second 8.8 MB a second
-are written to the table; the picture itself is 620 at 1080 x 2400.
-
-And in processor time here, as above, but the smallest of 24 runs, in ms:
-
-| | without air | tier 0 | tier 3 | out of the table | and the table filled for it |
-|---|---:|---:|---:|---:|---:|
-| the globe by day | 24 | 90 | 307 | 55 | 59 |
-| the globe at its terminator | 24 | 89 | 306 | 54 | 59 |
-| the globe at night | 23 | 89 | 305 | 54 | 57 |
-| from 400 km, to the horizon, by day | 23 | 88 | 292 | 54 | 58 |
-| from 10 km, to the horizon, by day | 24 | 123 | 529 | 69 | 74 |
-| from 2 m, over the horizon, by day | 23 | 122 | 529 | 70 | 74 |
-
-So the air takes half as long as in the cheapest tier, and a tenth of what it takes in the best one. To fill the table takes 4 ms.
-
-*What is not known:* the price of a pass. Its few pixels are cheap, but a phone's GPU has work with every pass, whatever its size, and no maker says how
-much. It may well cost more than the texels do. Only a phone can tell, with `atlas --measure` once with the table and once with `--no-air-table`.
-
 ## Ways not taken
 
 - **A table for the way to the sun**, over the height and the sun's angle, made once: 64 x 64 texels are
@@ -349,14 +258,8 @@ much. It may well cost more than the texels do. Only a phone can tell, with `atl
   of them in each piece are 1.4% off on average over 21 scenes and 15% at most, 8 of them 0.44% and 3.9%,
   where tier 3 is up to 11.9% off. But a pixel has to keep 70 numbers at a time for that, more than a phone's
   GPU has room for (it would write them to memory, and that is slow), the program is 3 KB larger, and it takes
-  as long as tier 2 does (5 samples), or nearly as long as tier 3 (8). What does not do for a pixel does for
-  [the table](#the-table): it is filled in just this way, for 6,144 rays.
-- **The rows and columns that Hillaire's table of 2020 has**, by the angles of a ray. Near the ground they are as good. At the edge of the Earth seen from space light is up to
-  22% off from 100 to 2,000 km, and up to 200 times what it should be from 60 radii on.
-- **A table for each picture that is on its way**, so that none has to wait for the one before: twice the memory, and filled twice for a viewer who stands still.
-- **The table's numbers in a buffer**, made in `f64` by the CPU: 144 bytes for every picture on its way and a set that leads there. The corners' programs work them out
-  as well: the errors are the same.
-- **The volume that such tables come with**, for the air in front of things that stand on the ground: two samples along the way there do, when there are such things.
+  as long as tier 2 does (5 samples), or nearly as long as tier 3 (8). What does not do for a pixel does for a
+  table that is filled before the picture is drawn. That is what comes next ([roadmap](../ROADMAP.md), 3b).
 
 ## Known flaws
 
@@ -366,18 +269,17 @@ much. It may well cost more than the texels do. Only a phone can tell, with `atl
   [Hillaire](https://github.com/sebh/UnrealEngineSkyAtmosphere/blob/master/Resources/RenderSkyCommon.hlsl)),
   the engine Henyey-Greenstein. That is 1.76 / (1 + µ²) of theirs: 12% less
   towards the sun and away from it, 76% more at right angles.
-- **Without the table a change of tier is a visible step in brightness.** Too few samples make
+- **A change of tier is a visible step in brightness.** Too few samples make
   the haze too dark or too bright by a few percent (table above); in SDR over
   the day side, going from tier 0 to 1 changes half to three quarters of the lit channels
   by 2 or more codes, up to 38, and from tier 1 to 2 one in twenty at most, up to 14. The controller changes tiers in motion only,
   but does not hide the step. Matching the tiers' mean brightness, or fading
   between them, is not done yet.
-- **Where the table is weak:** at the edge of the planet's shadow across a dark sky, seen from 3 to 10 km with the sun six degrees down, a few
-  rays are up to half off, at a light of a millionth of the day's. No display shows that. The sun's disc through the air just above the horizon,
-  seen from 10 to 90 km, is up to 3% off in its brightest colour.
-- **Two rays beside each other on either side of the sun share a texel,** although the Earth is not quite as high above its middle under both. The table
-  takes the mean of the two. (What that costs is in the errors above.)
-- **It is made for one viewer.** A second view in the same picture would need a table of its own.
+- **Every pixel marches.** That costs time in proportion to how many there are. What is planned
+  instead (roadmap, 3b) is a small table of a picture's air, filled when viewer or sun have moved, and
+  read by each pixel. Hillaire's of 2020 is known best. It does not do for the edge of the Earth
+  seen from space, where by its rows and columns light is up to 200 times what it should be: ours will have
+  others.
 - Single scattering only: no multiple scattering, so twilight and the sky near the horizon are too
   dark, and the Earth's shadow edge is too hard ([how much is
   missing](#light-that-turns-more-than-once)). The accuracy above is against the single-scattering
@@ -402,10 +304,10 @@ much. It may well cost more than the texels do. Only a phone can tell, with `atl
   decides where it goes at the next one. In air that is 1 deep more than a tenth of the light is
   wrong without it in some directions ([Emde and Mayer](https://arxiv.org/abs/1901.01836)).
   Straight up there is 0.27 of it for blue light, and less for the others.
-- **Without the table the few steps along the ray are the largest error of every tier**, not the model and not the
+- **The few steps along the ray are the largest error of every tier**, not the model and not the
   way to the sun. Looking toward the sun from the ground, uniform steps of 3 km and more meet a haze that
   gets thinner by 1/e every 1.2 km: tier 3 is up to 11.9% off there.
-- Without the table the edge of the planet's shadow falls between view samples. That error
+- The edge of the planet's shadow falls between view samples. That error
   shrinks only linearly with the number of view steps: toward the sun along
   the limb it is still 0.67% at 1024 steps and 0.33% at 2048.
 - The top of the shell is a sphere in unit space: 100 km high at the equator,

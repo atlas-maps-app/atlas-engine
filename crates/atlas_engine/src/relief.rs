@@ -126,11 +126,6 @@ impl ReliefLayer {
         }
     }
 
-    /// The image, for programs that read something else as well.
-    pub fn cube(&self) -> &Cube {
-        &self.cube
-    }
-
     /// How many levels a frame that comes now can read: all of whose tiles are there, or go with it.
     fn levels(&self) -> u8 {
         let there = self.there + self.waiting;
@@ -235,6 +230,6 @@ impl ReliefLayer {
 }
 
 /// Whether the layout with this number is for programs that read what is in this descriptor set.
-pub(crate) fn takes(layout: usize, set: usize) -> bool {
+fn takes(layout: usize, set: usize) -> bool {
     layout >> set & 1 == 1
 }

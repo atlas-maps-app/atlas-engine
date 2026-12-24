@@ -1,8 +1,0 @@
-# Every tier is taken for the same picture, also where something goes by it: the best one never comes.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app another_tier_is_another_picture_only_where_something_goes_by_it
---- find
-atlas_globe::pipeline_key(s.features, s.tier, OutputMode::SdrSrgb);
---- replace
-atlas_globe::pipeline_key(s.features, 0, OutputMode::SdrSrgb);
---- end

@@ -1,8 +1,0 @@
-# The table's sun goes on in steps 16 times as long: at sunset the sky gets darker in leaps.
-file: crates/atlas_globe/src/air.rs
-killed-by: -p e2e --test air_table e2e_a_setting_sun_moves_no_pixel_by_more_than_a_step
---- find
-const SUN_STEP: f64 = 1.0 / 16384.0;
---- replace
-const SUN_STEP: f64 = 1.0 / 1024.0;
---- end

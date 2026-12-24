@@ -1,7 +1,0 @@
-# Only what a pass draws to counts as written. What was copied into an image is as if it were not there.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_what_programs_sample_has_been_written_before
---- find
-    w.writes_to(command(cmd), image.0);
---- replace
---- end

@@ -176,7 +176,7 @@ all, and any draw counts as work there.
 
 | only while the engine has a land with lines | |
 |---|---|
-| corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
+| corners | 3,554,760 bytes: rivers 2,641,860, borders 912,896, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
 | the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
@@ -435,7 +435,8 @@ for somebody far away in a way of their own:
 All rows together are 3,626 pictures. The rows from "from close by" on were measured before an edge
 was raised for somebody far away, and but for that from 2 to 20 cm before the program for corners was
 [written anew](#room-for-64-numbers). Neither changes much in such pictures. The five before them are
-measured with the program as it is.
+measured with the program as it is. All that ship were seen as they were before [every tile was made of
+what touches it](assembler.md#a-tile-by-itself): 143 of 12,864 tiles have another corner since then.
 
 What is off in the third row are lines that are simplified, and shorter for it. The fifth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of

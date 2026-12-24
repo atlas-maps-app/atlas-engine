@@ -18,7 +18,7 @@ mod stars;
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Entry, GpuError, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::planets::{Light, planets};
 use atlas_geo::stars::{Stars, to_ecef};
@@ -78,7 +78,6 @@ atlas - globe renderer
   --no-borders           turn the borders part off
   --no-roads             turn the roads part off
   --no-atmosphere        turn the atmosphere part off
-  --no-air-table         work the air out anew for every pixel
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
   --no-moon              turn the Moon off
@@ -229,7 +228,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         tier: 2,
         tier_given: false,
         features: [
-            Features::AIR_TABLE,
             Features::SUN,
             Features::DITHER,
             Features::LAND,
@@ -347,7 +345,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-borders" => a.features = a.features.without(Features::BORDERS),
             "--no-roads" => a.features = a.features.without(Features::ROADS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
-            "--no-air-table" => a.features = a.features.without(Features::AIR_TABLE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
             "--no-moon" => a.features = a.features.without(Features::MOON),
@@ -482,7 +479,7 @@ fn run(a: &Args) -> Result<(), String> {
     let (land, names, planets, stars) =
         (land.as_ref(), names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
     let scene = Scene { sky, land, names, moon, planets, stars, relief, in_motion: false };
-    let mut settings = Settings { features, tier: a.tier, output };
+    let settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
 
@@ -505,13 +502,7 @@ fn run(a: &Args) -> Result<(), String> {
         let t = Instant::now();
         build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "frame full".to_string())?;
         let built = t.elapsed().as_nanos() as u64;
-        let mut drawn = engine.render(&frame);
-        if let Some(why) = drawn.as_ref().err().filter(|_| engine.lacks_table()) {
-            settings.features = without_a_table(settings.features, why);
-            build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "frame full".to_string())?;
-            drawn = engine.render(&frame);
-        }
-        let mut stats = drawn.map_err(|e| e.to_string())?;
+        let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
         stats.heap_allocs = scope.allocs();
         if i == 0 {
@@ -550,9 +541,9 @@ fn run(a: &Args) -> Result<(), String> {
         if atlas_engine::CALL_TRACING {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }
-        let on = |part| if settings.features.contains(part) { "on" } else { "off" };
+        let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, air table {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, roads {}",
             width,
             height,
             settings.tier,
@@ -572,7 +563,6 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::PLANETS),
             on(Features::STARS),
             on(Features::RELIEF),
-            on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
             on(Features::LAND.with(Features::ROADS)),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
@@ -651,13 +641,6 @@ fn complain(what: &str, why: &str) {
     if !atlas_window::log(format_args!("{what}: {text}")) {
         eprintln!("{what}: {text}");
     }
-}
-
-/// What is on when the GPU could not make the table that the air comes out of: every pixel goes through the air itself then.
-/// That takes it longer, and is no reason not to show the globe.
-fn without_a_table(features: Features, why: &GpuError) -> Features {
-    complain("no table of the air", &why.to_string());
-    features.without(Features::AIR_TABLE)
 }
 
 /// The program on Android: always in a window. `options` are what somebody gave it from outside

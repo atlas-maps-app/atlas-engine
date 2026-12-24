@@ -3,28 +3,26 @@
 //!
 //! [`mosaic`] turns areas on a map into tiles of the globe, in these steps:
 //!
-//! 1. The rings are turned so that the area is on their left ([`union`]), and joined where the
-//!    map ends but the land does not: at 180 degrees and at the poles.
-//! 2. They are cut where they go from one face of the cube to the next.
-//! 3. For every level they are cut at the borders of its tiles. In each tile corners are
-//!    left out that nobody would miss at the size at which it is drawn.
+//! 1. The areas become one, with what lies in it on the left of its rings ([`union`]).
+//! 2. The rings go on the globe and are cut where they go from one face of the cube to the next. From
+//!    there on all places are whole numbers.
+//! 3. They are cut at the borders of the tiles of the last level. In each of these it is worked out
+//!    what is inside, and the outlines of that are joined from tile to tile.
+//! 4. For every level they are cut where they come to another tile. In each tile corners are left out
+//!    that nobody would miss at the size at which it is drawn.
 //!
-//! Neighbours of one level agree about their border to the last step, because it is cut
-//! before anything is simplified. Every tile is made from what is in it alone.
+//! A tile is made of what touches it, and of nothing else. So [`mosaic_of`] makes the same one alone, out
+//! of areas that need not be one before. [`tiles_near_areas`] says what it has to know for that.
+//! Neighbours agree about their border to the last step, whoever makes them.
 //!
 //! [`write`] makes a file of them. `atlas_gate::mosaic` reads it.
 //!
-//! Areas that overlap have to become one before that, with [`union`]. [`filled`] and
-//! [`up_to_the_end`] repair what does not fit in a map.
+//! Areas that overlap have to become one before [`mosaic`]. [`filled`] and [`up_to_the_end`] repair what
+//! does not fit in a map.
 //!
-//! [`strokes`] does the same for lines, rivers and borders: courses that go on where others end are
-//! joined, then cut as outlines are, and those that are to be dashed become dashes before anything
-//! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
-//!
-//! [`mosaic_of`] and [`strokes_of`] make what is in one tile alone, out of what touches it and of nothing
-//! else. That is the same, to the last corner, as what somebody makes there who makes all of the Earth in this
-//! way. [`tiles_near_areas`] and [`tiles_near_lines`] say what has to be known for a tile. (What ships is made by
-//! [`mosaic`] and [`strokes`], which want to know everything before they begin.)
+//! [`strokes`] and [`strokes_of`] do the same for lines, rivers and borders: courses that go on where
+//! others end are joined, then cut as outlines are, and those that are to be dashed become dashes before
+//! anything is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
 //!
 //! [`write_world`] puts any number of both into one file, in blocks of which whoever looks at the
 //! globe has to read only a few. `atlas_gate::world` reads it.
@@ -49,7 +47,6 @@ mod ground;
 mod heights;
 mod inside;
 mod letters;
-mod lines;
 mod mosaic;
 mod names;
 mod pack;
@@ -66,23 +63,21 @@ mod ways;
 mod whole;
 mod world;
 
-use atlas_geo::cube::{FACES, Tile};
-use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
-use atlas_geo::strokes::Strokes;
-use atlas_geo::{Areas, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
-use atlas_math::DVec3;
+use atlas_geo::cube::Tile;
+use atlas_geo::mosaic::Mosaic;
+use atlas_geo::strokes::{Strokes, seen_from};
+use atlas_geo::{Areas, Lines};
 pub use buildings::buildings;
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_stars, write_strokes};
 pub use ground::Picture;
 pub use heights::{Level, heights};
-use inside::Inside;
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use stars::stars;
-pub use strokes::{Kind, strokes, strokes_seen};
+pub use strokes::{Kind, Seen};
 pub use union::union;
 pub use world::{Content, write_world, write_world_for};
 
@@ -97,49 +92,24 @@ pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
     if overlap {
         return Err("areas that overlap do not fit together".into());
     }
-    let inside = Inside::of(inside::edges(&one));
-    let lines = faces::lines(rings::rings(&one)?);
-    if tiles::borders(&lines, levels.saturating_sub(1)) > f64::from(BORDERS) {
-        return Err(format!("outlines that pass more than {BORDERS} borders of tiles"));
-    }
-    let mut pieces: Vec<(Tile, Cover, bool, Vec<Vec<Corner>>)> = Vec::new();
-    let mut tiles: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
-    for level in 0..levels {
-        let mut outlines = tiles::cut(&lines, level);
-        let mut finer = Vec::new();
-        for tile in tiles {
-            let here = outlines.remove(&tile).unwrap_or_default();
-            let corner = here.corner_inside(tile, |[x, y]| holds(&inside, tile.at(x, y))).map_err(|why| format!("{why} in {tile:?}"))?;
-            let cover = match corner {
-                corner if !here.drawn.is_empty() => Cover::Part { corner },
-                true => Cover::All,
-                false => Cover::None,
-            };
-            let more = !here.real.is_empty() && level + 1 < levels;
-            if more {
-                finer.extend([0, 1, 2, 3].map(|i| tile.quarter(i)));
-            }
-            pieces.push((tile, cover, more, here.drawn));
-        }
-        if let Some((tile, _)) = outlines.iter().find(|(_, here)| !here.drawn.is_empty()) {
-            return Err(format!("an outline in {tile:?} that is not in the tile before it"));
-        }
-        tiles = finer;
-    }
-    let chains = || pieces.iter().flat_map(|piece| &piece.3);
-    let size = Size { pieces: pieces.len(), chains: chains().count(), corners: chains().map(Vec::len).sum() };
-    let mut builder = Builder::new(levels, size)?;
-    for (tile, cover, more, chains) in &pieces {
-        let mut put = || {
-            for chain in chains {
-                chain.iter().try_for_each(|corner| builder.corner(*corner))?;
-                builder.end_chain()?;
-            }
-            builder.end_piece(*cover, *more)
-        };
-        put().map_err(|why| format!("{why} in {tile:?}"))?;
-    }
-    Ok(builder.finish()?)
+    mosaic::made(&one, None, levels)
+}
+
+/// Cuts lines into the tiles of so many levels. A tile has finer ones if there is anything of a
+/// line in it. `kinds` says for each line how it is drawn, or that it is not.
+///
+/// In a tile that has finer ones are only those lines that can be seen in it, however large it is
+/// drawn before they take its place. On the last level are all, but for what is there no longer than
+/// a step.
+pub fn strokes(lines: &Lines, kinds: &[Option<Kind>], levels: u8) -> Result<Strokes, String> {
+    strokes_seen(lines, kinds, levels, seen_from)
+}
+
+/// The same for lines whose ranks say in another way from when on they are seen: roads
+/// (`atlas_geo::strokes::road_seen_from`). `seen_from` gives no more for a rank than for the one before it,
+/// and always what `atlas_geo::strokes::seen_from` gives for some rank.
+pub fn strokes_seen(lines: &Lines, kinds: &[Option<Kind>], levels: u8, seen_from: Seen) -> Result<Strokes, String> {
+    strokes::made(lines, kinds, &(0..lines.len()).collect::<Vec<_>>(), None, levels, true, seen_from)
 }
 
 /// What is in one tile, made of all that touches it and of nothing else: the same as somebody makes there
@@ -154,8 +124,16 @@ pub fn mosaic_of(tile: Option<Tile>, areas: &Areas, ids: &[u64], levels: u8) -> 
 
 /// The same for lines ([`tiles_near_lines`]). Those that are to be dashed are drawn as a whole, and it is
 /// said in every tile which ones they are: dashes begin where a line begins, and that may be far away.
-pub fn strokes_of(tile: Option<Tile>, lines: &Lines, kinds: &[Option<Kind>], ids: &[u64], levels: u8) -> Result<Strokes, String> {
-    lines::made(lines, kinds, &in_order(ids, lines.len())?, tile, levels)
+/// `seen_from` is as in [`strokes_seen`].
+pub fn strokes_of(
+    tile: Option<Tile>,
+    lines: &Lines,
+    kinds: &[Option<Kind>],
+    ids: &[u64],
+    levels: u8,
+    seen_from: Seen,
+) -> Result<Strokes, String> {
+    strokes::made(lines, kinds, &in_order(ids, lines.len())?, tile, levels, false, seen_from)
 }
 
 /// Which of so many things has the smallest id, and which ones come then.
@@ -180,12 +158,5 @@ pub fn tiles_near_areas(areas: &Areas, level: u8, levels: u8) -> Result<Vec<Vec<
 /// For each line the tiles of a level for which somebody has to know it, if they are made alone
 /// ([`strokes_of`]) and have finer ones up to so many levels.
 pub fn tiles_near_lines(lines: &Lines, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>, String> {
-    lines::tiles_near(lines, level, levels)
-}
-
-/// Whether the areas hold a place on the unit sphere.
-fn holds(inside: &Inside, s: DVec3) -> bool {
-    let place = ecef_to_geodetic(s.mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)));
-    let steps = |radians: f64| (radians.to_degrees() * f64::from(Place::DEGREE)).round() as i64;
-    inside.any(steps(place.lat), steps(place.lon))
+    strokes::tiles_near(lines, level, levels)
 }

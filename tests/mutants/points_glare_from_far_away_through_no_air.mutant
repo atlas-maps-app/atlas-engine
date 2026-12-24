@@ -3,9 +3,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_the_glare_of_a_light_comes_through_the_air_as_well
 --- find
-ray = f + aside;
-        bool is_far = pc.cam_o.w > FAR;
+bool is_far = pc.cam_o.w > FAR;
 --- replace
-ray = f + aside;
-        bool is_far = false;
+bool is_far = false;
 --- end

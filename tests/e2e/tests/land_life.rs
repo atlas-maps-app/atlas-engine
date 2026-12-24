@@ -74,8 +74,12 @@ fn e2e_land_costs_what_its_tiles_say() {
     // them, and their mean. Drivers may round each of the four up.
     let bytes = 4 * world.corners.words().len() as u64 + 9 * u64::from(size.0 * size.1);
     // What the document says, and a user pays: another number is another decision. (It was 7,737,884
-    // until the file was made anew: rounded otherwise, its outlines have some corners less.)
-    assert_eq!(4 * world.corners.words().len(), 7_709_580);
+    // until the file was made anew: rounded otherwise, its outlines have some corners less. And 7,709,580
+    // until every tile was made of what touches it. Since then there are five corners fewer on each of the
+    // first two levels, where an island is just too small now, three fewer on the last one, and one and
+    // three more on the two before that: of two corners that are as good another one is left out. But here an
+    // outline has corners where it goes from one square to the next as well, and that makes one word more.)
+    assert_eq!(4 * world.corners.words().len(), 7_709_584);
     let more = with.live_bytes - plain.live_bytes;
     assert!((bytes..bytes + 4 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
     assert_eq!(with.live_allocations - plain.live_allocations, 4);
@@ -797,8 +801,11 @@ fn e2e_lakes_and_ice_cost_what_their_tiles_say() {
     let with = live(&eng);
     let bytes = 4 * world.corners.words().len() as u64 + 9 * u64::from(size.0 * size.1);
     // What the document says, and a user pays: another number is another decision. (It was 12,109,536
-    // until the three files were made anew, as in the test for land alone.)
-    assert_eq!(4 * world.corners.words().len(), 12_068_100);
+    // until the three files were made anew, as in the test for land alone. And 12,068,100 until every tile
+    // was made of what touches it. The lakes have four corners fewer since then: six of one that is just too
+    // small now on the first level, and two more on all others together. The ice has fifteen fewer, on the
+    // last five levels: where a narrow cut has closed, and where another corner is left out.)
+    assert_eq!(4 * world.corners.words().len(), 12_068_000);
     let more = with.live_bytes - plain.live_bytes;
     assert!((bytes..bytes + 4 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
     assert_eq!(with.live_allocations - plain.live_allocations, 4);

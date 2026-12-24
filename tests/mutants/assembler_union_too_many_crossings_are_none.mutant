@@ -2,9 +2,9 @@
 file: assembler/src/union.rs
 killed-by: -p atlas_assembler --test union outlines_that_cross_everywhere_are_refused
 --- find
-if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
+if places.len() > most { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
 --- replace
-if places.len() > CROSSINGS {
+if places.len() > most {
             places.clear();
         }
         Ok::<(), String>(())

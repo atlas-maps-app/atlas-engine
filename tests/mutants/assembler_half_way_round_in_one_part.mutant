@@ -1,6 +1,6 @@
 # An edge along the equator is straight, and gets no points. From half of the way round the
 # globe on, it goes the other way round.
-file: assembler/src/rings.rs
+file: assembler/src/curve.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
 const LONGEST: f64 = 10.0 * Place::DEGREE as f64;

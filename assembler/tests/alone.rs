@@ -2,10 +2,10 @@
 //! made at once. And what holds a place in it, against the map, in whole numbers.
 #![forbid(unsafe_code)]
 
-use atlas_assembler::{Kind, mosaic_of, strokes_of, tiles_near_areas, tiles_near_lines, write, write_strokes};
+use atlas_assembler::{Kind, Seen, mosaic_of, strokes_of, tiles_near_areas, tiles_near_lines, write, write_strokes};
 use atlas_geo::cube::{self, Tile};
 use atlas_geo::mosaic::{Corner, Cover, Mosaic, STEPS};
-use atlas_geo::strokes::Strokes;
+use atlas_geo::strokes::{ROADS_FROM, Strokes, road_rank, road_seen_from, seen_from};
 use atlas_geo::{Areas, Geodetic, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::collections::BTreeMap;
@@ -382,7 +382,7 @@ fn hold_lines(
     let made = |tile: Tile, things: &[usize]| {
         let ids: Vec<u64> = things.iter().map(|i| ids[*i]).collect();
         let (some, kinds) = lines_of(things.iter().map(|i| &lines[*i]));
-        drawn_strokes(&strokes_of(Some(tile), &some, &kinds, &ids, levels).unwrap_or_else(|why| panic!("{tile:?}: {why}")))
+        drawn_strokes(&strokes_of(Some(tile), &some, &kinds, &ids, levels, seen_from).unwrap_or_else(|why| panic!("{tile:?}: {why}")))
     };
     hold(whole, level, &near, most, random, made, |_| Vec::new())
 }
@@ -398,7 +398,7 @@ fn a_tile_with_lines_made_alone_is_the_one_of_the_whole_earth() {
         let lines = lines_by_chance(&mut random, levels);
         let ids = ids(lines.len());
         let (all, kinds) = lines_of(lines.iter());
-        let whole = strokes_of(None, &all, &kinds, &ids, levels).unwrap_or_else(|why| panic!("world {seed}: {why}"));
+        let whole = strokes_of(None, &all, &kinds, &ids, levels, seen_from).unwrap_or_else(|why| panic!("world {seed}: {why}"));
         let whole = drawn_strokes(&whole);
         for level in (0..levels - 1).filter(|level| level % 3 == seed as u8 % 3) {
             let more = hold_lines(&whole, &lines, &ids, [level, levels], 25, &mut random);
@@ -406,6 +406,38 @@ fn a_tile_with_lines_made_alone_is_the_one_of_the_whole_earth() {
         }
     }
     assert!(met[0] > 20_000 && met[1] > 10_000, "{met:?}");
+}
+
+/// Which rank a line has that begins to be seen in this one of 31 steps.
+type Rank = fn(u8) -> u8;
+
+/// The rank of a road says in another way from when on it is seen. Made alone it is where another line is
+/// that is seen from as far, and nowhere else.
+#[test]
+fn a_road_made_alone_is_where_another_line_is_that_is_seen_from_as_far() {
+    let mut met = [0; 2];
+    for seed in 0..100 {
+        let mut random = Random(6000 + seed);
+        let levels = 3 + random.below(6) as u8;
+        let lines = lines_by_chance(&mut random, levels);
+        let (all, kinds) = lines_of(lines.iter());
+        let ranks: [(Rank, Seen); 2] = [(|n| ROADS_FROM + n, seen_from), (|n| road_rank(ROADS_FROM + n, false), road_seen_from)];
+        for tile in [None, Some(Tile::whole(seed as u8 % 6))] {
+            let [others, roads] = ranks.map(|(rank, seen_from)| {
+                // Roads have as many.
+                let kind = |kind: &Option<Kind>| kind.map(|kind| Kind { rank: rank(kind.rank % 31), ..kind });
+                let kinds: Vec<Option<Kind>> = kinds.iter().map(kind).collect();
+                drawn_strokes(&strokes_of(tile, &all, &kinds, &ids(lines.len()), levels, seen_from).unwrap())
+            });
+            let of = |(rank, dashed, corners): &(u8, bool, Vec<Corner>)| (ROADS_FROM + rank / 2, *dashed, corners.clone());
+            let as_others = roads.iter().map(|(tile, (strokes, more))| (*tile, (strokes.iter().map(of).collect(), *more)));
+            assert!(as_others.collect::<Of<Strokes3>>() == others, "world {seed}, {tile:?}");
+            // Tiles with finer ones, in which are lines, and in which are none yet.
+            let first = others.values().filter(|(_, more)| *more);
+            first.for_each(|(strokes, _)| met[usize::from(strokes.is_empty())] += 1);
+        }
+    }
+    assert!(met[0] > 1000 && met[1] > 500, "{met:?}");
 }
 
 /// The coasts of the Earth, as areas and as lines, all tiles of three levels one by one.
@@ -426,7 +458,7 @@ fn the_land_made_tile_by_tile_is_the_land_made_at_once() {
     assert!(met[1][1] > 1000 && met[2][1] > 1000, "{met:?}");
 
     let (all, kinds) = lines_of(lines.iter());
-    let whole = drawn_strokes(&strokes_of(None, &all, &kinds, &ids(lines.len()), levels).unwrap());
+    let whole = drawn_strokes(&strokes_of(None, &all, &kinds, &ids(lines.len()), levels, seen_from).unwrap());
     let met = [0, 2, 3].map(|level| hold_lines(&whole, &lines, &ids(lines.len()), [level, levels], usize::MAX, &mut random));
     assert_eq!(met[0][0], whole.len() - 6);
     assert!(met[1][1] > 1000 && met[2][1] > 1000, "{met:?}");
@@ -507,8 +539,9 @@ fn things_without_ids_of_their_own_are_refused() {
     let kind = Some(Kind { dashed: false, rank: 0 });
     let (lines, kinds) = lines_of([(kind, vec![triangle(1.0)]), (kind, vec![triangle(5.0)]), (kind, vec![triangle(9.0)])].iter());
     let tile = Some(Tile::whole(0));
-    let made =
-        |tile, ids: &[u64], levels| (mosaic_of(tile, &areas, ids, levels).err(), strokes_of(tile, &lines, &kinds, ids, levels).err());
+    let made = |tile, ids: &[u64], levels| {
+        (mosaic_of(tile, &areas, ids, levels).err(), strokes_of(tile, &lines, &kinds, ids, levels, seen_from).err())
+    };
     let same = |why: &str| (Some(why.to_string()), Some(why.to_string()));
     assert_eq!(made(tile, &[7, 3, 9], 2), (None, None));
     assert_eq!(made(tile, &[7, 3, 7], 2), same("two things with the id 7"));
@@ -813,7 +846,7 @@ fn a_line_that_ends_on_the_border_of_a_tile_parts_two_that_end_there() {
                 let lines: LinesByChance = (0..n).map(line).collect();
                 let (all, kinds) = lines_of(lines.iter());
                 let ids = ids(lines.len());
-                let whole = drawn_strokes(&strokes_of(None, &all, &kinds, &ids, 9).unwrap());
+                let whole = drawn_strokes(&strokes_of(None, &all, &kinds, &ids, 9, seen_from).unwrap());
                 // On the first level: each of the faces that something is on has all of it that is there.
                 let first: usize = whole.iter().filter(|(tile, _)| tile.level == 0).map(|(_, (strokes, _))| strokes.len()).sum();
                 assert!(first >= strokes && (first == strokes || middle[1].abs() == 45.0), "{first} strokes at {middle:?}");
@@ -868,6 +901,24 @@ fn the_map_is_asked_where_no_coast_is_near() {
     }
 }
 
+/// As many strips from the south to the north as from the west to the east, each across all of the others: more than
+/// a million places where two outlines cross, but no more than some thirty thousand in a cell. What can be asked for
+/// is limited for all cells together.
+#[test]
+fn what_is_worked_on_in_parts_has_one_limit() {
+    let made = |strips: i32| {
+        let strip = |i: i32| {
+            let ([a, b], [low, high]) = ([0.0, 0.01].map(|wide| f64::from(i / 2) * 0.02 + wide - 5.003), [-5.1, 5.3]);
+            let corners = if i % 2 == 0 { [[low, a], [low, b], [high, b], [high, a]] } else { [[a, low], [a, high], [b, high], [b, low]] };
+            vec![corners.map(|[lat, lon]| Place::from_degrees(lat, lon).unwrap()).to_vec()]
+        };
+        let world: World = (0..2 * strips).map(strip).collect();
+        mosaic_of(None, &areas_of(world.iter()), &ids(world.len()), 7).map(|mosaic| mosaic.size().corners)
+    };
+    assert_eq!(made(510).unwrap_err(), "outlines that cross each other more than 1000000 times");
+    assert!(made(100).unwrap() > 40_000);
+}
+
 /// The same file comes out on every machine, to the last bit: whoever makes a part of the Earth may have
 /// another one than who makes the part beside it. (If the rule by which tiles are made is changed on purpose
 /// these two numbers change with it, and so do all files that ship.)
@@ -879,13 +930,40 @@ fn every_machine_makes_the_same_file() {
         land.rings().map(|ring| (Some(Kind { dashed: false, rank: 0 }), vec![[ring, &ring[..1]].concat()])).collect();
     let (lines, kinds) = lines_of(coasts.iter());
     let areas = write(&mosaic_of(None, &land, &ids(land.len()), 7).unwrap());
-    let lines = write_strokes(&strokes_of(None, &lines, &kinds, &ids(coasts.len()), 7).unwrap());
+    let lines = write_strokes(&strokes_of(None, &lines, &kinds, &ids(coasts.len()), 7, seen_from).unwrap());
     // All bytes in one number (FNV-1a).
     let number =
         |file: &[u8]| file.iter().fold(0xcbf2_9ce4_8422_2325u64, |all, byte| (all ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3));
     assert_eq!(
         [number(&areas), number(&lines)],
         [0xb73f_13b5_f1bf_36a0, 0xd85f_4cd9_3fa7_beb4],
+        "{:#x} {:#x}",
+        number(&areas),
+        number(&lines)
+    );
+}
+
+/// Nor has anybody to believe that what ships was made of what it is said to be: whoever makes it once more
+/// gets the same file. (Dashes begin where a line does, at one of its ends or the other.)
+#[test]
+fn every_machine_makes_the_same_earth() {
+    let file = atlas_gate::unzip(LAND, "ne_110m_land.shp", 1 << 20).unwrap();
+    let land = atlas_gate::shapefile_areas(&file).unwrap();
+    // Every third coast is dashed. Each comes in two pieces, and every second one has a gap.
+    let halves = land.rings().enumerate().flat_map(|(i, ring)| {
+        let kind = Some(Kind { dashed: i % 3 == 0, rank: (i % 20) as u8 });
+        [ring[..=ring.len() / 2].to_vec(), [&ring[ring.len() / 2..], &ring[..1 - i % 2]].concat()].map(|half| (kind, vec![half]))
+    });
+    let halves: LinesByChance = halves.collect();
+    let (lines, kinds) = lines_of(halves.iter());
+    let areas = write(&atlas_assembler::mosaic(&atlas_assembler::union(&[land]).unwrap(), 7).unwrap());
+    let lines = write_strokes(&atlas_assembler::strokes(&lines, &kinds, 7).unwrap());
+    // As above.
+    let number =
+        |file: &[u8]| file.iter().fold(0xcbf2_9ce4_8422_2325u64, |all, byte| (all ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3));
+    assert_eq!(
+        [number(&areas), number(&lines)],
+        [0xd00b_bd8f_bff6_5fee, 0x450b_344f_5bc8_fd74],
         "{:#x} {:#x}",
         number(&areas),
         number(&lines)

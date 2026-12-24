@@ -25,6 +25,15 @@ const CUTS: usize = 4 * CROSSINGS;
 /// edges side by side, or thousands that meet in one place.
 const LOOKS: usize = 200 * CROSSINGS;
 
+/// How much of this was done so far. All parts in which a map is worked on have one limit together.
+#[derive(Default, Debug)]
+pub struct Spent {
+    crossings: usize,
+    cuts: usize,
+    /// How often an edge was compared with others near it, and with places.
+    looks: [usize; 2],
+}
+
 /// What lies in any of the areas, as one area. All of its rings have it on their left, those
 /// around it as well as those around holes, and every hole has a ring of its own.
 pub fn union(all: &[Areas]) -> Result<Areas, String> {
@@ -39,7 +48,7 @@ pub fn united(all: &[Areas]) -> Result<(Areas, bool), String> {
         edges.extend(inside::edges(areas).map(|edge| Edge { area: before + edge.area, ..edge }));
         before += areas.len() as u32;
     }
-    let (outline, overlap) = outline(apart(&edges)?);
+    let (outline, overlap) = outline(apart(&edges, &mut Spent::default())?);
     Ok((rings(outline), overlap))
 }
 
@@ -47,9 +56,10 @@ pub fn united(all: &[Areas]) -> Result<(Areas, bool), String> {
 /// rings. Nothing of the others matters. One in which nothing lies is left out.
 pub fn each(areas: &Areas, order: &[usize]) -> Result<Areas, String> {
     let (mut places, mut ring_ends, mut area_ends) = (Vec::with_capacity(areas.places().len()), Vec::new(), Vec::new());
+    let mut spent = Spent::default();
     for area in order {
         let edges: Vec<Edge> = inside::edges_of(areas, *area).collect();
-        let mut edges = apart(&edges)?;
+        let mut edges = apart(&edges, &mut spent)?;
         turn(&mut edges);
         let one = rings(edges.into_iter().map(|edge| [edge.from, edge.to]).collect());
         if one.is_empty() {
@@ -137,20 +147,21 @@ fn enough(looks: usize) -> Result<(), String> {
 }
 
 /// The places at which edges cross each other, once for every two that do.
-fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
+fn crossings(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Place>, String> {
     let strips = Strips::of(edges, edges.len());
     let west = |edge: &Edge| edge.lons()[0];
     let mut coming: Vec<&Edge> = edges.iter().collect();
     coming.sort_unstable_by_key(|edge| edge.lats()[0]);
     let mut coming = coming.into_iter().peekable();
-    let (mut places, mut looks) = (Vec::new(), 0);
+    let (mut places, mut looks) = (Vec::new(), spent.looks[0]);
+    let most = CROSSINGS - spent.crossings;
     // With those of the others that begin before `a` ends. All of them begin as far west as it
     // does, or further east.
     let mut compare = |a: &Edge, others: &[&Edge]| {
         let near = others.iter().take_while(|b| west(b) < a.lons()[1]).inspect(|_| looks += 1);
         places.extend(near.filter_map(|b| crossing(a, b)));
         enough(looks)?;
-        if places.len() > CROSSINGS { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
+        if places.len() > most { Err(format!("outlines that cross each other more than {CROSSINGS} times")) } else { Ok(()) }
     };
     // Strip by strip from south to north, with those that pass it from west to east. Two are
     // compared when the second of them comes.
@@ -160,7 +171,11 @@ fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
         here.retain(|edge| strips.at(edge.lats()[1]) >= now);
         if here.is_empty() {
             // On to where the next one begins.
-            let Some(edge) = coming.peek() else { return Ok(places) };
+            let Some(edge) = coming.peek() else {
+                spent.crossings += places.len();
+                spent.looks[0] = looks;
+                return Ok(places);
+            };
             now = strips.at(edge.lats()[0]);
         }
         while let Some(edge) = coming.next_if(|edge| strips.at(edge.lats()[0]) == now) {
@@ -181,8 +196,8 @@ fn crossings(edges: &[Edge]) -> Result<Vec<Place>, String> {
 }
 
 /// The same edges in parts, which meet nowhere but at their ends.
-pub fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
-    let mut places = crossings(edges)?;
+pub fn apart(edges: &[Edge], spent: &mut Spent) -> Result<Vec<Edge>, String> {
+    let mut places = crossings(edges, spent)?;
     let strips = Strips::of(edges, edges.len() + places.len());
     // If none cross, all stay where they are, and are cut only where others end on them.
     let bent = !places.is_empty();
@@ -192,7 +207,8 @@ pub fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
     places.sort_unstable_by_key(order);
     places.dedup();
     let mut parts = Vec::with_capacity(edges.len().max(places.len()));
-    let (mut on, mut looks) = (Vec::new(), 0);
+    let (mut on, mut looks) = (Vec::new(), spent.looks[1]);
+    let most = edges.len() + CUTS - spent.cuts;
     for edge in edges {
         let [south, north] = edge.lats();
         let [west, east] = edge.lons();
@@ -211,10 +227,12 @@ pub fn apart(edges: &[Edge]) -> Result<Vec<Edge>, String> {
         on.sort_unstable_by_key(|p| (xy(*p)[0] - x).abs() + (xy(*p)[1] - y).abs());
         parts.extend(on.windows(2).map(|two| Edge { from: two[0], to: two[1], area: edge.area }));
         on.clear();
-        if parts.len() > edges.len() + CUTS {
+        if parts.len() > most {
             return Err(format!("outlines that meet each other more than {CUTS} times"));
         }
     }
+    spent.cuts += parts.len().saturating_sub(edges.len());
+    spent.looks[1] = looks;
     Ok(parts)
 }
 
@@ -363,7 +381,7 @@ mod tests {
             let mut lines: Vec<Edge> = (1..=40).map(line).collect();
             // Some go the other way.
             lines.iter_mut().step_by(3).for_each(|edge| std::mem::swap(&mut edge.from, &mut edge.to));
-            assert_eq!(crossings(&lines).unwrap().len(), 40 * 39 / 2, "{apart} {high}");
+            assert_eq!(crossings(&lines, &mut Spent::default()).unwrap().len(), 40 * 39 / 2, "{apart} {high}");
         }
     }
 }

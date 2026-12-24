@@ -27,7 +27,7 @@ const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64")
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, but for the aurora, which does
 /// not show by day.
-const PARTS: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
 
 /// How the program flies, as documented: 0.8 altitudes per second, following
 /// the ground.
@@ -218,9 +218,8 @@ fn e2e_window_switches_the_land() {
     let [with, without, again, gone] = &there[..] else { panic!("{out}") };
     let corners = 4 * World::shipped().corners.words().len() as u64;
     assert!(with[0] - without[0] > corners && with[1] - without[1] == 4, "{there:?}");
-    // The program for the globe without land was not there at the beginning. It stays, and so does the layout that it was
-    // made for: with a table of the air there is one for each set of parts that a program reads.
-    assert_eq!(again, &[with[0], with[1], with[2] + 2], "{there:?}");
+    // The program for the globe without land was not there at the beginning. It stays.
+    assert_eq!(again, &[with[0], with[1], with[2] + 1], "{there:?}");
     assert_eq!(gone, without, "{there:?}");
     // At least 13 objects of its own, a framebuffer, and the program for a globe with land.
     assert!(again[2] - without[2] >= 15, "{there:?}");
@@ -420,34 +419,15 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
         shots[1].display(),
         shots[2].display()
     );
-    // Until the window grows memory is asked for eleven times: for the corners, for three
-    // images, for the three of the table of the air, for three others when the first capture needs a swapchain that can be
-    // copied from, and for that copy.
-    let Some((_, complaint)) = fly_with_a_driver_that_says("memory", "320x200", &script, "vkAllocateMemory 11 1 -2") else { return };
+    // Until the window grows memory is asked for eight times: for the corners, for three
+    // images, for three others when the first capture needs a swapchain that can be copied
+    // from, and for that copy.
+    let Some((_, complaint)) = fly_with_a_driver_that_says("memory", "320x200", &script, "vkAllocateMemory 8 1 -2") else { return };
     assert_eq!(complaint, "no land: the GPU could not make what it needs in a window of this size\n");
     let bare = PARTS.without(Features::LAND);
     for (path, features, size) in [(&shots[0], PARTS, (320, 200)), (&shots[1], bare, (400, 260)), (&shots[2], PARTS, (400, 260))] {
         let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(shown == picture(start(), features, size), "not the picture that should be on show: {}", path.display());
-    }
-}
-
-/// There is no memory for the table that the air comes out of: the program says so, and every pixel goes through the air
-/// itself, as if somebody had left the table out, until the key that switches the air has brought it anew.
-#[test]
-fn e2e_window_goes_on_when_there_is_no_memory_for_the_air() {
-    let _gpu = gpu_lock();
-    let shots = ["without", "bare", "again"].map(|name| file(&format!("air_memory_{name}.png")));
-    let looks = shots.each_ref().map(|shot| format!("capture {}\n", shot.display()));
-    let script = looks.join("press t\nrelease t\n");
-    // Memory is asked for four times for the land. The first of the table's images comes, and the second does not.
-    let driver = "vkAllocateMemory 5 1 -2";
-    let Some((_, complaint)) = fly_with_a_driver_that_says("air_memory", "320x200", &script, driver) else { return };
-    assert_eq!(complaint, "no table of the air: vkAllocateMemory failed with VkResult -2\n");
-    let pictures = [Features::AIR_TABLE, Features::ATMOSPHERE, Features::NONE].map(|off| picture(start(), PARTS.without(off), (320, 200)));
-    assert!(pictures[0] != pictures[2] && pictures[1] != pictures[2], "pictures that prove nothing");
-    for (shot, right) in shots.iter().zip(&pictures) {
-        assert!(std::fs::read(shot).expect("a picture") == *right, "not the picture that should be on show: {}", shot.display());
     }
 }
 
@@ -526,9 +506,9 @@ fn e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice() {
     let shots = ["without", "refused", "again"].map(|name| file(&format!("ice_memory_{name}.png")));
     let script: String = shots.iter().map(|shot| format!("press i\nrelease i\ncapture {}\n", shot.display())).collect();
     let [land, _, ice] = shipped_files();
-    // Memory is asked for four times for the ground, three times for the table of the air, four times again when the ice
-    // goes, and four times more for the first capture (`e2e_window_goes_on_when_there_is_no_memory_for_the_land`).
-    let driver = "vkAllocateMemory 15 1 -2";
+    // Memory is asked for four times for the ground, and again when the ice goes, and four times
+    // more for the first capture (`e2e_window_goes_on_when_there_is_no_memory_for_the_land`).
+    let driver = "vkAllocateMemory 12 1 -2";
     let Some((_, complaint)) = fly_over(&[("--land", land), ("--ice", ice)], "ice_memory", "400x260", &script, driver) else { return };
     assert!(complaint.starts_with("no ice: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     for (shot, features) in shots.iter().zip([PARTS, PARTS, PARTS.with(Features::ICE)]) {

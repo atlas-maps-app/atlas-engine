@@ -5,8 +5,7 @@
 name: phone compilers
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 

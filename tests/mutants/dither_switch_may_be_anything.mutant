@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test dither e2e_dithering_has_no_business_in_a_float_target
 --- find
-[atmosphere, graticule, aurora, dither, sun, stars, relief, roads, table].iter()
+[atmosphere, graticule, aurora, dither, sun, stars, relief, roads].iter()
 --- replace
-[atmosphere, graticule, aurora, sun, stars, relief, roads, table].iter()
+[atmosphere, graticule, aurora, sun, stars, relief, roads].iter()
 --- end

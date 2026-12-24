@@ -68,8 +68,10 @@ place. Counted over all of the Earth:
 
 And what the plan was to prevent does not happen: from 3,400 km down to 425 it is not black in
 Germany by the table, and not empty in West Africa. So the table decides, and the step that measured
-room is gone again. The price is a file of 4,758,710 bytes instead of 3,232,824, and more edges in a
-picture: at most 32,850 at 1280 x 720 instead of 8,527.
+room is gone again. The price was a file of 4,758,710 bytes instead of 3,232,824, and more edges in a
+picture: at most 32,850 at 1280 x 720 instead of 8,527. (Since [every tile is made of what touches
+it](assembler.md#a-tile-by-itself) the file has 4,758,967, for 57 strokes and 26 corners more, and at most
+32,853 edges are in a picture.)
 
 A stroke in a file of roads has a rank as every line has, but it says two things: the last bit is 1
 for a motorway, and the others count quarters of a level from the third on
@@ -110,7 +112,7 @@ land has some: [one program for a whole flight](gpu.md#one-program-for-a-whole-f
 
 | while the engine has a land with roads | |
 |---|---|
-| corners | 8,702,364 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
+| corners | 8,702,452 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
 | the image for lines | 4 bytes for each pixel instead of 2: 3.7 MB at 1280 x 720 instead of 1.8, and 10.4 MB at 1080 x 2400 instead of 5.2. In memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | none more than with rivers or borders |
 | the tree, for the CPU | in lists that have room for 1,319 KB, 1,014 without roads |
@@ -130,14 +132,14 @@ rivers and borders of the same picture are there to compare with.
 
 | straight down on | from | roads | rivers and borders | on the phone: roads | rivers and borders |
 |---|---:|---:|---:|---:|---:|
-| Western Europe | 3,400 km | 21,805 in 18 | 13,533 in 31 | 8,259 in 29 | 6,787 in 38 |
+| Western Europe | 3,400 km | 21,807 in 18 | 13,533 in 31 | 8,259 in 29 | 6,787 in 38 |
 | | 850 km | 11,509 in 13 | 7,502 in 21 | 10,810 in 28 | 5,106 in 39 |
 | | 100 km | 2,364 in 4 | 680 in 4 | 1,893 in 3 | 449 in 2 |
-| the plains of North America | 3,400 km | 12,777 in 13 | 8,276 in 23 | 4,851 in 22 | 3,953 in 25 |
-| | 850 km | 13,859 in 11 | 4,783 in 11 | 9,756 in 25 | 2,067 in 20 |
-| India | 3,400 km | 25,550 in 16 | 12,329 in 25 | 7,196 in 20 | 5,552 in 26 |
-| | 850 km | 4,849 in 9 | 4,998 in 12 | 2,156 in 16 | 1,919 in 16 |
-| the most of 187,200 views of all lands | | 32,850 in 29 | | 21,226 in 35 | |
+| the plains of North America | 3,400 km | 12,776 in 13 | 8,276 in 23 | 4,851 in 22 | 3,953 in 25 |
+| | 850 km | 13,859 in 11 | 4,783 in 11 | 9,755 in 25 | 2,067 in 20 |
+| India | 3,400 km | 25,552 in 16 | 12,329 in 25 | 7,196 in 20 | 5,552 in 26 |
+| | 850 km | 4,850 in 9 | 4,998 in 12 | 2,156 in 16 | 1,919 in 16 |
+| the most of 187,200 views of all lands | | 32,853 in 29 | | 21,226 in 35 | |
 
 (Those views are from every second degree of latitude and longitude, from 20 km to 8,000, straight
 down and towards the horizon. The most tiles with roads in one of them are 41, and 54 on the phone.)
@@ -148,7 +150,7 @@ driver that draws on the CPU, which says nothing about a real GPU, takes so much
 time for a picture of 1280 x 720 (the least of two rounds of 20 pictures each; the relief, the air and
 names are off). That was measured before an edge was [raised for somebody far
 away](lines.md#how-it-is-drawn) in a way of its own, which has made the program for corners 5%
-longer, with roads and without:
+longer, with roads and without, and with the file as it was cut then:
 
 | | without roads | with them | more edges | more draws |
 |---|---:|---:|---:|---:|
