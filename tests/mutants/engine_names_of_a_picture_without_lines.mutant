@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test names_life e2e_names_are_made_of_these_objects
 --- find
-            Some(land) => land.pass(frame.line_count() > 0),
+Some(land) => land.pass(frame.draws_lines()),
 --- replace
-            Some(land) => (land.pass(frame.line_count() > 0).0, 1),
+Some(land) => (land.pass(frame.draws_lines()).0, 1),
 --- end

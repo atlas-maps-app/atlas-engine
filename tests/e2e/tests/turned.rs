@@ -26,9 +26,10 @@ use atlas_vk::{
     VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_TIMEOUT,
 };
 use e2e::land::World;
-use e2e::life::{SDR, above, calls, few_hills, few_names, live, norway};
+use e2e::life::{SDR, above, calls, few_names, live, norway};
 use e2e::names::Named;
 use e2e::reference::screen_ray;
+use e2e::relief::{Hills, Relief};
 use e2e::sky::{Heaven, Point, from, in_space, stars_of};
 use e2e::spirv::Module;
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, orbit_view, vulkan_library};
@@ -368,8 +369,13 @@ fn e2e_a_turned_display_has_light_from_the_same_side() {
     android::look(true);
     place(1, window(size, 0));
     let (mut off, mut eng) = (engine(size.0, size.1, SDR), engine_on(1));
-    few_hills().given_to(&mut off);
-    few_hills().given_to(&mut eng);
+    // A picture that is drawn turned may be 2 steps off in a fiftieth of its pixels, and what is wrong has to be ten times
+    // that. So the hills are not the few ones of other tests, which rise by some hundredths and make a difference of 4 steps:
+    // these waves are a third as long, and higher.
+    let steep = Hills::in_waves(0x7475, 3, 1.0e6);
+    let steep = Relief::new(1, |_, at| steep.height(at));
+    steep.given_to(&mut off);
+    steep.given_to(&mut eng);
     let view = globe(size);
     let mut upright = |view: &View, features: Features| {
         off.resize(view.width, view.height).unwrap();
@@ -986,6 +992,51 @@ fn e2e_a_size_that_the_surface_learns_late() {
     assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (after.0, after.1, false, false));
     // And that was it.
     assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
+}
+
+/// The land's images are as large as the target, and a picture is drawn to a swapchain that is old as soon as it
+/// is made. So they are made for that one, too, and once more for the next. (Whoever hears that they are not there
+/// takes the land away for good.) A new surface learns it late if its window changes before the first picture.
+#[test]
+fn e2e_land_fits_a_size_that_is_learned_late() {
+    let _gpu = on_android();
+    let (before, after) = ((96, 60), (120, 50));
+    android::look(true);
+    let land = &World::with_lines().corners;
+    let mut off = engine(before.0, before.1, SDR);
+    off.set_land(Some(land)).unwrap();
+    let features = GLOBE.with(Features::LAND).with(Features::RIVERS);
+    let mut differs = |shown: &Shown, view: &View, features: Features| apart(&rgb(shown), &upright(&mut off, view, features)).1;
+    for is_new in [false, true] {
+        place(1, window(before, 1));
+        let mut eng = engine_on(1);
+        eng.set_land(Some(land)).unwrap();
+        let round = |eng: &mut Engine| {
+            let stats = eng.render(&frame_of(&globe(eng.size()), eng.turn(), features));
+            let stats = stats.unwrap_or_else(|e| panic!("a new surface: {is_new}: {e}"));
+            (stats.presents, stats.swapchain_recreations)
+        };
+        assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2]);
+        if is_new {
+            eng.attach_surface(SurfaceSource::played(1)).unwrap();
+        }
+        place(1, window(after, 1));
+        eng.resize(after.0, after.1).unwrap();
+        // The next swapchain still has the old size, and so has the picture.
+        assert_eq!((round(&mut eng), eng.size()), ((1, 1), before), "a new surface: {is_new}");
+        let old = android::shown(1).unwrap();
+        assert_eq!(round(&mut eng), (0, 1), "a new surface: {is_new}");
+        assert_eq!((eng.size(), round(&mut eng)), (after, (1, 0)), "a new surface: {is_new}");
+        let new = android::shown(1).unwrap();
+        for (shown, size, is_old) in [(old, before, true), (new, after, false)] {
+            assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, is_old));
+            // (At a coast, and at the edge of the Earth, a picture that is turned has other samples.)
+            let [with_land, without] = [features, GLOBE].map(|features| differs(&shown, &globe(size), features));
+            assert!(with_land < 0.03 && without > 0.1, "a new surface: {is_new}, {size:?}: {with_land}, without land {without}");
+        }
+        drop(eng);
+        assert_eq!(android::surfaces(1), 0);
+    }
 }
 
 /// Everything asked for is on Android's list. (The rest of it is watched: whoever breaks a rule of

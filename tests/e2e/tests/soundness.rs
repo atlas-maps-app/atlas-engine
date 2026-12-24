@@ -13,7 +13,7 @@
 
 use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Settings, vulkan_trace};
 use atlas_frame::{DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
-use atlas_gpu::{Gpu, LineImage, PassEnd};
+use atlas_gpu::{Gpu, PassEnd};
 use atlas_math::DVec3;
 use atlas_vk::{
     VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
@@ -571,10 +571,11 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         refused(what, packet);
     }
     // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without.
+    // packet says: with as many words as any program reads, and with points of light or without. (The last one says how wide
+    // the image of the ground's slopes is. An engine takes none but that of its own: `relief_life.rs`.)
     let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19];
-    assert_eq!(base.key.spec_len, 21, "is the new constant a switch?");
-    for word in (0..21).filter(|word| !samples_and_the_output.contains(word)) {
+    assert_eq!(base.key.spec_len, 20, "is the new constant a switch?");
+    for word in (0..20).filter(|word| !samples_and_the_output.contains(word)) {
         for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
             for value in [2, u32::MAX] {
                 let mut packet = base;
@@ -640,19 +641,19 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
             }
             // What layers are drawn with.
             for not_a_format in [VK_FORMAT_UNDEFINED, 185, 999_999, u32::MAX] {
-                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
+                for lines in [false, true] {
                     let pass = gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
-                    assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines:?}");
+                    assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines}");
                 }
             }
             for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
-                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
-                    assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines:?}");
+                for lines in [false, true] {
+                    assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines}");
                 }
             }
             for bytes in [0, 3, 81, max_push + 4] {
-                for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
-                    assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines:?}");
+                for lines in [false, true] {
+                    assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines}");
                 }
                 assert!(gpu.create_word_bindings(bytes).is_err(), "bindings for words with {bytes} bytes");
             }
@@ -672,9 +673,9 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
-            for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
+            for lines in [false, true] {
                 let pass = gpu.create_masked_render_pass(rgba, PassEnd::Present, lines);
-                assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines:?}");
+                assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines}");
             }
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");

@@ -5,5 +5,5 @@ killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
 --- find
 (f * f + 0.25)
 --- replace
-0.5
+vec3(0.5)
 --- end

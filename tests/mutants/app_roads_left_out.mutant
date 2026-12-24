@@ -1,9 +1,0 @@
-# The program does not switch roads on by itself, and does not look at the file that somebody names.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_roads_have_their_switch_and_their_file
---- find
-            Features::BORDERS,
-            Features::ROADS,
---- replace
-            Features::BORDERS,
---- end

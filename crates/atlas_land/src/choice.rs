@@ -1,11 +1,11 @@
 //! Which tiles a picture needs, and what the GPU has to know about each of them.
 
 use crate::lines::END;
-use crate::{Content, Land, bit, dash_bit, dashes_of, line_bit, part_of, squares};
+use crate::{Content, Land, bit, dashes_of, line_bit, part_of, squares};
 use atlas_frame::{Features, Frame, LAND_WORDS, LandDraw, Layer, Line, MAX_DENSITY, MAX_TILES, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile, axes, to_face, to_unit};
 use atlas_geo::mosaic::{PIXELS, STEPS};
-use atlas_geo::strokes::{road_seen_from, seen_from};
+use atlas_geo::strokes::seen_from;
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
@@ -225,13 +225,10 @@ impl Land {
                 frame.push_tile_of(layer, TileDraw { first, count, push }).expect("a frame has room for as many tiles as are chosen");
             }
         }
-        let push = land_words(&eye);
+        // (Whose picture it is says it also if there is nothing of it in sight.)
+        frame.land = LandDraw { id: self.id, push: land_words(&eye) };
         self.emit_lines(frame, eye, tiles, lines);
-        if !frame.has_ground() {
-            return false;
-        }
-        frame.land = LandDraw { id: self.id, push };
-        true
+        frame.has_ground()
     }
 
     /// Adds the lines that are in the picture, of these parts, in these tiles.
@@ -247,7 +244,7 @@ impl Land {
         let (on, largest) = (eye.parts, LARGEST * eye.density * eye.pixel);
         let is_larger = largest > eye.largest;
         for line in Line::ALL {
-            let (whole, dashes) = (1 << part_of(line), dash_bit(line));
+            let (whole, dashes) = (1 << part_of(line), 1 << dashes_of(line));
             let mut room;
             // What is drawn in the tiles of the land, and the tiles for the rest.
             let (mut here, mut others) = (whole | dashes, &[][..]);
@@ -269,11 +266,7 @@ impl Land {
                 let hidden = line == Line::Rivers && Candidate { all, ..*candidate }.is_hidden();
                 if let Some((first, count)) = if hidden { None } else { self.lines(&eye, candidate, line, parts) } {
                     let mut push = tile_words(&eye, self.levels, candidate.tile, 0, 0);
-                    push[3] |= match line {
-                        Line::Rivers => 0,
-                        Line::Borders => BORDER,
-                        Line::Roads => ROAD,
-                    };
+                    push[3] |= if line == Line::Borders { BORDER } else { 0 };
                     push[4] = word(eye.density);
                     frame.push_line(line, TileDraw { first, count, push }).expect("a frame has room for as many tiles as are chosen");
                 }
@@ -324,9 +317,7 @@ impl Land {
     /// a whole, or dashes, or both. (Of these it is what the tile has been chosen for.)
     fn lines(&self, eye: &Eye, candidate: &Candidate, line: Line, parts: u8) -> Option<(u32, u32)> {
         let mut all: Option<(u32, u32)> = None;
-        let seen_from = if line == Line::Roads { road_seen_from } else { seen_from };
-        for (part, is_dashed) in [(dashes_of(line), true), (Some(part_of(line)), false)] {
-            let Some(part) = part else { continue };
+        for (part, is_dashed) in [(dashes_of(line), true), (part_of(line), false)] {
             let is_meant = candidate.outline & parts & 1 << part != 0;
             let Some(lines) = self.content(candidate.node, part).filter(|_| is_meant) else { continue };
             let Some(Seen { nearest, .. }) = eye.look(candidate.tile, within(lines), eye.room) else { continue };
@@ -542,8 +533,6 @@ pub fn with_pixels_around(land: &LandDraw, most: u32) -> ([u32; LAND_WORDS], [u3
 const LESS: u32 = 1 << 3;
 /// The same bit in a tile of lines: they are borders.
 const BORDER: u32 = 1 << 3;
-/// And another one: they are roads. (In a tile of an area it says how many squares there are.)
-const ROAD: u32 = 1 << 8;
 
 /// The push constants of a tile. `squares`: along its side, as a power of two.
 fn tile_words(eye: &Eye, levels: u8, tile: Tile, squares: u32, sides: u32) -> [u32; TILE_WORDS] {
@@ -907,10 +896,8 @@ mod tests {
 
     /// How many lines of each kind there are in a tile of [`courses`].
     const COURSES: usize = 3;
-    /// Rivers and borders. (Roads have a test of their own.)
-    const BOTH: [Line; 2] = [Line::Rivers, Line::Borders];
     /// Lines of a tile, of both kinds: ranks, and where they begin and end, in tiles.
-    type Courses = [[(u8, [[f64; 2]; 2]); COURSES]; BOTH.len()];
+    type Courses = [[(u8, [[f64; 2]; 2]); COURSES]; Line::ALL.len()];
 
     /// Both kinds of lines, short ones of any rank, somewhere in every tile of all levels; and what
     /// there is in each, with nothing but `cover` under them.
@@ -920,14 +907,7 @@ mod tests {
 
     /// The same, but the last ones of a kind in every tile are dashes: so many of them.
     fn courses_with(random: &mut Random, covers: [Cover; LAYERS], dashes: usize) -> (Land, Vec<Courses>) {
-        let ([rivers, borders], places) = strokes_with(random, dashes);
-        (land_with(covers, Lines { rivers: Some(&rivers), borders: Some(&borders), roads: None }), places)
-    }
-
-    /// How many levels these have.
-    const LEVELS: u8 = 5;
-
-    fn strokes_with(random: &mut Random, dashes: usize) -> ([Strokes; 2], Vec<Courses>) {
+        const LEVELS: u8 = 5;
         let on_level = |level: u8| usize::from(FACES) << (2 * level);
         let pieces: usize = (0..LEVELS).map(on_level).sum();
         let mut places = vec![[[(0, [[0.0; 2]; 2]); COURSES]; 2]; pieces];
@@ -953,17 +933,14 @@ mod tests {
             }
             builder.finish().unwrap()
         });
-        (strokes, places)
-    }
-
-    fn land_with(covers: [Cover; LAYERS], lines: Lines) -> Land {
         let mosaics = covers.map(|cover| {
             let mut builder = Builder::new(LEVELS, Size { pieces: 6, chains: 0, corners: 0 }).unwrap();
             (0..FACES).for_each(|_| builder.end_piece(cover, false).unwrap());
             builder.finish().unwrap()
         });
         let ground = Ground { land: &mosaics[0], lakes: Some(&mosaics[1]), ice: Some(&mosaics[2]) };
-        Land::with(ground, lines).unwrap().0
+        let [rivers, borders] = &strokes;
+        (Land::with(ground, Lines { rivers: Some(rivers), borders: Some(borders) }).unwrap().0, places)
     }
 
     /// Whether a place on a line of a rank is in the picture, be it with the edge of the line only: then
@@ -978,14 +955,8 @@ mod tests {
         if place.dot(to_unit(camera.pos)) <= 1.0 || ahead <= 0.0 {
             return None;
         }
-        let (quarters, growth, most) = match line {
-            Line::Rivers => (rank, 0.7, 3.0),
-            Line::Borders => (rank, 4.0, 1.8),
-            Line::Roads if rank % 2 == 1 => (12 + rank / 2, 1.0, 3.0),
-            Line::Roads => (12 + rank / 2, 0.6, 1.8),
-        };
-        let levels = (seen_from(quarters) / (ray.length() * pixel * density)).log2();
-        let width = f64::min(growth * levels, most);
+        let levels = (seen_from(rank) / (ray.length() * pixel * density)).log2();
+        let width = if line == Line::Rivers { (0.7 * levels).min(3.0) } else { (4.0 * levels).min(1.8) };
         // How far beside the picture it is, in pixels.
         let out = ((right / ahead).abs() - wide).max((up / ahead).abs() - tan) / pixel;
         // (The engine takes distances in unit space, where they are up to 0.3% longer: where a
@@ -1012,7 +983,7 @@ mod tests {
             // (The choice, as `emit_parts` makes it.)
             let eye = Eye { parts: land.parts, room: (HALF_A_LINE * eye.density + 1.0) * eye.pixel, ..eye };
             for candidate in land.choose(&eye, &mut tiles) {
-                for line in BOTH {
+                for line in Line::ALL {
                     let first = land.begins[land.content(candidate.node, part_of(line)).expect("lines everywhere").first as usize].at;
                     // Two corners each: none is so long that it is cut.
                     let drawn = frame.lines_of(line).iter().find(|tile| tile.first == first).map_or(0, |tile| tile.count as usize / 2);
@@ -1030,47 +1001,6 @@ mod tests {
         }
         // (Those of a tile that are drawn needlessly are of a higher rank than its nearest place shows.)
         assert!(seen > 40_000 && beside > 80 && left_out > 100_000 && needless < left_out / 3, "{seen} {beside} {left_out} {needless}");
-    }
-
-    /// The same for roads. Their ranks are read in another way: the last bit says that one is a motorway, and
-    /// what is before it how many quarters of a level after the third it begins to be seen.
-    #[test]
-    fn every_road_that_shows_is_drawn_and_few_others() {
-        let mut random = Random(0x70ad);
-        let ([roads, _], places) = strokes_with(&mut random, 0);
-        let land = land_with([Cover::All, Cover::None, Cover::None], Lines { roads: Some(&roads), ..Lines::default() });
-        let (mut seen, mut motorways, mut left_out, mut needless) = (0, 0, 0, 0);
-        for n in 0..6000 {
-            let density = [1.0, 1.0, 2.6, 4.0][n % 4];
-            let view = View { density, ..random.view(SIZES[n % SIZES.len()]) };
-            let eye = Eye::new(&view, land.levels).expect("above the ground");
-            let mut tiles = [Candidate::NONE; MAX_TILES];
-            let mut frame = Frame::new();
-            land.emit_parts(&mut frame, &view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS).with(Features::ROADS));
-            assert!(BOTH.iter().all(|line| frame.lines_of(*line).is_empty()));
-            // (The choice, as `emit_parts` makes it.)
-            let eye = Eye { parts: land.parts, room: (HALF_A_LINE * eye.density + 1.0) * eye.pixel, ..eye };
-            for candidate in land.choose(&eye, &mut tiles) {
-                let first = land.begins[land.content(candidate.node, part_of(Line::Roads)).expect("roads everywhere").first as usize].at;
-                let tile = frame.lines_of(Line::Roads).iter().find(|tile| tile.first == first);
-                // It says that they are roads, and not that they are borders.
-                assert!(tile.is_none_or(|tile| tile.push[3] & (ROAD | BORDER) == ROAD));
-                let drawn = tile.map_or(0, |tile| tile.count as usize / 2);
-                for (nth, (rank, [from, to])) in places[candidate.node as usize][0].iter().enumerate() {
-                    let at = |t: f64| candidate.tile.at(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
-                    let is_seen = (0..=8).any(|i| shows(&view, at(f64::from(i) / 8.0), Line::Roads, *rank).is_some());
-                    assert!(nth < drawn || !is_seen, "{nth} in {:?} is missing for {view:?}", candidate.tile);
-                    seen += usize::from(is_seen);
-                    motorways += usize::from(is_seen && rank % 2 == 1);
-                    left_out += usize::from(nth >= drawn);
-                    needless += usize::from(nth < drawn && !is_seen);
-                }
-            }
-        }
-        assert!(
-            seen > 10_000 && motorways > seen / 3 && left_out > 50_000 && needless < left_out / 3,
-            "{seen} {motorways} {left_out} {needless}"
-        );
     }
 
     /// The words that are drawn of a kind of line. None of them is drawn twice.
@@ -1119,12 +1049,13 @@ mod tests {
                 _ => (2, larger, larger),
             };
             counts[case][0] += 1;
-            for line in BOTH {
+            for line in Line::ALL {
                 let drawn = drawn(&frame, line);
                 let tiles: HashSet<&[u32]> = frame.lines_of(line).iter().map(|tile| &tile.push[..4]).collect();
                 assert!(case != 0 || tiles.len() == frame.lines_of(line).len(), "a tile in two draws for {view:?}");
                 let mut from_these = 0;
-                for (part, tiles, dashed) in [(part_of(line), whole, false), (dashes_of(line).expect("dashes"), dashes, true)] {
+                for (part, tiles) in [(part_of(line), whole), (dashes_of(line), dashes)] {
+                    let dashed = part == dashes_of(line);
                     for candidate in tiles {
                         let first = land.begins[land.content(candidate.node, part).expect("lines everywhere").first as usize].at;
                         for (nth, (rank, ends)) in places[candidate.node as usize][line as usize].iter().enumerate() {
@@ -1155,10 +1086,8 @@ mod tests {
         let mut random = Random(0xf1_4e5);
         let (land, _) = courses_with(&mut random, [Cover::All, Cover::None, Cover::None], 2);
         let mut dashes: Vec<(u32, u32)> = Vec::new();
-        for (node, line) in (0..land.nodes.len() as u32).flat_map(|node| BOTH.map(|line| (node, line))) {
-            let begins = land
-                .content(node, dashes_of(line).expect("dashes"))
-                .map(|lines| &land.begins[lines.first as usize..][..lines.count as usize]);
+        for (node, line) in (0..land.nodes.len() as u32).flat_map(|node| Line::ALL.map(|line| (node, line))) {
+            let begins = land.content(node, dashes_of(line)).map(|lines| &land.begins[lines.first as usize..][..lines.count as usize]);
             dashes.extend(begins.map(|begins| (begins[0].at, begins[begins.len() - 1].at)));
         }
         dashes.sort_unstable();
@@ -1168,7 +1097,7 @@ mod tests {
             let times = [2, 3, 4, 8][n % 4];
             let small = random.view([[360, 800], [640, 360], [960, 540]][n % 3]);
             let fine = View { width: small.width * times, height: small.height * times, density: times as f32, ..small };
-            for line in BOTH {
+            for line in Line::ALL {
                 let [here, there] = [&small, &fine].map(|view| {
                     let mut frame = Frame::new();
                     land.emit_parts(&mut frame, view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS));
@@ -1204,7 +1133,7 @@ mod tests {
         let dashes = builder.finish().unwrap();
         let (land, _) = Land::with(
             Ground { land: &world(|| (Cover::All, false)).0, lakes: None, ice: None },
-            Lines { borders: Some(&dashes), ..Lines::default() },
+            Lines { rivers: None, borders: Some(&dashes) },
         )
         .unwrap();
         let mut random = Random(0xda54);
@@ -1275,7 +1204,7 @@ mod tests {
                 for _ in 0..200 {
                     let mut frame = Frame::new();
                     land.emit_parts(&mut frame, &random.view([1280, 720]), features);
-                    tiles = [0, 1].map(|k| tiles[k] + frame.lines_of(BOTH[k]).len());
+                    tiles = [0, 1].map(|k| tiles[k] + frame.lines_of(Line::ALL[k]).len());
                 }
                 assert!((tiles[0] == 0) == hidden && tiles[1] > 300, "{lakes:?}, {ice:?}, {features:?}: {tiles:?}");
             }
@@ -1298,7 +1227,7 @@ mod tests {
                 };
                 let mut frame = Frame::new();
                 land.emit_parts(&mut frame, &view, all);
-                tiles = [0, 1].map(|k| tiles[k] + frame.lines_of(BOTH[k]).len());
+                tiles = [0, 1].map(|k| tiles[k] + frame.lines_of(Line::ALL[k]).len());
             }
             let hidden = lakes == Cover::All || ice == Cover::All;
             assert!((tiles[0] == 0) == hidden && tiles[1] > 300, "{lakes:?}, {ice:?}: {tiles:?}");
@@ -1320,7 +1249,7 @@ mod tests {
             let view = View { density, ..view };
             let mut frame = Frame::new();
             assert!(land.emit_parts(&mut frame, &view, Features::LAND.with(Features::RIVERS).with(Features::BORDERS)));
-            for line in BOTH {
+            for line in Line::ALL {
                 assert!(!frame.lines_of(line).is_empty());
                 for tile in frame.lines_of(line) {
                     // The land in the same tile, which is all of it, stands at the same place.

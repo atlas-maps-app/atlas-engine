@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_ice_that_is_out_of_sight_costs_nothing
 --- find
-    if frame.tiles_of(Layer::Ice).is_empty() {
+    if !frame.draws_ice() {
         features = features.without(Features::ICE);
     }
 

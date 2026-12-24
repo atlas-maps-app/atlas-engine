@@ -19,11 +19,13 @@ debugging](https://developer.android.com/studio/debug/dev-options) switched on, 
 is in the platform-tools of the Android SDK.
 
 ```sh
-cargo run -p xtask -- apk              # makes target/apk/atlas.apk
+cargo run -p xtask -- apk
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
-adb logcat -s atlas                    # what the program says; control-C ends it
+adb logcat -s atlas
 ```
+
+The first line makes `target/apk/atlas.apk`, and the last one shows what the program says, until control-C ends it.
 
 (Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and
 more ways and countries. Of what comes by `adb` it [asks
@@ -75,9 +77,11 @@ What can be done about it depends on how much of that is `made in`, and only a p
 
 ```sh
 adb logcat -d -s atlas vulkan linker libc DEBUG AndroidRuntime > atlas.log
-adb shell cmd gpu vkjson > gpu.json            # what the GPU can do, and which driver it has
-adb exec-out screencap -p > atlas.png          # if what is seen is wrong
+adb shell cmd gpu vkjson > gpu.json
+adb exec-out screencap -p > atlas.png
 ```
+
+The second says what the GPU can do, and which driver it has. The third is for when what is seen is wrong.
 
 (If other programs have crashed, that is in the first one too.)
 
@@ -220,8 +224,11 @@ present with `VK_SUBOPTIMAL_KHR`, from Android 10 on. Then the engine asks the s
 a new swapchain before the next frame. One picture is turned by the system meanwhile.
 
 **The size that a surface says may be old** (above). After it has made a swapchain the engine
-asks once more, so that a program that only calls `resize` gets there as well, one picture later. On a
-Redmi 9A that does not help: [PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
+asks once more, so that a program that only calls `resize` gets there as well, one picture later. What
+the land needs for each pixel is made for that one picture, too: without it the picture would be refused,
+and the program would take the land away for good. (Here that takes a window that changes in the moment
+between its new surface and the first picture on it.) On a Redmi 9A it does not help to ask again:
+[PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
 has found that its surface says at once how the display is turned, but keeps the size of before. Here
 another size is another surface, so nobody listens to the old one. A test plays such a phone.
 
@@ -285,7 +292,8 @@ library that Android loads, and has nothing in it but the function that Android 
   drawn something, and better pictures come as soon as it has shown that it has the time for them
   ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
   with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
-  first, and hardly ever better ones later. At rest it is the best one from the start, as on a desk.
+  first, and hardly ever better ones later. At rest the best one follows after 0.3 s, as on a desk. So
+  what a phone draws first of all is cheap, too, and there soon.
 - **What it has to say goes to the log**: at the start the GPU, the version of its Vulkan, of its driver
   and who made it, size, density and refresh rate of the display, what the images are, and how fine the
   GPU's clock is; twice a second while something moves where that is, how good and how many the

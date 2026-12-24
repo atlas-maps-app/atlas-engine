@@ -22,8 +22,6 @@
 //
 // Space, places and tiles are those of land.vert.
 
-layout(constant_id = 0) const bool F_ROADS = true; // some of the lines are roads
-
 layout(push_constant, std430) uniform Push {
     // The same for all tiles of a picture.
     vec4 across;
@@ -38,7 +36,7 @@ layout(push_constant, std430) uniform Push {
     uint size;
     // The tile.
     int x, y, z;
-    uint kind;     // Bits 0-2 and 4-7 are those of a tile of land. 3: the lines are borders. 8: they are roads.
+    uint kind;     // Bits 0-2 and 4-7 are those of a tile of land. 3: the lines are borders.
     float density; // Lines are so many times as wide: pixels of this screen that look like one.
 } pc;
 
@@ -52,8 +50,7 @@ layout(set = 0, binding = 0, std430) readonly buffer Corners {
 layout(location = 0) out vec4 v_line;
 // As parts of how far away it begins to be seen: how far from the first end the viewer gets nearest
 // to the line through both ends, and how near that is. And how far it goes on beyond both ends,
-// where the edge would, in the measure of the first three above. (The second is less than nothing for a
-// motorway. Nobody asks which side the viewer is on.)
+// where the edge would, in the measure of the first three above.
 layout(location = 1) flat out vec4 v_ends;
 
 const uint BEGINS = 63u;     // in place of a rank: the first corner of a line, and what is after all
@@ -104,11 +101,8 @@ vec3 seen(vec3 x) {
 
 // Half as wide as a line is so many zoom levels closer than where it begins (docs/parts/lines.md).
 // It is less than nothing where the line is not seen yet.
-float half_width(float levels, bool is_road, bool is_motorway) {
+float half_width(float levels) {
     float width = (pc.kind & 8u) != 0u ? min(4.0 * levels, 1.8) : min(0.7 * levels, 3.0);
-    if (is_road) {
-        width = is_motorway ? min(levels, 3.0) : min(0.6 * levels, 1.8);
-    }
     return 0.5 * pc.density * width;
 }
 
@@ -257,12 +251,8 @@ void main() {
         vec3 touching = on_the_ground(from + over * (to - from)).xyz;
         vec3 it = seen(touching);
         // There it is as wide as it gets.
-        // (The rank of a road says which kind it is as well, and what is seen first has the 12th of all.)
-        bool is_road = F_ROADS && (pc.kind & 256u) != 0u;
-        bool is_motorway = is_road && (rank & 1u) != 0u;
-        float seen_from = is_road ? 12.0 + float(rank >> 1) : float(rank);
-        float begins = exp2(-LEVEL_0 - 0.25 * seen_from) / (pc.density * pixel);
-        float wide = half_width(log2(begins / length(it)), is_road, is_motorway);
+        float begins = exp2(-LEVEL_0 - 0.25 * float(rank)) / (pc.density * pixel);
+        float wide = half_width(log2(begins / length(it)));
         vec3 normal = pc.up.xyz + touching;
         way += normal * (deep * (share.y - 0.5 * (part.x + part.y)));
         vec3 along = turned(way);
@@ -341,7 +331,7 @@ void main() {
                 // a part goes ahead.)
                 v_line = vec4(from_last ? vec2(-beyond_other, beyond_closer) : vec2(-beyond_closer, beyond_other), beside,
                               begins / p.z * (1.0 - pixel * (lean.x * beyond_closer + lean.y * beside)));
-                v_ends = vec4(viewer.x, is_motorway ? -viewer.y : viewer.y, on);
+                v_ends = vec4(viewer, on);
                 gl_Position = vec4(corner_at * pixel / half_size, 0.0, 1.0);
             }
         }

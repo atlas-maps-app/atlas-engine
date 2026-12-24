@@ -1108,6 +1108,49 @@ fn e2e_a_program_draws_only_in_the_pass_it_was_made_for() {
     }
 }
 
+/// A framebuffer is good for all passes that are like the one it was made for, and for no other. A driver may take
+/// one that is not, or none at all, and go wrong much later.
+#[test]
+fn e2e_a_pass_draws_only_to_what_was_made_for_it() {
+    let _gpu = gpu_lock();
+    const UNLIKE: &str = "vkCmdBeginRenderPass draws to a framebuffer that was made for a pass unlike this one";
+    let ground = Pass::of_the_ground();
+    let [mut kept, mut deep] = [ground.clone(), ground.clone()];
+    kept.images[3].storeOp = 1;
+    deep.parts[1].depth = Some(2);
+    let drawing = |pass: &Pass, framebuffer: u64| {
+        said(|s| {
+            ground.make(s, PASS);
+            pass.make(s, OTHER_PASS);
+            s.create_framebuffer_for(FRAMEBUFFER, PASS, VIEW);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            s.begin_render_pass(COMMANDS, OTHER_PASS, framebuffer);
+        })
+    };
+    assert_eq!(drawing(&ground, FRAMEBUFFER), NOTHING);
+    assert_eq!(drawing(&kept, FRAMEBUFFER), NOTHING);
+    assert_eq!(drawing(&deep, FRAMEBUFFER), [UNLIKE]);
+    assert_eq!(drawing(&ground, 0), ["vkCmdBeginRenderPass without a framebuffer"]);
+    // It stays what it is when its pass is gone, until there is another one with the same handle.
+    let later = |is_new: bool| {
+        said(|s| {
+            ground.make(s, PASS);
+            deep.make(s, OTHER_PASS);
+            s.create_framebuffer_for(FRAMEBUFFER, PASS, VIEW);
+            s.destroy_render_pass(PASS);
+            if is_new {
+                s.destroy_framebuffer(FRAMEBUFFER);
+                s.create_framebuffer_for(FRAMEBUFFER, OTHER_PASS, VIEW);
+            }
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, OTHER_PASS, FRAMEBUFFER);
+        })
+    };
+    assert_eq!(later(false), [UNLIKE]);
+    assert_eq!(later(true), NOTHING);
+}
+
 const SAMPLER: u64 = 60;
 const OTHER_SAMPLER: u64 = 61;
 

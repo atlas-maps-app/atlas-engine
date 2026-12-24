@@ -14,13 +14,11 @@ use e2e::land::{World, anywhere};
 use e2e::life::{
     SDR, Simple, above, calls, fails_anywhere, fails_in_a_window, frame_of, list_of, live, moves_to_another_format, norway, viewport,
 };
-use e2e::lines::{LINES, RIVERS_AND_BORDERS};
+use e2e::lines::LINES;
 use e2e::{Rng, engine, gpu_lock};
 
 const WITHOUT_LINES: Features = Features::ALL.with(Features::LAND).with(Features::LAKES).with(Features::ICE);
 const WITH_ALL: Features = WITHOUT_LINES.with(LINES);
-/// Which setting of the globe's program says that there are roads.
-const ROADS: usize = 20;
 
 /// Rivers and borders, and lakes; no ice in sight.
 fn ghana(size: (u32, u32)) -> View {
@@ -105,7 +103,7 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
         build_frame_with(&mut frame, &view, &scene, &settings).unwrap();
         let stats = eng.render(&frame).unwrap();
         assert_eq!((stats.heap_allocs, scope.allocs()), (0, 0), "{what} allocated");
-        let lines = RIVERS_AND_BORDERS.map(|line| frame.lines_of(line).len() as u32);
+        let lines = Line::ALL.map(|line| frame.lines_of(line).len() as u32);
         assert_eq!(lines.map(|tiles| tiles > 0), is_there, "{what}: {lines:?}");
         most = [0, 1].map(|k| most[k].max(lines[k]));
         let lines = lines[0] + lines[1];
@@ -250,7 +248,7 @@ fn e2e_a_frame_with_lines_that_does_not_fit_is_refused() {
         for layer in Layer::ALL {
             good.tiles_of(layer).iter().for_each(|tile| frame.push_tile_of(layer, *tile).unwrap());
         }
-        for line in RIVERS_AND_BORDERS {
+        for line in Line::ALL {
             lines(line).iter().for_each(|tile| frame.push_line(line, *tile).unwrap());
         }
         for packet in good.packets() {
@@ -627,271 +625,4 @@ fn e2e_the_image_of_the_lines_lives_inside_of_a_pass() {
     ] {
         assert!(programs[4].contains(&part), "{part}\nis missing in\n{}", programs[4]);
     }
-}
-
-/// The same land with roads on it, and without.
-fn with_and_without_roads() -> [&'static World; 2] {
-    [Simple::with_roads().world, Simple::with_lines().world]
-}
-
-const WITH_ROADS: Features = WITH_ALL.with(Features::ROADS);
-
-/// Rule 6 for roads: off, or without data of them, or not in sight, they are as if nobody had ever thought of
-/// any, in what a frame consists of, in every word that the driver is told about it, and in the picture.
-#[test]
-fn e2e_roads_that_are_off_are_not_there() {
-    let _gpu = gpu_lock();
-    let size = (320, 200);
-    let [with, without] = with_and_without_roads();
-    let engines = [with, without].map(|world| {
-        let mut eng = engine(size.0, size.1, SDR);
-        eng.set_land(Some(&world.corners)).unwrap();
-        eng
-    });
-    let [mut eng, mut innocent] = engines;
-    // Where a pixel shows 55 km no road is seen yet, but rivers and borders are.
-    let far = above(60.0, 10.0, 1.0e7, -1.5, size);
-    let (alone, on_nothing) = (Features::LAND.with(Features::ROADS), Features::ALL.with(Features::ROADS));
-    // What is on where there are roads, and where there are none.
-    for (what, view, [here, there], lines) in [
-        ("off", norway(0, size), [WITH_ALL, WITH_ROADS], true),
-        ("off, and nothing else on the land", norway(0, size), [Features::LAND, alone], false),
-        ("too far away", far, [WITH_ROADS, WITH_ROADS], true),
-        ("on, and no land", norway(0, size), [on_nothing, Features::ALL], false),
-    ] {
-        let (off, expected) = (frame_of(&view, Some(with), here), frame_of(&view, Some(without), there));
-        assert_eq!((off.packets(), off.land.push), (expected.packets(), expected.land.push), "{what}");
-        assert_eq!(on_the_ground(&off), on_the_ground(&expected), "{what}");
-        assert_eq!((off.lines_of(Line::Roads).len(), off.lines_of(Line::Rivers).is_empty()), (0, !lines), "{what}");
-        innocent.render(&expected).unwrap();
-        eng.render(&off).unwrap();
-        assert_eq!(told(&mut innocent, &expected), told(&mut eng, &off), "{what}");
-        assert!(innocent.pixels() == eng.pixels(), "{what}: another picture");
-    }
-    // Which would say nothing if they were not there when they are on.
-    let [on, off] = [WITH_ROADS, WITH_ALL].map(|features| {
-        let frame = frame_of(&norway(0, size), Some(with), features);
-        eng.render(&frame).unwrap();
-        (frame.lines_of(Line::Roads).len(), eng.pixels().to_vec())
-    });
-    let differ = on.1.chunks_exact(4).zip(off.1.chunks_exact(4)).filter(|(a, b)| a != b).count();
-    assert!(on.0 > 0 && off.0 == 0 && differ > 100, "{} tiles, {differ} pixels", on.0);
-}
-
-/// Memory, objects, commands and bytes of roads: equalities, as `e2e_rivers_and_borders_cost_what_their_tiles_say`
-/// has them.
-#[test]
-fn e2e_roads_cost_what_their_tiles_say() {
-    let _gpu = gpu_lock();
-    assert!(heap_tracking_active(), "the counting allocator must be installed for this test to mean anything");
-    let size = (640, 360);
-    let [with, without] = with_and_without_roads();
-    let mut eng = engine(size.0, size.1, SDR);
-    eng.set_land(Some(&without.corners)).unwrap();
-    let before = live(&eng);
-    eng.set_land(Some(&with.corners)).unwrap();
-    let settled = live(&eng);
-    // A word for every corner, and two bytes more for every pixel: the image that rivers and borders have has room
-    // for roads and motorways then. No object more. (Drivers may round.)
-    let corners = 4 * (with.corners.words().len() - without.corners.words().len()) as u64;
-    let bytes = corners + 2 * u64::from(size.0 * size.1);
-    let more = settled.live_bytes - before.live_bytes;
-    assert!((bytes..bytes + 2 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
-    assert_eq!((settled.live_allocations, settled.live_objects), (before.live_allocations, before.live_objects));
-
-    let view = norway(0, size);
-    let settings = |features| Settings { features, tier: 1, output: SDR };
-    let scene = Scene { land: Some(&with.land), ..Scene::default() };
-    let mut frame = Frame::new();
-    let mut cost = |features| {
-        build_frame_with(&mut frame, &view, &scene, &settings(features)).unwrap();
-        eng.render(&frame).unwrap();
-        let scope = AllocScope::begin();
-        build_frame_with(&mut frame, &view, &scene, &settings(features)).unwrap();
-        let stats = eng.render(&frame).unwrap();
-        assert_eq!((stats.heap_allocs, scope.allocs()), (0, 0));
-        assert_eq!((stats.upload_bytes, stats.pipelines_created), (0, 0));
-        assert_eq!(frame.push_bytes(), stats.push_constant_bytes, "the frame says so itself");
-        let roads = frame.lines_of(Line::Roads);
-        (stats, roads.len() as u32, roads.iter().map(|tile| tile.count - 1).sum::<u32>())
-    };
-    let ((off, none, _), (on, tiles, edges)) = (cost(WITH_ALL), cost(WITH_ROADS));
-    assert!(none == 0 && tiles > 0);
-    // A draw and 20 bytes for each of their tiles, a triangle for each edge, and nothing else.
-    assert_eq!((on.passes, on.draw_calls, on.pipeline_binds), (off.passes, off.draw_calls + tiles, off.pipeline_binds));
-    assert_eq!((on.push_constant_bytes, on.vertices), (off.push_constant_bytes + 20 * tiles, off.vertices + 3 * edges));
-    assert_eq!(on.shaded_pixels, off.shaded_pixels);
-}
-
-/// What is made for a land with roads is what is made for one with rivers and borders alone, word for word, but
-/// for the image of the lines: that has four numbers for each pixel, all of which are drawn, and not two.
-#[test]
-fn e2e_roads_have_room_in_the_image_of_the_lines() {
-    let _gpu = gpu_lock();
-    let made = |world: &World| {
-        let mut eng = engine(96, 64, SDR);
-        let journal = journal::record();
-        eng.set_land(Some(&world.corners)).unwrap();
-        journal.take()
-    };
-    let [with, without] = with_and_without_roads().map(made);
-    assert_eq!(with.len(), without.len());
-    let two = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-    let four = two | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    let mut others = Vec::new();
-    for (with, without) in with.iter().zip(&without) {
-        let what = command(with);
-        assert_eq!(what, command(without));
-        // (How large the buffer for the corners is, and what memory it needs, is another matter.)
-        let is_about_corners = what.contains("Buffer") || what.contains("Memory");
-        // (A program's own words are not in here, only how many there are.)
-        if with == without || is_about_corners || what == "vkCreateShaderModule" {
-            continue;
-        }
-        // They differ in one place, which says what the image of the lines has, and in no other.
-        let (before, its, others_have) = match what {
-            "vkGetPhysicalDeviceImageFormatProperties" => ("(VkPhysicalDevice#1, ", VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8_UNORM),
-            "vkCreateGraphicsPipelines" => ("colorWriteMask: ", four, two),
-            _ => ("format: ", VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8_UNORM),
-        };
-        let same = with.bytes().zip(without.bytes()).take_while(|(a, b)| a == b).count();
-        let rest = with[same..].strip_prefix(&its.to_string());
-        assert!(
-            with[..same].ends_with(before) && rest.is_some() && rest == without[same..].strip_prefix(&others_have.to_string()),
-            "{with}\nand without roads\n{without}"
-        );
-        others.push(what.to_string());
-    }
-    let expected = [
-        "vkGetPhysicalDeviceImageFormatProperties",
-        "vkCreateImage",
-        "vkCreateImageView",
-        "vkCreateRenderPass",
-        "vkCreateGraphicsPipelines",
-    ];
-    others.sort_unstable();
-    let mut expected = expected.to_vec();
-    expected.sort_unstable();
-    assert_eq!(others, expected);
-}
-
-/// Roads come after borders in a frame, and are drawn by the same program. (In a pixel the most remains of each
-/// kind, so nobody sees which was first.) What says that they are roads is one bit, and none says borders.
-#[test]
-fn e2e_a_frame_with_roads_is_these_commands_in_this_order() {
-    let _gpu = gpu_lock();
-    let size = (320, 200);
-    let [with, _] = with_and_without_roads();
-    let mut eng = engine(size.0, size.1, SDR);
-    eng.set_land(Some(&with.corners)).unwrap();
-    let mut draws = |features| {
-        let frame = frame_of(&norway(0, size), Some(with), features);
-        eng.render(&frame).unwrap();
-        (told(&mut eng, &frame), frame)
-    };
-    let ((without, _), (all, frame)) = (draws(WITH_ALL), draws(WITH_ROADS));
-    let roads = frame.lines_of(Line::Roads);
-    assert!(!roads.is_empty() && roads.iter().all(|tile| tile.push[3] & (1 << 8 | 1 << 3) == 1 << 8));
-    let others = RIVERS_AND_BORDERS.map(|line| frame.lines_of(line)).concat();
-    assert!(!others.is_empty() && others.iter().all(|tile| tile.push[3] & 1 << 8 == 0));
-    // Without them it is the same but for two more commands for each tile, all in one place, and the program of the
-    // globe, which reads them. (The journal gives handles their numbers in the order in which it meets them.)
-    let from = all.iter().zip(&without).take_while(|(a, b)| a == b).count();
-    let to = from + 2 * roads.len();
-    assert_eq!(all.len(), without.len() + 2 * roads.len());
-    assert_eq!(all[to..], without[from..]);
-    // (Once more, for `told` leaves out which corners it is that are drawn.)
-    let journal = journal::record();
-    eng.render(&frame).unwrap();
-    let exact = journal.take();
-    assert_eq!(exact.len(), all.len());
-    for (two, tile) in exact[from..to].chunks_exact(2).zip(roads) {
-        assert_eq!([command(&two[0]), command(&two[1])], ["vkCmdPushConstants", "vkCmdDraw"]);
-        let drawn = format!(", {}, 1, {}, 0)", 3 * (tile.count - 1), 3 * tile.first);
-        assert!(two[1].ends_with(&drawn), "{} and not {drawn}", two[1]);
-    }
-    assert_eq!(command(&all[to]), "vkCmdNextSubpass");
-}
-
-/// Whatever safe code can write into a frame with roads: what does not fit is refused before the driver hears of
-/// it.
-#[test]
-fn e2e_a_frame_with_roads_that_does_not_fit_is_refused() {
-    let _gpu = gpu_lock();
-    let size = (160, 120);
-    let [with, without] = with_and_without_roads();
-    let good = &frame_of(&norway(0, size), Some(with), WITH_ROADS);
-    let corners = with.corners.words().len() as u32;
-    // The same frame with other roads, and a globe that shows roads or not.
-    let rebuilt = |roads: Vec<TileDraw>, shows: u32| {
-        let mut frame = Frame::new();
-        (frame.target, frame.land) = (good.target, good.land);
-        good.tiles_of(Layer::Land).iter().for_each(|tile| frame.push_tile_of(Layer::Land, *tile).unwrap());
-        for line in RIVERS_AND_BORDERS {
-            good.lines_of(line).iter().for_each(|tile| frame.push_line(line, *tile).unwrap());
-        }
-        roads.iter().for_each(|tile| frame.push_line(Line::Roads, *tile).unwrap());
-        let mut packet = good.packets()[0];
-        packet.key.spec[ROADS] = shows;
-        frame.push(packet).unwrap();
-        frame
-    };
-    let roads = good.lines_of(Line::Roads).to_vec();
-    let edited = |edit: &dyn Fn(&mut TileDraw)| {
-        let mut roads = roads.clone();
-        edit(roads.last_mut().unwrap());
-        rebuilt(roads, 1)
-    };
-    let mut eng = engine(size.0, size.1, SDR);
-    eng.set_land(Some(&with.corners)).unwrap();
-    eng.render(&rebuilt(roads.clone(), 1)).unwrap();
-    let right = eng.pixels().to_vec();
-    eng.render(&rebuilt(Vec::new(), 0)).unwrap();
-    let settled = eng.gpu_stats();
-    let refused = |frame: &Frame, eng: &mut Engine, what: &str| {
-        let mut error = None;
-        let sent = calls(|| error = eng.render(frame).err());
-        assert_eq!(sent, [], "{what} reached the driver: {error:?}");
-        assert!(matches!(error, Some(GpuError::InvalidArgument(_))), "{what}: {error:?}");
-    };
-    for (what, frame) in [
-        ("a road that ends behind the last corner", edited(&|tile| tile.count = corners - tile.first + 1)),
-        ("a road without an edge", edited(&|tile| tile.count = 1)),
-        ("roads, and a globe that shows none", rebuilt(roads.clone(), 0)),
-        ("a globe with roads, and none", rebuilt(Vec::new(), 1)),
-        ("roads that are 2", rebuilt(roads.clone(), 2)),
-    ] {
-        refused(&frame, &mut eng, what);
-    }
-    eng.render(good).unwrap();
-    assert!(eng.pixels() == &right[..], "another picture after frames that were refused");
-    assert_eq!(eng.gpu_stats(), settled);
-    // Rivers and borders are no roads: a land that has only those has no room for others in its image.
-    eng.set_land(Some(&without.corners)).unwrap();
-    let mut frame = frame_of(&norway(0, size), Some(without), WITH_ALL);
-    eng.render(&frame).unwrap();
-    let one = frame.lines_of(Line::Rivers)[0];
-    frame.push_line(Line::Roads, one).unwrap();
-    refused(&frame, &mut eng, "roads on a land without any, which the globe does not know of");
-    let mut packet = frame.packets()[0];
-    packet.key.spec[ROADS] = 1;
-    let mut other = Frame::new();
-    (other.target, other.land) = (frame.target, frame.land);
-    frame.tiles_of(Layer::Land).iter().for_each(|tile| other.push_tile_of(Layer::Land, *tile).unwrap());
-    for line in Line::ALL {
-        frame.lines_of(line).iter().for_each(|tile| other.push_line(line, *tile).unwrap());
-    }
-    other.push(packet).unwrap();
-    refused(&other, &mut eng, "roads on a land without any");
-}
-
-/// Every call that a land with roads consists of fails once.
-#[test]
-fn e2e_land_with_roads_that_fails_anywhere_leaves_nothing_behind() {
-    fails_anywhere(Simple::with_roads());
-}
-
-#[test]
-fn e2e_land_with_roads_moves_to_a_surface_of_another_format() {
-    moves_to_another_format(Simple::with_roads());
 }

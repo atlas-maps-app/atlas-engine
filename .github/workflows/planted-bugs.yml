@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_roads_have_the_key_of_the_borders,app_roads_left_out,assembler_roads_are_seen_like_rivers,engine_roads_in_an_image_of_two,engine_roads_of_a_land_without_any,globe_motorways_under_roads,globe_roads_over_borders,globe_roads_switch_unchecked,gpu_lines_roads_not_written,land_roads_chosen_like_rivers,land_roads_drawn_as_rivers,land_roads_may_be_dashes,line_motorways_are_roads,line_roads_are_seen_like_rivers,line_roads_as_wide_as_motorways,line_with_roads_every_line_is_one,roads_begin_a_quarter_too_early,roads_ferries_are_roads,roads_from_levels_that_no_file_has,roads_motorways_look_like_others,strokes_no_road_is_a_motorway
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

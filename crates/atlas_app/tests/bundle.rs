@@ -13,8 +13,23 @@ use std::process::{Command, Output};
 
 const PICTURE: [&str; 8] = ["--size", "160x120", "--time", "1700045000", "--alt", "9000000", "--measure", "--out"];
 
+/// How it ended, and what it said: one that a signal ends says nothing.
 fn text(run: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr))
+    format!("{}\n{}{}", run.status, String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr))
+}
+
+/// `xtask`: the one that runs the tests, if it says where it is, or else the one that cargo makes. (Not cargo's in any
+/// case: this file runs twice at the same time, and cargo puts the program in its place anew every time. A Mac that
+/// finds no file while it checks a program that begins ends it, without a word.)
+fn developer_tool() -> Command {
+    let by_cargo = || {
+        let mut cargo = Command::new("cargo");
+        cargo.args(["run", "-q", "-p", "xtask", "--"]);
+        cargo
+    };
+    let mut tool = std::env::var_os("ATLAS_XTASK").map_or_else(by_cargo, Command::new);
+    tool.current_dir(root()).env("CARGO_MANIFEST_DIR", root().join("xtask"));
+    tool
 }
 
 #[test]
@@ -24,10 +39,12 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let dir = artefacts("bundle");
     // The driver that ships is played by a stand-in of the newest kind.
     let driver = build(Shim::Driver7, &real);
-    let root = root();
-    let mut tool = Command::new("cargo");
-    tool.current_dir(&root).args(["run", "-q", "-p", "xtask", "--", "bundle", "--program"]).arg(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    let made = tool.arg("--driver").arg(&driver).arg("--out").arg(&dir).output().expect("start cargo");
+    let bundle = || {
+        let mut tool = developer_tool();
+        tool.args(["bundle", "--program"]).arg(e2e::program(env!("CARGO_BIN_EXE_atlas")));
+        tool.arg("--driver").arg(&driver).arg("--out").arg(&dir).output().expect("start the developer tool")
+    };
+    let made = bundle();
     if !cfg!(target_os = "macos") {
         assert!(!made.status.success() && text(&made).contains("application bundles are made on a Mac"), "{}", text(&made));
         return;
@@ -50,7 +67,7 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     // Then came rivers and borders, then names, then stars, and then light and shadow on the ground.)
     let mut same = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
-    let others = [shipped_star_file(), root.join("assets/ground.heights")];
+    let others = [shipped_star_file(), root().join("assets/ground.heights")];
     let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain(others);
     let options = ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters", "--stars", "--heights"];
     for (option, file) in options.iter().zip(files) {
@@ -88,16 +105,7 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
 
     // The tool replaces its own bundle, but nothing that merely has the name.
     std::fs::write(app.join("Contents/Info.plist"), "somebody else's").expect("write");
-    let again = Command::new("cargo")
-        .current_dir(&root)
-        .args(["run", "-q", "-p", "xtask", "--", "bundle", "--program"])
-        .arg(e2e::program(env!("CARGO_BIN_EXE_atlas")))
-        .arg("--driver")
-        .arg(&driver)
-        .arg("--out")
-        .arg(&dir)
-        .output()
-        .expect("start cargo");
+    let again = bundle();
     assert!(!again.status.success() && text(&again).contains("was not made by this command"), "{}", text(&again));
     std::fs::remove_dir_all(&app).expect("clean up");
 }

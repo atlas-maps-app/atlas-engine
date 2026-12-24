@@ -1,0 +1,8 @@
+# The GPU hears of the glare of a Moon that is far beside the picture, or behind the viewer.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test glare e2e_a_glare_that_nobody_sees_is_not_there
+--- find
+if ahead > 0.0 && shows(right, half[0]) && shows(above, half[1]) {
+--- replace
+if moon || ahead > 0.0 && shows(right, half[0]) && shows(above, half[1]) {
+--- end

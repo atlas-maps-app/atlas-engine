@@ -1,0 +1,9 @@
+# A finger that lies still on the screen counts for nothing. When it goes on it has to wait for the best
+# picture.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_best_picture_waits
+--- find
+core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds))
+--- replace
+core::mem::replace(&mut holds, false)
+--- end

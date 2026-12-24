@@ -3,7 +3,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_light_that_nobody_sees_takes_no_pixel
 --- find
-        if (gl_VertexIndex > 2 || most > 0.0) {
+        if (!screen) {
 --- replace
         if (gl_VertexIndex > 2) {
 --- end

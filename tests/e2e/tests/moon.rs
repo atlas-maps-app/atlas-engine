@@ -647,16 +647,18 @@ fn e2e_the_moon_covers_the_sun_in_an_eclipse() {
 /// which is printed to the minute, and how much of the sun's light the engine leaves at the least.
 const AT_THE_EDGE: [([f64; 3], [f64; 2], f64); 2] = [
     // Little Rock, 18:51 to 18:54 universal time.
-    ([34.75, -92.29, 100.0], [1_712_602_260.0, 1_712_602_440.0], 2.4e-4),
+    ([34.75, -92.29, 100.0], [1_712_602_260.0, 1_712_602_440.0], 0.0),
     // Paducah, 19:00 to 19:02.
-    ([37.08, -88.60, 100.0], [1_712_602_800.0, 1_712_602_920.0], 1.8e-3),
+    ([37.08, -88.60, 100.0], [1_712_602_800.0, 1_712_602_920.0], 5.4e-4),
 ];
 
-/// A known flaw, held as it is (docs/parts/moon.md). An eclipse is total where it was only in the middle of its
-/// path: the sun stands 17 seconds of arc beside its place on that day and the Moon 7, so the path lies 18 to 41 km
-/// beside where it was, a fifth of its width, and all is 47 seconds late. In two cities near its edge it was dark for minutes, and
-/// here a crescent of the sun remains, 1.9 and 7.8 seconds of arc wide. (Who mends that finds nothing left, and
-/// has to say so here and there.)
+/// A known flaw, held as it is (docs/parts/moon.md). An eclipse is not total everywhere where it was: the Moon
+/// stands 7 seconds of arc beside its place on that day and the sun 3, so the path lies 7 to 10 km beside where it
+/// was, and all is up to half a minute late. In two cities near its edge it was dark for minutes. In one of
+/// them it is here as well, for 84 seconds, and in the other a crescent of the sun remains, 3.2 seconds of arc wide.
+/// (Until the sun went the way that the planets and the Moon make it go it was 17 seconds beside its place, and a crescent
+/// remained in both: 2.4e-4 and 1.8e-3 of its light. Who mends the rest finds nothing left, and has to say so
+/// here and there.)
 #[test]
 fn e2e_an_eclipse_is_not_total_at_the_edge_of_where_it_was() {
     let _gpu = gpu_lock();
@@ -674,7 +676,8 @@ fn e2e_an_eclipse_is_not_total_at_the_edge_of_where_it_was() {
             darkest = if left < darkest.0 { (left, time) } else { darkest };
         }
         let (left, when) = darkest;
-        assert!((0.5..2.0).contains(&(left / least)), "{lat} {lon}: {left:.6} of the sun's light is left, not {least}");
+        let as_said = if least > 0.0 { (0.5..2.0).contains(&(left / least)) } else { left < 1.0e-6 };
+        assert!(as_said, "{lat} {lon}: {left:.6} of the sun's light is left, not {least}");
         assert!((from..to + 90.0).contains(&when), "{lat} {lon}: darkest {:.0} s after it became dark", when - from);
     }
 }

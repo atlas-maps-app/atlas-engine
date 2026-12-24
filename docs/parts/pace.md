@@ -21,19 +21,20 @@ aeroplane, twenty strokes of a finger with rests between them, and around the Ea
 
 | phone | pictures a second | late | longest | tier | changes a minute | delay | answer | GPU busy | on a table | the tenth minute |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| weak, small | 35.0 | 62 % | 217 ms | 0.00 | 0.0 | 81 ms | 383 ms | 91 % | 12 % | 21.4 |
-| weak | 17.2 | 94 % | 317 ms | 0.00 | 0.0 | 141 ms | 783 ms | 97 % | 24 % | 10.4 |
-| example | 26.8 | 84 % | 217 ms | 0.00 | 0.0 | 100 ms | 500 ms | 94 % | 15 % | 17.4 |
-| middle | 62.7 | 40 % | 178 ms | 0.00 | 0.0 | 48 ms | 211 ms | 81 % | 7 % | 47.9 |
-| strong | 114.1 | 4 % | 175 ms | 0.00 | 0.0 | 28 ms | 175 ms | 71 % | 3 % | 118.5 |
-| example, says 0 | 26.8 | 84 % | 217 ms | 0.00 | 0.0 | 100 ms | 500 ms | 94 % | 15 % | 17.4 |
+| weak, small | 36.8 | 57 % | 200 ms | 0.00 | 0.0 | 79 ms | 267 ms | 88 % | 8 % | 25.2 |
+| weak | 18.3 | 94 % | 300 ms | 0.00 | 0.0 | 135 ms | 333 ms | 96 % | 15 % | 11.2 |
+| example | 28.2 | 81 % | 217 ms | 0.00 | 0.0 | 96 ms | 267 ms | 92 % | 10 % | 18.7 |
+| middle | 71.6 | 22 % | 178 ms | 0.00 | 0.0 | 43 ms | 200 ms | 82 % | 6 % | 52.2 |
+| strong | 114.1 | 4 % | 150 ms | 0.09 | 0.2 | 28 ms | 142 ms | 69 % | 2 % | 118.6 |
+| example, says 0 | 28.2 | 81 % | 217 ms | 0.00 | 0.0 | 96 ms | 267 ms | 92 % | 10 % | 18.7 |
 
 - *Late*: at least one refresh of the display after it was due. One is due at every refresh.
 - *Longest*: that a picture stood while the camera moved. Then a program was made on the way.
-- *Tier*: 0 to 3, on average. *Changes*: there are none. On a phone the program begins with tier 0, and
-  none of these gets beyond it.
+- *Tier*: 0 to 3, on average. *Changes*: on a phone the program begins with tier 0, and only the strong one
+  gets beyond it, to tier 1 while all of the globe is in sight.
 - *Delay*: from reading the input to where it is seen. *Answer*: the longest time from the beginning
-  of a movement to its first picture. The one at rest before it has tier 3 and is still being drawn.
+  of a movement to its first picture. It is the longest when the best picture has just been begun, for
+  the first time, and its program is being made.
 - *On a table*: how much of the time the GPU is busy while nothing moves. By day the picture is drawn
   again every 3 s, for the sun has moved.
 - *The tenth minute* of a flight without a rest: pictures a second when the phone is hot.
@@ -42,14 +43,47 @@ aeroplane, twenty strokes of a finger with rests between them, and around the Ea
 
 **What it says.** Tier 0 is the cheapest there is, and that is not cheap enough for the first three.
 Nothing else gives way: the pictures simply come late. The strong phone is twenty times as fast as the
-weak one and has the lowest tier all the same, for a governor hides how much room there is (see
+weak one and has the lowest tier nearly all the time, for a governor hides how much room there is (see
 "Governors").
 
+**More pictures than before, but only here.** Since a formula says how deep the air is on the way to the
+sun ([atmosphere](atmosphere.md#the-way-to-the-sun)) tier 0 has 7% fewer instructions, and instructions are what
+a phone is charged for here. So the weak one shows 18.3 pictures a second and had 17.2, and the middle one 71.6 and had 62.6.
+Compilers for two real GPUs say something else: tier 0 takes them as long as before, or 1 to 2% longer
+([phones](../PHONES.md#what-compilers-say)). At tier 0 the formula makes a picture better, and not sooner.
+
 **Where to begin.** On a desk the program begins with tier 2. From there 39 of the 40 flights on these
-phones come down to tier 0 within four seconds, and until then they show few pictures: from tier 0 there
-are 1.3 to 1.8 times as many in the first two seconds. So a phone begins at the bottom
+phones come down to tier 0 within three seconds, and until then they show few pictures: from tier 0 there
+are 1.2 to 1.5 times as many in the first two seconds. So a phone begins at the bottom
 ([android](android.md)). The fortieth is what that costs: with all of the globe in sight the strong phone
-comes down from tier 2 to 1 and stays there. From tier 0 it does not get that far in half a minute.
+keeps tier 2. From tier 0 it comes to tier 1 within a second, and no further in half a minute.
+
+## How long to wait at rest
+
+The best picture is drawn when nothing has moved for 0.3 s. So long Android waits for another touch that
+makes two into a [double tap][tap]. Until 2026-12-24 the best one was drawn at once, and first of all. The
+eight flights have 81 rests on each phone, most of them between two strokes of a finger. How long it takes
+from the beginning of the next movement to its first picture, on the five phones from weak to strong:
+
+| the best picture comes | in so many rests | on average | at the most |
+|---|---:|---:|---:|
+| at once, and is the only one (until 2026-12-24) | 81 | 112, 207, 143, 69 and 41 ms | 250, 467, 317, 200 and 175 ms |
+| at once, and only the first of all is a cheap one | 81 | 111, 205, 144, 64 and 31 ms | 367, 550, 433, 267 and 183 ms |
+| after 0.1 s | 78 | 134, 217, 162, 74 and 34 ms | 450, 583, 500, 256 and 167 ms |
+| after 0.2 s | 60 | 108, 151, 130, 57 and 25 ms | 167, 217, 167, 100 and 42 ms |
+| after 0.3 s | 60 | 112, 153, 134, 61 and 29 ms | 267, 333, 267, 200 and 142 ms |
+| after 0.5 s | 57 | 101, 152, 121, 54 and 24 ms | 133, 233, 167, 67 and 42 ms |
+| after 0.7 s | 57 | 110, 172, 128, 59 and 24 ms | 233, 450, 283, 133 and 42 ms |
+
+The first picture of all is seen after 267, 350, 300, 211 and 175 ms. If it were the best one it would be
+after 417, 600, 467, 333 and 217 ms. (Of either, 150 ms are the guess for the making of its program.)
+
+When the best picture came to wait, on 2026-12-24, it took twice as long as it does with the
+[formula](atmosphere.md#the-way-to-the-sun) that came a day later. So there was more to win: 290 ms on average
+for the weak phone at once, and 172 after 0.3 s.
+
+Between 0.2 and 0.5 s chance decides, for somebody always begins to move while the best picture is being
+drawn: the flights have the rhythm of one finger, and nobody has watched a real one.
 
 ## The phone
 
@@ -58,7 +92,7 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 
 | what | number | from |
 |---|---|---|
-| pixels with ground or air | 371 instructions, and for the air 1,356 / 2,570 / 4,664 / 14,560 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
+| pixels with ground or air | 371 instructions, and for the air 1,231 / 1,927 / 2,971 / 7,147 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
 | pixels with an aurora | 5,500 / 7,470 / 10,430 / 19,300 more | reckoned, likewise: the most that it can be |
 | pixels with neither | 150 | guess |
 | triangles of land, lakes and ice | 1,280 instructions each | reckoned: 1.5 ms for 71,836 of them on the weak phone, where a reviewer expects 1 to 2 |
@@ -81,13 +115,14 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 | images | 3 | engine: so many on a phone, unless its display wants more. That none does is a guess |
 | the program goes on after a picture | when the GPU is done with the one before | source: [Android's way][ndk], unless it is told otherwise |
 | the display | takes one finished picture at a refresh, shows it from the next one on, and only then the image before it is free again | reckoned |
-| two pictures on their way, times that come two pictures late, 0.85 of the time for each, tier 0 at first and tier 3 at rest | | engine. A test looks whether they are still so |
+| two pictures on their way, times that come two pictures late, 0.85 of the time for each, tier 0 at first, and tier 3 when nothing has moved for 0.3 s | | engine. A test looks whether they are still so |
 | a picture at rest is drawn again after | 3 s | reckoned, and tested: by then the sun has moved 0.01 degrees. That takes it 2.4 to 2.6 s, and the program sleeps for a second at a time |
 
 [ops]: https://community.arm.com/support-forums/f/graphics-gaming-and-vr-forum/55094/confusion-of-fp32-operations-per-cycle
 [gov]: https://raw.githubusercontent.com/torvalds/linux/master/drivers/devfreq/governor_simpleondemand.c
 [arm]: https://nest-open-source.googlesource.com/manifest_repos/mali-driver/+/268e43036ceb1097d004fa09786438f2319a2a0e/mali/linux/mali_devfreq.c
 [pan]: https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+[tap]: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/ViewConfiguration.java
 [hot]: https://developer.android.com/games/optimize/adpf/thermal
 [ndk]: https://developer.android.com/ndk/reference/group/a-native-window
 
@@ -106,7 +141,10 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 - **The controller's promises** ([frame](frame.md#adaptive-quality-controller)) on this phone: three
   slow pictures cost a tier. Their times come two pictures late, so that is one every five pictures. A
   tier that may fit is tried within the promised time. On sixteen phones, from one for which nothing
-  fits to one for which all does, no boundary between two tiers is crossed more than 15 + N/480 times.
+  fits to one for which all does, no boundary between two tiers is crossed more than 15 + N/480 times. That is
+  asked with today's prices, and with those there were as long as the [air](atmosphere.md#the-way-to-the-sun) was gone
+  through in steps towards the sun, too. Then tier 3 took 2.9 times what tier 2 did, and that is harder: 38 times in ten
+  minutes, where it takes 2.2 times as much now and it is 28 times.
 - **The same numbers on every machine.** The sines of a flight end in whole numbers: rays that hit, and
   triangles. After that there is nothing but `+ - * /`, rounding and comparing. A test begins every
   flight 0.01 mm further north, and makes it a hundred thousandth brighter at every second look of the
@@ -124,9 +162,8 @@ looks cheap, whatever it is. With tiers that take 0.10, 0.18, 0.30 and 0.55 of t
 clock, and nothing that comes in between, the best one fits easily. From tier 2 it is tried after 18,398
 pictures, five minutes. It is then slow at the clock of the tier before, three times, and the governor has
 not looked yet: after five pictures it is gone. In fifty minutes 80 of 180,000 pictures have it. It would
-stay if the governor looked twice in every refresh. On the real flights the strong phone stays at tier 0
-and is busy for 71 % of the time. With the highest clock all the time it has tier 1.11 on average, and is
-busy for 61 %.
+stay if the governor looked twice in every refresh. On the real flights the strong phone has tier 0.09 on average, and is busy for
+68 % of the time. With the highest clock all the time it has tier 1.68, and is busy for 60 %.
 ([Frame](frame.md#known-flaws) says of ideal governors what they hide.)
 
 ## Budget
@@ -137,10 +174,10 @@ the crate together take 3 s of processor time. In the program: nothing.
 ## What the next step has to mend
 
 - **Room that nobody sees.** The strong phone could draw better pictures, and does not learn it: its
-  governor slows it down until tier 0 keeps it busy.
+  governor slows it down until tier 0 keeps it busy. (With all of the globe in sight it is tier 1.)
 - **The input is read before the waits**, so a picture is older by them than it has to be.
-- **Rest at tier 3.** On the weak phone such a picture takes 0.7 s. It is in the way of the next
-  movement, and on a table the GPU works for a quarter of the time.
+- **Rest at tier 3.** On the weak phone such a picture takes 0.4 s. It is in the way of a movement that
+  begins meanwhile, and on a table the GPU works for a seventh of the time.
 
 ## Known flaws
 
@@ -152,5 +189,5 @@ the crate together take 3 s of processor time. In the program: nothing.
   0.1 s, so there the flight itself slows down.
 - An aurora over a camera at rest, which has a controller of its own, is not in it. Nor is the time that
   Android itself needs to bring a picture to the glass.
-- What the program does is said twice, in `fly.rs` and here. The test that compares them knows ten lines
+- What the program does is said twice, in `fly.rs` and here. The test that compares them knows eleven lines
   and an order, not what they mean.

@@ -14,8 +14,12 @@ from the inside. `atlas --help` lists what can be said to it.
   FILE`), nothing else is shown in its place.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
-- **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
-  ([window](window.md)).
+- **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
+  ([window](window.md)). It does not go through the gate, for it is no data from outside: it stands
+  for the one at the keyboard, and is trusted as the command line is. **It can write files**: its
+  `capture FILE.png` puts a picture wherever it says, over what is there, as `--out` does. So play
+  only what you could have typed yourself. It is read as a whole before a window opens, and
+  if there is one line in it that the program does not know, nothing of it is done.
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
   its own and no other ([drivers](../DRIVERS.md)). [Where a library is looked for](vk.md#loader)
   is never the current folder, nor the program's own. None of the files above is taken from the current
@@ -24,13 +28,16 @@ from the inside. `atlas --help` lists what can be said to it.
 What goes wrong is said in one line (and what can be said to it follows if an option was wrong). A
 file's name may be in it, or a line of a script, which somebody else may have thought up: characters
 that would command the terminal, or turn the direction of writing around, are left out, and seen to
-be.
+be. So they are in the name that a driver gives its device.
+
+`--help` goes to where a pager can read it. Who names nothing to do (`--window`, `--out`, `--measure` or
+`--requests`) is told so, and no picture is drawn that nobody would see.
 
 ## How large it is
 
 **The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 384,592. The file grows in steps of 16 KB, and there is room
-for 5.2 KB more of code and constants before the next one. A part that needs more than the limit raises
+(`xtask ci` checks it). It has 384,608. The file grows in steps of 16 KB, and there is room
+for 5.3 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
 [stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
 These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.

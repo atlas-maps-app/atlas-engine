@@ -4,6 +4,7 @@
 use crate::look::unseen;
 use atlas_frame::{OutputMode, View};
 use atlas_geo::moon::MOON_RADIUS;
+use atlas_geo::planets::Light;
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
@@ -19,6 +20,8 @@ pub struct Moon {
     /// Its radiance in scene units where viewer and sun stand equally high above its ground: at
     /// full Moon everywhere, at other times in a line down the middle of what is lit.
     pub radiance: f64,
+    /// All of its light, as if it came from one place: from the middle of what is lit.
+    pub light: Light,
 }
 
 /// How bright the full Moon is where the sun stands overhead, if a white surface there is 1: its
@@ -78,7 +81,12 @@ impl Moon {
             // bright as the full Moon.
             let brightness = if light < of_a_ball { light / of_a_ball } else { 1.0 };
             let radiance = ALBEDO * brightness * view.sun_illuminance as f64 / core::f64::consts::PI;
-            return Some(Self { towards, radius: MOON_RADIUS / distance, radiance });
+            let radius = MOON_RADIUS / distance;
+            // 0.8 of its radius beside its own middle for a thin crescent, 0.57 at half Moon, and always within
+            // 0.05 of where it is. (So this is as good as a unit vector.)
+            let direction = towards + (view.sun_dir + towards * full) * (0.4 * radius / cos);
+            let light = Light { direction, light: ALBEDO * light * radius * radius, color: [100; 3] };
+            return Some(Self { towards, radius, radiance, light });
         }
         None
     }

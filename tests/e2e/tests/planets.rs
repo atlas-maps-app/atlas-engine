@@ -23,8 +23,8 @@ use e2e::atmosphere_reference::{EARTH, Quadrature, sun_transmittance};
 use e2e::land::World;
 use e2e::reference::{bt709_to_bt2020, pixel_ray, pq_oetf, project, ray_dips_below_ellipsoid, screen_ray, srgb_oetf, tonemap_aces};
 use e2e::sky::{
-    Fate, Point, codes, from, in_space, light_for_white, light_of, lights_at_every_limit, pixel_size, pixels, pixels_for_lights, unseen,
-    view,
+    Fate, Point, codes, from, glare_between, in_space, light_for_white, light_of, lights_at_every_limit, pixel_size, pixels,
+    pixels_for_lights, unseen, view, without_the_moons_glare,
 };
 use e2e::{Rng, SUN, Shot, engine, gpu_lock, step_of_ten_bits};
 use std::f64::consts::PI;
@@ -368,8 +368,9 @@ fn e2e_lights_are_dimmed_and_reddened_by_the_air() {
         let camera = from(45.0, alt, up, 0.8);
         let v = View { exposure: 1000.0, ..view(camera, (60, 40), sun_dir) };
         let exact = sun_transmittance(&EARTH, camera.pos, pixel_ray(&v, 30, 20).normalize(), Quadrature::DEFAULT);
-        // (So much that less than white arrives, and there is no glare.)
-        let point = Point::with(&v, (30.5, 20.5), 0.4 / exact[1], [146, 92, 42]);
+        // (So much that less than white arrives, and there is no glare. Of red, of which the most does: since that says how
+        // strong a glare is, one that sends 0.4 of white in green alone has some where red has twice as much.)
+        let point = Point::with(&v, (30.5, 20.5), 0.4 / exact[0], [146, 92, 42]);
         assert!(exact[0] > exact[1] && exact[1] > exact[2], "{alt} m, {up} degrees: {exact:?}");
         for tier in 0..=MAX_TIER {
             let mut shot = |lights: &[Light]| shoot(&mut eng, &v, lights, Features::ATMOSPHERE.with(ALONE), tier).at(30, 20);
@@ -392,6 +393,11 @@ fn e2e_lights_are_dimmed_and_reddened_by_the_air() {
 /// The glare comes from what arrives. Through the air it is as much dimmer and redder as the light, below the
 /// horizon there is none, and none if no more than white comes through. (The vertex program has a short formula
 /// for the air. docs/parts/planets.md says how far that is off, and where it is wrong.)
+///
+/// How strong it is red says, of which the most comes through. (It was green while the glare was as strong as it was
+/// published. Now it looks as bright as the logarithm of that, e2e::sky::looks, and with every colour by itself a red
+/// light would have had a paler glare than itself. So one of them has to decide for all, and if green did, a light
+/// that is more than white in red alone would have none.)
 #[test]
 fn e2e_the_glare_of_a_light_comes_through_the_air_as_well() {
     let _gpu = gpu_lock();
@@ -410,7 +416,7 @@ fn e2e_the_glare_of_a_light_comes_through_the_air_as_well() {
         let exact = if set { [0.0; 3] } else { sun_transmittance(&EARTH, camera.pos, camera.forward(), Quadrature::DEFAULT) };
         // One that is far more than white here too, one that is three times as bright as white is when it arrives, and one
         // of which less than white does.
-        for bright in [1000.0, 3.0 / exact[1].max(3.0e-3), 0.8 / exact[1].max(1.0e-3)] {
+        for bright in [1000.0, 3.0 / exact[0].max(3.0e-3), 0.8 / exact[0].max(1.0e-3)] {
             let point = Point::with(&v, (120.0, 80.0), bright, [146, 92, 42]);
             let shown = shot(&[point.light]);
             let mut seen = 0;
@@ -422,19 +428,20 @@ fn e2e_the_glare_of_a_light_comes_through_the_air_as_well() {
                 }
                 for c in 0..3 {
                     let light = (shown.at(x, y)[c] - dark.at(x, y)[c]) as f64;
-                    // What it is if so much less comes through the air, or so much more. (Every colour ends where green
+                    // What it is if so much less comes through the air, or so much more. (Every colour ends where red
                     // does, and it is the glare of what is over white: of a light that is little more than that
                     // a tenth more is a larger part.)
-                    let [least, greatest] = [-1.0, 1.0].map(|way| {
-                        let comes = |c: usize| exact[c] * (1.0 + way * most[c]);
-                        if set { 0.0 } else { point.color[c] * comes(c) / comes(1) * point.glare(away, comes(1)) }
-                    });
+                    let (least, greatest) = match set {
+                        true => (0.0, 0.0),
+                        false => glare_between(exact, most, c, bright, point.strong(away, exact[0])),
+                    };
+                    let [least, greatest] = [least, greatest].map(|share| share * point.color[c]);
                     assert!(
                         light > least - 2.0e-5 && light < greatest + 2.0e-5,
                         "{alt} m, {up} degrees, {bright:.1} times white: {light:.5}, not {least:.5} to {greatest:.5}, at {x} {y}"
                     );
                 }
-                seen += u32::from(point.glare(away, exact[1]) > 0.02);
+                seen += u32::from(point.glare(away, exact[0]) > 0.02);
             }
             assert_eq!(seen > 100, !set && bright == 1000.0, "{alt} m, {up} degrees, {bright:.1} times white: {seen} pixels");
         }
@@ -637,7 +644,8 @@ fn e2e_planets_by_day_are_as_faint_as_they_are() {
 /// A light is drawn when some of it is in the picture, and one that has none there is not: beside every side of
 /// it and beyond its corners, through long lenses and wide ones. (The question was once whether it is
 /// within a circle around the picture. Through a long lens planets had draws for nothing up to 8 degrees away.)
-/// What is more than white has a glare, and all of these count as if theirs were the widest that there is.
+/// What is more than white has a glare, and counts as if all of its light were more than that. (They counted as if every
+/// glare were the widest that there is. Now one of a tenth of the light ends at less than half of that.)
 #[test]
 fn e2e_a_light_is_drawn_just_when_some_of_it_is_in_the_picture() {
     let mut rng = Rng(41);
@@ -647,7 +655,7 @@ fn e2e_a_light_is_drawn_just_when_some_of_it_is_in_the_picture() {
         v.density = [1.0, 2.0, 3.3][n % 3];
         let (width, height) = (SIZE.0 as f64, SIZE.1 as f64);
         let most = 10f64.powf(rng.range(-3.0, 3.0));
-        let widest = 68.0 * v.density.max(1.4) as f64;
+        let widest = 5.2 * most.cbrt() * v.density.max(1.4) as f64;
         // Around one of the four sides, and further than the corners.
         let (along, beside) = (rng.range(-0.1, 1.1), rng.range(-1.0, 1.0) * if most > 1.0 { 1.3 * widest } else { 25.0 });
         let place = [(along * width, beside), (along * width, height + beside), (beside, along * height), (width + beside, along * height)];
@@ -745,7 +753,10 @@ fn light_in(output: OutputMode, pixel: &[u8], c: usize) -> f64 {
 }
 
 /// But for its few pixels it changes nothing, whatever else is on, and colours that no display has
-/// stay what they are in the numbers of a float target.
+/// stay what they are in the numbers of a float target. (With points of light in the sky the Moon has a glare as well,
+/// since a planet beside it that had one and it not looked the brighter of the two. That is over all of the picture. So
+/// what is held against the picture of the program without the part is the one without that glare. And the light is looked
+/// for in both: of two that are drawn on a pixel the brighter one remains, so the glare hides what else a light has changed.)
 #[test]
 fn e2e_a_light_changes_only_the_pixels_around_it() {
     let _gpu = gpu_lock();
@@ -764,36 +775,41 @@ fn e2e_a_light_changes_only_the_pixels_around_it() {
                 let v = View { exposure: [1.0, 300.0, 3.0e4, NIGHT_EXPOSURE][n], ..view(camera, SIZE, sun_dir) };
                 let place = (rng.range(20.0, 220.0), rng.range(8.0, 40.0));
                 let point = Point::with(&v, place, 0.7, WHITE).on(output);
-                let mut shot = |planets: &[Light], features| {
+                let mut shot = |planets: &[Light], features, glare: bool| {
                     let mut frame = Frame::new();
                     let moon = Some(camera.pos + (camera.forward() + camera.up() * 0.2).normalize() * 384_400.0e3);
                     let scene = Scene { sky: Sky { kp: 5.0, seconds: 0.0 }, land: Some(&world.land), moon, planets, ..Scene::default() };
                     build_frame_with(&mut frame, &v, &scene, &Settings { features, tier: 1, output }).unwrap();
+                    let has_ground = frame.has_ground();
+                    let frame = if glare { frame } else { without_the_moons_glare(&frame) };
                     eng.render(&frame).unwrap();
-                    (eng.pixels().to_vec(), frame.has_ground())
+                    (eng.pixels().to_vec(), has_ground)
                 };
-                let (without, has_ground) = shot(&[], features);
-                let (with, _) = shot(&[point.light], features.with(ALONE));
-                // The same program with a light that is behind the viewer.
-                let (empty, _) = shot(&[Light { direction: -camera.forward(), ..point.light }], features.with(ALONE));
+                let (without, has_ground) = shot(&[], features, true);
+                let [(with, _), (dark, _)] = [true, false].map(|glare| shot(&[point.light], features.with(ALONE), glare));
+                // The same program with a light that is behind the viewer, and that without the Moon's glare too.
+                let behind = Light { direction: -camera.forward(), ..point.light };
+                let [(empty, _), (bare, _)] = [true, false].map(|glare| shot(&[behind], features.with(ALONE), glare));
                 let what = format!("{output:?}, {features:?}, {alt} m");
                 assert_eq!(has_ground, features.contains(Features::LAND), "{what}");
                 let size = with.len() / (SIZE.0 * SIZE.1) as usize;
                 let (mut changed, mut rounded) = (0, 0);
                 for (x, y) in pixels(SIZE) {
-                    let [a, b, same] = [&with, &without, &empty].map(|shot| &shot[size * (y * SIZE.0 + x) as usize..][..size]);
+                    let [a, b, same, bare, dark] =
+                        [&with, &without, &empty, &bare, &dark].map(|shot| &shot[size * (y * SIZE.0 + x) as usize..][..size]);
                     if point.in_pixel(x, y).1 > 0.0 {
-                        changed += u32::from(a != b);
+                        changed += u32::from(a != same);
                         continue;
                     }
                     // To the last bit. (A step was allowed here while a pixel had its ray from the corners of the triangle
                     // that it was in, and so a slightly different one in that of a light.)
                     assert_eq!(a, same, "{what}: pixel {x} {y} is another one");
+                    assert_eq!(dark, bare, "{what}: pixel {x} {y} is another one without the glare of the Moon");
                     // (The program without the part is another one, and whoever compiles it may round in another way.
                     // This said that no pixel gives off 5e-5 more, which is less than a step where it is bright.)
-                    let steps = codes(output, a).into_iter().zip(codes(output, b)).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                    let steps = codes(output, bare).into_iter().zip(codes(output, b)).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
                     assert!(steps <= 1.0, "{what}: pixel {x} {y} is another one, by {steps} steps");
-                    rounded += u32::from(a != b);
+                    rounded += u32::from(bare != b);
                 }
                 println!("{what}: {changed} pixels show it, {rounded} are rounded in another way");
                 assert!((4..=60).contains(&changed), "{what}: {changed} pixels show it");
@@ -881,7 +897,7 @@ fn e2e_planets_come_into_the_picture_without_a_hitch() {
                 assert_eq!((s.pipelines_created, s.heap_allocs, scope.allocs()), (0, 0, 0), "frame {n}");
             }
             // What is in the picture is drawn, and what is beside it no further than its light reaches, which is
-            // less than 6 pixels, and with the widest glare 68 of an ordinary screen. What is further away than
+            // less than 6 pixels, and with the widest glare 66 of an ordinary screen. What is further away than
             // that is not.
             let within = |far: f64| {
                 let inside = |light: &&Light| {
@@ -890,7 +906,7 @@ fn e2e_planets_come_into_the_picture_without_a_hitch() {
                 };
                 all.iter().filter(inside).count() as u32
             };
-            let (least, most) = (within(0.0), within(1.4 * 68.0 + 0.1));
+            let (least, most) = (within(0.0), within(1.4 * 66.0 + 0.1));
             assert!((least..=most).contains(&seen), "frame {n}: {least} to {most} in the picture, {seen} drawn");
             draws[seen as usize] += 1;
             behind += u32::from(all.iter().all(|light| light.direction.dot(camera.forward()) < 0.0));
