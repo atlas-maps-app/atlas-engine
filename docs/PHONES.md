@@ -36,8 +36,8 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 
 ## Findings, the most important first
 
-Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`, `layer.rs` in `crates/atlas_gpu/src`, and what has no path here in
-`crates/atlas_engine/src`. If something has been done since, the last line of a finding says so.
+Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` and `main.rs` in `crates/atlas_app/src`, `layer.rs` in `crates/atlas_gpu/src`, and what has no path here
+in `crates/atlas_engine/src`. If something has been done since, the last line of a finding says so.
 
 1. **The air is worked out anew for every pixel.** Large.
    - **Where, why:** `main` in `globe.frag` marches along the ray, and from each step towards the sun (`sun_depth`). `ATMOSPHERE_TIERS` in
@@ -61,10 +61,9 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** at the first start, and when the driver's version changes, draw a few pictures of 64 x 64 pixels with every program, compare, and switch off
      what fails. **Measure:** the tests' pictures on one phone each with PowerVR GE8320, PowerVR BXM-8-256, Adreno 610 or 619, Mali-G52 or G57.
 4. **The tier hangs on GPU times, which may be missing or wrong.** Large where that happens.
-   - **Where, why:** without times `sample_for_quality` (`fly.rs`) learns nothing, and a phone stays at the tier it began with, 2 (`parse_args` in
-     `crates/atlas_app/src/lib.rs`): 130 to 215 ms per picture in the example. Times of 0 count (`busy_ticks` in `lib.rs`) and lead to tier 3.
-     [Dawn][dawn-times] found times of 0 or far too low inside of a pass on several Android devices, and good ones outside, where this engine takes them.
-     [Qualcomm][qualcomm] wants them inside.
+   - **Where, why:** without times `sample_for_quality` (`fly.rs`) learns nothing, and a phone stays at the tier it began with, 2 (`parse_args` in `main.rs`):
+     130 to 215 ms per picture in the example. Times of 0 count (`busy_ticks` in `lib.rs`) and lead to tier 3. [Dawn][dawn-times] found times of 0 or far too
+     low inside of a pass on several Android devices, and good ones outside, where this engine takes them. [Qualcomm][qualcomm] wants them inside.
    - **Remedy:** a second sign that can only lower the tier: in motion, three pictures in a row more than 1.5 refreshes apart. Throw away times of 0. Start
      phones at tier 0. **Measure:** `timestampValidBits`, `timestampPeriod` and `gpu_ns` beside the profiler of the GPU's maker.
 5. **Programs are compiled in the middle of a flight, and not kept.** Medium to large: stutter.
@@ -191,6 +190,35 @@ What it is worth:
   tier.
 - **What it is good for:** to compare two versions of a program, to see which unit has the most to do, and whether the registers are enough. How many of those
   there are does not depend on the compiler.
+
+## How many numbers a program keeps
+
+A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 if it is to work on two of them side by side. What does not fit goes to memory and comes
+back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
+alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
+
+| program | at a time | what for |
+|---|---:|---|
+| `globe.vert` | 8 | |
+| `globe.frag` | 23 | whatever is on, but for air and northern lights |
+| `globe.frag` with air | 53 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
+| `globe.frag` with northern lights | 74 | between two steps it looks for curtains and rays, with all it knows of both, the ground, the air and the night |
+| `land.vert` | 32 | |
+| `cover.vert` | 2 | |
+| `cover.frag` | 0 | |
+| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
+| `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
+| `name.vert` | 17 | |
+| `name.frag` | 10 | |
+
+A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
+named in the test with its number, and the test fails when that number changes, whether it goes up or down.
+
+This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
+and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
+They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. About threads the count says less:
+`line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
+of them go into a register. No program has such numbers yet.
 
 ## Memory on the chip, and what would silently break its use
 

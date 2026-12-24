@@ -17,7 +17,6 @@ pub mod journal;
 pub mod order;
 pub mod stage;
 
-use alloc::vec::Vec;
 use answers::Returned;
 use journal::Describe;
 

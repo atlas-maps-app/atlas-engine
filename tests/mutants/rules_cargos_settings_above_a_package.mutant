@@ -1,8 +1,0 @@
-# Cargo's own settings are looked for where a package is. But it takes those from every folder above, too.
-file: tests/e2e/tests/rules.rs
-killed-by: -p e2e --test rules e2e_every_manifest_entry_is_a_path_dependency
---- find
-|dir: &&str| (!dir.is_empty()).then(|| parent(dir))
---- replace
-|dir: &&str| (!dir.is_empty()).then(|| parent(dir)).filter(|_| false)
---- end

@@ -1,8 +1,0 @@
-# A picture is handed over at once, though the GPU is not done with the one before it.
-file: tests/pace/src/today.rs
-killed-by: -p pace --test phone a_picture_waits_for_those_before_it
---- find
-now = now.max(earlier(1).map_or(0.0, |p| p.done));
---- replace
-now = now.max(0.0);
---- end

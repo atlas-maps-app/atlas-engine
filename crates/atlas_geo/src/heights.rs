@@ -60,7 +60,6 @@
 //!          4095 at most
 //! ```
 
-use alloc::{vec, vec::Vec};
 use core::ops::RangeInclusive;
 
 /// Cells along a side of a tile.

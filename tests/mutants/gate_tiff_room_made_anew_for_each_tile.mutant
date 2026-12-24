@@ -4,5 +4,5 @@ killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_
 --- find
         room.bytes.resize(4 * side * side, 0);
 --- replace
-        room.bytes = alloc::vec![0; 4 * side * side];
+        room.bytes = vec![0; 4 * side * side];
 --- end

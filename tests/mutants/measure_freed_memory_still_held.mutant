@@ -2,7 +2,7 @@
 file: crates/atlas_measure/src/lib.rs
 killed-by: -p atlas_measure --test held what_a_thread_holds_and_held_at_most_is_exact
 --- find
-    OF_THREAD.with(|own| own[HELD].set(own[HELD].get() - size as i64));
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64));
 --- replace
-    OF_THREAD.with(|own| own[HELD].set(own[HELD].get() - size as i64 / 2));
+    let _ = THREAD_HELD.try_with(|c| c.set(c.get() - size as i64 / 2));
 --- end

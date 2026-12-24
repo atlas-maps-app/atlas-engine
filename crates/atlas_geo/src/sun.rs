@@ -5,8 +5,6 @@
 //! behind the same function without touching callers.
 
 use atlas_math::DVec3;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// Julian Date for a Unix timestamp (seconds since 1970-01-01T00:00:00Z).
 #[inline]
@@ -22,9 +20,8 @@ pub fn sun_ra_dec(unix_seconds: f64) -> (f64, f64) {
     let ecl_lon = mean_lon + (1.915f64).to_radians() * mean_anom.sin() + (0.020f64).to_radians() * (2.0 * mean_anom).sin();
     let obliquity = (23.439 - 0.000_000_4 * n).to_radians();
     let (sl, cl) = ecl_lon.sin_cos();
-    let (so, co) = obliquity.sin_cos();
-    let ra = (co * sl).atan2(cl);
-    let dec = (so * sl).asin();
+    let ra = (obliquity.cos() * sl).atan2(cl);
+    let dec = (obliquity.sin() * sl).asin();
     (ra, dec)
 }
 
@@ -39,8 +36,8 @@ pub fn gmst(unix_seconds: f64) -> f64 {
 pub fn sun_direction_ecef(unix_seconds: f64) -> DVec3 {
     let (ra, dec) = sun_ra_dec(unix_seconds);
     let lon = ra - gmst(unix_seconds);
-    let ((sd, cd), (sl, cl)) = (dec.sin_cos(), lon.sin_cos());
-    DVec3::new(cd * cl, cd * sl, sd)
+    let (sd, cd) = dec.sin_cos();
+    DVec3::new(cd * lon.cos(), cd * lon.sin(), sd)
 }
 
 #[cfg(test)]

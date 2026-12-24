@@ -1,8 +1,0 @@
-# Nobody reads what is printed any more, and the system ends the program for that, picture or not.
-file: crates/atlas_sys/src/start.rs
-killed-by: -p ends e2e_nobody_has_to_listen
---- find
-    unsafe { c::signal(c::SIGPIPE, c::SIG_IGN) };
---- replace
-    unsafe { c::signal(c::SIGPIPE, 0) };
---- end

@@ -12,7 +12,6 @@ publish.workspace = true
 trace = ["atlas_vk/trace"]
 
 [dependencies]
-atlas_sys.workspace = true
 atlas_vk.workspace = true
 
 [lints]

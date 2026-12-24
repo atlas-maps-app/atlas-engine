@@ -6,7 +6,7 @@ killed-by: -p atlas_engine a_program_that_cannot_be_cut_is_an_error
     let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 --- replace
-    let whole: &'r [u32] = alloc::boxed::Box::leak(alloc::boxed::Box::new(frag));
+    let whole: &'r [u32] = Box::leak(Box::new(frag));
     let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).unwrap_or(whole);
     Ok((vert, frag))
 --- end

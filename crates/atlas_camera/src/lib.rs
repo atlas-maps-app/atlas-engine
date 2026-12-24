@@ -2,12 +2,9 @@
 //! "up". Position is ECEF `f64` metres; orientation is a unit quaternion.
 //!
 //! Camera-local axes: +X right, +Y up, -Z forward (right-handed).
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 mod controls;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 pub use controls::{EASING, FAST, FlyControls, Motion, SLOW, TURN_RATE, level_roll};
 
 use atlas_geo::{Geodetic, ecef_to_geodetic, enu_basis, geodetic_to_ecef};

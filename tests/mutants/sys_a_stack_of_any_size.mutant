@@ -1,8 +1,0 @@
-# A stack has to have whole pages. A Mac refuses one of another size, and no thread starts, there alone.
-file: crates/atlas_sys/src/thread.rs
-killed-by: -p atlas_sys --test unseen every_system_gives_a_stack_of_such_a_size
---- find
-stack.max(LEAST).next_multiple_of(PAGE)
---- replace
-stack.max(LEAST)
---- end

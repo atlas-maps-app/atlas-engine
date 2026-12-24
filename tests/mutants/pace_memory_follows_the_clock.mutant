@@ -1,8 +1,0 @@
-# What waits for memory is taken to slow down with the clock as well.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone a_lower_clock_takes_longer
---- find
-let slower = (1.0 - self.phone.memory) / self.clock() + self.phone.memory;
---- replace
-let slower = 1.0 / self.clock();
---- end

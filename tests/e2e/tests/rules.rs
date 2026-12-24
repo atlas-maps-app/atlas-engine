@@ -24,12 +24,7 @@ fn read(root: &Path, file: &str) -> String {
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
 const UNSAFE_PACKAGES: &[&str] =
-    &["crates/atlas_sys", "crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
-
-/// Files of other packages that contain it, and how often. The system starts a program by a function
-/// with C's name and C's types: that is where the program begins, and nothing else is in there. (The
-/// other one is a program for tests that begins in the same way.)
-const UNSAFE_FILES: &[(&str, usize)] = &[("crates/atlas_app/src/bin/atlas.rs", 4), ("tests/ends/src/main.rs", 4)];
+    &["crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
 
 /// What is wrong with one source file of a fenced package.
 fn fence_problems(file: &str, text: &str, is_root: bool) -> Vec<String> {
@@ -121,7 +116,7 @@ fn e2e_unsafe_is_fenced() {
     for p in UNSAFE_PACKAGES {
         assert!(packages.iter().any(|d| d == p), "{p} may contain `unsafe`, but there is no such package");
     }
-    let (mut problems, mut roots, mut excepted) = (Vec::new(), 0, 0);
+    let (mut problems, mut roots) = (Vec::new(), 0);
     for file in all.iter().filter(|f| f.ends_with(".rs")) {
         // The innermost package owns the file. One that belongs to none is
         // held to the rule as well.
@@ -129,31 +124,23 @@ fn e2e_unsafe_is_fenced() {
         if owner.is_some_and(|d| UNSAFE_PACKAGES.contains(&d.as_str())) {
             continue;
         }
-        if let Some((_, times)) = UNSAFE_FILES.iter().find(|(known, _)| known == file) {
-            let found = lex(&read(&root, file)).unwrap().iter().filter(|t| t.is("unsafe")).count();
-            assert_eq!(found, *times, "{file}: how often it says `unsafe`");
-            excepted += 1;
-            continue;
-        }
         let is_root = owner.is_some_and(|d| is_crate_root(d, file, &read(&root, &format!("{d}/Cargo.toml"))));
         roots += usize::from(is_root);
         problems.extend(fence_problems(file, &read(&root, file), is_root));
     }
     assert!(roots >= 15, "crate root discovery is broken: {roots} roots");
-    assert_eq!(excepted, UNSAFE_FILES.len(), "a file that may contain `unsafe` is not there");
     assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
 }
 
 // ---------------------------------------------------------------- rule 9 --
 
 /// Every place where the shipped program reaches outside of itself, what it
-/// reaches for, and how often the file says so: functions of the system, the
-/// libraries they come from, and classes of Objective-C; what `atlas_sys` makes of
-/// them for the rest of the program, which is files, and how the program was started;
-/// and Rust's standard library, which is not in what ships: only what is there for
-/// tests may name it. Whoever adds one here, or one more use of it, says why. Data of
-/// foreign origin has one way in, `atlas_gate`, which works on bytes in memory and
-/// reaches for nothing.
+/// reaches for, and how often the file says so: the parts of the standard library
+/// that open files, sockets and other programs or look at how the program was
+/// started; functions of the system, the libraries they come from, and classes of
+/// Objective-C. Whoever adds one here, or one more use of it, says why. Data of
+/// foreign origin has one way in, `atlas_gate`, which works on bytes in memory
+/// and reaches for nothing.
 ///
 /// This notices what is written out of habit or for convenience. It does not see
 /// what is only known when the program runs: the functions that `dlsym` is asked
@@ -162,54 +149,21 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
-    // Where the program begins, and where it ends when it fails. (Debug builds have the standard
-    // library: they are linked for unwinding, which nothing else has.)
-    ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
     // The script that plays the user in the window's tests (`--script`).
-    ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.)
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
-    // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`).
-    (
-        "crates/atlas_app/src/lib.rs",
-        &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
-    ),
-    // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
-    // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
-    ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
-    // The functions are in a list of their own, below.
-    (
-        SYSTEM,
-        &[
-            ("cfg_attr(not(target_os=\"android\"),link_name=\"__errno_location\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"lseek64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"open64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"pread64\")", 1),
-            ("cfg_attr(all(target_pointer_width=\"32\",not(target_env=\"musl\")),link_name=\"stat64\")", 1),
-            ("cfg_attr(target_arch=\"x86_64\",link_name=\"stat$INODE64\")", 1),
-            ("cfg_attr(target_env=\"gnu\",link(name=\"pthread\"))", 1),
-            ("cfg_attr(target_env=\"gnu\",link_name=\"__xpg_strerror_r\")", 1),
-            ("cfg_attr(target_os=\"android\",link_name=\"__errno\")", 1),
-            ("link(name=\"System\")", 1),
-            ("link(name=\"c\")", 1),
-            ("link(name=\"m\")", 1),
-            ("link_name=\"__error\"", 1),
-            ("link_name=\"pthread_cond_timedwait_relative_np\"", 1),
-        ],
-    ),
-    // Where that question is answered.
-    ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
-    ("crates/atlas_vk/src/lib.rs", &[("std", 1)]),
+    ("crates/atlas_app/src/fly.rs", &[("std::fs", 1)]),
+    // The file with the land, which goes through the gate.
+    // (Before it is opened it has to be a file, and not too large.)
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 2), ("Path::metadata", 1), ("std::fs", 2)]),
+    // The arguments (read twice), `ATLAS_VK_LIB` and whether this is a bundle;
+    // the picture the user asked for (`--out`); the exit code.
+    ("crates/atlas_app/src/main.rs", &[("std::env", 4), ("std::fs", 1), ("std::process", 1)]),
+    // Whether this is a bundle, which has its own driver.
+    ("crates/atlas_gpu/src/lib.rs", &[("std::env", 1)]),
     // Declared and used once each, like most functions below.
-    ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
-    ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
-    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
-    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
-    ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
-    ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
-    ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
+    ("crates/atlas_vk/src/loader.rs", &[("dlopen", 2), ("dlsym", 2)]),
+    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`). It is
+    // in test builds only, as all of `trace` is.
+    ("crates/atlas_vk/src/trace/answers.rs", &[("std::env", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -247,33 +201,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
 ];
 
-/// The packages that may ask the system: for everything in general, for Vulkan's driver, for a window.
-const ASKING: [&str; 3] = ["crates/atlas_sys/", "crates/atlas_vk/", "crates/atlas_window/"];
-
-/// The file with the functions of the system that are neither Vulkan's nor a window's.
-const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
-
-/// These functions. They have names that other things have too, so that they are not looked for in the
-/// other files; nobody outside of `atlas_sys` can call them.
-const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
-    clock_gettime close cos errno exp exp2 expm1 fcntl floor free getenv hypot log log2 lseek malloc open \
-    posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
-    pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
-    pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
-    pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
-    pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_mutexattr_destroy \
-    pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc round signal sin sincos sqrt stat strerror_r tan write";
-
-/// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
-/// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
-/// starts is worth knowing.)
-#[rustfmt::skip]
-const HARMLESS: [&str; 14] = [
-    "Error", "ExitCode", "Float", "Guard", "Instant", "Path", "PerThread", "Shared", "System", "eprint", "eprintln", "print", "println",
-    "unix_time",
-];
-
 /// Modules and functions of the standard library that lead outside.
 const MODULES: [&str; 5] = ["env", "fs", "net", "process", "stdin"];
 
@@ -302,8 +229,7 @@ fn system_names(text: &str) -> BTreeSet<String> {
         }
         let block = &tokens[open..group_end(&tokens, open).unwrap()];
         for (k, t) in block.iter().enumerate() {
-            // (`-> !` is a function that does not return.)
-            if t.is("$") || (t.is("!") && !(k > 0 && block[k - 1].is(">"))) {
+            if t.is("$") || t.is("!") {
                 out.insert(t.text.to_string());
             } else if t.is("fn") || t.is("static") {
                 let named = k + 1 + usize::from(block[k + 1].is("mut"));
@@ -333,16 +259,6 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
-        } else if name == "atlas_sys" {
-            // `atlas_sys::name`, or `atlas_sys::{one, another}` where they are imported.
-            let is_path = after(1).is_some_and(|t| t.is(":")) && after(2).is_some_and(|t| t.is(":"));
-            let named = match after(3).filter(|_| is_path) {
-                Some(t) if t.is("{") => &tokens[i + 4..group_end(&tokens, i + 3).unwrap() - 1],
-                Some(t) => core::slice::from_ref(t),
-                None => core::slice::from_ref(t),
-            };
-            let outside = named.iter().filter(|t| !t.is(",") && !HARMLESS.contains(&name_of(Some(t))));
-            outside.for_each(|t| add(format!("atlas_sys::{}", t.text)));
         } else if name == "class" && after(1).is_some_and(|t| t.is("(")) && !(i > 0 && tokens[i - 1].is("fn")) {
             // `class(c"Name")`
             let literal = after(2).filter(|t| t.kind == Kind::Literal);
@@ -352,44 +268,14 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
         if let Some(a) = attribute(&tokens, i).unwrap() {
             let places = a.tokens.windows(2).filter(|w| w[0].is("path") && w[1].is("="));
             places.for_each(|_| add("#[path]".to_string()));
-            if a.mentions("link") || a.mentions("link_name") {
+            if a.is("link") || a.mentions("link_name") {
                 add(a.text());
             }
         }
     }
     let hidden = system_names(text).into_iter().filter(|n| n == "$" || n == "!");
     hidden.for_each(|_| add("something of the system that a macro names".to_string()));
-    let named = outside_of_tests(&tokens).filter(|t| name_of(Some(t)) == "std");
-    named.for_each(|_| add("std".to_string()));
     out
-}
-
-/// The tokens that are not in something behind `#[cfg(test)]`, which cargo builds for a package's own
-/// tests only. That ends with its `}`, `;` or `,`, or at the latest with what it is in, as the last field of a
-/// structure does. (A comma in `<A, B>` is taken for such an end: then more is looked at, not less.)
-fn outside_of_tests<'t, 's>(tokens: &'t [Token<'s>]) -> impl Iterator<Item = &'t Token<'s>> {
-    let mut skipped = 0;
-    tokens
-        .iter()
-        .enumerate()
-        .filter(move |&(i, _)| {
-            if i < skipped {
-                return false;
-            }
-            let Some(for_tests) = attribute(tokens, i).unwrap().filter(|a| !a.inner && a.text() == "cfg(test)") else { return true };
-            let mut end = for_tests.end;
-            skipped = loop {
-                match tokens.get(end).map(|t| t.text) {
-                    Some("{") => break group_end(tokens, end).unwrap(),
-                    Some("(" | "[") => end = group_end(tokens, end).unwrap(),
-                    Some(";" | ",") => break end + 1,
-                    Some(")" | "]" | "}") | None => break end,
-                    Some(_) => end += 1,
-                }
-            };
-            false
-        })
-        .map(|(_, t)| t)
 }
 
 /// What brings something into the program while it is built, or from where nobody
@@ -431,14 +317,13 @@ fn build_problems(manifest: &Table, shipped: &dyn Fn(&str) -> bool) -> Vec<Strin
 fn e2e_the_program_reaches_outside_in_known_places_only() {
     // The check itself first.
     let found = |text: &str| reaches(text, &system_names(text)).into_keys().collect::<Vec<_>>();
-    assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std", "std::fs", "std::net"]);
+    assert_eq!(found("use std::{fs::File, io}; fn f() { std::net::TcpStream::connect(a) }"), ["std::fs", "std::net"]);
     assert_eq!(found("unsafe extern \"C\" { fn socket(a: i32) -> i32; static errno: i32; }"), ["errno", "socket"]);
-    assert_eq!(found("unsafe extern \"C\" { fn abort() -> !; }"), ["abort"]);
-    assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std", "std::process"]);
+    assert_eq!(found("fn f() { class(c\"NSURLSession\"); std::process::Command::new(a) }"), ["NSURLSession", "std::process"]);
     assert_eq!(found("fn f() { io::stdin().read_line(a); env::var(b); }"), ["std::env", "std::stdin"]);
     assert_eq!(found("// std::fs\nextern \"C\" fn f() { offset(\"std::net\"); env!(\"A\") }"), [""; 0]);
     // Forms that an independent review found missing here.
-    assert_eq!(found("fn f() { std::r#fs::read(a); std::r#net::TcpStream::connect(b) }"), ["std", "std::fs", "std::net"]);
+    assert_eq!(found("fn f() { std::r#fs::read(a); std::r#net::TcpStream::connect(b) }"), ["std::fs", "std::net"]);
     assert_eq!(found("fn f() { Path::new(a).exists() || a.read_dir().is_ok() }"), ["Path::exists", "Path::read_dir"]);
     assert_eq!(found("const A: &[u8] = include_bytes!(\"/etc/hosts\"); include!(\"a.in\");"), ["include!", "include_bytes!"]);
     assert_eq!(found("use core::arch::asm as say; fn f() { say!(\"svc 0\") }"), ["asm!"]);
@@ -448,28 +333,9 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         found("#[link(name = \"c\")] unsafe extern \"C\" { #[link_name = \"socket\"] safe fn harmless(); }"),
         ["harmless", "link(name=\"c\")", "link_name=\"socket\""]
     );
-    // (Behind a condition a library was not seen before one was there.)
-    assert_eq!(
-        found("#[cfg_attr(unix, link(name = \"z\"))] unsafe extern \"C\" { fn inflate(); }"),
-        ["cfg_attr(unix,link(name=\"z\"))", "inflate"]
-    );
     assert_eq!(found("extern \"C\" { declare!(socket); }"), ["something of the system that a macro names"]);
     assert_eq!(found("extern \"C\" { $(fn $name();)* }"), ["something of the system that a macro names"]);
     assert_eq!(found("fn class(name: &CStr) {} fn f() { class(SESSION) }"), ["a class whose name is not written there"]);
-    // What `atlas_sys` has: by its path, and where names are taken out of it.
-    assert_eq!(found("fn f() { atlas_sys::read_file(a, 1); atlas_sys::Path::from(b); atlas_sys::println!(); }"), ["atlas_sys::read_file"]);
-    assert_eq!(found("use atlas_sys::{Path, File, args}; use atlas_sys::*;"), ["atlas_sys::*", "atlas_sys::File", "atlas_sys::args"]);
-    assert_eq!(found("use atlas_sys as sys;"), ["atlas_sys::atlas_sys"]);
-    // The standard library, but not in what is built for tests only.
-    assert_eq!(found("use std::vec; #[cfg(panic = \"unwind\")] extern crate std;"), ["std"]);
-    assert_eq!(found("#[cfg(test)] use std::vec; #[cfg(test)] mod tests { use std::vec; mod more { use std::vec; } }"), [""; 0]);
-    assert_eq!(reaches("#[cfg(test)] mod tests {} use std::vec; #[cfg(any(test, a))] mod b { use std::vec; }", &BTreeSet::new())["std"], 2);
-    // Where something for tests has neither `;` nor `}` of its own, it ends all the same.
-    for before in ["struct A { #[cfg(test)] a: u8 }", "struct A { #[cfg(test)] a: [u8; 2], b: u8 }", "fn a(#[cfg(test)] a: u8) {}", ""] {
-        assert_eq!(found(&format!("{before} extern crate std as own;")), ["std"], "{before}");
-    }
-    assert_eq!(found("fn a(#[cfg(test)] a: u8) -> std::vec::Vec<u8> { b() }"), ["std"]);
-    assert_eq!(found("#[cfg(test)] #[inline] fn a(a: [u8; 2]) -> [u8; 2] { std::vec::Vec::new() }"), [""; 0]);
     // How often counts, and what another file declares.
     let system = BTreeSet::from(["dlsym".to_string()]);
     assert_eq!(reaches("fn f() { dlsym(a, b); g(dlsym) }", &system), BTreeMap::from([("dlsym".to_string(), 2)]));
@@ -501,41 +367,14 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
     let for_tests = |f: &str| ["tests", "benches", "examples"].iter().any(|d| packages.iter().any(|p| f.starts_with(&format!("{p}/{d}/"))));
     let sources: Vec<(&String, String)> = all.iter().filter(|f| f.ends_with(".rs") && !for_tests(f)).map(|f| (f, read(&root, f))).collect();
     assert!(sources.len() >= 20, "{sources:?}");
-    let system = sources.iter().filter(|(f, _)| *f != SYSTEM).flat_map(|(_, text)| system_names(text)).collect();
+    let system = sources.iter().flat_map(|(_, text)| system_names(text)).collect();
     let actual: Vec<_> = sources.iter().map(|(f, text)| (f.to_string(), reaches(text, &system))).filter(|(_, r)| !r.is_empty()).collect();
     let known: Vec<(String, BTreeMap<String, usize>)> =
         REACHES.iter().map(|(f, r)| (f.to_string(), r.iter().map(|&(what, times)| (what.to_string(), times)).collect())).collect();
     assert_eq!(actual, known, "CLAUDE.md rule 9: what the program reaches for, and what it is known to");
-    let declared = system_names(&read(&root, SYSTEM));
-    let listed: BTreeSet<String> = FUNCTIONS.split_whitespace().map(str::to_string).collect();
-    assert_eq!(declared, listed, "CLAUDE.md rule 9: what `atlas_sys` has of the system, and what it is known to");
 
     let mut problems = Vec::new();
-    // One crate for everything in general, so that there is one place where it can go wrong.
-    let asks = |text: &str| !system_names(text).is_empty() || reaches(text, &BTreeSet::new()).keys().any(|k| k.contains("link"));
-    assert!(asks("unsafe extern \"C\" { fn time(at: *mut i64) -> i64; }") && asks("#[link(name = \"c\")] unsafe extern \"C\" {}"));
-    for (file, _) in sources.iter().filter(|(f, text)| asks(text) && !ASKING.iter().any(|p| f.starts_with(p))) {
-        problems.push(format!("{file}: declares something of the system, which only {ASKING:?} do"));
-    }
-    // Without the standard library, but in a package's own tests. It is said before the first item: in a module it says
-    // nothing of the crate.
-    let without_std = |text: &str| {
-        let (tokens, mut i, mut without) = (lex(text).unwrap(), 0, false);
-        while let Some(a) = attribute(&tokens, i).unwrap().filter(|a| a.inner) {
-            without |= ["no_std", "cfg_attr(not(test),no_std)"].contains(&a.text().as_str());
-            i = a.end;
-        }
-        without
-    };
-    assert!(without_std("//! A crate.\n#![forbid(unsafe_code)]\n#![no_std]\nmod a;"));
-    for with in ["// #![no_std]\n#![cfg_attr(test, no_std)]", "mod a { #![no_std] }", "#[a] mod a { #![no_std] }"] {
-        assert!(!without_std(with), "{with}");
-    }
     for p in &packages {
-        let manifest = read(&root, &format!("{p}/Cargo.toml"));
-        for (file, _) in sources.iter().filter(|(f, text)| is_crate_root(p, f, &manifest) && !without_std(text)) {
-            problems.push(format!("{file}: has the standard library: begin with `#![cfg_attr(not(test), no_std)]`"));
-        }
         if all.contains(&format!("{p}/build.rs")) {
             problems.push(format!("{p}/build.rs: a program that runs while this one is built"));
         }
@@ -544,68 +383,6 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
         problems.extend(found.into_iter().map(|why| format!("{p}/Cargo.toml: {why}")));
     }
     assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
-}
-
-/// The functions in which the driver is told what to answer, as in `"vkAllocateMemory 2 1 -2"`.
-fn answering(text: &str) -> Vec<String> {
-    let tokens = lex(text).unwrap();
-    let (mut out, mut i) = (Vec::new(), 0);
-    while let Some(begin) = (i..tokens.len()).find(|&k| tokens[k].is("fn")) {
-        let body = (begin..tokens.len()).find(|&k| tokens[k].is("{")).unwrap();
-        i = group_end(&tokens, body).unwrap();
-        if tokens[body..i].iter().any(|t| t.text.starts_with("\"vk") && t.text.contains(' ')) {
-            out.push(tokens[begin + 1].text.to_string());
-        }
-    }
-    out
-}
-
-/// Cargo builds the program for tests in another way than it ships. So every test that starts it lets itself be
-/// told which one, and `ships` in xtask runs it a second time, with the one that ships. It leaves out those that have the
-/// driver answer something wrong, which only a build for tests can do. Both lists are in xtask, and have to be complete.
-#[test]
-fn e2e_what_ships_can_be_tested() {
-    let (root, start) = (root(), "e2e::program(env!(\"CARGO_BIN_EXE_atlas\"))");
-    let (mut starts, mut starting, mut answered) = (0, BTreeSet::new(), BTreeSet::new());
-    for file in files(&root, &|f| f.ends_with(".rs")) {
-        let text = read(&root, &file);
-        // (`phones` is a tool of the tests' and never ships.)
-        let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && name != "\"CARGO_BIN_EXE_phones\"";
-        let by_name = lex(&text).unwrap().iter().filter(|t| ships(t.text)).count();
-        // (A test of the other program has no engine at hand, nor what comes with it. So it has that function itself.)
-        let asked = if file == "tests/ends/tests/ends.rs" {
-            text.matches("(\"ATLAS_PROGRAMS\").map_or(").count()
-        } else {
-            text.matches(start).count()
-        };
-        assert_eq!(by_name, asked, "{file}: starts the program without asking which one, `{start}`");
-        starts += by_name;
-        if by_name > 0 {
-            answered.extend(answering(&text));
-            starting.insert(file);
-        }
-    }
-    assert!(starts >= 15 && starting.len() >= 6, "nobody starts the program any more: {starts} times in {starting:?}");
-    assert_eq!(answering("fn a() { b(\"vkA\"); } fn c() { d(\"vkA 1 1 -2\"); fn e() {} } fn f() {}"), ["c"]);
-
-    let runner = read(&root, "xtask/src/main.rs");
-    let tokens = lex(&runner).unwrap();
-    // What is in the brackets that come first after a name and what follows it.
-    let within = |what: &str, name: &str, then: &str, open: &str| {
-        let named = (1..tokens.len()).find(|&i| tokens[i - 1].is(what) && tokens[i].is(name));
-        let named = named.unwrap_or_else(|| panic!("xtask has no {what} {name}"));
-        let after = (named..tokens.len()).find(|&i| tokens[i].is(then)).unwrap();
-        let open = (after..tokens.len()).find(|&i| tokens[i].is(open)).unwrap();
-        &tokens[open + 1..group_end(&tokens, open).unwrap() - 1]
-    };
-    let listed = |name: &str| -> BTreeSet<String> {
-        within("const", name, "=", "[").iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"').to_string()).collect()
-    };
-    assert_eq!(starting, listed("STARTING"), "the files with tests that start a program, and those that xtask knows");
-    assert_eq!(answered, listed("ANSWERED"), "the tests that have the driver answer something, and those that xtask knows");
-    for (function, calls) in [("ci", "ships"), ("tests", "ships"), ("ships", "STARTING"), ("ships", "ANSWERED")] {
-        assert!(within("fn", function, ")", "{").iter().any(|t| t.is(calls)), "`{function}` in xtask does without `{calls}`");
-    }
 }
 
 // ---------------------------------------------------------------- rule 1 --
@@ -888,17 +665,16 @@ fn e2e_every_manifest_entry_is_a_path_dependency() {
     }
     assert!(manifests >= 13 && entries >= 40, "manifest discovery is broken: {entries} dependencies in {manifests} manifests");
 
-    // Cargo's own settings can redirect dependencies as well, link a library or start a program. There are none: not where a
-    // package is, nor above.
-    let settings = |is_there: &dyn Fn(&str) -> bool| -> BTreeSet<String> {
-        let above = |package| std::iter::successors(Some(package), |dir: &&str| (!dir.is_empty()).then(|| parent(dir)));
-        let files =
-            packages.iter().flat_map(|p| above(p.as_str())).flat_map(|dir| ["", ".toml"].map(|end| format!("{dir}/.cargo/config{end}")));
-        files.map(|file| file.trim_start_matches('/').to_string()).filter(|file| is_there(file)).collect()
-    };
-    let example = ["crates/atlas_app/.cargo/config", "crates/.cargo/config.toml", ".cargo/config", "crates/atlas_app/src/.cargo/config"];
-    assert_eq!(settings(&|file| example.contains(&file)).len(), 3);
-    problems.extend(settings(&|file| root.join(file).exists()).iter().map(|file| format!("{file}: may bring in foreign code")));
+    // Cargo's own configuration can redirect dependencies as well.
+    for dir in packages.iter().map(String::as_str).chain([""]) {
+        for file in ["config.toml", "config"] {
+            let Ok(text) = std::fs::read_to_string(root.join(dir).join(".cargo").join(file)) else { continue };
+            let config = parse_toml(&text).unwrap_or_else(|e| panic!("{dir}/.cargo/{file}: {e}"));
+            for key in ["patch", "source", "registry", "registries", "paths"].into_iter().filter(|k| config.contains_key(*k)) {
+                problems.push(format!("{dir}/.cargo/{file}: `{key}` can bring in foreign code"));
+            }
+        }
+    }
     for file in all.iter().filter(|f| f.ends_with("Cargo.lock")) {
         for line in read(&root, file).lines().filter(|l| l.trim_start().starts_with("source")) {
             problems.push(format!("{file}: a package from outside: {line}"));

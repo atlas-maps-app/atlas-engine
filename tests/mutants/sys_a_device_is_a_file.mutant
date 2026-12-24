@@ -1,9 +1,0 @@
-# Whatever has the name is opened: a device does something then, and for a pipe the program waits
-# for ever.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files what_is_no_file
---- find
-        if !is_ordinary(&path)? {
---- replace
-        if !is_ordinary(&path)? && false {
---- end

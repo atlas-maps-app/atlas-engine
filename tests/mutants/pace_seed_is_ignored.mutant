@@ -1,8 +1,0 @@
-# Every seed gives the same chance: three flights would say no more than one.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone the_same_seed
---- find
-Self(seed)
---- replace
-Self(seed.min(1))
---- end

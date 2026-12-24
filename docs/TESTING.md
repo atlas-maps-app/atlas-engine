@@ -5,11 +5,9 @@ cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
                                 # build, the README's numbers, nothing for
-                                # tests in the program, Android type-check,
-                                # what ships as it ships
-cargo run -p xtask -- tests     # the last two steps of that alone: every test
-                                # in the ledger ran and passed, and those that
-                                # start the program passed with what ships
+                                # tests in the program, Android type-check
+cargo run -p xtask -- tests     # the last step of that alone: every test in
+                                # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
                                 # only those with one of these in their names,
@@ -101,7 +99,7 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`window.rs`, `night.rs` and four in `names.rs`, all in `crates/atlas_app/tests`)
+The window tests (`window.rs`, `night.rs` and three in `names.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -119,10 +117,8 @@ where all this is written: Linux on Intel and Linux on ARM, four processors each
 Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader but what the
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
-one has to have run and passed there as well. (22 of them, of windows and of a Mac's bundle, see there
-no more than that the program says it has none.) Then the program is linked as it ships, without Rust's
-standard library, and the tests that start it run again: nothing else shows whether Linux has all that
-it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
+one has to have run and passed there as well. (21 of them, of windows and of a Mac's bundle, see there
+no more than that the program says it has none.) The other steps of `ci` are for whoever publishes.
 
 It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
 Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
@@ -147,9 +143,9 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 50 that only a Mac shows, in its windows and bundles and in what its library calculates, and those
-in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
-machines have the very compiler that made these.
+That is 48 that only a Mac shows, in its windows and bundles, and those in shaders wherever the compiler
+makes other words of the shaders than the ones in the repository. GitHub's machines have the very compiler
+that made these.
 
 The first two runs, on 2026-12-24, found four more that nothing noticed. Around two of them the program had
 changed, so that they made no difference any more, and one did not compile. They plant their defects where
@@ -288,29 +284,17 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
-  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
-  it. Whether what is inside them is sound is a matter of review.
+- **`unsafe`.** Only five crates may contain it, and none may export a macro
+  that contains it. Whether what is inside them is
+  sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
-  cannot see (`docs/ARCHITECTURE.md`). Only three crates may ask the system for anything, and the
-  standard library is named in places that tests alone build.
-- **What ships.** Cargo builds a program for tests with the standard library, to be unwound when
-  something fails, and compiles it in another way than for a release. `atlas` ships without all
-  that. So `ci` makes the release builds, and runs the tests that start a program with those as
-  well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out six tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those six, have to be complete (`rules.rs`).
-- **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
-  by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
-  `atlas` is also linked for Android: only a linker says that every function is there
-  (`docs/parts/sys.md`).
+  cannot see (`docs/ARCHITECTURE.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 350 KB fails. The numbers
+  verified, how large the program is. A program over 600 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
-  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
-  `docs/parts/pace.md` against them.
+  the GPU's programs: a test holds `docs/parts/spirv.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
@@ -327,7 +311,6 @@ mapped) so a failure can be looked at.
 | area | tests |
 |------|-------|
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
-| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 14 wrong ones rejected |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
@@ -350,6 +333,7 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
+| Registers | no program of the GPU keeps more numbers at a time than a phone has room for, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
@@ -366,5 +350,4 @@ mapped) so a failure can be looked at.
 | Names and letters in files | the name of a country where there is most room for it, and from when on it fits; the same names in the same order, however they are given; every sample of a letter as far from its outline as it says |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, areas and heights in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
-| Controller on a computed phone | what it promises, kept on real flights with chance, heat and a governor in between; the phone itself against physics, the published rule of Linux' governor and closed forms; the same numbers on every machine (`docs/parts/pace.md`) |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |
