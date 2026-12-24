@@ -26,9 +26,7 @@ const NAMES: Features = BARE.with(Features::NAMES);
 /// The program over Europe, without the land that comes with it.
 fn atlas(program: &Path) -> Command {
     let mut atlas = Command::new(program);
-    // (Stars came later, and are what `stars.rs` is about. By day there are none to be seen. So did light and shadow on
-    // the ground, which `relief.rs` is about.)
-    atlas.args(["--size", "320x200", "--tier", "1", "--time", &TIME.to_string(), "--exposure", "1", "--no-stars", "--no-relief"]);
+    atlas.args(["--size", "320x200", "--tier", "1", "--time", &TIME.to_string(), "--exposure", "1"]);
     atlas.args(["--lat", "47", "--lon", "9", "--alt", "2500000", "--pitch", "-90"]);
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);

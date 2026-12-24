@@ -8,10 +8,8 @@
 //!   Resources/land.mosaic               the land of the Earth,
 //!   Resources/lakes.mosaic, ice.mosaic  and what is on it
 //!   Resources/rivers.strokes, borders.strokes
-//!   Resources/ground.heights            how high it is, for light and shadow on it,
 //!   Resources/places.names              the names of countries and towns,
 //!   Resources/open_sans.letters, .txt   and the letters, with their licence
-//!   Resources/stars.lights, .txt        the stars, and whose list they are from
 //!   Resources/LICENSE, and a notice for the driver if one is given
 //! ```
 //!
@@ -21,13 +19,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
-
-/// The maps that ship with the program, out of `assets/`, the letters of the names on them, and the stars.
-/// What says whose these are goes wherever they go. (The package for phones has them too.)
-pub fn maps() -> impl Iterator<Item = &'static str> {
-    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes", "ground.heights"];
-    ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt", "stars.lights", "stars.txt"])
-}
 
 const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -90,7 +81,8 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     };
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
-    for file in maps() {
+    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
+    for file in ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt"]) {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;

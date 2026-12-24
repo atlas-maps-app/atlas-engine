@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 907 entries today. This catches a field at the
+entry, in both directions: 872 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (518 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (500 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (95 today) and
+declarations go to `abi/signatures.txt` (92 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -66,30 +66,8 @@ refuses, and a library that has nothing to do with Vulkan.
 
 **Where it looks** when no library is named: a program inside an application
 bundle opens the driver in its bundle and nothing else, whatever is installed
-or set in the environment. Outside a bundle (development) it looks in the system's
-folders.
-
-**It looks neither in the current folder nor next to the program**: somebody else may have put a
-library there, among downloads for instance, and to open one is to run its code. What decides that is
-the name:
-
-- **On a Mac** both names have a whole path, in `/usr/local/lib` and in `/opt/homebrew/lib`. For a bare
-  one, such as `libvulkan.dylib`, `dlopen` looks in the current folder too. There were two of those here
-  at first, and one next to the program.
-- **On Linux** `libvulkan.so.1` is a bare name, and goes to
-  [the system's folders](https://man7.org/linux/man-pages/man8/ld.so.8.html): those that its administrator
-  has listed, `/lib` and `/usr/lib`. `LD_LIBRARY_PATH` comes before them, and an empty item in it (as
-  in `LD_LIBRARY_PATH=:/opt/lib`) *is* the current folder. The program does not change that: whoever sets
-  this variable decides for every program that they start.
-- **On Android** an application's bare name goes to its own libraries and to those that [the system
-  offers to applications](https://source.android.com/docs/core/permissions/namespaces_libraries), never to
-  the current folder. No variable of a user's changes that.
-- **`ATLAS_VK_LIB` and `--vulkan`** name code to be run, and are taken at their word: a name without
-  a slash is looked for by the system's rules, on a Mac in the current folder too.
-
-A test starts the program in a folder that is full of such libraries, whose code says so when it runs,
-and a copy of the program that lies among them, also with a folder `../Frameworks` like that of a
-bundle, which counts in a bundle only.
+or set in the environment. Outside a bundle (development) it looks next to the
+program and then in the system.
 
 Device-level commands are resolved with `vkGetDeviceProcAddr`, so calls skip
 the loader's trampoline.
@@ -129,12 +107,11 @@ is gone: whether it was destroyed after anything was made from it or before, and
 something else has got its handle since. (Memory that was freed may still hold the right
 picture: a CPU driver does not show that.) For this it hears of everything that is made
 and destroyed. Watched are pipelines, framebuffers, render passes, buffers, images, their
-views and their memory, samplers, descriptor pools and their sets, command pools, swapchains,
-fences and semaphores; not query pools.
+views and their memory, descriptor pools and their sets, command pools, swapchains, fences
+and semaphores; not query pools.
 
 And nothing may be drawn beyond an image: how large each one is, is noted, too, and a
-framebuffer has to fit into all of its images, a pass into its framebuffer, and what is copied
-into an image into the one of its smaller copies that it goes to.
+framebuffer has to fit into all of its images and a pass into its framebuffer.
 
 A pipeline draws only in the part of a pass that it was made for, or in the same part of a
 pass that is like that one. What "like" means is written in the specification ("Render Pass
@@ -142,8 +119,6 @@ Compatibility"), and is worked out from what each pass is made of: the formats a
 its images, what each part does with which of them, and what waits for what. It is compared
 at every draw. A driver need not say anything if it is wrong, and the picture may be right
 all the same: here it was, with a pipeline for a pass that had one part more.
-So it is with framebuffers: each is good for passes like the one it was made for, and a pass
-that begins without any is noticed, too.
 
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
@@ -166,15 +141,6 @@ structures say are not looked at. For the frames the engine records they are
 asserted from the journal instead, and a real validation layer looks at them when
 `xtask validate` is run (`docs/TESTING.md`).
 
-### Android, played
-
-`src/trace/android.rs` stands before the driver and does what Android's own part of
-Vulkan does with a native window: it offers its kind of surface, says what a phone would
-say of the window, turns what it shows, and writes down among the broken rules what is
-done with a window that is gone. A test that wants to be on Android says so before it
-opens a driver (`enter`). What it plays, and where it could differ, is in
-[android](android.md#the-stand-in).
-
 ### Journal and answers
 
 Four more tools in the same builds:
@@ -190,8 +156,8 @@ Four more tools in the same builds:
   call fails, that present is suboptimal, the surface is 0 pixels wide. A CPU
   driver without a window says none of this by itself. A device command can be
   missing, and what the driver reports can be changed after the fact: limits,
-  queue families, memory types, surface formats, the number of swapchain images,
-  the times that the GPU has written down (`change_reports`). A made-up number never makes the driver write more than
+  queue families, memory types, surface formats, the number of swapchain images
+  (`change_reports`). A made-up number never makes the driver write more than
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
   how many calls to let through, how many to answer, and what). The shipping program does

@@ -1,9 +1,0 @@
-# A display that has every picture wait is said not to: whoever measures takes its
-# refresh rate for the speed of the GPU.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned wait_for_the_display
---- find
-                Ok(present_mode == VK_PRESENT_MODE_FIFO_KHR)
---- replace
-                Ok(vsync)
---- end

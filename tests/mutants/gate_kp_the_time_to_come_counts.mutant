@@ -1,8 +1,0 @@
-# What an answer says of the time to come is shown now.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-(0..KEEPS).contains(
---- replace
-(-KEEPS..KEEPS).contains(
---- end

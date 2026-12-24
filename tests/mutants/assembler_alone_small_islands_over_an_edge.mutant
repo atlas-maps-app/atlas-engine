@@ -1,0 +1,9 @@
+# Whether a small island goes round the corner of a tile is asked from the left, also where the island
+# goes on over the left edge of a face.
+file: assembler/src/mosaic.rs
+killed-by: -p atlas_assembler --test alone what_is_too_small
+--- find
+let inside = if west < 0 { -sum(false) } else { sum(true) };
+--- replace
+let inside = if west < 0 { sum(true) } else { sum(true) };
+--- end

@@ -1,8 +1,0 @@
-# A program that keeps little by now stays among those that keep too much.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib too_much_is_an_error_unless_it_is_named
---- find
-            Some(_) if *keeps <= ROOM_FOR_TWO => wrong.push(
---- replace
-            Some(_) if *keeps == 0 => wrong.push(
---- end

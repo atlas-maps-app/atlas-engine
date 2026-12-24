@@ -1,8 +1,0 @@
-# When stars come nobody makes what a program finds them and the image with.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_relief_land_and_stars_come_and_go_in_any_order
---- find
-            self.join_relief().inspect_err(|_| self.drop_stars())?;
-
---- replace
---- end

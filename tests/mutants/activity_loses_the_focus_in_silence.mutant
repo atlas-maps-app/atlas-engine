@@ -1,9 +1,0 @@
-# A window of the system comes in front and gets the keyboard, and the program does not
-# hear of it.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android hands_fingers_over
---- find
-    if focus == 0 {
---- replace
-    if focus < 0 {
---- end

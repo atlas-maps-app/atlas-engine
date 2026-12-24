@@ -1,8 +1,0 @@
-# Nobody hears of buildings that are mapped as a place only.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-points += u32::from(is_building(node.tags).is_some_and(|said| !said.gone));
---- replace
-points += u32::from(is_building(node.tags).is_some_and(|said| said.gone)) * 0;
---- end

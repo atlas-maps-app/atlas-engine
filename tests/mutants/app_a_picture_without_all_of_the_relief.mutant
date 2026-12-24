@@ -1,8 +1,0 @@
-# A single picture has the first tiles only.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
---- find
-relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?
---- replace
-relief::give(a, a.features, 40, Duration::MAX, &mut engine)?
---- end

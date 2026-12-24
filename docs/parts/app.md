@@ -6,58 +6,47 @@ from the inside. `atlas --help` lists what can be said to it.
 
 ## What comes in
 
-- **Files.** What the program needs of the world comes with it: the land and what is on it, how high the
-  ground is, names, the letters for them, and the stars. It looks for them beside itself, then two folders up in `assets`, where
+- **Files.** What the program needs of the world comes with it: the land and what is on it, names,
+  and the letters for them. It looks for them beside itself, then two folders up in `assets`, where
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
-- **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
-  ([window](window.md)). It does not go through the gate, for it is no data from outside: it stands
-  for the one at the keyboard, and is trusted as the command line is. **It can write files**: its
-  `capture FILE.png` puts a picture wherever it says, over what is there, as `--out` does. So play
-  only what you could have typed yourself. It is read as a whole before a window opens, and
-  if there is one line in it that the program does not know, nothing of it is done.
+- **Keys and the pointer**, or a script in their place: a file, of 1 MB at most
+  ([window](window.md)).
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
-  its own and no other ([drivers](../DRIVERS.md)). [Where a library is looked for](vk.md#loader)
-  is never the current folder, nor the program's own. None of the files above is taken from the current
-  folder either, unless somebody names one so.
+  its own and no other ([drivers](../DRIVERS.md)).
 
 What goes wrong is said in one line (and what can be said to it follows if an option was wrong). A
 file's name may be in it, or a line of a script, which somebody else may have thought up: characters
 that would command the terminal, or turn the direction of writing around, are left out, and seen to
-be. So they are in the name that a driver gives its device.
-
-`--help` goes to where a pager can read it. Who names nothing to do (`--window`, `--out`, `--measure` or
-`--requests`) is told so, and no picture is drawn that nobody would see.
+be.
 
 ## How large it is
 
-**The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 384,608. The file grows in steps of 16 KB, and there is room
-for 5.4 KB more of code and constants before the next one. A part that needs more than the limit raises
-it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
-[stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
-These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.
+**The limit is 350,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 334,816. The file grows in steps of 16 KB, and there is room
+for 10 KB more of code and constants before the next one. A part that needs more than the limit raises
+it, and says here what for.
 
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure, and what it gives the engine of heights | 89,200 |
-| the engine, and what is said to the driver | 60,600 |
-| what comes with Rust: texts, sorting, memory | 33,700 |
-| land, lines, names, and what they are read into | 29,200 |
+| the application: options, files, flying, exposure | 65,600 |
+| the engine, and what is said to the driver | 50,100 |
+| what comes with Rust: texts, sorting, memory | 31,200 |
+| land, lines, names, and what they are read into | 26,900 |
 | and to write and read numbers | 15,300 |
-| the globe, the sky, frames, the camera | 9,900 |
-| the window, pictures, the gate | 7,100 |
-| pieces that the compiler found in several of these, and wrote down once | 6,200 |
-| [what is asked of the system](sys.md) | 4,600 |
-| together | 255,800 |
+| the globe, the sky, frames, the camera | 12,000 |
+| the window, pictures, the gate | 5,600 |
+| pieces that the compiler found in several of these, and wrote down once | 4,900 |
+| [what is asked of the system](sys.md) | 4,700 |
+| together | 216,100 |
 
-There are 73 KB of constants besides (36 of them are [the GPU's programs](spirv.md#packed)), 9 KB
+There are 59 KB of constants besides (30 of them are [the GPU's programs](spirv.md#packed)), 9 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**

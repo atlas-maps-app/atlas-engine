@@ -1,8 +1,0 @@
-# Bytes hold slopes themselves and not their roots. Gentle ones are lost.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
---- find
-.min(1.0).sqrt();
---- replace
-.min(1.0);
---- end

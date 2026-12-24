@@ -1,8 +1,0 @@
-# In the log of a phone the numbers of the driver and of whoever made it have changed places.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_ground
---- find
-    let (vendor, driver) = (device.vendor, device.driver_version);
---- replace
-    let (driver, vendor) = (device.vendor, device.driver_version);
---- end

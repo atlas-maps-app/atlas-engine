@@ -1,8 +1,0 @@
-# What says where a map comes from may have any characters in it, also those that steer a terminal.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
---- find
-!text.is_empty() && !text.contains(char::is_control)
---- replace
-!text.is_empty()
---- end

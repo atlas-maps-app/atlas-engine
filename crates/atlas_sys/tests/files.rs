@@ -1,13 +1,12 @@
 //! Files: what is read and written is what is there, whatever the system does in pieces, and what is wrong
 //! is said in the system's own words, as std says it.
 
-use atlas_sys::{Error, File, Path, read_file, replace_file, write_file};
+use atlas_sys::{Error, File, Path, read_file, write_file};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// A folder of a test's own, which goes with it.
@@ -153,66 +152,6 @@ fn what_is_wrong_is_said_as_std_says_it() {
     assert_eq!(read_file(&file, 100), Ok(b"x".to_vec()));
 }
 
-/// What is there is the old one or the new one, and nobody but its user may read it.
-#[test]
-fn a_file_is_replaced_whole_or_not_at_all() {
-    let folder = Folder::new("replace");
-    let (std_path, path) = folder.at("kept");
-    let (beside, _) = folder.at("kept.new");
-    let others = |path: &PathBuf| fs::metadata(path).expect("a file").permissions().mode() & 0o777;
-    // One that all may read is there before, or none, and once something is left from the last time.
-    fs::write(&std_path, b"from before").expect("write");
-    for there in [bytes(300_000), vec![], bytes(10)] {
-        fs::write(&beside, b"half of something").expect("write");
-        assert_eq!(replace_file(&path, &there), Ok(()));
-        assert!(fs::read(&std_path).expect("read") == there, "{} bytes", there.len());
-        assert_eq!((others(&std_path), beside.exists()), (0o600, false));
-    }
-    // Whoever has the old one open goes on with it: the bytes in it are not touched.
-    let old = File::open(&path).expect("a file");
-    assert_eq!(replace_file(&path, b"new"), Ok(()));
-    let mut into = [0; 10];
-    assert_eq!((old.read_at(0, &mut into), into.to_vec(), read_file(&path, 9)), (Ok(10), bytes(10), Ok(b"new".to_vec())));
-
-    // If it cannot be done, everything is as it was. (Something that is no file is in the way, once of each name.)
-    fs::create_dir(&beside).expect("a folder");
-    assert!(replace_file(&path, b"other").is_err() && beside.is_dir());
-    fs::remove_dir(&beside).expect("remove");
-    let (std_taken, taken) = folder.at("taken");
-    fs::create_dir(&std_taken).expect("a folder");
-    assert!(replace_file(&taken, b"other").is_err() && std_taken.is_dir() && !folder.at("taken.new").0.exists());
-    assert_eq!(read_file(&path, 9), Ok(b"new".to_vec()));
-    let nowhere = folder.at("no folder/none").1;
-    assert_eq!(replace_file(&nowhere, b"x").map_err(|e| e.to_string()), Err("No such file or directory (os error 2)".to_string()));
-}
-
-/// Somebody may have put something there that waits for a reader, or that leads elsewhere.
-#[test]
-fn what_is_in_the_place_of_a_file_is_replaced_and_not_opened() {
-    let folder = Folder::new("in the way");
-    let (std_other, other) = folder.at("of somebody else");
-    fs::write(&std_other, b"theirs").expect("write");
-    for name in ["kept", "kept.new"] {
-        for link in [false, true] {
-            let (in_the_way, _) = folder.at(name);
-            // Both ends of the pipe are open here. So if it were opened after all, nobody would wait for the other
-            // end: the test would fail, and not stand still.
-            let _both_ends = if link {
-                std::os::unix::fs::symlink(&std_other, &in_the_way).expect("a link");
-                None
-            } else {
-                assert!(Command::new("mkfifo").arg(&in_the_way).status().expect("mkfifo").success());
-                Some(fs::OpenOptions::new().read(true).write(true).open(&in_the_way).expect("both ends"))
-            };
-            let (std_path, path) = folder.at("kept");
-            assert_eq!(replace_file(&path, b"ours"), Ok(()), "{name}, {link}");
-            assert!(fs::symlink_metadata(&std_path).expect("a file").is_file(), "{name}, {link}");
-            assert_eq!((read_file(&path, 9), read_file(&other, 9)), (Ok(b"ours".to_vec()), Ok(b"theirs".to_vec())), "{name}, {link}");
-            fs::remove_file(&std_path).expect("remove");
-        }
-    }
-}
-
 /// To open a pipe that nobody writes to would take for ever, and some devices do something then.
 #[test]
 fn what_is_no_file_is_not_opened() {
@@ -257,7 +196,6 @@ fn all_of_it_arrives_whatever_comes_in_between() {
     }
     let there = bytes(3_000_000);
     let (tell, told) = std::sync::mpsc::channel();
-    let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let writes = scope.spawn(|| {
             // SAFETY: always works.
@@ -273,11 +211,6 @@ fn all_of_it_arrives_whatever_comes_in_between() {
             let mut piece = [0; 10_007];
             loop {
                 match reader.read(&mut piece).expect("read") {
-                    // A signal may come while both open the pipe. Then the writer has to open it once more, and for that
-                    // moment nobody writes, which looks like the end. Taking it for the end was a mistake of this test:
-                    // it failed when the machine was busy. It asks for no less than before: all bytes have to arrive, and
-                    // `write_file` has to say Ok.
-                    0 if arrived.is_empty() && !over.load(Ordering::Acquire) => {}
                     0 => break,
                     count => arrived.extend_from_slice(&piece[..count]),
                 }
@@ -292,7 +225,6 @@ fn all_of_it_arrives_whatever_comes_in_between() {
             std::thread::sleep(Duration::from_micros(300));
         }
         let written = writes.join();
-        over.store(true, Ordering::Release);
         // If it gave up before somebody read, that one waits for a writer, and would for ever: one who opens the pipe
         // and closes it again lets it go on.
         while !reads.is_finished() {

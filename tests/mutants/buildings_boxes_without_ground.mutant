@@ -1,9 +1,0 @@
-# Boxes of the grid of which the ground only fills a corner are left out, and with them the
-# buildings there.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_parts_say_what
---- find
-(DVec3::new(x, y, z).length() - 1.0).abs() < WIDE
---- replace
-(DVec3::new(x, y, z).length() - 1.0).abs() < 0.3 * WIDE
---- end

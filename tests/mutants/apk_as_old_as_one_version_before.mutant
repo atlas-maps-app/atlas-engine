@@ -1,8 +1,0 @@
-# How far back all functions are there is not followed to its end.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-missing(level).is_ok_and(|names| names.is_empty())).last();
---- replace
-missing(level).is_ok_and(|names| names.is_empty())).next();
---- end

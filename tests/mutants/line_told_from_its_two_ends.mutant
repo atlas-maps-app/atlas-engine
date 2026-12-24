@@ -1,9 +1,0 @@
-# Where an edge touches the ground is told from its two ends. Five kilometres away 32 bits know them to
-# a fifth of a millimetre, and for somebody who looks from a finger's width up that is some pixels.
-file: shaders/line.vert
-killed-by: -p e2e --test lines_anywhere e2e_lines_are_right_from_a_fingers_width_up
---- find
-vec3 touching = on_the_ground(from + over * (to - from)).xyz;
---- replace
-vec3 touching = mix(a.xyz, b.xyz, share.x) + (pc.up.xyz + mix(a.xyz, b.xyz, share.x)) * (deep * share.x * share.y);
---- end

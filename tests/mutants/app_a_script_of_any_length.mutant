@@ -1,8 +1,0 @@
-# A script may be as long as it likes, and is held in memory as a whole.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test options e2e_a_script_is_understood_as_a_whole_or_not_begun
---- find
-    const LONGEST: usize = 1 << 20;
---- replace
-    const LONGEST: usize = 1 << 30;
---- end

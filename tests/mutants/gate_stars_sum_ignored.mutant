@@ -1,8 +1,0 @@
-# Damaged stars are let in.
-file: crates/atlas_gate/src/stars.rs
-killed-by: -p atlas_gate --test stars e2e_damaged_stars_are_refused
---- find
-if r.u32()? != sums::crc32(&file[..end]) {
---- replace
-if r.u32()? == !sums::crc32(&file[..end]) {
---- end

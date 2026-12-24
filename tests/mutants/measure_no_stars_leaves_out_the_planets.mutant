@@ -1,8 +1,0 @@
-# The line that says what a picture costs without stars is about one without planets.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program the_log_says_what_pictures_cost
---- find
-    (3, "no stars", &[Features::STARS]),
---- replace
-    (3, "no stars", &[Features::PLANETS]),
---- end

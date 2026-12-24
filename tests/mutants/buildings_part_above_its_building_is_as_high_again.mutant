@@ -1,8 +1,0 @@
-# A part takes 50 m from its building, begins at 52, and has counted them from there.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test buildings e2e_parts_take_from
---- find
-.filter(|height| ends_there(*height))
---- replace
-.filter(|_| true)
---- end

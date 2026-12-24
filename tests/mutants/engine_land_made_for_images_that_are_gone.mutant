@@ -3,7 +3,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_land_goes_along_with_the_window
 --- find
-let is_stale = matches!(&self.target, Target::Present(p) if p.stale || p.lost);
+        if matches!(&self.target, Target::Present(p) if p.stale || p.lost) {
 --- replace
-let is_stale = matches!(&self.target, Target::Present(p) if p.lost);
+        if matches!(&self.target, Target::Present(p) if p.lost) {
 --- end

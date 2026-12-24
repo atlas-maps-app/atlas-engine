@@ -1,8 +1,0 @@
-# The air takes as much of the red light of the Moon as of the blue.
-file: shaders/globe.frag
-killed-by: -p e2e --test moon e2e_the_moon_is_dimmed_and_reddened_by_the_air
---- find
-vec3 arrives = air * (sine * sine / (radius * radius));
---- replace
-vec3 arrives = vec3(air.g) * (sine * sine / (radius * radius));
---- end

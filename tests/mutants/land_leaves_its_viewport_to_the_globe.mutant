@@ -1,7 +1,6 @@
-# Lines, lights in the sky and names are drawn to twice the picture, as areas are: all of them are twice as large.
-# (The globe is not: a pixel of it knows itself where it is, and the triangle covers the screen all the more.)
+# Lines, the globe and names are drawn to twice the picture, as areas are: all of them are twice as large.
 file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test lines e2e_known_rivers_and_borders_are_there
+killed-by: -p e2e --test land e2e_only_the_ground_changes_its_colour
 --- find
             to_the_picture();
 --- replace

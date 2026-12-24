@@ -1,8 +1,0 @@
-# Of the size of a way with more than 1,031 corners some bits are not read.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
---- find
-self.bits.bits(symbol as u32 - 5) as usize)
---- replace
-self.bits.bits((symbol as u32 - 5).min(9)) as usize)
---- end

@@ -1,8 +1,0 @@
-# A test file never begins when several run at a time.
-file: xtask/src/beside.rs
-killed-by: -p xtask every_file_runs_once_however_many_run_at_a_time
---- find
-    let (items, work) = (&Mutex::new(items.into_iter()), &work);
---- replace
-    let (items, work) = (&Mutex::new(items.into_iter().skip(1)), &work);
---- end

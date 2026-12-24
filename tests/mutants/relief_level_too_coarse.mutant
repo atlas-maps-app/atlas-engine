@@ -1,8 +1,0 @@
-# Every pixel reads cells twice as large as it is.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_a_pixel_reads_cells_of_its_own_size
---- find
-0.5 * log2(texels * texels / (m * m * m))
---- replace
-0.5 * log2(texels * texels / (m * m * m)) + 1.0
---- end

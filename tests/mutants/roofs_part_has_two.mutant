@@ -1,8 +1,0 @@
-# A part that names the shape of its roof gets the height of its building's roof.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test roofs e2e_a_part_has
---- find
-self.roof_height.is_none() && self.roof_levels.is_none() && self.roof.is_none()
---- replace
-self.roof_height.is_none() && self.roof_levels.is_none()
---- end

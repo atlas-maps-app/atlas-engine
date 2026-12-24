@@ -1,8 +1,0 @@
-# The four reads of the curve lie on one side of the place instead of around it.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_a_cliff_is_drawn_where_it_is
---- find
-vec3 a = s + aside, b = s - aside;
---- replace
-vec3 a = s + 2.0 * aside, b = s;
---- end

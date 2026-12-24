@@ -1,8 +1,0 @@
-# Relief and names are switched by the same bit.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p atlas_frame
---- find
-pub const RELIEF: Self = Self(1 << 14);
---- replace
-pub const RELIEF: Self = Self(1 << 10);
---- end

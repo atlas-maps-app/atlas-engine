@@ -1,8 +1,0 @@
-# The program could say what the GPU took by its own clock, and never asks for it.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_a_frame_is_measured_by_the_clock_of_the_gpu_too
---- find
-let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
---- replace
-let timed = a.measure && engine.set_gpu_timing(false).map_err(|e| e.to_string())?;
---- end

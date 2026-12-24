@@ -1,8 +1,0 @@
-# The library is put where only a phone with small pages can map it.
-file: xtask/src/apk.rs
-killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
---- find
-run(tools.build("zipalign").args(["-f", "-P", "16", "4"])
---- replace
-run(tools.build("zipalign").args(["-f", "-P", "4", "4"])
---- end

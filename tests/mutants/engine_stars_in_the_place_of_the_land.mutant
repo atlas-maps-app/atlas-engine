@@ -1,8 +1,0 @@
-# The program that reads land and stars is told that there are stars where the land is.
-file: crates/atlas_engine/src/stars.rs
-killed-by: -p e2e --test stars_life e2e_stars_are_made_of_these_objects
---- find
-gpu.create_joint_layout(MAX_PUSH_BYTES as u32, land, &self.bindings)
---- replace
-gpu.create_joint_layout(MAX_PUSH_BYTES as u32, &self.bindings, &self.bindings)
---- end

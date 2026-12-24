@@ -1,11 +1,9 @@
 # streets.gl as the first 3D-world reference
 
-Status: **the port has begun** (roadmap increment 9): of the order below, steps 1 to 4 are
-there as geometry, and nothing draws it yet (`docs/parts/buildings.md`).
+Status: **assessment only, no code ported yet** (roadmap increment 9).
 Studied on 2026-12-21 from the public repositories, by a research agent that
-read the sources and issue threads. No code of streets.gl is in this
-repository. Rules that follow it are written anew and name the file they follow; its
-licence is in `streets-gl-LICENSE.txt`. Items the study could not confirm are listed at the end.
+read the sources and issue threads. Nothing from streets.gl is in this
+repository. Items the study could not confirm are listed at the end.
 
 - Renderer and world: <https://github.com/StrandedKitty/streets-gl> (branch `dev`)
 - Tile generator: <https://github.com/StrandedKitty/planetiler> ("Streets GL Edition")

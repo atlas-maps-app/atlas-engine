@@ -1,9 +1,0 @@
-# How far a place is from the middle of its texel is counted from a corner of it: light jumps from texel to
-# texel.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
---- find
-vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
---- replace
-vec3 f = fract(s * (RELIEF_HALF / m));
---- end

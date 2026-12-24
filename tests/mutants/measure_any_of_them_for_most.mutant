@@ -1,9 +1,0 @@
-# The times are not sorted: the one in the middle is any of them.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_app --lib most_of_them_are_not_above
---- find
-    values.sort_unstable();
-
---- replace
-
---- end

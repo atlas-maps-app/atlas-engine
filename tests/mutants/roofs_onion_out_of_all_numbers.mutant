@@ -1,8 +1,0 @@
-# An onion is wider than the numbers of its tile reach, and is cut off there.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_an_onion_that_reaches
---- find
-map(|point| point.near).fold(1.0, f64::max)
---- replace
-map(|point| point.near).fold(1.0, f64::min)
---- end

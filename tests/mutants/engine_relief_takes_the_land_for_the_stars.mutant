@@ -1,8 +1,0 @@
-# What a program with relief finds in place of the land are the stars, and the other way round.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_relief_land_and_stars_come_and_go_in_any_order
---- find
-    layout >> set & 1 == 1
---- replace
-    layout >> (1 - set) & 1 == 1
---- end

@@ -1,8 +1,0 @@
-# All planets in front of the camera are drawn, in the picture or not.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test planets e2e_planets_come_into_the_picture_without_a_hitch
---- find
-if ahead > 0.0 && shows(right, half[0]) && shows(above, half[1]) {
---- replace
-if ahead > 0.0 && reach > 0.0 {
---- end

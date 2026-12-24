@@ -1,8 +1,0 @@
-# The equinox stays where it was in the year 2000: by now all stars are a third of a degree too far west.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars the_sky_is_turned_as_the_earths_axis_goes
---- find
-2.0 * half(2306.2181) - day
---- replace
--day
---- end

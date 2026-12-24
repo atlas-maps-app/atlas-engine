@@ -1,8 +1,0 @@
-# What says where a map comes from may be longer than anybody writes.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
---- find
-let text = if count <= NOTICE
---- replace
-let text = if count <= 2 * NOTICE
---- end

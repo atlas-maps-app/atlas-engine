@@ -2,7 +2,8 @@
 file: xtask/src/main.rs
 killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
 --- find
-    step("tests", &|| ledger::run_tests(root, ships(root)?, beside::at_once()?, &mut std::io::stdout()))?;
+    step("what ships, as it ships", &|| {
+        ships(root);
 --- replace
-    step("tests", &|| ledger::run_tests(root, Vec::new(), beside::at_once()?, &mut std::io::stdout()))?;
+    step("what ships, as it ships", &|| {
 --- end

@@ -1,7 +1,0 @@
-# The program says that there are light and shadow though it has none.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
---- find
-    let features = if relief > 0 { features } else { features.without(Features::RELIEF) };
---- replace
---- end

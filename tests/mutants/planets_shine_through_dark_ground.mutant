@@ -1,8 +1,0 @@
-# Where the ground is black a planet that has set shines through it.
-file: shaders/globe.frag
-killed-by: -p e2e --test planets e2e_lights_set_behind_the_edge_of_the_earth
---- find
-            if (!hit) { // behind the air, and behind sun and Moon
---- replace
-            if (!hit || dot(ground, vec3(1.0)) == 0.0) { // behind the air, and behind sun and Moon
---- end

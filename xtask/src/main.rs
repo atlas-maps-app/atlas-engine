@@ -2,15 +2,14 @@
 //!
 //!   cargo run -p xtask -- shaders           compile shaders/*.{vert,frag} into Rust source
 //!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
-//!   cargo run -p xtask -- abi               compare what is declared of Vulkan, the NDK and the systems with their C headers
-//!   cargo run -p xtask -- android           type-check the program for Android
+//!   cargo run -p xtask -- abi               compare what is declared of Vulkan and of the systems with their C headers
+//!   cargo run -p xtask -- android           type-check the engine for Android, and link the program
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
-//!   cargo run -p xtask -- tests             the last step of that alone: every test, and what ships
+//!   cargo run -p xtask -- tests             the last two steps of that alone: every test, and what ships
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
-//!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -19,30 +18,22 @@
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
-//!   cargo run -p xtask -- stars stars.csv        and assets/stars.lights out of the list of Sky Map
 //!   cargo run -p xtask -- world FILE             put all areas and lines into one file, in blocks
 //!   cargo run -p xtask -- world --check FILE     prove that it was made of them
-//!   cargo run -p xtask -- buildings FILE.osm.pbf [TO.houses NOTICE]   what would be drawn of the
-//!                                            buildings in it, and a file with them for the engine
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
 //! ATLAS_SPIRV_VAL / ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
 
-mod apk;
 mod areas;
-mod beside;
-mod buildings;
 mod bundle;
 mod claims;
 mod heights;
 mod history;
 mod lines;
 mod names;
-mod ndk;
 mod phones;
-mod stars;
 mod system;
 mod validate;
 mod world;
@@ -64,7 +55,6 @@ fn main() {
         ["shaders", "--check"] => check_shaders(&root),
         ["abi"] => {
             abi(&root);
-            ndk::check(&root);
             system::write(&root)
         }
         ["android"] => {
@@ -77,17 +67,14 @@ fn main() {
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
-        ["apk", ref options @ ..] => apk::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
-        ["stars", ref options @ ..] => stars::command(&root, options),
         ["world", ref options @ ..] => world::command(&root, options),
-        ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
             );
             std::process::exit(2);
         }
@@ -123,9 +110,7 @@ fn ci(root: &Path) -> Result<(), String> {
         println!("ci: {name}");
         let start = Instant::now();
         let found = run().map_err(|e| format!("{e}\nci: FAILED: {name}"))?;
-        // (A warning is a line of its own.)
-        let (found, warning) = found.split_at(found.find('\n').unwrap_or(found.len()));
-        report.push(format!("ci: {name}: {found} ({:.1} s){warning}", start.elapsed().as_secs_f64()));
+        report.push(format!("ci: {name}: {found} ({:.1} s)", start.elapsed().as_secs_f64()));
         Ok(())
     };
     let no_git = env::var_os("ATLAS_NO_GIT").is_some_and(|v| v == "1");
@@ -155,8 +140,11 @@ fn ci(root: &Path) -> Result<(), String> {
         Ok("passed".into())
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
-    step("Android package", &|| apk::ci(root))?;
-    step("tests", &|| ledger::run_tests(root, ships(root)?, beside::at_once()?, &mut std::io::stdout()))?;
+    step("what ships, as it ships", &|| {
+        ships(root);
+        Ok("passed".into())
+    })?;
+    step("tests", &|| ledger::run_tests(root))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
@@ -172,21 +160,6 @@ fn run(cmd: &mut Command) {
     }
 }
 
-/// Where the Android SDK may be.
-fn sdk_roots() -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
-        if let Ok(v) = env::var(var) {
-            out.push(PathBuf::from(v));
-        }
-    }
-    if let Ok(home) = env::var("HOME") {
-        out.push(Path::new(&home).join("Library/Android/sdk"));
-        out.push(Path::new(&home).join("Android/Sdk"));
-    }
-    out
-}
-
 fn ndk_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for var in ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"] {
@@ -194,7 +167,17 @@ fn ndk_roots() -> Vec<PathBuf> {
             out.push(PathBuf::from(v));
         }
     }
-    for sdk in sdk_roots() {
+    let mut sdk_dirs = Vec::new();
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Ok(v) = env::var(var) {
+            sdk_dirs.push(PathBuf::from(v));
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        sdk_dirs.push(Path::new(&home).join("Library/Android/sdk"));
+        sdk_dirs.push(Path::new(&home).join("Android/Sdk"));
+    }
+    for sdk in sdk_dirs {
         if let Ok(rd) = fs::read_dir(sdk.join("ndk")) {
             let mut versions: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
             versions.sort();
@@ -236,66 +219,19 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     h
 }
 
-/// (source file and what is defined for it, Rust identifier, generated module of the owning crate, and
-/// the values each of its settings is tried with: `constant_id` 0, 1, ...)
+/// (source file, Rust identifier, generated module of the owning crate, and the
+/// values each of its settings is tried with: `constant_id` 0, 1, ...)
 type Shader = (&'static str, &'static str, &'static str, &'static [&'static [u32]]);
 
 const SHADERS: &[Shader] = &[
-    // It gets the settings of globe.frag, of which it has a few, and two of its own.
-    (
-        "globe.vert",
-        "GLOBE_VERT",
-        "crates/atlas_globe/src/shaders_gen.rs",
-        &[
-            &[0, 1],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0, 1],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0],
-            &[0, 1],
-            &[0, 1],
-            &[3e-4f32.to_bits()],
-            &[0, 1],
-            &[0, 1],
-        ],
-    ),
+    ("globe.vert", "GLOBE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
     // The parts and the output in every combination. Numbers of steps decide
     // nothing, so one of each will do.
     (
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[
-            &[0, 1],
-            &[0, 1],
-            &[16],
-            &[4],
-            &[0, 1, 2],
-            &[0, 1],
-            &[24],
-            &[0, 1],
-            &[0, 1],
-            &[255],
-            &[0, 1],
-            &[0, 1],
-            &[0, 1],
-            &[0, 1],
-            &[0, 1],
-            &[0, 1],
-            &[0],
-            &[0],
-            &[0, 1],
-            &[512f32.to_bits()],
-        ],
+        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1], &[0, 1], &[0, 1], &[0, 1]],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -310,13 +246,6 @@ const SHADERS: &[Shader] = &[
     ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
     ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
-    // For a display that is turned by one quarter, by two and by three. (A program that asks whether it is
-    // would be another one also where no display ever is.)
-    ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
-    ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
-    // For tests only.
-    ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
-    ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.
@@ -387,13 +316,11 @@ fn numbered(file: &str, program: &[u8]) -> Result<Vec<u8>, String> {
 /// the engine cuts it. Nothing is written to disk.
 fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
     let glslc = tool("ATLAS_GLSLC", "glslc");
-    let mut told = file.split(' ');
-    let path = root.join("shaders").join(told.next().expect("a file"));
+    let path = root.join("shaders").join(file);
     let source = fs::read(&path).map_err(|e| format!("shaders: {}: {e}", path.display()))?;
 
     let compiled = Command::new(&glslc)
         .args(["--target-env=vulkan1.1", "-O", "-Werror", "-o", "-"])
-        .args(told)
         .arg(&path)
         .output()
         .map_err(|e| missing(&glslc, "ATLAS_GLSLC", e))?;
@@ -730,7 +657,6 @@ fn c_type(t: &str) -> String {
     match t {
         "c_void" => "void",
         "c_char" => "char",
-        "c_int" => "int",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -767,102 +693,70 @@ fn c_fn_pointer(sig: &str) -> String {
 }
 
 fn android(root: &Path) {
-    // All of the program for Android, on ARM and as in an emulator, without a warning: nothing else looks
-    // at what is only there. No linker or NDK is needed for that; it needs
-    // `rustup target add aarch64-linux-android x86_64-linux-android`.
+    // Type-checks every engine crate for Android, on ARM and as in an emulator. No linker or
+    // NDK needed for `check`; needs `rustup target add aarch64-linux-android x86_64-linux-android`.
     for target in ["aarch64-linux-android", "x86_64-linux-android"] {
-        for build in [&[][..], &["--release"]] {
-            // (A character of C has a sign on some systems and none on others, and so there are casts
-            // that do something on some of them.)
-            let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
-            let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
-            run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(lints));
-        }
+        run(cargo(root).args(["check", "--target", target, "-p", "atlas_engine", "-p", "atlas_app"]));
         println!("android: {target} type-checks");
     }
 }
 
-/// `tests`: that every test in the ledger ran and passed, and the program as it ships. If that cannot be built
-/// the rest is tried all the same: whoever reads the log of another machine wants to know all of it.
+/// `tests`: that every test in the ledger ran and passed, and the program as it ships. That is tried, too, if
+/// a test has failed: whoever reads the log of another machine wants to know all of it.
 fn tests(root: &Path) -> Result<(), String> {
-    let (ships, wrong) = match ships(root) {
-        Ok(ships) => (ships, String::new()),
-        Err(why) => (Vec::new(), format!("\n{why}")),
-    };
-    let found = ledger::run_tests(root, ships, beside::at_once()?, &mut std::io::stdout());
-    let found = found.map_err(|e| format!("{e}{wrong}"))?;
-    if !wrong.is_empty() {
-        return Err(format!("\ntests: {found}{wrong}"));
+    let found = ledger::run_tests(root);
+    if let Err(why) = &found {
+        eprintln!("{why}"); // now, for `ships` ends this program if something fails
     }
-    println!("\ntests: {found}");
+    ships(root);
+    println!("\ntests: {}; what ships passed as it ships", found?);
     Ok(())
 }
 
-/// What is said of a test file that starts what ships.
-const AS_IT_SHIPS: &str = " as it ships";
-
-/// The tests that start a program once more, with the ones that a release build makes. What cargo
+/// Runs the tests that start a program once more, with the ones that a release build makes. What cargo
 /// builds for tests has the standard library, unwinds when something fails, and is compiled in another
 /// way: none of that is so in what ships (docs/parts/sys.md).
-fn ships(root: &Path) -> Result<Vec<beside::Run>, String> {
-    for package in ["ends", "atlas_app"] {
-        // (One by one: what one asks of a crate that both have is no business of the other.)
-        let built = cargo(root).args(["build", "--release", "-p", package]).status().map_err(|e| format!("cannot start cargo: {e}"))?;
-        if !built.success() {
-            return Err(format!("tests: {package} does not build as it ships"));
-        }
-    }
+fn ships(root: &Path) {
+    let test = |package: &str| {
+        let mut test = cargo(root);
+        test.env("ATLAS_PROGRAMS", root.join("target/release")).args(["test", "-q", "-p", package]);
+        test
+    };
     // Numbers, memory, files and threads. (Not linked as one piece, which takes minutes and changes
-    // nothing within a function.) Then how a program begins and ends, by one that can be made to fail, and `atlas`
-    // itself: its options and files, what it says to wrong ones, in a bundle and in a window.
-    let in_pieces = ["--config", "profile.release.lto=false", "--config", "profile.release.codegen-units=16"];
-    let mut files = ledger::built(root, &[&["-p", "atlas_sys", "--release"], &in_pieces[..]].concat())?;
-    files.extend(ledger::built(root, &["--workspace"])?.into_iter().filter(|file| STARTING.contains(&&*file.crate_root)));
-    let mut runs = Vec::new();
-    for file in &files {
-        for mut run in beside::runs(file, &source(root, &file.crate_root)?) {
-            run.command.env("ATLAS_PROGRAMS", root.join("target/release")).args(ANSWERED.iter().flat_map(|name| ["--skip", name]));
-            run.name += AS_IT_SHIPS;
-            runs.push(run);
+    // nothing within a function.)
+    run(test("atlas_sys").args(["--release", "--config", "profile.release.lto=false", "--config", "profile.release.codegen-units=16"]));
+    // How a program begins and ends, by one that can be made to fail. Then `atlas` itself: its options and files, what it
+    // says to wrong ones, in a bundle and in a window.
+    for package in ["ends", "atlas_app"] {
+        run(cargo(root).args(["build", "--release", "-p", package]));
+        let mut test = test(package);
+        for name in STARTING.iter().filter_map(|file| file.split_once(&format!("/{package}/tests/"))?.1.strip_suffix(".rs")) {
+            test.args(["--test", name]);
         }
+        test.arg("--").args(ANSWERED.iter().flat_map(|name| ["--skip", name]));
+        run(&mut test);
     }
-    Ok(runs)
-}
-
-fn source(root: &Path, file: &str) -> Result<String, String> {
-    fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"))
 }
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 11] = [
+const STARTING: [&str; 6] = [
     "crates/atlas_app/tests/bundle.rs",
-    "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs",
-    "crates/atlas_app/tests/planets.rs",
-    "crates/atlas_app/tests/relief.rs",
-    "crates/atlas_app/tests/requests.rs",
-    "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
     "tests/ends/tests/ends.rs",
 ];
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 12] = [
-    "e2e_a_clock_that_says_nothing_is_no_timer",
+const ANSWERED: [&str; 6] = [
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
-    "e2e_no_memory_for_the_relief_is_said",
-    "e2e_no_memory_for_the_stars_is_said",
     "e2e_window_at_rest_shows_names_that_come_late",
-    "e2e_window_at_rest_shows_relief_that_comes_late",
     "e2e_window_goes_on_when_the_names_cannot_come",
-    "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
-    "e2e_window_goes_on_when_there_is_no_memory_for_the_relief",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
 ];
 
@@ -888,27 +782,6 @@ mod libtest {
         Some((name.strip_suffix(" - should panic").unwrap_or(name), outcome))
     }
 
-    /// Whether a program that said how many tests there will be has told of each, and said at the end what came of
-    /// them. One that leaves early may end as if all was well.
-    pub fn whole(stdout: &str) -> Result<(), String> {
-        let announced = |l: &str| l.strip_prefix("running ")?.split_once(" test")?.0.parse::<usize>().ok();
-        let (mut open, mut results) = (None, 0);
-        for l in stdout.lines() {
-            if let Some(count) = announced(l) {
-                open = Some((count, 0));
-            } else if l.starts_with("test result: ") {
-                match open.take() {
-                    Some((count, told)) if count == told => results += 1,
-                    Some((count, told)) => return Err(format!("told of {told} tests, and there are {count}")),
-                    None => return Err("a result of nothing".into()),
-                }
-            } else if let (Some((_, told)), Some(_)) = (&mut open, line(l)) {
-                *told += 1;
-            }
-        }
-        if open.is_some() || results == 0 { Err("ended without a result".into()) } else { Ok(()) }
-    }
-
     /// Number of tests that passed, over every `test result:` line.
     pub fn passed(stdout: &str) -> usize {
         let count = |l: &str| l.strip_prefix("test result: ")?.split_once(" passed")?.0.rsplit(' ').next()?.parse::<usize>().ok();
@@ -920,14 +793,12 @@ mod libtest {
 /// reality (every test in it ran, and passed). What the ledger's own test
 /// (`tests/e2e/tests/ledger.rs`) cannot know: that test only reads sources.
 mod ledger {
-    use super::beside::{self, Run};
     use super::json::{self, Json};
-    use super::libtest::Outcome;
+    use super::libtest::{self, Outcome};
     use std::collections::{BTreeMap, BTreeSet};
-    use std::io::Write;
+    use std::io::{BufRead as _, BufReader};
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
-    use std::time::Duration;
 
     const PATH: &str = "tests/e2e/LEDGER.txt";
 
@@ -1072,79 +943,64 @@ mod ledger {
         out
     }
 
-    /// Tests that ran more than once: what came of the one time might not be what came of the other.
-    pub fn ran_twice(ran: &[(String, Outcome)]) -> Vec<String> {
-        let mut entries: Vec<&str> = ran.iter().map(|(entry, _)| entry.as_str()).collect();
-        entries.sort_unstable();
-        entries.windows(2).filter(|two| two[0] == two[1]).map(|two| format!("ran twice: {}", two[0])).collect()
-    }
-
-    /// The test files that `cargo test` with these options would run, built.
-    pub fn built(root: &Path, options: &[&str]) -> Result<Vec<Binary>, String> {
-        let mut cargo = super::cargo(root);
-        cargo.args(["test", "--no-run", "--message-format=json-render-diagnostics"]).args(options);
-        let built = cargo.stderr(Stdio::inherit()).output().map_err(|e| format!("cannot start cargo: {e}"))?;
-        if !built.status.success() {
-            return Err("tests: they do not build".into());
+    /// Runs a command that prints libtest output, shows it, and returns each
+    /// test's name and outcome, and whether the command succeeded.
+    fn run_libtest(cmd: &mut Command) -> Result<(Vec<(String, Outcome)>, bool), String> {
+        cmd.env_remove("ATLAS_LEDGER_UPDATE").env_remove("RUST_TEST_NOCAPTURE").stdout(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("cannot start {cmd:?}: {e}"))?;
+        let mut tests = Vec::new();
+        let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        for line in stdout.split(b'\n') {
+            let line = line.map_err(|e| format!("{cmd:?}: {e}"))?;
+            let line = String::from_utf8_lossy(&line);
+            println!("{line}");
+            tests.extend(libtest::line(&line).map(|(name, outcome)| (name.to_string(), outcome)));
         }
-        binaries(&String::from_utf8_lossy(&built.stdout), root)
+        let status = child.wait().map_err(|e| format!("{cmd:?}: {e}"))?;
+        Ok((tests, status.success()))
     }
 
     /// `cargo test --workspace`, binary by binary, so that each result line is
     /// known to come from one crate: two crates may have tests, or whole test
-    /// files, of the same name. Several of them run [beside each other](beside::run),
-    /// and so does what `ships`.
-    pub fn run_tests(root: &Path, ships: Vec<Run>, at_once: usize, log: &mut dyn Write) -> Result<String, String> {
-        const DOC_TESTS: &str = "the doc-tests";
-        let binaries = built(root, &["--workspace"])?;
-        let mut runs = Vec::new();
-        for file in &binaries {
-            runs.extend(beside::runs(file, &super::source(root, &file.crate_root)?));
+    /// files, of the same name.
+    pub fn run_tests(root: &Path) -> Result<String, String> {
+        let built = super::cargo(root)
+            .args(["test", "--workspace", "--no-run", "--message-format=json-render-diagnostics"])
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|e| format!("cannot start cargo: {e}"))?;
+        if !built.status.success() {
+            return Err("tests: they do not build".into());
         }
-        let mut command = super::cargo(root);
-        command.args(["test", "--workspace", "--doc"]);
-        runs.push(Run { name: DOC_TESTS.into(), command, alone: false, long: usize::MAX });
-        let shipped = ships.len();
-        runs.extend(ships);
-        let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, at_once, log));
-        let came = came.map_err(|e| format!("tests: {e}"))?;
-
+        let binaries = binaries(&String::from_utf8_lossy(&built.stdout), root)?;
         let exists = |f: &str| root.join(f).is_file();
         let (mut ran, mut broken) = (Vec::new(), Vec::new());
-        for file in &came {
-            let tests = file.tests.iter();
-            if file.name == DOC_TESTS {
-                // They are not in the ledger, but they too must pass and run.
-                broken.extend(tests.filter(|(_, o)| *o == Outcome::Ignored).map(|(name, _)| format!("ignored doc-test: {name}")));
-            } else if !file.name.ends_with(super::AS_IT_SHIPS) {
-                ran.extend(tests.map(|(name, outcome)| (entry(&file.name, name, &exists), *outcome)));
+        for b in &binaries {
+            println!("\n     Running {}", b.crate_root);
+            // As cargo starts them: in the package's directory.
+            let mut cmd = Command::new(&b.executable);
+            let (tests, success) = run_libtest(cmd.current_dir(&b.package_dir).env("CARGO_MANIFEST_DIR", &b.package_dir))?;
+            if !success {
+                broken.push(format!("the test binary of {} failed", b.crate_root));
             }
-            if !file.success {
-                let what = if file.name == DOC_TESTS { "" } else { "the test binary of " };
-                broken.push(format!("{what}{} failed", file.name));
-            }
+            ran.extend(tests.into_iter().map(|(name, outcome)| (entry(&b.crate_root, &name, &exists), outcome)));
         }
-        broken.extend(ran_twice(&ran));
+        // Doc-tests are not in the ledger, but they too must pass and run.
+        let (doc_tests, success) = run_libtest(super::cargo(root).args(["test", "--workspace", "--doc"]))?;
+        if !success {
+            broken.push("the doc-tests failed".into());
+        }
+        broken.extend(doc_tests.iter().filter(|(_, o)| *o == Outcome::Ignored).map(|(name, _)| format!("ignored doc-test: {name}")));
 
-        let ledger = entries(&super::source(root, PATH)?);
+        let text = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
+        let ledger = entries(&text);
         let elsewhere = if super::A_MAC { BTreeSet::new() } else { only_on_a_mac(&ledger) };
         broken.extend(problems(&ledger.difference(&elsewhere).cloned().collect(), &ran));
-        // That is no defect. But it takes time, and whoever sees the same file here again and again should know.
-        let alone: Vec<&str> = came.iter().filter(|file| file.again && file.success).map(|file| file.name.as_str()).collect();
-        let warning =
-            if alone.is_empty() { String::new() } else { format!("\nWARNING: failed beside others, passes alone: {}", alone.join(", ")) };
         if !broken.is_empty() {
-            return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}{warning}", broken.join("\n  ")));
+            return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}", broken.join("\n  ")));
         }
-        let mut found = format!("{} of {} ledger entries ran and passed, in {} binaries", ran.len(), ledger.len(), binaries.len());
-        if !elsewhere.is_empty() {
-            found += &format!("; the other {} are for a Mac's windows", elsewhere.len());
-        }
-        if shipped > 0 {
-            found += "; what ships passed as it ships";
-        }
-        found += &format!("; {at_once} at a time, with {} MB of memory at most", most.div_ceil(1024));
-        Ok(found + &warning)
+        let rest = if elsewhere.is_empty() { String::new() } else { format!("; the other {} are for a Mac's windows", elsewhere.len()) };
+        Ok(format!("{} of {} ledger entries ran and passed, in {} binaries{rest}", ran.len(), ledger.len(), binaries.len()))
     }
 }
 
@@ -1354,16 +1210,9 @@ mod mutants {
 
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
-    /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
-    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other.
-    const OF_A_MAC: [&str; 6] = [
-        "window",
-        "night",
-        "bundle",
-        "e2e_a_program_in_a_bundle_looks_nowhere_else",
-        "a_sine_and_its_cosine_are_stds_pair",
-        "e2e_nothing_is_taken_from_the_folder_it_is_started_in",
-    ];
+    /// and cosines, which other systems calculate alike whether one asks for both at once or not.
+    const OF_A_MAC: [&str; 5] =
+        ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else", "a_sine_and_its_cosine_are_stds_pair"];
 
     /// Those that this machine can judge, and the others with the reason. What is only on a Mac is not even
     /// compiled elsewhere, or [not looked at](OF_A_MAC). And where the shaders are compiled to other words
@@ -1906,81 +1755,6 @@ mod tests {
         assert_eq!(libtest::passed("test result: ok. 0 passed; 0 failed; 5 filtered out\n"), 0);
     }
 
-    /// A program that leaves before it is done may do so as if all was well.
-    #[test]
-    fn test_programs_have_to_tell_of_all_that_they_announce() {
-        let (two, result) = ("running 2 tests\ntest a ... ok\nabout a\ntest b ... ignored\n", "\ntest result: ok. 1 passed; 0 failed\n");
-        let none = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed\n";
-        for whole in [&[two, result][..], &[none], &[none, two, result, none], &["warning: x\n", none]] {
-            assert_eq!(libtest::whole(&whole.concat()), Ok(()));
-        }
-        let without = "ended without a result";
-        for (cut, why) in [
-            (&[""][..], without),
-            (&[two], without),
-            (&[two, result, two], without),
-            (&["running 1 test\n", result], "told of 0 tests, and there are 1"),
-            (&["running 3 tests\n", two, result], "told of 2 tests, and there are 3"),
-            (&[result], "a result of nothing"),
-        ] {
-            let cut = cut.concat().replace("running 3 tests\nrunning 2 tests\n", "running 3 tests\n");
-            assert_eq!(libtest::whole(&cut), Err(why.to_string()), "{cut}");
-        }
-    }
-
-    /// A whole suite: built, run and compared with its ledger, as `ci` does it.
-    #[test]
-    fn a_suite_is_judged_by_what_ran_beside_others_or_alone() {
-        let dir = TempDir::new("suite");
-        let write = |file: &str, text: &str| {
-            fs::create_dir_all(dir.0.join(file).parent().unwrap()).unwrap();
-            fs::write(dir.0.join(file), text).unwrap();
-        };
-        let odd = "#[test]\nfn d() {\n    match include_bytes_at_run_time() {\n        b\"fails\" => panic!(\"as asked\"),\n        \
-                   b\"leaves\" => std::process::exit(0),\n        _ => {}\n    }\n}\n\n\
-                   fn include_bytes_at_run_time() -> &'static [u8] {\n    std::fs::read(\"mood\").unwrap().leak()\n}\n";
-        for (file, text) in [
-            ("Cargo.toml", "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n"),
-            ("src/lib.rs", "/// ```\n/// assert_eq!(fixture::two(), 2);\n/// ```\npub fn two() -> u32 {\n    2\n}\n"),
-            ("tests/good.rs", "#[test]\nfn a() {}\n\n#[test]\nfn b() {}\n"),
-            // Fails the first time.
-            (
-                "tests/flaky.rs",
-                "#[test]\nfn c() {\n    let there = std::fs::exists(\"there\").unwrap();\n    \
-                                std::fs::write(\"there\", \"\").unwrap();\n    assert!(there);\n}\n",
-            ),
-            ("tests/odd.rs", odd),
-            ("tests/e2e/LEDGER.txt", "tests/flaky.rs::c @ 1\ntests/good.rs::a @ 2\ntests/good.rs::b @ 3\ntests/odd.rs::d @ 4\n"),
-        ] {
-            write(file, text);
-        }
-        let root = fs::canonicalize(&dir.0).unwrap();
-        let suite = |mood: &str, ships: Vec<beside::Run>| {
-            write("mood", mood);
-            // How much memory it took is another one each time.
-            let found = ledger::run_tests(&root, ships, 2, &mut Vec::new())?;
-            let (found, rest) = found.split_once(" at a time, with ").unwrap();
-            Ok::<_, String>(format!("{found}{}", rest.split_once(" MB of memory at most").unwrap().1))
-        };
-        let found = "4 of 4 ledger entries ran and passed, in 4 binaries";
-        assert_eq!(suite("good", vec![]).unwrap(), format!("{found}; 2\nWARNING: failed beside others, passes alone: tests/flaky.rs"));
-        let begin = "\ntests: what ran is not what the ledger lists:\n  the test binary of ";
-        assert_eq!(suite("fails", vec![]).unwrap_err(), format!("{begin}tests/odd.rs failed\n  failed: tests/odd.rs::d"));
-        assert_eq!(suite("leaves", vec![]).unwrap_err(), format!("{begin}tests/odd.rs failed\n  did not run: tests/odd.rs::d"));
-
-        // What ships runs with them and has to pass, but does not stand for what is in the ledger.
-        let ships = |outcome: &str| {
-            let mut command = Command::new("sh");
-            command.args(["-c", &format!("echo running 1 test; echo 'test a ... {outcome}'; echo test result: 1; [ {outcome} = ok ]")]);
-            vec![beside::Run { name: format!("tests/good.rs{AS_IT_SHIPS}"), command, alone: false, long: 0 }]
-        };
-        assert_eq!(suite("good", ships("ok")).unwrap(), format!("{found}; what ships passed as it ships; 2"));
-        assert_eq!(suite("good", ships("FAILED")).unwrap_err(), format!("{begin}tests/good.rs as it ships failed"));
-        write("tests/e2e/LEDGER.txt", "tests/flaky.rs::c @ 1\ntests/good.rs::a @ 2\ntests/good.rs::b @ 3\n");
-        let why = suite("good", vec![]).unwrap_err();
-        assert!(why.ends_with("\n  ran, but is not in the ledger: tests/odd.rs::d"), "{why}");
-    }
-
     /// An empty directory, removed again whether or not the test passes.
     struct TempDir(PathBuf);
 
@@ -2145,10 +1919,10 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The twelve parts and the three outputs of the globe. (Seven, until there were rivers and
-        // borders, nine until there was the Moon, ten until there were planets, and eleven until there was relief.)
+        // The nine parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -2156,11 +1930,10 @@ mod tests {
     #[test]
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
-        // Of the globe there are four times as many as before there were rivers and borders, with the
-        // Moon twice as many again, once more with planets, and once more with relief.
-        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
+        // Of the globe there are four times as many as before there were rivers and borders.
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 12288, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 1536, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();
@@ -2307,13 +2080,6 @@ mod tests {
         );
         // One passing run does not excuse another that was skipped.
         assert_eq!(judge(&[("a.rs::x", Outcome::Ok), ("a.rs::x", Outcome::Ignored), ("a.rs::y", Outcome::Ok)]), ["ignored: a.rs::x"]);
-    }
-
-    #[test]
-    fn no_test_counts_that_ran_twice() {
-        let ran = |names: &[&str]| ledger::ran_twice(&names.iter().map(|n| (n.to_string(), Outcome::Ok)).collect::<Vec<_>>());
-        assert_eq!(ran(&["b.rs::x", "a.rs::x", "a.rs::y"]), [""; 0]);
-        assert_eq!(ran(&["b.rs::x", "a.rs::x", "a.rs::y", "b.rs::x"]), ["ran twice: b.rs::x"]);
     }
 
     #[test]

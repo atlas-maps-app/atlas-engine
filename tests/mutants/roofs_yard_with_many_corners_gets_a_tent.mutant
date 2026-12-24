@@ -1,7 +1,0 @@
-# If there are too many corners for a roof on the wings of a block, one ridge goes over its yard.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_a_block_round_a_yard
---- find
-            Kind::Gabled | Kind::Gambrel if outline.walks.len() > 1 => faces.to_vec(),
---- replace
---- end

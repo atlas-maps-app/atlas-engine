@@ -1,8 +1,0 @@
-# A program for an image of another width passes.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_that_does_not_fit_is_refused
---- find
-    words == relief_words(cells)
---- replace
-    words[0] == relief_words(cells)[0]
---- end

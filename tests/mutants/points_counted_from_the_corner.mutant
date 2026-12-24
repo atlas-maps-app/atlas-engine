@@ -1,8 +1,0 @@
-# Where a light is in the picture is taken from the corner of the picture, and not from its middle.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
---- find
-vec3(middle + middle * at, 1.4142 / fine)
---- replace
-vec3(middle * at, 1.4142 / fine)
---- end

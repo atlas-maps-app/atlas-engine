@@ -1,8 +1,0 @@
-# A number that the index does not have is rounded to one that it has.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-(false, 0..=9000) if (3 * thousandths).abs_diff(1000 * thirds) < 3 =>
---- replace
-(false, 0..=9000) =>
---- end

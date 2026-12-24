@@ -1,8 +1,0 @@
-# The program that says where light comes from is not told how far the display is turned.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned e2e_a_turned_display_has_light_from_the_same_side
---- find
-{ frame.turned } else { 0 };
---- replace
-{ 0 } else { 0 };
---- end

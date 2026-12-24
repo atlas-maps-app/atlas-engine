@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test land e2e_land_is_where_the_map_has_it
 --- find
-            land = subpassLoad(u_ground).x;
+            float land = subpassLoad(u_ground).x;
 --- replace
-            land = step(0.5, subpassLoad(u_ground).x);
+            float land = step(0.5, subpassLoad(u_ground).x);
 --- end

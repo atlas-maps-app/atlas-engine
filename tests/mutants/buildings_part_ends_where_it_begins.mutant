@@ -1,8 +1,0 @@
-# A part that begins where its building ends is a sheet, and is left out.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test buildings e2e_parts_take_from
---- find
-const LEAST: f64 = 1.0;
---- replace
-const LEAST: f64 = 0.0;
---- end

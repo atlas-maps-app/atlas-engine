@@ -1,8 +1,0 @@
-# Buildings of a size are written in the order of the map.
-file: assembler/src/buildings/file.rs
-killed-by: -p e2e --test houses e2e_a_tile_begins
---- find
-along(middle.map(|at| (at + (1 << 15)) as u32)))
---- replace
-along(middle.map(|at| (at + (1 << 15)) as u32 & 0)))
---- end

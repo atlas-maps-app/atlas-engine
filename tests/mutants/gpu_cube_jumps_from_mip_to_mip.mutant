@@ -1,9 +1,0 @@
-# Between two mips the nearer one is read alone: an image gets sharper with a jump when one comes
-# closer.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
---- find
-mipmapMode: VK_SAMPLER_MIPMAP_MODE_LINEAR,
---- replace
-mipmapMode: 0,
---- end

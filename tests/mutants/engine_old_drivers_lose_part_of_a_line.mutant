@@ -1,9 +1,0 @@
-# The height of images for old drivers of PowerVR's is cut off to whole pixels, and is up to one
-# pixel from what it should be, not half of one.
-file: crates/atlas_engine/src/surface.rs
-killed-by: -p e2e --test turned e2e_what_is_round_stays_round
---- find
-(height as u64 * narrow as u64 + width as u64 / 2) / width as u64
---- replace
-(height as u64 * narrow as u64) / width as u64
---- end

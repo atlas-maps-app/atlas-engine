@@ -1,9 +1,0 @@
-# The second triangle of a face takes a corner that says nothing yet, though the one of the first
-# would do. Soon there is none left, and corners are there twice.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test roofs both_triangles_of_a_face
---- find
-says(normal).or_else(|| says(NONE))
---- replace
-says(NONE).or_else(|| says(normal))
---- end

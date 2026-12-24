@@ -1,8 +1,0 @@
-# The image does not say that it is for a cube. A CPU driver reads it as one all the same.
-file: crates/atlas_gpu/src/lib.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_made_for_what_is_done_with_it
---- find
-            flags: kind.flags(),
---- replace
-            flags: 0,
---- end

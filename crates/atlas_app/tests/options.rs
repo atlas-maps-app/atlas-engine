@@ -6,16 +6,12 @@
 use atlas_camera::Camera;
 use atlas_engine::{PixelLayout, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use e2e::land::{World, shipped_file, shipped_files};
 use e2e::lines::{shipped_line_files, shipped_strokes};
-use e2e::names::shipped_name_files;
-use e2e::shim::{STRANGER, Shim, build};
-use e2e::sky::shipped_star_file;
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
 use std::path::Path;
 use std::process::{Command, Output};
-use std::time::Instant;
 
 const SIZE: (u32, u32) = (160, 100);
 
@@ -65,9 +61,8 @@ fn start(program: &Path, place: &Place, options: &[&str], path: &Path) -> Output
 fn command(program: &Path, place: &Place, options: &[&str], path: &Path) -> Command {
     let mut atlas = Command::new(program);
     // All that is tested here lies under the names, which the program shows by itself since there are
-    // some. They came later, and `names.rs` has what is to be said of their switch and their files. So it is
-    // with stars, and `stars.rs`, and with light and shadow on the ground, and `relief.rs`.
-    atlas.args(["--no-names", "--no-stars", "--no-relief"]);
+    // some. They came later, and `names.rs` has what is to be said of their switch and their files.
+    atlas.arg("--no-names");
     atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
     atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
     atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(path);
@@ -97,37 +92,16 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
-    let (sky, land) = (Sky { kp, seconds: place.time }, World::given(&mut eng, features));
-    let moon = Some(moon_ecef(place.time));
-    let scene = Scene { sky, land, moon, planets: &planets(place.time), ..Scene::default() };
+    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())
 }
 
-/// What it says of programs for the GPU: how many had to be made, how long that took, and how long the
-/// longest picture did. Here it is one, for the first picture, and the others are so small that they take
-/// next to no time.
-#[test]
-fn e2e_measuring_says_what_programs_cost() {
-    let _gpu = gpu_lock();
-    let since = Instant::now();
-    let (_, said) = run(&DAY, &["--no-land", "--no-atmosphere", "--tier", "0", "--size", "32x20", "--frames", "5"]);
-    let whole = since.elapsed().as_nanos() as u64;
-    let numbers = |what: &str| -> Vec<u64> {
-        let line = said.lines().find_map(|line| line.strip_prefix(what)).unwrap_or_else(|| panic!("no {what:?} in {said}"));
-        line.split([' ', ',']).filter_map(|word| word.parse().ok()).collect()
-    };
-    let [programs, making, longest] = numbers("programs made ")[..] else { panic!("{said}") };
-    assert_eq!((programs, numbers("pipelines built ")), (1, vec![1, 0]));
-    let median = numbers("frame interval ")[0];
-    assert!(0 < making && making.max(median) <= longest && longest <= whole, "{making} and {median} ns of {longest}, in {whole}");
-}
-
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let lit = usual.with(Features::AURORA);
     let cases: [(&Place, &[&str], Features, f32); 10] = [
         (&DAY, &[], usual, 3.0),
@@ -166,8 +140,7 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features =
-        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -196,7 +169,7 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);
@@ -553,12 +526,9 @@ fn e2e_no_memory_for_the_land_is_said() {
 #[test]
 fn e2e_numbers_that_make_no_sense_are_refused() {
     let refused = |option: &str, value: &str| {
-        // (It is asked for something that it would do else, and the first line has to name the option: the help
-        // that follows names all.)
-        let words = [option, value, "--measure"];
-        let run = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas"))).args(words).output().expect("start the program");
+        let run = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas"))).args([option, value]).output().expect("start the program");
         let err = String::from_utf8_lossy(&run.stderr).to_string();
-        assert!(!run.status.success() && err.lines().next().is_some_and(|line| line.contains(option)), "{option} {value}: {err}");
+        assert!(!run.status.success() && err.contains(option), "{option} {value}: {err}");
     };
     let numbers = ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora", "--density"];
     for option in numbers {
@@ -579,203 +549,8 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         ("--density", "8.1"),
         ("--size", "0x5"),
         ("--size", "16385x5"),
-        ("--tier", "4"),
-        ("--tier", "9"),
-        ("--tier", "-1"),
     ];
     for (option, value) in ends {
         refused(option, value);
     }
-}
-
-/// Somebody else may have filled the folder that the program is started in, one of downloads for instance, or the one
-/// that it lies in itself. No code from there is run, whatever name it has, and no file in the folder where it is
-/// started is taken for one of the program's own.
-#[test]
-fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
-    const LIBRARIES: [&str; 4] = ["libvulkan.1.dylib", "libvulkan.dylib", "libvulkan.so.1", "libvulkan.so"];
-    let _gpu = gpu_lock();
-    let place = e2e::source::artefacts("options_elsewhere");
-    let _ = std::fs::remove_dir_all(&place);
-    let (home, downloads, frameworks) = (place.join("a program alone"), place.join("downloads"), place.join("Frameworks"));
-    for folder in [&home, &downloads.join("assets"), &frameworks] {
-        std::fs::create_dir_all(folder).expect("a folder");
-    }
-    let programs = [&home, &downloads].map(|folder| folder.join("atlas"));
-    for program in &programs {
-        std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), program).expect("a copy of the program");
-    }
-    let [alone, downloaded] = &programs;
-    let real = e2e::vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
-    let stranger = build(Shim::Stranger, &real);
-    for name in LIBRARIES {
-        std::fs::copy(&stranger, downloads.join(name)).expect("a copy of the library");
-    }
-    // Where a program in a bundle has its own (`e2e_a_bundle_runs_on_its_own_driver_and_no_other`), and this one is
-    // in none.
-    for name in ["libvulkan_driver.dylib", "libvulkan.1.dylib"] {
-        std::fs::copy(&stranger, frameworks.join(name)).expect("a copy of the library");
-    }
-    let heights = e2e::source::root().join("assets/ground.heights");
-    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files());
-    for file in files.chain([shipped_star_file(), heights]) {
-        for folder in [&downloads, &downloads.join("assets")] {
-            std::fs::copy(&file, folder.join(file.file_name().expect("a name"))).expect("a copy of the file");
-        }
-    }
-    let start = |program: &Path, folder: &Path, options: &[&str]| {
-        let mut atlas = Command::new(program);
-        atlas.current_dir(folder).args(["--size", "160x100", "--measure"]).args(options);
-        // Who sets one of these says where code is to be taken from. (`cargo` sets one for its tests.)
-        for variable in ["ATLAS_VK_LIB", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"] {
-            atlas.env_remove(variable);
-        }
-        said(&atlas.output().expect("start the program"))
-    };
-    // They can be run, and say so: who names one of them gets it.
-    for name in LIBRARIES {
-        let (out, err) = start(alone, &downloads, &["--vulkan", &format!("./{name}")]);
-        assert!(err.contains(STRANGER) && err.contains("neither a Vulkan loader nor a Vulkan driver"), "{name}: {out}{err}");
-    }
-    // It depends on the machine whether there is a driver then. But the program has gone to look for one.
-    for (program, folder) in [(alone, &downloads), (downloaded, &home), (downloaded, &downloads)] {
-        let (out, err) = start(program, folder, &[]);
-        let what = format!("{}, started in {}", program.display(), folder.display());
-        assert!(!err.contains(STRANGER), "{what}, ran what somebody else has put there: {out}{err}");
-        assert!(!err.contains("globe renderer"), "{what}, did not even look for a driver: {out}{err}");
-    }
-
-    let (out, err) = start(alone, &downloads, &["--vulkan", &real]);
-    assert!(out.contains("land off, lakes off, ice off, rivers off, borders off, names off, "), "{out}{err}");
-    assert!(out.contains("stars off, relief off"), "{out}{err}");
-    for missing in [
-        "no land: land.mosaic is not",
-        "no names: open_sans.letters is not",
-        "no stars: stars.lights is not",
-        "no relief: ground.heights is not",
-    ] {
-        assert!(err.contains(missing), "{missing}: {out}{err}");
-    }
-    std::fs::remove_dir_all(&place).expect("clean up");
-}
-
-/// Who asks for the help gets it where the next program can read it. Who asks for nothing hears that, and does not
-/// wait for a picture that nobody sees.
-#[test]
-fn e2e_help_is_for_reading_and_nothing_is_done_for_nobody() {
-    let start = |options: &[&str]| {
-        let run = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas"))).args(options).output().expect("start the program");
-        (run.status.code(), said(&run))
-    };
-    for option in ["--help", "-h"] {
-        let (code, (out, err)) = start(&[option]);
-        assert!(code == Some(0) && err.is_empty(), "{option}: {err}");
-        assert!(out.starts_with("atlas - globe renderer\n") && out.contains("--script FILE"), "{option}: {out}");
-    }
-    // (The best tier is one, too: what is missing is something to do.)
-    for options in [&[][..], &["--lat", "10"], &["--tier", "3"], &["--present"], &["--frames", "2"]] {
-        let (code, (out, err)) = start(options);
-        assert!(code == Some(2) && out.is_empty(), "{options:?}: {out}");
-        assert!(err.starts_with("error: nothing to do: ") && err.contains("globe renderer"), "{options:?}: {err}");
-    }
-}
-
-/// What a line of `--measure` says, and the three numbers of it that are times: of the frame in the middle, of the
-/// slowest but one in a hundred, and of the slowest.
-fn times(out: &str, name: &str) -> (String, [u64; 3]) {
-    let line = out.lines().find_map(|line| line.strip_prefix(name)).unwrap_or_else(|| panic!("no `{name}` in\n{out}"));
-    let mut numbers = line.split(|c: char| !c.is_ascii_digit()).filter_map(|word| word.parse().ok());
-    let mut number = || numbers.next().unwrap_or(0);
-    let (middle, _hundredths, _of_how_many, late, latest) = (number(), number(), number(), number(), number());
-    (line.trim().to_string(), [middle, late, latest])
-}
-
-/// What `--measure` says of a bare globe by day. `answer`: what the driver says to a call (`ATLAS_ANSWERS`).
-fn measured(options: &[&str], library: Option<&Path>, answer: Option<&str>) -> String {
-    let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    atlas.args(["--no-land", "--no-names", "--no-stars", "--no-relief", "--size", "160x100", "--time", "1700045000", "--measure"]);
-    match library {
-        Some(library) => atlas.arg("--vulkan").arg(library),
-        None => atlas.args(e2e::vulkan_library().iter().flat_map(|library| ["--vulkan", library])),
-    };
-    let run = atlas.args(options).envs(answer.map(|answer| ("ATLAS_ANSWERS", answer))).output().expect("start the program");
-    let (out, err) = said(&run);
-    assert!(run.status.success() && err.is_empty(), "{options:?}: {out}{err}");
-    out
-}
-
-/// `--measure` says what the GPU took by its own clock, beside the time that somebody waited for it, and which is
-/// which. Where a device has no clock it says that. The device's name is shown as anything else that others have
-/// thought up.
-#[test]
-fn e2e_a_frame_is_measured_by_the_clock_of_the_gpu_too() {
-    let _gpu = gpu_lock();
-    let measure = |options: &[&str], library| measured(options, library, None);
-    for frames in ["1", "2", "7"] {
-        let out = measure(&["--frames", frames], None);
-        let (of_the_gpu, worked) = times(&out, "gpu at work ");
-        let (of_the_wall, waited) = times(&out, "waited for it ");
-        let (_, took) = times(&out, "frame interval ");
-        assert!(of_the_gpu.ends_with("by its own clock"), "{of_the_gpu}");
-        assert!(of_the_wall.ends_with("wall clock: handed over to finished, with the copy back"), "{of_the_wall}");
-        for times in [worked, waited, took] {
-            assert!(times[0] > 0 && times.is_sorted(), "{times:?} in\n{out}");
-        }
-        // This holds for every frame, however busy the machine, and so for each of the three.
-        assert!((0..3).all(|n| worked[n] <= took[n] && waited[n] <= took[n]), "longer than the frame:\n{out}");
-    }
-    // On a surface a frame's time comes with the second one after it.
-    let out = measure(&["--present", "--frames", "2"], None);
-    assert_eq!(times(&out, "gpu at work ").0, "not known yet (--frames 3 or more)");
-    let out = measure(&["--present", "--frames", "3"], None);
-    let (line, worked) = times(&out, "gpu at work ");
-    assert!(line.ends_with("by its own clock") && worked[0] > 0, "{out}");
-    assert!(times(&out, "waited for it ").0.ends_with("wall clock: a slot, the next image, present"), "{out}");
-
-    let real = e2e::vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
-    let out = measure(&["--frames", "2"], Some(&build(Shim::Clockless, &real)));
-    assert_eq!(times(&out, "gpu at work ").0, "no timer in this device");
-    assert_eq!(times(&out, "device ").0, "\u{fffd}[2JGPU\u{fffd}made up");
-}
-
-/// There are phones whose clock always says 0 (docs/DRIVERS.md). That is as good as none, and more frames do not help.
-#[test]
-fn e2e_a_clock_that_says_nothing_is_no_timer() {
-    let _gpu = gpu_lock();
-    for options in [&["--frames", "1"][..], &["--present", "--frames", "4"]] {
-        let out = measured(options, None, Some("vkGetQueryPoolResults 0 99 0"));
-        assert_eq!(times(&out, "gpu at work ").0, "no timer in this device", "{options:?}");
-    }
-}
-
-/// A script is a file of the one who starts the program, as good as what they type, and it may write pictures. So it
-/// is read as a whole, and nothing of it is done if there is anything in it that the program does not know.
-#[test]
-fn e2e_a_script_is_understood_as_a_whole_or_not_begun() {
-    const LARGEST: usize = 1 << 20;
-    let place = e2e::source::artefacts("options_script");
-    let (path, shot) = (place.join("script"), place.join("shot.png"));
-    let _ = std::fs::remove_file(&shot);
-    let play = |script: &Path| {
-        let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-        // (It fails before it opens a window, which not every machine could.)
-        let run = atlas.args(["--window", "--size", "160x100", "--script"]).arg(script).output().expect("start the program");
-        let (out, err) = said(&run);
-        assert!(!run.status.success() && out.is_empty() && !shot.exists(), "{out}{err}");
-        err
-    };
-    let refused = |script: &[u8], why: &str| {
-        std::fs::write(&path, script).expect("write the script");
-        let err = play(&path);
-        assert!(err.contains(why), "{why}: {err}");
-    };
-    let capture = format!("capture {}\n", shot.display());
-    refused(format!("{capture}write /tmp/x\n").as_bytes(), "script line 2: cannot read 'write /tmp/x'");
-    refused(format!("{capture}\u{1b}[2J\n").as_bytes(), "script line 2: cannot read '\u{fffd}[2J'");
-    refused(&[capture.as_bytes(), &[0xff]].concat(), "no text (UTF-8)");
-    // As long as one may be, and longer by a byte.
-    let long = |length: usize| [&vec![b'#'; length - 5][..], b"\njump"].concat();
-    refused(&long(LARGEST), "script line 2: cannot read 'jump'");
-    refused(&long(LARGEST + 1), "too large");
-    assert!(play(Path::new("/dev/null")).contains("not a file"));
 }

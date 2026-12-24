@@ -1,8 +1,0 @@
-# Whoever sets the clock back makes the program forget when it asked: it asks at once.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_back_counts_as_just_asked
---- find
-let known = if (1..=now).contains(&before.doubted) { given_up } else { doubted };
---- replace
-let known = given_up;
---- end

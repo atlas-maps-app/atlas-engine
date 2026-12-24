@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: engine_half_of_a_land_stays,engine_land_made_for_images_that_are_gone,engine_land_waits_for_a_size_that_stays,order_a_pass_goes_on_where_the_last_one_was,watch_a_framebuffer_for_another_pass,watch_a_framebuffer_is_what_the_last_one_was,watch_a_pass_without_a_framebuffer
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

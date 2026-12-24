@@ -1,9 +1,0 @@
-# A planet that the Earth hides, or thick air, keeps the corners of the triangle that covers the screen, and
-# the whole globe is drawn once more for it. The picture is the same. (It was so.)
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_a_light_that_nobody_sees_takes_no_pixel
---- find
-        if (gl_VertexIndex > 2 || most > 0.0) {
---- replace
-        if (gl_VertexIndex > 2) {
---- end

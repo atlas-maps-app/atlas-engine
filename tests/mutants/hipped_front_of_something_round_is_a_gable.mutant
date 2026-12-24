@@ -1,8 +1,0 @@
-# A ridge may end at a wall from which its neighbours turn away by only a few degrees.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_ridges_end
---- find
-const ASLANT: f64 = std::f64::consts::FRAC_1_SQRT_2;
---- replace
-const ASLANT: f64 = 0.1 * std::f64::consts::FRAC_1_SQRT_2;
---- end

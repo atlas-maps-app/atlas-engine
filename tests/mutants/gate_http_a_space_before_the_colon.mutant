@@ -1,8 +1,0 @@
-# A name with a space behind it is taken for the name. Others pass such a line over.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-let (name, value) = (&this[..colon],
---- replace
-let (name, value) = (this[..colon].trim_ascii(),
---- end

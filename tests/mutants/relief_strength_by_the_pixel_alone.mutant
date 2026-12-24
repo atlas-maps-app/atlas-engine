@@ -1,8 +1,0 @@
-# Where a pixel is smaller than a cell slopes are shown too gently: relief is gone from 500 km.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
---- find
-float piece = inversesqrt(across * max(across, 1.0 / RELIEF_HALF));
---- replace
-float piece = 1.0 / across;
---- end

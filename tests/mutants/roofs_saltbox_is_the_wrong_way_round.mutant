@@ -1,8 +1,0 @@
-# The water of a saltbox runs down its short side.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_that_are_bent
---- find
-folded_at(&[[0.0, 0.2], [0.3, 1.0], [1.0, 0.0]])
---- replace
-folded_at(&[[0.0, 0.0], [0.7, 1.0], [1.0, 0.2]])
---- end

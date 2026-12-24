@@ -1,8 +1,0 @@
-# The sky goes round from west to east.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
---- find
-cross(turn.xyz, to) + turn.w * to)
---- replace
-cross(turn.xyz, to) - turn.w * to)
---- end

@@ -1,8 +1,0 @@
-# A way that is not in the file is left out in silence: a yard is built over.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-members.row(i).iter().map(|id| found.binary_search(id).ok().map(|i| asked.row(i))).collect();
---- replace
-Some(members.row(i).iter().filter_map(|id| found.binary_search(id).ok().map(|i| asked.row(i))).collect());
---- end

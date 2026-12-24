@@ -1,8 +1,0 @@
-# Kepler's equation is solved with one step only.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_stand_where_they_are_published_to_stand
---- find
-for _ in 0..4 {
---- replace
-for _ in 0..1 {
---- end

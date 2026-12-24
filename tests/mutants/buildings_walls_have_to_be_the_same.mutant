@@ -1,8 +1,0 @@
-# What was rounded to the next step is not beside its wall any more.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler walls_that_go_along
---- find
-const NEAR: i32 = 2;
---- replace
-const NEAR: i32 = 0;
---- end

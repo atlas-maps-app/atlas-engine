@@ -1,8 +1,0 @@
-# When a way begins with another corner, the heights of the roof stay where they were.
-file: assembler/src/buildings/file.rs
-killed-by: -p e2e --test houses e2e_every_building_comes_out
---- find
-solid.roof.rises[from..end].rotate_left(first);
---- replace
-solid.roof.rises[from..end].rotate_left(first * 0);
---- end

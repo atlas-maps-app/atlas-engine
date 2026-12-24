@@ -1,8 +1,0 @@
-# `onDestroy` returns while the program still runs, with an activity that is gone.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android starts_shows_a_picture_and_ends
---- find
-        program.wait();
---- replace
-        drop(program);
---- end

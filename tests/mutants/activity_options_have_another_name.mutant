@@ -1,8 +1,0 @@
-# The program looks for its options under another name than the one that the document says to type.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features stand-in --test android starts_shows_a_picture_and_ends
---- find
-const OPTIONS: &CStr = c"debug.atlas";
---- replace
-const OPTIONS: &CStr = c"debug.atlas.options";
---- end

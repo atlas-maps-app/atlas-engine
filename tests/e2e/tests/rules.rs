@@ -10,8 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
-use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
+use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -24,15 +23,8 @@ fn read(root: &Path, file: &str) -> String {
 
 /// The packages that may contain `unsafe`: CLAUDE.md rule 8. Adding one here
 /// is a change of that rule.
-const UNSAFE_PACKAGES: &[&str] = &[
-    "crates/atlas_sys",
-    "crates/atlas_vk",
-    "crates/atlas_gpu",
-    "crates/atlas_engine",
-    "crates/atlas_measure",
-    "crates/atlas_window",
-    "crates/atlas_android",
-];
+const UNSAFE_PACKAGES: &[&str] =
+    &["crates/atlas_sys", "crates/atlas_vk", "crates/atlas_gpu", "crates/atlas_engine", "crates/atlas_measure", "crates/atlas_window"];
 
 /// Files of other packages that contain it, and how often. The system starts a program by a function
 /// with C's name and C's types: that is where the program begins, and nothing else is in there. (The
@@ -170,23 +162,16 @@ fn e2e_unsafe_is_fenced() {
 /// that was made to hide something. That the program prints, and asks for the
 /// time, is not listed.
 const REACHES: &[(&str, &[(&str, usize)])] = &[
-    // Where Android begins it: two names that Rust's own libraries want to be there, and that are not to
-    // be seen from outside. (Debug builds have the standard library here, too.)
-    ("crates/atlas_android/src/lib.rs", &[("global_asm!", 1), ("std", 1)]),
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
-    // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
+    // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
-    ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
-    // which go through the gate. (Whether one is there is asked of the program's own only.) Where the program comes
-    // in a package, that has them.
-    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
+    // The files with the land and with what is on it, which go through the gate. (Whether one is
+    // there is asked of the program's own only.)
+    ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`, or `capture` in a script).
+    // (`--out`).
     (
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
@@ -194,10 +179,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
-    // The thread that asks others, and what is kept of that on the disk, which goes through the gate.
-    // Nothing in the program uses either yet.
-    ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
-    ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -216,36 +197,19 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("link(name=\"m\")", 1),
             ("link_name=\"__error\"", 1),
             ("link_name=\"pthread_cond_timedwait_relative_np\"", 1),
-            ("malloc", 1),
         ],
     ),
     // Where that question is answered.
     ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
-    // Where all memory comes from. (That `malloc` is looked for outside of the file above is for what one
-    // activity leaves to the next, below.)
-    ("crates/atlas_sys/src/memory.rs", &[("malloc", 1)]),
     ("crates/atlas_vk/src/lib.rs", &[("std", 1)]),
     // Declared and used once each, like most functions below.
     ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
-    ("crates/atlas_vk/src/trace/android.rs", &[("std", 3)]),
     // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
     ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
-    // On Android: what is in the package...
-    ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
-    // ...fingers and keys, as they come...
-    ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
-    // ...and the activity, its window, its density, the log, the one property of the system that has
-    // the options of the program, and memory for what one activity leaves to the next: Android gives
-    // that back itself, so it has to be from there.
-    ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
-    // All of the same once more, played for tests. (No other build has it, and none has the standard
-    // library.)
-    ("crates/atlas_window/src/android/stand_in.rs", STAND_IN),
-    ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
         "crates/atlas_window/src/macos/mod.rs",
@@ -281,52 +245,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("sel_registerName", 2),
         ],
     ),
-    // What there is of Android for the program, declared once each.
-    ("crates/atlas_window/src/ndk.rs", NDK),
-];
-
-#[rustfmt::skip]
-const INPUT_OF_ANDROID: &[(&str, usize)] = &[
-    ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1),
-];
-
-#[rustfmt::skip]
-const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
-    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
-    ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
-];
-
-#[rustfmt::skip]
-const STAND_IN: &[(&str, usize)] = &[
-    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
-    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
-    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 11), ("std::env", 1),
-];
-
-/// (The field `env` of an activity is Java's, not the environment.)
-#[rustfmt::skip]
-const NDK: &[(&str, usize)] = &[
-    ("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1),
-    ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
-    ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputEvent_getSource", 1), ("AInputEvent_getType", 1),
-    ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1), ("AInputQueue_finishEvent", 1), ("AInputQueue_getEvent", 1),
-    ("AInputQueue_preDispatchEvent", 1), ("AKeyEvent_getAction", 1), ("AKeyEvent_getKeyCode", 1), ("AKeyEvent_getRepeatCount", 1),
-    ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
-    ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
-    ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std::env", 1),
 ];
 
 /// The packages that may ask the system: for everything in general, for Vulkan's driver, for a window.
@@ -338,14 +256,14 @@ const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
 /// These functions. They have names that other things have too, so that they are not looked for in the
 /// other files; nobody outside of `atlas_sys` can call them.
 const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
-    clock_gettime close cos errno exp exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc open \
+    clock_gettime close cos errno exp exp2 expm1 fcntl floor free getenv hypot log log2 lseek malloc open \
     posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
     pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
     pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
     pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
     pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_mutexattr_destroy \
     pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc rename round signal sin sincos sqrt stat strerror_r tan unlink write";
+    pthread_setspecific readlink realloc round signal sin sincos sqrt stat strerror_r tan write";
 
 /// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
 /// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
@@ -415,9 +333,6 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
             add(format!("{name}!"));
         } else if system.contains(name) {
             add(name.to_string());
-        } else if name == "Shipped" && after(3).is_some_and(|t| t.is("open")) {
-            // `atlas_window::Shipped::open`
-            add("a file of the package".to_string());
         } else if name == "atlas_sys" {
             // `atlas_sys::name`, or `atlas_sys::{one, another}` where they are imported.
             let is_path = after(1).is_some_and(|t| t.is(":")) && after(2).is_some_and(|t| t.is(":"));
@@ -631,109 +546,6 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
     assert!(problems.is_empty(), "CLAUDE.md rule 9:\n  {}", problems.join("\n  "));
 }
 
-/// The one file that knows whom the program may ask, and for what (`docs/parts/ask.md`).
-const ASK: &str = "crates/atlas_gate/src/ask.rs";
-
-/// How an answer begins, which the one who reads it has to know. Nobody else may have HTTP's name.
-const ANSWER: (&str, &str) = ("crates/atlas_gate/src/http.rs", "b\"HTTP/1.1 \"");
-
-/// The names of files that the program has in its texts, by their ends. No server's name ends like this.
-const FILES: [&str; 8] = ["dylib", "heights", "letters", "lights", "mosaic", "names", "png", "strokes"];
-/// And those whose ends a server's name could have as well, and what Android calls the options.
-const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
-
-/// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
-/// address; words with points between them, the last of which has two letters or more, as the names of all
-/// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
-/// with which a request names the server.
-fn leads_away(literal: &str) -> bool {
-    let text = literal.to_ascii_lowercase();
-    let is_name = |word: &str| {
-        let Some((before, end)) = word.rsplit_once('.') else { return false };
-        let letters = end.len() >= 2 && end.starts_with(|c: char| c.is_ascii_alphabetic());
-        letters && !before.is_empty() && !FILES.contains(&end) && !NAMES.contains(&word)
-    };
-    let is_number = |word: &str| word.split('.').count() == 4 && word.split('.').all(|part| part.parse::<u8>().is_ok());
-    let mut words = text.split(|c: char| !(c.is_ascii_alphanumeric() || "._-".contains(c))).map(|word| word.trim_matches('.'));
-    ["://", "http/", "host:"].iter().any(|mark| text.contains(mark)) || words.any(|word| is_name(word) || is_number(word))
-}
-
-/// Whom the program may ask is written in one file. It needs nothing of anybody: it reaches for nothing
-/// (above), and has nothing but Rust's own library without a system, not even the rest of its crate. So who
-/// has read it has read everything.
-#[test]
-fn e2e_nobody_else_knows_whom_to_ask() {
-    for address in [
-        "\"https://a.b\"",
-        "b\"kp.gfz.de\"",
-        "c\"data.ecmwf.int:443\"",
-        "\"Host: Example.ORG\\r\\n\"",
-        "\"GET / HTTP/1.1\"",
-        "\"HTTP/1.1\"",
-        "b\"HTTP/1.1 \"",
-        "\"host: {}\"",
-        "\"a.museum\"",
-        "\"tiles.example.xn--p1ai\"",
-        "\"ask some.server.rs.\"",
-        "\"192.168.0.1\"",
-        "\"at 10.0.0.1:80\"",
-    ] {
-        assert!(leads_away(address), "{address}");
-    }
-    for other in [
-        "\"land.mosaic\"",
-        "\"libvulkan.so.1\"",
-        "\"{:.2} from {}.\"",
-        "\"a file. No.\"",
-        "\".de\"",
-        "\"main\"",
-        "\"e.g.\"",
-        "\"1.2.3\"",
-        "\"by HTTPS to {}\"",
-    ] {
-        assert!(!leads_away(other), "{other}");
-    }
-    let root = root();
-    let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
-    let (mut here, mut answers, mut elsewhere) = (0, 0, Vec::new());
-    for file in &all {
-        let text = read(&root, file);
-        let tokens = lex(&text).unwrap();
-        for t in outside_of_tests(&tokens).filter(|t| t.kind == Kind::Literal && leads_away(t.text)) {
-            if file == ASK {
-                here += 1;
-            } else if (file.as_str(), t.text) == ANSWER {
-                answers += 1;
-            } else {
-                elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
-            }
-        }
-    }
-    assert!(here >= 2, "{ASK} knows nobody: this looks in the wrong place");
-    assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
-    assert_eq!(answers, 1, "how an answer begins stands in one place");
-
-    // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
-    let of_others = |text: &str| -> Vec<String> {
-        let tokens = lex(text).unwrap();
-        let ours: Vec<&Token> = outside_of_tests(&tokens).filter(|t| t.kind == Kind::Word).collect();
-        let named = ours
-            .iter()
-            .map(|t| name_of(Some(t)))
-            .filter(|name| ["crate", "super", "std", "extern", "mod"].contains(name) || name.starts_with("atlas"));
-        let used = ours
-            .windows(2)
-            .filter(|two| two[0].is("use"))
-            .map(|two| name_of(Some(two[1])))
-            .filter(|name| !["alloc", "core"].contains(name));
-        named.chain(used).map(str::to_string).collect()
-    };
-    assert_eq!(of_others("use crate::a; use atlas_sys::b; fn f() { super::c() }"), ["crate", "atlas_sys", "super", "crate", "atlas_sys"]);
-    assert_eq!(of_others("use alloc::format; use core::fmt; #[cfg(test)] mod t { use super::*; }"), [""; 0]);
-    let text = read(&root, ASK);
-    assert_eq!(of_others(&text), [""; 0], "{ASK} needs somebody else");
-}
-
 /// The functions in which the driver is told what to answer, as in `"vkAllocateMemory 2 1 -2"`.
 fn answering(text: &str) -> Vec<String> {
     let tokens = lex(text).unwrap();
@@ -794,104 +606,6 @@ fn e2e_what_ships_can_be_tested() {
     for (function, calls) in [("ci", "ships"), ("tests", "ships"), ("ships", "STARTING"), ("ships", "ANSWERED")] {
         assert!(within("fn", function, ")", "{").iter().any(|t| t.is(calls)), "`{function}` in xtask does without `{calls}`");
     }
-}
-
-/// Test files run beside each other (`xtask/src/beside.rs`). What measures how long something takes would say there how
-/// busy the machine is, and so it runs alone. Whoever asks for a time, or has a window go by the clock, has to be in
-/// the list of these, his file or he himself, and only tests may be in it.
-#[test]
-fn e2e_what_measures_time_runs_alone() {
-    let (root, asks) = (root(), ["elapsed", "gpu_ns", "gpu_wait_ns"]);
-    let runner = read(&root, "xtask/src/beside.rs");
-    let tokens = lex(&runner).unwrap();
-    // (Those that take long are in a list, too. The names in it have to be right as well.)
-    let [alone, long] = ["ALONE", "LONG"].map(|name| -> BTreeSet<&str> {
-        let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is(name)).expect("xtask has these lists");
-        let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
-        let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
-        list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect()
-    });
-    assert!(alone.is_disjoint(&long), "what runs alone is not beside others");
-
-    let ledger = read(&root, "tests/e2e/LEDGER.txt");
-    let tests: BTreeSet<&str> = ledger.lines().filter_map(|line| Some(line.split_once(" @ ")?.0)).collect();
-    for name in &alone {
-        let a_test = tests.contains(name) || tests.iter().any(|test| test.split_once("::").is_some_and(|(file, _)| file == *name));
-        assert!(a_test, "{name} is to run alone, and there are no such tests");
-    }
-    for name in &long {
-        assert!(tests.contains(name), "{name} takes long, and there is no such test");
-    }
-
-    // `live 2` in the script of a window: two seconds of them. All other steps go by numbers of pictures.
-    let seconds = |step: &str| step.strip_prefix("live ").is_some_and(|time| time.starts_with(|c: char| c == '{' || c.is_ascii_digit()));
-    let lives = |token: &Token| token.text.trim_start_matches('"').split("\\n").any(seconds);
-    let mut times = [0, 0];
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
-        let text = read(&root, &file);
-        let tokens = lex(&text).unwrap();
-        for (ask, token) in tokens.iter().enumerate() {
-            let window = lives(token);
-            if !window && !asks.iter().any(|word| token.is(word)) {
-                continue;
-            }
-            let function = (1..ask).rev().find(|&i| tokens[i - 1].is("fn") && !tokens[i].is("(")).map_or("", |i| tokens[i].text);
-            let test = format!("{file}::{function}");
-            assert!(alone.contains(&*file) || alone.contains(&*test), "{test} measures time, and is not in `ALONE` in xtask/src/beside.rs");
-            times[window as usize] += 1;
-        }
-    }
-    assert!(times[0] >= 14 && times[1] >= 6, "nobody measures time any more, or no window goes by the clock: {times:?}");
-}
-
-/// Cargo puts a program in its place anew every time it is told to run it. A Mac checks the file of a program that
-/// begins, and ends the program without a word if the file is gone at that moment. Test files run beside each other,
-/// and so none of them has cargo run the developer tool if whoever runs the tests is that program and says where it is.
-#[test]
-fn e2e_no_two_tests_have_cargo_run_the_same_program() {
-    let (root, mut found) = (root(), 0);
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
-        let text = read(&root, &file);
-        let count = |name: &str| lex(&text).unwrap().iter().filter(|t| t.text == name).count();
-        let (starts, asks) = (count("\"cargo\""), count("\"ATLAS_XTASK\""));
-        assert_eq!(starts, asks, "{file} starts cargo without asking for `ATLAS_XTASK` first");
-        found += starts;
-    }
-    assert!(found > 0, "nobody starts cargo any more");
-}
-
-/// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
-/// the build output. What it puts where every program of the machine may put something has the number of its process in
-/// its name.
-#[test]
-fn e2e_no_two_test_files_write_to_the_same_place() {
-    let root = root();
-    let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
-    let mut numbered = 0;
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
-        let text = read(&root, &file);
-        let tokens = lex(&text).unwrap();
-        for i in 1..tokens.len().saturating_sub(2) {
-            let kind = match tokens[i].text {
-                _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
-                "artefacts" => "a folder",
-                "save" => "a picture",
-                "temp_dir" => "a folder for everybody",
-                _ => continue,
-            };
-            let named = &tokens[i + 2];
-            if named.text.starts_with('"') {
-                let other = places.insert((kind, named.text.to_string()), file.clone());
-                assert!(other.as_ref().is_none_or(|other| *other == file), "{file} and {other:?} both write to {}", named.text);
-            } else {
-                let rest = tokens[i..].iter().take_while(|token| !token.is(";"));
-                assert!(rest.clone().any(|token| token.is("id")), "{file} writes to {kind} without a name of its own");
-                numbered += 1;
-            }
-        }
-    }
-    assert!(places.len() >= 14 && numbered >= 4, "{places:?} and {numbered} more");
-    assert_ne!(place("window", true), place("window", false), "what ships is tried at the same time");
 }
 
 // ---------------------------------------------------------------- rule 1 --
@@ -1193,45 +907,6 @@ fn e2e_every_manifest_entry_is_a_path_dependency() {
     assert!(problems.is_empty(), "CLAUDE.md rule 1:\n  {}", problems.join("\n  "));
 }
 
-/// With `stand-in` the Android side of `atlas_window` runs on any machine, and Android's functions
-/// are played by functions of the tests. Nothing that ships may have that in it.
-#[test]
-fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
-    /// What switches it on, but for tests and the features that only hand it on under this name.
-    fn switches(manifest: &Table) -> Vec<String> {
-        let asks = |names: &Toml| matches!(names, Toml::Array(all) if format!("{all:?}").contains("stand-in"));
-        let dependencies = dependencies(manifest).into_iter().filter(|(section, _, value)| {
-            !section.contains("dev") && matches!(value, Toml::Table(entry) if entry.get("features").is_some_and(asks))
-        });
-        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
-        if let Some(Toml::Table(features)) = manifest.get("features") {
-            out.extend(features.iter().filter(|(name, on)| *name != "stand-in" && asks(on)).map(|(name, _)| format!("[features] {name}")));
-        }
-        out
-    }
-    // The check itself first.
-    let found = |text: &str| switches(&parse_toml(text).unwrap());
-    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"), ["[dependencies] a"]);
-    assert_eq!(
-        found("[target.'cfg(unix)'.dependencies.a]\npath = \"a\"\nfeatures = [\"stand-in\"]"),
-        ["[target.cfg(unix).dependencies] a"]
-    );
-    assert_eq!(found("[features]\ndefault = [\"b\", \"stand-in\"]\nb = [\"a/stand-in\"]"), ["[features] b", "[features] default"]);
-    assert_eq!(
-        found("[features]\nstand-in = [\"a/stand-in\"]\n[dev-dependencies]\na = { path = \"a\", features = [\"stand-in\"] }"),
-        [""; 0]
-    );
-
-    let root = root();
-    let mut offers = 0;
-    for file in files(&root, &|f| f.ends_with("Cargo.toml")) {
-        let manifest = parse_toml(&read(&root, &file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-        assert_eq!(switches(&manifest), [""; 0], "{file}");
-        offers += usize::from(matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("stand-in")));
-    }
-    assert!(offers >= 1, "it has another name by now, and nobody looks for that");
-}
-
 #[test]
 fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
@@ -1505,9 +1180,8 @@ struct Part {
 }
 
 const PARTS: &[Part] = &[
-    // Densities and transmittances are exponentials. The Mie phase function was a power
-    // once: it is made of a root now, and powers are still not for others to use. The settings are
-    // the two step counts.
+    // Densities and transmittances are exponentials, the Mie phase function is
+    // a power; the settings are the two step counts.
     Part {
         name: "atmosphere",
         feature: Features::ATMOSPHERE,
@@ -1616,46 +1290,7 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
-    // Which way is across the Moon and at right angles to the sun. The steps from its edges to what
-    // is beside them are smooth ones. (The aurora has both too.)
-    Part {
-        name: "moon",
-        feature: Features::MOON,
-        switch: 14,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        certain: &[glsl::CROSS, glsl::SMOOTH_STEP],
-        settings: &[],
-    },
-    // Their light spreads like a bell, and that is an exponential. (Those of the air are the
-    // atmosphere's.) Over how many pixels is worked out in the vertex shader.
-    Part {
-        name: "planets",
-        feature: Features::PLANETS,
-        switch: 15,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::EXP],
-        certain: &[glsl::EXP],
-        settings: &[],
-    },
-    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
-    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
-    Part {
-        name: "relief",
-        feature: Features::RELIEF,
-        switch: 18,
-        within: None,
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::LOG2],
-        certain: &[glsl::LOG2],
-        settings: &[19],
-    },
 ];
-/// Parts that have code for when both of them are on, by their switches. The air that the Moon
-/// shines on belongs to the atmosphere as much as to the Moon.
-const TOGETHER: &[(u32, u32)] = &[(0, 14)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1681,20 +1316,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         };
         reachable(&with(1)).blocks().difference(reachable(&with(0)).blocks()).copied().collect()
     };
-    // What is there only while two are on: neither of them has it alone.
-    let shared: Vec<((u32, u32), BTreeSet<_>)> = TOGETHER
-        .iter()
-        .map(|&(one, other)| {
-            let blocks = |on: &[u32]| -> BTreeSet<_> {
-                let fixed: Vec<(u32, u32)> = switches.iter().map(|switch| (*switch, u32::from(on.contains(switch)))).collect();
-                reachable(&fixed).blocks().clone()
-            };
-            let alone = &blocks(&[one]) | &blocks(&[other]);
-            let shared: BTreeSet<_> = blocks(&[one, other]).difference(&alone).copied().collect();
-            assert!(!shared.is_empty(), "{one} and {other} have nothing together");
-            ((one, other), shared)
-        })
-        .collect();
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1718,9 +1339,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             let is_on = |switch: u32| with(0).contains(&(switch, 1));
             let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
-                let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
-                let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
-                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
+                own.iter().chain(inner).copied().collect()
             } else {
                 BTreeSet::new()
             };
@@ -1771,11 +1390,9 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 ///
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
-///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 11] = [
+    let programs: [(&str, &[u32], usize); 9] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1785,8 +1402,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
-        ("probe.vert", &PROBE_VERT, 0),
-        ("probe.frag", &PROBE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1797,7 +1412,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             let may = if angle == glsl::ACOS { arc_cosines } else { 0 };
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
-        assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
     }
 }
 
@@ -1847,60 +1461,21 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
-///
-/// 19 more in the aurora are what it works out again, where before it was kept in registers. A
-/// phone's GPU has too few for all that was in them, and wrote 62 to 85 numbers to memory for every
-/// pixel. By a compiler for such GPUs a pixel at night takes 49 cycles of a Mali-G52 now and took 148,
-/// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
-/// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
-/// as long as before (0.6% more, which is as much as measurements differ).
-///
-/// The Moon adds 140 and two loops, of four rounds and of two, whatever else is on. Most of them are for the few
-/// pixels that show it: another one of the sky goes through 20, one of the ground through 8 for its
-/// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
-/// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
-///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
-/// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
-///
-/// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
-/// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
-///
-/// 5 of those with an atmosphere, 9 of the Moon's, and 7 more where both are, work out again what could be
-/// kept: the sun's direction in unit space at every step through the air, and how light turns into the ray;
-/// and a pixel's four rows on the Moon come one after another, not side by side. For that 56 numbers have to
-/// be kept at a time with everything on, and before it were 63, more than a phone's GPU may have room for
-/// (`docs/PHONES.md`).
-///
-/// 17 in each give a pixel its ray from where it is itself, and not from the corners of the triangle that it
-/// is in: 5 that work it out, and 12 that fetch numbers or pick some out of a vector. (The aurora, the Moon and
-/// the dithering ask for some of these numbers as well, and have 1 to 3 less than before.) So it is
-/// the same ray in the triangle of the screen and in those of all lights, whatever a GPU does with corners.
-/// Before, the edge of the Earth was in there once more, up to 1/32 of a pixel beside itself, and a star right
-/// above it was missing (`docs/parts/globe.md`). Nothing takes longer for that. In processor time for a picture
-/// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
-/// and 28.7, everything by day 301 and 302, by night 209 and 210.
-///
-/// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
-/// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
-/// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
-/// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
-const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
-    (Features::NONE, 77, 0),
-    (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 284, 3),
-    (Features::ALL, 378, 3),
-    (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 938, 5),
-    (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 981, 5),
-    (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 995, 5),
-    (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1005, 5),
-    (Features::LAND.with(Features::RIVERS), 96, 0),
-    (Features::LAND.with(Features::BORDERS), 96, 0),
+const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
+    (Features::NONE, 60, 0),
+    (Features::GRATICULE, 154, 0),
+    (Features::ATMOSPHERE, 261, 3),
+    (Features::ALL, 355, 3),
+    (Features::AURORA, 603, 2),
+    (Features::ALL.with(Features::AURORA), 898, 5),
+    (Features::SUN, 103, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
+    (Features::LAND, 74, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
+    (Features::LAND.with(Features::ICE), 84, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
+    (Features::LAND.with(Features::RIVERS), 79, 0),
+    (Features::LAND.with(Features::BORDERS), 79, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1909,51 +1484,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1015,
+        975,
         5,
-    ),
-    (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
-    (Features::RELIEF, 186, 0),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1192,
-        7,
-    ),
-    (Features::PLANETS, 109, 0),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS),
-        1224,
-        7,
-    ),
-    (
-        Features::ALL
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        1333,
-        7,
     ),
 ];
 
@@ -1972,9 +1504,6 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (11, on(Features::ICE)),
         (12, on(Features::RIVERS)),
         (13, on(Features::BORDERS)),
-        (14, on(Features::MOON)),
-        (15, on(Features::PLANETS)),
-        (18, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -1995,10 +1524,9 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do
-/// work, without and with dithering. (3 more for SDR and 5 more for HDR than when their curves
-/// had `pow`, which some compilers do not survive: `docs/DRIVERS.md`.)
+/// work, without and with dithering.
 const OUTPUT_BUDGET: [(OutputMode, usize, usize); 3] =
-    [(OutputMode::SdrSrgb, 17, 27), (OutputMode::SdrSrgb10, 17, 27), (OutputMode::Hdr10Pq, 15, 25)];
+    [(OutputMode::SdrSrgb, 14, 25), (OutputMode::SdrSrgb10, 14, 25), (OutputMode::Hdr10Pq, 10, 21)];
 
 #[test]
 fn e2e_the_outputs_stay_within_their_budget() {
@@ -2012,188 +1540,4 @@ fn e2e_the_outputs_stay_within_their_budget() {
         (output, with(Features::NONE), with(Features::DITHER))
     });
     assert_eq!(actual, OUTPUT_BUDGET, "(output, instructions without, with dithering): not what docs/parts/output.md says");
-}
-
-// ----------------------------------------------------------- what is there twice --
-
-/// The numbers that a file gives names to: in GLSL `const vec3 NAME = vec3(1.0, 2.0, 3.0);`, in Rust `pub const NAME:
-/// [f64; 3] = [1.0, 2.0, 3.0];`, and each likewise with one number.
-fn named_numbers(text: &str) -> BTreeMap<String, Vec<f64>> {
-    let mut found = BTreeMap::new();
-    for line in text.lines() {
-        let Some(line) = ["pub const ", "const vec3 ", "const float "].iter().find_map(|start| line.strip_prefix(start)) else { continue };
-        let Some((name, value)) = line.split_once(" = ") else { continue };
-        let value = value.split(';').next().unwrap_or("").trim_start_matches("vec3").trim_matches(['(', ')', '[', ']']);
-        let numbers: Result<Vec<f64>, _> = value.split(',').map(|number| number.trim().parse()).collect();
-        if let Ok(numbers) = numbers {
-            let name = name.split(':').next().unwrap_or(name);
-            assert!(found.insert(name.to_string(), numbers).is_none(), "{name} is there twice");
-        }
-    }
-    found
-}
-
-/// The colours of the ground are in the shader, and once more in Rust, for tests and for whoever has to know them on the
-/// other side. The tests of pictures fail as well if they differ, but in words about geometry.
-#[test]
-fn e2e_colours_are_the_same_in_the_shader_and_in_the_engine() {
-    const BOTH: [&str; 6] = ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO"];
-    let root = root();
-    let [shader, engine] = ["shaders/globe.frag", "crates/atlas_globe/src/lib.rs"].map(|file| named_numbers(&read(&root, file)));
-    let both: Vec<&str> = shader.keys().filter(|name| engine.contains_key(*name)).map(String::as_str).collect();
-    assert_eq!(both, BOTH, "the names that shaders/globe.frag and crates/atlas_globe/src/lib.rs both have a number for");
-    for name in BOTH {
-        let (drawn, said) = (&shader[name], &engine[name]);
-        assert_eq!(drawn, said, "{name} is {drawn:?} in shaders/globe.frag and {said:?} in crates/atlas_globe/src/lib.rs");
-    }
-    let (sea, reference) = (atlas_globe::ALBEDO, e2e::atmosphere_reference::EARTH.ground_albedo);
-    assert_eq!(sea, reference, "ALBEDO is {sea:?} in the engine and {reference:?} in tests/e2e/src/atmosphere_reference.rs");
-}
-
-// ---------------------------------------------------------------- documents --
-
-/// The lines of a document that are text, without what stands between two lines of ```.
-fn outside_code(text: &str) -> impl Iterator<Item = &str> {
-    let mut code = false;
-    text.lines().filter(move |line| {
-        let fence = line.starts_with("```");
-        code ^= fence;
-        !code && !fence
-    })
-}
-
-/// Where a document leads: `[words](here)` and pictures, `[name]: here`, and `src="here"` and `href="here"`.
-fn links(text: &str) -> Vec<String> {
-    let lines: Vec<&str> = outside_code(text).collect();
-    let text = lines.join("\n");
-    let after = |start: &str, end: char| -> Vec<String> {
-        text.split(start).skip(1).filter_map(|rest| rest.split_once(end)).map(|(to, _)| to.to_string()).collect()
-    };
-    let mut found = [after("](", ')'), after("src=\"", '"'), after("href=\"", '"')].concat();
-    let named = lines.iter().filter(|line| line.starts_with('[')).filter_map(|line| line.split_once("]: "));
-    found.extend(named.map(|(_, to)| to.trim().to_string()));
-    found.retain(|to| !to.is_empty() && !to.contains(char::is_whitespace));
-    found
-}
-
-/// The names that GitHub gives to the headings of a document, for links that end in `#name`: small letters, digits, `-`
-/// and `_`, with `-` for a space, and a number after one that was there before.
-fn headings(text: &str) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for line in outside_code(text) {
-        let title = line.trim_start_matches('#');
-        if !(1..=6).contains(&(line.len() - title.len())) || !title.starts_with(' ') {
-            continue;
-        }
-        let mut title = title.trim().to_lowercase();
-        while let Some((before, rest)) = title.split_once("](") {
-            title = format!("{before}{}", rest.split_once(')').map_or("", |(_, after)| after));
-        }
-        let kept = title.chars().filter(|c| c.is_alphanumeric() || [' ', '-', '_'].contains(c));
-        let name: String = kept.map(|c| if c == ' ' { '-' } else { c }).collect();
-        let again = (1..).map(|n| format!("{name}-{n}"));
-        let name = std::iter::once(name.clone()).chain(again).find(|name| !found.contains(name)).expect("a new name");
-        found.insert(name);
-    }
-    found
-}
-
-/// What the links of `file` say that is not so. What has a scheme (`https:`) is somebody else's. `there` tells whether a
-/// file or folder is there, by its path from the root, and `text` what is in it.
-fn leads_nowhere(file: &str, there: &dyn Fn(&str) -> bool, text: &dyn Fn(&str) -> String) -> Vec<String> {
-    let mut wrong = Vec::new();
-    for link in links(&text(file)) {
-        let scheme = link.split_once(':').is_some_and(|(before, _)| before.chars().all(|c| c.is_ascii_lowercase()));
-        if scheme {
-            continue;
-        }
-        let (path, heading) = link.split_once('#').unwrap_or((&link, ""));
-        let mut to: Vec<&str> = if path.is_empty() { file.split('/').collect() } else { parent(file).split('/').collect() };
-        to.retain(|part| !part.is_empty());
-        let mut outside = false;
-        for part in path.split('/').filter(|part| !["", "."].contains(part)) {
-            if part == ".." {
-                outside |= to.pop().is_none();
-            } else {
-                to.push(part);
-            }
-        }
-        let to = to.join("/");
-        if outside || !there(&to) {
-            wrong.push(format!("{file}: {link} is not there"));
-        } else if !heading.is_empty() && to.ends_with(".md") && !headings(&text(&to)).contains(heading) {
-            wrong.push(format!("{file}: {link}: there is no such heading"));
-        }
-    }
-    wrong
-}
-
-/// Every link and every picture in the documents leads to a file or folder of the repository that is there, and to a
-/// heading if it names one. (It is looked for where the tests run. A file that nobody has committed is missed on other
-/// machines first.)
-#[test]
-fn e2e_documents_lead_to_what_is_there() {
-    let root = root();
-    // Each part of a path is compared letter by letter: a Mac would find `Readme.md`, and Linux not.
-    let there = |path: &str| {
-        let mut folder = root.clone();
-        path.split('/').filter(|part| !part.is_empty()).all(|part| {
-            let named = std::fs::read_dir(&folder).is_ok_and(|mut entries| entries.any(|e| e.is_ok_and(|e| e.file_name() == part)));
-            folder.push(part);
-            named
-        })
-    };
-    let documents = files(&root, &|file| file.ends_with(".md"));
-    let count: usize = documents.iter().map(|file| links(&read(&root, file)).len()).sum();
-    assert!(documents.len() >= 40 && count >= 300, "only {count} links in {} documents", documents.len());
-    let wrong: Vec<String> = documents.iter().flat_map(|file| leads_nowhere(file, &there, &|file| read(&root, file))).collect();
-    assert!(wrong.is_empty(), "{} links lead to nothing:\n  {}", wrong.len(), wrong.join("\n  "));
-}
-
-#[test]
-fn e2e_link_check_knows_what_leads_nowhere() {
-    let made_up = [
-        ("README.md", "# One\n"),
-        ("docs/a.md", "# A [part](b.md), *once* `x_y`\n## Twice\n```\n## In code\n```\n## Twice\n#no heading\n"),
-        ("docs/shot.png", ""),
-    ];
-    let folder = |path: &str| made_up.iter().any(|(file, _)| file.starts_with(&format!("{path}/")));
-    let there = |path: &str| ["", "docs/this.md"].contains(&path) || folder(path) || made_up.iter().any(|(file, _)| *file == path);
-    let wrong = |document: &str| {
-        let text = |file: &str| match made_up.iter().find(|(name, _)| *name == file) {
-            Some((_, text)) => text.to_string(),
-            None => document.to_string(),
-        };
-        leads_nowhere("docs/this.md", &there, &text)
-    };
-    for right in [
-        "[a](a.md), [on\ntwo lines](../README.md#one), [a folder](../docs) and [all](..)",
-        "![a picture](shot.png) and <img src=\"./shot.png\"> <a href=\"a.md#twice\">",
-        "[a](a.md#a-part-once-x_y) [b](a.md#twice) [c](a.md#twice-1)",
-        "[named]\n\n[named]: a.md#twice",
-        "# Here\n[up](#here)",
-        "[else](https://example.org/a.md#nothing) [mail](mailto:nobody)",
-        "```\n[in code](nowhere.md)\n```",
-        "an array[i](with words)",
-    ] {
-        assert_eq!(wrong(right), [""; 0], "{right}");
-    }
-    for (document, link, why) in [
-        ("[a](b.md)", "b.md", " is not there"),
-        ("[on\ntwo lines](b.md)", "b.md", " is not there"),
-        ("![a picture](other.png)", "other.png", " is not there"),
-        ("<img src=\"other.png\">", "other.png", " is not there"),
-        ("<a href=\"b.md\">", "b.md", " is not there"),
-        ("[named]: b.md", "b.md", " is not there"),
-        ("[a](docs/a.md)", "docs/a.md", " is not there"),
-        ("[a](../../docs/a.md)", "../../docs/a.md", " is not there"),
-        ("```\ncode\n```\n[a](b.md)", "b.md", " is not there"),
-        ("[a](a.md#thrice)", "a.md#thrice", ": there is no such heading"),
-        ("[a](a.md#twice-2)", "a.md#twice-2", ": there is no such heading"),
-        ("[a](a.md#in-code)", "a.md#in-code", ": there is no such heading"),
-        ("[a](a.md#no-heading)", "a.md#no-heading", ": there is no such heading"),
-        ("[a](#here)", "#here", ": there is no such heading"),
-    ] {
-        assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
-    }
 }

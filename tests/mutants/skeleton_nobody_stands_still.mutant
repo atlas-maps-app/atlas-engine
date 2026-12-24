@@ -1,8 +1,0 @@
-# A wall that begins to move later has come as far as all others.
-file: assembler/src/buildings/skeleton.rs
-killed-by: -p e2e --test skeleton walls_that_stand_still
---- find
-self.off + (time - self.still).max(0.0)
---- replace
-self.off + time
---- end

@@ -1,9 +1,0 @@
-# The program has ended and the activity has not: people look at a picture that does not
-# answer.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android ends_when_the_program_does
---- find
-        if !state.leaving {
---- replace
-        if state.leaving {
---- end

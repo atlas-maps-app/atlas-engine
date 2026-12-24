@@ -1,8 +1,0 @@
-# The yard of a house that stands in the yard of another one is taken from the outer one.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
---- find
-.min_by(|a, b| a.1.total_cmp(&b.1))
---- replace
-.max_by(|a, b| a.1.total_cmp(&b.1))
---- end

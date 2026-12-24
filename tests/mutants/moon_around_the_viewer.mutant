@@ -1,8 +1,0 @@
-# Whoever is where the Moon is gets numbers that are none.
-file: crates/atlas_globe/src/moon.rs
-killed-by: -p atlas_globe --lib where_there_is_no_moon_to_see_there_is_none
---- find
-if distance > MOON_RADIUS && distance < f64::INFINITY {
---- replace
-if distance < f64::INFINITY {
---- end

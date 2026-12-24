@@ -1,9 +1,0 @@
-# Ways that run into each other are taken for ways round a face. (One that has a single corner then
-# stopped the assembler.)
-file: assembler/src/buildings/outline.rs
-killed-by: -p e2e --test roofs e2e_walls_that_come_together
---- find
-        if i != first {
---- replace
-        if i != first && walk.len() > all.len() {
---- end

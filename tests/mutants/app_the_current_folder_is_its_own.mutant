@@ -1,8 +1,0 @@
-# The program takes the files for its own that lie in the folder it was started in.
-file: crates/atlas_app/src/land.rs
-killed-by: -p atlas_app --test options
---- find
-    let folder = args.program.as_ref()?.parent();
---- replace
-    let folder = Path::from(".");
---- end

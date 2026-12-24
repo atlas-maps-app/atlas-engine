@@ -46,21 +46,6 @@ unchanged; which of the two an engine does is fixed when it is created
   long as a phone is held sideways or a layer is scaled, and no new swapchain
   changes that. The surface is asked for its size and transform, and only if
   one of them differs from what the swapchain was built for is it rebuilt.
-- **Pictures are turned for the display** where the surface leaves that to
-  whoever draws them, which is on Android only ([android](android.md#vulkan-on-android)).
-  `Engine::size` is the size that people see, and `Engine::turn` says how the display is
-  turned. With both a program builds a frame (`build_frame_turned`) that has the camera
-  rolled, and width and height in each other's places. Of all that is drawn only names have to
-  know of it, because they are upright in what people see. A frame that was built for a
-  display that is turned another way is skipped, like one of another size.
-- **Whether pictures wait for the display** (`EngineConfig::vsync`) can be changed at any time
-  (`set_vsync`): the next frame gets another swapchain if that takes another present mode, and
-  surfaces that come later follow it. It says whether they do wait, because a surface need not
-  offer anything else. Only whoever measures has a reason to change it.
-- **The images are as large as the surface**, but for old drivers of PowerVR's: they get the next
-  lower multiple of 32 pixels as the width, because they show garbage otherwise, and the height that
-  goes with it, and Android stretches the picture ([android](android.md#vulkan-on-android)).
-  `Engine::size` says how large it is.
 - **A surface without area** (a minimised window) has no swapchain: frames
   report `presents = 0`, the size is (0, 0), and a frame costs one question to
   the surface.
@@ -68,9 +53,7 @@ unchanged; which of the two an engine does is fixed when it is created
   whenever the application leaves the screen. `render` returns
   `GpuError::SurfaceLost`; `detach_surface` lets go of it before the window
   goes away, `attach_surface` brings the next one. Device, compiled programs
-  and everything else stay. Whichever question a lost surface is asked first, the answer is
-  this one: its size, its formats, its present modes. A window for which `attach_surface`
-  returns an error is let go of before it returns.
+  and everything else stay.
 - **A surface larger than the device can draw** is refused
   (`TargetTooLarge`) until it fits again. The device is asked before every
   rebuild whether it can make images of exactly this format, usage and size;
@@ -104,9 +87,7 @@ unchanged; which of the two an engine does is fixed when it is created
   or `attach_surface` share one time limit (`set_frame_timeout`, 30 s by
   default; an application on Android should choose far less, since the system
   offers to close it after 5 s). When it is used up, `render` returns
-  `GpuError::Timeout`. At its end the engine waits once more, for 30 s at least; for a window
-  of Android no longer than for a frame, and not at all if a wait for the GPU has just been
-  in vain. If the GPU does not come to an end, all that it may be using stays behind. The one wait without a limit is `vkDeviceWaitIdle`
+  `GpuError::Timeout`. The one wait without a limit is `vkDeviceWaitIdle`
   before a rebuild, after every frame has been waited for. The frame in
   flight is not abandoned and nothing it uses is touched: the next `render`
   first waits for it again. A frame gets its number only when the wait for
@@ -158,7 +139,7 @@ Heap allocations per frame: 0 in both. The swapchain itself: 2 images,
 7,372,800 bytes, owned by the surface.
 
 On a CPU driver the frame is rendered inside the present call, so the interval
-is all waiting, and frames in flight cannot overlap. The numbers show
+is all "blocked" time and frames in flight cannot overlap. The numbers show
 what the path costs the engine, not what a GPU gains from it.
 
 ## Tests
@@ -172,11 +153,6 @@ what the path costs the engine, not what a GPU gains from it.
   the picture unchanged;
 - an evicted pipeline waits for the frames in flight, then is destroyed;
   a recompiled pipeline draws the identical picture.
-
-`tests/e2e/tests/turned.rs`, on surfaces as Android has them
-([android](android.md#the-stand-in)): what people see is the same picture whichever way the
-display is turned, also while it is being turned; steady frames cost the same, call by call;
-windows go and others come.
 
 `crates/atlas_engine/src/surface.rs` unit-tests the format, present mode,
 extent, image count, alpha and transform choices.
@@ -231,8 +207,9 @@ it names.
 ## Known flaws
 
 - **One kind of window.** The Metal path has presented to real windows on
-  macOS, through the CPU driver (`docs/parts/window.md`). The Android path has
-  run against a stand-in for Android, never on it ([android](android.md)).
+  macOS, through the CPU driver (`docs/parts/window.md`). The Android path
+  type-checks and its structures and signatures are verified against the C
+  headers; it has never run.
 - **HDR surfaces are untested.** SwiftShader has no
   `VK_EXT_swapchain_colorspace`. The tests play a surface that offers HDR10 and
   scRGB and check that format, colour space and output are chosen together and
@@ -254,14 +231,13 @@ it names.
   neither `Send` nor `Sync`, since they hold the driver's pointers. An
   application with a render thread, as on Android, creates the engine there.
 - **A new size may have to be reported.** The engine learns of it from the
-  driver's answers or from `resize`. Android's answers do not tell of it: call
-  `resize` whenever the system reports a change, or give the engine the surface
-  anew, which on Android saves a stretched picture.
-- **A display on its side costs other systems than Android what it costs them.**
-  There the surface's transform is accepted as `IDENTITY`, or as the current one,
-  without rolling the camera. No Mac has such a display.
-- **The pixels of a capture lie as they were drawn**, on a display that is turned
-  as well.
+  driver's answers or from `resize`. Not every Android version's driver is
+  said to answer (known from documentation, not observed): call `resize`
+  whenever the system reports a change.
+- **Pre-rotation is not done.** On Android the surface transform is accepted
+  as `IDENTITY` or the current transform without rotating the camera, so a
+  rotated device costs the compositor a rotation pass (and one question to the
+  surface per frame, where the driver answers "suboptimal").
 - **No HDR metadata** (`VK_EXT_hdr_metadata`) is sent.
 - **No device-loss recovery.** An error that leaves the frame state unknown
   stops the engine for good (`GpuError::Failed`).

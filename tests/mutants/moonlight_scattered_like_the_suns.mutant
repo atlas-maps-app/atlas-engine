@@ -1,8 +1,0 @@
-# The haze is bright around where the sun is, below the horizon, and not around the Moon.
-file: shaders/globe.frag
-killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
---- find
-share = pc.moonlight.w * vec2(moon.x / sun.x, sun.y / moon.y);
---- replace
-share = vec2(pc.moonlight.w);
---- end

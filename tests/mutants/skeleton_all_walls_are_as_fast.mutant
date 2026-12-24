@@ -1,8 +1,0 @@
-# What comes from across is met where a wall would be that has not stood still.
-file: assembler/src/buildings/skeleton.rs
-killed-by: -p e2e --test skeleton walls_that_stand_still
---- find
-let time = self.now + far / (wall.speed(self.now) - dot(speed, wall.inward));
---- replace
-let time = self.now + far / (1.0 - dot(speed, wall.inward));
---- end

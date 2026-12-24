@@ -16,13 +16,10 @@ atlas_sys.workspace = true
 atlas_vk.workspace = true
 atlas_gpu.workspace = true
 atlas_frame.workspace = true
-atlas_geo.workspace = true
 atlas_globe.workspace = true
 atlas_land.workspace = true
-atlas_math.workspace = true
 atlas_measure.workspace = true
 atlas_names.workspace = true
-atlas_relief.workspace = true
 atlas_spirv.workspace = true
 
 [lints]

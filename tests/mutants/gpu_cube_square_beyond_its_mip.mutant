@@ -1,9 +1,0 @@
-# A square is held against the whole image, and not against the mip that it goes to, which is
-# smaller.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
---- find
-let room = image_side.checked_shr(self.mip).unwrap_or(0);
---- replace
-let room = image_side;
---- end

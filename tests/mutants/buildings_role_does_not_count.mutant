@@ -1,8 +1,0 @@
-# The role of a part in a relation is not looked at.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_a_part_belongs
---- find
-role == "part")));
---- replace
-role == "shed")));
---- end

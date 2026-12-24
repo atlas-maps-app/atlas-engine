@@ -1,8 +1,0 @@
-# Of the numbers that are unpacked out of a word only the first is taken to need it.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib what_is_packed_in_a_word_is_one_number_until_it_is_unpacked
---- find
-60..=64 => vec![values.concat(); count],
---- replace
-60..=64 => (0..count).map(|n| if n == 0 { values.concat() } else { Vec::new() }).collect(),
---- end

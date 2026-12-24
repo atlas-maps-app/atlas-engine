@@ -1,8 +1,0 @@
-# It does not matter how the library calls itself.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-if named("(SONAME)") != [LIBRARY] {
---- replace
-if named("(SONAME)").len() != 1 {
---- end

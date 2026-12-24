@@ -1,8 +1,0 @@
-# Somebody says how high the roof is, and the pieces that are less wide have a lower one.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-is_own: said.is_none() && !is_flat
---- replace
-is_own: !is_flat
---- end

@@ -1,8 +1,0 @@
-# How bright the rings of Saturn are depends on where we stand, and not on where their light comes from.
-file: crates/atlas_geo/src/planets.rs
-killed-by: -p atlas_geo --test planets planets_are_as_bright_as_they_are_published_to_be
---- find
-let open = (from_earth.dot(RINGS) * from_sun.dot(RINGS) / far).max(0.0).sqrt();
---- replace
-let open = (from_earth.dot(RINGS) / away).abs();
---- end

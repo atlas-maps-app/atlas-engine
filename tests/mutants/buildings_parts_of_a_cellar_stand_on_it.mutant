@@ -1,8 +1,0 @@
-# The parts of a building in the ground are built as buildings of their own.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_parts_of_a_cellar
---- find
-group.or_else(|| map.around(i, |i| is_under(&areas[i])).map(|_| CELLAR))
---- replace
-group
---- end

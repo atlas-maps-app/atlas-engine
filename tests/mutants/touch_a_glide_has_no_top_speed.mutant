@@ -1,8 +1,0 @@
-# One fast stroke turns the Earth three times.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch does_not_turn_on_too_fast
---- find
-Some(Glide { speed: speed.min(most), way: Way::Around(axis * (angle / sin)) })
---- replace
-Some(Glide { speed: speed.min(most.max(speed)), way: Way::Around(axis * (angle / sin)) })
---- end

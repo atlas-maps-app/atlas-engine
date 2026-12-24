@@ -1,8 +1,0 @@
-# In the window the eyes adapt to a night without a Moon, whatever is in the sky.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test moon e2e_window_eyes_get_used_to_moonlight
---- find
-let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
---- replace
-let light = || light_in_view_with(&view, self.features, None);
---- end

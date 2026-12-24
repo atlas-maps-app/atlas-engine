@@ -1,9 +1,0 @@
-# What is outside of a house counts as the width of a strip round a part, but not in its yard. So a part
-# with a yard belongs to somebody else.
-file: assembler/src/buildings/outline.rs
-killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
---- find
-self.walks.iter().flat_map(|walk| edges(walk)).map(long).sum()
---- replace
-self.walks.iter().take(1).flat_map(|walk| edges(walk)).map(long).sum()
---- end

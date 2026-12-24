@@ -1,0 +1,9 @@
+# An outline with a corner on the border between two rows of tiles passes that border with both of its edges
+# there.
+file: assembler/src/grid.rs
+killed-by: -p atlas_assembler --test alone
+--- find
+..=self.before(a.max(b) - 1)
+--- replace
+..=self.before(a.max(b))
+--- end

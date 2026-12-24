@@ -32,13 +32,9 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
      Apple silicon. Needs a physical Mac. (The validation layer watches the tests
      already, with the CPU driver behind it: `docs/TESTING.md`.)
-   - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
-     window coming and going, the flight that goes on when it is made anew,
-     touch, pictures drawn turned, maps out of the package, the package itself
-     (`docs/parts/android.md`). Established against a stand-in for Android;
-     nothing of it has run on a phone. Next the first start on one and numbers
-     from Mali and Adreno, for which the program flies and measures by itself,
-     then frame pacing and resolution as a second axis of the controller.
+   - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
+     pre-rotation, surface loss and return, frame pacing; first numbers from
+     Mali and Adreno; resolution as a second axis of the controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
@@ -46,14 +42,12 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
      the marcher; multiple scattering; the light that the sky gives the ground.
      *Adoption rule:* it ships only on devices where it measures faster.
-   - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
-     with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
-     light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
-     (`docs/parts/stars.md`): by night they are what gives a sense of direction.
+   - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
+     (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
+     stardroid catalogues and ephemerides). By night they are what gives a sense of
+     direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
-     the first use of a tier, is not a hitch. Planned and measured; it waits for a
-     phone's word that it hides something
-     (`docs/parts/gpu.md`, "Measured and not taken yet").
+     the first use of a tier, is not a hitch.
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
      (`docs/parts/output.md`).
 
@@ -69,16 +63,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one.
-     - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
-       that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
-       that somebody has fetched themselves is shown.
-     - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
-     - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
-       that are functions; nothing in the program uses it yet.
-     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
-       same machine.
-     - 4d5 ◻ **The first request**, if somebody switches it on.
+   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.
@@ -126,10 +111,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
      NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
      one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
-   - 8b ✅ **Relief.** Light and shadow on the map as it is, out of one image of slopes on the faces of
-     a cube, which a pixel reads once, or four times from close by: from the upper left, as maps have it,
-     and weaker on the floor of the sea than on land. To be measured on the first GPU
-     (`docs/parts/relief.md`).
+   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
+     upper left, as maps have it, and weaker on the floor of the sea than on land.
    - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
      to level, borders between levels that are closed exactly, the map on top of it, and depth, which
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.
@@ -142,10 +125,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests. The geometry of buildings comes first, before anything
-   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
-   roofs of all shapes that are often mapped, and a file with 23 bytes for a
-   building of Monaco and 8 for a house in a village. Drawing it comes next.
+   acceptance tests.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
@@ -160,10 +140,15 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
     (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
-15. ◻ **World assembler.** The Earth split into independently buildable
+15. **World assembler.** The Earth split into independently buildable
     areas; each gathers all sources, reconciles them and writes container
     tiles; region-specific model sets (authored in Blender or procedural);
     surveyed photogrammetry/LiDAR cities where available and current.
+    - 15a ✅ **A tile is made of what touches it.** Areas and lines in one tile, and in all that are
+      finer there, are the same to the last corner whether they are made alone or with the whole Earth,
+      on any machine (`docs/parts/assembler.md`).
+    - 15b ◻ **The rest of it.** Things gathered by the tiles that need them, blocks for one tile in a
+      file of their own, dashes that the engine makes, areas made again when something there has changed.
 16. ◻ **Space.** Planets and moons around the same camera and precision
     scheme.
 
@@ -175,30 +160,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
   validation layer too, with the part of it that watches programs on the GPU.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
-- macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
-
-## Not planned yet
-
-What a map is used for besides looking at it, and what a program owes the people who use it. None of this
-has a step above. It is here so that nobody takes it for forgotten, or for promised.
-
-- **Marking a place**, and coming back to it. A mark could be drawn as a name is, out of the same image of
-  letters. Where it is kept, and that it never leaves the device unasked, has to be thought about first.
-- **What is under a finger.** Which place on the Earth a pixel shows can be calculated exactly
-  (`atlas_geo::ray_ellipsoid`). What is there cannot be said yet: the tiles hold shapes without names. It
-  belongs after the layers of 6f, which have to bring them.
-- **One's own data on the map**: a track, a list of places, an area. It would come through the gate as all
-  else does, with limits. Lines and areas are cut into tiles by the assembler, which does not ship; for
-  something small the program could do without.
-- **Memory that the system wants back.** A phone asks for it all the time, and ends programs that give none. Some
-  parts can be given up whole today (`Engine::set_land(None)`), and what is in view will be read into a
-  fixed amount of memory (5c). To answer when the system asks belongs to 2e.
-- **Text for people who see badly**: letters as large as somebody has set them for the whole system, more
-  contrast, colours that can be told apart by those who see fewer of them, and a voice that reads what is in
-  view. Letters can be drawn in every size; what a picture has room for is chosen from their size as it is.
-  It belongs to 6f, where the map gets styles, and to 7b.
-- **Finding a place by its name, and a way from here to there.** The first could be done with the names
-  that are there. The second needs roads, and is a program of its own.
+- Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan
+  loader and KosmicKrisp.
 
 ## The 100 GB budget
 

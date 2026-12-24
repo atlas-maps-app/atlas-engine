@@ -1,8 +1,0 @@
-# A number is shown for as long as there is no newer one, be it for weeks.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-(0..KEEPS).contains(
---- replace
-(0..i64::MAX).contains(
---- end
