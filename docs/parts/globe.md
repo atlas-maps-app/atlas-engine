@@ -38,7 +38,10 @@ much of it [rivers and borders](lines.md) cover.)
   make use of that: Mesa's `atan` puts the 40th parallel 8 m beside its place, and its
   `asin` the outer edge of an aurora 1.4 km. Those here are right to 3e-7 radians and 3e-5
   degrees, on every GPU, and no slower than SwiftShader's: with the graticule a picture takes
-  30 ms of processor time instead of 33, with an aurora 355 instead of 365.
+  30 ms of processor time instead of 33, with an aurora 355 instead of 365. They choose between
+  two numbers with `mix`, not with `?:`, of which the compiler makes branches: there is a loop
+  around them in the aurora, and branches in the loops of a large program are what some drivers
+  for phones are known to break at. The pictures are the same to the last bit (60 compared).
 - **Graticule** (optional): 10° parallels and meridians at *geodetic*
   coordinates, 2 px wide (the coverage integrated across the line: 1 px fully
   covered, fading out over 1 px on each side), in a neutral grey of

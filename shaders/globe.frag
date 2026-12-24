@@ -115,16 +115,17 @@ float grain(vec2 pixel) {
 // can hold it: to 3e-7. (Of atan and asin Vulkan asks no more than 4096 times the error
 // of a rounding, and drivers make use of that. With Mesa's, lines of the graticule were
 // up to 21 m beside their places, and the aurora 1.4 km. This adds, multiplies and divides,
-// which all GPUs do well.)
+// which all GPUs do well. And it chooses with `mix`: of `?:` the compiler makes branches,
+// and there is a loop around this where the aurora is.)
 float angle(float y, float x) {
     vec2 a = abs(vec2(x, y));
     float q = min(a.x, a.y) / max(max(a.x, a.y), 1e-30);
     float z = q * q;
     float t = q * (0.999999344 + z * (-0.333298594 + z * (0.199465662 + z * (-0.139086306
         + z * (0.0964220017 + z * (-0.055912368 + z * (0.0218629874 - z * 0.00405457569)))))));
-    t = a.y > a.x ? 0.5 * PI - t : t;
-    t = x < 0.0 ? PI - t : t;
-    return y < 0.0 ? -t : t;
+    t = mix(t, 0.5 * PI - t, a.y > a.x);
+    t = mix(t, PI - t, x < 0.0);
+    return mix(t, -t, y < 0.0);
 }
 
 // Relative density of (Rayleigh, Mie, ozone) at altitude h.
