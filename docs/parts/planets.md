@@ -153,8 +153,9 @@ one sees that. On a screen that stops at white nothing is left to be scattered, 
 - When it is on, 128 bytes for the globe, with the Moon or without, and for each planet that can be seen one
   draw of three vertices and 128 bytes more. No pass, no texture, no memory, no other pipeline. Two more
   specialization constants. A frame has room for 31 of them.
-- 37 instructions, of which a pixel without a point goes through a single one: 114 instead of 77 for the bare
-  globe, 1,273 instead of 1,236 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
+- 34 instructions, of which a pixel without a point goes through a single one: 111 instead of 77 for the bare
+  globe. With the Moon there are 37, because it has [a glare too](moon.md#its-glare): 1,229 instead of 1,192 for everything
+  (`e2e_the_gpu_program_stays_within_its_budget`).
 - On the CPU 3 µs for the places, once for every picture, and 20 ns for each packet. If the part is off
   nobody works out where they are.
 - The program has 4,264 bytes more: 2 KB for the places, 0.7 KB for shaders, 0.6 KB for the packets,

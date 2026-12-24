@@ -3,8 +3,8 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test names_life e2e_names_that_are_off_are_not_there
 --- find
-        LastPart { pass, subpass, turn: self.turn() }
+        LastPart { pass, subpass, deep: frame.deep, turn: self.turn() }
 --- replace
-        let other = self.land.as_ref().map_or(pass, |land| land.pass(true).0);
-        LastPart { pass: if subpass == 1 && !other.is_null() { other } else { pass }, subpass, turn: self.turn() }
+        let other = self.land.as_ref().map_or(pass, |land| land.pass(true, frame.deep).0);
+        LastPart { pass: if subpass == 1 && !other.is_null() { other } else { pass }, subpass, deep: frame.deep, turn: self.turn() }
 --- end

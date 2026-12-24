@@ -1,0 +1,8 @@
+# A program makes room for another one while a frame may still be drawn with it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_depth_stays_until_the_gpu_is_done_with_it
+--- find
+let waited = if is_offscreen { self.wait_slot(0, &mut 0) } else { Ok(()) };
+--- replace
+let waited = if is_offscreen { Ok(()) } else { Ok(()) };
+--- end

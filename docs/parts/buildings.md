@@ -633,7 +633,6 @@ building of Monaco.
 
 ## Known flaws
 
-- Nothing is drawn yet. The light, the depth buffer and what is seen from afar come with that.
 - Two thirds of what there is in Monaco say nothing about their height. They are as high as others
   of their kind are on the Earth, which is a guess: most of them are too low.
 - Two buildings that share a wall, but are in different tiles, are up to 4.4 cm apart or in each
@@ -659,7 +658,13 @@ building of Monaco.
   their building, thin walls of it stay between them, as high as the lower one beside them. (In
   Monaco 14 of 689 corners of parts are within 1 m of another edge, but not on it.)
 - What parts leave of a building has one height, also if it is in several pieces.
-- Finding parts needs all buildings of a file in memory.
+- Finding parts needs all buildings of a file in memory: 426 MB for a made-up country of 250,000
+  houses, whose map has 11 MB.
+- Where a part takes a piece of a house, and one of its corners lies in the middle of a wall, that corner
+  goes to a whole step beside the wall. What is left of the house gets a needle along the part's wall
+  then, closed and at most a step (3 cm) wide, and two corners too many. Of the 15 buildings of Monaco
+  with several solids one has such a needle. Of 4,992 houses of a made-up country with a part in a
+  corner, all of them turned some way, 1,614 have one.
 - Shapes of which nobody has said how they look are flat, and counted: `many`, `gabled_row`,
   `round_row`, `sawtooth`, `crosspitched` and hundreds of others that are rare. That is one of 100.
 - Round and saltbox roofs go over all of the smallest rectangle around the outline, whatever that

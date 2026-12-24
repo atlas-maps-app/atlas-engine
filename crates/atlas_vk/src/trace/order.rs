@@ -146,6 +146,8 @@ pub struct Watch {
     parts: Vec<(Object, Part)>,
     /// `(command buffer, part)`: what the program that was bound last was made for.
     bound: Vec<(Handle, Part)>,
+    /// Command buffers in which numbers of corners were bound.
+    numbered: Vec<Handle>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
     /// In submission order.
@@ -175,6 +177,7 @@ impl Default for Watch {
             sizes: Vec::with_capacity(ROOM),
             parts: Vec::with_capacity(ROOM),
             bound: Vec::with_capacity(ROOM),
+            numbered: Vec::with_capacity(ROOM),
             acquired_from: Vec::with_capacity(ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
@@ -289,6 +292,7 @@ impl Watch {
         self.one_time.retain(|c| *c != command);
         self.parts.retain(|(o, _)| *o != ("command buffer", command));
         self.bound.retain(|(c, _)| *c != command);
+        self.numbered.retain(|c| *c != command);
         self.set_recording(command, Recording::Open);
     }
 
@@ -457,11 +461,31 @@ impl Watch {
         self.bound.push((command, self.part_of(("pipeline", pipeline))));
     }
 
-    /// `vkCmdDraw`. (A program or a pass of which nobody has told what it is like is not judged.)
+    /// `vkCmdBindIndexBuffer`.
+    pub fn number_by(&mut self, command: Handle, buffer: Handle) {
+        self.uses(command, "buffer", buffer);
+        self.numbered.retain(|c| *c != command);
+        self.numbered.push(command);
+    }
+
+    /// `vkCmdDrawIndexed`.
+    pub fn draw_numbered(&mut self, command: Handle) {
+        if !self.numbered.contains(&command) {
+            self.broken("vkCmdDrawIndexed without numbers of corners".into());
+        }
+        self.draw_by("vkCmdDrawIndexed", command);
+    }
+
+    /// `vkCmdDraw`.
     pub fn draw(&mut self, command: Handle) {
+        self.draw_by("vkCmdDraw", command);
+    }
+
+    /// (A program or a pass of which nobody has told what it is like is not judged.)
+    fn draw_by(&mut self, name: &str, command: Handle) {
         let here = self.part_of(("command buffer", command));
         let Some((_, bound)) = self.bound.iter().find(|(c, _)| *c == command) else {
-            return self.broken("vkCmdDraw without a program".into());
+            return self.broken(format!("{name} without a program"));
         };
         if here.alike.is_none() || bound.alike.is_none() || here == *bound {
             return;
@@ -471,7 +495,7 @@ impl Watch {
         } else {
             format!("in part {} and not in part {}", here.index, bound.index)
         };
-        self.broken(format!("vkCmdDraw draws {what} that its program was made for"));
+        self.broken(format!("{name} draws {what} that its program was made for"));
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -919,6 +943,8 @@ pub unsafe fn layers(table: LayerFns) -> LayerFns {
         vkUpdateDescriptorSets: update_descriptor_sets,
         vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
         vkCmdNextSubpass: cmd_next_subpass,
+        vkCmdBindIndexBuffer: cmd_bind_index_buffer,
+        vkCmdDrawIndexed: cmd_draw_indexed,
         vkDestroyDescriptorPool: destroy_descriptor_pool,
         ..table
     }
@@ -1254,6 +1280,25 @@ unsafe extern "system" fn cmd_draw(cmd: VkCommandBuffer, vertices: u32, instance
     watch().draw(command(cmd));
     // SAFETY: see above.
     unsafe { (next().vkCmdDraw)(cmd, vertices, instances, first, first_instance) }
+}
+
+unsafe extern "system" fn cmd_bind_index_buffer(cmd: VkCommandBuffer, buffer: VkBuffer, offset: VkDeviceSize, kind: u32) {
+    watch().number_by(command(cmd), buffer.0);
+    // SAFETY: see above.
+    unsafe { (next_layers().vkCmdBindIndexBuffer)(cmd, buffer, offset, kind) }
+}
+
+unsafe extern "system" fn cmd_draw_indexed(
+    cmd: VkCommandBuffer,
+    indices: u32,
+    instances: u32,
+    first: u32,
+    corner: i32,
+    first_instance: u32,
+) {
+    watch().draw_numbered(command(cmd));
+    // SAFETY: see above.
+    unsafe { (next_layers().vkCmdDrawIndexed)(cmd, indices, instances, first, corner, first_instance) }
 }
 
 unsafe extern "system" fn allocate_descriptor_sets(

@@ -7,6 +7,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
@@ -29,12 +30,12 @@ const EXCEPTIONS: [(&str, usize); 7] = [
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.
     ("globe.frag", 28),
-    // At every step on the way through the air it works out how deep that is towards the sun or the Moon. The ray is
-    // kept for it, what came together so far, and how the light of both turns into the ray. (Without a Moon 39. When
-    // it went to the sun in steps, too, and kept the light on the ground, it was 53.)
-    (WITH_AIR, 43),
-    // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
-    // the ground and the air had to be kept for them, it was 74.)
+    // From every step on the way through the air another way leads to the sun. What both need is kept, and the
+    // ground's light.
+    (WITH_AIR, 53),
+    // Where it looks for curtains and rays between two steps on the way through the lights. Then comes the air, and that
+    // keeps 55 with the light in front of it. (When the lights came last, and the ground and the air had to be kept
+    // for them, it was 74.)
     (WITH_LIGHTS, 56),
     // On a side of a tile whose neighbour is coarser a corner lies on that one's edge: it works out both ends of that,
     // and keeps the first while it is at the second. (There is room for two on both.)
@@ -99,6 +100,19 @@ fn count_all() -> Vec<(&'static str, usize)> {
     for quarters in 1..=3 {
         count(&mut most, "name.turned.vert", atlas_spirv::cut(&NAME_TURNED_VERT, &[quarters], &mut room).unwrap());
         count(&mut most, "name.turned.frag", atlas_spirv::cut(&NAME_TURNED_FRAG, &[quarters], &mut room).unwrap());
+    }
+
+    // Those of buildings: with air and without, for flat faces and for curved ones, on every output.
+    let mut room = vec![0; HOUSE_VERT.len() + HOUSE_FRAG.len()];
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
+        for features in [Features::NONE, Features::ATMOSPHERE].map(|air| air.with(Features::DITHER)) {
+            let flat = atlas_houses::pipeline_key(features, output);
+            for key in [flat, atlas_houses::curved(flat)] {
+                let settings = &key.spec[..key.spec_len as usize];
+                count(&mut most, "house.vert", atlas_spirv::cut(&HOUSE_VERT, settings, &mut room).unwrap());
+                count(&mut most, "house.frag", atlas_spirv::cut(&HOUSE_FRAG, settings, &mut room).unwrap());
+            }
+        }
     }
 
     // The globe's, with every set of parts that makes others of them.

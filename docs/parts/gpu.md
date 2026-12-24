@@ -142,8 +142,8 @@ each counted once:
 | land | 578 | 598 |
 | nothing, as over an ocean | 564 | 598 |
 
-That is little beside the air, which the computed phones reckon with 1,231 instructions for a pixel at
-tier 0 and with 7,147 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
+That is little beside the air, which the computed phones reckon with 1,356 instructions for a pixel at
+tier 0 and with 14,560 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
 pixel, whatever is in sight. What is drawn is the same, too, but for one triangle over the whole picture
 where nothing is in sight: the pass has the images for the land then as well. How much time a phone takes
 for all of that is not known. Its log will say what these programs take, for `--measure` flies with them.
@@ -196,6 +196,9 @@ So it is not in here. For what is on the ground a flight has
 more, are drawn as in flight: while they come the controller finds its tier, and the programs up to there
 are made before most people touch the screen.
 
+Whoever knows what will come in sight need not wait for the answer: `Engine::prepare` makes the programs
+for a frame that is not drawn yet, while nobody waits for a picture ([depth](depth.md)).
+
 ## Images on the faces of a cube (`cube.rs`)
 
 For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
@@ -220,10 +223,27 @@ written from the specification's table of the six faces and from how it says tex
 directions, across edges and corners, in every mip and between them, also while the image is being
 filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
 
+## What things are drawn with that stand (`depth.rs`)
+
+Two images with four samples for a pixel, of colour and of depth, and passes whose last part draws to
+them ([depth](depth.md)). They are the passes above but for that: `make_masked_pass` makes both kinds.
+A pipeline says with `ScreenPipelineDesc::deep` for which kind it is, and `create_standing_pipeline` makes
+one for what stands: it is drawn where nothing is closer, and hides what is farther away.
+`crates/atlas_gpu/tests/depth.rs` draws walls with it. `check_depth` asks the device whether it can draw to depth
+in 32 bits of float. Vulkan promises that or 24 bits in equal steps. With these a depth that begins 10 cm before the
+viewer (`atlas_frame::NEAR`) would be 60 cm coarse at 1 km and 15 m at 5 km.
+
+[Buildings](houses.md) are the first that have numbers for the corners of their triangles, so that a
+corner that several of them share is worked out once. `create_mesh_buffer` makes one buffer for corners
+and numbers. It is bound twice, as what the vertex program reads and as the numbers of indexed draws.
+Their pipelines (`create_standing_pipeline`) leave out what is seen from behind, keep the nearest and
+write depth.
+
 ## Known flaws
 
 - One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
-  tiles are all in one image); a sub-allocator is needed before there are images or buffers that come and go.
+  tiles are all in one image), the two of depth and the one of buildings; a sub-allocator is needed before
+  there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,

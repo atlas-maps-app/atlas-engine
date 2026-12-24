@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test moonlight e2e_moonlight_is_what_a_sun_there_would_give
 --- find
-of_moon = pc.moonlight.w * phases(dot(d * vec3(1.0, 1.0, B_OVER_A), pc.moonlight.xyz) / k);
+share = pc.moonlight.w * vec2(moon.x / sun.x, sun.y / moon.y);
 --- replace
-of_moon = vec2(0.0);
+share = vec2(0.0);
 --- end

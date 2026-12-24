@@ -269,8 +269,7 @@ const SHADERS: &[Shader] = &[
         ],
     ),
     // The parts and the output in every combination. Numbers of steps decide
-    // nothing, so one of each will do. But one step towards the sun is a formula
-    // (atlas_globe::ATMOSPHERE_TIERS), and nothing else is handed over.
+    // nothing, so one of each will do.
     (
         "globe.frag",
         "GLOBE_FRAG",
@@ -279,7 +278,7 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 1],
             &[16],
-            &[1],
+            &[4],
             &[0, 1, 2],
             &[0, 1],
             &[24],
@@ -318,6 +317,11 @@ const SHADERS: &[Shader] = &[
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.vert", "WALL_VERT", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.frag", "WALL_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    // With air or without, for flat faces and for curved ones; it gets the settings of house.frag, too.
+    ("house.vert", "HOUSE_VERT", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0], &[0], &[1], &[0.1f32.to_bits()]]),
+    ("house.frag", "HOUSE_FRAG", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0, 1, 2], &[0, 1], &[255, 1023]]),
 ];
 
 /// Every way to take one value from each list.
@@ -2159,7 +2163,7 @@ mod tests {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
         // Of the globe there are four times as many as before there were rivers and borders, with the
         // Moon twice as many again, once more with planets, and once more with relief.
-        let everything = vec![1, 1, 16, 1, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits()];
         for (name, program, count, some) in [
             ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 12288, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),

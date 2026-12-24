@@ -2,17 +2,15 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test rules e2e_the_gpu_program_stays_within_its_budget
 --- find
-                        if (dark(over)) {
-                            to = pc.moonlight.xyz;
-                            over = over_level(p, c_here, to);
-                            turns = of_moon;
+                        if (dark(p, from)) {
+                            from = pc.moonlight.xyz;
+                            lights *= share;
                         }
                     }
 --- replace
                     }
-                    if (dark(over)) {
-                        to = pc.moonlight.xyz;
-                        over = over_level(p, c_here, to);
-                        turns = of_moon;
+                    if (dark(p, from)) {
+                        from = pc.moonlight.xyz;
+                        lights *= share;
                     }
 --- end

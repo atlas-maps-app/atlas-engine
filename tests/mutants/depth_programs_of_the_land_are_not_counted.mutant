@@ -1,0 +1,9 @@
+# A frame compiles seven programs and says that it was two. So a log from a phone does not say why
+# a picture came late.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_what_is_prepared_need_not_be_made
+--- find
+stats.pipelines_created += self.make_deep_pass(frame)?;
+--- replace
+self.make_deep_pass(frame)?;
+--- end

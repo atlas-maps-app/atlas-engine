@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
 --- find
-mu * mu, haze * haze * haze);
+haze * sqrt(haze)
 --- replace
-mu * mu, haze * haze);
+haze
 --- end

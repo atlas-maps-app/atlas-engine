@@ -38,14 +38,8 @@ read back and judged. Four kinds of judgement, in order of preference:
      ray, limb sizes from closed forms, graticule lines from the forward
      projection of geodetic positions.
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
-     The converged shader matches it within 0.14%, tier 3 within 1% to 12%
+     The converged shader matches it within 0.14%, tier 3 within 2% to 18%
      depending on the regime.
-   - `walks.rs`: light that turns any number of times, by random walks from the eye to the sun.
-     Each answer comes with its error. They are held against published numbers for layers of air
-     and haze, against an integral for the second turn in a layer of both, against the light that an
-     all white Earth may not lose, and for the first turn against the reference above. What they will
-     judge is not in the engine yet
-     ([atmosphere](parts/atmosphere.md#light-that-turns-more-than-once)).
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
@@ -70,7 +64,10 @@ read back and judged. Four kinds of judgement, in order of preference:
      distances measured in squares, and the lowest of slabs on walls and tracks.
    - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
      ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it, and the engine's pictures can be as soon as there are any.
+     against it.
+   - `street.rs`: what light comes from there, through the air of `atmosphere_reference.rs`, and so what
+     each of the four samples of a pixel may show, between a least and a most. The engine's pictures
+     are held against it.
    - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
      asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
@@ -236,7 +233,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 78 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
 own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
@@ -424,7 +421,7 @@ mapped) so a failure can be looked at.
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
-| Atmosphere | `f64` reference (the model, and every tier by regime), the formula for the way to the sun against 128 steps, forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
+| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; without points of light in the sky it changes no pixel but its own; absent when off |

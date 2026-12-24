@@ -225,7 +225,7 @@ impl Bench {
         unsafe {
             core::ptr::copy_nonoverlapping(bytes.as_ptr(), texels.mapped, bytes.len());
             let layout = gpu.create_cube_layout(48, &cube, [with_other.then_some(&other), None]).expect("a layout");
-            let desc = ScreenPipelineDesc { vert: &PROBE_VERT, frag: &PROBE_FRAG, layout, render_pass: pass, subpass: 0 };
+            let desc = ScreenPipelineDesc { vert: &PROBE_VERT, frag: &PROBE_FRAG, layout, render_pass: pass, subpass: 0, deep: false };
             let pipeline = gpu.create_screen_pipeline(&desc).expect("a pipeline");
             let framebuffer = gpu.create_framebuffer(pass, target.view, SIZE, SIZE).expect("a framebuffer");
             Self { gpu, cube, texels, other, layout, pipeline, pass, target, framebuffer, picture, pool, commands, fence }

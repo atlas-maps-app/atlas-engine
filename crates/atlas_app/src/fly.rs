@@ -21,7 +21,7 @@ mod measure;
 
 use crate::land::{self, Asked};
 use crate::relief::{self, Relief};
-use crate::{Args, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -33,6 +33,7 @@ use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
+use atlas_houses::Houses;
 use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
@@ -56,6 +57,7 @@ pub const KEYS: &str = "\
   K I V B           lakes, ice, rivers, borders on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
+  Y                 buildings on or off, if --buildings says where some are
   home              back to the start
   escape            quit
 ";
@@ -137,6 +139,8 @@ struct App<'a> {
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
+    /// There while its part is on.
+    houses: Option<Houses>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
@@ -183,6 +187,11 @@ fn starry(features: Features, stars: Option<&Stars>) -> Features {
 /// Light and shadow likewise.
 fn shaded(features: Features, relief: Option<&Relief>) -> Features {
     if relief.is_some() { features.with(Features::RELIEF) } else { features.without(Features::RELIEF) }
+}
+
+/// And the buildings.
+fn built(features: Features, houses: Option<&Houses>) -> Features {
+    if houses.is_some() { features.with(Features::BUILDINGS) } else { features.without(Features::BUILDINGS) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -269,6 +278,7 @@ impl App<'_> {
             Key::B => self.toggle_ground(Features::BORDERS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
+            Key::Y => self.toggle_houses(),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -286,6 +296,11 @@ impl App<'_> {
         if self.window.is_handheld() {
             let switched = before.0 ^ self.features.0;
             self.wanted = Features(self.wanted.0 & !switched | self.features.0 & switched);
+        }
+        if before != self.features {
+            if let Err(why) = self.get_ready_for_houses() {
+                crate::complain("the first building in sight may come late", &why);
+            }
         }
     }
 
@@ -366,6 +381,34 @@ impl App<'_> {
             (self.features, self.relief) = (shaded(self.features, None), None);
         } else if relief.is_done() {
             self.relief = None; // and with it the file, and all that was unpacked
+        }
+        Ok(())
+    }
+
+    /// The buildings, likewise.
+    fn toggle_houses(&mut self) {
+        let new = match self.houses {
+            Some(_) => buildings::take_away(&mut self.engine).map(|()| None),
+            None => buildings::load(self.args, &mut self.engine).map(Some),
+        };
+        match new {
+            Ok(new) => (self.features, self.houses) = (built(self.features, new.as_ref()), new),
+            Err(why) => crate::complain("the buildings stay as they are", &why),
+        }
+    }
+
+    /// Has the programs made that a picture with buildings needs, in flight and at rest. That takes a moment, but not one
+    /// in which somebody flies towards the first of them.
+    fn get_ready_for_houses(&mut self) -> Result<(), String> {
+        let Some(houses) = &self.houses else { return Ok(()) };
+        let at = atlas_geo::ecef_to_geodetic(houses.somewhere());
+        let above = atlas_geo::Geodetic { height: at.height + 500.0, ..at };
+        let camera = Camera::from_geodetic(above, 0.0, -core::f64::consts::FRAC_PI_2, 0.0, self.camera.fov_y);
+        // (A phone begins lower. But none has buildings yet.)
+        for (tier, in_motion) in [(self.args.tier.min(MAX_TIER), true), (MAX_TIER, false)] {
+            let scene = Scene { camera, ..self.scene(tier, Seen { adapting: false, aurora: false }, in_motion) };
+            self.build(&scene)?;
+            self.engine.prepare(&self.frame).map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -487,8 +530,8 @@ impl App<'_> {
         }
     }
 
-    fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
-        let begin = Instant::now();
+    /// Makes the frame that shows it.
+    fn build(&mut self, scene: &Scene) -> Result<(), String> {
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
@@ -496,6 +539,7 @@ impl App<'_> {
             sky: Sky { kp: self.args.kp, seconds: scene.sky },
             land: self.land.as_ref(),
             names: self.names.as_ref(),
+            houses: self.houses.as_ref(),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
@@ -503,7 +547,12 @@ impl App<'_> {
             in_motion: scene.in_motion,
         };
         // (If the display is turned, so is what is drawn. All else goes by what people see.)
-        build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())?;
+        build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())
+    }
+
+    fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
+        let begin = Instant::now();
+        self.build(scene)?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
@@ -519,6 +568,12 @@ impl App<'_> {
             Err(why @ GpuError::Timeout) if self.window.is_handheld() => {
                 crate::complain("a picture is late", &why.to_string());
                 return Ok(FrameStats::default());
+            }
+            Err(GpuError::NoDepth) => {
+                crate::complain("no buildings", "the GPU could not make what it needs for them in a window of this size");
+                buildings::take_away(&mut self.engine)?;
+                (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
+                return Ok(FrameStats::default()); // as below
             }
             Err(GpuError::NoTarget) if self.land.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
@@ -577,6 +632,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let land = land::give(args, wanted, &mut engine)?;
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
+    let houses = buildings::give(args, wanted, &mut engine)?;
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };
@@ -597,11 +653,12 @@ pub fn run(args: &Args) -> Result<(), String> {
         controls: FlyControls::default(),
         hands: Default::default(),
         camera,
-        features: starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref()),
+        features: built(starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
         land,
         names,
         stars,
         relief,
+        houses,
         fixed_tier,
         time,
         moved,
@@ -618,6 +675,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         drawn: 0,
     };
     app.features = shaded(app.features, app.relief.as_ref());
+    app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
@@ -903,7 +961,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 39] = [
+const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -927,6 +985,7 @@ const SCRIPT_KEYS: [(&str, Key); 39] = [
     ("b", Key::B),
     ("p", Key::P),
     ("j", Key::J),
+    ("y", Key::Y),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),

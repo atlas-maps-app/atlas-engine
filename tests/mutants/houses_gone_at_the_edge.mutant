@@ -1,0 +1,8 @@
+# A tile of which only a little is in the picture is not drawn.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_no_building_in_the_picture_is_forgotten
+--- find
+.all(|way| inside(way, 0.0));
+--- replace
+.all(|way| inside(way, 60.0));
+--- end

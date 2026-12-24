@@ -23,7 +23,7 @@ use e2e::names::{Named, made_up};
 use e2e::phones::in_the_frame;
 use e2e::shim::{Shim, build, numbers_of};
 use e2e::sky::stars_of;
-use e2e::{engine, gpu_lock, vulkan_library};
+use e2e::{engine, gpu_lock, street, vulkan_library};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -114,11 +114,13 @@ const LAND: [&str; 7] =
     ["land.vert", "cover.vert", "cover.frag, land alone", "cover.vert", "cover.frag, land", "cover.vert", "cover.frag, ice"];
 const LINE: [&str; 2] = ["line.vert", "line.frag"];
 const NAME: [&str; 2] = ["name.vert", "name.frag"];
+/// Those for buildings with flat faces, and for curved roofs.
+const HOUSE: [&str; 4] = ["house.vert", "house.frag", "house.vert, curved roofs", "house.frag, curved roofs"];
 
 /// The order of the table.
 fn order() -> Vec<&'static str> {
     let land = ["land.vert", "cover.vert", "cover.frag, land alone", "cover.frag, land", "cover.frag, ice"];
-    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &land, &LINE, &NAME].concat()
+    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &land, &LINE, &NAME, &HOUSE].concat()
 }
 
 /// A country in Alaska, where there is all else that can be on the ground.
@@ -140,6 +142,7 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
         sky: Sky { kp: 5.0, seconds: 1000.0 },
         land: Some(&World::with_lines().land),
         names: Some(&names.chosen),
+        houses: None,
         moon: Some(moon_ecef(0.0)),
         planets: &planets(0.0),
         stars: Some((&a_star(), DQuat::IDENTITY)),
@@ -196,6 +199,16 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
                 let part = [Features::LAND, Features::RIVERS, Features::BORDERS].map(|one| features.contains(one));
                 let first = features.contains(Features::NAMES) && with_names.insert((part[0], part[1] || part[2]));
                 handed_over(&[if first { &NAME[..] } else { &[] }, &[corners(features, output), name]].concat());
+            }
+            if output == SDR {
+                // Before the bare globe, which has the same programs in the pass that they stand in.
+                let (built, view) = street::in_sight((192, 128));
+                engine.set_depth(true).unwrap();
+                engine.set_houses(Some(&built.meshes)).unwrap();
+                let mut frame = frame(&names, Features::NONE, 0, output);
+                street::add_to(&mut frame, &built, &view, output);
+                engine.render(&frame).unwrap();
+                handed_over(&[&[corners(Features::NONE, output), "globe.frag, nothing on it"], &HOUSE[..]].concat());
             }
         }
         all

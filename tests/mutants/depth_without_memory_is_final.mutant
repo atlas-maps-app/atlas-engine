@@ -1,0 +1,11 @@
+# There is no memory for the images of depth, and no frame is drawn any more, also none without.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_depth_that_fails_anywhere_leaves_nothing_behind
+--- find
+        made.map_err(|_| {
+            depth.has_no_room = true;
+            GpuError::NoDepth
+        })
+--- replace
+        made
+--- end

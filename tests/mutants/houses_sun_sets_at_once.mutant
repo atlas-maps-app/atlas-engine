@@ -1,0 +1,8 @@
+# The sun is either all above the horizon or not at all.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_dusk_comes_without_a_step
+--- find
+let x = radii.clamp(-1.0, 1.0);
+--- replace
+let x = if radii > 0.0 { 1.0 } else { -1.0f64 };
+--- end

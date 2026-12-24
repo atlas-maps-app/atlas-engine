@@ -1,0 +1,8 @@
+# A curved roof has one light for each of its corners that is that of a wall beside it.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+        v_round = gives;
+--- replace
+        v_round = gives * (looks.z > 0.6 ? 1.0 : 0.7);
+--- end

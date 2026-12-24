@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/names.rs
 killed-by: -p e2e --test names_life e2e_names_are_made_of_these_objects
 --- find
-render_pass: to.pass, subpass: to.subpass };
+subpass: to.subpass, deep: to.deep };
 --- replace
-render_pass: to.pass, subpass: 0 };
+subpass: 0, deep: to.deep };
 --- end
