@@ -1,0 +1,8 @@
+# A name that is too long goes on at its beginning.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words what_cannot_be_written_is_refused
+--- find
+                let next = wide.checked_add(letters.at(letter).advance).and_then(|at| at.checked_add(gap));
+--- replace
+                let next = Some(wide.wrapping_add(letters.at(letter).advance).wrapping_add(gap));
+--- end

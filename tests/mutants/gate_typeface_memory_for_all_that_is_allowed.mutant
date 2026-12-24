@@ -1,0 +1,8 @@
+# Memory is taken for as much as the caller allows and not for as much as there is.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_a_typeface_costs_no_more_than_the_caller_allows
+--- find
+Vec::with_capacity(pieces as usize)
+--- replace
+Vec::with_capacity(pieces.max(limit) as usize)
+--- end

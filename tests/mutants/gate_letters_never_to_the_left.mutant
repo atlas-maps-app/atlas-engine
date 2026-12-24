@@ -1,0 +1,8 @@
+# No letter begins to the left of its place: the sign of that number is lost.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_letters_come_out_as_they_went_in
+--- find
+[four[0] as i8, four[1] as i8]
+--- replace
+[(four[0] & 127) as i8, four[1] as i8]
+--- end

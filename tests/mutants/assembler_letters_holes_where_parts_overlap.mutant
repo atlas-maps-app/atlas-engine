@@ -1,0 +1,9 @@
+# What two parts of a letter have in common is a hole: only what the outlines go around an odd
+# number of times is ink.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_overlap_are_one_letter
+--- find
+.sum::<i32>() != 0
+--- replace
+.sum::<i32>() % 2 != 0
+--- end

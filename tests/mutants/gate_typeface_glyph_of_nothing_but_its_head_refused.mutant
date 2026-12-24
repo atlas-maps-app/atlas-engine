@@ -1,0 +1,8 @@
+# A glyph without rings may end after its head: the format says so, and some typefaces have one.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+            Ok(0) if r.at == end => Ok(glyph),
+--- replace
+            Ok(0) if r.at > end => Ok(glyph),
+--- end

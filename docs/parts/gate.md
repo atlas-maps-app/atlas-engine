@@ -26,11 +26,16 @@ unzip(archive, name, limit) -> Result<Vec<u8>, Refused>
 shapefile_areas(file)       -> Result<atlas_geo::Areas, Refused>
 shapefile_areas_without_narrow(file) -> Result<(atlas_geo::Areas, usize), Refused>
 shapefile_lines(file)       -> Result<atlas_geo::Lines, Refused>
+shapefile_points(file)      -> Result<Vec<atlas_geo::Place>, Refused>
 table(file, texts, numbers) -> Result<Vec<Row { texts, numbers }>, Refused>
+table_without_breaks(file, texts, numbers) -> Result<(Vec<Row>, usize), Refused>
+typeface(file, characters, limit) -> Result<atlas_text::Typeface, Refused>
 osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
 mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
 strokes(file, limit)        -> Result<atlas_geo::strokes::Strokes, Refused>
+names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
+letters(file, limit)        -> Result<atlas_text::Letters, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -58,12 +63,21 @@ asked for is not in it).
 - **Lines out of a shapefile**, the kind that Natural Earth's rivers and borders are. The same
   rules hold, and the same corners are left out. Every part of a line has two corners or more
   after that.
+- **Points out of a shapefile**, as Natural Earth's towns are: one place for each shape.
 - **Columns out of a dBASE table**, the file next to a shapefile that says what each of its
   shapes is. Whoever reads it names the columns, those of text and those of numbers, and gets
   nothing else. Texts have to be UTF-8 without control characters, numbers are decimal. A number
   that is not there, or that was too long for its column when it was written (it is all stars
   then: seven in Natural Earth's borders are, one of them in a column that is read), is none. Of
-  all other columns only the names and widths are looked at.
+  all other columns only the names and widths are looked at. Whoever makes maps can ask for the
+  texts without a line break that somebody has typed behind one, and is told how often that was;
+  everybody else is refused.
+- **Outlines of letters out of a typeface** (TrueType, `.ttf`), for the characters that somebody
+  asks for: of each how wide it is and the curves that it consists of, in half steps of the typeface's
+  own grid, which is exact. Letters that are put together from others are put together here. The
+  caller says how many places all outlines may go through. All tables that are read have to fit
+  their checksums. Instructions for coarse screens, kerning and whatever else there may be in the file
+  are not looked at.
 - **OpenStreetMap's own files** (PBF), block by block: nodes with their places,
   ways with their nodes, relations with their members, and the tags of each. What
   is let in is in the order of its ids, so nothing is there twice and everything
@@ -78,13 +92,21 @@ asked for is not in it).
   way only. The format is described in `crates/atlas_gate/src/mosaic.rs`.
 - **Lines in tiles**, the same for rivers and borders: `Strokes`, described in
   `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic.
+- **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
+  a kind, the rank from which on it is seen, the one on which what has the name fills a picture, and
+  a text of 1 to 63 bytes each, and `Letters` with samples of how far it is to the edge of the ink. A
+  letter that nobody would see is refused, but for the space, which has to have nothing. They are
+  described in `names.rs` and `letters.rs` there.
 
 ## Budget
 
 - **Memory.** Decompression allocates nothing (asserted); two sets of tables of 10.5 KB each are on
   the stack. `unzip` allocates once, for the result. Reading a shapefile allocates three times, 0.6
-  times the size of the file at most for areas and 0.7 times for lines, a table once for its rows
-  (asserted). Of an OpenStreetMap file one block is in memory at a time, unpacked and as what was
+  times the size of the file at most for areas and 0.7 times for lines, and once for points, 0.3
+  times; a table once for its rows (asserted). A typeface allocates four times: for the characters that
+  are asked for, and to the piece for their outlines, of which there are no more than the caller allows
+  (asserted, also for a file of 80 KB with a letter of 10 to the power of 24 pieces). Of an
+  OpenStreetMap file one block is in memory at a time, unpacked and as what was
   made of it, each within the caller's limit (asserted to the byte, for blocks full of nothing but
   nodes, texts, tags, references, members ...). To know what a block needs, its entries are counted
   before anything is reserved. Memory is reserved anew only for a block that needs more than all
@@ -92,10 +114,12 @@ asked for is not in it).
   which holds 1.4 MB at most. By the format's own rule a block has less than 32 MB, and what is made
   of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
-  byte. Checking the borders of its tiles takes up to 256 KB more (asserted).
+  byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
+  names and letters, but for the borders.
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
+- **The names that ship** (7,601, 147 KB) take 0.3 ms to read, and their letters (145, 213 KB) 0.4.
 - **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to
   read, its borders (77,291 corners in 7,980 parts) 0.4 ms, and their tables (2.0 MB and 1.1 MB)
   0.09 and 0.04 ms.
@@ -154,9 +178,9 @@ asked for is not in it).
   format: 500 files of random areas, 35 that break one rule, one with every bit
   wrong in turn, and 300 with more than a thousand rings too narrow for a step, without
   which everything has to come out as if they had not been there. The same for lines: 500
-  files, 25 broken rules, every bit.
+  files, 25 broken rules, every bit. And for points: 200 files, 18 broken rules, every bit.
 - **Tables** are written by the tests as well: 300 of random rows, filled up with spaces or with
-  zeros as Natural Earth's are, 43 that break one rule, and one with every bit wrong in turn.
+  zeros as Natural Earth's are, 46 that break one rule, and one with every bit wrong in turn.
 - **Areas in tiles** are written by the tests, after the description of the format: 500
   random files, 35 that break one rule, one with every bit wrong in turn, with a sum that
   fits and with one that does not, and 20,000 with random damage and a sum that fits. What
@@ -164,18 +188,29 @@ asked for is not in it).
 - **Lines in tiles** as well: 500 random files, every rule broken once, 16 of its bytes changed,
   the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
   one that does not, and 20,000 with random damage and a sum that fits.
+- **Names and letters** as well: 300 random files each, the rest the same.
+- **Typefaces** are written by the tests, after the format's definition: 600 random ones, with letters
+  put together from others in all the ways there are, tables in any order and characters in ranges
+  with gaps. What has to come out is worked out in another way. Every rule is broken once, every
+  single bit is wrong in turn (it is noticed, or in something that nobody reads), and 30,000 have
+  random damage and sums that fit. During development the letters of 147 typefaces on a Mac were compared with what
+  the system makes of them: 33,051 of 33,604 are the same, and the others are of typefaces with
+  variations, or stand a little aside because their file contradicts itself about where they begin.
 - **Eight real files** were let in at the first attempt: Natural Earth's land for maps at 1:10,
   1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
   and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,
   read in 8.2 ms). The smallest is in the repository, and a test reads it. **A ninth was
   refused**, Natural Earth's glaciers: one of its 2,558 rings is a metre long and a centimetre
-  wide. That is what the way without such rings was made for.
+  wide. That is what the way without such rings was made for. So was **a tenth**, with the places for
+  the names of countries, for a line break behind one of 7,124 texts. The towns and Open Sans were let
+  in at once. (Of the 203 typefaces on that Mac 56 were refused: 51 because the sum of one table does
+  not fit, and five because they have no list of Unicode's characters.)
 - The tests also say **where** each refusal has to point to, in archives and in
   shapefiles to the byte.
 
 ## Known flaws
 
-- It has seen nine real files of map data. Others may use something that is refused here.
+- It has seen eleven real files of map data. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.
@@ -206,8 +241,8 @@ asked for is not in it).
   that.
 - A ring of which rounding leaves something is let in, however narrow it is: also one that
   runs back on its own way after that and encloses nothing.
-- Of the kinds of shape only areas and lines are read, not places. Those with heights and shapes
-  that are nothing are refused too. So is a line of which rounding leaves a single place:
+- Of the kinds of shape only areas, lines and points are read. Those with heights, clouds of points
+  and shapes that are nothing are refused. So is a line of which rounding leaves a single place:
   nothing has asked for the others without it so far.
 - That a table has as many rows as its shapefile has shapes is not known here, where each is a
   file of its own: whoever puts them together has to compare. That its texts are UTF-8 stands in
@@ -215,7 +250,7 @@ asked for is not in it).
   refused, but not all.
 - Of a table only the oldest kind is read (dBASE III, which is what shapefiles come with): no
   notes, no numbers with exponents, no dates, no truth values, no rows that are marked as
-  deleted.
+  deleted or as anything else than there.
 - An OpenStreetMap file has no mark at its end: one that was cut off between two
   blocks looks complete.
 - Texts are UTF-8 and nothing more is known about them: they may hold control
@@ -227,3 +262,6 @@ asked for is not in it).
   are refused by what their header says. Of that header the box around everything,
   who wrote it, when and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.
+- **Of typefaces** only TrueType's outlines are read: no OpenType with curves of the other kind, no
+  collections of several in one file, and of one with variations only the outlines that it has without
+  any. A typeface with one wrong sum is refused, though other programs show it.

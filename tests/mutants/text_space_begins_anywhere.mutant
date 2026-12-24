@@ -1,0 +1,9 @@
+# Of a letter without samples nobody asks where the first one is. If a file may say anything there,
+# two files mean the same.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+        if samples.is_empty() && letter.from != [0; 2] {
+--- replace
+        if samples.is_empty() && letter.from[0] != 0 {
+--- end

@@ -1,0 +1,8 @@
+# Letters begin at whole samples.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+    first.x += float(letter >> 16) * STEPS / UNITS;
+--- replace
+    first.x += floor(float(letter >> 16) * STEPS / UNITS);
+--- end

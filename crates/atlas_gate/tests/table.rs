@@ -2,7 +2,7 @@
 //! and with one thing wrong.
 #![forbid(unsafe_code)]
 
-use atlas_gate::{Refused, Row, Why, table};
+use atlas_gate::{Refused, Row, Why, table, table_without_breaks};
 use atlas_measure::{AllocScope, CountingAlloc};
 
 #[global_allocator]
@@ -177,10 +177,13 @@ fn e2e_every_broken_rule_of_a_table_is_named() {
         ("a row less", second, vec![(4, little(1))], bad("more after the end")),
         ("another byte at the end", good.len() - 1, vec![(good.len() - 1, vec![0])], bad("more after the end")),
         ("a row that was deleted", second, vec![(second, vec![b'*'])], rare("a row that was deleted")),
+        ("a row with another mark", second, vec![(second, vec![b'0'])], bad("a row that is neither there nor deleted")),
+        ("a row with an empty mark", second, vec![(second, vec![0])], bad("a row that is neither there nor deleted")),
         ("a text that is not UTF-8", second + 1, vec![(second + 2, vec![0xff])], no_text),
         ("half a letter", second + 1, vec![(second + 24, vec![0xc3])], no_text),
         ("a line break in a text", second + 1, vec![(second + 2, vec![b'\n'])], no_text),
         ("a zero in the middle of a text", second + 1, vec![(second + 2, vec![0])], no_text),
+        ("a sign that is no letter, beyond ASCII", second + 1, vec![(second + 2, vec![0xc2, 0x85])], no_text),
         ("a letter in a number", second + 25, vec![(second + 27, vec![b'x'])], no_number),
         ("an exponent", second + 43, vec![(second + 43, b"  1e99".to_vec())], no_number),
         ("an infinite number", second + 43, vec![(second + 43, b"   inf".to_vec())], no_number),
@@ -223,6 +226,48 @@ fn e2e_every_broken_rule_of_a_table_is_named() {
         let whole = end == good.len() - 1;
         assert_eq!(read(&good[..end]), if whole { Ok(right.clone()) } else { Err(Refused { at: end, why: Why::Truncated }) }, "{end}");
     }
+}
+
+/// One line break behind a text is left out if somebody asks for that, and nothing else is.
+#[test]
+fn e2e_line_breaks_behind_texts_are_left_out_and_counted() {
+    let row = |name: &[u8], class: &[u8], zoom: &[u8]| {
+        let mut row: Vec<Vec<u8>> = COLUMNS.iter().map(|column| filled("", column, b' ')).collect();
+        for (i, value) in [(0, name), (3, class), (4, zoom)] {
+            row[i][..value.len()].copy_from_slice(value);
+        }
+        row
+    };
+    let read = |rows: &[Vec<Vec<u8>>]| {
+        let file = dbf(&COLUMNS, rows);
+        let (rows, breaks) = table_without_breaks(&file, ["CLASS_OF_IT", "NAME"], ["ZOOM"])?;
+        let strict = table(&file, ["CLASS_OF_IT", "NAME"], ["ZOOM"]);
+        // Where there is none, it is the same as without asking for it.
+        assert_eq!(strict.is_ok(), breaks == 0);
+        assert!(strict.is_err() || strict == Ok(rows.clone()));
+        Ok::<_, Refused>((rows.iter().map(|row| [row.texts[1], row.texts[0]].map(str::to_string)).collect::<Vec<_>>(), breaks))
+    };
+    let texts = |rows: &[[&str; 2]]| rows.iter().map(|row| row.map(str::to_string)).collect::<Vec<_>>();
+    let plain = [row(b"Rhein", b"River", b"1"), row(b"Brcko District", b"", b"2")];
+    assert_eq!(read(&plain), Ok((texts(&[["Rhein", "River"], ["Brcko District", ""]]), 0)));
+    let broken = [
+        row(b"Rhein\n", b"River", b"1"),
+        row(b"Brcko District", b"\n", b"2"),
+        row(b"as long as there is room\n"[1..].into(), b"6 long\n", b""),
+        // What fills a text up does so before a line break as well.
+        row(b" Rio  Negro  \n", b" \n", b"3"),
+    ];
+    let right = [["Rhein", "River"], ["Brcko District", ""], ["s long as there is room", "6 long"], ["Rio  Negro", ""]];
+    assert_eq!(read(&broken), Ok((texts(&right), 6)));
+    // Not two of them, none in the middle or at the beginning, no other sign, and none in a number.
+    let begin = 32 + 32 * COLUMNS.len() + 1 + 1;
+    let (class, zoom) = (begin + 24 + 3 + 8, begin + 24 + 3 + 8 + 7);
+    let bad = |at: usize, what: &'static str| Err(Refused { at, why: Why::Malformed(what) });
+    for name in ["Rhein\n\n", "Rhe\nin", "\nRhein", "Rhein\r\n", "Rhein\r", "Rhein\t", "Rhein\n\0\n", "Rhein\0\n"] {
+        assert_eq!(read(&[row(name.as_bytes(), b"", b"1")]), bad(begin, "a text that is none"), "{name:?}");
+    }
+    assert_eq!(read(&[row(b"Rhein", b"a\nb", b"1")]), bad(class, "a text that is none"));
+    assert_eq!(read(&[row(b"Rhein", b"", b"1\n")]), bad(zoom, "a number that is none"));
 }
 
 /// Any bit may be wrong. What is let in then has as many rows, in one of which something is another.

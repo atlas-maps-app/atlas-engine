@@ -38,6 +38,10 @@ read back and judged. Four kinds of judgement, in order of preference:
      asks lines that ship, and lines made up on a map; the second goes where drawing them is
      difficult: close to the ground, to the horizon, through wide lenses, on flat pictures and
      dense screens.
+   - `names.rs`: every letter of every name asked for every pixel, where the projection of the
+     name's place says. And 256 places in every pixel, asked whether they are inside of the
+     typeface's outlines. `names_chosen.rs` follows the rule by which names are chosen in another
+     space, and needs no GPU.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -55,7 +59,8 @@ read back and judged. Four kinds of judgement, in order of preference:
    (journal): a barrier with the wrong mask changes neither the counts nor the
    picture a CPU driver draws. Every test that uses the GPU also fails if
    a semaphore, a fence, a command buffer or a destroyed object was used out of
-   order, or something was drawn beyond the end of an image (order watch). What a
+   order, or something was drawn beyond the end of an image or in another part of
+   a pass than its pipeline was made for (order watch). What a
    driver rarely says (out of date, surface lost, out of memory) is said in its place
    (answers): `failing.rs` lets every call that something consists of fail in turn and
    requires that nothing is left behind. In a program that a test starts, the
@@ -91,17 +96,68 @@ by name, so what the tests run on depends on what is installed, and code from
 another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
-The window tests (`crates/atlas_app/tests/window.rs` and `night.rs`) open a small
-window for about ten seconds each, without taking the keyboard. They need somebody logged in at
-the screen, which may be locked. On platforms without window code they require
-the program to say so.
+The window tests (`window.rs`, `night.rs` and two in `names.rs`, all in `crates/atlas_app/tests`)
+open a small window for about ten seconds each, without taking the keyboard. They need somebody
+logged in at the screen, which may be locked. On platforms without window code they require the
+program to say so.
 
-Not covered: validation layers (none installed here) and real GPUs of any
-kind. Both are roadmap items; until then correct Vulkan usage rests on review,
-on the argument checks, on the asserted command lists and on the order watch.
-The command lists say what the author believes the specification asks for, with
-the reasons beside them (`commands.rs`); a validation layer would be a second
-opinion.
+Not covered: real GPUs of any kind, a roadmap item. Correct Vulkan usage rests on
+review, on the argument checks, on the asserted command lists, on the order watch,
+and on the validation layer. The command lists say what the author believes the
+specification asks for, with the reasons beside them (`commands.rs`); the layer
+is a second opinion.
+
+## The validation layer
+
+The Khronos validation layer knows the rules of the Vulkan specification and names
+the one that a call breaks. It is part of the Vulkan SDK (LunarG), not of this
+repository, and `ci` does without it. With an SDK at hand:
+
+```
+cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]
+```
+
+SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one called
+`macOS`), DRIVER the library of a driver, SwiftShader's for instance. This runs every
+test file that draws, but the one that compares times, through the SDK's loader and
+the layer, its check for missing synchronisation switched on, and fails if a test
+fails or if the layer says anything that is not in a short list with a reason
+(`EXPECTED` in `xtask/src/validate.rs`). In that list are eight tests that tell the
+engine of a surface that the driver does not have, and one that plays a display. Each of
+them runs by itself, and its messages have to come. The layer writes into a pipe that
+this command listens to. So it is heard, too, when a test starts the program and keeps
+what that prints. And it says of every engine that it is watched: the command prints
+how many those are in each file, and how many tests, and fails if no engine was watched at all.
+(Three more tests need a machine that is not too busy with other things, for the layer makes
+them slower: one in `aurora.rs` that compares times, and one each in `night.rs` and `window.rs`
+about what a window does in some seconds. If one fails, it is run again when there is less to do.)
+
+The other half of it are small devices. A second layer of the SDK takes away what a device does not
+have. With `devices` as a NAME, or with none, the program draws eight pictures, by day and by night
+for each kind of output, on three devices of which a profile of the SDK says what they have at
+least: Android's of 2022 and of 2025, and the least that Vulkan 1.1 allows. Each picture has to be
+the one that the whole driver gives, byte for byte, with nothing said about it. (No file holds the
+two in light, `--output linear`: they have to be drawn, with nothing said about them. Vulkan promises
+every device one of two formats with a stencil, which a profile cannot say, so one of them is
+added.) Two more show that the devices are being played: one that is 4,097 pixels wide is refused,
+and one that is drawn without the added format has no land, where the profile has no other one with
+a stencil. Formats and extensions that a profile does not name are gone, and limits are as low as it
+says. But the two of Android say nothing about most of the features that Vulkan leaves to the
+device, and those stay as the driver has them. Only the last one has none of them.
+
+Run it before a milestone, and after a change to `atlas_gpu` or to what `atlas_engine`
+records. It ran for the first time on 2026-12-23, with SDK 1.4.370.0, over the engine as it
+was then, and found one mistake: in a pass with lines, the second part keeps the image that
+the first one has made, and nothing said that it comes after it. SwiftShader does not mind.
+Nothing was missing on the three devices. (A reviewer undid the mistake's repair in a copy:
+the command did not notice it in the tests of the program, whose output it did not hear then.)
+
+It does not see what a program does on the GPU: that part of the layer wants to know where
+buffers are, which Vulkan 1.1 cannot say, and the engine asks for no later one. (With 1.3 it
+runs on SwiftShader. It found nothing there, not even a buffer that was made too short on
+purpose.) Nor does it see whether a picture is right, or what other drivers make of a call
+that the specification allows. A device that is played only says what a small one says. It
+still computes as SwiftShader does.
 
 ## The ledger
 
@@ -159,7 +215,7 @@ run. `ci` does not run the mutants.
   program on its way into the driver: with any set of parts it is the code that can run, all of
   it, and no other. (With each of the four outputs. The 192 sets with lines have one of them each.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
-  compiler makes of the checked-in words. Two tests in `programs.rs` look at all seven on their
+  compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
   way into the driver: they are those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings and has `spirv-val` check each result, so a shader that cannot be cut
@@ -223,10 +279,14 @@ mapped) so a failure can be looked at.
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
 | Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 2,724 pictures: made-up lines and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; nothing jumps when somebody comes closer, nor flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |
 | Lines and the engine | drawn tile by tile, and what is not seen left out; come, go and are replaced, also in a window; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; one kind without the other; what is off decides nothing |
+| Names in the picture | against a picture in which every pixel is asked about every letter, in 27 views from the whole globe to a town, upside down, askew and towards the horizon, with up to three pixels for one, and on all four outputs; how much of every pixel is ink, against the outlines of the typeface; the dot where the town is; one GPU draw for a name shows all of its ink |
+| Which names | in 6000 views each one in sight, on its rank and in order, none closer to another than there has to be room, all there that surely have room; the documented rule followed by another program; 60,000 pairs of views next to each other in which none jumps, also in a crowd of more than there can be; cameras that are none |
+| Names and the engine | come, go and are replaced, with and without land, in a window that changes, on another kind of screen; every call of that failing in turn; the exact commands of a frame, and what it takes of memory, objects and bytes; without names in sight a frame is what it always was; refused if they do not fit; in the program with a switch, a key and files of their own |
 | Land and the engine | comes, goes, is replaced, moves to other sizes and formats, also in flight; every call of that failing in turn; the exact commands of a frame and of its pass, what it takes of memory, objects and bytes; frames that ask for other land or for corners there are not are refused; without land in the picture a frame is what it always was; all of it again with lakes and ice, which cost what their tiles say, nothing while they are off and, for ice, nothing out of sight |
 | Land in tiles | the same places on land as on the original map, by a test in latitude and longitude, for real land and for random shapes at every awkward place; no outline without its other end over all tiles and faces; islands shown when large enough, as large as they are; no tile taken for sea or land because of a cut a few centimetres wide or of small islands; the files that ship: the Earth's land area on every level, known places, agreement with a coarser map drawn apart, lakes on land and ice where it is |
 | Lines in tiles | both ways in latitude and longitude: a stroke wherever a line is, and none elsewhere, for all coasts of the Earth and for lines that wander over the edges and corners of the cube, a pole, both ends of the map and the borders of tiles; every rank from the level on at which it can be seen; dashes as long as they should be, across tiles and along the meridians where tiles meet; a line in pieces is the whole one, and the same whatever others there are; what would be too much is refused |
 | Areas made one | against a count in whole numbers, where edges cross, touch and lie on each other all the time; nothing moved by more than half a step each way, however often outlines all but touch; gaps closed with what lies in them, and no others; what a file can cost, in memory and in time, and that what would cost more is refused; areas that overlap refused, and those that touch taken |
-| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
+| Names and letters in files | the name of a country where there is most room for it, and from when on it fits; the same names in the same order, however they are given; every sample of a letter as far from its outline as it says |
+| Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, typefaces, names, letters and areas in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

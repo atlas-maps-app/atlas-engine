@@ -1,0 +1,10 @@
+# A pass that the driver refused to make counts as made, and as what it was to be.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nothing_is_made_from_what_is_gone
+--- find
+        let result = (next().vkCreateRenderPass)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+--- replace
+        let result = (next().vkCreateRenderPass)(device, info, alloc, out);
+        if result != VK_INCOMPLETE {
+--- end

@@ -1,0 +1,8 @@
+# The last bytes of a table that do not fill a word are not in its sum.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+table.chunks(4).fold
+--- replace
+table.chunks_exact(4).fold
+--- end

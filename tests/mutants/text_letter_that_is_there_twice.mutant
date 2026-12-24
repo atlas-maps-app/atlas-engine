@@ -1,0 +1,8 @@
+# The same character may be there twice.
+file: crates/atlas_text/src/lib.rs
+killed-by: -p atlas_text a_typeface_has_closed_letters_in_their_order
+--- find
+two[0].0 < two[1].0
+--- replace
+two[0].0 <= two[1].0
+--- end

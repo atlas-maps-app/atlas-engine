@@ -1,0 +1,8 @@
+# A file whose last bytes are missing is one with more after its end.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+if size + 4 > (file.len() - r.at) as u64 {
+--- replace
+if size > (file.len() - r.at) as u64 {
+--- end

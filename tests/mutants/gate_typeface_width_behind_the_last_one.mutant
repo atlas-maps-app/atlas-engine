@@ -1,0 +1,8 @@
+# Letters that are as wide as the last one that has a width get the number behind it.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+2 * glyph.min(metrics - 1)
+--- replace
+2 * glyph.min(metrics)
+--- end

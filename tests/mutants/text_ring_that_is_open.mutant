@@ -1,0 +1,9 @@
+# A ring that does not end where it began is let in.
+file: crates/atlas_text/src/lib.rs
+killed-by: -p atlas_text a_typeface_has_closed_letters_in_their_order
+--- find
+            if last != first {
+                return false;
+            }
+--- replace
+--- end

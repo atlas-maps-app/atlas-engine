@@ -1,0 +1,8 @@
+# A country is called as comes first of all that its towns say, not as most of them do.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+said.iter().rev().max_by_key(|(_, times)| **times)
+--- replace
+said.iter().next()
+--- end

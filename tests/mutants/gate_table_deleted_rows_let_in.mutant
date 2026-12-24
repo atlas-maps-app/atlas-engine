@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/table.rs
 killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
 --- find
-if row[0] != b' ' {
+            b'*' => return refuse(start, Why::Unsupported("a row that was deleted")),
 --- replace
-if row[0] == 0 {
+            b'*' => {}
 --- end

@@ -11,7 +11,7 @@ use crate::reference::screen_ray;
 use crate::{Rng, SUN, Shot, engine, source};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
-use atlas_frame::{Features, Frame, OutputMode, Sky, View};
+use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_geo::mosaic::{Builder, Cover, Mosaic, STEPS, Size};
 use atlas_geo::strokes::Strokes;
 use atlas_geo::{Areas, Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
@@ -558,7 +558,7 @@ pub fn engine_with(world: &World, size: Pixels) -> Engine {
 /// A frame as an application builds it, with the land of `world` or without any.
 pub fn land_frame(view: &View, world: Option<&World>, settings: Settings) -> Frame {
     let mut frame = Frame::new();
-    let scene = Scene { sky: Sky::default(), land: world.map(|world| &world.land) };
+    let scene = Scene { land: world.map(|world| &world.land), ..Scene::default() };
     build_frame_with(&mut frame, view, &scene, &settings).expect("frame");
     frame
 }

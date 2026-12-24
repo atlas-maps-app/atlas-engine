@@ -1,0 +1,8 @@
+# What is called something beyond a pole is at the pole.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+Place::new(lat, lon)
+--- replace
+Place::new(lat.clamp(-90 * Place::DEGREE, 90 * Place::DEGREE), lon)
+--- end

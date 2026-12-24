@@ -17,21 +17,27 @@
 #![forbid(unsafe_code)]
 
 mod inflate;
+mod letters;
 mod mosaic;
+mod names;
 pub mod osm;
 mod reader;
 mod shapefile;
 mod strokes;
 mod sums;
 mod table;
+mod typeface;
 mod zip;
 
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
+pub use letters::letters;
 pub use mosaic::mosaic;
-pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_lines};
+pub use names::names;
+pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, shapefile_points};
 pub use strokes::strokes;
-pub use table::{Row, table};
+pub use table::{Row, table, table_without_breaks};
+pub use typeface::typeface;
 pub use zip::unzip;
 
 /// Input that is not let in.

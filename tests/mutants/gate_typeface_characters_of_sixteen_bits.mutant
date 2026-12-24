@@ -1,0 +1,8 @@
+# Of a character beyond the first 65,536 only the last 16 bits count.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+let Ok(character) = u16::try_from(u32::from(character)) else { return Ok(None) };
+--- replace
+let character = u32::from(character) as u16;
+--- end

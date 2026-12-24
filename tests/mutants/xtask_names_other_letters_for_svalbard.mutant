@@ -1,0 +1,9 @@
+# One table has other letters for Svalbard, and the name of Norway may stand there.
+file: xtask/src/names.rs
+killed-by: -p xtask a_part_with_towns_of_its_own_is_no_place_for_the_name_of_the_whole
+--- find
+        "NSV" => "SJM",
+
+--- replace
+
+--- end

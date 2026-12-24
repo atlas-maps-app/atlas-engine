@@ -1,0 +1,9 @@
+# Typefaces whose outlines take more than 128 KB say in four bytes where each begins. Those beyond
+# 65,536 are found somewhere else.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_outlines_are_found_wherever_they_are
+--- find
+            true => usize::from(self.number(self.begins.at, 2 * i)) << 16 | usize
+--- replace
+            true => usize::from(self.number(self.begins.at, 2 * i)) << 8 | usize
+--- end

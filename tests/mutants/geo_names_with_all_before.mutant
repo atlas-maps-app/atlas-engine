@@ -1,0 +1,8 @@
+# The text of a name begins with those of all names before it.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+begin = head.end as usize;
+--- replace
+begin = begin.min(head.end as usize);
+--- end

@@ -1,0 +1,8 @@
+# What is behind the end of the names is not looked at.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+if end + 4 != file.len() {
+--- replace
+if end + 4 > file.len() {
+--- end

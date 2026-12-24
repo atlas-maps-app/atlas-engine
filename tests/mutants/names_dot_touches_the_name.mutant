@@ -1,0 +1,8 @@
+# The name of a town begins right behind its dot.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+                write(DOT, GAP)?;
+--- replace
+                write(DOT, 0)?;
+--- end

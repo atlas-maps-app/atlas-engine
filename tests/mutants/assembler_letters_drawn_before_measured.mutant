@@ -1,0 +1,8 @@
+# A letter is drawn before one looks how large its image is, which can be some gigabytes.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+to - from >= i64::from(u8::MAX) + 2
+--- replace
+to < from
+--- end

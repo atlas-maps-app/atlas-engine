@@ -1,0 +1,8 @@
+# The mark stands before the names of countries, not before those of towns.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+            if name.kind == Kind::Town {
+--- replace
+            if name.kind == Kind::Country {
+--- end

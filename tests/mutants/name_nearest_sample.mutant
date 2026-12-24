@@ -1,0 +1,8 @@
+# Between two samples the first of them counts.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it
+--- find
+    vec2 part = place - vec2(whole);
+--- replace
+    vec2 part = vec2(0.0);
+--- end

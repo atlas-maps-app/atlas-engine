@@ -1,0 +1,10 @@
+# A point north of the equator is one that is east of Greenwich.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_points_come_out_as_they_went_in
+--- find
+        let (lon, lat) = (r.f64()?, r.f64()?);
+        let Some(place)
+--- replace
+        let (lat, lon) = (r.f64()?, r.f64()?);
+        let Some(place)
+--- end

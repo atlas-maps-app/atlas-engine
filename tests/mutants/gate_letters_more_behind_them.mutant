@@ -1,0 +1,8 @@
+# What is behind the end of the letters is not looked at.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+if end + 4 != file.len() {
+--- replace
+if end + 4 > file.len() {
+--- end

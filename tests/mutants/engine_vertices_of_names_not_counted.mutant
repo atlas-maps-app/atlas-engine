@@ -1,0 +1,8 @@
+# With names a frame may have more vertices than can be counted.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test names_life e2e_a_frame_with_names_that_do_not_fit_is_refused
+--- find
+ + MAX_PACKETS as u64) + names::MAX_VERTICES > 
+--- replace
+ + MAX_PACKETS as u64) > 
+--- end

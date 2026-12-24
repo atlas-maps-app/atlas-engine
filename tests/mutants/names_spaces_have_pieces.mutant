@@ -1,0 +1,8 @@
+# A space is drawn like a letter.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+                if !letters.at(letter).samples.is_empty() {
+--- replace
+                if letters.at(letter).advance > 0 {
+--- end

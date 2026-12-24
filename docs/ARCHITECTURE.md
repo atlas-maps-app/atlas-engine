@@ -9,6 +9,8 @@ atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
+atlas_text      outlines and images of letters                (no unsafe)
+atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -19,21 +21,23 @@ atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 assembler       makes the world's files; does not ship        (no unsafe)
-assets          what it made: land, lakes, ice, rivers, borders
+assets          what it made: land, lakes, ice, rivers, borders, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, later
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
 roads, terrain, buildings, ...) never see Vulkan: they turn a `View` into what a
 `Frame` holds, and say what their programs can execute. The engine executes it. It
-knows both parts by name, and they have little in common: the globe is one draw whose
-program depends on the settings, the land is many draws with up to five programs that
-never change. Lakes and ice came as more tiles of the same kind (`Layer`), rivers and borders
-as tiles of another kind (`Line`) that are chosen with them, and none as a third part. A table
-of parts was meant to replace the names when the second one arrived. What it
-has to say about each will be clear when there is a third that is unlike both.
+knows the three parts by name, and they have little in common. The globe is one draw whose
+program depends on the settings. The land is many draws with up to five programs that
+never change, before the globe, in parts of the pass of its own. Names are many draws with one
+program, after the globe, over what it has drawn. Lakes and ice came as more tiles of the same kind
+(`Layer`), rivers and borders as tiles of another kind (`Line`) that are chosen with them. A table
+of parts was meant to replace the names when the second one arrived, and then when a third one
+did. With three of them there is still nothing that such a table would say more shortly than the
+engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
@@ -42,16 +46,17 @@ has to say about each will be clear when there is a third that is unlike both.
 
 ```
 Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ──► Engine::render ──► display
-                       parts emit        ≤5 x 128 tiles}         check packets;       or
-                       packets, tiles    fixed arrays,           pipelines from a     pixels
-                                         no heap, no GPU         bounded cache;
-                                                                 record; submit
+                       parts emit        ≤5 x 128 tiles,         check packets;       or
+                       packets, tiles,   ≤128 names}             pipelines from a     pixels
+                       names             fixed arrays,           bounded cache;
+                                         no heap, no GPU         record; submit
 ```
 
 1. **Build** (`atlas_engine::build_frame_with`): every enabled part adds what it
    draws to a `Frame`. A packet is a pipeline key (shader id + the shader's
    settings), up to 128 bytes of push constants and a vertex count. A tile of land, lakes,
-   ice or lines says which corners it has and, in 20 bytes, where it is. No
+   ice or lines says which corners it has and, in 20 bytes, where it is. A name says which letters
+   it has and, in 28 bytes, where it is, how large, and how clear. No
    allocation, no Vulkan calls. What the frame will cost is known before
    anything is submitted. The frame records the size and output it was built
    for.
@@ -101,12 +106,13 @@ Four levels, all in use:
    changes with time for a disabled part is left out of the packet as well.
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
-   without ice has none of the ice's programs, and one without lines no image for them.
+   without ice has none of the ice's programs, and one without lines no image for them. It is the
+   same with `Engine::set_names(None)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
-without land in the picture a frame is the one it always was, as one without ice, or without
-lines, is that of a world without any.
+without land in the picture a frame is the one it always was, as one without ice, lines or names
+is that of a world without any.
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
 its own, as the land is, could have a cargo feature in `atlas_engine` for that.
@@ -136,11 +142,12 @@ setting of the program:
 The two with few steps per colour are dithered, so that slow gradients show no
 bands (`docs/parts/output.md`).
 
-The globe is the last to draw, so the transform is folded into its program: one
-write per pixel. That is the cheapest possible frame on a tile-based GPU, and the
-frame builder will keep choosing it whenever no later pass needs the linear image. The
+The globe draws every pixel once and nothing needs the linear image after it, so the transform is
+folded into its program: one write per pixel. That is the cheapest possible frame on a tile-based
+GPU, and the frame builder will keep choosing it whenever no later pass needs the linear image. The
 land does not change it. It comes before, as a mask that the globe's program reads, and so do
-lines.
+lines. Names come after it, and go over the picture as it is stored: they have their colours in
+the values of each output.
 
 ## Vulkan
 
@@ -162,15 +169,16 @@ lines.
 One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
-of ZIP archives, areas and lines out of shapefiles, columns out of the tables beside them, and
-nodes, ways and relations out of OpenStreetMap's files (`docs/parts/gate.md`).
+of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
+nodes, ways and relations out of OpenStreetMap's files, and outlines of letters out of typefaces
+(`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
 assembler, which cuts them into tiles and simplifies them for each level of detail → a
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
-strictly as anything else, and `atlas_land` draws it (`docs/parts/land.md`,
-`docs/parts/lines.md`).
+strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
+`docs/parts/lines.md`, `docs/parts/names.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

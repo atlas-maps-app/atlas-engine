@@ -1,0 +1,8 @@
+# A letter that is to be as wide as one of its parts has a width of its own.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+who = if flags & AS_WIDE != 0 { Some(part) } else { who };
+--- replace
+who = if flags & AS_WIDE != 0 && part > self.glyphs { Some(part) } else { who };
+--- end

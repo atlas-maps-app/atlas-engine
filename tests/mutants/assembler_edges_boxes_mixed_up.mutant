@@ -1,0 +1,8 @@
+# The two halves of a box are taken for each other.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --lib room_is_as_far_as_the_nearest_of_all_edges
+--- find
+[(2 * n + 1, first, half), (2 * n + 2, half, end)]
+--- replace
+[(2 * n + 2, first, half), (2 * n + 1, half, end)]
+--- end

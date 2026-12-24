@@ -1,0 +1,8 @@
+# A letter of a country's name is taken for a pixel narrower than it is.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_name_stands_where_there_is_most_room_for_it
+--- find
+const LETTER: f64 = 9.4;
+--- replace
+const LETTER: f64 = 8.4;
+--- end

@@ -1,0 +1,8 @@
+# The program goes on without the letters that somebody named.
+file: crates/atlas_app/src/names.rs
+killed-by: -p atlas_app --test names e2e_names_have_their_switch_and_their_files
+--- find
+if args.names.is_some() || args.letters.is_some() => Err(why)
+--- replace
+if args.names.is_some() => Err(why)
+--- end

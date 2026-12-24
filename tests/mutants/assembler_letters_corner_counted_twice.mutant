@@ -1,0 +1,8 @@
+# Where two pieces meet at the height of a place, both are counted.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_overlap_are_one_letter
+--- find
+let up = from[1] <= at[1] && at[1] < to[1];
+--- replace
+let up = from[1] <= at[1] && at[1] <= to[1];
+--- end

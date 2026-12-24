@@ -1,0 +1,8 @@
+# Behind a name there may be spaces.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+name.text.split(' ').any(str::is_empty)
+--- replace
+name.text.trim_end().split(' ').any(str::is_empty)
+--- end

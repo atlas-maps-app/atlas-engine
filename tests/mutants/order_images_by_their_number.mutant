@@ -1,0 +1,8 @@
+# Two passes are unlike if a part uses another image, though it is one of the same kind.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
+--- find
+                    [format, samples].into_iter().for_each(&mut add);
+--- replace
+                    [format, samples, image.attachment].into_iter().for_each(&mut add);
+--- end

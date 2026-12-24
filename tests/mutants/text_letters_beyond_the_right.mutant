@@ -1,0 +1,8 @@
+# A letter may reach beyond its image on the right.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+ || i % width == width - 1;
+--- replace
+;
+--- end

@@ -1,0 +1,10 @@
+# Names that are switched off stay in the memory of the GPU.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test names e2e_window_switches_the_names
+--- find
+            self.engine.set_names(new.as_ref().map(|(_, words)| words)).map_err(|e| e.to_string())?;
+--- replace
+            if new.is_some() {
+                self.engine.set_names(new.as_ref().map(|(_, words)| words)).map_err(|e| e.to_string())?;
+            }
+--- end

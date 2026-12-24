@@ -26,6 +26,7 @@ atlas_land.workspace = true
 atlas_gate.workspace = true
 atlas_engine.workspace = true
 atlas_measure.workspace = true
+atlas_names.workspace = true
 atlas_png.workspace = true
 atlas_window.workspace = true
 
@@ -33,6 +34,7 @@ atlas_window.workspace = true
 e2e.workspace = true
 # Another land than the one that ships.
 atlas_assembler.workspace = true
+atlas_text.workspace = true
 
 [lints]
 workspace = true

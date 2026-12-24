@@ -1,0 +1,8 @@
+# A name takes room from others only as far as it is seen: two that are half there are on top of each other.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_that_are_shown_can_be_read
+--- find
+            taken[count] = Taken { at: around, own };
+--- replace
+            taken[count] = Taken { at: around, own: (2.0 * own - 1.0).clamp(0.0, 1.0) };
+--- end

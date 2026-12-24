@@ -1,0 +1,8 @@
+# A mark without any ink is in no place: that is no number.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words what_cannot_be_written_is_refused
+--- find
+    (sum > 0).then(|| moment
+--- replace
+    (sum >= 0).then(|| moment
+--- end

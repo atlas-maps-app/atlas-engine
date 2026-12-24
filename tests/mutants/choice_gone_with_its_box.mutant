@@ -1,0 +1,8 @@
+# A name is gone as soon as its box has left the picture, though an accent or the halo is still in it.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_come_and_go_gradually
+--- find
+            if clear > 0.0 && beside < NEAR {
+--- replace
+            if clear > 0.0 && beside < 0.0 {
+--- end

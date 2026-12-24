@@ -1,0 +1,8 @@
+# What names cost is not told: what is sent for them is missing.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_names_cost_what_they_say
+--- find
+            stats.push_constant_bytes += bytes;
+--- replace
+            stats.push_constant_bytes += 0;
+--- end

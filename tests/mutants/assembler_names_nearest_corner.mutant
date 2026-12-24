@@ -1,0 +1,8 @@
+# It is as far to a coast as to the nearest corner of it, not to the nearest place on it.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_the_end_of_the_map_is_no_coast
+--- find
+(along.dot(there) / along.dot(along)).clamp(0.0, 1.0)
+--- replace
+(along.dot(there) / along.dot(along)).clamp(0.0, 1.0).round()
+--- end

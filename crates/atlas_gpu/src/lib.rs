@@ -67,7 +67,7 @@ pub enum GpuError {
     /// An argument that Vulkan would not accept was refused before the call.
     InvalidArgument(&'static str),
     /// The frame was built for another target size or output than the engine's,
-    /// or with another land.
+    /// or with another land or other names.
     FrameMismatch,
     /// An earlier error left the engine in a state it cannot continue from.
     Failed,
@@ -96,7 +96,7 @@ impl core::fmt::Display for GpuError {
             Self::VulkanTooOld(v) => write!(f, "Vulkan 1.1 is required, found {}.{}", VK_API_VERSION_MAJOR(*v), VK_API_VERSION_MINOR(*v)),
             Self::TargetTooLarge { max } => write!(f, "render target too large: this device supports at most {max} pixels per side"),
             Self::InvalidArgument(what) => write!(f, "invalid argument: {what}"),
-            Self::FrameMismatch => write!(f, "the frame was built for another target size or output, or with another land"),
+            Self::FrameMismatch => write!(f, "the frame was built for another target size or output, or with another land or other names"),
             Self::Failed => write!(f, "the engine stopped after an earlier Vulkan error"),
         }
     }
@@ -316,7 +316,9 @@ fn choose_by_wishes(types: &[VkMemoryType], type_bits: u32, required: u32, wishe
 /// after the use of the target before, and before the copy out of it.
 const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
     [
-        // The previous frame's copy must finish before this frame clears.
+        // The previous frame's copy must finish before this frame clears. (What
+        // is drawn over a picture reads that, too, but only what the pass itself
+        // has cleared and drawn before, which it keeps in order.)
         VkSubpassDependency {
             srcSubpass: VK_SUBPASS_EXTERNAL,
             dstSubpass: subpass,
@@ -366,8 +368,9 @@ pub struct SwapchainDesc {
     pub present_mode: u32,
 }
 
-/// A pipeline that draws without vertex buffers, blending or depth: the
-/// shape of every screen-covering pass.
+/// A pipeline that draws without vertex buffers or depth: the shape of every
+/// screen-covering pass, and of what is drawn over one
+/// ([`Gpu::create_over_pipeline`]).
 pub struct ScreenPipelineDesc<'a> {
     /// The programs of the two stages, in SPIR-V.
     pub vert: &'a [u32],
@@ -392,6 +395,9 @@ enum Paints {
     /// Its fragment shader writes two numbers. Of all that is written to a pixel the
     /// most remains, of each of the two.
     Most,
+    /// Its fragment shader writes a colour that hides what is there to a part, which is its
+    /// fourth number. The colour is multiplied with that part already.
+    Over,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -940,8 +946,10 @@ impl Gpu {
         self.w.as_ref()
     }
 
-    /// Whether `format` can be a colour attachment (optimal tiling). `false`
-    /// for a number that is not a format this crate knows.
+    /// Whether `format` can be a colour attachment (optimal tiling), and be drawn over with
+    /// something that lets what is there shine through. `false` for a number that is not a format
+    /// this crate knows. (Vulkan promises both for all formats of this engine but one, whose ten
+    /// bits of blue come first.)
     pub fn can_render_to(&self, format: u32) -> bool {
         if !known_format(format) {
             return false;
@@ -949,7 +957,8 @@ impl Gpu {
         let mut props = VkFormatProperties::zeroed();
         // SAFETY: valid physical device, a valid format and an out-pointer.
         unsafe { (self.i.vkGetPhysicalDeviceFormatProperties)(self.physical, format, &mut props) };
-        props.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT != 0
+        const BOTH: u32 = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
+        props.optimalTilingFeatures & BOTH == BOTH
     }
 
     /// Fails unless a `width` x `height` render target fits the device.
@@ -1455,7 +1464,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color => (
+            Paints::Color | Paints::Over => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1466,20 +1475,24 @@ impl Gpu {
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
         let stencil = layer::stencil_state(paints);
-        let blend_attachment = if paints == Paints::Most {
+        // All of what is written, and with it so much of what is there.
+        let mixed = |there, op| VkPipelineColorBlendAttachmentState {
+            blendEnable: VK_TRUE,
+            srcColorBlendFactor: VK_BLEND_FACTOR_ONE,
+            dstColorBlendFactor: there,
+            colorBlendOp: op,
+            srcAlphaBlendFactor: VK_BLEND_FACTOR_ONE,
+            dstAlphaBlendFactor: there,
+            alphaBlendOp: op,
+            colorWriteMask: writes,
+        };
+        let blend_attachment = match paints {
             // (The factors are of no meaning then.)
-            VkPipelineColorBlendAttachmentState {
-                blendEnable: VK_TRUE,
-                srcColorBlendFactor: VK_BLEND_FACTOR_ONE,
-                dstColorBlendFactor: VK_BLEND_FACTOR_ONE,
-                colorBlendOp: VK_BLEND_OP_MAX,
-                srcAlphaBlendFactor: VK_BLEND_FACTOR_ONE,
-                dstAlphaBlendFactor: VK_BLEND_FACTOR_ONE,
-                alphaBlendOp: VK_BLEND_OP_MAX,
-                colorWriteMask: writes,
+            Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
+            Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
+            Paints::Color | Paints::Counts | Paints::Counted { .. } => {
+                VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
             }
-        } else {
-            VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
         };
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: 1,

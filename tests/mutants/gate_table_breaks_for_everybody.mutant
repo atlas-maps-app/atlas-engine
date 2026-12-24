@@ -1,0 +1,8 @@
+# Line breaks are left out for those as well who have not asked for that, and are not told.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_line_breaks_behind_texts_are_left_out_and_counted
+--- find
+rows(file, texts, numbers, false)
+--- replace
+rows(file, texts, numbers, true)
+--- end

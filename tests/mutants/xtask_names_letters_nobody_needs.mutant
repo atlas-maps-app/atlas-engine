@@ -1,0 +1,8 @@
+# The letters of names that are written in another way ship as well.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+names.iter().flat_map(|name| name.text.chars()).chain([DOT])
+--- replace
+characters.iter().copied().filter(|c| face.letter(*c).is_some()).chain([DOT])
+--- end

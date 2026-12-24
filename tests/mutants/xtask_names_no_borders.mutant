@@ -1,0 +1,8 @@
+# Names of countries are placed as if there were no borders between them.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+&Edges::new(&land, &borders)
+--- replace
+&Edges::new(&land, &atlas_geo::Lines::new(Vec::new(), Vec::new(), Vec::new()).unwrap())
+--- end

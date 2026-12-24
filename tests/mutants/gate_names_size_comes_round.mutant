@@ -1,0 +1,8 @@
+# How long a file of very many names is comes round in 32 bits, and is little.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_memory_for_names_is_bounded_by_the_caller
+--- find
+let size = NAME * u64::from(count) + u64::from(texts);
+--- replace
+let size = u64::from((NAME as u32).wrapping_mul(count).wrapping_add(texts));
+--- end

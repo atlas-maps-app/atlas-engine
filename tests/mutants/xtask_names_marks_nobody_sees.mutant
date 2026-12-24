@@ -1,0 +1,8 @@
+# A mark that nobody sees stays in a name, and towns that say it are not counted with the others.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+text.replace('\u{200e}', "").split_whitespace()
+--- replace
+text.split_whitespace()
+--- end

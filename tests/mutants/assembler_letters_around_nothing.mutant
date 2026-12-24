@@ -1,0 +1,8 @@
+# A letter whose outlines go around nothing has an image without an end.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+if edges.is_empty() {
+--- replace
+if letter.outline.is_empty() {
+--- end

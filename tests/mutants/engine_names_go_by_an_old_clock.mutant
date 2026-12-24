@@ -1,0 +1,9 @@
+# How long names may take to go counts from when the last picture was drawn.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_the_wait_for_names_to_go_begins_when_they_are_told_to
+--- find
+        if self.names.is_some() {
+            self.start_clock();
+--- replace
+        if self.names.is_some() {
+--- end

@@ -1,0 +1,8 @@
+# Programs that need numbers alone get room for a mask that nobody gives them.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test names_life e2e_names_are_made_of_these_objects
+--- find
+self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0)
+--- replace
+self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 1)
+--- end

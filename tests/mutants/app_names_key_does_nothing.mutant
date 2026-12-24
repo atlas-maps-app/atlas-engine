@@ -1,0 +1,8 @@
+# The key for names does nothing.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test names e2e_window_switches_the_names
+--- find
+            Key::P => self.toggle_names(),
+--- replace
+            Key::P => self.toggle_ground(Features::NONE),
+--- end

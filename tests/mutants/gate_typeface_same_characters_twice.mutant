@@ -1,0 +1,8 @@
+# Two lists of the same characters may be there, and one of them counts.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+found.replace(start.saturating_add(at as usize)).is_some()
+--- replace
+found.replace(start.saturating_add(at as usize)).is_some_and(|at| at == 0)
+--- end

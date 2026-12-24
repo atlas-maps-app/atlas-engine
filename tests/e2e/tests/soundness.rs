@@ -621,6 +621,7 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
                 for lines in [false, true] {
                     assert!(gpu.create_bindings(bytes, lines).is_err(), "bindings with {bytes} bytes, lines: {lines}");
                 }
+                assert!(gpu.create_word_bindings(bytes).is_err(), "bindings for words with {bytes} bytes");
             }
             assert!(gpu.create_word_buffer(&[]).is_err(), "no words");
             // (Zeros that nobody looks at take no memory.)
@@ -753,7 +754,8 @@ fn handle_types(vk: &str) -> Vec<String> {
 /// though no handle or pointer is involved (SPIR-V is not validated).
 /// It goes into the driver with the pipeline that is made of it, and by no
 /// other way.
-const TRUSTS_ITS_DATA: [&str; 4] = ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline", "create_line_pipeline"];
+const TRUSTS_ITS_DATA: [&str; 5] =
+    ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline", "create_line_pipeline", "create_over_pipeline"];
 
 /// The one function that takes words which are no program: it copies them.
 const TAKES_WORDS: &str = "create_word_buffer";
@@ -812,7 +814,7 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
     for name in ["create_screen_pipeline", "create_swapchain", "swapchain_images", "metal", "android"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
     }
-    for name in [TAKES_WORDS, "create_mask_images", "create_masked_render_pass", "create_bindings"] {
+    for name in [TAKES_WORDS, "create_mask_images", "create_masked_render_pass", "create_bindings", "create_word_bindings"] {
         assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");
     }
     for name in ["create_image", "check_image", "create_host_buffer", "create_push_layout", "wait_idle", "stats"] {

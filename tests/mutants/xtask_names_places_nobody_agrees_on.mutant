@@ -1,0 +1,8 @@
+# The name of a country may stand where others say that it is theirs, though it has other places.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+if all(Class::Own).is_empty() { all(Class::Claimed) } else { all(Class::Own) }
+--- replace
+[all(Class::Own), all(Class::Claimed)].concat()
+--- end

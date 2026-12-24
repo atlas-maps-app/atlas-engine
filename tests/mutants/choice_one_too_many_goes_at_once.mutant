@@ -1,0 +1,8 @@
+# In a picture that is full the last name vanishes as soon as another one begins to come.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_a_picture_that_is_full_changes_gradually
+--- find
+ * left.min(1.0);
+--- replace
+;
+--- end

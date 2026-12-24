@@ -1,0 +1,8 @@
+# What fills a picture is forgotten: no country ever loses its name.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_gate --test names e2e_names_come_out_as_they_went_in
+--- find
+fills: head.fills, place: head.place, text }
+--- replace
+fills: head.fills | 128, place: head.place, text }
+--- end

@@ -1,0 +1,8 @@
+# The caller has said how much memory letters may take, and nobody looks.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_memory_for_letters_is_bounded_by_the_caller
+--- find
+.is_none_or(|bytes| bytes > limit)
+--- replace
+.is_none_or(|bytes| bytes < limit.min(1))
+--- end

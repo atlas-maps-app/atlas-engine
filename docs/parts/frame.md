@@ -1,10 +1,11 @@
 # Frame builder (`atlas_frame`, `atlas_engine`)
 
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
-vertex count) and one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
-borders](lines.md) (which corners, and 20 bytes that say where they are). Parts add to it;
-`Engine::render` executes it. Building a frame performs no heap allocation and no Vulkan call, so
-its cost is known before submission.
+vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
+borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
+[names](names.md) (which letters, and 28 bytes). Parts add to it; `Engine::render` executes it.
+Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
+submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -22,18 +23,19 @@ trusted:
 - Tiles name the land they were made for. The engine refuses them if it has another one
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
-  `…_with_lines_…`).
+  `…_with_lines_…`). It is the same with names, which also must not have a number that is none
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
-  activity and time for the parts that show something there, and the land, if any, with what
-  is on it.
-  `build_frame` takes an ordinary night and no land.
-- `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so
-  many times as wide. It is a number from 1 to 8 (`MAX_DENSITY`): whatever else it is, infinite
-  or none at all, is taken for the nearest of these.
+  activity and time for the parts that show something there, the land, if any, with what
+  is on it, and names, if any.
+  `build_frame` takes an ordinary night, no land and no names.
+- `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
+  times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
+  whatever else it is, infinite or none at all, is taken for the nearest of these.
 - `PipelineKey`: shader id + specialization constants. Keys are normalised so
   settings of disabled parts cannot create pipelines.
 - Pipeline cache: 32 entries, least-recently-used eviction that never evicts a
@@ -49,7 +51,8 @@ trusted:
 
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
-[land](land.md#budget-asserted-by-tests).)
+[land](land.md#budget-asserted-by-tests). With names 28 more, and 28 for each:
+[names](names.md#budget-asserted-by-tests).)
 
 ## Adaptive quality controller
 
@@ -190,12 +193,12 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 
 ## Known flaws
 
-- One render pass and one colour target. All but the land covers the screen, and the
-  land comes before the globe, never after it. Vertex and index buffers, depth and
-  further passes come with the first mesh part.
-- The engine knows both parts by name (`resolve_pipelines` and `pipeline_for` the
-  globe's program, `LandLayer` the land's). A third one needs a new arm in the engine, or
-  the table of parts that would replace them ([architecture](../ARCHITECTURE.md)).
+- One render pass and one colour target. The land comes before the globe, names after it, and
+  nothing in another order. Vertex and index buffers, depth and further passes come with the first
+  mesh part.
+- The engine knows all three parts by name (`resolve_pipelines` and `pipeline_for` the
+  globe's program, `LandLayer` the land's, `NameLayer` those of names). A fourth one needs a new arm
+  in the engine, or the table of parts that would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
   samples. `build_frame` never asks for more than one packet of 32 x 8.

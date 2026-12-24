@@ -1,8 +1,8 @@
-//! Areas and lines out of shapefiles that are written here after ESRI's description of
+//! Areas, lines and points out of shapefiles that are written here after ESRI's description of
 //! the format (1998), right and with one thing wrong.
 #![forbid(unsafe_code)]
 
-use atlas_gate::{Refused, Why, shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, unzip};
+use atlas_gate::{Refused, Why, shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, shapefile_points, unzip};
 use atlas_geo::{Areas, Lines, Place};
 use atlas_measure::{AllocScope, CountingAlloc};
 
@@ -57,7 +57,21 @@ fn shapefile(shapes: &Shapes<Corner>) -> Vec<u8> {
 }
 
 fn shapefile_of(kind: u32, shapes: &Shapes<Corner>) -> Vec<u8> {
-    let shapes: Vec<u8> = shapes.iter().enumerate().flat_map(|(i, rings)| shape(kind, i as u32 + 1, rings)).collect();
+    whole(kind, shapes.iter().enumerate().flat_map(|(i, rings)| shape(kind, i as u32 + 1, rings)).collect())
+}
+
+/// A point has no box around it: its kind and where it is.
+fn shapefile_of_points(points: &[Corner]) -> Vec<u8> {
+    let point = |(i, (lon, lat)): (usize, &Corner)| {
+        let mut out = [i as u32 + 1, 10].map(u32::to_be_bytes).concat();
+        out.extend(1u32.to_le_bytes());
+        out.extend([*lon, *lat].map(f64::to_le_bytes).concat());
+        out
+    };
+    whole(1, points.iter().enumerate().flat_map(point).collect())
+}
+
+fn whole(kind: u32, shapes: Vec<u8>) -> Vec<u8> {
     let mut out = 9994u32.to_be_bytes().to_vec();
     out.extend([0; 20]);
     out.extend((50 + shapes.len() as u32 / 2).to_be_bytes());
@@ -537,5 +551,118 @@ fn e2e_memory_for_lines_is_bounded_by_the_file() {
         assert_eq!((accepted, times), (sound, 3));
         assert!(bytes * 10 <= file.len() * 7, "{bytes} for {}", file.len());
     }
+    assert_eq!(measure(&[0; 1000]), (false, 0, 0));
+}
+
+#[test]
+fn e2e_points_come_out_as_they_went_in() {
+    let mut r = Random(1569);
+    for n in 0..200 {
+        let count = r.below(300) as usize;
+        let steps: Vec<(i32, i32)> = (0..count).map(|_| (r.within(180 * Place::DEGREE), r.within(90 * Place::DEGREE))).collect();
+        // Up to 0.4 steps beside the place, as numbers in files are. Now and then the same one twice.
+        let mut points: Vec<Corner> = Vec::new();
+        let mut expected: Vec<Place> = Vec::new();
+        for (lon, lat) in steps {
+            for _ in 0..1 + r.below(8) / 7 {
+                let beside = |r: &mut Random, steps: i32| (f64::from(steps) + f64::from(r.within(400)) / 1000.0) / 1e7;
+                points.push((beside(&mut r, lon), beside(&mut r, lat)));
+                expected.push(Place::new(lat, lon).unwrap());
+            }
+        }
+        let file = shapefile_of_points(&points);
+        assert_eq!(shapefile_points(&file), Ok(expected), "file {n}");
+        // They are neither lines nor areas, and those are no points.
+        assert_eq!(shapefile_lines(&file).err(), Some(Refused { at: 32, why: Why::Unsupported("shapes that are not lines") }));
+        assert_eq!(shapefile_areas(&file).err(), Some(Refused { at: 32, why: Why::Unsupported("shapes that are not areas") }));
+    }
+}
+
+#[test]
+fn e2e_every_broken_rule_of_a_shapefile_of_points_is_named() {
+    let good = shapefile_of_points(&[(5.3, 60.4), (-0.1, 51.5), (18.4, -33.9)]);
+    assert_eq!(shapefile_points(&good).unwrap(), [(5.3, 60.4), (-0.1, 51.5), (18.4, -33.9)].map(place));
+    // The second one: its number, its size, its kind, east and north.
+    let second = 100 + 28;
+    let (bad, rare) = (Why::Malformed, Why::Unsupported);
+    let little = |n: u32| n.to_le_bytes().to_vec();
+    let big = |n: u32| n.to_be_bytes().to_vec();
+    let number = |n: f64| n.to_le_bytes().to_vec();
+    let nowhere = bad("a point that is not on the globe");
+    let contradiction = bad("a size that contradicts itself");
+    type Changes = Vec<(usize, Vec<u8>)>;
+    let changes: Vec<(&str, usize, Changes, Why)> = vec![
+        ("another number at the beginning", 0, vec![(0, big(9995))], bad("something else than a shapefile")),
+        ("a larger size", good.len(), vec![(24, big(good.len() as u32 / 2 + 1))], Why::Truncated),
+        ("a smaller size", good.len() - 2, vec![(24, big(good.len() as u32 / 2 - 1))], bad("more after the end")),
+        ("another version", 28, vec![(28, little(999))], rare("another version than 1000")),
+        ("a file of lines", 32, vec![(32, little(3))], rare("shapes that are not points")),
+        ("a file of points with heights", 32, vec![(32, little(11))], rare("shapes that are not points")),
+        ("a file of clouds of points", 32, vec![(32, little(8))], rare("shapes that are not points")),
+        ("a point left out", second, vec![(second, big(3))], bad("shapes that are not in order")),
+        ("a point twice", second, vec![(second, big(1))], bad("shapes that are not in order")),
+        ("a point of 8 GB", second + 4, vec![(second + 4, big(!0))], bad("a shape that is larger than the file")),
+        ("a point two bytes smaller", second + 4, vec![(second + 4, big(9))], contradiction),
+        ("a point as large as two", second + 4, vec![(second + 4, big(24))], contradiction),
+        ("a shape that is nothing", second + 8, vec![(second + 8, little(0))], rare("a shape that is not a point")),
+        ("a line among the points", second + 8, vec![(second + 8, little(3))], rare("a shape that is not a point")),
+        ("no number", second + 12, vec![(second + 12, number(f64::NAN))], nowhere),
+        ("no finite number", second + 12, vec![(second + 20, number(f64::NEG_INFINITY))], nowhere),
+        ("a longitude of -180.0000001", second + 12, vec![(second + 12, number(-180.000_000_1))], nowhere),
+        ("a latitude of 90.0000001", second + 12, vec![(second + 20, number(90.000_000_1))], nowhere),
+    ];
+    for (name, at, changes, why) in &changes {
+        let mut file = good.clone();
+        for (at, bytes) in changes {
+            assert_ne!(file[*at..at + bytes.len()], bytes[..], "{name}: no change");
+            file[*at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        assert_eq!(shapefile_points(&file), Err(Refused { at: *at, why: *why }), "{name}");
+    }
+    // A file without points is one, and points may be at the poles and at the date line.
+    assert_eq!(shapefile_points(&shapefile_of_points(&[])), Ok(vec![]));
+    let edges = [(-180.0, -90.0), (180.0, 90.0), (0.0, 90.0)];
+    assert_eq!(shapefile_points(&shapefile_of_points(&edges)).unwrap(), edges.map(place));
+    // Whatever is cut off, it is missed.
+    for end in 0..good.len() {
+        assert_eq!(shapefile_points(&good[..end]), Err(Refused { at: end, why: Why::Truncated }), "{end} bytes of it");
+    }
+}
+
+#[test]
+fn e2e_a_damaged_shapefile_gives_points_or_nothing() {
+    let mut r = Random(7);
+    let points: Vec<Corner> = (0..100).map(|_| (f64::from(r.within(179)) + 0.25, f64::from(r.within(89)) + 0.125)).collect();
+    let good = shapefile_of_points(&points);
+    let before = shapefile_points(&good).unwrap();
+    let mut file = good.clone();
+    let (mut accepted, mut other) = (0, 0);
+    for bit in 0..8 * good.len() {
+        file[bit / 8] ^= 1 << (bit % 8);
+        if let Ok(places) = shapefile_points(&file) {
+            accepted += 1;
+            // One bit moves one point, or none if it is one of the box around them, or too small to matter.
+            let moved = places.iter().zip(&before).filter(|(a, b)| a != b).count();
+            assert!(places.len() == 100 && moved <= 1, "bit {bit}: {} points, {moved} moved", places.len());
+            other += moved;
+        }
+        file[bit / 8] ^= 1 << (bit % 8);
+    }
+    assert!(other > 1000 && accepted > other && accepted < 8 * good.len(), "{accepted} of {}, {other} are others", 8 * good.len());
+}
+
+#[test]
+fn e2e_memory_for_points_is_bounded_by_the_file() {
+    let measure = |file: &[u8]| {
+        let scope = AllocScope::begin();
+        let result = shapefile_points(file).is_ok();
+        (result, scope.allocs(), scope.bytes() as usize)
+    };
+    let many = shapefile_of_points(&vec![(1.0, 2.0); 1000]);
+    // Eight bytes for each.
+    assert_eq!(measure(&many), (true, 1, 8000));
+    let mut absurd = many.clone();
+    absurd[100 + 4..][..4].fill(0xff);
+    assert_eq!(measure(&absurd), (false, 1, 8000));
     assert_eq!(measure(&[0; 1000]), (false, 0, 0));
 }

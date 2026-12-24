@@ -1,0 +1,8 @@
+# The letters go out without saying whose they are and what may be done with them.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+.chain(["places.names", "open_sans.letters", "open_sans.txt"])
+--- replace
+.chain(["places.names", "open_sans.letters"])
+--- end

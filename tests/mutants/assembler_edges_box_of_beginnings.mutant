@@ -1,0 +1,8 @@
+# A box is only as large as the beginnings of its edges reach.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --lib room_is_as_far_as_the_nearest_of_all_edges
+--- find
+edges.iter().flatten().map(|at| numbers(*at))
+--- replace
+edges.iter().map(|edge| numbers(edge[0]))
+--- end

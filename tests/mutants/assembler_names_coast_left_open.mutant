@@ -1,0 +1,8 @@
+# The last piece of a coast, back to its beginning, is forgotten.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_the_end_of_the_map_is_no_coast
+--- find
+(0..ring.len()).map(|i|
+--- replace
+(0..ring.len() - 1).map(|i|
+--- end

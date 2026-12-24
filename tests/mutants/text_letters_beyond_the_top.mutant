@@ -1,0 +1,8 @@
+# A letter may reach beyond the last row of its image.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+i < width || i >= samples.len() - width || 
+--- replace
+i < width || 
+--- end

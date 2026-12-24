@@ -1,0 +1,8 @@
+# A town whose people nobody has counted is larger than all others.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+people.unwrap_or(0.0)
+--- replace
+people.unwrap_or(f64::MAX)
+--- end

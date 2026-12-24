@@ -1,0 +1,8 @@
+# A name may have the rank behind the last one, from which on it would never be seen.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+name.rank > LAST_RANK
+--- replace
+name.rank > LAST_RANK + 1
+--- end

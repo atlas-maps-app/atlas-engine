@@ -1,0 +1,8 @@
+# Letters may be put together from others over only seven levels.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+const DEPTH: u32 = 8;
+--- replace
+const DEPTH: u32 = 7;
+--- end

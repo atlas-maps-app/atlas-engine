@@ -1,0 +1,8 @@
+# What the name of a country hides of its towns counts nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+let mut others: Vec<Other> = towns.iter().map(town).collect();
+--- replace
+let mut others: Vec<Other> = towns.iter().take(0).map(town).collect();
+--- end

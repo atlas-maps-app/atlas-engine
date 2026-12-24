@@ -12,6 +12,7 @@ pub mod failing;
 pub mod land;
 pub mod life;
 pub mod lines;
+pub mod names;
 pub mod reference;
 pub mod shim;
 pub mod source;

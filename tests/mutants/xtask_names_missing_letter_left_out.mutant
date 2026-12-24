@@ -1,0 +1,8 @@
+# A sign that the typeface does not have is left out, and nobody hears of it.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+used.iter().find(|c| face.letter(**c).is_none())
+--- replace
+used.iter().find(|c| c.is_alphabetic() && face.letter(**c).is_none())
+--- end

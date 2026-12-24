@@ -1,0 +1,8 @@
+# Letters are as many pixels large on a dense screen as on any.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+                let push = [size * density, ink[0]
+--- replace
+                let push = [size, ink[0]
+--- end

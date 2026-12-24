@@ -1,0 +1,8 @@
+# Characters are written in 16 bits, and those that need more become others.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test letters e2e_letters_are_read_as_they_were_written
+--- find
+out.extend(u32::from(letter.character).to_le_bytes());
+--- replace
+out.extend(u32::from(u32::from(letter.character) as u16).to_le_bytes());
+--- end

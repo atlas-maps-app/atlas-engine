@@ -1,0 +1,8 @@
+# Every frame with names makes its program anew, and the one before stays.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_names_cost_what_they_say
+--- find
+        if !program.is_null() {
+--- replace
+        if !program.is_null() && to.subpass > 9 {
+--- end

@@ -1,0 +1,8 @@
+# The first place of a ring is forgotten if it only leans to it.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+            if let Some(first) = first {
+--- replace
+            if let Some(first) = first.filter(|_| end == 0) {
+--- end

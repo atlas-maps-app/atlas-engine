@@ -29,6 +29,28 @@ pub fn table<'a, const T: usize, const N: usize>(
     texts: [&str; T],
     numbers: [&str; N],
 ) -> Result<Vec<Row<'a, T, N>>, Refused> {
+    rows(file, texts, numbers, false).map(|(rows, _)| rows)
+}
+
+/// The same of a table in which somebody has typed a line break behind a text. It is left out, one for
+/// a text, with the spaces before it. The second result is how often that was.
+pub fn table_without_breaks<'a, const T: usize, const N: usize>(
+    file: &'a [u8],
+    texts: [&str; T],
+    numbers: [&str; N],
+) -> Result<(Vec<Row<'a, T, N>>, usize), Refused> {
+    rows(file, texts, numbers, true)
+}
+
+/// With how many line breaks were left out.
+type Rows<'a, const T: usize, const N: usize> = (Vec<Row<'a, T, N>>, usize);
+
+fn rows<'a, const T: usize, const N: usize>(
+    file: &'a [u8],
+    texts: [&str; T],
+    numbers: [&str; N],
+    without_breaks: bool,
+) -> Result<Rows<'a, T, N>, Refused> {
     let refuse = |at: usize, why: Why| Err(Refused { at, why });
     let mut r = Reader { input: file, at: 0, short: Why::Truncated };
     if r.bytes(1)? != [3] {
@@ -98,25 +120,31 @@ pub fn table<'a, const T: usize, const N: usize>(
         return refuse(end as usize, Why::Malformed("more after the end"));
     }
     let mut out = Vec::with_capacity(rows as usize);
+    let mut breaks = 0;
     for row in file[begin..end as usize].chunks_exact(length) {
         let start = begin + out.len() * length;
-        if row[0] != b' ' {
-            return refuse(start, Why::Unsupported("a row that was deleted"));
+        match row[0] {
+            b' ' => {}
+            b'*' => return refuse(start, Why::Unsupported("a row that was deleted")),
+            _ => return refuse(start, Why::Malformed("a row that is neither there nor deleted")),
         }
         let mut found = Row { texts: [""; T], numbers: [None; N] };
-        let text = |(at, long): (usize, usize)| {
+        let text = |(at, long): (usize, usize), without_break: bool| {
             let text = core::str::from_utf8(&row[at..at + long]).ok()?.trim_end_matches([' ', '\0']).trim_start_matches(' ');
+            let text = if without_break { text.strip_suffix('\n').map_or(text, |text| text.trim_end_matches(' ')) } else { text };
             (!text.contains(char::is_control)).then_some(text)
         };
         for (to, place) in found.texts.iter_mut().zip(text_at.into_iter().flatten()) {
-            *to = text(place).ok_or(Refused { at: start + place.0, why: Why::Malformed("a text that is none") })?;
+            *to = text(place, without_breaks).ok_or(Refused { at: start + place.0, why: Why::Malformed("a text that is none") })?;
+            breaks += usize::from(row[place.0..place.0 + place.1].contains(&b'\n'));
         }
         for (to, place) in found.numbers.iter_mut().zip(number_at.into_iter().flatten()) {
-            *to = text(place).and_then(number).ok_or(Refused { at: start + place.0, why: Why::Malformed("a number that is none") })?;
+            let number = text(place, false).and_then(number);
+            *to = number.ok_or(Refused { at: start + place.0, why: Why::Malformed("a number that is none") })?;
         }
         out.push(found);
     }
-    Ok(out)
+    Ok((out, breaks))
 }
 
 /// `Some(None)` for no number, `None` for something else.

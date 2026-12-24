@@ -1,0 +1,8 @@
+# Nobody hears that a town that was to be put right is not there.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_wrong_in_the_tables_is_put_right_or_nothing_is_made
+--- find
+            let here = here.ok_or_else(|| format!("names: there is no {wrong} with the number {number}"))?;
+--- replace
+            let Some(here) = here else { continue };
+--- end

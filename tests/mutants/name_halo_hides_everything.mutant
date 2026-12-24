@@ -1,0 +1,8 @@
+# Nothing of what is there is seen through the halo.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+clamp(far + 0.5 + pc.reach, 0.0, 1.0) * pc.halo.a;
+--- replace
+clamp(far + 0.5 + pc.reach, 0.0, 1.0);
+--- end

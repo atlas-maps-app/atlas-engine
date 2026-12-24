@@ -1,0 +1,8 @@
+# Of towns that matter as much the one farther south comes first, whatever they are called.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_in_the_order_in_which_they_matter
+--- find
+.then(one.text.cmp(other.text)).then(one.place.cmp(&other.place))
+--- replace
+.then(one.place.cmp(&other.place)).then(one.text.cmp(other.text))
+--- end

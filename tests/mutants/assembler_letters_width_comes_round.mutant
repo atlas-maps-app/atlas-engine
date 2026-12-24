@@ -1,0 +1,8 @@
+# An image that is 256 samples wide has a width of 0.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+u8::try_from(last - first + 3).map_err(|_| too_large)
+--- replace
+Ok::<u8, &str>((last - first + 3) as u8)
+--- end

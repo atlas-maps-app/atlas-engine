@@ -1,0 +1,8 @@
+# The programs that draw names in the passes of the land stay when it goes.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_and_land_come_and_go_in_any_order
+--- find
+            names.forget(&mut self.gpu, 1);
+--- replace
+            let _ = names;
+--- end

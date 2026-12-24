@@ -1,0 +1,8 @@
+# Whether places and colours are numbers is asked of what names share, not of each.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_a_frame_with_names_that_do_not_fit_is_refused
+--- find
+frame.drawn_names().iter().flat_map(|name| &name.push).chain(&frame.names.push)
+--- replace
+frame.drawn_names().iter().take(1).flat_map(|name| &name.push).chain(&frame.names.push)
+--- end

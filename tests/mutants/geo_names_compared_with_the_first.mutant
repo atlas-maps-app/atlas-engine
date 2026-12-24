@@ -1,0 +1,8 @@
+# A name must not be seen before the first one, but it may be before the one that it follows.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+self.heads.last().is_some_and(|last| last.rank > name.rank)
+--- replace
+self.heads.first().is_some_and(|first| first.rank > name.rank)
+--- end

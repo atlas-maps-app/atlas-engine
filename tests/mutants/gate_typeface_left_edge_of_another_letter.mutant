@@ -1,0 +1,8 @@
+# Letters without a width of their own get the left edge of the next one.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+else { metrics + glyph };
+--- replace
+else { metrics + glyph + 1 };
+--- end

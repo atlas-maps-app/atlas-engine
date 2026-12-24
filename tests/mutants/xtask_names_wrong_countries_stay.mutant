@@ -1,0 +1,9 @@
+# What is wrong in the names of countries is not put right.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+    wrong.countries_put_right(&mut countries)?;
+
+--- replace
+
+--- end

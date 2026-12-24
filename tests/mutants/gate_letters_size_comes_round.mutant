@@ -1,0 +1,8 @@
+# How long a file of very many letters is comes round in 32 bits, and is little.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_memory_for_letters_is_bounded_by_the_caller
+--- find
+let size = LETTER * u64::from(count) + u64::from(samples);
+--- replace
+let size = u64::from((LETTER as u32).wrapping_mul(count).wrapping_add(samples));
+--- end

@@ -1,0 +1,10 @@
+# Before names go one of the two pictures on their way is waited for.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_go_when_no_picture_on_its_way_needs_them
+--- find
+            self.wait_for_all(&mut 0)?;
+            self.drop_names();
+--- replace
+            self.wait_slot(0, &mut 0)?;
+            self.drop_names();
+--- end

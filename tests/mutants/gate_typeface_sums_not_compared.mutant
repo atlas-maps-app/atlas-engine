@@ -1,0 +1,8 @@
+# The sums of the tables are not compared.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+if sum != sum_of(&file[at..end], TABLES[i] == *b"head") {
+--- replace
+if sum != sum_of(&file[at..end], TABLES[i] == *b"head") && at == 0 {
+--- end

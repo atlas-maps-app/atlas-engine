@@ -1,0 +1,8 @@
+# Of towns that are seen from as far away the smaller ones matter more.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_in_the_order_in_which_they_matter
+--- find
+.then(larger.total_cmp(large))
+--- replace
+.then(large.total_cmp(larger))
+--- end

@@ -1,0 +1,8 @@
+# A picture that is no pixel wide has names, and numbers that are none.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_cameras_that_nobody_expects_have_names_or_none
+--- find
+if !last.is_finite() || width == 0.0 {
+--- replace
+if !last.is_finite() {
+--- end

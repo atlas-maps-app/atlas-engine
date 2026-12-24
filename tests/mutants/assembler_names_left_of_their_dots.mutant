@@ -1,0 +1,8 @@
+# The names of towns are taken to be on the left of their dots.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+reach: [DOT, DOT + LETTER_OF_TOWN * long(&town.text)],
+--- replace
+reach: [DOT + LETTER_OF_TOWN * long(&town.text), DOT],
+--- end

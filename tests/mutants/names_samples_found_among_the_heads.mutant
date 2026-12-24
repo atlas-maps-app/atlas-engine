@@ -1,0 +1,8 @@
+# Where samples are is counted from the first of them, not from the first word.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+        let mut first = 4 * heads as u32;
+--- replace
+        let mut first = 0;
+--- end

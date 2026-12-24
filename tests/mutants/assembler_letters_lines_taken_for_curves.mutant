@@ -1,0 +1,8 @@
+# A straight line is taken apart as if it were a curve, into dozens of pieces.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+if curve.over == curve.from { 1 } else { 
+--- replace
+if curve.over == curve.from && curve.from == curve.to { 1 } else { 
+--- end

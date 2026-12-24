@@ -1,0 +1,8 @@
+# Places do not count against what the caller allows.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_a_typeface_costs_no_more_than_the_caller_allows
+--- find
+less(left, count as u32, start)?;
+--- replace
+less(left, (count / 2) as u32, start)?;
+--- end

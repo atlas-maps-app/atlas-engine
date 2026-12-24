@@ -1,0 +1,8 @@
+# What is expected of a test excuses other messages that begin alike.
+file: xtask/src/validate.rs
+killed-by: -p xtask what_the_validation_layer_says_is_found_and_judged
+--- find
+expected.iter().all(|(_, _, message, _)| message != name)
+--- replace
+expected.iter().all(|(_, _, message, _)| name.split('-').next() != message.split('-').next())
+--- end

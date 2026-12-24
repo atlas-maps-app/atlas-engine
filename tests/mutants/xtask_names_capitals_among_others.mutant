@@ -1,0 +1,8 @@
+# Capitals come in the order of their people like other towns.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+if *capital { 1e12 } else { *people }
+--- replace
+if *capital { people.max(1.0) } else { *people }
+--- end

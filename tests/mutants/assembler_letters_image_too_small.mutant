@@ -1,0 +1,8 @@
+# The image of a letter reaches only as far around it as the ink is told apart in depth.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+let reach = f64::from(EDGE);
+--- replace
+let reach = f64::from(255 - EDGE);
+--- end

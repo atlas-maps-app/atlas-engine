@@ -1,0 +1,8 @@
+# The program for names in pictures without land is still for the format of the surface before.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_without_land_move_to_a_surface_of_another_format
+--- find
+                names.forget(&mut self.gpu, 0);
+--- replace
+                names.forget(&mut self.gpu, 1);
+--- end

@@ -1,7 +1,7 @@
 //! The order in which Vulkan objects are used: semaphores, fences, command
 //! buffers, and objects destroyed while the GPU may be using them.
 //!
-//! No validation layer is available on the development machine and a CPU
+//! A validation layer is not at hand everywhere (`xtask validate`), and a CPU
 //! driver forgives every mistake of this kind, so the tests watch the calls
 //! themselves (`atlas_vk::trace::order`). Every test that holds the GPU lock
 //! is checked this way. The first test here drives the engine through the

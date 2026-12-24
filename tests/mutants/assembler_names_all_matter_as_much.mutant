@@ -1,0 +1,8 @@
+# A name that is seen much later is as bad to hide as the first one.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+ranks * (0.25 * (first - later)).exp2()
+--- replace
+ranks * (0.25 * (first - later)).exp2().max(1.0)
+--- end

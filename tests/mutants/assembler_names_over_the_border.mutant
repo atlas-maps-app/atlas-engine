@@ -1,0 +1,14 @@
+# Places that are too close to a border are passed on the way to others, and those may be behind it.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+            {
+                all.push(spot);
+                next.push((x, y));
+            }
+--- replace
+            {
+                all.push(spot);
+            }
+            next.push((x, y));
+--- end

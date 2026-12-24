@@ -5,7 +5,7 @@
 
 use atlas_engine::vulkan_trace::journal;
 use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
-use atlas_frame::{Features, Frame, Layer, Line, Sky, TileDraw, View};
+use atlas_frame::{Features, Frame, Layer, Line, TileDraw, View};
 use atlas_geo::mosaic::{Builder, Cover, Size};
 use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::*;
@@ -83,7 +83,7 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
     assert_eq!(with.live_objects - without.live_objects, 2 + 1 + 1 + 4 + 1);
 
     let settings = Settings { features: WITH_ALL, tier: 1, output: SDR };
-    let scene = Scene { sky: Sky::default(), land: Some(&world.land) };
+    let scene = Scene { land: Some(&world.land), ..Scene::default() };
     let mut frame = Frame::new();
     // Each kind of picture has a program for the globe, which is made when it is first seen.
     for (what, view, _) in views(size) {
@@ -527,6 +527,11 @@ fn e2e_the_image_of_the_lines_lives_inside_of_a_pass() {
             [PAINT, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | PAINT],
             VK_DEPENDENCY_BY_REGION_BIT,
         ),
+        // The part between them keeps the mask, so it has to come after the part that made it: a
+        // pass may not keep an image otherwise (VUID-VkRenderPassCreateInfo-None-10915). This test
+        // expected two dependencies here and none of this kind, which was wrong: the first run
+        // with a validation layer said so. The one from the mask to the last part is still there.
+        dependency([0, 1], [OUTPUT; 2], [0, 0], VK_DEPENDENCY_BY_REGION_BIT),
     ];
     // (What belongs to the last part in a pass without lines, 1, belongs to it here, 2.)
     let mut expected = without.clone();
@@ -537,8 +542,8 @@ fn e2e_the_image_of_the_lines_lives_inside_of_a_pass() {
         ("srcSubpass: 0, dstSubpass: 1, ".to_string(), "srcSubpass: 0, dstSubpass: 2, ".to_string()),
         (format!("srcSubpass: {VK_SUBPASS_EXTERNAL}, dstSubpass: 1, "), format!("srcSubpass: {VK_SUBPASS_EXTERNAL}, dstSubpass: 2, ")),
         (format!("srcSubpass: 1, dstSubpass: {VK_SUBPASS_EXTERNAL}, "), format!("srcSubpass: 2, dstSubpass: {VK_SUBPASS_EXTERNAL}, ")),
-        ("dependencyCount: 4, ".to_string(), "dependencyCount: 6, ".to_string()),
-        ("] }, null, out)".to_string(), format!(", {}, {}] }}, null, out)", theirs[0], theirs[1])),
+        ("dependencyCount: 4, ".to_string(), "dependencyCount: 7, ".to_string()),
+        ("] }, null, out)".to_string(), format!(", {}] }}, null, out)", theirs.join(", "))),
     ] {
         assert_eq!(expected.matches(&from).count(), 1, "{from}\nin\n{expected}");
         expected = expected.replace(&from, &to);

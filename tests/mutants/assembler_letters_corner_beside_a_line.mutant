@@ -1,0 +1,8 @@
+# A corner counts as one on a line only if it is on it to the last digit.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_meet_on_a_slanting_line_are_one_letter
+--- find
+squared < BESIDE * BESIDE
+--- replace
+squared == 0.0
+--- end

@@ -1,0 +1,8 @@
+# The name of a country has its place at its beginning, not in its middle.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+[0.5 * f64::from(spot.wide), MIDDLE]
+--- replace
+[0.0, MIDDLE]
+--- end

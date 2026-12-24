@@ -1,0 +1,8 @@
+# The flags of its images are not among what passes have to have in common.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
+--- find
+            [image.flags, image.format, image.samples].into_iter().for_each(&mut add);
+--- replace
+            [image.format, image.samples].into_iter().for_each(&mut add);
+--- end

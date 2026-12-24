@@ -1,0 +1,9 @@
+# Runs side by side share the test files in the order in which cargo happens to name them to each. So some are
+# watched twice, and others by nobody.
+file: xtask/src/validate.rs
+killed-by: -p xtask test_files_to_validate_are_chosen_by_name_and_share
+--- find
+    files.sort_by(|one, other| one.crate_root.cmp(&other.crate_root));
+--- replace
+    files.sort_by(|_, _| std::cmp::Ordering::Equal);
+--- end

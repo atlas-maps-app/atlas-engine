@@ -1,0 +1,8 @@
+# The halves of a box are not sorted: they hold what comes first, but the edges are cut in the wrong place.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --lib room_is_as_far_as_the_nearest_of_all_edges
+--- find
+let half = first + (end - first) / 2;
+--- replace
+let half = first + (end - first) / 2 + 1;
+--- end

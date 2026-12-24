@@ -1,0 +1,8 @@
+# Names go, and what they were written with stays in the memory of the GPU.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_names_that_fail_anywhere_leave_nothing_behind
+--- find
+            gpu.destroy_host_buffer(core::mem::replace(&mut self.words, HostBuffer::NULL));
+--- replace
+            let _ = core::mem::replace(&mut self.words, HostBuffer::NULL);
+--- end

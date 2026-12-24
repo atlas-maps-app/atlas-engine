@@ -1,0 +1,8 @@
+# A window at rest does not notice that names were switched off or on.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test names e2e_window_at_rest_shows_what_a_key_switches
+--- find
+            Ok(names) => (self.features, self.names) = (named(self.features, names.as_ref()), names),
+--- replace
+            Ok(names) => (self.features, self.names) = (self.features.with(Features::NAMES), names),
+--- end

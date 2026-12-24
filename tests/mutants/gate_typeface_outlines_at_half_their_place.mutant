@@ -1,0 +1,8 @@
+# Places of outlines that are given in words are taken for bytes.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+false => 2 * usize::from(self.number(self.begins.at, i)),
+--- replace
+false => usize::from(self.number(self.begins.at, i)),
+--- end

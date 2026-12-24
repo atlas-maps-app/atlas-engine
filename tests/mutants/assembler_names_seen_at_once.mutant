@@ -1,0 +1,8 @@
+# A name is taken to be seen for ever, though the other one begins to be seen later or is gone before.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+apart.min(ranks[1]).min(other.ranks[1]) - ranks[0].max(other.ranks[0])
+--- replace
+apart.min(ranks[1]).min(other.ranks[1]) - ranks[0]
+--- end

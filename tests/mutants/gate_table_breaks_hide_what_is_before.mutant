@@ -1,0 +1,8 @@
+# With a line break the zeros before it are left out.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_line_breaks_behind_texts_are_left_out_and_counted
+--- find
+|text| text.trim_end_matches(' ')
+--- replace
+|text| text.trim_end_matches([' ', '\0'])
+--- end

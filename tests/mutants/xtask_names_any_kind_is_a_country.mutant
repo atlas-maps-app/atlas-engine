@@ -1,0 +1,8 @@
+# A place of a kind that nobody has heard of is the place of a country.
+file: xtask/src/names.rs
+killed-by: -p xtask places_of_a_kind_that_is_not_known_are_refused
+--- find
+_ => return Err(format!("a place of a kind that is not known: {name:?}")),
+--- replace
+_ => Class::Own,
+--- end

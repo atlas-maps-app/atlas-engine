@@ -1,0 +1,8 @@
+# The application bundle is made without the names.
+file: xtask/src/bundle.rs
+killed-by: -p atlas_app --test bundle
+--- find
+.chain(["places.names", "open_sans.letters", "open_sans.txt"])
+--- replace
+.chain(["open_sans.letters", "open_sans.txt"])
+--- end

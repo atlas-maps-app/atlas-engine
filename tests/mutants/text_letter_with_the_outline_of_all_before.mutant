@@ -1,0 +1,8 @@
+# The outline of a letter begins with that of the first one.
+file: crates/atlas_text/src/lib.rs
+killed-by: -p atlas_text a_typeface_has_closed_letters_in_their_order
+--- find
+outline: &self.curves[first as usize..end as usize]
+--- replace
+outline: &self.curves[(first / u32::MAX) as usize..end as usize]
+--- end

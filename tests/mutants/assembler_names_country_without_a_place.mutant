@@ -1,0 +1,8 @@
+# A country without a place for its name is left out, and nobody hears of it.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_what_cannot_be_a_name_is_refused
+--- find
+let most = most.ok_or_else(|| format!("{text}: a country without a place for its name"))?;
+--- replace
+let Some(most) = most else { continue };
+--- end

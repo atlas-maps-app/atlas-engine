@@ -1,0 +1,8 @@
+# What is behind the viewer is seen in front, upside down.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_that_are_shown_can_be_read
+--- find
+            if ahead <= 0.0 || !(place[0] + place[1]).is_finite() {
+--- replace
+            if !(place[0] + place[1]).is_finite() {
+--- end

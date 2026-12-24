@@ -1,5 +1,5 @@
-//! What layers of the map are drawn with: a buffer of numbers that vertex
-//! shaders read, and a pass with a mask.
+//! What layers of the map are drawn with: a buffer of numbers that shaders
+//! read, and a pass with a mask.
 //!
 //! The first part of such a pass counts, for four samples of every pixel, how
 //! often areas go around them, and paints the ones that are inside; then other
@@ -46,7 +46,8 @@ impl MaskImages {
 /// How the programs of a pass with a mask get at their data: descriptor set 0
 /// with a buffer of numbers for vertex shaders (binding 0) and, for fragment
 /// shaders, the mask (binding 1, input attachment 0) and lines if there are any
-/// (binding 2, input attachment 1), and push constants for both.
+/// (binding 2, input attachment 1), and push constants for both. Or, for programs that
+/// need no mask, only a buffer, which both of their stages read, and push constants.
 #[derive(Clone, Copy, Debug)]
 pub struct Bindings {
     pub layout: VkPipelineLayout,
@@ -87,7 +88,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color | Paints::Most => return None,
+        Paints::Color | Paints::Most | Paints::Over => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -116,13 +117,14 @@ impl Gpu {
     }
 
     /// `VkDescriptorSet` and `vkCmdNextSubpass` commands; `None` until
-    /// [`create_bindings`](Self::create_bindings) was called.
+    /// [`create_bindings`](Self::create_bindings) or
+    /// [`create_word_bindings`](Self::create_word_bindings) was called.
     #[inline]
     pub fn loaded_layer_fns(&self) -> Option<&LayerFns> {
         self.l.as_ref()
     }
 
-    /// A buffer with a copy of `words`, for vertex shaders to read. In the
+    /// A buffer with a copy of `words`, for shaders to read. In the
     /// GPU's own memory where the CPU can write to that.
     pub fn create_word_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
         let size = size_of_val(words) as u64;
@@ -309,8 +311,20 @@ impl Gpu {
                 dependencyFlags: 0,
             },
             given_to_the_last(1),
+            // Lines have nothing to do with the mask. But a part may keep an image only if
+            // something says that it comes after the one that made it. (Found by the validation
+            // layer. Nothing is read or written there, so there is nothing to make visible.)
+            VkSubpassDependency {
+                srcSubpass: 0,
+                dstSubpass: 1,
+                srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                srcAccessMask: 0,
+                dstAccessMask: 0,
+                dependencyFlags: VK_DEPENDENCY_BY_REGION_BIT,
+            },
         ];
-        let without_lines = dependencies.len() - 2;
+        let without_lines = dependencies.len() - 3;
         let ci = VkRenderPassCreateInfo {
             attachmentCount: 4 + lines as u32,
             pAttachments: attachments.as_ptr(),
@@ -346,24 +360,34 @@ impl Gpu {
     /// Room for one buffer and one mask, if wished with `lines`, and a pipeline layout with
     /// them and a block of `push_bytes` bytes of push constants for both stages.
     pub fn create_bindings(&mut self, push_bytes: u32, lines: bool) -> Result<Bindings, GpuError> {
+        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT, 1 + lines as u32)
+    }
+
+    /// Room for one buffer that the programs of both stages read, and a pipeline layout with it and
+    /// a block of `push_bytes` bytes of push constants for both.
+    pub fn create_word_bindings(&mut self, push_bytes: u32) -> Result<Bindings, GpuError> {
+        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0)
+    }
+
+    /// Room for a buffer that programs of these stages read, and for so many images, two at most.
+    fn make_bindings(&mut self, push_bytes: u32, readers: u32, images: u32) -> Result<Bindings, GpuError> {
         const IMAGE: (u32, u32) = (VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT);
-        const KINDS: [(u32, u32); 3] = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_VERTEX_BIT), IMAGE, IMAGE];
-        let count = 2 + lines as u32;
+        let kinds = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, readers), IMAGE, IMAGE];
         let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         self.check_push_range(stages, push_bytes)?;
         let l = self.layer_fns()?;
         let bindings = [0, 1, 2].map(|k| VkDescriptorSetLayoutBinding {
             binding: k as u32,
-            descriptorType: KINDS[k].0,
+            descriptorType: kinds[k].0,
             descriptorCount: 1,
-            stageFlags: KINDS[k].1,
+            stageFlags: kinds[k].1,
             pImmutableSamplers: null(),
         });
-        let sizes = [(KINDS[0].0, 1), (IMAGE.0, count - 1)].map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
+        let sizes = [(kinds[0].0, 1), (IMAGE.0, images)].map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
         let mut out = Bindings::NULL;
         let made: Result<(), GpuError> = (|| {
             let ci = VkDescriptorSetLayoutCreateInfo {
-                bindingCount: count,
+                bindingCount: 1 + images,
                 pBindings: bindings.as_ptr(),
                 ..VkDescriptorSetLayoutCreateInfo::new()
             };
@@ -375,7 +399,7 @@ impl Gpu {
             self.stats.live_objects += 1;
             let ci = VkDescriptorPoolCreateInfo {
                 maxSets: 1,
-                poolSizeCount: sizes.len() as u32,
+                poolSizeCount: if images == 0 { 1 } else { 2 },
                 pPoolSizes: sizes.as_ptr(),
                 ..VkDescriptorPoolCreateInfo::new()
             };
@@ -399,13 +423,14 @@ impl Gpu {
         Ok(out)
     }
 
-    /// Lets the programs find `words` and the mask of `images`, and its lines.
+    /// Lets the programs find `words` and the mask of `images`, and its lines, as far as there are
+    /// any: with [`MaskImages::NULL`] only the words.
     ///
     /// # Safety
     /// All of them are live objects of this `Gpu`, `words` one of
     /// [`create_word_buffer`](Self::create_word_buffer), and no pending command
-    /// buffer uses the set. They outlive its use. The bindings have room for lines
-    /// if the images have some.
+    /// buffer uses the set. They outlive its use. The bindings have room for a mask, or for
+    /// lines, if the images have some.
     pub unsafe fn bind(&self, bindings: &Bindings, words: &HostBuffer, images: &MaskImages) {
         let Some(l) = &self.l else { return };
         let buffer = VkDescriptorBufferInfo { buffer: words.buffer, offset: 0, range: VK_WHOLE_SIZE };
@@ -420,15 +445,16 @@ impl Gpu {
             VkWriteDescriptorSet { dstBinding: 1, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &mask, ..write },
             VkWriteDescriptorSet { dstBinding: 2, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &lines, ..write },
         ];
-        let count = if images.lines.view.is_null() { 2 } else { 3 };
+        let count = 1 + [&images.mask, &images.lines].iter().take_while(|image| !image.view.is_null()).count() as u32;
         // SAFETY: per the contract above; pointers reference live locals.
         unsafe { (l.vkUpdateDescriptorSets)(self.device, count, writes.as_ptr(), 0, null()) };
     }
 
     /// # Safety
-    /// `bindings` came from [`create_bindings`](Self::create_bindings) of this
-    /// `Gpu` (or is [`Bindings::NULL`]), has not been destroyed, and no pending
-    /// command buffer uses it.
+    /// `bindings` came from [`create_bindings`](Self::create_bindings) or
+    /// [`create_word_bindings`](Self::create_word_bindings) of this `Gpu` (or is
+    /// [`Bindings::NULL`]), has not been destroyed, and no pending command
+    /// buffer uses it.
     pub unsafe fn destroy_bindings(&mut self, bindings: Bindings) {
         // SAFETY: per the contract above. The set goes with its pool.
         unsafe {
@@ -502,5 +528,16 @@ impl Gpu {
         let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 1 };
         // SAFETY: per the contract above.
         unsafe { self.make_pipeline(&desc, Paints::Most) }
+    }
+
+    /// Draws the triangles that the vertex shader makes over what is there. The fragment shader
+    /// writes a colour, already multiplied with its fourth number, which says how much of what is
+    /// there it hides.
+    ///
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline).
+    pub unsafe fn create_over_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(desc, Paints::Over) }
     }
 }

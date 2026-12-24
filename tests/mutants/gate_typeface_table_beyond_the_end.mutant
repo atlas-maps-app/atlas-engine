@@ -1,0 +1,8 @@
+# A table may end a little behind the end of the file.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+if end > file.len() {
+--- replace
+if end > file.len() + 4 {
+--- end

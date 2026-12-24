@@ -193,6 +193,10 @@ impl Land {
     }
 
     /// The same of those layers only that are on. The others are as if there were no data.
+    ///
+    /// (The one who calls it is compiled to be small. Made a part of that, this would be, too, and take
+    /// longer.)
+    #[inline(never)]
     pub fn emit_parts(&self, frame: &mut Frame, view: &View, features: Features) -> bool {
         let Some(mut eye) = Eye::new(view, self.levels) else { return false };
         eye.parts = Layer::ALL.into_iter().filter(|layer| features.contains(layer.feature())).fold(0, |set, layer| set | bit(layer));

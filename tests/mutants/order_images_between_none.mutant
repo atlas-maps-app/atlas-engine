@@ -1,0 +1,8 @@
+# An image that a part does not use is overlooked, though another one comes behind it.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
+--- find
+                for image in &from[..count] {
+--- replace
+                for image in from[..count].iter().filter(|image| image.attachment != VK_ATTACHMENT_UNUSED) {
+--- end

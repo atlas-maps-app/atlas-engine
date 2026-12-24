@@ -1,0 +1,8 @@
+# Names that are above each other are taken to be in each other's way.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+rank(beside.max(north.abs() / LINE), 1.0)
+--- replace
+rank(beside, 1.0)
+--- end

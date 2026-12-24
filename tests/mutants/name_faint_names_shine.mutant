@@ -1,0 +1,8 @@
+# A name that is only half there adds its whole colour.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+    o_color = vec4(mix(pc.halo.rgb * around, pc.ink.rgb, full), mix(around, 1.0, full)) * pc.ink.a;
+--- replace
+    o_color = vec4(mix(pc.halo.rgb * around, pc.ink.rgb, full), mix(around, 1.0, full) * pc.ink.a);
+--- end

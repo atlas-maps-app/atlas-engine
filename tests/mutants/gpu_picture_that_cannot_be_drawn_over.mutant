@@ -1,0 +1,8 @@
+# Nobody asks whether something can shine through what is drawn into a picture of that format.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test names_life e2e_a_picture_that_nothing_can_be_drawn_over_is_refused
+--- find
+        props.optimalTilingFeatures & BOTH == BOTH
+--- replace
+        props.optimalTilingFeatures & BOTH != 0
+--- end

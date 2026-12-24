@@ -1,0 +1,8 @@
+# Where an image begins on the left of its letter, or below the line, that is taken for far on the right.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+vec2(ivec2(int(box << 24) >> 24, int(box << 16) >> 24))
+--- replace
+vec2(float(box & 255u), float(box >> 8 & 255u))
+--- end

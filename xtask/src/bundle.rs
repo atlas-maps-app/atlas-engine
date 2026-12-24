@@ -8,6 +8,8 @@
 //!   Resources/land.mosaic               the land of the Earth,
 //!   Resources/lakes.mosaic, ice.mosaic  and what is on it
 //!   Resources/rivers.strokes, borders.strokes
+//!   Resources/places.names              the names of countries and towns,
+//!   Resources/open_sans.letters, .txt   and the letters, with their licence
 //!   Resources/LICENSE, and a notice for the driver if one is given
 //! ```
 //!
@@ -55,7 +57,8 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     let program = match program {
         Some(p) => p,
         None => {
-            run(Command::new("cargo").current_dir(root).args(["build", "--release", "-p", "atlas_app"]))?;
+            // (Into this folder, whatever the user has set for others.)
+            run(super::cargo(root).args(["build", "--release", "-p", "atlas_app"]))?;
             root.join("target/release/atlas")
         }
     };
@@ -78,7 +81,8 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     };
     let library = copy(&driver, "Frameworks/libvulkan_driver.dylib")?;
     copy(&program, "MacOS/atlas")?;
-    for file in ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"] {
+    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
+    for file in ground.into_iter().chain(["places.names", "open_sans.letters", "open_sans.txt"]) {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;

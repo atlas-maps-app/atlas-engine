@@ -1,0 +1,8 @@
+# Towns are written without accents, also with a typeface that has them.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+let text = if written(&text) { text } else { plain };
+--- replace
+let text = if written(&plain) { plain } else { text };
+--- end

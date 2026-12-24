@@ -1,0 +1,8 @@
+# Every letter stands a sample to the right of its place, and above it.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+i8::try_from(first + left_out as i64 - 1)
+--- replace
+i8::try_from(first + left_out as i64)
+--- end

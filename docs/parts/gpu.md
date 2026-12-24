@@ -103,15 +103,21 @@ Made when the first layer needs it, and only then are its commands loaded:
 - pipelines that count and that paint what was counted, one that draws lines, and the one
   descriptor set with the buffer, the mask and the lines in it.
 
+[Names](names.md) have a buffer and a descriptor set of their own, which consists of nothing else,
+and pipelines whose colours go over what is there (`create_over_pipeline`). For these every target
+has to allow blending, and one that does not is refused (`UnsupportedFormat`). The specification
+asks every device for that in all formats here but one, `A2R10G10B10`, and a window whose surface
+offers others takes one of those.
+
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the seven there are with land and lines; a
+- One `VkDeviceMemory` per resource. Fine for the eight there are with land, lines and names; a
   sub-allocator is needed before textures arrive, and tiles that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
-- No validation layers are available on the development machine, so Vulkan
-  usage rules are enforced by review, by the argument checks above and by
-  the command lists the tests assert, not by the validator.
+- The validation layer watches the tests only when somebody asks for it (`xtask validate`,
+  `docs/TESTING.md`), with a CPU driver behind it. What programs do on the GPU it does not see
+  there.
 - No implementation older than 1.1 is available to run against. A device that
   says so is played by the tests; for a loader that says so only the version
   comparison is tested.

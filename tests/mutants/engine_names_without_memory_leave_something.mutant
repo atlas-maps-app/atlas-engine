@@ -1,0 +1,9 @@
+# There is no memory for names, and what was made before stays.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_names_that_fail_anywhere_leave_nothing_behind
+--- find
+                layer.destroy(gpu);
+                return Err(e);
+--- replace
+                return Err(e);
+--- end

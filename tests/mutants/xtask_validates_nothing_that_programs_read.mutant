@@ -1,0 +1,9 @@
+# The layer is not asked about what programs on the GPU read and write.
+file: xtask/src/validate.rs
+killed-by: -p xtask the_layers_are_told_to_look_at_everything
+--- find
+khronos_validation.syncval_shader_accesses_heuristic = true
+
+--- replace
+
+--- end

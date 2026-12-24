@@ -1,0 +1,8 @@
+# A screen with half a pixel in place of one is taken at its word.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_depend_on_nothing_but_the_view
+--- find
+        let density = f64::from(if view.density >= 1.0 { view.density.min(atlas_frame::MAX_DENSITY) } else { 1.0 });
+--- replace
+        let density = f64::from(view.density);
+--- end

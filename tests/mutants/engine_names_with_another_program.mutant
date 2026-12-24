@@ -1,0 +1,8 @@
+# Names are drawn with the program that paints the mask of the land.
+file: crates/atlas_engine/src/packed.rs
+killed-by: -p e2e --test programs e2e_the_driver_gets_the_programs_of_names_as_they_are
+--- find
+    NAME_FRAG = atlas_names::shaders_gen::NAME_FRAG;
+--- replace
+    NAME_FRAG = atlas_land::shaders_gen::COVER_FRAG;
+--- end

@@ -1,0 +1,8 @@
+# A piece begins two thirds of the way behind the letter before its first one, not in the middle.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_a_piece_of_a_name_ends_in_the_middle_between_its_neighbours
+--- find
+across = 0.5 * (across + (before != NONE ? ends(before).z : a.x));
+--- replace
+across = mix(before != NONE ? ends(before).z : a.x, across, 0.65);
+--- end

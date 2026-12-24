@@ -1,0 +1,9 @@
+# Whether a place is in the ink is asked of the place itself, also if two parts of the letter meet
+# on a line through it.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_meet_on_a_slanting_line_are_one_letter
+--- find
+[at[0] + BESIDE, at[1] + 0.618 * BESIDE]
+--- replace
+at
+--- end

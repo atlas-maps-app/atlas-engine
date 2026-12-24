@@ -1,0 +1,8 @@
+# Room for as many points as there would be corners.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_memory_for_points_is_bounded_by_the_file
+--- find
+Vec::with_capacity((file.len() - r.at) / (12 + CORNER));
+--- replace
+Vec::with_capacity((file.len() - r.at) / CORNER);
+--- end

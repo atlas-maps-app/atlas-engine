@@ -1,0 +1,9 @@
+# There is no room for the dots of the towns: memory is asked for once more, twice as much, and there can be
+# more words than there may be.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words there_is_an_end_to_how_many_there_can_be
+--- find
+ + names.len() + towns + names.texts();
+--- replace
+ + names.len() + names.texts() + 0 * towns;
+--- end

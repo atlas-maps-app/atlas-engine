@@ -1,0 +1,10 @@
+# To a character that a list says is not there something is added, and it is one.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+                0 => 0,
+                glyph =>
+--- replace
+                0 if list == 1 => 0,
+                glyph =>
+--- end

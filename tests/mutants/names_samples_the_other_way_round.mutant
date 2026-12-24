@@ -1,0 +1,8 @@
+# The first of four samples is in the highest byte of a word.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+chunks(4).map(|four| four.iter().rev().fold(
+--- replace
+chunks(4).map(|four| four.iter().fold(
+--- end

@@ -1,0 +1,8 @@
+# The edge that closes a map at a pole is a coast.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_the_end_of_the_map_is_no_coast
+--- find
+north && from.lat().abs() == 90 * Place::DEGREE
+--- replace
+north && from.lat().abs() > 90 * Place::DEGREE
+--- end

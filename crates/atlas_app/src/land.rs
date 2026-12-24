@@ -72,7 +72,7 @@ pub enum Asked {
 }
 
 /// What a file is read with.
-type Reader<T> = fn(&[u8], usize) -> Result<T, Refused>;
+pub type Reader<T> = fn(&[u8], usize) -> Result<T, Refused>;
 
 /// The land and what is on it, as far as that is switched on, out of their files.
 pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Land, Corners)>, String> {
@@ -166,7 +166,7 @@ impl OnTheLand<'_> {
 }
 
 /// What is in a file, if there is nothing wrong with it.
-fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
+pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
     let mut file = Vec::new();
     let wrong = |why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
     let about = std::fs::metadata(path).map_err(|e| wrong(&e))?;
@@ -183,7 +183,7 @@ fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
 
 /// A file that comes with the program. An application bundle has it inside. Else it is next
 /// to the program, or where the repository has it, seen from where `cargo` puts programs.
-fn own_file(args: &Args, file: &str) -> Option<PathBuf> {
+pub fn own_file(args: &Args, file: &str) -> Option<PathBuf> {
     let folder = args.program.as_deref().and_then(Path::parent)?;
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(|path| path.is_file())

@@ -1,0 +1,8 @@
+# How much room there is for the name of a country counts nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+const ROOM: f64 = 4.0;
+--- replace
+const ROOM: f64 = 0.0;
+--- end

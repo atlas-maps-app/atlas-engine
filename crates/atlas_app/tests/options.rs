@@ -60,6 +60,9 @@ fn start(program: &Path, place: &Place, options: &[&str], path: &Path) -> Output
 
 fn command(program: &Path, place: &Place, options: &[&str], path: &Path) -> Command {
     let mut atlas = Command::new(program);
+    // All that is tested here lies under the names, which the program shows by itself since there are
+    // some. They came later, and `names.rs` has what is to be said of their switch and their files.
+    atlas.arg("--no-names");
     atlas.args(["--size", "160x100", "--measure", "--time", &place.time.to_string(), "--exposure", &place.exposure.to_string()]);
     atlas.args(["--lat", &place.lat.to_string(), "--lon", &place.lon.to_string(), "--alt", &place.alt.to_string()]);
     atlas.args(["--pitch", &place.pitch.to_string()]).args(options).arg("--out").arg(path);
@@ -89,7 +92,7 @@ fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 2, output };
-    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features) };
+    let scene = Scene { sky: Sky { kp, seconds: place.time }, land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     (eng.pixel_layout(), eng.pixels().to_vec())

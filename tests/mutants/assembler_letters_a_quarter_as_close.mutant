@@ -1,0 +1,9 @@
+# How far a curve is from a straight line is taken for a quarter of what it is, and it has half as
+# many pieces as it needs.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --lib curves_have_as_many_pieces_as_they_need
+--- find
+let off = 0.25 * (bend[0]
+--- replace
+let off = 0.0625 * (bend[0]
+--- end

@@ -1,0 +1,8 @@
+# What the name of a country hides of a larger one counts nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+others.push(Other { at: geodetic_to_ecef(place.geodetic(0.0)), ranks, reach: [reach; 2] });
+--- replace
+others.extend((size < 0.0).then_some(Other { at: geodetic_to_ecef(place.geodetic(0.0)), ranks, reach: [reach; 2] }));
+--- end

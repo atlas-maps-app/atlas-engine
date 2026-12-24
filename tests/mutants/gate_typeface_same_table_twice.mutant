@@ -1,0 +1,8 @@
+# A table may be there twice.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+if before.is_some_and(|before| before >= name) {
+--- replace
+if before.is_some_and(|before| before > name) {
+--- end

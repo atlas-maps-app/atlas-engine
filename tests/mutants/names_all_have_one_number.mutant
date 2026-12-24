@@ -1,0 +1,8 @@
+# Names that replace others have the same number.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+        let id = number(&words);
+--- replace
+        let id = number(&words[..1]);
+--- end

@@ -15,7 +15,8 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
   on most. `Window::density` says how many there are along a point, and
-  [lines](lines.md) are as many times as wide, so that they look the same.
+  [lines](lines.md) are as many times as wide and [names](names.md) as large, so that they look the
+  same.
 
 A message to an Objective-C object is a C call whose types nobody checks. The
 `msg!` macro states them, and debug builds compare them with the ones the
@@ -100,6 +101,7 @@ are always the same.
 | G, T, N, U | graticule, atmosphere, northern lights, sun on or off |
 | C, K, I | land (its coasts), lakes, ice on or off |
 | V, B | rivers, borders on or off |
+| P | names of places on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -133,7 +135,10 @@ test knows how many there have to be); lakes, ice, rivers and borders come and g
 each takes its own memory along; a window that grows until there is no memory for it goes on
 without; and if a key asks for ice and its file has gone bad, or there is no memory, all else stays
 on show and the program says why. The order of all Vulkan calls is watched in the program itself
-(`docs/parts/vk.md`).
+(`docs/parts/vk.md`). `names.rs` beside it does the same for [names](names.md): on and off with
+their key, with the memory they take, and a window that goes on without them if their files are
+gone. And it presses each key that switches something while the camera stands still and nothing
+is drawn any more (the step `press KEY at rest`): one picture has to come, another one than before.
 
 `crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway: the pictures
 while the eyes adapt, with the lights on and off, byte for byte; what the keys do to the

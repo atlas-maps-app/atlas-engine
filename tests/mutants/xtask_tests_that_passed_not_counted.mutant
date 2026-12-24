@@ -1,0 +1,8 @@
+# Of the tests that ran under the layer those in files with one that failed are not counted.
+file: xtask/src/validate.rs
+killed-by: -p xtask what_the_validation_layer_says_is_found_and_judged
+--- find
+line.strip_prefix("test result: ")?.split_once(". ")?
+--- replace
+line.strip_prefix("test result: ok")?.split_once(". ")?
+--- end

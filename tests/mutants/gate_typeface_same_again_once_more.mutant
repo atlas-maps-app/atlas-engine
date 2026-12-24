@@ -1,0 +1,8 @@
+# What holds for so many more places holds for one more than that.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+self.again = if self.flag & AGAIN != 0 { self.flags.bytes(1)?[0] } else { 0 };
+--- replace
+self.again = if self.flag & AGAIN != 0 { self.flags.bytes(1)?[0].saturating_add(1) } else { 0 };
+--- end

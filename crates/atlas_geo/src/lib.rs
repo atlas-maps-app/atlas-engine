@@ -6,6 +6,7 @@
 
 pub mod cube;
 pub mod mosaic;
+pub mod names;
 mod places;
 pub mod strokes;
 pub mod sun;

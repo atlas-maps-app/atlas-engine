@@ -1,0 +1,8 @@
+# How long a name is in its file is counted in letters, not in bytes.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_read_as_they_were_written
+--- find
+name.text.len() as u8
+--- replace
+name.text.chars().count() as u8
+--- end

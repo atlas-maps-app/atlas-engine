@@ -15,7 +15,9 @@ use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::DVec3;
+use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
 use e2e::land::World;
+use e2e::life::{few_names, norway};
 use e2e::spirv::{Module, op};
 use e2e::{SUN, gpu_lock};
 use std::collections::BTreeMap;
@@ -83,7 +85,7 @@ fn frame_over([lat, lon]: [f64; 2], night: bool, features: Features, tier: u8, o
     let (sun_dir, exposure) = if night { (east - up * 0.5, NIGHT_EXPOSURE) } else { (ahead, 1.0) };
     let view = View { camera, width: SIZE.0, height: SIZE.1, density: 1.0, sun_dir: sun_dir.normalize(), sun_illuminance: SUN, exposure };
     let mut frame = Frame::new();
-    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::with_lines().land) };
+    let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, land: Some(&World::with_lines().land), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier, output }).unwrap();
     frame
 }
@@ -177,11 +179,12 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
 fn e2e_the_document_says_how_large_the_programs_are() {
     let said = include_str!("../../../docs/parts/spirv.md").split_whitespace().collect::<Vec<_>>().join(" ");
     let commas = |n: usize| if n < 1000 { n.to_string() } else { format!("{},{:03}", n / 1000, n % 1000) };
-    let programs: [&[u32]; 7] = [&GLOBE_VERT, &GLOBE_FRAG, &LAND_VERT, &COVER_VERT, &COVER_FRAG, &LINE_VERT, &LINE_FRAG];
+    let programs: [&[u32]; 9] =
+        [&GLOBE_VERT, &GLOBE_FRAG, &LAND_VERT, &COVER_VERT, &COVER_FRAG, &LINE_VERT, &LINE_FRAG, &NAME_VERT, &NAME_FRAG];
     let bytes = programs.iter().map(|program| 4 * program.len()).sum();
     let packed = programs.iter().map(|program| atlas_spirv::packed_len(program)).sum();
     let mut right = vec![
-        format!("The seven programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
+        format!("The nine programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
         format!("| the whole shader | {} | |", commas(GLOBE_FRAG.len())),
     ];
     let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
@@ -287,6 +290,31 @@ fn e2e_the_driver_gets_the_programs_of_the_land_as_they_are() {
     for (n, (given, shipped)) in programs.iter().zip(&expected).enumerate() {
         assert!(given == shipped, "program {n} is another one than the shipped one");
     }
+}
+
+/// Nor have those that names are drawn with. The driver hears of them when the first name is to be seen.
+#[test]
+fn e2e_the_driver_gets_the_programs_of_names_as_they_are() {
+    let _gpu = gpu_lock();
+    let mut eng = e2e::engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let named = few_names();
+    let frame = |features| {
+        let mut frame = Frame::new();
+        let scene = Scene { names: Some(&named.chosen), ..Scene::default() };
+        build_frame_with(&mut frame, &norway(0, SIZE), &scene, &Settings { features, tier: 0, output: OutputMode::SdrSrgb }).unwrap();
+        frame
+    };
+    let globe = handed_over(|| {
+        eng.set_names(Some(&named.words)).unwrap();
+        eng.render(&frame(Features::NONE)).unwrap();
+    });
+    assert!(globe.len() == 2 && globe[0][..] == GLOBE_VERT[..], "{} programs for the globe alone", globe.len());
+    let programs = handed_over(|| {
+        eng.render(&frame(Features::NAMES)).unwrap();
+        eng.render(&frame(Features::NAMES)).unwrap();
+    });
+    assert_eq!(programs.len(), 2, "one for each stage, once");
+    assert!(programs[0][..] == NAME_VERT[..] && programs[1][..] == NAME_FRAG[..], "other programs than the shipped ones");
 }
 
 /// The program without the images it looks at whose binding is `first` or a later one: 1 is the

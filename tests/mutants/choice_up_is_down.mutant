@@ -1,0 +1,8 @@
+# Names are in the picture upside down, each at the height of another one.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+let axes = [cam.right(), -cam.up(), cam.forward()];
+--- replace
+let axes = [cam.right(), cam.up(), cam.forward()];
+--- end

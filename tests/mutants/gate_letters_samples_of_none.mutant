@@ -1,0 +1,8 @@
+# Samples that belong to no letter are let in, if they are few.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+if !rest.is_empty() {
+--- replace
+if rest.len() > usize::from(u8::MAX) {
+--- end

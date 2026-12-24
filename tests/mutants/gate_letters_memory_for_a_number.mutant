@@ -1,0 +1,11 @@
+# Memory is taken for as many letters as a file says it has, before one looks how long it is.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_memory_for_letters_is_bounded_by_the_caller
+--- find
+    let size = LETTER * u64::from(count) + u64::from(samples);
+
+--- replace
+    drop(core::hint::black_box(Letters::with_room(count.min(1 << 20) as usize, 0)));
+    let size = LETTER * u64::from(count) + u64::from(samples);
+
+--- end

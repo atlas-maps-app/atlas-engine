@@ -8,7 +8,7 @@ use atlas_engine::vulkan_trace::{journal, order};
 use atlas_engine::{
     DEFAULT_FRAME_TIMEOUT, Engine, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Scene, Settings, SurfaceSource, build_frame_with,
 };
-use atlas_frame::{DrawPacket, Features, Frame, LAND_WORDS, Layer, Sky, TILE_WORDS, TileDraw, View};
+use atlas_frame::{DrawPacket, Features, Frame, LAND_WORDS, Layer, TILE_WORDS, TileDraw, View};
 use atlas_geo::cube::to_unit;
 use atlas_geo::mosaic::Cover;
 use atlas_geo::{Geodetic, geodetic_to_ecef};
@@ -84,7 +84,7 @@ fn e2e_land_costs_what_its_tiles_say() {
     assert_eq!(with.live_objects - plain.live_objects, 1 + 6 + 1 + 3 + 3);
 
     let settings = Settings { features: WITH_LAND, tier: 1, output: SDR };
-    let scene = Scene { sky: Sky::default(), land: Some(&world.land) };
+    let scene = Scene { land: Some(&world.land), ..Scene::default() };
     let mut frame = Frame::new();
     build_frame_with(&mut frame, &norway(0, size), &scene, &settings).unwrap();
     assert_eq!(eng.render(&frame).unwrap().pipelines_created, 1, "the globe with land is another program");
@@ -798,7 +798,7 @@ fn e2e_lakes_and_ice_cost_what_their_tiles_say() {
     assert_eq!(with.live_objects - plain.live_objects, 1 + 6 + 1 + 3 + 5);
 
     let settings = Settings { features: WITH_ALL, tier: 1, output: SDR };
-    let scene = Scene { sky: Sky::default(), land: Some(&world.land) };
+    let scene = Scene { land: Some(&world.land), ..Scene::default() };
     let mut frame = Frame::new();
     build_frame_with(&mut frame, &baffin_island(0, size), &scene, &settings).unwrap();
     assert_eq!(eng.render(&frame).unwrap().pipelines_created, 1, "the globe with ice is another program");

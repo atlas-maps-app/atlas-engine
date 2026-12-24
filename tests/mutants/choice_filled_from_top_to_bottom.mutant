@@ -1,0 +1,8 @@
+# A country has lost its name when it is as wide as the picture is high.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_a_picture_has_every_name_that_it_has_room_for
+--- find
+let later = 4.0 * (width.max(height) / PICTURE).log2();
+--- replace
+let later = 4.0 * (height / PICTURE).log2();
+--- end

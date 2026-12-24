@@ -1,0 +1,9 @@
+# The part that draws lines keeps the mask, but nothing says that it comes after the part that made it.
+# The driver of the tests draws the same; Vulkan does not allow it.
+file: crates/atlas_gpu/src/layer.rs
+killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
+--- find
+            dependencyCount: if lines { dependencies.len() } else { without_lines } as u32,
+--- replace
+            dependencyCount: if lines { dependencies.len() - 1 } else { without_lines } as u32,
+--- end

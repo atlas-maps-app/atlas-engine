@@ -1,0 +1,8 @@
+# The name of a country stands where there is least room for it.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_name_stands_where_there_is_most_room_for_it
+--- find
+.max_by(|one, other| one.room.total_cmp(&other.room))
+--- replace
+.min_by(|one, other| one.room.total_cmp(&other.room))
+--- end

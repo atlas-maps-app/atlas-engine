@@ -1,0 +1,8 @@
+# A name is seen as soon as there is any of it, while there is still another one in its place.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_that_are_shown_can_be_read
+--- find
+            let clear = 2.0 * own - 1.0;
+--- replace
+            let clear = own;
+--- end

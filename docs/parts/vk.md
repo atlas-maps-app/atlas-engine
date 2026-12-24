@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 824 entries today. This catches a field at the
+entry, in both directions: 827 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -113,6 +113,13 @@ and semaphores; not query pools.
 And nothing may be drawn beyond an image: how large each one is, is noted, too, and a
 framebuffer has to fit into all of its images and a pass into its framebuffer.
 
+A pipeline draws only in the part of a pass that it was made for, or in the same part of a
+pass that is like that one. What "like" means is written in the specification ("Render Pass
+Compatibility"), and is worked out from what each pass is made of: the formats and samples of
+its images, what each part does with which of them, and what waits for what. It is compared
+at every draw. A driver need not say anything if it is wrong, and the picture may be right
+all the same: here it was, with a pipeline for a pass that had one part more.
+
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
 test ends by requiring that none was broken (`e2e::gpu_lock`).
@@ -129,9 +136,10 @@ It can also play a display that keeps the shown image until the next present
 image. The first thing it found was a real defect in the engine
 (`docs/parts/present.md`, frames in flight).
 
-It is not a validation layer: image layouts, barriers, query pools, formats and
-structure contents are not looked at. For the frames the engine records they are
-asserted from the journal instead.
+It is not a validation layer: image layouts, barriers, query pools and most of what
+structures say are not looked at. For the frames the engine records they are
+asserted from the journal instead, and a real validation layer looks at them when
+`xtask validate` is run (`docs/TESTING.md`).
 
 ### Journal and answers
 
@@ -170,13 +178,13 @@ Three more tools in the same builds:
 - Structures the engine only ever points at with a null pointer
   (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
   declared as opaque types: their names are verified, they have no layout.
-- The order watch does not look at the parts of a pass, at the dependencies between them, or
-  at whether a program was made for the pass it draws in.
+- The order watch does not look at whether what the parts of a pass wait for is enough, at
+  a draw outside of any pass, or at more parts than a pass has.
 - Call tracing supports one Vulkan driver per process, and its counters are
   process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the
-  calls (valid usage). That needs validation layers, which are not
-  available on the development machine yet.
+  calls (valid usage). That is what the validation layer is for, which `ci`
+  does not run (`docs/TESTING.md`).
 - 64-bit targets only (non-dispatchable handles are `u64`, `usize` is 8
   bytes; the ABI test asserts it). `extern "system"` is correct for
   aarch64/x86_64; 32-bit ARM hard-float would need `aapcs-vfp`.

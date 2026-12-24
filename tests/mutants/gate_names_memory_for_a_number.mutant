@@ -1,0 +1,11 @@
+# Memory is taken for as many names as a file says it has, before one looks how long it is.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_memory_for_names_is_bounded_by_the_caller
+--- find
+    let size = NAME * u64::from(count) + u64::from(texts);
+
+--- replace
+    drop(core::hint::black_box(Names::with_room(count.min(1 << 20) as usize, 0)));
+    let size = NAME * u64::from(count) + u64::from(texts);
+
+--- end

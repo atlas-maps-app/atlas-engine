@@ -1,0 +1,9 @@
+# One table has other letters for South Sudan, and its name stands at any of its towns.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+        "SDS" => "SSD",
+
+--- replace
+
+--- end

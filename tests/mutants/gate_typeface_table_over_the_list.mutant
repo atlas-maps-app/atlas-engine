@@ -1,0 +1,8 @@
+# A table may lie where the list of tables is.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_every_broken_rule_of_a_typeface_is_named
+--- find
+if at < directory {
+--- replace
+if at < 12 {
+--- end

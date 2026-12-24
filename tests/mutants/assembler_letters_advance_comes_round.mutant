@@ -1,0 +1,8 @@
+# A letter that is wider than can be said is a narrow one.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_no_image_can_hold_is_refused
+--- find
+u16::try_from((f64::from(letter.advance) * scale).round() as i64).map_err(|_| too_large)?
+--- replace
+(f64::from(letter.advance) * scale).round() as i64 as u16
+--- end

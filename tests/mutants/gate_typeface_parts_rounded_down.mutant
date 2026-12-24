@@ -1,0 +1,8 @@
+# The places of scaled parts are rounded down and not to the nearest half step.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
++ (1 << 13)) >> 14
+--- replace
++ (1 << 5)) >> 14
+--- end

@@ -1,0 +1,8 @@
+# A part of a country that has towns and a name of its own is a place for the name of the country.
+file: xtask/src/names.rs
+killed-by: -p xtask a_part_with_towns_of_its_own_is_no_place_for_the_name_of_the_whole
+--- find
+[point.part, point.country].map(
+--- replace
+[point.country, point.country].map(
+--- end

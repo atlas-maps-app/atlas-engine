@@ -1,0 +1,8 @@
+# How far the name of a country is from the middle counts nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+const WAY: f64 = 8.0;
+--- replace
+const WAY: f64 = 0.0;
+--- end

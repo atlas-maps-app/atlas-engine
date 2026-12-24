@@ -1,0 +1,8 @@
+# What memory letters take is said without what each takes beside its samples.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+letters.checked_mul(size_of::<Head>())?.checked_add(samples)
+--- replace
+letters.checked_mul(size_of::<char>())?.checked_add(samples)
+--- end

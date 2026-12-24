@@ -1,8 +1,8 @@
 # Assembler (`assembler/`)
 
-Makes the engine's world files out of map data. It is a developer's tool: what ships
-is what comes out of it. So far that is five files, the land, the lakes, the ice, the rivers and
-the borders of the Earth:
+Makes the engine's world files out of map data. It is a developer's tool: what ships is what
+comes out of it. So far that is seven files: the land, the lakes, the ice, the rivers and the
+borders of the Earth, the names of its countries and towns, and the letters for those:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
@@ -11,14 +11,19 @@ cargo run -p xtask -- lakes ne_10m_lakes.zip         # assets/lakes.mosaic
 cargo run -p xtask -- ice ne_10m_glaciated_areas.zip ne_10m_antarctic_ice_shelves_polys.zip
 cargo run -p xtask -- rivers ne_10m_rivers_lake_centerlines.zip       # assets/rivers.strokes
 cargo run -p xtask -- borders ne_10m_admin_0_boundary_lines_land.zip  # assets/borders.strokes
+cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_label_points.zip \
+    ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip OpenSans-Regular.ttf
+                                                     # assets/places.names, assets/open_sans.letters
 ```
 
-The first three are areas, which most of this is about. [Lines](#lines) go a shorter way.
+The first three are areas, which most of this is about. [Lines](#lines) go a shorter way, and
+[names](#names) and [letters](#letters) one of their own.
 
 ## Where they come from
 
-[Natural Earth](https://www.naturalearthdata.com/), which is in the public domain.
-None of its files is changed, and only the smallest is in this repository.
+[Natural Earth](https://www.naturalearthdata.com/), which is in the public domain, and for the
+letters [Open Sans](https://github.com/googlefonts/opensans), a typeface under the SIL Open Font
+License 1.1. None of these files is changed, and only the smallest is in this repository.
 
 | file | what for | bytes | SHA-256 |
 |------|----------|------:|---------|
@@ -28,12 +33,21 @@ None of its files is changed, and only the smallest is in this repository.
 | `ne_10m_antarctic_ice_shelves_polys.zip`, version 4.1.0 | the same | 163,651 | `1d421d2487e2721a6e0aee8187e008c9bd8f0adbf4a5297b8503f7bf3c30b04d` |
 | `ne_10m_rivers_lake_centerlines.zip`, version 5.0.0 | `assets/rivers.strokes` | 2,079,507 | `ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38` |
 | `ne_10m_admin_0_boundary_lines_land.zip`, version 5.1.0 | `assets/borders.strokes` | 1,036,202 | `16ead035f539c8b6c23650c5845d86ad3556553e7456bdf9b4730210f26aacbe` |
+| `ne_10m_populated_places_simple.zip`, version 5.1.2 | `assets/places.names` | 652,145 | `2963ee08f7743f13f37d5243acd77a2f7a510e26a36c7e04b920f1b381f2b251` |
+| `ne_10m_admin_0_label_points.zip`, version 5.1.0 | the same | 179,189 | `5b3fe5b5c31e69d44ce4c60026e85241e8c9a82619d8df620a1941d3819afac3` |
+| `OpenSans-Regular.ttf`, version 3.003 | `assets/open_sans.letters` | 147,528 | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
 | `ne_110m_land.zip`, version 4.1.0 | the tests, in `assembler/tests/data/` | 69,700 | `1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de` |
 
-They are at `https://naciscdn.org/naturalearth/10m/physical/`, the borders at
-`https://naciscdn.org/naturalearth/10m/cultural/` and the last one at
-`https://naciscdn.org/naturalearth/110m/physical/`. They enter through [the gate](gate.md), like
-everything that comes from outside.
+Those of Natural Earth are at `https://naciscdn.org/naturalearth/10m/physical/`, borders, places
+and label points at `https://naciscdn.org/naturalearth/10m/cultural/` and the last one at
+`https://naciscdn.org/naturalearth/110m/physical/`. The typeface is in the directory
+`fonts/ttf` of its own repository. They enter through [the gate](gate.md), like everything that
+comes from outside.
+
+What is made of the typeface is a changed version of it in the sense of its licence, stays under
+that licence and not under the one of the engine, and never goes without
+[`assets/open_sans.txt`](../../assets/open_sans.txt), which says so, names its authors and has
+the licence in full. Application bundles carry it too.
 
 ## Areas that overlap become one
 
@@ -183,6 +197,102 @@ most.
 | 5 | 1,824 | 1,355 | 161,916 | 481 | 1,132 | 699 | 45,810 | 402 |
 | 6 | 5,420 | 3,791 | 217,082 | 406 | 2,800 | 1,551 | 62,146 | 263 |
 
+## Names
+
+Neither of the two files is a list of countries with a place for each name, and neither says how
+large a country is as one sees it. That is worked out (`xtask/src/names.rs`, `names.rs`):
+
+1. **Towns** are the 7,341 of the first file, each at its place, with the level from which on it
+   is to be seen, one later than the file says, for the names of countries come in between. Two
+   that are seen from the same level on are in this order: capitals first, then by how many
+   people live there. Marks for the direction of writing go, and several spaces become one. A
+   name with a letter that the typeface does not have is written without its accents, as the
+   file has it, too: that is one of all, Tarabulus.
+2. **A country has the name that most of its towns say.** (They do not all say the same.) What
+   has a place for its name in the second file but no town there, 35 far islands and the like,
+   is called what is written at that place, with "I.", "Is.", "Fr." and "S." in full. **What is
+   wrong in the files is put right**, by a list in `xtask/src/names.rs`. Twelve towns have
+   another name there than here. One of them has that of another town (Maradi that of Niamey),
+   three are written wrongly, one lacks its accent, seven have the name or the spelling from
+   before, unlike others in the same countries; all but the accent are in the table as well, in
+   other columns. One town is there twice. Seven countries lack accents or a hyphen, or say more
+   than their name ("Macau S.A.R"). Each of these has to be found, or the command stops: a later
+   edition of the file may have it right.
+3. **Its name stands about where there is most room for it.** The second file has places for the
+   parts of each country and for its islands, up to 517. For the largest part that nobody else
+   claims there are one to twelve. Of these the one is taken that is farthest from a coast or a
+   border. (Svalbard and Tokelau have towns of their own in the first file, and are parts of
+   Norway and of New Zealand in the second one. What is there is theirs.) That is about the
+   middle, and many have their capital there, which nobody would see under the name of its
+   country. So [the name moves aside](#where-it-hides-least) if it can.
+4. **From when on it is seen** follows from how large it is, and that from its towns: half of
+   them are farther away than so much from the one that is nearest to all together. If it has
+   more room around its name than that, or no towns, it is as large as this room. (Not from its
+   area: the north of Canada and of Russia is empty, and there is no list of areas in the
+   files.) The name is seen from the first rank on which it is no longer than 3.6 times that, a
+   letter being 9.4 pixels wide: Russia and Canada before level 1, Antarctica, Brazil, China and
+   India soon after it, the United States of America, whose name is long, on level 3 as France,
+   and small islands on level 5.5 at the latest.
+5. **Until when** follows from the same number: 3.6 times that is taken to be how wide the
+   country is, and the rank on which it is as wide as 1024 pixels is written down, too. The
+   names of towns stay.
+
+All are written in the order in which they matter: from how far away they are seen, countries
+before towns, the larger first.
+
+| from level | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| countries | 2 | 4 | 29 | 40 | 48 | 137 | | | | | |
+| towns | | | 11 | 19 | 64 | 171 | 923 | 4,370 | 1,371 | 171 | 241 |
+
+That is a file of 146,656 bytes, and 184,641 in memory until the engine has made its own list of
+it.
+
+### Where it hides least
+
+Places are tried in rows and columns around the one with most room, an eighth of that room apart
+and up to five times as far away as it is wide, as far as one comes from one to the next without
+crossing a coast or a border, and with half as much room at least. Of those the name stands
+where least is to be said against it, which is the sum of these:
+
+- **What cannot be read there**: for how many ranks another name hides this one or is hidden by
+  it, if one looks straight down with the north above. Two names are out of each other's way
+  when they are 24 pixels above each other or 8 beside each other. A name that is seen a level
+  later than the first of them counts half.
+- **How little room there is**: 4 times the part of the most room that is missing.
+- **How far it is**: 8 at the end of the country, and less in proportion. (Without that fewer
+  capitals were hidden, but "United Kingdom" stood in Scotland and "Germany" in Bavaria. With
+  half as much again it were 35 for a level or more.)
+
+Towns are where they are. Of the countries the larger ones choose first, and the others go out
+of their way, too. From right above, a picture of 1280 x 720 has had this many of 200 capitals
+later than their rank says because the name of a country was there:
+
+| later by | 1 level or more | 2 | 3 | 4 | all together, levels |
+|---|---:|---:|---:|---:|---:|
+| where there is most room | 51 | 27 | 16 | 7 | 134 |
+| where it hides least | 26 | 12 | 9 | 6 | 71 |
+
+Brussels was hidden for four levels and a half, and now for one, Madrid for three and a half and
+now not at all. Those that are left are mostly in countries that are not much larger than their
+capital: Vatican City, Malé, Hamilton, Monaco, Vaduz and San Marino are the six in the last
+column.
+
+## Letters
+
+[What draws names](names.md) wants to know of every place around a letter how far it is to the
+edge of its ink. The typeface has outlines: curves, and parts that may overlap, as C and its
+cedilla do. So (`letters.rs`) curves become straight pieces, off by at most 0.05 of 1024 steps
+in the size of the type. Pieces are cut where they meet others, and of the parts only those stay
+that have ink on one side and none on the other. Then every 1/40 of the size in both directions
+a sample is taken: the distance to the nearest piece, a byte, 168 at the edge, more inside. Rows
+and columns that are far from all ink are left out. Only what names need is made, 145 letters
+with 211,054 samples, and one of them is the dot of the towns: 212,524 bytes.
+
+Names and letters together are made in 0.6 s on one core of an Apple M1 Pro, with 69 MB of
+memory at most. (To know how much room there is, coasts and borders are in boxes within boxes,
+`edges.rs`. One that is farther away than what was found already is not looked into.)
+
 ## What it refuses
 
 Memory goes by the size of a file, and time too, as long as it is a map. A small file that is
@@ -279,6 +389,26 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
 - **A line in pieces**, in any order and some of them the other way round, is drawn as the whole
   one: 40 lines of 60 places. Three that end in one place stay three. And of 960 lines, dashed
   and not, two of which meet each time, the same is drawn whether the others are there or not.
+- **Names** (`tests/names.rs`): 60 times four places on an island like an hourglass with a
+  border through it, whose distances to coast and border are measured in another way. The name
+  is at the one that has most room, and on the rank on which it fits, not the one before. 30
+  countries with one to nine towns, some far away, are as large as their towns are apart, and
+  fill a picture on the rank on which they should. The same names come out in the same order in
+  whatever order they are given, and what cannot be a name is refused.
+- **Names beside others** (same file): 315 countries with up to eleven towns around their
+  middle, half of them beside a larger one. What is said against a place is worked out once
+  more, on a flat map. No name has left its country, all have half of the room there is, and of
+  up to 2000 other places none is better by more than 0.4 of a rank. Against the middles 3.1
+  times as much is to be said. The names that ship are looked at from above 24 capitals: all are
+  there a level after their rank at the latest, and their countries with them
+  (`tests/e2e/tests/names_chosen.rs`).
+- **How far it is to the nearest coast or border** (`edges.rs`) is held against all of them, one
+  by one, for 1 to 1000 edges and 1600 places.
+- **Letters** (`tests/letters.rs`): every sample is off by half a step of a byte at most, that
+  is by rounding, from the distance in closed form for letters of rectangles, with holes, in
+  typefaces of three sizes. For curves, and for a dozen random outlines that go across
+  themselves and each other, it is held against places all along the outlines, half a unit
+  apart. Parts that overlap make the same letter as one that was drawn in one go.
 - `tests/mutants/assembler_*.mutant`: what must be noticed.
 
 ## Known flaws
@@ -319,6 +449,18 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
 - An edge from pole to pole that goes half way round the globe is a curve with 57,000 corners,
   2.2 MB in tiles. Nobody draws such an edge, but a file of 3 KB with 200 of them is let in and
   takes 450 MB.
+- **How large a country is** is a guess from where its towns are, and so is from when on and
+  until when its name is seen. Tonga is seen before level 3, for its two towns are 305 km apart,
+  on islands that are a point there. Of 14 countries whose widths are in atlases the name goes
+  when the picture shows 0.5 to 2.1 times as much as they are wide ([names.md](names.md)).
+- **Names are what Natural Earth says**: "København" beside "Munich", and what belongs to whom,
+  as with borders. A reviewer went through its towns and found the mistakes that are put right
+  (above). There will be more: some towns are called as they were years ago, Allahabad for one.
+- **Where a name hides least** is only known for who looks straight down with the north above,
+  and for the names that are in the file. From elsewhere it may hide others.
+- To know how large a country is, every town of it is asked how far it is to every other one.
+  That is 1.6 million distances for the 7,341 there are. For the planet's villages there has to
+  be another way.
 - Everything is in memory at once. That will do for this file, not for the planet's
   buildings.
 - It is not split into regions yet that can be made apart from each other

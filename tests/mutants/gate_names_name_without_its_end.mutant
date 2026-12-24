@@ -1,0 +1,8 @@
+# Whatever begins as a file of names does is taken for one, if its name ends in another way.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+if r.bytes(7)? != b"NAMES\0\0" {
+--- replace
+if !r.bytes(7)?.starts_with(b"NAMES") {
+--- end

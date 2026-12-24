@@ -1,0 +1,8 @@
+# Names have the switch of the borders.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib names_are_bounded_and_gone_with_the_next_frame
+--- find
+    pub const NAMES: Self = Self(1 << 10);
+--- replace
+    pub const NAMES: Self = Self(1 << 9);
+--- end

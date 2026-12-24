@@ -1,0 +1,8 @@
+# A piece is as high as its first letter: a higher one behind it is cut.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+    float up = above ? max(a.w, b.w) : min(a.y, b.y);
+--- replace
+    float up = above ? a.w : a.y;
+--- end

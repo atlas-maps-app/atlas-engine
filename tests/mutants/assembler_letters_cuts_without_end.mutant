@@ -1,0 +1,8 @@
+# Nobody counts in how many places the lines of a letter go through each other.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+if count > PIECES {
+--- replace
+if count > PIECES * PIECES {
+--- end

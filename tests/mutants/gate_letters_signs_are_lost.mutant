@@ -1,0 +1,8 @@
+# Numbers of a typeface that are less than nothing are far above it.
+file: crates/atlas_gate/src/reader.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+self.array().map(i16::from_be_bytes)
+--- replace
+self.array().map(u16::from_be_bytes).map(|n| (n & 0x7fff) as i16)
+--- end

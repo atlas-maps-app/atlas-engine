@@ -1,0 +1,14 @@
+# If the table has fewer rows than there are towns, the last towns are left out.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+    if at.len() != rows.len() {
+        return Err(format!("names: {name}: {} places, and rows for {}", at.len(), rows.len()));
+    }
+    let mut spots = Vec::new();
+--- replace
+    if at.len() < rows.len() {
+        return Err(format!("names: {name}: {} places, and rows for {}", at.len(), rows.len()));
+    }
+    let mut spots = Vec::new();
+--- end

@@ -11,7 +11,7 @@ real GPU.
 | driver | where | status |
 |---|---|---|
 | SwiftShader (CPU, Vulkan 1.3) | development machine | every test runs on it |
-| KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | **never run**: see below |
+| KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
 | Android drivers (Mali, Adreno, PowerVR, ...) | devices | never run; the code type-checks for `aarch64-linux-android` |
 
@@ -19,8 +19,11 @@ The development machine is a virtual Mac. Its only Metal device is the
 paravirtual one, which reports Metal families up to Apple5 and neither Metal 3
 nor Metal 4 (probed locally). KosmicKrisp takes the first device that supports
 Metal 4 (**read in source**, [6]), so it lists no device here, and the same is
-reported for hosted macOS CI runners ([9]). It can only be tried on a physical
-Apple silicon Mac.
+reported for hosted macOS CI runners ([9]). The one of SDK 1.4.370.0 was tried
+here on 2026-12-23. It opens, and has no device: the engine says "no Vulkan device
+with a graphics queue" when it enters the driver directly, and that
+`vkEnumeratePhysicalDevices` failed (-3) through the SDK's loader. It can only draw
+on a physical Apple silicon Mac.
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 
@@ -57,15 +60,17 @@ cargo run -p xtask -- bundle --driver /path/to/libvulkan_kosmickrisp.dylib \
                              --notice /path/to/its/licence
 ```
 
-makes `target/Atlas.app` with the program, the driver, the five files of the Earth, both
-licences and an ad hoc signature. The program in it opens that driver and no other; neither
-`ATLAS_VK_LIB` nor an option can name another one. Started from the Finder it
-opens its window. `crates/atlas_app/tests/bundle.rs` makes such a bundle with a
-stand-in for the driver and runs it. Giving a bundle to other people takes a
-developer certificate and notarisation, which this project does not have.
+makes `target/Atlas.app` with the program, the driver, the seven files of the Earth, the
+licences of program, driver and letters, and an ad hoc signature. The program in it opens
+that driver and no other; neither `ATLAS_VK_LIB` nor an option can name another one. Started
+from the Finder it opens its window. `crates/atlas_app/tests/bundle.rs` makes such a bundle
+with a stand-in for the driver and runs it. Giving a bundle to other people takes a developer
+certificate and notarisation, which this project does not have.
 
 **With the Vulkan loader** (the way LunarG documents, **read**, [2][4][7]; not
-needed here, listed for the case that layers are wanted):
+needed here, listed for the case that layers are wanted; the engine draws through the
+SDK's loader with SwiftShader behind it, which is how the validation layer watches it,
+`docs/TESTING.md`):
 
 ```
 Atlas.app/Contents/
@@ -88,7 +93,7 @@ manifests in `Contents/Resources` ([12]).
 
 Open points:
 
-- KosmicKrisp has not been opened by this engine yet: it needs a physical Mac.
+- KosmicKrisp has drawn nothing for this engine yet: it needs a physical Mac.
 - The test suite finds SwiftShader inside other applications' bundles when
   `ATLAS_VK_LIB` is not set (the first match in `/Applications`, in name
   order). Results therefore depend on what is installed, and the tests load

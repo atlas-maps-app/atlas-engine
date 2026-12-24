@@ -1,0 +1,8 @@
+# The right half of the last letter is not drawn.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+                let vertices = 6 * (name.count + 1);
+--- replace
+                let vertices = 6 * name.count;
+--- end

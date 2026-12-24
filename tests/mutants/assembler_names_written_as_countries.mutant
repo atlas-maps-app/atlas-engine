@@ -1,0 +1,8 @@
+# What is a town is written as a country, and what is a country as a town.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_read_as_they_were_written
+--- find
+u8::from(name.kind == Kind::Town)
+--- replace
+u8::from(name.kind == Kind::Country)
+--- end

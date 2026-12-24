@@ -1,0 +1,8 @@
+# Where a map ends in the east and in the west there is a coast, though the land goes on.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_the_end_of_the_map_is_no_coast
+--- find
+ || east && from.lon().abs() == 180 * Place::DEGREE
+--- replace
+ || east && from.lon().abs() > 180 * Place::DEGREE
+--- end

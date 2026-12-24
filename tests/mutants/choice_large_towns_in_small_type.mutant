@@ -1,0 +1,8 @@
+# The names of the towns that are seen from far away are no larger than others.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+(if spot.rank <= LARGE_UNTIL { LARGE } else { TOWN }, self.dot)
+--- replace
+(if spot.rank < LARGE_UNTIL { LARGE } else { TOWN }, self.dot)
+--- end

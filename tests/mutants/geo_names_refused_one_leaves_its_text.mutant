@@ -1,0 +1,16 @@
+# The text of a name that is refused for its spaces stays, and belongs to the next one.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+        if name.text.chars().any(|c| c.is_control() || c != ' ' && c.is_whitespace()) || name.text.split(' ').any(str::is_empty) {
+            return Err("a name with more than letters and single spaces");
+        }
+        self.texts.push_str(name.text);
+
+--- replace
+        self.texts.push_str(name.text);
+        if name.text.chars().any(|c| c.is_control() || c != ' ' && c.is_whitespace()) || name.text.split(' ').any(str::is_empty) {
+            return Err("a name with more than letters and single spaces");
+        }
+
+--- end

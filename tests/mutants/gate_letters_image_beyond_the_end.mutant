@@ -1,0 +1,8 @@
+# An image that goes on after the end of all samples is a panic.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+rest.split_at_checked(usize::from(size[0]) * usize::from(size[1]))
+--- replace
+Some(rest.split_at(usize::from(size[0]) * usize::from(size[1])))
+--- end

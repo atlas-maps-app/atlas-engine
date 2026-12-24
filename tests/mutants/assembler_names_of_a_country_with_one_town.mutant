@@ -1,0 +1,8 @@
+# A country is as large as its towns are apart, and one with a single town is nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_country_is_as_large_as_its_towns_are_apart
+--- find
+|half| half.max(room)
+--- replace
+|half| *half
+--- end

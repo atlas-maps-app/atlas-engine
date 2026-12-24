@@ -1,0 +1,8 @@
+# A letter that there is no image of is left out, and nobody hears of it.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words what_cannot_be_written_is_refused
+--- find
+                let letter = letters.find(character).ok_or(missing)?;
+--- replace
+                let Some(letter) = letters.find(character) else { return Ok(()) };
+--- end

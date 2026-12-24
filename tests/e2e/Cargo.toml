@@ -14,6 +14,8 @@ atlas_camera.workspace = true
 atlas_frame.workspace = true
 atlas_globe.workspace = true
 atlas_land.workspace = true
+atlas_names.workspace = true
+atlas_text.workspace = true
 atlas_gate.workspace = true
 # Makes tiles of the map that the pictures are held against.
 atlas_assembler.workspace = true

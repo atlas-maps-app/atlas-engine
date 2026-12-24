@@ -1,0 +1,8 @@
+# The name of a country stands where there is most room, whatever it hides there.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_country_hides_as_little_as_it_can
+--- find
+(0..spots.len()).min_by(
+--- replace
+(0..1).min_by(
+--- end

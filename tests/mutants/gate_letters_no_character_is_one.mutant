@@ -1,0 +1,8 @@
+# A number that is no character becomes the sign for what cannot be read.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+char::from_u32(character).ok_or("a letter that is no character").map_err(malformed(at))?
+--- replace
+char::from_u32(character).unwrap_or(char::REPLACEMENT_CHARACTER)
+--- end

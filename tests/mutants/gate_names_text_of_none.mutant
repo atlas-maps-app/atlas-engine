@@ -1,0 +1,8 @@
+# A byte of text that belongs to no name is let in.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+if !rest.is_empty() {
+--- replace
+if rest.len() > 1 {
+--- end

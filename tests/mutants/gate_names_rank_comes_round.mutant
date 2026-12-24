@@ -1,0 +1,8 @@
+# A rank of 64 is one of 0.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_damaged_names_are_refused
+--- find
+rank: three[0] >> 1
+--- replace
+rank: three[0] >> 1 & 63
+--- end

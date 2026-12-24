@@ -1,0 +1,8 @@
+# As soon as two names are close to each other the second one is gone.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_come_and_go_gradually
+--- find
+                    own *= 1.0 - other.own * (1.0 - apart / NEAR).min(1.0);
+--- replace
+                    own *= 1.0 - other.own;
+--- end

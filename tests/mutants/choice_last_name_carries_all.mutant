@@ -1,0 +1,8 @@
+# Of as many names as there can be the last one alone gives way for all that come, eight times as fast.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_a_picture_that_is_full_has_the_names_that_matter_most
+--- find
+(MAX_NAMES as f64 - sum) / LAST;
+--- replace
+MAX_NAMES as f64 - sum;
+--- end

@@ -1,0 +1,8 @@
+# A pixel is ink only if the edge has passed all of it.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it
+--- find
+    float full = clamp(far + 0.5, 0.0, 1.0);
+--- replace
+    float full = clamp(far, 0.0, 1.0);
+--- end

@@ -21,6 +21,12 @@ pub const MAX_TILES: usize = 128;
 /// share, then those of the tile.
 pub const LAND_WORDS: usize = 26;
 pub const TILE_WORDS: usize = 5;
+/// Hard cap on the names in a frame.
+pub const MAX_NAMES: usize = 128;
+/// Push constants of the names, in words: first those that all names of a frame share,
+/// then those of the name.
+pub const NAMES_WORDS: usize = 7;
+pub const NAME_WORDS: usize = 7;
 /// 32-bit specialization constants per pipeline.
 pub const MAX_SPEC_WORDS: usize = 14;
 
@@ -51,6 +57,8 @@ impl Features {
     pub const RIVERS: Self = Self(1 << 8);
     /// Borders between countries. No effect without the data, or without the land.
     pub const BORDERS: Self = Self(1 << 9);
+    /// Names of countries and towns. No effect without the data (`atlas_names`).
+    pub const NAMES: Self = Self(1 << 10);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -254,6 +262,32 @@ impl TileDraw {
     pub const EMPTY: Self = Self { first: 0, count: 0, push: [0; TILE_WORDS] };
 }
 
+/// What all names in a frame share. `atlas_names` says what the push constants mean, here and
+/// in [`NameDraw`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NamesDraw {
+    /// Whose letters the names consist of: the engine draws them only out of those.
+    pub id: u64,
+    pub push: [u32; NAMES_WORDS],
+}
+
+impl NamesDraw {
+    pub const EMPTY: Self = Self { id: 0, push: [0; NAMES_WORDS] };
+}
+
+/// One name: which letters of the engine's buffer it consists of, where it is, and how clearly it is
+/// to be seen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NameDraw {
+    pub first: u32,
+    pub count: u32,
+    pub push: [u32; NAME_WORDS],
+}
+
+impl NameDraw {
+    pub const EMPTY: Self = Self { first: 0, count: 0, push: [0; NAME_WORDS] };
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FrameFull;
 
@@ -279,6 +313,10 @@ pub struct Frame {
     lines: [[TileDraw; MAX_TILES]; Line::ALL.len()],
     /// Of no meaning in a frame without tiles.
     pub land: LandDraw,
+    drawn_len: usize,
+    drawn: [NameDraw; MAX_NAMES],
+    /// Of no meaning in a frame without names.
+    pub names: NamesDraw,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -301,6 +339,9 @@ impl Frame {
             lines_len: [0; Line::ALL.len()],
             lines: [[TileDraw::EMPTY; MAX_TILES]; Line::ALL.len()],
             land: LandDraw::EMPTY,
+            drawn_len: 0,
+            drawn: [NameDraw::EMPTY; MAX_NAMES],
+            names: NamesDraw::EMPTY,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
         }
@@ -309,6 +350,7 @@ impl Frame {
     pub fn reset(&mut self) {
         (self.len, self.land) = (0, LandDraw::EMPTY);
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
+        (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -372,11 +414,23 @@ impl Frame {
     pub fn has_ground(&self) -> bool {
         self.tile_count() + self.line_count() > 0
     }
+    /// Adds a name. The engine draws them after the packets, in this order.
+    #[inline]
+    pub fn push_name(&mut self, name: NameDraw) -> Result<(), FrameFull> {
+        *self.drawn.get_mut(self.drawn_len).ok_or(FrameFull)? = name;
+        self.drawn_len += 1;
+        Ok(())
+    }
+    #[inline]
+    pub fn drawn_names(&self) -> &[NameDraw] {
+        &self.drawn[..self.drawn_len]
+    }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
         let tiles = self.tile_count() + self.line_count();
         let land = if tiles == 0 { 0 } else { 4 * (LAND_WORDS + tiles * TILE_WORDS) };
-        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + land as u32
+        let names = if self.drawn_len == 0 { 0 } else { 4 * (NAMES_WORDS + self.drawn_len * NAME_WORDS) };
+        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names) as u32
     }
 }
 
@@ -482,6 +536,33 @@ mod tests {
         let parts = [Layer::ALL.map(Layer::feature).as_slice(), &Line::ALL.map(Line::feature)].concat();
         assert_eq!(parts[3..], [Features::RIVERS, Features::BORDERS]);
         assert!(parts.iter().enumerate().all(|(n, part)| parts.iter().enumerate().all(|(m, other)| part.contains(*other) == (n == m))));
+    }
+
+    #[test]
+    fn names_are_bounded_and_gone_with_the_next_frame() {
+        let mut f = Frame::new();
+        assert_eq!((f.drawn_names().len(), f.push_bytes()), (0, 0));
+        f.names = NamesDraw { id: 7, push: [1; NAMES_WORDS] };
+        let name = |i: usize| NameDraw { first: i as u32, count: 3, push: [i as u32; NAME_WORDS] };
+        for i in 0..MAX_NAMES {
+            assert_eq!(f.push_name(name(i)), Ok(()));
+            // What all share once, and what is each one's own.
+            assert_eq!(f.push_bytes() as usize, 4 * NAMES_WORDS + 4 * NAME_WORDS * (i + 1));
+        }
+        assert_eq!(f.push_name(NameDraw::EMPTY), Err(FrameFull));
+        assert_eq!(f.drawn_names().len(), MAX_NAMES);
+        assert!(f.drawn_names().iter().enumerate().all(|(i, n)| *n == name(i)), "one too many has replaced one of them");
+        // They are no ground, and come on top of all else.
+        assert!(!f.has_ground());
+        let names = f.push_bytes();
+        f.push(DrawPacket { push_len: 80, ..DrawPacket::EMPTY }).unwrap();
+        f.push_tile(TileDraw::EMPTY).unwrap();
+        assert_eq!(f.push_bytes() as usize, names as usize + 80 + 4 * (LAND_WORDS + TILE_WORDS));
+        f.reset();
+        assert_eq!((f.drawn_names().len(), f.names, f.push_bytes()), (0, NamesDraw::EMPTY, 0));
+        // Its switch is that of no other part.
+        let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
+        assert!(others.chain([Features::ALL]).all(|part| part.0 & Features::NAMES.0 == 0));
     }
 
     #[test]

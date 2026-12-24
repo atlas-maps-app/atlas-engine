@@ -1,0 +1,8 @@
+# The last character of a range is not in it.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+if self.number(ends, middle) < character {
+--- replace
+if self.number(ends, middle) <= character {
+--- end

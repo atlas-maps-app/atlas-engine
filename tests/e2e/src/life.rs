@@ -1,17 +1,20 @@
 //! What tests of a layer's life have in common, be it of land, of ice or of lines: a small world
 //! with that layer in it, what an engine is told and what it keeps, and what happens if any call that
-//! the layer consists of fails: when it comes, in a window, and on another screen.
+//! the layer consists of fails: when it comes, in a window, and on another screen. And what happens to
+//! names then, which are drawn in the passes of all these.
 
 use crate::failing::{FAILURE, command, fail_each_call};
 use crate::land::{World, land_frame};
 use crate::lines::{LINES, lines_of};
+use crate::names::{Named, made_up};
 use crate::{SUN, decode_rgb8, engine, gpu_lock, surface_engine};
 use atlas_assembler::Kind;
 use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface_capabilities};
-use atlas_engine::{Engine, GpuError, GpuMemStats, Settings, SurfaceSource, vulkan_trace};
+use atlas_engine::{Engine, GpuError, GpuMemStats, Scene, Settings, SurfaceSource, build_frame_with, vulkan_trace};
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, View};
 use atlas_geo::Geodetic;
+use atlas_geo::names;
 use atlas_vk::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -40,13 +43,25 @@ pub fn frame_of(view: &View, world: Option<&World>, features: Features) -> Frame
 pub struct Simple {
     pub world: &'static World,
     pub features: Features,
-    /// How many programs it takes, but for the one that draws the globe.
+    /// How many programs it takes, but for the one that draws the globe, and that for names.
     pub programs: usize,
+    /// Names, which the engine has from its beginning.
+    pub named: Option<&'static Named>,
+}
+
+/// Three names around the coast of Norway, of both kinds and in all sizes, and one far away.
+pub fn few_names() -> &'static Named {
+    static FEW: OnceLock<Named> = OnceLock::new();
+    use names::Kind::{Country, Town};
+    FEW.get_or_init(|| {
+        let near = [(Country, 12, [61.0, 9.0], "Here"), (Town, 14, [61.0, 0.0], "There"), (Town, 17, [64.0, 3.0], "O, too")];
+        made_up(&[near[0], near[1], near[2], (Town, 20, [0.0, 0.0], "Far")])
+    })
 }
 
 impl Simple {
     pub fn land() -> Self {
-        Self { world: World::coarse(), features: Features::LAND, programs: 2 }
+        Self { world: World::coarse(), features: Features::LAND, programs: 2, named: None }
     }
 
     /// All of the land is under ice.
@@ -54,7 +69,7 @@ impl Simple {
         static ICY: OnceLock<World> = OnceLock::new();
         let coarse = &World::coarse().mosaic;
         let world = ICY.get_or_init(|| World::of(coarse.clone(), None, Some(coarse.clone())));
-        Self { world, features: Features::LAND.with(Features::ICE), programs: 4 }
+        Self { world, features: Features::LAND.with(Features::ICE), programs: 4, named: None }
     }
 
     /// Two rivers and a border go through it.
@@ -72,11 +87,36 @@ impl Simple {
             World::with(mosaic, None, None, rivers, borders)
         });
         // (Two for each of its passes, and the one that draws lines.)
-        Self { world, features: LINES, programs: 5 }
+        Self { world, features: LINES, programs: 5, named: None }
+    }
+
+    /// The same, with names over all of it.
+    pub fn with_names() -> Self {
+        let lines = Self::with_lines();
+        Self { features: LINES.with(Features::NAMES), named: Some(few_names()), ..lines }
+    }
+
+    /// Gives an engine that has just begun its names.
+    fn names_for(self, mut eng: Engine) -> Engine {
+        if let Some(named) = self.named {
+            eng.set_names(Some(&named.words)).expect("names");
+        }
+        eng
     }
 
     pub fn picture(self, eng: &Engine) -> Frame {
-        let frame = seen(eng, self.world, self.features);
+        let frame = match self.named {
+            None => seen(eng, self.world, self.features),
+            Some(named) => {
+                let (width, height) = eng.size();
+                let scene = Scene { land: Some(&self.world.land), names: Some(&named.chosen), ..Scene::default() };
+                let mut frame = Frame::new();
+                let settings = Settings { features: self.features, tier: 1, output: SDR };
+                build_frame_with(&mut frame, &norway(0, (width.max(1), height.max(1))), &scene, &settings).expect("a frame");
+                assert_eq!(frame.drawn_names().is_empty(), eng.size() == (0, 0));
+                frame
+            }
+        };
         assert_eq!(frame.tiles_of(Layer::Ice).is_empty(), !self.features.contains(Features::ICE));
         // (Without a surface the engine has no size. The only pixel of a picture for that shows so much
         // of the ground that no line is as wide as to be seen.)
@@ -88,7 +128,10 @@ impl Simple {
 
     /// What it has to look like.
     pub fn right(self, size: (u32, u32)) -> Vec<[u8; 3]> {
-        alone(size, self.world, |eng| self.picture(eng))
+        let mut eng = self.names_for(engine(size.0, size.1, SDR));
+        eng.set_land(Some(&self.world.corners)).unwrap();
+        eng.render(&self.picture(&eng)).unwrap();
+        decode_rgb8(eng.pixel_layout(), eng.pixels())
     }
 }
 
@@ -154,7 +197,7 @@ pub fn fails_anywhere(simple: Simple) {
     };
 
     let failed = fail_each_call("land", |journal, failing| {
-        let mut eng = engine(size.0, size.1, SDR);
+        let mut eng = simple.names_for(engine(size.0, size.1, SDR));
         let (before, plain) = (journal.take(), live(&eng));
         let set = eng.set_land(Some(&world.corners));
         let calls = [before, journal.take()];
@@ -183,7 +226,7 @@ pub fn fails_anywhere(simple: Simple) {
     assert!(failed >= 30, "only {failed} calls were made to fail");
 
     let failed = fail_each_call("another land", |journal, failing| {
-        let mut eng = engine(size.0, size.1, SDR);
+        let mut eng = simple.names_for(engine(size.0, size.1, SDR));
         let plain = live(&eng);
         eng.set_land(Some(&other.corners)).unwrap();
         let before = journal.take();
@@ -209,7 +252,7 @@ pub fn fails_anywhere(simple: Simple) {
     assert!(failed >= 30, "only {failed} calls were made to fail");
 
     let failed = fail_each_call("land in another size", |journal, failing| {
-        let mut eng = engine(48, 80, SDR);
+        let mut eng = simple.names_for(engine(48, 80, SDR));
         eng.set_land(Some(&world.corners)).unwrap();
         let before = journal.take();
         let resized = eng.resize(size.0, size.1);
@@ -252,7 +295,7 @@ pub fn fails_in_a_window(simple: Simple) {
     let without_land = Cell::new(0);
     let failed = fail_each_call("land in a window of another size", |journal, failing| {
         WIDTH.store(320, Ordering::Relaxed);
-        let mut eng = surface_engine(320, 120, SDR);
+        let mut eng = simple.names_for(surface_engine(320, 120, SDR));
         eng.set_land(Some(&simple.world.corners)).unwrap();
         let frame = simple.picture(&eng);
         eng.render(&frame).unwrap();
@@ -269,7 +312,8 @@ pub fn fails_in_a_window(simple: Simple) {
             _ => assert_eq!(rebuilt.map(|s| (s.swapchain_recreations, s.presents)), Ok((1, 0)), "{failing:?}"),
         }
         let Some(line) = failing else { return calls };
-        assert_eq!(live(&eng).live_allocations, 1, "{line}: more than the corners is left of the land");
+        let names = u32::from(simple.named.is_some());
+        assert_eq!(live(&eng).live_allocations, 1 + names, "{line}: more than the corners is left of the land");
         for _ in 0..2 {
             assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");
             let plain = frame_of(&norway(0, (400, 120)), None, Features::NONE);
@@ -285,8 +329,11 @@ pub fn fails_in_a_window(simple: Simple) {
 }
 
 /// Another screen may store its pixels differently: all that belongs to the format is made
-/// again. Whatever of it fails, the engine has no surface then and can get one.
+/// again, and no program is used that was made for the old one. (Vulkan forbids that. The driver here
+/// draws the right picture all the same.) Whatever of it fails, the engine has no surface then and can
+/// get one.
 pub fn moves_to_another_format(simple: Simple) {
+    const PROGRAMS: &str = "vkCreateGraphicsPipelines";
     let _gpu = gpu_lock();
     static FORMAT: AtomicU32 = AtomicU32::new(0);
     FORMAT.store(VK_FORMAT_B8G8R8A8_UNORM, Ordering::Relaxed);
@@ -300,7 +347,7 @@ pub fn moves_to_another_format(simple: Simple) {
     let right = simple.right((160, 120));
     let failed = fail_each_call("a surface of another format", |journal, failing| {
         FORMAT.store(VK_FORMAT_B8G8R8A8_UNORM, Ordering::Relaxed);
-        let mut eng = surface_engine(160, 120, SDR);
+        let mut eng = simple.names_for(surface_engine(160, 120, SDR));
         eng.set_land(Some(&simple.world.corners)).unwrap();
         assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right);
         let before = journal.take();
@@ -309,10 +356,12 @@ pub fn moves_to_another_format(simple: Simple) {
         let calls = [before, journal.take()];
         let Some(line) = failing else {
             attached.expect("a surface");
-            let made = calls[1].iter().filter(|line| command(line) == "vkCreateGraphicsPipelines").count();
-            assert_eq!(made, simple.programs, "all of them belong to the pass, which is another one now");
+            let made = calls.each_ref().map(|calls| calls.iter().filter(|line| command(line) == PROGRAMS).count());
+            assert_eq!(made[1], simple.programs, "all of them belong to the pass, which is another one now");
             assert_eq!(eng.swapchain().unwrap().format, VK_FORMAT_R8G8B8A8_UNORM);
-            assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "in another format");
+            let drawn = self::calls(|| assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "in another format"));
+            let more = drawn.iter().find(|call| call.0 == PROGRAMS).map_or(0, |call| call.1 as usize);
+            assert_eq!(made[1] + more, made[0], "as many programs as for the format before");
             return calls;
         };
         assert!(attached.is_err(), "went on without {line}");

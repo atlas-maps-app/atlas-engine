@@ -1,0 +1,8 @@
+# The halo is as many pixels wide on a dense screen as on any.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+pixel[1], HALO * density];
+--- replace
+pixel[1], HALO];
+--- end

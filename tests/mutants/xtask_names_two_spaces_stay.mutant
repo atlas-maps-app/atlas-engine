@@ -1,0 +1,8 @@
+# Two spaces in the table are two spaces in a name, which the engine does not take.
+file: xtask/src/names.rs
+killed-by: -p xtask what_has_no_town_is_called_what_is_said_at_its_places
+--- find
+.split_whitespace().collect::<Vec<_>>().join(" ")
+--- replace
+.trim().to_string()
+--- end

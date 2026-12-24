@@ -1,0 +1,10 @@
+# The small devices that are played have all formats that the driver has.
+file: xtask/src/validate.rs
+killed-by: -p xtask the_layers_are_told_to_look_at_everything
+--- find
+"EXTENSIONS", "FORMATS", "QUEUE_FAMILY_PROPERTIES"];
+    format!(
+--- replace
+"EXTENSIONS", "QUEUE_FAMILY_PROPERTIES", "QUEUE_FAMILY_PROPERTIES"];
+    format!(
+--- end

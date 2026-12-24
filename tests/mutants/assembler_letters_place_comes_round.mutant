@@ -1,0 +1,8 @@
+# A letter that is 200 samples to the right of its place is 56 to the left of it.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_no_image_can_hold_is_refused
+--- find
+i8::try_from(first + left_out as i64 - 1).map_err(|_| too_large)
+--- replace
+Ok::<i8, &str>((first + left_out as i64 - 1) as i8)
+--- end

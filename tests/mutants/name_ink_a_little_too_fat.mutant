@@ -1,0 +1,8 @@
+# The edge of the ink is a few units further outside.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it
+--- find
+const float EDGE = 168.0;
+--- replace
+const float EDGE = 160.0;
+--- end

@@ -1,0 +1,8 @@
+# The one text that ends with a line break spoils the whole table.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+atlas_gate::table_without_breaks(&table, texts, ["scalerank"])
+--- replace
+atlas_gate::table(&table, texts, ["scalerank"]).map(|rows| (rows, 0))
+--- end

@@ -1,0 +1,8 @@
+# The ground at the horizon is taken to be as large as if it were seen from above.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_that_are_shown_can_be_read
+--- find
+ + 2.0 * (down / distance).log2();
+--- replace
+ + 2.0 * (down / down).log2();
+--- end

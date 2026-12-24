@@ -1,0 +1,8 @@
+# `S.` is taken for South: French South Antarctic Lands.
+file: xtask/src/names.rs
+killed-by: -p xtask what_has_no_town_is_called_what_is_said_at_its_places
+--- find
+"S." => "Southern and".to_string()
+--- replace
+"S." => "South".to_string()
+--- end

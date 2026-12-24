@@ -1,0 +1,8 @@
+# A space may be something to be seen, for which no piece of a name is made.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text --lib letters_keep_what_they_promise
+--- find
+if samples.is_empty() != (letter.character == ' ') {
+--- replace
+if samples.is_empty() && letter.character != ' ' {
+--- end

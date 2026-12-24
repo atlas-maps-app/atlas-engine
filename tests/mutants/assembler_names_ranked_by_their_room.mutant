@@ -1,0 +1,9 @@
+# Of two countries that begin to be seen together the larger one matters more. How much room there is
+# around a name says little about that: Chile is long and narrow.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_in_the_order_in_which_they_matter
+--- find
+        all.push(Placed(Name { kind: Kind::Country, rank, fills, place, text }, size));
+--- replace
+        all.push(Placed(Name { kind: Kind::Country, rank, fills, place, text }, edges.room(place)));
+--- end

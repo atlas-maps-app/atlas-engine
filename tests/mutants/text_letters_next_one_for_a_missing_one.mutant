@@ -1,0 +1,8 @@
+# For a character that is not there the one behind it is found.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+self.heads.binary_search_by_key(&character, |head| head.character).ok()
+--- replace
+Some(self.heads.partition_point(|head| head.character < character))
+--- end

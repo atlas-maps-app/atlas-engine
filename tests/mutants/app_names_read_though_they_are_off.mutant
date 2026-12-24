@@ -1,0 +1,8 @@
+# The files of names are read though they are switched off.
+file: crates/atlas_app/src/names.rs
+killed-by: -p atlas_app --test names e2e_names_have_their_switch_and_their_files
+--- find
+    if !features.contains(Features::NAMES) {
+--- replace
+    if !features.contains(Features::NAMES) && args.names.is_none() {
+--- end

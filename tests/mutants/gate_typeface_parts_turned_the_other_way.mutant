@@ -1,0 +1,8 @@
+# Parts are turned in the other direction.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+let ([a, b, c, d], by) = (self.scale, self.by);
+--- replace
+let ([a, c, b, d], by) = (self.scale, self.by);
+--- end

@@ -1,0 +1,8 @@
+# The samples of a letter begin with those of the one before it.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+i.checked_sub(1).map_or(0, |before| self.heads[before].end as usize)
+--- replace
+i.checked_sub(2).map_or(0, |before| self.heads[before].end as usize)
+--- end

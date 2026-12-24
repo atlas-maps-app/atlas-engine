@@ -1,0 +1,8 @@
+# A line break is counted once for every text of its row.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_line_breaks_behind_texts_are_left_out_and_counted
+--- find
+row[place.0..place.0 + place.1].contains(&b'\n')
+--- replace
+row.contains(&b'\n')
+--- end

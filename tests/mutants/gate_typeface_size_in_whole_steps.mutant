@@ -1,0 +1,8 @@
+# The size of the type is in whole steps and everything else in half ones.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+let em = 2 * u32::from(file.em);
+--- replace
+let em = u32::from(file.em);
+--- end

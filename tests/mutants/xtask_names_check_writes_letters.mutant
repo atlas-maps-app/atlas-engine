@@ -1,0 +1,8 @@
+# Who only wants to check has the letters written.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+ship(root, "names", "assets/open_sans.letters", &drawn, check, files)
+--- replace
+ship(root, "names", "assets/open_sans.letters", &drawn, false, files)
+--- end

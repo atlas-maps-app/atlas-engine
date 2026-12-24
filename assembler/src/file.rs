@@ -1,8 +1,10 @@
-//! Writes areas and lines in tiles. What is in the files: `crates/atlas_gate/src/mosaic.rs` and
-//! `strokes.rs` beside it.
+//! Writes areas and lines in tiles, names and letters. What is in the files: `mosaic.rs`, `strokes.rs`,
+//! `names.rs` and `letters.rs` in `crates/atlas_gate/src`.
 
 use atlas_geo::mosaic::{Corner, Cover, Mosaic};
+use atlas_geo::names::{Kind, Names};
 use atlas_geo::strokes::Strokes;
+use atlas_text::Letters;
 
 /// The file that the engine reads.
 pub fn write(mosaic: &Mosaic) -> Vec<u8> {
@@ -42,13 +44,43 @@ pub fn write_strokes(strokes: &Strokes) -> Vec<u8> {
     sealed(out)
 }
 
-fn head(name: &[u8; 8], levels: u8, counts: [usize; 3]) -> Vec<u8> {
+/// The file of names that the engine reads.
+pub fn write_names(names: &Names) -> Vec<u8> {
+    let mut out = b"NAMES\0\0\x01".to_vec();
+    counts(&mut out, [names.len(), names.texts()]);
+    for name in names.iter() {
+        out.extend([name.place.lat(), name.place.lon()].map(i32::to_le_bytes).concat());
+        out.extend([2 * name.rank + u8::from(name.kind == Kind::Town), name.fills, name.text.len() as u8]);
+    }
+    names.iter().for_each(|name| out.extend(name.text.as_bytes()));
+    sealed(out)
+}
+
+/// The file of letters that the engine reads.
+pub fn write_letters(letters: &Letters) -> Vec<u8> {
+    let mut out = b"LETTERS\x01".to_vec();
+    counts(&mut out, [letters.len(), letters.samples().len()]);
+    for letter in letters.iter() {
+        out.extend(u32::from(letter.character).to_le_bytes());
+        out.extend(letter.advance.to_le_bytes());
+        out.extend(letter.from.map(|at| at as u8));
+        out.extend(letter.size);
+    }
+    out.extend(letters.samples());
+    sealed(out)
+}
+
+fn head(name: &[u8; 8], levels: u8, sizes: [usize; 3]) -> Vec<u8> {
     let mut out = name.to_vec();
     out.push(levels);
-    for n in counts {
-        out.extend(u32::try_from(n).expect("what is in tiles is counted with 32 bits").to_le_bytes());
-    }
+    counts(&mut out, sizes);
     out
+}
+
+fn counts<const N: usize>(out: &mut Vec<u8>, counts: [usize; N]) {
+    for n in counts {
+        out.extend(u32::try_from(n).expect("everything is counted with 32 bits").to_le_bytes());
+    }
 }
 
 /// How many corners, and how far each is from the one before.

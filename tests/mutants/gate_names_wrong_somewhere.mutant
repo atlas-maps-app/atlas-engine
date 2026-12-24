@@ -1,0 +1,8 @@
+# Of bytes that are no text one hears only that they are among all texts, not where.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+at: begin + e.valid_up_to()
+--- replace
+at: begin
+--- end

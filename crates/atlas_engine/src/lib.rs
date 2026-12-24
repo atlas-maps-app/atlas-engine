@@ -11,7 +11,7 @@
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
 //! The corners of the land's outlines are in the GPU's memory once and for all
-//! ([`Engine::set_land`]).
+//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]).
 //!
 //! # Safety boundary
 //!
@@ -32,6 +32,7 @@
 //!   readback buffer and nobody reads it.
 
 mod land;
+mod names;
 mod packed;
 pub mod surface;
 
@@ -41,10 +42,12 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
 use atlas_land::{Corners, Land};
 use atlas_measure::{AllocScope, FrameStats};
+use atlas_names::{Names, Words};
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
 use land::LandLayer;
+use names::{LastPart, NameLayer};
 use std::time::{Duration, Instant};
 
 pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
@@ -94,7 +97,7 @@ pub fn build_frame(frame: &mut Frame, view: &View, settings: &Settings) -> Resul
 /// aurora that would not show in this picture, because it is out of view or too
 /// faint, is off for this frame.
 pub fn build_frame_under(frame: &mut Frame, view: &View, sky: &Sky, settings: &Settings) -> Result<(), FrameFull> {
-    build_frame_with(frame, view, &Scene { sky: *sky, land: None }, settings)
+    build_frame_with(frame, view, &Scene { sky: *sky, ..Scene::default() }, settings)
 }
 
 /// What there is to be seen.
@@ -104,6 +107,9 @@ pub struct Scene<'a> {
     /// The land, if there are data, and what is on it. The engine has to have its
     /// corners ([`Engine::set_land`]).
     pub land: Option<&'a Land>,
+    /// The names, if there are data. The engine has to have their letters
+    /// ([`Engine::set_names`]).
+    pub names: Option<&'a Names>,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
@@ -127,6 +133,9 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
         if frame.lines_of(line).is_empty() {
             features = features.without(line.feature());
         }
+    }
+    if let Some(names) = scene.names.filter(|_| features.contains(Features::NAMES)) {
+        names.emit(frame, view, settings.output);
     }
     atlas_globe::emit_under(frame, view, sky, features, settings.tier, settings.output)
 }
@@ -426,6 +435,8 @@ pub struct Engine {
     timing: Option<Timing>,
     /// `None` while there is no land: then nothing of it exists.
     land: Option<LandLayer>,
+    /// `None` while there are no names, likewise.
+    names: Option<NameLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -458,6 +469,7 @@ impl Engine {
             deadline: None,
             timing: None,
             land: None,
+            names: None,
             failed: false,
             gpu,
         };
@@ -673,6 +685,9 @@ impl Engine {
         if choice.format.format != self.format || self.render_pass.is_null() {
             // Pass and programs belong to a format. Rare: the same screen.
             self.destroy_retired(u64::MAX);
+            if let Some(names) = &mut self.names {
+                names.forget(&mut self.gpu, 0);
+            }
             // SAFETY: the engine's own objects, replaced by null; the device
             // is idle (`detach_surface`), and pipelines go before their pass.
             unsafe {
@@ -837,6 +852,10 @@ impl Engine {
     /// uses any of that.
     fn drop_land(&mut self) {
         let Some(mut land) = self.land.take() else { return };
+        if let Some(names) = &mut self.names {
+            // (In its passes, what is seen is drawn after something else.)
+            names.forget(&mut self.gpu, 1);
+        }
         for slot in &mut self.pipelines {
             if let Some(c) = slot.take_if(|c| atlas_globe::reads_land(&c.key)) {
                 // SAFETY: a pipeline in the cache is live, and it leaves the cache;
@@ -845,6 +864,45 @@ impl Engine {
             }
         }
         land.destroy(&mut self.gpu);
+    }
+
+    /// Gives the engine names and the letters they consist of (`atlas_names::Names::new`), of which
+    /// it keeps a copy in the GPU's memory, or takes them away. Only an engine that has names renders
+    /// frames with some of them. Without any (as an engine starts) nothing of them exists: no
+    /// buffer, no program.
+    ///
+    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from
+    /// then on there are none.
+    pub fn set_names(&mut self, words: Option<&Words>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.names.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            self.drop_names();
+        }
+        if let Some(words) = words {
+            self.names = Some(NameLayer::new(&mut self.gpu, words)?);
+        }
+        Ok(())
+    }
+
+    /// Destroys the names. No frame in flight uses any of them.
+    fn drop_names(&mut self) {
+        if let Some(mut names) = self.names.take() {
+            names.destroy(&mut self.gpu);
+        }
+    }
+
+    /// The pass that draws `frame`, and which part of it draws what is seen. The engine has land if
+    /// the frame has.
+    fn last_part(&self, frame: &Frame) -> LastPart {
+        let (pass, subpass) = match self.land.as_ref().filter(|_| frame.has_ground()) {
+            Some(land) => land.pass(frame.line_count() > 0),
+            None => (self.render_pass, 0),
+        };
+        LastPart { pass, subpass }
     }
 
     /// Returns the pipeline for `key`, creating it on first use.
@@ -916,6 +974,13 @@ impl Engine {
         if frame.has_ground() {
             let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
             land.check(frame, self.target.views().len())?;
+        }
+        if !frame.drawn_names().is_empty() {
+            let to = self.last_part(frame);
+            let names = self.names.as_mut().ok_or(GpuError::FrameMismatch)?;
+            names.check(frame)?;
+            // SAFETY: the engine's own live pass, or one of the land's.
+            stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
         }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
             let (pipeline, created) = self.pipeline_for(&packet.key)?;
@@ -1195,7 +1260,7 @@ impl Engine {
     ///
     /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
     /// (the frame was built for another output, for another size of an
-    /// offscreen target, or with a land that the engine does not have),
+    /// offscreen target, or with a land or names that the engine does not have),
     /// [`GpuError::InvalidArgument`] (a packet no program
     /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again),
     /// [`GpuError::SurfaceLost`] (attach another surface),
@@ -1570,6 +1635,10 @@ impl Engine {
                 stats.draw_calls += 1;
                 stats.vertices += packet.vertex_count;
             }
+            // Names are over all else, and upright, whatever is behind them.
+            if let Some(names) = self.names.as_ref().filter(|_| !frame.drawn_names().is_empty()) {
+                names.record(d, cmd, self.last_part(frame).subpass, frame, stats);
+            }
             (d.vkCmdEndRenderPass)(cmd);
         }
         stats.passes += 1;
@@ -1733,6 +1802,7 @@ impl Drop for Engine {
         }
         self.destroy_retired(u64::MAX);
         self.drop_land();
+        self.drop_names();
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
         // destroyed before what they use (pipelines before layout and pass;

@@ -1,0 +1,8 @@
+# A point that is nowhere on the globe is passed over in silence.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_of_points_is_named
+--- find
+            return refuse(start + 12, Why::Malformed("a point that is not on the globe"));
+--- replace
+            continue;
+--- end

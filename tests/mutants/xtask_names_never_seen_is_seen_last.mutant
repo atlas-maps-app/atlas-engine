@@ -1,0 +1,8 @@
+# A town of which the table does not say when it is seen is seen from the last level on.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+let level = level.ok_or_else(|| format!("names: {text}: a town that is never seen"))?;
+--- replace
+let level = level.unwrap_or(14.0);
+--- end

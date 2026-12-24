@@ -1,0 +1,8 @@
+# A character that is not in the typeface comes out as the box that stands for it.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+Ok((glyph != 0).then_some(glyph))
+--- replace
+Ok(Some(glyph))
+--- end

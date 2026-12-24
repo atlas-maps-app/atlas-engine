@@ -1,0 +1,8 @@
+# A country of which no table says where its name may stand has no place, though it has towns.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+if spots.is_empty() { towns.clone() } else { spots }
+--- replace
+spots
+--- end

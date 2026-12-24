@@ -1,0 +1,8 @@
+# A coast that begins where the map ends is left out like the end itself.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_the_end_of_the_map_is_no_coast
+--- find
+ || east && from.lon().abs()
+--- replace
+ || from.lon().abs()
+--- end

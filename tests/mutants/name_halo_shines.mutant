@@ -1,0 +1,8 @@
+# The colour of the halo is added in full, however little of it there is.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+mix(pc.halo.rgb * around, pc.ink.rgb, full)
+--- replace
+mix(pc.halo.rgb, pc.ink.rgb, full)
+--- end

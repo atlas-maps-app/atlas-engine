@@ -1,0 +1,8 @@
+# How wide an image is and how high it is are taken for each other.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_letters_come_out_as_they_went_in
+--- find
+let size = [four[2], four[3]];
+--- replace
+let size = [four[3], four[2]];
+--- end

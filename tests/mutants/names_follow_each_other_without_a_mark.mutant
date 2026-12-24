@@ -1,0 +1,11 @@
+# Nothing stands between two names: the last letter of one is seen beside the next one.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+                kind: name.kind,
+            });
+            words.push(NONE);
+--- replace
+                kind: name.kind,
+            });
+--- end

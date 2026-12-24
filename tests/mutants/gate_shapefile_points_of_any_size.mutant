@@ -1,0 +1,8 @@
+# What stands behind a point in its shape is taken for the next one.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_every_broken_rule_of_a_shapefile_of_points_is_named
+--- find
+if shape(&mut r, Kind::Points, places.len() as u32 + 1)? != 4 + CORNER as u64 {
+--- replace
+if shape(&mut r, Kind::Points, places.len() as u32 + 1)? < 4 + CORNER as u64 {
+--- end

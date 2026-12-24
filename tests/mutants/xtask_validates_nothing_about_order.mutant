@@ -1,0 +1,8 @@
+# The layer is not asked whether what one command writes is there when another one reads it.
+file: xtask/src/validate.rs
+killed-by: -p xtask the_layers_are_told_to_look_at_everything
+--- find
+khronos_validation.validate_sync = true
+--- replace
+khronos_validation.validate_sync = false
+--- end

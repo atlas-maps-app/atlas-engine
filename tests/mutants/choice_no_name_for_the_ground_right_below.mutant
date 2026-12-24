@@ -1,0 +1,8 @@
+# The last ranks that are seen right below are not looked at.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_a_picture_has_every_name_that_it_has_room_for
+--- find
+if f64::from(spot.rank) >= last || 
+--- replace
+if f64::from(spot.rank) >= last - 2.0 || 
+--- end

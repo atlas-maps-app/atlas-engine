@@ -12,7 +12,7 @@
 
 use atlas_engine::vulkan_trace::answers::{Answer, answer};
 use atlas_engine::vulkan_trace::order;
-use atlas_engine::vulkan_trace::stage::Stage;
+use atlas_engine::vulkan_trace::stage::{Part, Stage};
 use atlas_vk::*;
 use e2e::gpu_lock;
 
@@ -860,5 +860,250 @@ fn e2e_nothing_is_drawn_beyond_an_image() {
             s.create_framebuffer_of(FRAMEBUFFER, &[if of_the_chain { CHAIN_VIEW } else { VIEW }], [65, 65]);
         });
         assert_eq!(refused, NOTHING, "{command} failed: there is no such size");
+    }
+}
+
+/// A pass as the engine has one for the ground: the first part draws into images of four samples and puts
+/// them together, the second one reads what came of it and draws again. The last image is as good as the
+/// one that it draws to.
+#[derive(Clone)]
+struct Pass {
+    images: Vec<VkAttachmentDescription>,
+    parts: Vec<Part>,
+    order: Vec<VkSubpassDependency>,
+}
+
+impl Pass {
+    fn of_the_ground() -> Self {
+        let image = |format, samples| VkAttachmentDescription { format, samples, ..VkAttachmentDescription::zeroed() };
+        let first = Part { draws: vec![0, 1], together: vec![3, 4], depth: Some(2), ..Part::default() };
+        let second = Part { reads: vec![4], draws: vec![3], keeps: vec![0], ..Part::default() };
+        let between = |from, to| VkSubpassDependency {
+            srcSubpass: from,
+            dstSubpass: to,
+            srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            dstStageMask: VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            srcAccessMask: 0x100,
+            dstAccessMask: 0x10,
+            dependencyFlags: 1,
+        };
+        let images = vec![image(43, 4), image(9, 4), image(127, 4), image(43, 1), image(9, 1), image(43, 1)];
+        Self { images, parts: vec![first, second], order: vec![between(!0, 0), between(0, 1)] }
+    }
+
+    fn make(&self, s: &Stage, pass: u64) -> VkResult {
+        s.create_render_pass_of(pass, &self.images, &self.parts, &self.order)
+    }
+}
+
+const OTHER_PASS: u64 = 40;
+const PROGRAMS: u64 = 41;
+
+/// A program is made for one part of a pass, and for all passes that are like that one. Used in another part
+/// or in another pass it may do anything, and most drivers do what one hopes for.
+#[test]
+fn e2e_a_program_draws_only_in_the_pass_it_was_made_for() {
+    let _gpu = gpu_lock();
+    const UNLIKE: &str = "vkCmdDraw draws in a pass unlike the one that its program was made for";
+    let ground = Pass::of_the_ground();
+    // The first program is for the first part of a pass, the next one for the second. What is drawn is drawn
+    // in a pass that may be another one.
+    let drawing = |other: &Pass, draw: &dyn Fn(&Stage)| {
+        said(|s| {
+            ground.make(s, PASS);
+            other.make(s, OTHER_PASS);
+            s.create_pipelines_for(PROGRAMS, &[(PASS, 0), (PASS, 1)]);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, OTHER_PASS, FRAMEBUFFER);
+            draw(s);
+        })
+    };
+    let bind = |s: &Stage, which: u64| s.bind_pipeline(COMMANDS, PROGRAMS + which);
+    let both = |s: &Stage| {
+        bind(s, 0);
+        s.draw(COMMANDS);
+        s.draw(COMMANDS);
+        s.next_part(COMMANDS);
+        bind(s, 1);
+        s.draw(COMMANDS);
+    };
+    assert_eq!(drawing(&ground, &both), NOTHING);
+
+    // Each in the part of the other one, also if it was bound before that began.
+    let second_first = |s: &Stage| {
+        bind(s, 1);
+        s.draw(COMMANDS);
+    };
+    assert_eq!(drawing(&ground, &second_first), ["vkCmdDraw draws in part 0 and not in part 1 that its program was made for"]);
+    let still_bound = |s: &Stage| {
+        bind(s, 0);
+        s.next_part(COMMANDS);
+        s.draw(COMMANDS);
+    };
+    assert_eq!(drawing(&ground, &still_bound), ["vkCmdDraw draws in part 1 and not in part 0 that its program was made for"]);
+    // It is where it draws that counts: here nothing is drawn, and there not before the right one is bound.
+    let in_time = |s: &Stage| {
+        bind(s, 1);
+        bind(s, 0);
+        s.draw(COMMANDS);
+        bind(s, 1);
+    };
+    assert_eq!(drawing(&ground, &in_time), NOTHING);
+
+    // What becomes of an image does not matter, nor how it lies in memory, nor which of two it is that differ
+    // in nothing else. And what is said not to be there is not there.
+    type Change = fn(&mut Pass);
+    let alike: [Change; 8] = [
+        |p| p.images[0].loadOp = 1,
+        |p| p.images[3].storeOp = 1,
+        |p| (p.images[2].stencilLoadOp, p.images[2].stencilStoreOp) = (1, 1),
+        |p| (p.images[3].initialLayout, p.images[3].finalLayout) = (2, 5),
+        |p| p.parts[1].draws[0] = 5,
+        |p| p.parts[0].reads = vec![VK_ATTACHMENT_UNUSED; 2],
+        |p| p.parts[1].together = vec![VK_ATTACHMENT_UNUSED],
+        |p| p.parts[1].depth = Some(VK_ATTACHMENT_UNUSED),
+    ];
+    for (i, change) in alike.iter().enumerate() {
+        let mut other = ground.clone();
+        change(&mut other);
+        assert_eq!(drawing(&other, &both), NOTHING, "change {i}");
+    }
+    // Everything else does.
+    let unlike: [Change; 25] = [
+        |p| p.images[1].flags = 1,
+        |p| p.images[1].format = 10,
+        |p| p.images[4].samples = 2,
+        |p| p.images.push(p.images[0]),
+        |p| p.images.truncate(5),
+        |p| p.parts[0].reads.push(4),
+        |p| p.parts[0].draws[1] = 0,
+        |p| p.parts[0].draws[1] = 4,
+        |p| p.parts[1].draws.insert(0, VK_ATTACHMENT_UNUSED),
+        |p| p.parts[0].draws.swap(0, 1),
+        |p| p.parts[0].together.swap(0, 1),
+        |p| p.parts[0].together.clear(),
+        |p| p.parts[0].depth = None,
+        |p| p.parts[0].depth = Some(1),
+        |p| p.parts[1].reads[0] = 3,
+        |p| p.parts[1].keeps.clear(),
+        |p| p.parts[1].keeps[0] = 1,
+        |p| p.parts[1].flags = 1,
+        |p| p.parts.push(p.parts[1].clone()),
+        |p| p.order.truncate(1),
+        |p| p.order[1].srcSubpass = !0,
+        |p| p.order[0].dstSubpass = 1,
+        |p| (p.order[1].srcStageMask, p.order[1].dstStageMask) = (p.order[1].dstStageMask, p.order[1].srcStageMask),
+        |p| (p.order[1].srcAccessMask, p.order[1].dstAccessMask) = (0x10, 0x100),
+        |p| p.order[1].dependencyFlags = 0,
+    ];
+    for (i, change) in unlike.iter().enumerate() {
+        let mut other = ground.clone();
+        change(&mut other);
+        assert_eq!(drawing(&other, &both), [UNLIKE; 3], "change {i}");
+    }
+    // An image that is drawn to is something else than one that is read.
+    let mut turned = ground.clone();
+    turned.parts[1] = Part { reads: vec![3], draws: vec![4], ..turned.parts[1].clone() };
+    assert_eq!(drawing(&turned, &both), [UNLIKE; 3]);
+    // With a single part there is nothing that could read what was put together: it does not matter then.
+    let made_for_one_drawn_in_the_other = |one: &Pass, other: &Pass| {
+        said(|s| {
+            one.make(s, PASS);
+            other.make(s, OTHER_PASS);
+            s.create_pipelines_for(PROGRAMS, &[(PASS, 0)]);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, OTHER_PASS, FRAMEBUFFER);
+            bind(s, 0);
+            s.draw(COMMANDS);
+        })
+    };
+    for (parts, expected) in [(1, &NOTHING[..]), (2, &[UNLIKE][..])] {
+        let [mut with, mut without] = [ground.clone(), ground.clone()];
+        without.parts[0].together.clear();
+        for pass in [&mut with, &mut without] {
+            pass.parts.truncate(parts);
+        }
+        assert_eq!(made_for_one_drawn_in_the_other(&with, &without), expected, "{parts} parts");
+    }
+    // Which one of three images is not there does.
+    let [first, second] = [[VK_ATTACHMENT_UNUSED, 3, 5], [3, VK_ATTACHMENT_UNUSED, 5]].map(|draws| {
+        let mut pass = ground.clone();
+        pass.parts[1].draws = draws.into();
+        pass
+    });
+    assert_eq!(made_for_one_drawn_in_the_other(&first, &first.clone()), NOTHING);
+    assert_eq!(made_for_one_drawn_in_the_other(&first, &second), [UNLIKE]);
+
+    // A pass is gone, and another one has its handle: what was made for the first is still made for that.
+    let again = |other: &Pass| {
+        said(|s| {
+            ground.make(s, PASS);
+            s.create_pipelines_for(PROGRAMS, &[(PASS, 0), (PASS, 1)]);
+            s.destroy_render_pass(PASS);
+            other.make(s, PASS);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            both(s);
+        })
+    };
+    assert_eq!(again(&ground), NOTHING);
+    assert_eq!(again(&turned), [UNLIKE; 3]);
+    // So it is with a program.
+    let made_again = said(|s| {
+        ground.make(s, PASS);
+        s.create_pipelines_for(PROGRAMS, &[(PASS, 0), (PASS, 1)]);
+        s.destroy_pipeline(PROGRAMS);
+        s.create_pipelines_for(PROGRAMS, &[(PASS, 1)]);
+        s.begin(COMMANDS, ONCE);
+        s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+        bind(s, 0);
+        s.draw(COMMANDS);
+    });
+    assert_eq!(made_again, ["vkCmdDraw draws in part 0 and not in part 1 that its program was made for"]);
+
+    // The next pass begins with its first part, in the same commands, too. What was bound before still is.
+    let one_after_the_other = said(|s| {
+        ground.make(s, PASS);
+        s.create_pipelines_for(PROGRAMS, &[(PASS, 0), (PASS, 1)]);
+        s.begin(COMMANDS, ONCE);
+        for _ in 0..2 {
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            both(s);
+        }
+        s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+        s.draw(COMMANDS);
+    });
+    assert_eq!(one_after_the_other, ["vkCmdDraw draws in part 0 and not in part 1 that its program was made for"]);
+
+    // One command buffer knows nothing of another one, nor of what was recorded into it before.
+    let anew = said(|s| {
+        ground.make(s, PASS);
+        s.create_pipelines_for(PROGRAMS, &[(PASS, 0), (PASS, 1)]);
+        s.begin(COMMANDS, ONCE);
+        s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+        both(s);
+        s.begin(COMMANDS + 100, ONCE);
+        s.begin_render_pass(COMMANDS + 100, PASS, FRAMEBUFFER);
+        s.draw(COMMANDS + 100);
+        s.bind_pipeline(COMMANDS + 100, PROGRAMS);
+        s.draw(COMMANDS + 100);
+        s.end(COMMANDS);
+        s.begin(COMMANDS, ONCE);
+        s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+        s.draw(COMMANDS);
+    });
+    assert_eq!(anew, ["vkCmdDraw without a program"; 2]);
+    // Of what the driver refused to make nothing is known.
+    for command in ["vkCreateRenderPass", "vkCreateGraphicsPipelines"] {
+        let refused = said(|s| {
+            let _answer = answer(&[driver_says(command, VK_ERROR_OUT_OF_DEVICE_MEMORY)]);
+            turned.make(s, PASS);
+            s.create_pipelines_for(PROGRAMS, &[(PASS, 1)]);
+            s.begin(COMMANDS, ONCE);
+            s.begin_render_pass(COMMANDS, PASS, FRAMEBUFFER);
+            bind(s, 0);
+            s.draw(COMMANDS);
+        });
+        assert_eq!(refused, NOTHING, "{command}");
     }
 }

@@ -1,0 +1,8 @@
+# The place of a part that is in bytes has no sign.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+[bytes[0], bytes[1]].map(|byte| i32::from(byte as i8))
+--- replace
+[bytes[0], bytes[1]].map(i32::from)
+--- end

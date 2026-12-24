@@ -32,6 +32,12 @@ the same tiles. In each are strokes: two corners or more on the same 4096 steps,
 which says how much of the ground a pixel shows when the line begins to be seen (`seen_from`).
 They stand in the order of their ranks, what is seen from farthest away first.
 
+**Names of places** (`names`): a place, whether it is a country or a town, from when on it is seen,
+a rank as well, and 1 to 63 bytes of text. `Names` are in the order in which they matter, all texts
+in one piece of memory. What a text may consist of is checked when one is added: no control
+characters, no space but single ones between words. [What draws them](names.md) chooses from the
+front.
+
 ## What the tests prove about the Sun
 
 `crates/atlas_geo/tests/sun.rs`, at 9872 moments, every 3.7 days from 1950 to

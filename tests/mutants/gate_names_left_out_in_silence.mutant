@@ -1,0 +1,8 @@
+# A name that is refused is left out, and nobody hears of it.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+all.push(Name { kind, rank: three[0] >> 1, fills: three[1], place, text }).map_err(malformed(at))?;
+--- replace
+let _ = all.push(Name { kind, rank: three[0] >> 1, fills: three[1], place, text });
+--- end

@@ -13,7 +13,7 @@
 //! gives the same pictures. The input still goes through the window system.
 
 use crate::land::{self, Asked};
-use crate::{Args, now, save_png, view_from};
+use crate::{Args, names, now, save_png, view_from};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
 use atlas_frame::adaptive::{Adaptive, Target};
@@ -22,6 +22,7 @@ use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
 use atlas_land::Land;
 use atlas_measure::FrameStats;
+use atlas_names::Names;
 use atlas_window::{Event, Key, Window, WindowConfig};
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
@@ -38,6 +39,7 @@ pub const KEYS: &str = "\
   1 2 3 4           fix the quality tier, 0 chooses by itself
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   K I V B           lakes, ice, rivers, borders on or off
+  P                 names of countries and towns on or off
   home              back to the start
   escape            quit
 ";
@@ -93,6 +95,8 @@ struct App<'a> {
     features: Features,
     /// There while its part is on, as the engine's share of it is.
     land: Option<Land>,
+    /// Likewise.
+    names: Option<Names>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun.
@@ -117,6 +121,11 @@ struct App<'a> {
 
 fn toggle(features: Features, part: Features) -> Features {
     if features.contains(part) { features.without(part) } else { features.with(part) }
+}
+
+/// The names are on while there are some. (Whether a picture is the one on show is told by what is on.)
+fn named(features: Features, names: Option<&Names>) -> Features {
+    if names.is_some() { features.with(Features::NAMES) } else { features.without(Features::NAMES) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -181,6 +190,7 @@ impl App<'_> {
             Key::I => self.toggle_ground(Features::ICE),
             Key::V => self.toggle_ground(Features::RIVERS),
             Key::B => self.toggle_ground(Features::BORDERS),
+            Key::P => self.toggle_names(),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -224,6 +234,20 @@ impl App<'_> {
             wanted = wanted.without(part); // as it was, for which there was room
         }
         self.features = land::present(wanted, self.land.as_ref());
+    }
+
+    /// The names, likewise: off, nothing of them is left, and on, their files are read again.
+    fn toggle_names(&mut self) {
+        let new = if self.names.is_some() { Ok(None) } else { names::load(self.args).map(Some) };
+        let given = new.and_then(|new| {
+            self.engine.set_names(new.as_ref().map(|(_, words)| words)).map_err(|e| e.to_string())?;
+            Ok(new.map(|(names, _)| names))
+        });
+        match given {
+            Ok(names) => (self.features, self.names) = (named(self.features, names.as_ref()), names),
+            // (Switched on, there were none. Off, the GPU does not come to an end with them.)
+            Err(why) => crate::complain("the names stay as they are", &why),
+        }
     }
 
     fn drop_land(&mut self) -> Result<(), String> {
@@ -301,7 +325,8 @@ impl App<'_> {
         let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
-        let shown = atlas_engine::Scene { sky: Sky { kp: self.args.kp, seconds: scene.sky }, land: self.land.as_ref() };
+        let sky = Sky { kp: self.args.kp, seconds: scene.sky };
+        let shown = atlas_engine::Scene { sky, land: self.land.as_ref(), names: self.names.as_ref() };
         build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {
@@ -354,6 +379,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     };
     let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
     let land = land::give(args, args.features, &mut engine)?;
+    let names = names::give(args, args.features, &mut engine)?;
     let time = args.time.unwrap_or_else(now);
     // Nobody waits in the dark for their eyes when the window opens by night.
     let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), 1.0, time, 1.0), args.features));
@@ -363,8 +389,9 @@ pub fn run(args: &Args) -> Result<(), String> {
         engine,
         controls: FlyControls::default(),
         camera: args.camera(),
-        features: land::present(args.features, land.as_ref()),
+        features: named(land::present(args.features, land.as_ref()), names.as_ref()),
         land,
+        names,
         fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
         time,
         sky: time,
@@ -381,7 +408,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         Some(steps) => play(&mut app, &steps)?,
         None => {
             println!("Atlas on {}\n\n{KEYS}", app.engine.device().name());
-            interactive(&mut app, None, Duration::ZERO)?;
+            interactive(&mut app, Until::Closed, Duration::ZERO)?;
         }
     }
     drop(app);
@@ -419,9 +446,29 @@ fn target(flying: bool, refresh_interval: f64) -> Target {
     Target { work_ns: time_for_a_picture(flying, refresh_interval), late_ns: (GPU_SHARE.0 * until_the_next * 1.0e9) as u64 }
 }
 
-/// The loop of the program: until the window is closed, or `at_most` has
-/// passed (scripts). The round before the first was `pause` ago.
-fn interactive(app: &mut App, at_most: Option<Duration>, pause: Duration) -> Result<Ran, String> {
+/// How long the loop of the program goes on.
+#[derive(Clone, Copy)]
+enum Until {
+    /// Until the window is closed.
+    Closed,
+    /// (Scripts.) Until so much time has passed.
+    Passed(Duration),
+    /// (Scripts.) Until there is nothing new to draw. Then this key is pressed, and it goes on until
+    /// there is nothing new once more.
+    AtRestAfter(Key),
+}
+
+/// The loop of the program. The round before the first was `pause` ago.
+fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, String> {
+    /// So long a script waits for a picture to come to rest.
+    const PATIENCE: Duration = Duration::from_secs(60);
+    let at_most = match until {
+        Until::Closed => None,
+        Until::Passed(time) => Some(time),
+        Until::AtRestAfter(_) => Some(PATIENCE),
+    };
+    // How much input there is when the key has arrived, once it was pressed.
+    let mut arrived = None;
     let begin = Instant::now();
     let timed = app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
     // One controller for flight, and one for an aurora over a camera at rest,
@@ -439,7 +486,7 @@ fn interactive(app: &mut App, at_most: Option<Duration>, pause: Duration) -> Res
     loop {
         app.poll();
         if app.quit || at_most.is_some_and(|t| begin.elapsed() > t) {
-            return Ok(ran);
+            return if matches!(until, Until::AtRestAfter(_)) { Err("the picture does not come to rest".into()) } else { Ok(ran) };
         }
         *if woken { &mut ran.woken } else { &mut ran.rounds } += 1;
         woken = false;
@@ -465,6 +512,15 @@ fn interactive(app: &mut App, at_most: Option<Duration>, pause: Duration) -> Res
         let tier = app.fixed_tier.unwrap_or(if moving { quality[pace].tier() } else { MAX_TIER });
         let scene = app.scene(tier, seen);
         if !worth_drawing(shown.as_ref(), &scene, visible) {
+            if let Until::AtRestAfter(key) = until {
+                if arrived.is_some_and(|input| app.input_seen >= input) {
+                    return Ok(ran);
+                }
+                if arrived.is_none() {
+                    arrived = Some(app.input_seen + 2);
+                    [true, false].into_iter().for_each(|down| app.window.post_key(key, down));
+                }
+            }
             title.show(app, tier, None, moving);
             let nap = match &shown {
                 _ if !visible => 0.25,
@@ -549,14 +605,13 @@ enum Step {
     Capture(String),
     /// Say what there is on the GPU.
     Memory,
-    /// Hand over to the interactive loop for this many seconds of real time,
-    /// and say what it did. As if it had been held up for the second number of
-    /// seconds before.
-    Live(f64, f64),
+    /// Hand over to the interactive loop, and say what it did. As if it had been
+    /// held up for so many seconds before.
+    Live(Until, f64),
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 34] = [
+const SCRIPT_KEYS: [(&str, Key); 35] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -575,6 +630,7 @@ const SCRIPT_KEYS: [(&str, Key); 34] = [
     ("i", Key::I),
     ("v", Key::V),
     ("b", Key::B),
+    ("p", Key::P),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),
@@ -612,11 +668,12 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         steps.push(match words[..] {
             ["frames", count] => Step::Frames(count.parse().map_err(|_| wrong())?),
             ["press", name] => Step::Press(key(name)?),
+            ["press", name, "at", "rest"] => Step::Live(Until::AtRestAfter(key(name)?), 0.0),
             ["release", name] => Step::Release(key(name)?),
             ["drag", dx, dy] => Step::Drag(dx.parse().map_err(|_| wrong())?, dy.parse().map_err(|_| wrong())?),
             ["resize", w, h] => Step::Resize(w.parse().map_err(|_| wrong())?, h.parse().map_err(|_| wrong())?),
-            ["live", time] => Step::Live(seconds(time)?, 0.0),
-            ["live", time, pause] => Step::Live(seconds(time)?, seconds(pause)?),
+            ["live", time] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), 0.0),
+            ["live", time, pause] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), seconds(pause)?),
             ["memory"] => Step::Memory,
             ["close"] => Step::Close,
             _ => return Err(wrong()),
@@ -681,10 +738,9 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 let there = app.engine.gpu_stats();
                 println!("memory: {} bytes in {} allocations, {} objects", there.live_bytes, there.live_allocations, there.live_objects);
             }
-            Step::Live(seconds, pause) => {
+            Step::Live(until, pause) => {
                 let before = app.drawn;
-                let Ran { rounds, woken, tiers: (first, last) } =
-                    interactive(app, Some(Duration::from_secs_f64(*seconds)), Duration::from_secs_f64(*pause))?;
+                let Ran { rounds, woken, tiers: (first, last) } = interactive(app, *until, Duration::from_secs_f64(*pause))?;
                 let (frames, still) = (app.drawn - before, app.controls.is_still());
                 println!(
                     "live: {frames} frames, last tier {last}, still {still} (rounds {rounds}, woken {woken}, exposure {}, first tier {first})",
@@ -808,13 +864,25 @@ mod tests {
 
     #[test]
     fn scripts_say_what_they_do_not_understand() {
-        let text = "# a comment\n\nframes 3\n press w\ncapture /a path/with spaces.png \ndrag 1.5 -2\nlive 0.5\nclose";
+        let text = "# a comment\n\nframes 3\n press w\ncapture /a path/with spaces.png \ndrag 1.5 -2\nlive 0.5\npress p at rest\nclose";
         let steps = parse_script(text).expect("a good script");
-        assert_eq!(steps.len(), 6);
+        assert_eq!(steps.len(), 7);
         assert!(matches!(&steps[2], Step::Capture(p) if p == "/a path/with spaces.png"));
-        for wrong in
-            ["frames", "frames x", "press", "press enter", "drag 1", "resize 3", "live -1", "live 1e9", "live 1 -1", "jump", "close now"]
-        {
+        for wrong in [
+            "frames",
+            "frames x",
+            "press",
+            "press enter",
+            "press p at",
+            "press enter at rest",
+            "drag 1",
+            "resize 3",
+            "live -1",
+            "live 1e9",
+            "live 1 -1",
+            "jump",
+            "close now",
+        ] {
             let e = parse_script(&format!("frames 1\n{wrong}")).err().unwrap_or_else(|| panic!("accepted: {wrong}"));
             assert!(e.contains("line 2") && e.contains(wrong), "{e}");
         }

@@ -1,0 +1,8 @@
+# It is as far to an edge as to the line that it lies on, however soon that ends.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+let t = t.clamp(0.0, 1.0);
+--- replace
+let t = t.max(0.0);
+--- end

@@ -1,0 +1,8 @@
+# What is outside of the ink counts for the middle of the dot.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words what_cannot_be_written_is_refused
+--- find
+i64::from(sample.saturating_sub(EDGE))
+--- replace
+i64::from(*sample)
+--- end

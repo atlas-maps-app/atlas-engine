@@ -1,0 +1,8 @@
+# How far a country reaches is measured from whichever of its towns comes first.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_country_is_as_large_as_its_towns_are_apart
+--- find
+at.iter().map(far).min_by(|one, other| one.iter().sum::<f64>().total_cmp(&other.iter().sum()))
+--- replace
+at.iter().map(far).next()
+--- end

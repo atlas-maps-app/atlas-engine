@@ -1,0 +1,8 @@
+# A letter stays where its outline says, and not where the widths say that its left edge is.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+by: [i32::from(file.width(who).1) - leftmost, 0]
+--- replace
+by: [leftmost - leftmost, 0]
+--- end

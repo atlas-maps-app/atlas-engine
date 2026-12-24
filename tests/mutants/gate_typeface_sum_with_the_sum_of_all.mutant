@@ -1,0 +1,8 @@
+# The word that is not to be counted in the sum of the first table is counted.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+if is_head { sum.wrapping_sub(
+--- replace
+if is_head && table.is_empty() { sum.wrapping_sub(
+--- end

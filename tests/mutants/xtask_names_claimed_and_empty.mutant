@@ -1,0 +1,8 @@
+# Land that several say is theirs, and where nobody lives, is a country.
+file: xtask/src/names.rs
+killed-by: -p xtask what_has_no_town_is_called_what_is_said_at_its_places
+--- find
+point.class == Class::Own && own(point).is_none()
+--- replace
+point.class != Class::Other && own(point).is_none()
+--- end

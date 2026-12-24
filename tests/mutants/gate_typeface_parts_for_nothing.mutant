@@ -1,0 +1,8 @@
+# Parts do not count against what the caller allows.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_a_typeface_costs_no_more_than_the_caller_allows
+--- find
+        less(left, 1, at)?;
+--- replace
+        less(left, u32::from(depth == 0), at)?;
+--- end

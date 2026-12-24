@@ -1,0 +1,8 @@
+# Of several parts that say how wide a letter is the first one counts and not the last.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+who = if flags & AS_WIDE != 0 { Some(part) } else { who };
+--- replace
+who = if flags & AS_WIDE != 0 { who.or(Some(part)) } else { who };
+--- end

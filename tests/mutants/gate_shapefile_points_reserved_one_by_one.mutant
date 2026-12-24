@@ -1,0 +1,8 @@
+# Memory is reserved as the points come.
+file: crates/atlas_gate/src/shapefile.rs
+killed-by: -p atlas_gate --test shapefile e2e_memory_for_points_is_bounded_by_the_file
+--- find
+let mut places = Vec::with_capacity((file.len() - r.at) / (12 + CORNER));
+--- replace
+let mut places = Vec::new();
+--- end

@@ -1,0 +1,8 @@
+# A list of glyphs is read from another place than the first character of its range.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+2 * usize::from(character - first)
+--- replace
+2 * usize::from(character - first / 2)
+--- end

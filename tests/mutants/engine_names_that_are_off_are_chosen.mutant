@@ -1,0 +1,8 @@
+# The switch for names does nothing.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_that_are_off_are_not_there
+--- find
+scene.names.filter(|_| features.contains(Features::NAMES))
+--- replace
+scene.names
+--- end

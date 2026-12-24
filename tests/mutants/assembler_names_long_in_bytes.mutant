@@ -1,0 +1,8 @@
+# A name with accents is taken for a longer one: its bytes are counted, not its letters.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_country_is_as_large_as_its_towns_are_apart
+--- find
+text.chars().count() as f64
+--- replace
+text.len() as f64
+--- end

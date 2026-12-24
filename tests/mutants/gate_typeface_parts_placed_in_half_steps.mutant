@@ -1,0 +1,8 @@
+# The place of a part is taken for half steps.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+scaled(a, c) + 2 * i64::from(by[0])
+--- replace
+scaled(a, c) + i64::from(by[0])
+--- end

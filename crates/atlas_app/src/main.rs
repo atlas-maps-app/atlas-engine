@@ -4,6 +4,7 @@
 
 mod fly;
 mod land;
+mod names;
 
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
@@ -24,8 +25,9 @@ atlas - globe renderer
   --window               open a window and fly (keys are printed at the start)
   --out FILE.png         write the frame (sdr: 8 bits, sdr10: 16, hdr10: 16, PQ with cICP)
   --size WxH             target size                         [1280x720]
-  --density N            lines are N times as wide, for screens with N small
-                         pixels where others have one  [1, a window: the display's]
+  --density N            lines and names are N times as large, for screens with N
+                         small pixels where others have one
+                                                       [1, a window: the display's]
   --output MODE          sdr | sdr10 | hdr10 | linear        [sdr]
                          (8 bits where a display does not offer the others)
   --lat DEG --lon DEG    camera position                     [20, 10]
@@ -47,6 +49,10 @@ atlas - globe renderer
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
   --rivers FILE          its rivers                          [rivers.strokes, likewise]
   --borders FILE         the borders between countries       [borders.strokes, likewise]
+  --names FILE           names of countries and towns        [places.names, which
+                         comes with the program]
+  --letters FILE         the letters they are written with   [open_sans.letters, likewise]
+  --no-names             turn the names off
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -104,6 +110,9 @@ struct Args {
     ice: Option<String>,
     rivers: Option<String>,
     borders: Option<String>,
+    /// And those with the names, and the letters for them.
+    names: Option<String>,
+    letters: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<PathBuf>,
     bundled: bool,
@@ -161,9 +170,18 @@ fn parse_args() -> Result<Args, String> {
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        features: [Features::SUN, Features::DITHER, Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS]
-            .into_iter()
-            .fold(Features::ALL, Features::with),
+        features: [
+            Features::SUN,
+            Features::DITHER,
+            Features::LAND,
+            Features::LAKES,
+            Features::ICE,
+            Features::RIVERS,
+            Features::BORDERS,
+            Features::NAMES,
+        ]
+        .into_iter()
+        .fold(Features::ALL, Features::with),
         kp: Sky::default().kp,
         frames: 1,
         measure: false,
@@ -179,6 +197,8 @@ fn parse_args() -> Result<Args, String> {
         ice: None,
         rivers: None,
         borders: None,
+        names: None,
+        letters: None,
         program,
         bundled,
     };
@@ -238,6 +258,9 @@ fn parse_args() -> Result<Args, String> {
             "--ice" => a.ice = Some(value("--ice")?),
             "--rivers" => a.rivers = Some(value("--rivers")?),
             "--borders" => a.borders = Some(value("--borders")?),
+            "--names" => a.names = Some(value("--names")?),
+            "--letters" => a.letters = Some(value("--letters")?),
+            "--no-names" => a.features = a.features.without(Features::NAMES),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -329,8 +352,10 @@ fn run(a: &Args) -> Result<(), String> {
     let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), a.time.unwrap_or_else(now), a.exposure);
     let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
     let land = land::give(a, a.features, &mut engine)?;
+    let names = names::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, land.as_ref());
-    let scene = Scene { sky, land: land.as_ref() };
+    let features = if names.is_some() { features } else { features.without(Features::NAMES) };
+    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -388,7 +413,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}",
             width,
             height,
             settings.tier,
@@ -403,6 +428,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::LAND.with(Features::ICE)),
             on(Features::LAND.with(Features::RIVERS)),
             on(Features::LAND.with(Features::BORDERS)),
+            on(Features::NAMES),
         );
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));

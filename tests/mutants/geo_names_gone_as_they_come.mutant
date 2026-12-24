@@ -1,0 +1,8 @@
+# A name may be gone on the very rank on which it begins to be seen.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+if name.fills <= name.rank {
+--- replace
+if name.fills < name.rank {
+--- end

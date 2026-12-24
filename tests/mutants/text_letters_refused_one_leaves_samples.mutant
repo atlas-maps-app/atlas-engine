@@ -1,0 +1,18 @@
+# What is refused because it reaches beyond its image leaves its samples behind.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+        if samples.iter().enumerate().any(|(i, sample)| *sample != 0 && edge(i)) {
+            return Err("a letter that reaches beyond its image");
+        }
+        let end = u32::try_from(self.samples.len() + samples.len()).map_err(|_| "more than can be counted")?;
+        self.samples.extend_from_slice(samples);
+
+--- replace
+        let end = u32::try_from(self.samples.len() + samples.len()).map_err(|_| "more than can be counted")?;
+        self.samples.extend_from_slice(samples);
+        if samples.iter().enumerate().any(|(i, sample)| *sample != 0 && edge(i)) {
+            return Err("a letter that reaches beyond its image");
+        }
+
+--- end

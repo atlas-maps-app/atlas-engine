@@ -6,6 +6,7 @@
 //!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
+//!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
@@ -13,6 +14,7 @@
 //!   cargo run -p xtask -- ice ...                and assets/ice.mosaic, out of two files
 //!   cargo run -p xtask -- rivers ...             and assets/rivers.strokes
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
+//!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -24,6 +26,8 @@ mod bundle;
 mod claims;
 mod history;
 mod lines;
+mod names;
+mod validate;
 
 use atlas_land::paint;
 use std::fmt::Write as _;
@@ -50,12 +54,14 @@ fn main() {
         }
         ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
+        ["validate", ref options @ ..] => validate::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
+        ["names", ref options @ ..] => names::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|bundle --driver FILE|<land|lakes|ice|rivers|borders> [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|names> [--check] FILE...>"
             );
             std::process::exit(2);
         }
@@ -213,6 +219,8 @@ const SHADERS: &[Shader] = &[
     ),
     ("line.vert", "LINE_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
+    ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
+    ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
 ];
 
 /// Every way to take one value from each list.

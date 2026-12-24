@@ -138,7 +138,8 @@ pub mod tests {
         }
     }
 
-    fn shapefile(areas: &[&[[i32; 2]]]) -> Vec<u8> {
+    /// Areas of one ring each, longitude first, in steps.
+    pub fn shapefile(areas: &[&[[i32; 2]]]) -> Vec<u8> {
         let shape = |(i, ring): (usize, &&[[i32; 2]])| {
             // The last corner is the first one again.
             let corners = ring.iter().chain(&ring[..1]).flatten().map(|steps| f64::from(*steps) / f64::from(Place::DEGREE));

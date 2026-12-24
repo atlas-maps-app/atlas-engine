@@ -1,0 +1,8 @@
+# A gap in a letter that is half a unit wide is not seen.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_meet_on_a_slanting_line_are_one_letter
+--- find
+const BESIDE: f64 = 1e-3;
+--- replace
+const BESIDE: f64 = 0.5;
+--- end

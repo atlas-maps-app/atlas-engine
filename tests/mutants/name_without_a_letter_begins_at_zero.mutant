@@ -1,0 +1,8 @@
+# The first piece of a name reaches to where the name begins, wherever its first letter is.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+    if (left == NONE) a = b.xyxw;
+--- replace
+    if (left == NONE) a = vec4(0.0);
+--- end

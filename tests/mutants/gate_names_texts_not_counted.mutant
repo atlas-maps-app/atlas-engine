@@ -1,0 +1,8 @@
+# What the caller allows names to take is compared with what they take without their texts.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_memory_for_names_is_bounded_by_the_caller
+--- find
+Names::bytes(count as usize, texts as usize)
+--- replace
+Names::bytes(count as usize, 0)
+--- end

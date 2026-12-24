@@ -1,0 +1,8 @@
+# The name of a country stands in the smallest part of it.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+.fold(f64::INFINITY, f64::min)
+--- replace
+.fold(f64::NEG_INFINITY, f64::max)
+--- end

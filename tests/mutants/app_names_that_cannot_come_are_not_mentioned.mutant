@@ -1,0 +1,8 @@
+# The key for names brings none, and the program does not say why.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test names e2e_window_goes_on_when_the_names_cannot_come
+--- find
+            Err(why) => crate::complain("the names stay as they are", &why),
+--- replace
+            Err(_) => {}
+--- end

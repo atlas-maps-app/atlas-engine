@@ -1,0 +1,9 @@
+# Two towns of one name and size are in the order in which they came, and the file is another one
+# every time.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_in_the_order_in_which_they_matter
+--- find
+.then(one.text.cmp(other.text)).then(one.place.cmp(&other.place))
+--- replace
+.then(one.text.cmp(other.text))
+--- end

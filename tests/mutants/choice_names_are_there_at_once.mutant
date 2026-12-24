@@ -1,0 +1,8 @@
+# A name that comes closer is there from one frame to the next.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_come_and_go_gradually
+--- find
+(more.min(rest) / RISE)
+--- replace
+(more.min(rest) / RISE).ceil()
+--- end

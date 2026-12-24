@@ -1,0 +1,8 @@
+# The four samples in a word are read from the other end.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+    return float(word[i >> 2] >> (8u * (i & 3u)) & 255u);
+--- replace
+    return float(word[i >> 2] >> (24u - 8u * (i & 3u)) & 255u);
+--- end

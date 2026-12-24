@@ -24,4 +24,6 @@ packed! {
     COVER_FRAG = atlas_land::shaders_gen::COVER_FRAG;
     LINE_VERT = atlas_land::shaders_gen::LINE_VERT;
     LINE_FRAG = atlas_land::shaders_gen::LINE_FRAG;
+    NAME_VERT = atlas_names::shaders_gen::NAME_VERT;
+    NAME_FRAG = atlas_names::shaders_gen::NAME_FRAG;
 }

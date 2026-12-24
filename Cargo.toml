@@ -26,6 +26,8 @@ atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
+atlas_names = { path = "crates/atlas_names" }
+atlas_text = { path = "crates/atlas_text" }
 atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
 
@@ -46,12 +48,23 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 
-# Options, keys and what is printed: 33 KB less, and a frame takes no longer.
-# (What strips the program has to be said again.)
+# What runs once, or a few times in a frame, is compiled to be small: a frame takes half a
+# microsecond longer (docs/parts/names.md). What works through thousands of tiles, corners or names
+# is not. There it would be a fifth slower, and so what is called for every frame says that it must
+# not become a part of the one who calls it (`#[inline(never)]`).
+#
+# Options, keys and what is printed. (What strips the program has to be said again.)
 [profile.release.package.atlas_app]
-opt-level = "s"
+opt-level = "z"
 strip = "symbols"
 
-# The window, which is asked once a frame what has happened: 5.6 KB less.
+# The window, which is asked once a frame what has happened.
 [profile.release.package.atlas_window]
-opt-level = "s"
+opt-level = "z"
+
+# What is told to the driver: a few hundred calls a frame, and what is made once.
+[profile.release.package.atlas_engine]
+opt-level = "z"
+
+[profile.release.package.atlas_gpu]
+opt-level = "z"

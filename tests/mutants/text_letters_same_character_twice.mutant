@@ -1,0 +1,8 @@
+# The same character may be there twice.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+last.character >= letter.character
+--- replace
+last.character > letter.character
+--- end

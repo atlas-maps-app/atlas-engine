@@ -1,0 +1,8 @@
+# An image may have more samples than its size says.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+samples.len() != width * height
+--- replace
+samples.len() < width * height
+--- end

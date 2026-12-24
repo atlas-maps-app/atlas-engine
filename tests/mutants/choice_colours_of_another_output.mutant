@@ -1,0 +1,8 @@
+# Colours are given as light, whatever the output is.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_have_their_colours_in_every_output
+--- find
+        let colors = &COLORS[output.encoding() as usize];
+--- replace
+        let colors = &COLORS[output.encoding() as usize / 3];
+--- end

@@ -1,0 +1,13 @@
+# An engine that has failed still destroys what its names are drawn with, and makes new ones.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_that_fail_anywhere_leave_nothing_behind
+--- find
+    pub fn set_names(&mut self, words: Option<&Words>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+
+--- replace
+    pub fn set_names(&mut self, words: Option<&Words>) -> Result<(), GpuError> {
+
+--- end

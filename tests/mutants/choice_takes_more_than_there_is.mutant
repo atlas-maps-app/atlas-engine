@@ -1,0 +1,8 @@
+# Of two names on top of each other the first one takes more from the second one than there is of itself.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_a_picture_has_every_name_that_it_has_room_for
+--- find
+                    own *= 1.0 - other.own * (1.0 - apart / NEAR).min(1.0);
+--- replace
+                    own *= 1.0 - other.own * (1.0 - apart / NEAR);
+--- end

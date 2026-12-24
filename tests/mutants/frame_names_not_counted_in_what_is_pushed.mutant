@@ -1,0 +1,8 @@
+# A frame forgets the names when it says how much it sends to the GPU.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib names_are_bounded_and_gone_with_the_next_frame
+--- find
+sum::<u32>() + (land + names) as u32
+--- replace
+sum::<u32>() + (land + names.min(100)) as u32
+--- end

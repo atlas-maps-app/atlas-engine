@@ -67,7 +67,7 @@ pub fn command(root: &Path, name: &str, options: &[&str]) -> Result<(), String> 
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::areas::tests::{Folder, archive};
     use atlas_geo::strokes::Strokes;
@@ -105,9 +105,9 @@ mod tests {
     }
 
     /// A line of one course, longitude first in degrees, what it is and from when on it is seen.
-    type Line<'a> = (&'a [[f64; 2]], &'a str, &'a str);
+    pub type Line<'a> = (&'a [[f64; 2]], &'a str, &'a str);
 
-    fn shapefile(lines: &[Line]) -> Vec<u8> {
+    pub fn shapefile(lines: &[Line]) -> Vec<u8> {
         let shape = |(i, (course, ..)): (usize, &Line)| {
             let words = 24 + 8 * course.len() as u32;
             let mut out = [i as u32 + 1, words].map(u32::to_be_bytes).concat();

@@ -1,0 +1,8 @@
+# Every part of a country has a name of its own beside that of the country.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+ && own(point).is_none()
+--- replace
+
+--- end

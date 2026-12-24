@@ -1,0 +1,8 @@
+# Any number of line breaks behind a text is left out, not one.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_line_breaks_behind_texts_are_left_out_and_counted
+--- find
+text.strip_suffix('\n').map_or(text, |text| text.trim_end_matches(' '))
+--- replace
+text.trim_end_matches(['\n', ' '])
+--- end

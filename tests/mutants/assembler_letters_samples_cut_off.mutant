@@ -1,0 +1,8 @@
+# Samples are cut off, not rounded.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+(f64::from(EDGE) + deep).round()
+--- replace
+(f64::from(EDGE) + deep).floor()
+--- end

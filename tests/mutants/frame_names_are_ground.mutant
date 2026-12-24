@@ -1,0 +1,8 @@
+# A frame with names and nothing else is drawn as one with land.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib names_are_bounded_and_gone_with_the_next_frame
+--- find
+        self.tile_count() + self.line_count() > 0
+--- replace
+        self.tile_count() + self.line_count() + self.drawn_len > 0
+--- end

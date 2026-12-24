@@ -1,0 +1,8 @@
+# A piece begins where its last letter does, and the one before ends elsewhere.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+            across = 0.5 * (across + (before != NONE ? ends(before).z : a.x));
+--- replace
+            across = across + 0.0 * float(before & 1u);
+--- end

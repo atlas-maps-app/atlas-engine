@@ -1,0 +1,9 @@
+# The order watch does not notice when the next part of a pass begins.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
+--- find
+        vkCmdNextSubpass: cmd_next_subpass,
+
+--- replace
+
+--- end

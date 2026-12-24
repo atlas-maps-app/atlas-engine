@@ -1,0 +1,8 @@
+# Names of countries keep away from coasts, but not from borders.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --test names e2e_a_name_stands_where_there_is_most_room_for_it
+--- find
+.chain(borders)
+--- replace
+.chain(borders.take(0))
+--- end

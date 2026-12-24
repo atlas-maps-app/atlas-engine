@@ -25,10 +25,13 @@
 //! real one, so that tests see the images take turns.
 //!
 //! The size of every image is noted as well, for nothing may be drawn beyond
-//! one, and no driver has to say so if something is.
+//! one, and no driver has to say so if something is. So is what each pass is made
+//! of: a program draws only in the part it was made for of a pass like the one it
+//! was made for. (Both are easy to mix up when there are several passes and one of
+//! them is made again. The picture is right all the same on many drivers.)
 //!
-//! Not watched: image layouts, memory barriers, the parts of a pass and whether a
-//! program fits them, query pools, anything on several queues.
+//! Not watched: image layouts, memory barriers, query pools, anything on several
+//! queues.
 
 use super::super::*;
 use core::ffi::c_void;
@@ -109,6 +112,14 @@ enum Recording {
     Spent,
 }
 
+/// A part of a pass.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Part {
+    /// The same for all passes that are alike, or `None` if nobody has told.
+    alike: Option<u64>,
+    index: u32,
+}
+
 /// See the module documentation.
 pub struct Watch {
     semaphores: Vec<(Handle, Semaphore)>,
@@ -128,6 +139,11 @@ pub struct Watch {
     gone: Vec<Object>,
     /// `(object, [width, height])`, of everything that has a size.
     sizes: Vec<(Object, [u32; 2])>,
+    /// `(object, part)`: a render pass and its first part, a pipeline and the part that it was made
+    /// for, a command buffer and the part that it is in.
+    parts: Vec<(Object, Part)>,
+    /// `(command buffer, part)`: what the program that was bound last was made for.
+    bound: Vec<(Handle, Part)>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
     /// In submission order.
@@ -155,6 +171,8 @@ impl Default for Watch {
             needs: Vec::with_capacity(8 * ROOM),
             gone: Vec::with_capacity(ROOM),
             sizes: Vec::with_capacity(ROOM),
+            parts: Vec::with_capacity(ROOM),
+            bound: Vec::with_capacity(ROOM),
             acquired_from: Vec::with_capacity(ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
@@ -267,6 +285,8 @@ impl Watch {
         }
         self.needs.retain(|(user, ..)| *user != ("command buffer", command));
         self.one_time.retain(|c| *c != command);
+        self.parts.retain(|(o, _)| *o != ("command buffer", command));
+        self.bound.retain(|(c, _)| *c != command);
         self.set_recording(command, Recording::Open);
     }
 
@@ -327,6 +347,7 @@ impl Watch {
             needed.1 = GONE;
         }
         self.sizes.retain(|(o, _)| *o != object);
+        self.parts.retain(|(o, _)| *o != object);
         // (Nothing happens when a null handle is destroyed.)
         if object.1 != 0 && !self.gone.contains(&object) {
             self.gone.push(object);
@@ -378,6 +399,65 @@ impl Watch {
         if let Some(room) = self.size_of(object).filter(|room| size[0] > room[0] || size[1] > room[1]) {
             self.broken(format!("{what} of {size:?} pixels does not fit into its {} of {room:?}", object.0));
         }
+    }
+
+    fn part_of(&self, object: Object) -> Part {
+        self.parts.iter().find(|(o, _)| *o == object).map_or(Part { alike: None, index: 0 }, |(_, part)| *part)
+    }
+
+    fn set_part(&mut self, object: Object, part: Part) {
+        match self.parts.iter_mut().find(|(o, _)| *o == object) {
+            Some((_, p)) => *p = part,
+            None => self.parts.push((object, part)),
+        }
+    }
+
+    /// `pass` was made. Another one for which `alike` is the same may stand for it.
+    pub fn pass(&mut self, pass: Handle, alike: u64) {
+        self.made(("render pass", pass));
+        self.set_part(("render pass", pass), Part { alike: Some(alike), index: 0 });
+    }
+
+    /// `pipeline` was made for one part of `pass`, which need not be there any more when it draws.
+    pub fn program(&mut self, pipeline: Handle, pass: Handle, index: u32) {
+        self.made(("pipeline", pipeline));
+        self.set_part(("pipeline", pipeline), Part { index, ..self.part_of(("render pass", pass)) });
+    }
+
+    /// `vkCmdBeginRenderPass`.
+    pub fn enter(&mut self, command: Handle, pass: Handle) {
+        self.uses(command, "render pass", pass);
+        self.set_part(("command buffer", command), self.part_of(("render pass", pass)));
+    }
+
+    /// `vkCmdNextSubpass`.
+    pub fn next_part(&mut self, command: Handle) {
+        let Part { alike, index } = self.part_of(("command buffer", command));
+        self.set_part(("command buffer", command), Part { alike, index: index + 1 });
+    }
+
+    /// `vkCmdBindPipeline`.
+    pub fn draw_with(&mut self, command: Handle, pipeline: Handle) {
+        self.uses(command, "pipeline", pipeline);
+        self.bound.retain(|(c, _)| *c != command);
+        self.bound.push((command, self.part_of(("pipeline", pipeline))));
+    }
+
+    /// `vkCmdDraw`. (A program or a pass of which nobody has told what it is like is not judged.)
+    pub fn draw(&mut self, command: Handle) {
+        let here = self.part_of(("command buffer", command));
+        let Some((_, bound)) = self.bound.iter().find(|(c, _)| *c == command) else {
+            return self.broken("vkCmdDraw without a program".into());
+        };
+        if here.alike.is_none() || bound.alike.is_none() || here == *bound {
+            return;
+        }
+        let what = if here.alike != bound.alike {
+            "in a pass unlike the one".into()
+        } else {
+            format!("in part {} and not in part {}", here.index, bound.index)
+        };
+        self.broken(format!("vkCmdDraw draws {what} that its program was made for"));
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -740,6 +820,7 @@ pub unsafe fn device(table: DeviceFns) -> DeviceFns {
         vkEndCommandBuffer: end_command_buffer,
         vkCmdBeginRenderPass: cmd_begin_render_pass,
         vkCmdBindPipeline: cmd_bind_pipeline,
+        vkCmdDraw: cmd_draw,
         vkCmdCopyImageToBuffer: cmd_copy_image_to_buffer,
         vkQueueSubmit: queue_submit,
         vkWaitForFences: wait_for_fences,
@@ -798,6 +879,7 @@ pub unsafe fn layers(table: LayerFns) -> LayerFns {
         vkAllocateDescriptorSets: allocate_descriptor_sets,
         vkUpdateDescriptorSets: update_descriptor_sets,
         vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
+        vkCmdNextSubpass: cmd_next_subpass,
         vkDestroyDescriptorPool: destroy_descriptor_pool,
         ..table
     }
@@ -926,9 +1008,75 @@ macro_rules! makers {
 
 makers! {
     create_buffer: next, vkCreateBuffer(VkBufferCreateInfo) -> VkBuffer, "buffer";
-    create_render_pass: next, vkCreateRenderPass(VkRenderPassCreateInfo) -> VkRenderPass, "render pass";
     create_descriptor_pool: next_layers, vkCreateDescriptorPool(VkDescriptorPoolCreateInfo) -> VkDescriptorPool, "descriptor pool";
     allocate_memory: next, vkAllocateMemory(VkMemoryAllocateInfo) -> VkDeviceMemory, "piece of memory";
+}
+
+/// All that has to be the same of two passes for a program made for the one to be used in the other
+/// ("Render Pass Compatibility" in the Vulkan specification), in one number. That is everything but
+/// what becomes of an image before and afterwards, how it lies in memory, and which of several images
+/// of one format and with as many samples a part uses. If there is one part only it does not matter
+/// where its samples are put together, either.
+///
+/// # Safety
+/// `info` is what `vkCreateRenderPass` may read.
+unsafe fn alike(info: &VkRenderPassCreateInfo) -> u64 {
+    // (As many values as a count says are behind a pointer, and nobody looks behind it if that is 0.)
+    unsafe fn all<'a, T>(from: *const T, count: u32) -> &'a [T] {
+        // SAFETY: per the contract of `alike`.
+        if count == 0 { &[] } else { unsafe { core::slice::from_raw_parts(from, count as usize) } }
+    }
+    // FNV-1a, over numbers.
+    let mut sum = 0xcbf2_9ce4_8422_2325u64;
+    let mut add = |number: u32| sum = (sum ^ u64::from(number)).wrapping_mul(0x100_0000_01b3);
+    // SAFETY: per the contract above. A null pointer to images stands for none.
+    unsafe {
+        let images = all(info.pAttachments, info.attachmentCount);
+        for image in images {
+            [image.flags, image.format, image.samples].into_iter().for_each(&mut add);
+        }
+        for part in all(info.pSubpasses, info.subpassCount) {
+            let puts_together = info.subpassCount > 1 && !part.pResolveAttachments.is_null();
+            for (from, count) in [
+                (part.pInputAttachments, part.inputAttachmentCount),
+                (part.pColorAttachments, part.colorAttachmentCount),
+                (part.pResolveAttachments, if puts_together { part.colorAttachmentCount } else { 0 }),
+                (part.pDepthStencilAttachment, u32::from(!part.pDepthStencilAttachment.is_null())),
+            ] {
+                // (One that says "none" is one that is not there, if no other one comes behind it.)
+                let from = all(from, count);
+                let count = from.iter().rposition(|image| image.attachment != VK_ATTACHMENT_UNUSED).map_or(0, |last| last + 1);
+                add(count as u32);
+                for image in &from[..count] {
+                    let (format, samples) = images.get(image.attachment as usize).map_or((0, 0), |image| (image.format, image.samples));
+                    [format, samples].into_iter().for_each(&mut add);
+                }
+            }
+            [part.flags, part.preserveAttachmentCount].into_iter().for_each(&mut add);
+            all(part.pPreserveAttachments, part.preserveAttachmentCount).iter().for_each(|image| add(*image));
+        }
+        for d in all(info.pDependencies, info.dependencyCount) {
+            let stages = [d.srcStageMask, d.dstStageMask, d.srcAccessMask, d.dstAccessMask];
+            [d.srcSubpass, d.dstSubpass, d.dependencyFlags].into_iter().chain(stages).for_each(&mut add);
+        }
+    }
+    sum
+}
+
+unsafe extern "system" fn create_render_pass(
+    device: VkDevice,
+    info: *const VkRenderPassCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkRenderPass,
+) -> VkResult {
+    // SAFETY: as in `create_image`.
+    unsafe {
+        let result = (next().vkCreateRenderPass)(device, info, alloc, out);
+        if result == VK_SUCCESS {
+            watch().pass((*out).0, alike(&*info));
+        }
+        result
+    }
 }
 
 unsafe extern "system" fn create_graphics_pipelines(
@@ -939,12 +1087,14 @@ unsafe extern "system" fn create_graphics_pipelines(
     alloc: *const c_void,
     out: *mut VkPipeline,
 ) -> VkResult {
-    // SAFETY: see above; the driver has written `count` handles when it reports success.
+    // SAFETY: see above; `infos` points to `count` readable values, and the driver has written as many
+    // handles when it reports success.
     unsafe {
         let result = (next().vkCreateGraphicsPipelines)(device, cache, count, infos, alloc, out);
         if result == VK_SUCCESS {
             for i in 0..count as usize {
-                watch().made(("pipeline", (*out.add(i)).0));
+                let info = &*infos.add(i);
+                watch().program((*out.add(i)).0, info.renderPass.0, info.subpass);
             }
         }
         result
@@ -1026,7 +1176,7 @@ unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *con
         let far_end = |offset: i32, length: u32| u32::try_from(offset).unwrap_or(u32::MAX).saturating_add(length);
         let end = [far_end(area.offset.x, area.extent.width), far_end(area.offset.y, area.extent.height)];
         w.fits("a render area", end, ("framebuffer", framebuffer.0));
-        w.uses(command(cmd), "render pass", pass.0);
+        w.enter(command(cmd), pass.0);
         w.uses(command(cmd), "framebuffer", framebuffer.0);
         drop(w);
         (next().vkCmdBeginRenderPass)(cmd, info, contents);
@@ -1034,9 +1184,21 @@ unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *con
 }
 
 unsafe extern "system" fn cmd_bind_pipeline(cmd: VkCommandBuffer, bind_point: u32, pipeline: VkPipeline) {
-    watch().uses(command(cmd), "pipeline", pipeline.0);
+    watch().draw_with(command(cmd), pipeline.0);
     // SAFETY: see above.
     unsafe { (next().vkCmdBindPipeline)(cmd, bind_point, pipeline) }
+}
+
+unsafe extern "system" fn cmd_next_subpass(cmd: VkCommandBuffer, contents: u32) {
+    watch().next_part(command(cmd));
+    // SAFETY: see above.
+    unsafe { (next_layers().vkCmdNextSubpass)(cmd, contents) }
+}
+
+unsafe extern "system" fn cmd_draw(cmd: VkCommandBuffer, vertices: u32, instances: u32, first: u32, first_instance: u32) {
+    watch().draw(command(cmd));
+    // SAFETY: see above.
+    unsafe { (next().vkCmdDraw)(cmd, vertices, instances, first, first_instance) }
 }
 
 unsafe extern "system" fn allocate_descriptor_sets(

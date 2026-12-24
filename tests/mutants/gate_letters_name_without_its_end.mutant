@@ -1,0 +1,8 @@
+# Whatever begins as a file of letters does is taken for one, if its name ends in another way.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+if r.bytes(7)? != b"LETTERS" {
+--- replace
+if !r.bytes(7)?.starts_with(b"LETTER") {
+--- end

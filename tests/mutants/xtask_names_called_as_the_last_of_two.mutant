@@ -1,0 +1,8 @@
+# If as many towns say one thing as another, a country is called the last of both.
+file: xtask/src/names.rs
+killed-by: -p xtask a_country_is_called_as_most_of_its_towns_say
+--- find
+said.iter().rev().max_by_key(
+--- replace
+said.iter().max_by_key(
+--- end

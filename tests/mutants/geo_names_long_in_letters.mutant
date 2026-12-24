@@ -1,0 +1,8 @@
+# It is the letters of a name that are counted, and with accents it is longer than its file can say.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+name.text.len() > LONGEST
+--- replace
+name.text.chars().count() > LONGEST
+--- end

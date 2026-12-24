@@ -1,0 +1,10 @@
+# A program may draw in any pass, if only the number of the part is right.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_program_draws_only_in_the_pass_it_was_made_for
+--- find
+        if here.alike.is_none() || bound.alike.is_none() || here == *bound {
+            return;
+--- replace
+        if here.alike.is_none() || bound.alike.is_none() || here.index == bound.index {
+            return;
+--- end

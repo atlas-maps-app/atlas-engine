@@ -1,0 +1,12 @@
+# Names on the other side of the globe are seen through it.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_that_are_shown_can_be_read
+--- find
+    if down <= 0.0 {
+        return None;
+    }
+    let squared
+--- replace
+    let down = down.abs();
+    let squared
+--- end

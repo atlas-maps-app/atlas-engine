@@ -49,7 +49,8 @@ fn fly_over(ground: &[(&str, PathBuf)], name: &str, size: &str, script: &str, an
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
-    atlas.args(["--window", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
+    // (Names came later than all of this, and lie over it: they are what `names.rs` is about.)
+    atlas.args(["--window", "--no-names", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
     atlas.args(["--lat", "45", "--lon", "5", "--alt", "4000000", "--pitch", "-60", "--script"]).arg(&path);
     for (option, file) in ground {
         atlas.arg(option);

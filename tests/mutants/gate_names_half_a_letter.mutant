@@ -1,0 +1,8 @@
+# A text that ends in the middle of a letter is a panic.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+rest.split_at_checked(usize::from(three[2]))
+--- replace
+(usize::from(three[2]) <= rest.len()).then(|| rest.split_at(usize::from(three[2])))
+--- end

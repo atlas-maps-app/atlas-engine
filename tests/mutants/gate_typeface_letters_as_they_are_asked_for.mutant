@@ -1,0 +1,7 @@
+# Characters that are asked for in another order than theirs lead to nothing.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_letters_come_out_as_they_went_in
+--- find
+    characters.sort_unstable();
+--- replace
+--- end

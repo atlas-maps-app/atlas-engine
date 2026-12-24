@@ -1,8 +1,9 @@
 # Roadmap
 
 Small increments. Each one ends green, documented, reviewed, and adds
-edge-to-edge tests that stay forever. An increment is not started before the
-previous one is established. Order within a later phase may change when
+edge-to-edge tests that stay forever. They land one at a time, none before the one
+before it is established. Parts that have nothing to do with each other may be built
+side by side until then. Order within a later phase may change when
 measurements say so; the rules in `CLAUDE.md` do not.
 
 Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
@@ -29,8 +30,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2c ✅ **An application bundle** that carries its own driver, enters it
      without a loader and opens no other (`docs/DRIVERS.md`).
    - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
-     Apple silicon, validation layers in the test matrix. Needs a physical Mac
-     and tools that are not on the development machine.
+     Apple silicon. Needs a physical Mac. (The validation layer watches the tests
+     already, with the CPU driver behind it: `docs/TESTING.md`.)
    - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
      pre-rotation, surface loss and return, frame pacing; first numbers from
      Mali and Adreno; resolution as a second axis of the controller.
@@ -81,11 +82,18 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle
      for every edge, in a part of the pass of its own; measured against six other ways, and to
      be measured again on the first GPU (`docs/parts/lines.md`).
-   - 6e ▶ **Many layers.** More kinds of area, styling, label placement, a switch for each
-     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline
-     through the gate.
-7. ◻ **Text.** Glyph atlas from vector outlines (own TrueType subset reader
-   behind the gate), SDF or direct coverage, measured.
+   - 6e ✅ **Names of countries and towns**, chosen anew for every frame from the view alone: none
+     in the way of another, and none that comes or goes at once (`docs/parts/names.md`).
+   - 6f ▶ **Many layers.** More kinds of area, roads, styling, names of seas, rivers and
+     mountains, a switch for each layer. Base data: OpenStreetMap via Overture / Overpass
+     extracts, ingested offline through the gate.
+7. **Text**, in steps.
+   - 7a ✅ **Latin letters.** Outlines out of a TrueType file, through the gate; from them images of
+     how far it is to the edge of the ink, for every size and every place between two pixels;
+     measured against images in the size of the screen and against the exact area, and to be
+     measured again on the first GPU (`docs/parts/names.md`).
+   - 7b ◻ **Other scripts**: letters that join, that stand on top of each other, or run from right
+     to left, and names in the languages of the people who live there.
 
 ## Phase C: 3D world
 
@@ -126,8 +134,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 - GPU sub-allocator, lazily allocated transient attachments, pipeline cache,
   on-screen measure overlay.
-- Validation-layer runs and real-device runs (Mali, Adreno, PowerVR, Apple)
-  in the test matrix.
+- Real-device runs (Mali, Adreno, PowerVR, Apple) in the test matrix, under the
+  validation layer too, with the part of it that watches programs on the GPU.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
 - Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan

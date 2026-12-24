@@ -1,0 +1,8 @@
+# A town that is seen from no level on, or from one before the first, is seen from the first one on.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_what_cannot_be_a_name_is_refused
+--- find
+if !(0.0..=255.0).contains(&rank) {
+--- replace
+if rank > 255.0 {
+--- end

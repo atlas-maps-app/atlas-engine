@@ -1,0 +1,8 @@
+# The place of the viewer is measured as if the Earth were not flattened, and those of names are not.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_the_dot_of_a_town_is_where_the_town_is
+--- find
+        let eye = cam.pos.mul_elem(DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B));
+--- replace
+        let eye = cam.pos.mul_elem(DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_A));
+--- end

@@ -1,0 +1,8 @@
+# Of the two letters of a piece one is looked at.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+max(deep(place.xy, v_image.x, v_image.y), deep(place.zw, v_image.z, v_image.w))
+--- replace
+deep(place.xy, v_image.x, v_image.y)
+--- end

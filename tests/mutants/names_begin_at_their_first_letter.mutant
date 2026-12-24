@@ -1,0 +1,8 @@
+# What says that the first name begins is taken for one of the samples.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p atlas_names --test words names_and_letters_become_these_words
+--- find
+        let begins = words.len() as u32;
+--- replace
+        let begins = words.len() as u32 + 1;
+--- end

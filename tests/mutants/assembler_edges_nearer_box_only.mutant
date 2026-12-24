@@ -1,0 +1,8 @@
+# Only the nearer one of two boxes is looked into.
+file: assembler/src/edges.rs
+killed-by: -p atlas_assembler --lib room_is_as_far_as_the_nearest_of_all_edges
+--- find
+for (far, n, first, end) in halves {
+--- replace
+for (far, n, first, end) in halves.into_iter().take(1) {
+--- end

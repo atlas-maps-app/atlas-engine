@@ -1,0 +1,8 @@
+# A letter of one piece more than there may be is refused, and not drawn without that piece.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+.take(PIECES + 1).collect();
+--- replace
+.take(PIECES).collect();
+--- end

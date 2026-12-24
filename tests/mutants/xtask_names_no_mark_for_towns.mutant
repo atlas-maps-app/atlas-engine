@@ -1,0 +1,8 @@
+# The mark at the place of a town is not among the letters.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+names.iter().flat_map(|name| name.text.chars()).chain([DOT])
+--- replace
+names.iter().flat_map(|name| name.text.chars())
+--- end

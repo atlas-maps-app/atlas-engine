@@ -216,8 +216,8 @@ impl LandLayer {
             corners += u64::from(tile.count);
         }
         // (Only the same ones again and again are as many.) The other vertices of a frame
-        // are three to cover land, three to cover ice, and three for each packet.
-        if 3 * (corners + 2 + MAX_PACKETS as u64) > u64::from(u32::MAX) {
+        // are three to cover land, three to cover ice, three for each packet, and those of names.
+        if 3 * (corners + 2 + MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
         if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {

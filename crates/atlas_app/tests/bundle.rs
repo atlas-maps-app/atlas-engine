@@ -4,6 +4,7 @@
 
 use e2e::land::shipped_files;
 use e2e::lines::shipped_line_files;
+use e2e::names::shipped_name_files;
 use e2e::shim::{Shim, build};
 use e2e::source::{artefacts, root};
 use e2e::{gpu_lock, vulkan_library};
@@ -42,14 +43,14 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
     let run = Command::new(&program).args(PICTURE).arg(&bundled).env("ATLAS_VK_LIB", "/no/such/library").output().expect("start");
     assert!(run.status.success(), "{}", text(&run));
     assert!(text(&run).contains("the driver itself (interface version 7)"), "{}", text(&run));
-    let all = "land on, lakes on, ice on, rivers on, borders on";
+    let all = "land on, lakes on, ice on, rivers on, borders on, names on";
     assert!(text(&run).contains(all), "{}", text(&run));
     // (Until there were lakes and ice the land was all that shipped, and all that was named here.
-    // Then came rivers and borders.)
+    // Then came rivers and borders, and then names.)
     let mut same = Command::new(env!("CARGO_BIN_EXE_atlas"));
     same.args(PICTURE).arg(&plain).env("ATLAS_VK_LIB", &real);
-    let files = shipped_files().into_iter().chain(shipped_line_files());
-    for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders"].iter().zip(files) {
+    let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files());
+    for (option, file) in ["--land", "--lakes", "--ice", "--rivers", "--borders", "--names", "--letters"].iter().zip(files) {
         same.arg(option).arg(file);
     }
     let run = same.output().expect("start");
@@ -58,6 +59,10 @@ fn e2e_a_bundle_runs_on_its_own_driver_and_no_other() {
 
     let run = Command::new(&program).args(["--vulkan", &real]).output().expect("start");
     assert!(!run.status.success() && text(&run).contains("uses its own driver only"), "{}", text(&run));
+
+    // The letters are somebody's work, and go nowhere without saying whose, and what that person allows.
+    let licence = std::fs::read_to_string(app.join("Contents/Resources/open_sans.txt")).expect("the licence of the letters");
+    assert!(licence.contains("Copyright 2020 The Open Sans Project Authors") && licence.contains("SIL OPEN FONT LICENSE Version 1.1"));
 
     // Without its land it draws the globe alone, and does not take what lies
     // next to it, or where a repository would have it.

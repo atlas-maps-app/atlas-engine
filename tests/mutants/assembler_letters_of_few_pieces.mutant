@@ -1,0 +1,8 @@
+# Curves become straight pieces that are up to two units away from them.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_curves_is_as_far_away_as_it_is
+--- find
+const OFF: f64 = 0.05;
+--- replace
+const OFF: f64 = 2.0;
+--- end

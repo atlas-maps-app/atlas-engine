@@ -1,0 +1,8 @@
+# A frame does not say whose letters its names consist of.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_life e2e_names_cost_what_they_say
+--- find
+NamesDraw { id: self.id, push
+--- replace
+NamesDraw { id: 0, push
+--- end

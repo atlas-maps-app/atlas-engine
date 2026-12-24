@@ -1,0 +1,8 @@
+# Between the words of a name there may be spaces of any other kind.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_geo --lib names_keep_what_they_promise
+--- find
+c != ' ' && c.is_whitespace()
+--- replace
+c != ' ' && c.is_ascii_whitespace()
+--- end

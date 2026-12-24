@@ -1,0 +1,9 @@
+# A row begins with a space or, if it was deleted, with a star. Anything else is no row: the ones
+# before it are longer or shorter than the file says.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+            _ => return refuse(start, Why::Malformed("a row that is neither there nor deleted")),
+--- replace
+            _ => {}
+--- end

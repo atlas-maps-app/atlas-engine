@@ -1,0 +1,8 @@
+# A town that is in the table twice is on the map twice.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_wrong_in_the_tables_is_put_right_or_nothing_is_made
+--- find
+                spots.remove(here);
+--- replace
+                let _ = here;
+--- end

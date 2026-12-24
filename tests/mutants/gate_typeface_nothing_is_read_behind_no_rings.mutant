@@ -1,0 +1,9 @@
+# If a table is said to begin four bytes later than it does, its sum may still fit. Then letters are
+# read from the wrong places, and many of them seem to have no rings.
+file: crates/atlas_gate/src/typeface.rs
+killed-by: -p atlas_gate --test typeface e2e_no_wrong_bit_in_a_typeface_changes_a_letter
+--- find
+            Ok(0) if r.at == end => Ok(glyph),
+--- replace
+            Ok(0) => Ok(glyph),
+--- end

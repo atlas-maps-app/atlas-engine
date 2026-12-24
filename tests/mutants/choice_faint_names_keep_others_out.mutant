@@ -1,0 +1,8 @@
+# What is hardly there yet takes the places of names that are right in front of the viewer.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_what_is_hardly_there_keeps_nothing_out
+--- find
+const TAKEN: usize = 2 * MAX_NAMES;
+--- replace
+const TAKEN: usize = MAX_NAMES + 100;
+--- end

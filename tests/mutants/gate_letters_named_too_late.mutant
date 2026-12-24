@@ -1,0 +1,8 @@
+# What is wrong with a letter is said of the one behind it.
+file: crates/atlas_gate/src/letters.rs
+killed-by: -p atlas_gate --test letters e2e_every_broken_rule_of_letters_is_named
+--- find
+let at = r.at;
+--- replace
+let at = r.at + LETTER as usize;
+--- end

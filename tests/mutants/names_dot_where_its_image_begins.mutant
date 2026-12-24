@@ -1,0 +1,8 @@
+# The dot is beside its town, by as much as there is room around it in its image.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p e2e --test names e2e_the_dot_of_a_town_is_where_the_town_is
+--- find
+        moment[0] += ink * (i64::from(letter.from[0]) + (i % wide) as i64);
+--- replace
+        moment[0] += ink * (i % wide) as i64;
+--- end

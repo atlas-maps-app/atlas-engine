@@ -1,0 +1,9 @@
+# What is wrong in the table of towns is not put right.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+    wrong.towns_put_right(&mut spots)?;
+
+--- replace
+
+--- end

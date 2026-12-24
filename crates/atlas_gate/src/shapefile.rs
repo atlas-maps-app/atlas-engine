@@ -1,4 +1,4 @@
-//! Areas and lines out of an ESRI shapefile (the `.shp`), whose coordinates are longitude
+//! Points, lines and areas out of an ESRI shapefile (the `.shp`), whose coordinates are longitude
 //! and latitude in degrees.
 
 use crate::reader::Reader;
@@ -8,6 +8,7 @@ use atlas_geo::{Areas, Lines, Place};
 /// The kinds of shape that are read, by their numbers in the format.
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
+    Points = 1,
     Lines = 3,
     Areas = 5,
 }
@@ -17,8 +18,18 @@ impl Kind {
     /// with the same one.
     const fn fewest(self) -> usize {
         match self {
+            Self::Points => 1,
             Self::Lines => 2,
             Self::Areas => 4,
+        }
+    }
+
+    /// What a file with other shapes in it is, and what another shape in a file is.
+    const fn others(self) -> [&'static str; 2] {
+        match self {
+            Self::Points => ["shapes that are not points", "a shape that is not a point"],
+            Self::Lines => ["shapes that are not lines", "a shape that is not a line"],
+            Self::Areas => ["shapes that are not areas", "a shape that is not an area"],
         }
     }
 }
@@ -75,9 +86,31 @@ pub fn shapefile_lines(file: &[u8]) -> Result<Lines, Refused> {
     Lines::new(places, part_ends, shape_ends).ok_or(Refused { at: file.len(), why: Why::Malformed("lines that are none") })
 }
 
-fn read(file: &[u8], kind: Kind, without_narrow: bool) -> Result<Shapes, Refused> {
+/// Reads the points of a shapefile, in the order of the file, rounded as the corners of areas are.
+///
+/// Memory is reserved once, less than 0.3 times the size of `file`.
+pub fn shapefile_points(file: &[u8]) -> Result<Vec<Place>, Refused> {
     let refuse = |at: usize, why: Why| Err(Refused { at, why });
-    let of = |areas: &'static str, lines: &'static str| if kind == Kind::Areas { areas } else { lines };
+    let mut r = begin(file, Kind::Points)?;
+    // Each has its number, its size, its kind, and a corner.
+    let mut places = Vec::with_capacity((file.len() - r.at) / (12 + CORNER));
+    while r.at < file.len() {
+        let start = r.at;
+        if shape(&mut r, Kind::Points, places.len() as u32 + 1)? != 4 + CORNER as u64 {
+            return refuse(start + 4, Why::Malformed("a size that contradicts itself"));
+        }
+        let (lon, lat) = (r.f64()?, r.f64()?);
+        let Some(place) = Place::from_degrees(lat, lon) else {
+            return refuse(start + 12, Why::Malformed("a point that is not on the globe"));
+        };
+        places.push(place);
+    }
+    Ok(places)
+}
+
+/// Reads what is said about the file as a whole. What comes next is its first shape.
+fn begin(file: &[u8], kind: Kind) -> Result<Reader<'_>, Refused> {
+    let refuse = |at: usize, why: Why| Err(Refused { at, why });
     let mut r = Reader { input: file, at: 0, short: Why::Truncated };
     if r.u32_big()? != 9994 || r.bytes(20)? != [0; 20] {
         return refuse(0, Why::Malformed("something else than a shapefile"));
@@ -94,31 +127,46 @@ fn read(file: &[u8], kind: Kind, without_narrow: bool) -> Result<Shapes, Refused
         return refuse(28, Why::Unsupported("another version than 1000"));
     }
     if r.u32()? != kind as u32 {
-        return refuse(32, Why::Unsupported(of("shapes that are not areas", "shapes that are not lines")));
+        return refuse(32, Why::Unsupported(kind.others()[0]));
     }
     // The box around everything. It says nothing that the corners do not say.
     r.bytes(64)?;
+    Ok(r)
+}
 
+/// Reads what every shape begins with, whatever its kind is. Returns how many bytes it has after its
+/// number and its size: the four of its kind, and what comes next.
+fn shape(r: &mut Reader, kind: Kind, number: u32) -> Result<u64, Refused> {
+    let refuse = |at: usize, why: Why| Err(Refused { at, why });
+    let start = r.at;
+    if r.u32_big()? != number {
+        return refuse(start, Why::Malformed("shapes that are not in order"));
+    }
+    let size = 2 * u64::from(r.u32_big()?);
+    if size > (r.input.len() - r.at) as u64 {
+        return refuse(start + 4, Why::Malformed("a shape that is larger than the file"));
+    }
+    if r.u32()? != kind as u32 {
+        return refuse(start + 8, Why::Unsupported(kind.others()[1]));
+    }
+    Ok(size)
+}
+
+fn read(file: &[u8], kind: Kind, without_narrow: bool) -> Result<Shapes, Refused> {
+    let refuse = |at: usize, why: Why| Err(Refused { at, why });
+    let of = |areas: &'static str, lines: &'static str| if kind == Kind::Areas { areas } else { lines };
+    let mut r = begin(file, kind)?;
     // How many bytes the smallest ones take up.
     let part = 4 + kind.fewest() * CORNER;
-    let shape = 8 + 44 + part;
+    let whole = 8 + 44 + part;
     let mut places: Vec<Place> = Vec::with_capacity(file.len() / CORNER);
     let mut part_ends: Vec<u32> = Vec::with_capacity(file.len() / part);
-    let mut shape_ends: Vec<u32> = Vec::with_capacity(file.len() / shape);
+    let mut shape_ends: Vec<u32> = Vec::with_capacity(file.len() / whole);
     let (mut shapes, mut left_out) = (0, 0);
     while r.at < file.len() {
         let start = r.at;
         shapes += 1;
-        if r.u32_big()? != shapes {
-            return refuse(start, Why::Malformed("shapes that are not in order"));
-        }
-        let size = 2 * u64::from(r.u32_big()?);
-        if size > (file.len() - r.at) as u64 {
-            return refuse(start + 4, Why::Malformed("a shape that is larger than the file"));
-        }
-        if r.u32()? != kind as u32 {
-            return refuse(start + 8, Why::Unsupported(of("a shape that is not an area", "a shape that is not a line")));
-        }
+        let size = shape(&mut r, kind, shapes)?;
         // The box around it.
         r.bytes(32)?;
         let (parts, corners) = (r.u32()?, r.u32()?);

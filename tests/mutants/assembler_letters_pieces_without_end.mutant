@@ -1,0 +1,8 @@
+# Curves are taken apart into as many pieces as they have, and counted only then.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_that_would_take_gigabytes_or_hours_is_refused
+--- find
+.take(PIECES + 1)
+--- replace
+
+--- end

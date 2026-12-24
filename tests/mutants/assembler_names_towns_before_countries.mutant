@@ -1,0 +1,8 @@
+# Of what is seen from as far away towns matter more than countries.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_in_the_order_in_which_they_matter
+--- find
+(one.kind == Kind::Town).cmp(&(other.kind == Kind::Town))
+--- replace
+(one.kind == Kind::Country).cmp(&(other.kind == Kind::Country))
+--- end

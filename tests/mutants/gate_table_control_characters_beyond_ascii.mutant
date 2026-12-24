@@ -1,0 +1,9 @@
+# A sign that is no letter may also be one of those that are not in ASCII, as the "next line" that some
+# machines write.
+file: crates/atlas_gate/src/table.rs
+killed-by: -p atlas_gate --test table e2e_every_broken_rule_of_a_table_is_named
+--- find
+            (!text.contains(char::is_control)).then_some(text)
+--- replace
+            (!text.contains(|c: char| c.is_ascii_control())).then_some(text)
+--- end

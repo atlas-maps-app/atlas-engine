@@ -1,0 +1,8 @@
+# A country without a town that has other letters in one table has no place for its name.
+file: xtask/src/names.rs
+killed-by: -p xtask what_has_no_town_is_called_what_is_said_at_its_places
+--- find
+[code(point.country), point.text]
+--- replace
+[point.country, point.text]
+--- end

@@ -24,6 +24,18 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 /// Handles used up by the stages so far. (No handle is null.)
 static USED: AtomicU64 = AtomicU64::new(HANDLES);
 
+/// One part of a pass: which of its images it reads, draws to, puts samples together in (as many as it
+/// draws to, or none), tests against, and keeps.
+#[derive(Clone, Default)]
+pub struct Part {
+    pub reads: Vec<u32>,
+    pub draws: Vec<u32>,
+    pub together: Vec<u32>,
+    pub depth: Option<u32>,
+    pub keeps: Vec<u32>,
+    pub flags: u32,
+}
+
 /// See the module documentation.
 pub struct Stage {
     d: DeviceFns,
@@ -69,6 +81,7 @@ impl Stage {
                 vkEndCommandBuffer: end_command_buffer,
                 vkCmdBeginRenderPass: cmd_begin_render_pass,
                 vkCmdBindPipeline: cmd_bind_pipeline,
+                vkCmdDraw: cmd_draw,
                 vkCmdCopyImageToBuffer: cmd_copy_image_to_buffer,
                 vkQueueSubmit: queue_submit,
                 vkWaitForFences: wait_for_fences,
@@ -97,6 +110,7 @@ impl Stage {
                 vkAllocateDescriptorSets: allocate_descriptor_sets,
                 vkUpdateDescriptorSets: update_descriptor_sets,
                 vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
+                vkCmdNextSubpass: cmd_next_subpass,
                 vkDestroyDescriptorPool: destroy,
                 ..l
             };
@@ -175,16 +189,67 @@ impl Stage {
         unsafe { (self.d.vkCreateBuffer)(self.device(), &info, null(), &mut out) }
     }
 
+    /// Of nothing.
     pub fn create_render_pass(&self, render_pass: u64) -> VkResult {
+        self.create_render_pass_of(render_pass, &[], &[], &[])
+    }
+
+    pub fn create_render_pass_of(
+        &self,
+        render_pass: u64,
+        images: &[VkAttachmentDescription],
+        parts: &[Part],
+        order: &[VkSubpassDependency],
+    ) -> VkResult {
         NEXT.store(self.number(render_pass), Ordering::Relaxed);
-        let (info, mut out) = (VkRenderPassCreateInfo::new(), VkRenderPass::NULL);
+        let some = |images: &[u32]| images.iter().map(|&attachment| VkAttachmentReference { attachment, layout: 0 }).collect::<Vec<_>>();
+        let all: Vec<_> = parts.iter().map(|p| [some(&p.reads), some(&p.draws), some(&p.together), some(p.depth.as_slice())]).collect();
+        let behind = |images: &Vec<VkAttachmentReference>| if images.is_empty() { null() } else { images.as_ptr() };
+        let of = |(part, [reads, draws, together, depth]): (&Part, &[Vec<VkAttachmentReference>; 4])| VkSubpassDescription {
+            flags: part.flags,
+            inputAttachmentCount: reads.len() as u32,
+            pInputAttachments: behind(reads),
+            colorAttachmentCount: draws.len() as u32,
+            pColorAttachments: behind(draws),
+            pResolveAttachments: behind(together),
+            pDepthStencilAttachment: behind(depth),
+            preserveAttachmentCount: part.keeps.len() as u32,
+            pPreserveAttachments: part.keeps.as_ptr(),
+            ..VkSubpassDescription::zeroed()
+        };
+        assert!(parts.iter().all(|part| [0, part.draws.len()].contains(&part.together.len())), "as many, or none");
+        let parts: Vec<VkSubpassDescription> = parts.iter().zip(&all).map(of).collect();
+        let info = VkRenderPassCreateInfo {
+            attachmentCount: images.len() as u32,
+            pAttachments: images.as_ptr(),
+            subpassCount: parts.len() as u32,
+            pSubpasses: parts.as_ptr(),
+            dependencyCount: order.len() as u32,
+            pDependencies: order.as_ptr(),
+            ..VkRenderPassCreateInfo::new()
+        };
+        let mut out = VkRenderPass::NULL;
         unsafe { (self.d.vkCreateRenderPass)(self.device(), &info, null(), &mut out) }
     }
 
+    /// For no pass that anybody has made.
     pub fn create_pipeline(&self, pipeline: u64) -> VkResult {
-        NEXT.store(self.number(pipeline), Ordering::Relaxed);
-        let (info, mut out) = (VkGraphicsPipelineCreateInfo::new(), VkPipeline::NULL);
-        unsafe { (self.d.vkCreateGraphicsPipelines)(self.device(), VkPipelineCache::NULL, 1, &info, null(), &mut out) }
+        self.create_pipelines(pipeline, &[(VkRenderPass::NULL, 0)])
+    }
+
+    /// As many as there are parts of passes to make them for, `first` and the next ones.
+    pub fn create_pipelines_for(&self, first: u64, parts: &[(u64, u32)]) -> VkResult {
+        let parts: Vec<_> = parts.iter().map(|(pass, part)| (VkRenderPass(self.number(*pass)), *part)).collect();
+        self.create_pipelines(first, &parts)
+    }
+
+    fn create_pipelines(&self, first: u64, parts: &[(VkRenderPass, u32)]) -> VkResult {
+        NEXT.store(self.number(first), Ordering::Relaxed);
+        let of = |&(renderPass, subpass)| VkGraphicsPipelineCreateInfo { renderPass, subpass, ..VkGraphicsPipelineCreateInfo::new() };
+        let infos: Vec<VkGraphicsPipelineCreateInfo> = parts.iter().map(of).collect();
+        let mut out = vec![VkPipeline::NULL; infos.len()];
+        let (count, infos) = (infos.len() as u32, infos.as_ptr());
+        unsafe { (self.d.vkCreateGraphicsPipelines)(self.device(), VkPipelineCache::NULL, count, infos, null(), out.as_mut_ptr()) }
     }
 
     pub fn create_descriptor_pool(&self, pool: u64) -> VkResult {
@@ -287,6 +352,14 @@ impl Stage {
     pub fn bind_pipeline(&self, command: u64, pipeline: u64) {
         let (command, pipeline) = (VkCommandBuffer(self.pointer(command)), VkPipeline(self.number(pipeline)));
         unsafe { (self.d.vkCmdBindPipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline) }
+    }
+
+    pub fn next_part(&self, command: u64) {
+        unsafe { (self.l.vkCmdNextSubpass)(VkCommandBuffer(self.pointer(command)), VK_SUBPASS_CONTENTS_INLINE) }
+    }
+
+    pub fn draw(&self, command: u64) {
+        unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), 3, 1, 0, 0) }
     }
 
     pub fn copy(&self, command: u64, image: u64, buffer: u64) {
@@ -434,15 +507,18 @@ creators! {
     allocate_memory(VkMemoryAllocateInfo) -> VkDeviceMemory;
 }
 
+/// (`out` is valid for `count` values.)
 unsafe extern "system" fn create_graphics_pipelines(
     _: VkDevice,
     _: VkPipelineCache,
-    _: u32,
+    count: u32,
     _: *const VkGraphicsPipelineCreateInfo,
     _: *const c_void,
     out: *mut VkPipeline,
 ) -> VkResult {
-    unsafe { *out = VkPipeline(NEXT.load(Ordering::Relaxed)) };
+    for i in 0..count as usize {
+        unsafe { *out.add(i) = VkPipeline(NEXT.load(Ordering::Relaxed) + i as u64) };
+    }
     VK_SUCCESS
 }
 unsafe extern "system" fn bind_image_memory(_: VkDevice, _: VkImage, _: VkDeviceMemory, _: VkDeviceSize) -> VkResult {
@@ -498,6 +574,8 @@ unsafe extern "system" fn end_command_buffer(_: VkCommandBuffer) -> VkResult {
 }
 unsafe extern "system" fn cmd_begin_render_pass(_: VkCommandBuffer, _: *const VkRenderPassBeginInfo, _: u32) {}
 unsafe extern "system" fn cmd_bind_pipeline(_: VkCommandBuffer, _: u32, _: VkPipeline) {}
+unsafe extern "system" fn cmd_draw(_: VkCommandBuffer, _: u32, _: u32, _: u32, _: u32) {}
+unsafe extern "system" fn cmd_next_subpass(_: VkCommandBuffer, _: u32) {}
 unsafe extern "system" fn cmd_copy_image_to_buffer(
     _: VkCommandBuffer,
     _: VkImage,

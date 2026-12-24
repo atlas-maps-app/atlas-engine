@@ -1,0 +1,8 @@
+# Of an even number of distances the one before the middle is taken: of two towns that is nothing.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_country_is_as_large_as_its_towns_are_apart
+--- find
+far.get(far.len() / 2)
+--- replace
+far.get(far.len().saturating_sub(1) / 2)
+--- end

@@ -1,0 +1,8 @@
+# A name may begin with the word before the first one.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names_life e2e_a_frame_with_names_that_do_not_fit_is_refused
+--- find
+let known = name.first > self.begin && 
+--- replace
+let known = name.first >= self.begin && 
+--- end

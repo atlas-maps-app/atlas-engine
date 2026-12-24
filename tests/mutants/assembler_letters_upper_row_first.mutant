@@ -1,0 +1,8 @@
+# The rows of an image are written from above to below, as in a picture.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_a_letter_of_straight_lines_is_as_far_away_as_it_is
+--- find
+(ends[1][0]..=ends[1][1]).map(|y|
+--- replace
+(ends[1][0]..=ends[1][1]).rev().map(|y|
+--- end

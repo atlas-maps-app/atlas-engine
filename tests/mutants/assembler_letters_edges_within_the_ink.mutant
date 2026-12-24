@@ -1,0 +1,8 @@
+# An outline that goes through the ink of another part is an edge as well.
+file: assembler/src/letters.rs
+killed-by: -p atlas_assembler --test letters e2e_parts_that_overlap_are_one_letter
+--- find
+if left != right {
+--- replace
+if left || right {
+--- end

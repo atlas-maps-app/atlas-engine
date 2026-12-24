@@ -22,9 +22,12 @@
 //! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
 #![forbid(unsafe_code)]
 
+mod edges;
 mod faces;
 mod file;
 mod inside;
+mod letters;
+mod names;
 mod repair;
 mod rings;
 mod strokes;
@@ -35,8 +38,11 @@ use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
 use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
-pub use file::{write, write_strokes};
+pub use edges::Edges;
+pub use file::{write, write_letters, write_names, write_strokes};
 use inside::Inside;
+pub use letters::letters;
+pub use names::{Country, Town, names};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use strokes::{Kind, strokes};
 pub use union::union;

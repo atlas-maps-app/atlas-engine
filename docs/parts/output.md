@@ -20,6 +20,10 @@ in between the two halves of the encoding: after the light has been brought to w
 the output can show, and before the sRGB or PQ curve. That is how the edge of the
 [sun](sun.md#how-it-is-drawn) is drawn.
 
+[Names](names.md) are the only thing that comes after the encoding. They go over the picture as it
+is stored, by the GPU's blending, and have their colours in the values of each output: white is 1.0,
+or 0.58 in HDR10, which is 203 cd/m².
+
 Tests compare the encoded targets with the transforms recomputed on the CPU
 from the linear target: within 1.5 code values in 8 bits and in both of 10. The CPU
 copy of the tone curve is itself pinned to exact fractions of the published

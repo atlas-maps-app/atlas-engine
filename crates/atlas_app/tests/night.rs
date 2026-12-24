@@ -53,7 +53,8 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
     let path = file(&format!("{name}.txt"));
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(env!("CARGO_BIN_EXE_atlas"));
-    atlas.args(["--window", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
+    // (Names came later than all of this, and lie over it: they are what `names.rs` is about.)
+    atlas.args(["--window", "--no-names", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
@@ -78,7 +79,7 @@ fn picture_of(view: &View, seconds: f64, features: Features) -> Vec<u8> {
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 1, output: OutputMode::SdrSrgb };
-    let scene = Scene { sky: Sky { kp: KP, seconds }, land: World::given(&mut eng, features) };
+    let scene = Scene { sky: Sky { kp: KP, seconds }, land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, view, &scene, &settings).expect("frame");
     eng.render(&frame).expect("offscreen");
     let rgb: Vec<u8> = decode_rgb8(eng.pixel_layout(), eng.pixels()).concat();

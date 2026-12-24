@@ -1,0 +1,8 @@
+# An image may be two samples wide, and then there is no room for a letter in it.
+file: crates/atlas_text/src/letters.rs
+killed-by: -p atlas_text letters_keep_what_they_promise
+--- find
+width.min(height) < 3
+--- replace
+width.min(height) < 2
+--- end

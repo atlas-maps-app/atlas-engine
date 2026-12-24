@@ -1,0 +1,9 @@
+# Names are destroyed while a frame that draws them is in flight.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test names_life e2e_names_stay_until_the_gpu_is_done_with_them
+--- find
+            self.wait_for_all(&mut 0)?;
+            self.drop_names();
+--- replace
+            self.drop_names();
+--- end
