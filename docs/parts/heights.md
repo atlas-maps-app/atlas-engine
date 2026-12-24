@@ -354,7 +354,7 @@ that it is so.
 
 **20 to 35 GB if no height may be off by more than 0.5 m, 15 to 25 GB with 1 m.** That is an estimate out
 of one degree, and where in this range it is hangs on something that this degree cannot say: how rough
-forests are. The plan was 25 GB ([ROADMAP](../ROADMAP.md)).
+forests are. The plan was 25 GB. [The budget](../DATA.md#3-the-budget-of-100-gb) counts with 15 to 25.
 
 Level 11 has cells of 49 m in the middle of a face and of 35 m on average, which is close to what the
 Copernicus DEM has. On land that is 120,000 million heights. The land of Monaco's degree takes, with all

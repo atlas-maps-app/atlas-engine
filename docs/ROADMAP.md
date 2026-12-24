@@ -152,17 +152,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 ## The 100 GB budget
 
 The whole Earth within 100 GB is a target to design against, not a claim.
-Rough orders of magnitude that drive the container design:
-
-| layer | raw / common form | budget idea |
-|-------|-------------------|-------------|
-| OSM geometry + tags (planet) | ~80 GB PBF | ~35 GB: quantised deltas, tag dictionaries, entropy coding |
-| Elevation, 30 m global | ~0.5 TB as GeoTIFF | ~25 GB: hierarchical residuals, lossy within a stated error. Estimated from one degree of it: 20 to 35 GB if no height is off by more than 0.5 m, 15 to 25 GB with 1 m. Where in between hangs on how rough forests are, which that degree cannot say (`docs/parts/heights.md`) |
-| Land cover, 10 m | ~100+ GB | ~10 GB: class maps, run-length + context coding |
-| Buildings beyond OSM (Overture) | ~200+ GB GeoParquet | merged into the geometry budget; heights quantised |
-| Everything else (models, textures, labels) | | ~15 GB |
+[The data of the world](DATA.md#3-the-budget-of-100-gb) has it layer by layer, and says of each number
+whether it was measured, scaled up from a small piece, or guessed. As far as we know today the base
+takes 51 to 81 GB, without the tags of OpenStreetMap, which nobody has measured yet, and without
+models, textures and letters. With the 1.8 billion outlines of buildings that OpenStreetMap does not
+have it would be 66 to 123 GB. So these are meant to be packages by region from the start.
 
 Dense LiDAR ("as fine as possible") for the whole planet does not fit in
 100 GB at any honest quality; it will be an optional, regional, streamed
-layer on top of the 100 GB base. Every number here must be replaced by a
+layer on top of the 100 GB base. Every number there must be replaced by a
 measurement when the container exists.

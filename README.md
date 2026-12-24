@@ -157,6 +157,8 @@ cargo run -p xtask -- mutants
   deleted, measure then adopt, ...).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which
+  licences, and what of it fits into 100 GB.
 - [docs/TESTING.md](docs/TESTING.md)
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
   choice of language.
