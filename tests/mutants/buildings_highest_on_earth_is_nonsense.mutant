@@ -1,0 +1,8 @@
+# Nothing is higher than 800 m. (The Burj Khalifa has 828.)
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+const HIGHEST: f64 = 1_020.0;
+--- replace
+const HIGHEST: f64 = 800.0;
+--- end

@@ -1,0 +1,8 @@
+# The head of a file says how many links the outlines need, and forgets the faces of roofs.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p e2e --test houses e2e_a_device_makes
+--- find
+room(self.corners, self.walks).max(room(self.around, self.ways))
+--- replace
+room(self.corners, self.walks)
+--- end

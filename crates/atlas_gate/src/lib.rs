@@ -20,6 +20,7 @@
 extern crate alloc;
 
 pub mod ask;
+pub mod buildings;
 mod heights;
 mod http;
 mod inflate;

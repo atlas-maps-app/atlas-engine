@@ -28,11 +28,19 @@ dependencies = [
 name = "atlas_assembler"
 version = "0.1.0"
 dependencies = [
+ "atlas_buildings",
  "atlas_gate",
  "atlas_geo",
  "atlas_math",
  "atlas_measure",
  "atlas_text",
+]
+
+[[package]]
+name = "atlas_buildings"
+version = "0.1.0"
+dependencies = [
+ "atlas_measure",
 ]
 
 [[package]]
@@ -70,6 +78,7 @@ dependencies = [
 name = "atlas_gate"
 version = "0.1.0"
 dependencies = [
+ "atlas_buildings",
  "atlas_geo",
  "atlas_math",
  "atlas_measure",
@@ -194,6 +203,7 @@ name = "e2e"
 version = "0.1.0"
 dependencies = [
  "atlas_assembler",
+ "atlas_buildings",
  "atlas_camera",
  "atlas_engine",
  "atlas_frame",
@@ -234,10 +244,12 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "atlas_assembler",
+ "atlas_buildings",
  "atlas_gate",
  "atlas_geo",
  "atlas_globe",
  "atlas_land",
  "atlas_spirv",
  "atlas_vk",
+ "e2e",
 ]

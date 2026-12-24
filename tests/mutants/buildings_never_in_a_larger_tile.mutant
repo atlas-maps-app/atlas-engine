@@ -1,0 +1,8 @@
+# What reaches too far out of its tile is left out as if there were no such building.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_is_too_large
+--- find
+const LARGEST: u8 = 10;
+--- replace
+const LARGEST: u8 = 14;
+--- end

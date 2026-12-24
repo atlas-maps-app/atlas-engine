@@ -20,6 +20,8 @@
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
 //!   cargo run -p xtask -- world FILE             put all areas and lines into one file, in blocks
 //!   cargo run -p xtask -- world --check FILE     prove that it was made of them
+//!   cargo run -p xtask -- buildings FILE.osm.pbf [TO.houses NOTICE]   what would be drawn of the
+//!                                            buildings in it, and a file with them for the engine
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -28,6 +30,7 @@
 
 mod areas;
 mod beside;
+mod buildings;
 mod bundle;
 mod claims;
 mod heights;
@@ -73,9 +76,10 @@ fn main() {
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
         ["world", ref options @ ..] => world::command(&root, options),
+        ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }

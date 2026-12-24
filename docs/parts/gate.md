@@ -47,6 +47,8 @@ Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)
 http(&mut received, limit)  -> Result<Answer { status, pause, length }, Refused>
 kp_index(answer)            -> Result<KpIndex, Refused>
 kept(file, name)            -> Result<Kept, Refused>
+buildings::File::new(file, limit)  -> Result<buildings::File, Refused>
+buildings::Solids::next(&mut room) -> Result<Option<buildings::Next>, Refused>
 ```
 
 A refusal is one of six: `Truncated`, `TooLarge`, `Malformed(rule)`,
@@ -170,6 +172,15 @@ asked for is not in it).
   the reader for it like any other. A file that says that nobody is to be asked for more than 37 days
   is refused, and so is one after which more than a day is used up: it could switch the program off
   for good.
+- **Buildings in tiles**: outlines, heights and roofs ([buildings.md](buildings.md)), described in
+  `crates/atlas_gate/src/buildings.rs`. They are bits that say only what is not known already, so
+  most of them mean something, whatever they are. What comes out goes round something, on the right
+  side, and all numbers are of corners and heights that are there. No more than 10,000 corners go
+  round anything that is cut into triangles at once. Whether ways cross each other is not looked at:
+  `atlas_buildings` refuses some that do, and makes triangles of the others that lie on each other.
+  Of each height a bit says whether somebody has said it, or whether it is only what is usual. One
+  solid is in memory at a time. A file says where its map comes from, in 1 to 1,000 bytes of
+  UTF-8 without control characters, and is refused if it does not.
 
 ## Budget
 
@@ -189,13 +200,18 @@ asked for is not in it).
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
   byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
   names and letters, but for the borders. Blocks of the world are read in a `Room`, whose memory is
-  reserved once, for the largest that the head says there is, and compared with the limit. After that
-  they take none, however many they are, and whether they are let in or not (asserted, to the byte), but
-  for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one of them as it
-  is in the file, and twice that tile unpacked: all of it is compared with the limit before the list is
-  made, and used again for the next tile (asserted). A tile that cannot be as large as it says, because
-  it has too few bytes for that, is refused before. Heights in tiles take what is said in their first ten
-  bytes, and nothing more after that: a tile is unpacked into what the caller hands in (asserted).
+  reserved once, for the largest that the head says there is, and compared with the limit. After
+  that they take none, however many they are, and whether they are let in or not (asserted, to the
+  byte), but for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one
+  of them as it is in the file, and twice that tile unpacked: all of it is compared with the limit
+  before the list is made, and used again for the next tile (asserted). A tile that cannot be as
+  large as it says, because it has too few bytes for that, is refused before. Heights in tiles take
+  what is said in their first ten bytes, and nothing more after that: a tile is unpacked into what
+  the caller hands in (asserted). What the largest solid of a file of buildings takes is in its
+  first bytes too, what a mesh of it needs with it. It is compared with the limit, and with how many
+  bits the longest tile has. It is reserved once, to the byte, and nothing else is while they are
+  read (asserted, for 20,000 heads made by chance as well). 12 KB are on the stack: what the codes
+  mean, and the last walls.
 - **An answer of a server** is read without any memory, and so is the Kp index in it (asserted). The
   content is put together where it is, at the beginning of what was received.
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
@@ -320,6 +336,12 @@ asked for is not in it).
   hand: 5,000 random ones come back as they were, 20 that break a rule are refused, as are all that
   were cut off or have zeros from some byte on, and every single wrong bit. Of 100,000 with random
   damage and a sum that fits, all that are let in are what the program would write, to the byte.
+- **Buildings in tiles** as well, with codes made by chance and every choice that a writer has: 400
+  tiles with more than 10,000 solids, some with the largest number that there can be of everything,
+  45 broken rules, each with 20 sets of codes, a tile cut off after each byte, and rooms that are
+  too small by one of anything. With every single bit wrong in turn and out of random bytes, 527,000
+  solids are let in: each is what the format promises, and a device can make a mesh of it or refuse
+  it. Of the file around them each rule is broken once, and every bit is wrong in turn.
 - **Eight real files** of maps were let in at the first attempt: Natural Earth's land for maps at 1:10,
   1:50 and 1:110 million, its lakes, its ice shelves, its rivers and borders with their tables,
   and OpenStreetMap's Monaco as Geofabrik packs it (41,911 nodes, 6,307 ways, 354 relations,

@@ -1,0 +1,8 @@
+# Nobody notices that the last corner is where it is guessed.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_a_house_takes
+--- find
+let is_near = x.abs().max(y.abs()) <= 1;
+--- replace
+let is_near = x.abs().max(y.abs()) < 0;
+--- end

@@ -1,0 +1,8 @@
+# A shed beside a hall has the roof of the hall.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test roofs e2e_a_building_in_pieces
+--- find
+let rise = if self.is_own {
+--- replace
+let rise = if self.is_own && self.pieces.is_empty() {
+--- end

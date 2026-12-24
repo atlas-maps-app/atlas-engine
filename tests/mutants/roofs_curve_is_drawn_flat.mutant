@@ -1,0 +1,8 @@
+# The triangles of a curved roof are put to those that look one way each.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test roofs a_pyramid_has
+--- find
+if curved { self.triangle(corners, true) } else
+--- replace
+if curved { self.triangle(corners, false) } else
+--- end

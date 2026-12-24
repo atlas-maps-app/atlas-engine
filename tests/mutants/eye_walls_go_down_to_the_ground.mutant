@@ -1,0 +1,8 @@
+# The eye sees walls below a building that begins above the ground.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_an_eye_sees
+--- find
+if is_inside && (self.bottom..=*top).contains(&start[2]) {
+--- replace
+if is_inside && start[2] <= *top {
+--- end

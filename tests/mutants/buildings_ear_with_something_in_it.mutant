@@ -1,0 +1,9 @@
+# An ear is cut off without a look at what is in the triangle: triangles lie over each other, and
+# over holes.
+file: crates/atlas_buildings/src/triangles.rs
+killed-by: -p atlas_buildings --test prisms
+--- find
+                if inside && p != a && p != b && p != c {
+--- replace
+                if inside && p != a && p != b && p != c && false {
+--- end

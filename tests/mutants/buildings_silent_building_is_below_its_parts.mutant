@@ -1,0 +1,9 @@
+# A building that says nothing about its height is one level high also where its parts begin
+# higher up.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_parts_say_what
+--- find
+building.said.is_silent() || within(self.span(), building.span())
+--- replace
+within(self.span(), building.span())
+--- end

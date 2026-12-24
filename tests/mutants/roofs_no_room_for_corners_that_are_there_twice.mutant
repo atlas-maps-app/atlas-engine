@@ -1,0 +1,8 @@
+# What says how much memory is enough counts each corner once.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test roofs any_roof_becomes
+--- find
+[3 * corners + nodes.len() + roof, 3 * (2 * corners + flat + roof)]
+--- replace
+[3 * corners + nodes.len(), 3 * (2 * corners + flat + roof)]
+--- end

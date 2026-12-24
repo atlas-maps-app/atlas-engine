@@ -1,0 +1,9 @@
+# What is as high as the lowest part beside it passes for something of which somebody says how high
+# it is.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_parts_leave
+--- find
+Said { roof: None, ..self.said.unsaid() }
+--- replace
+Said { roof: None, ..self.said }
+--- end

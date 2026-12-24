@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 atlas_assembler.workspace = true
+atlas_buildings.workspace = true
 atlas_gate.workspace = true
 atlas_geo.workspace = true
 atlas_land.workspace = true
@@ -17,6 +18,8 @@ atlas_vk = { workspace = true, features = ["abi-table"] }
 
 [dev-dependencies]
 atlas_globe.workspace = true
+# Writes maps that are made up.
+e2e.workspace = true
 
 [lints]
 workspace = true

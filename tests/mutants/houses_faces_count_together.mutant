@@ -1,0 +1,8 @@
+# All faces of a roof together may have no more corners than one of them may.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
+--- find
+face = if is_hole { face + size } else { size };
+--- replace
+face += size;
+--- end

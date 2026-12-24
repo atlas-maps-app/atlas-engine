@@ -1,0 +1,8 @@
+# A building takes its height from what is to be built on its outline.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+known.filter(|way| !areas[*way].said.gone).collect()
+--- replace
+known.collect()
+--- end
