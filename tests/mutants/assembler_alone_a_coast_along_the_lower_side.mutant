@@ -1,0 +1,9 @@
+# Where a coast runs along the lower side of a tile, over its corner, that is said to be inside, and what is
+# drawn says so once more.
+file: assembler/src/mosaic.rs
+killed-by: -p atlas_assembler --test alone a_place_is_inside
+--- find
+        if along > 0 {
+--- replace
+        if along > 9 {
+--- end

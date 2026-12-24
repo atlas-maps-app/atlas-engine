@@ -1,0 +1,8 @@
+# Beyond the edge of a face the rim is looked for on the far side of the next one.
+file: assembler/src/rim.rs
+killed-by: -p atlas_assembler --lib rim
+--- find
+if back % 2 == 0 {
+--- replace
+if back % 2 == 1 {
+--- end

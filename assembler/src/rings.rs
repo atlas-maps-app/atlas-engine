@@ -1,7 +1,8 @@
 //! From areas on a map, which ends at 180 degrees and at the poles, to outlines on a globe,
 //! which does not.
 
-use atlas_geo::{Areas, Geodetic, Place, WGS84_A, cube, geodetic_to_ecef};
+use crate::sine::sine_and_cosine;
+use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, WGS84_E2};
 use atlas_math::DVec3;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -49,32 +50,31 @@ pub fn key(p: Place) -> (i32, i32) {
 /// levels but the first the tiles have a border. What is on them is so to the last bit. (The sine of
 /// 180 degrees is 1.2e-16 for a computer. With that a coast along such a meridian would be in the
 /// tile on one side of the border here, and in the one on the other side there.)
-fn direction(lat: f64, lon: f64) -> DVec3 {
-    let degree = f64::from(Place::DEGREE);
-    let s = cube::to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat / degree, lon / degree, 0.0)));
-    let is_pole = lat.abs() == f64::from(POLE);
-    let unless = |on_it: bool, at: f64| if on_it || is_pole { 0.0 } else { at };
-    DVec3::new(unless(lon.abs() == 90.0 * degree, s.x), unless(lon.abs() == f64::from(EAST), s.y), s.z)
+pub fn direction(lat: f64, lon: f64) -> DVec3 {
+    let [[up, out], [y, x]] = [lat, lon].map(sine_and_cosine);
+    // Out to the surface of the ellipsoid, whose axes are 1 here.
+    let far = 1.0 / (1.0 - WGS84_E2 * up * up).sqrt();
+    DVec3::new(far * out * x, far * out * y, far * (WGS84_B / WGS84_A) * up)
 }
 
 /// An edge of the map on the globe, without its last point. It is straight in latitude and
 /// longitude, which on the globe is a curve, and goes in as many parts as that asks for.
-fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
+pub fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
     let [from, to] = [a, b].map(|p| [p.lat(), p.lon()].map(f64::from));
     let steps = [to[0] - from[0], to[1] - from[1]];
     let radians = |steps: f64| (steps / f64::from(Place::DEGREE)).to_radians();
     // Its latitudes farthest from the equator and nearest to it, which may be on the way.
     let [far, near] = {
         let [a, b] = [from[0].abs(), to[0].abs()];
-        [a.max(b), if (from[0] < 0.0) == (to[0] < 0.0) { a.min(b) } else { 0.0 }].map(radians)
+        [a.max(b), if (from[0] < 0.0) == (to[0] < 0.0) { a.min(b) } else { 0.0 }].map(sine_and_cosine)
     };
     let [north, east] = steps.map(radians);
-    let long = north.hypot(east * near.cos());
+    let long = (north * north + east * near[1] * (east * near[1])).sqrt();
     // What goes evenly by `north` and `east` leaves the straight way over the globe like something
     // that is pulled aside, by `east` times the sine of the latitude times what is in brackets. (So
     // along a meridian it is straight, and along the equator.) In the middle it is off by an
     // eighth of that. If it is pulled everywhere as much as where that is most:
-    let off = east.abs() * far.sin() * (long + north * north / long) / 8.0;
+    let off = east.abs() * far[0] * (long + north * north / long) / 8.0;
     // Each of so many parts is off by the square of that less.
     let parts = (off / OFF).sqrt().max(steps[0].abs().max(steps[1].abs()) / LONGEST).ceil().max(1.0);
     (0..parts as u32).map(move |part| {
@@ -85,7 +85,12 @@ fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
 
 /// Refuses ways whose curves have too many points.
 pub fn check<'a>(ways: impl Iterator<Item = &'a Way>) -> Result<(), String> {
-    let points: usize = ways.flat_map(|way| way.windows(2)).map(|two| along(two[0], two[1]).len() - 1).sum();
+    check_edges(ways.flat_map(|way| way.windows(2)).map(|two| [two[0], two[1]]))
+}
+
+/// Refuses edges whose curves have too many points, before anybody makes them.
+pub fn check_edges(edges: impl Iterator<Item = [Place; 2]>) -> Result<(), String> {
+    let points: usize = edges.map(|[a, b]| along(a, b).len() - 1).sum();
     if points > POINTS { Err(format!("outlines with more than {POINTS} points on their curves")) } else { Ok(()) }
 }
 
@@ -241,6 +246,7 @@ fn enclosed(ring: &[DVec3]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_geo::cube;
 
     fn place(lat: f64, lon: f64) -> Place {
         Place::from_degrees(lat, lon).unwrap()

@@ -1,7 +1,7 @@
 # Corners behind the viewer are left to the GPU to round. Which way round a triangle goes it
 # takes from them all the same.
 file: shaders/land.vert
-killed-by: -p e2e --test land e2e_a_coast_right_below_the_viewer_is_a_line
+killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
 --- find
     if (abs(w) > pc.near) {
 --- replace

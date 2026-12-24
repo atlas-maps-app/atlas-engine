@@ -3,7 +3,8 @@
 file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-if on_it || is_pole {
+let [[up, out], [y, x]] = [lat, lon].map(sine_and_cosine);
 --- replace
-if on_it {
+let [[up, out], [y, x]] = [lat, lon].map(sine_and_cosine);
+    let out = if out == 0.0 { 6.1e-17 } else { out };
 --- end
