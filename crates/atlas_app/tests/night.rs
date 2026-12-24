@@ -1,6 +1,5 @@
 //! The window by night: the exposure follows the light as eyes do, and the
-//! northern lights move over a camera at rest, in the real program. And in the
-//! morning the sun is where it is, whether the program was awake or not.
+//! northern lights move over a camera at rest, in the real program.
 //!
 //! As in window.rs the program is started with a script, and what it must show
 //! is worked out here and drawn offscreen.
@@ -56,9 +55,8 @@ fn run(name: &str, options: &[&str], place: &[&str], script: &str) -> Option<Str
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     // (Names came later than all of this, and lie over it: they are what `names.rs` is about. Then stars came,
-    // which `stars.rs` is about, and light and shadow on the ground, which `relief.rs` is about.)
-    let later = ["--no-names", "--no-stars", "--no-relief"];
-    atlas.arg("--window").args(later).args(["--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
+    // which `stars.rs` is about.)
+    atlas.args(["--window", "--no-names", "--no-stars", "--size", "320x200"]).args(options).args(place).arg("--script").arg(&path);
     atlas.arg("--land").arg(shipped_file());
     if let Some(lib) = e2e::vulkan_library() {
         atlas.args(["--vulkan", &lib]);
@@ -80,15 +78,10 @@ fn picture(exposure: f32, seconds: f64, features: Features) -> Vec<u8> {
 }
 
 fn picture_of(view: &View, seconds: f64, features: Features) -> Vec<u8> {
-    picture_at(TIME, view, seconds, features)
-}
-
-/// With the Moon and the planets where they are at this time.
-fn picture_at(time: f64, view: &View, seconds: f64, features: Features) -> Vec<u8> {
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
     let settings = Settings { features, tier: 1, output: OutputMode::SdrSrgb };
-    let (moon, planets) = (Some(moon_ecef(time)), planets(time));
+    let (moon, planets) = (Some(moon_ecef(TIME)), planets(TIME));
     let (sky, land) = (Sky { kp: KP, seconds }, World::given(&mut eng, features));
     let scene = Scene { sky, land, moon, planets: &planets, ..Scene::default() };
     build_frame_with(&mut frame, view, &scene, &settings).expect("frame");
@@ -308,39 +301,6 @@ fn e2e_window_rests_at_dusk_while_the_sun_goes_down() {
     // one for every fiftieth of the light that goes.
     assert!((2..=9).contains(&dusk.frames), "{out}");
     assert!(dusk.rounds <= 60, "{out}");
-}
-
-/// While a machine sleeps, what tells a program how much time has passed stands still, and the Earth does
-/// not. Whoever wakes it finds the sun where it is, and so does whoever sets the clock.
-#[test]
-fn e2e_window_has_the_sun_where_the_clock_says() {
-    let _gpu = gpu_lock();
-    let clock = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a time after 1970").as_secs_f64();
-    // A night forward, and later three hours back. The camera is where it is day both times.
-    let leaps = [12.0 * 3600.0, -3.0 * 3600.0];
-    let begin = clock();
-    let sun = sun_direction_ecef(begin + leaps[0] + 0.5 * leaps[1]);
-    let lon = sun.y.atan2(sun.x).to_degrees().round();
-    let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, lon, 3.0e6), 0.0, (-60.0f64).to_radians(), 0.0, 60.0f64.to_radians());
-
-    let shots = ["slept", "set"].map(|name| file(&format!("clock_{name}.png")));
-    let step = |leap: f64, shot: &PathBuf| format!("clock {leap}\nlive 0.3\ncapture {}\n", shot.display());
-    let script = format!("live 0.3\n{}{}", step(leaps[0], &shots[0]), step(leaps[1], &shots[1]));
-    let place = ["--lat", "10", "--lon", &lon.to_string(), "--alt", "3000000", "--pitch", "-60", "--fov", "60"];
-    let Some(out) = run("clock", &["--exposure", "1", "--tier", "1"], &place, &script) else { return };
-    let end = clock();
-
-    // The program says which time each picture shows.
-    let times: Vec<f64> = out.lines().filter_map(|l| l.strip_prefix("time: ")).map(|t| t.parse().expect("a number")).collect();
-    assert_eq!(times.len(), 2, "{out}");
-    for (n, ahead) in [leaps[0], leaps[0] + leaps[1]].into_iter().enumerate() {
-        assert!((begin + ahead..=end + ahead).contains(&times[n]), "picture {n} shows {} s, begun at {begin}:\n{out}", times[n]);
-        let shown = std::fs::read(&shots[n]).unwrap_or_else(|e| panic!("{}: {e}", shots[n].display()));
-        let there = View { camera, sun_dir: sun_direction_ecef(times[n]), ..view(DAY_EXPOSURE) };
-        let expected = picture_at(times[n], &there, 0.0, PARTS);
-        assert!(shown == expected, "not the picture that should be on show: {}", shots[n].display());
-    }
-    assert!(std::fs::read(&shots[0]).unwrap() != std::fs::read(&shots[1]).unwrap(), "three hours are to be seen");
 }
 
 /// From orbit past the Earth, into the sun: it is there, and it blinds. Without

@@ -1,8 +1,0 @@
-# Every line says another tier, and all of them are drawn in the same one.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-    app.scene(case.tier, seen)
---- replace
-    app.scene(MAX_TIER, seen)
---- end

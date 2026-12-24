@@ -1,8 +1,0 @@
-# While a cube is being filled, mips are read into which nobody has written yet.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_while_it_is_filled
---- find
-minLod: finest as f32,
---- replace
-minLod: 0.0,
---- end

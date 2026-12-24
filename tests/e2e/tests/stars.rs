@@ -390,7 +390,7 @@ fn e2e_stars_change_only_the_pixels_around_them() {
                         elsewhere += 1;
                     }
                 }
-                // (The glare of the brightest one alone is 35 pixels wide.)
+                // (The glare of the brightest one alone reaches 33 pixels far.)
                 assert!(changed >= 40 && elsewhere > 25_000, "{what}: {changed} pixels show them, and {elsewhere} must not");
             }
         }

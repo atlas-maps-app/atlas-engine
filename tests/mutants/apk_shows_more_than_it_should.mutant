@@ -1,8 +1,0 @@
-# Other functions than the one that Android looks for may be seen from outside.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-if !shown.iter().eq(["ANativeActivity_onCreate"]) {
---- replace
-if !shown.contains("ANativeActivity_onCreate") {
---- end

@@ -1,9 +1,0 @@
-# Closer than its texels an image on a cube shows them as blocks: the nearest one is taken, and
-# nothing is mixed.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_a_cube_is_read_as_vulkan_says
---- find
-magFilter: VK_FILTER_LINEAR,
---- replace
-magFilter: 0,
---- end

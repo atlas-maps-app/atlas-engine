@@ -1,9 +1,0 @@
-# Packages are signed the first way, too. No phone that the program is for looks at it,
-# and it puts three files into the package that nobody asked for.
-file: xtask/src/apk.rs
-killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
---- find
-"--v1-signing-enabled", "false"
---- replace
-"--v1-signing-enabled", "true"
---- end

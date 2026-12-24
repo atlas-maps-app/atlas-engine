@@ -1,9 +1,0 @@
-# Light stays where it is when the picture is turned.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
---- find
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
---- replace
-            vec2 at = vec2(-sqrt(0.5), sqrt(0.5));
---- end

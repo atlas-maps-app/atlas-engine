@@ -1,8 +1,0 @@
-# What is too steep is not held back, and downwards becomes a number that means nothing.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes the_steepest_and_the_flattest_ground
---- find
- (1.0 / MOST)).min(1.0)
---- replace
- (1.0 / MOST))
---- end

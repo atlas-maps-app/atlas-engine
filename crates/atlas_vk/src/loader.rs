@@ -136,19 +136,19 @@ const BUNDLED: [&CStr; 2] = [c"@executable_path/../Frameworks/libvulkan_driver.d
 /// A program inside an application bundle opens what is in its bundle and
 /// nothing else, whatever is installed on the machine. A program outside one
 /// (during development) looks for the system's.
-///
-/// On a Mac each of them is a whole path, in a folder of the system. For a bare name `dlopen` looks
-/// in the current folder there, before it looks where the system has its libraries: `atlas`, started
-/// in a folder of downloads, ran whatever had this name. And next to a program that somebody has
-/// downloaded lie their other downloads, so it does not look there either. Elsewhere a bare name
-/// is looked for in the system's folders only (`docs/parts/vk.md` says what can change that).
 pub fn default_library_candidates(bundled: bool) -> &'static [&'static CStr] {
     #[cfg(target_os = "macos")]
     {
         if bundled {
             return &BUNDLED;
         }
-        &[c"/usr/local/lib/libvulkan.1.dylib", c"/opt/homebrew/lib/libvulkan.1.dylib"]
+        &[
+            c"@executable_path/libvulkan.1.dylib",
+            c"libvulkan.1.dylib",
+            c"libvulkan.dylib",
+            c"/usr/local/lib/libvulkan.1.dylib",
+            c"/opt/homebrew/lib/libvulkan.1.dylib",
+        ]
     }
     #[cfg(not(target_os = "macos"))]
     {

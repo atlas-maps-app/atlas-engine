@@ -8,25 +8,19 @@
 use super::*;
 use atlas_frame::{MAX_NAMES, NAME_WORDS, NAMES_WORDS};
 use atlas_gpu::{Bindings, MaskImages};
-use atlas_names::shaders_gen::{NAME_TURNED_FRAG, NAME_TURNED_VERT};
 use atlas_names::{MAX_LETTERS, Words};
 use core::ops::RangeInclusive;
 
-/// The part of a pass that draws what is seen, and how that is turned for the display.
+/// The part of a pass that draws what is seen.
 #[derive(Clone, Copy)]
 pub(crate) struct LastPart {
     pub pass: VkRenderPass,
     pub subpass: u32,
-    pub turn: Turn,
 }
 
 /// Kinds of passes: one without land, one with, and one with lines, too. In all passes of a kind the
 /// part that draws what is seen has the same number, so that tells them apart.
 const KINDS: usize = 3;
-
-/// The ways in which a display can be turned. Names stand upright in what people see, so for each of
-/// them there are other programs. All else is drawn for a view that is turned.
-const TURNS: usize = if surface::TURNS { 4 } else { 1 };
 
 /// How large the type of a name may be, and at the most how far from the picture's corner its first letter,
 /// in pixels: whoever makes a frame by hand can say anything. (With such numbers the programs never come to
@@ -45,14 +39,8 @@ pub(crate) struct NameLayer {
     end: u32,
     words: HostBuffer,
     bindings: Bindings,
-    /// One for each kind of pass, and for each way that the display is turned. Null until a frame
-    /// needs it.
-    programs: [[VkPipeline; KINDS]; TURNS],
-}
-
-/// Which of the programs of a layer draws there.
-fn place(to: LastPart) -> (usize, usize) {
-    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize)
+    /// One for each kind of pass. Null until a frame needs it.
+    programs: [VkPipeline; KINDS],
 }
 
 impl NameLayer {
@@ -65,7 +53,7 @@ impl NameLayer {
             end: words.words().len() as u32,
             words: HostBuffer::NULL,
             bindings,
-            programs: [[VkPipeline::NULL; KINDS]; TURNS],
+            programs: [VkPipeline::NULL; KINDS],
         };
         match gpu.create_word_buffer(words.words()) {
             Ok(buffer) => layer.words = buffer,
@@ -108,43 +96,27 @@ impl NameLayer {
     /// # Safety
     /// The pass is a live object of `gpu`, and the last one of its parts has this number.
     pub unsafe fn prepare(&mut self, gpu: &mut Gpu, to: LastPart) -> Result<bool, GpuError> {
-        let (way, kind) = place(to);
-        let program = &mut self.programs[way][kind];
+        let program = &mut self.programs[to.subpass as usize];
         if !program.is_null() {
             return Ok(false);
         }
-        let layout = self.bindings.layout;
-        let mut made_of = |vert: &[u32], frag: &[u32]| {
-            let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: to.pass, subpass: to.subpass };
-            // SAFETY: the layout is this layer's own, and the pass is as the contract above says. The
-            // programs are what `glslc` produced from this repository's shaders for Vulkan 1.1, and the
-            // device is no older. They have an entry point `main`, use of the layout the push constants
-            // and the buffer at binding 0, both stages, and write one colour. Cut for a display that is
-            // turned in any way they are valid (`xtask shaders` asks `spirv-val`).
-            unsafe { gpu.create_over_pipeline(&desc) }
-        };
-        *program = if surface::TURNS && to.turn != Turn::None {
-            let (vert, frag) = (packed::whole(&packed::NAME_TURNED_VERT)?, packed::whole(&packed::NAME_TURNED_FRAG)?);
-            let (mut room, mut other_room) = ([0; NAME_TURNED_VERT.len()], [0; NAME_TURNED_FRAG.len()]);
-            let quarters = [to.turn as u32];
-            let vert = atlas_spirv::cut(&vert, &quarters, &mut room).map_err(GpuError::InvalidArgument)?;
-            let frag = atlas_spirv::cut(&frag, &quarters, &mut other_room).map_err(GpuError::InvalidArgument)?;
-            made_of(vert, frag)?
-        } else {
-            made_of(&packed::whole(&packed::NAME_VERT)?, &packed::whole(&packed::NAME_FRAG)?)?
-        };
+        let (vert, frag) = (packed::whole(&packed::NAME_VERT)?, packed::whole(&packed::NAME_FRAG)?);
+        let desc = ScreenPipelineDesc { vert: &vert, frag: &frag, layout: self.bindings.layout, render_pass: to.pass, subpass: to.subpass };
+        // SAFETY: the layout is this layer's own, and the pass is as the contract above says. The
+        // programs are what `glslc` produced from this repository's shaders for Vulkan 1.1, and the
+        // device is no older. They have an entry point `main`, use of the layout the push constants
+        // and the buffer at binding 0, both stages, and write one colour.
+        *program = unsafe { gpu.create_over_pipeline(&desc)? };
         Ok(true)
     }
 
     /// Destroys the programs for all passes whose last part has this number, or a higher one: before
     /// the passes are. No frame in flight uses them.
     pub fn forget(&mut self, gpu: &mut Gpu, from: usize) {
-        for programs in &mut self.programs {
-            for program in &mut programs[from..] {
-                // SAFETY: the layer's own program (or null), replaced by null; nothing uses it, per the
-                // contract above.
-                unsafe { gpu.destroy_pipeline(core::mem::replace(program, VkPipeline::NULL)) };
-            }
+        for program in &mut self.programs[from..] {
+            // SAFETY: the layer's own program (or null), replaced by null; nothing uses it, per the
+            // contract above.
+            unsafe { gpu.destroy_pipeline(core::mem::replace(program, VkPipeline::NULL)) };
         }
     }
 
@@ -165,8 +137,8 @@ impl NameLayer {
     /// `cmd` is recording in such a part of a pass that [`prepare`](Self::prepare) was called for,
     /// with viewport and scissor set; [`check`](Self::check) accepted `frame`; `d` are the commands of
     /// the device that all of this belongs to.
-    pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, to: LastPart, frame: &Frame, stats: &mut FrameStats) {
-        let (layout, (way, kind)) = (self.bindings.layout, place(to));
+    pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, subpass: u32, frame: &Frame, stats: &mut FrameStats) {
+        let layout = self.bindings.layout;
         let mut push = |from: usize, words: &[u32]| {
             let (from, bytes) = (4 * from as u32, size_of_val(words) as u32);
             stats.push_constant_bytes += bytes;
@@ -180,7 +152,7 @@ impl NameLayer {
         // SAFETY: per the contract above; the pointers reference live objects; the words of a name,
         // and those before and behind it, are inside the buffer.
         unsafe {
-            (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.programs[way][kind]);
+            (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.programs[subpass as usize]);
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             push(0, &frame.names.push);
             for name in frame.drawn_names() {

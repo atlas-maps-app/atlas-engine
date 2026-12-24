@@ -9,12 +9,11 @@ use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use atlas_sys::Path;
-use atlas_window::Shipped;
 
 /// The largest file that is read, twenty times the largest that ships, and the most memory that
 /// the areas in it may take. (To make corners of them for the GPU takes more for a moment: 250 MB
 /// for the worst file that was tried. `atlas_land` limits their number.)
-pub const LARGEST: usize = 64 << 20;
+const LARGEST: usize = 64 << 20;
 
 /// What there can be on the land: what it is called, and the file that comes with the program.
 const ON_THE_LAND: [(Features, &str, &str); 4] = [
@@ -164,32 +163,23 @@ impl OnTheLand<'_> {
     }
 }
 
-/// What is in a file, if there is nothing wrong with it. (Where the program comes in a package, a
-/// name without a folder is that of a file in there.)
+/// What is in a file, if there is nothing wrong with it.
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
     reader(&bytes(path)?, LARGEST).map_err(|refused| wrong(path, &refused))
 }
 
-pub fn wrong(path: &Path, why: &dyn core::fmt::Display) -> String {
+fn wrong(path: &Path, why: &dyn core::fmt::Display) -> String {
     format!("{path}: {why}")
 }
 
 /// All that is in it. (This is compiled once, and not for every kind of file.)
-pub fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    match Shipped::open(path) {
-        Some(shipped) => shipped.read(LARGEST).map_err(|why| wrong(path, &why)),
-        None => atlas_sys::read_file(path, LARGEST).map_err(|why| wrong(path, &why)),
-    }
+fn bytes(path: &Path) -> Result<Vec<u8>, String> {
+    atlas_sys::read_file(path, LARGEST).map_err(|why| wrong(path, &why))
 }
 
-/// A file that comes with the program. The package of a phone and an application bundle have it
-/// inside. Else it is next to the program, or where the repository has it, seen from where `cargo`
-/// puts programs.
+/// A file that comes with the program. An application bundle has it inside. Else it is next
+/// to the program, or where the repository has it, seen from where `cargo` puts programs.
 pub fn own_file(args: &Args, file: &str) -> Option<Path> {
-    let shipped = Path::from(file);
-    if Shipped::open(&shipped).is_some() {
-        return Some(shipped);
-    }
     let folder = args.program.as_ref()?.parent();
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(Path::is_file)

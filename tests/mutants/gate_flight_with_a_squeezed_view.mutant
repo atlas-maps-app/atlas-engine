@@ -1,9 +1,0 @@
-# What says how the camera is turned need not be of unit length. All that is seen is
-# squeezed or stretched then.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-    if !UNIT.contains(&square) {
---- replace
-    if !square.is_finite() {
---- end

@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test moon e2e_window_eyes_get_used_to_moonlight
 --- find
-exposure_for(light_in_view_with(&first_view, wanted, moon_at(wanted, time)));
+exposure_for(light_in_view_with(&first_view, args.features, moon_at(args.features, time)));
 --- replace
-exposure_for(light_in_view_with(&first_view, wanted, None));
+exposure_for(light_in_view_with(&first_view, args.features, None));
 --- end

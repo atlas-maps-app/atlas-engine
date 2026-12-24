@@ -1,9 +1,0 @@
-# Old drivers of PowerVR's get images that are wider than the display instead of narrower
-# ones: more to draw, and nothing to see of it.
-file: crates/atlas_engine/src/surface.rs
-killed-by: -p e2e --test turned e2e_an_old_driver_gets_images
---- find
-width >= 32 { width & !31 } else { width }
---- replace
-width >= 32 { (width + 31) & !31 } else { width }
---- end

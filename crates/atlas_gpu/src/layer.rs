@@ -53,7 +53,7 @@ pub struct Bindings {
     pub layout: VkPipelineLayout,
     pub set: VkDescriptorSet,
     pool: VkDescriptorPool,
-    pub(super) set_layout: VkDescriptorSetLayout,
+    set_layout: VkDescriptorSetLayout,
 }
 
 impl Bindings {
@@ -104,7 +104,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
 
 impl Gpu {
     /// The commands that only layers need, loaded when the first one is made.
-    pub(super) fn layer_fns(&mut self) -> Result<LayerFns, GpuError> {
+    fn layer_fns(&mut self) -> Result<LayerFns, GpuError> {
         if let Some(l) = self.l {
             return Ok(l);
         }
@@ -169,7 +169,6 @@ impl Gpu {
             usage: VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
             samples: SAMPLES,
             aspect: VK_IMAGE_ASPECT_STENCIL_BIT | depth,
-            ..COLOR_IMAGE
         };
         let mask = ImageKind { format: VK_FORMAT_R8_UNORM, usage: COLOR | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, ..COLOR_IMAGE };
         let two = ImageKind { format: VK_FORMAT_R8G8_UNORM, ..mask };

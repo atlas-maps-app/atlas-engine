@@ -1,8 +1,0 @@
-# If something is wrong with the file that somebody named, the program goes on without light and
-# shadow, and all seems to be well.
-file: crates/atlas_app/src/relief.rs
-killed-by: -p atlas_app --test relief e2e_relief_has_its_switch_and_its_file
---- find
-        Err(why) if args.heights.is_some() => Err(why),
---- replace
---- end

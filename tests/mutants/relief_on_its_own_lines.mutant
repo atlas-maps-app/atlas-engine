@@ -1,8 +1,0 @@
-# Lines that are drawn over the ground are light and dark as the ground is.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_relief_does_not_change_with_the_hour
---- find
-albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
---- replace
-albedo = mix(albedo, GRATICULE_COLOR * (albedo.x / ALBEDO.x), line * GRATICULE_OPACITY);
---- end

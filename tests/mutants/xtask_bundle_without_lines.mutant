@@ -2,7 +2,7 @@
 file: xtask/src/bundle.rs
 killed-by: -p atlas_app --test bundle
 --- find
-"ice.mosaic", "rivers.strokes", "borders.strokes", "ground.heights"]
+"ice.mosaic", "rivers.strokes", "borders.strokes"]
 --- replace
-"ice.mosaic", "ground.heights"]
+"ice.mosaic"]
 --- end

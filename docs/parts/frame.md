@@ -3,10 +3,9 @@
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
 borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 32 bytes). If there are [light and shadow on the
-ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
-executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
-before submission.
+[names](names.md) (which letters, and 32 bytes). Parts add to it; `Engine::render` executes it.
+Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
+submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -14,9 +13,6 @@ trusted:
 - `Frame::target` records the size and the output the packets were built for
   (`build_frame` fills it in). The engine refuses a frame built for another
   target: ray directions depend on the size, the program on the output.
-- `Frame::turned` says how the display is turned that it was built for
-  ([android](android.md#vulkan-on-android)). On a display that is turned another way it is
-  not shown, and an engine without a display refuses it.
 - Every packet is checked by the part it belongs to before anything of the
   frame reaches Vulkan (`atlas_globe::check_packet`): the program exists, the
   specialization constants are values its shader accepts (a boolean is 0 or
@@ -28,9 +24,7 @@ trusted:
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
   `…_with_lines_…`). It is the same with names, which also must not have a number that is none
-  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), and with light and shadow on the ground, if
-  the engine's image has another width, or nothing that can be read yet
-  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
@@ -38,8 +32,8 @@ trusted:
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
   is on it, names, if any, the place of the Moon, the planets, or whatever else is a point of
-  light, the stars, with how the sky is turned, and what the engine has of light and shadow on the
-  ground. `build_frame` takes an ordinary night and nothing of all this.
+  light, and the stars, with how the sky is turned. `build_frame` takes an ordinary night and nothing
+  of all this.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.

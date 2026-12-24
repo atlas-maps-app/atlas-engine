@@ -41,7 +41,6 @@ Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
-flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, tier }, Refused>
 star_list(file)             -> Result<Vec<atlas_geo::stars::Star>, Refused>
 stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 world(head)                 -> Result<World { bytes, layers }, Refused>
@@ -135,13 +134,6 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
-- **Where a flight has come to**: 84 bytes that the program itself has written, and that a phone's
-  system has kept for it ([android.md](android.md#where-it-was)). It has a mark, a version, no more and
-  no less than its length, and what comes out is a view that somebody can have come to: between 10,001 m
-  below the ground and a million kilometres above it, with a direction of unit length to 1 in 10 to the
-  power of 12, a moved time and an exposure within what the options allow, parts and a tier that there
-  are. There is one way to write each, so nothing in it has to be put right: what is let in is what was
-  written, to the last bit. It is described in `flight.rs`.
 - **A list of stars**, the one that [ours](stars.md) are made from: a line of text for each, with six
   things between commas under a first line that says which. Numbers are plain decimal ones, with as many
   digits as that list has, places are in the sky, and a star without a colour has none. What it is called
@@ -320,10 +312,6 @@ asked for is not in it).
   the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
   one that does not, and 20,000 with random damage and a sum that fits.
 - **Names and letters** as well: 300 random files each, the rest the same.
-- **Where a flight has come to**: 21,400 places to which keys and fingers have taken a camera come back
-  to the last bit, from less than 3 m above the ground up to more than 40,000 km. Every rule is broken once, every
-  other value of every byte is tried, and 100,000 with several bytes changed: what is let in is a view
-  that the camera could have, and is written with the same bytes again.
 - **Stars** as well: 200 random files, the rest the same, and files with skies that there are not: Sirius 16,384 times,
   the light of 175 stars of magnitude 0, 65 stars in one place. And lists of them: 100 random ones, 42 lines that
   break one rule each, a first line with every byte wrong in turn, the list cut off after every byte, and

@@ -1,0 +1,9 @@
+# The glare of the Moon is that of a point, which has an end: with eyes that are used to the night it is no brighter
+# than that of Venus.
+file: shaders/globe.vert
+killed-by: -p e2e --test glare e2e_the_moon_has_the_glare_of_all_its_light
+--- find
+most = screen ? most : min(most, BRIGHTEST);
+--- replace
+most = min(most, BRIGHTEST);
+--- end

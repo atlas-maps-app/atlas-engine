@@ -1,8 +1,0 @@
-# What a program finds that reads both stays when the stars go, and is made again when they come.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_relief_land_and_stars_come_and_go_in_any_order
---- find
-            relief.part(&mut self.gpu, 1);
---- replace
-            let _ = relief;
---- end

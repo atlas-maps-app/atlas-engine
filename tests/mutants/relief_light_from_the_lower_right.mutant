@@ -1,8 +1,0 @@
-# Mountains look like valleys.
-file: shaders/globe.vert
-killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
---- find
-v_upper_left = sqrt(0.5) * (
---- replace
-v_upper_left = -sqrt(0.5) * (
---- end

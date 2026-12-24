@@ -1,8 +1,0 @@
-# On a machine that Google makes no tools for people look for a mistake of their own.
-file: xtask/src/apk.rs
-killed-by: -p xtask whoever_has_no_tools_learns_why
---- find
-    if made_here {
---- replace
-    if made_here || !what.is_empty() {
---- end

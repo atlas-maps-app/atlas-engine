@@ -1,9 +1,0 @@
-# On a display that is turned the planets are looked for in a picture of its size, but with the camera of
-# the one that people see. Those near its left and right edge are missing.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned a_turned_display_shows_the_same_sky
---- find
-        atlas_globe::points::emit(frame, image, scene.planets)?;
---- replace
-        atlas_globe::points::emit(frame, &View { camera: view.camera, ..*image }, scene.planets)?;
---- end

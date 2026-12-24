@@ -1,8 +1,0 @@
-# Slopes are true for pieces of 160 m and not of 200, so all others are shown 12% steeper.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
---- find
-const float RELIEF_TRUE = 200.0 / WGS84_A;
---- replace
-const float RELIEF_TRUE = 160.0 / WGS84_A;
---- end

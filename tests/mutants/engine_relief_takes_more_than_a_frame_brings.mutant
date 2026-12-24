@@ -1,8 +1,0 @@
-# More tiles are wanted than there is room for in a place of the buffer.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_that_does_not_fit_is_refused
---- find
-self.waiting < self.size.at_once && self.readers[self.next].is_none()
---- replace
-self.readers[self.next].is_none()
---- end

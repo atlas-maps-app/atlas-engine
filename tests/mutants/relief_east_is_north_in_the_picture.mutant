@@ -1,8 +1,0 @@
-# The two numbers of a texel are taken for each other.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
---- find
-root = textureLod(u_relief, s, copy).xy;
---- replace
-root = textureLod(u_relief, s, copy).yx;
---- end

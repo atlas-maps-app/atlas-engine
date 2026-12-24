@@ -1,9 +1,0 @@
-# The window has another size since the program began the picture. It counts all the
-# same, and people see it stretched.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android has_a_picture_when_the_system_asks
---- find
-        if state.window.is_some_and(|given| Some(given.serial) == self.held) {
---- replace
-        if state.window.is_some() {
---- end

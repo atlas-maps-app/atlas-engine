@@ -1,8 +1,0 @@
-# The image is read half a texel beside the place.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_a_cliff_is_drawn_where_it_is
---- find
-root = textureLod(u_relief, s, copy).xy;
---- replace
-root = textureLod(u_relief, s + 0.5 * m / RELIEF_HALF, copy).xy;
---- end

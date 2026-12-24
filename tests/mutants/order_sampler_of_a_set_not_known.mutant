@@ -1,8 +1,0 @@
-# The order watch does not note that a descriptor set needs the sampler in it.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_a_sampler_is_watched_like_the_image_that_it_reads
---- find
-self.need(("descriptor set", set), binding, ("sampler", sampler));
---- replace
-let _ = (set, binding, sampler);
---- end

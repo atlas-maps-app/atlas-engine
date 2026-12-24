@@ -1,8 +1,0 @@
-# Of three pictures the middle one is said to take as long as the shortest.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_app --lib most_of_them_are_not_above
---- find
-Float::ceil(part * values.len() as f64) as usize
---- replace
-Float::floor(part * values.len() as f64) as usize
---- end

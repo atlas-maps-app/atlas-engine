@@ -35,7 +35,7 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings (12,288 for the globe) and has `spirv-val` check each
+combination of its settings (6,144 for the globe) and has `spirv-val` check each
 result before anything is written, and `ci` does it again. The last word is
 `spirv-val`'s, not this list's, so it is made sure that it is heard: a unit test says
 "invalid" in its place, and it has to find something wrong with half of every shader.
@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 108,664 bytes. In the application they take 36,005 (`pack.rs`). A word
+The nine programs have 106,752 bytes. In the application they take 35,235 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -61,10 +61,8 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
 made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, and the one below for the globe's). On Android there are two more, for
-names on a display that is turned: 13,388 bytes, packed 4,223
-(`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes that are no packed program are
-an error, as everything is here that cannot happen.
+`…_of_names_as_they_are`, and the one below for the globe's). Bytes that are no packed program
+are an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
 
@@ -135,35 +133,34 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 11,353 | |
-| all | 10,651 | 1,332 |
-| all but relief | 9,943 | 1,224 |
-| nor the planets | 9,695 | 1,192 |
-| nor the Moon | 8,510 | 1,015 |
-| nor rivers and borders | 8,430 | 1,005 |
-| nor ice | 8,362 | 995 |
-| nor any land | 8,211 | 981 |
-| nor the sun | 7,904 | 938 |
-| aurora | 5,804 | 637 |
-| atmosphere and graticule | 4,243 | 378 |
-| atmosphere | 3,656 | 284 |
-| relief | 2,851 | 185 |
-| Moon | 3,059 | 217 |
-| planets | 2,391 | 109 |
-| sun | 2,450 | 120 |
-| graticule | 2,730 | 171 |
-| land, rivers and borders | 2,374 | 101 |
-| land and ice | 2,362 | 101 |
-| land | 2,294 | 91 |
-| none | 2,143 | 77 |
+| the whole shader | 10,613 | |
+| all | 9,926 | 1,229 |
+| all but the planets | 9,643 | 1,192 |
+| without the Moon either | 8,458 | 1,015 |
+| nor rivers and borders | 8,378 | 1,005 |
+| nor ice | 8,310 | 995 |
+| nor any land | 8,159 | 981 |
+| nor the sun | 7,852 | 938 |
+| aurora | 5,752 | 637 |
+| atmosphere and graticule | 4,191 | 378 |
+| atmosphere | 3,604 | 284 |
+| Moon | 3,007 | 217 |
+| planets | 2,374 | 114 |
+| sun | 2,398 | 120 |
+| graticule | 2,678 | 171 |
+| land, rivers and borders | 2,322 | 101 |
+| land and ice | 2,310 | 101 |
+| land | 2,242 | 91 |
+| none | 2,091 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
 borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#measured), 52 for the
-Moon, whose light leaves 39 more in the air, 28 for the planets and 57 for relief. To a pixel a star is what a
+Moon, whose light leaves 39 more in the air, and 33 for the planets. To a pixel a star is what a
 planet is, so stars are not in this table. What knows them is the program for the corners of
-triangles: it has 729 words and 45 instructions that do work without points of light, 1,726 and 191
-with planets, and 2,013 and 229 with stars, with planets or without. Relief takes 95 and 15 more there.
+triangles: it has 741 words and 45 instructions that do work without points of light, 1,780 and 182
+with planets, and 2,073 and 221 with stars, with planets or without. With everything on it has 2,371 and
+265: it knows the air and the sun then, and the Moon, whose [glare](moon.md#its-glare) it works out as well.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon
 the same as before its light did, and 48 without planets the same as before they came. (Lakes
 are not in this table: the globe's program does not know of them.) A test holds this table and
@@ -186,10 +183,10 @@ the two sizes above against the programs (`e2e_the_document_says_how_large_the_p
 ## Tests
 
 `tests/e2e/tests/programs.rs` looks at every program on its way into the driver, for all 576
-sets of parts without planets and relief that there can be (the 96 without lines or the Moon with all 4 outputs,
-the others with one of them, in turn), for one in four of those with planets, stars or both, and for one in five
-of the 1,152 with relief: it is exactly the code of which the tests' own reader of SPIR-V says that it can
-run, in both stages. For all 2,304 of them, with every output and every tier, 36,864 programs, it is made sure
+sets of parts without planets that there can be (the 96 without lines or the Moon with all 4 outputs,
+the others with one of them, in turn) and for one in four of those with planets, stars or both: it is exactly
+the code of which the tests' own reader of SPIR-V says that it can run, in both stages. For all 1,152 of them, with
+every output and every tier, 18,432 programs, it is made sure
 that none asks for an image that it does not look at. The pictures are those of the whole
 program, whose settings the driver works out by itself, up to rounding (at most 0.07% of the
 numbers of a picture differ, almost all by the last bit). The unit tests hold every rule, and
@@ -211,7 +208,7 @@ No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse b
 may get that wrong: they are in [the list of what Dawn goes round in
 drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
 (`vulkan_rewrite_unsigned_compare_zero`). Three places in the shaders did. They ask whether it is
-less than 1 now, as Dawn does, and a test looks at all programs, those for Android too
+less than 1 now, as Dawn does, and a test looks at all nine programs
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
 
@@ -224,7 +221,7 @@ programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 ## Known flaws
 
 - **Unused values stay.** Constants, inputs and types that only an absent part used
-  are still declared: with nothing on 2,143 words instead of some 970. They cost no
+  are still declared: with nothing on 1,986 words instead of some 810. They cost no
   time that could be measured.
 - **A condition with a computed half is not followed.** For `if (F_PART && x)` the
   part's code would stay. The shaders write `if (F_PART) { if (x) ... }` instead, and

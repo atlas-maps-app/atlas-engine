@@ -1,8 +1,0 @@
-# Where texels begin is counted for four levels, whatever levels the image has.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
---- find
-vec3 f = fract(s * (RELIEF_HALF / m)) - 0.5;
---- replace
-vec3 f = fract(s * (512.0 / m)) - 0.5;
---- end
