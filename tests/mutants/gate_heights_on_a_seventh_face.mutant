@@ -1,0 +1,8 @@
+# A seventh face is looked for.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_there_are_no_tiles_but_those_of_the_file
+--- find
+tile.face >= FACES || 
+--- replace
+
+--- end

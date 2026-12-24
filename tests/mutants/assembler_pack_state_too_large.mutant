@@ -1,0 +1,8 @@
+# A state gives its lower half away one digit too late, and loses its highest one.
+file: assembler/src/pack.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+u64::from(chance) << 22
+--- replace
+u64::from(chance) << 23
+--- end

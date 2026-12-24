@@ -1,0 +1,8 @@
+# Only the tiles of the last level say how far the ground is off them.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_a_tile_says_how_far_the_ground_is_from_it
+--- find
+for (level, grid) in grids.iter().enumerate() {
+--- replace
+for (level, grid) in grids.iter().enumerate().skip(usize::from(tile.level)) {
+--- end

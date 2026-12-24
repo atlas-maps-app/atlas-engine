@@ -1,0 +1,8 @@
+# The least number that there is has no positive one.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_heights_that_nobody_has_do_no_harm
+--- find
+self.steps[i].unsigned_abs().min(255)
+--- replace
+self.steps[i].abs().min(255)
+--- end

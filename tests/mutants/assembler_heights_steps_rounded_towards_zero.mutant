@@ -1,0 +1,8 @@
+# A number of steps is not the nearest one.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+(2 * (height - expected * FINER) + self.step).div_euclid(2 * self.step)
+--- replace
+((height - expected * FINER) / self.step)
+--- end

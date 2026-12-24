@@ -105,7 +105,8 @@ fn corners(out: &mut Vec<u8>, corners: &[Corner]) {
     }
 }
 
-fn sealed(mut out: Vec<u8>) -> Vec<u8> {
+/// Puts the sum of all bytes behind them.
+pub fn sealed(mut out: Vec<u8>) -> Vec<u8> {
     let sum = crc32(&out);
     out.extend(sum.to_le_bytes());
     out
@@ -120,6 +121,6 @@ fn number(out: &mut Vec<u8>, mut n: u32) {
 }
 
 /// Bit by bit, after its definition: the reader has a fast one of its own.
-fn crc32(data: &[u8]) -> u32 {
+pub fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), |sum, _| sum >> 1 ^ (0xedb8_8320 & (sum & 1).wrapping_neg())))
 }

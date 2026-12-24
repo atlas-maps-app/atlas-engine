@@ -1,0 +1,8 @@
+# A quarter is told by any tile that somebody holds, as if it were a quarter of that.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_a_broken_tile_does_not_pass_for_another
+--- find
+if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
+--- replace
+if above.is_some_and(|above| above.is.is_some()) != coarser.is_some() {
+--- end

@@ -1,0 +1,10 @@
+# What is on the finest grid is not in the bounds if that level is not in the file.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+                    self.parts.extents.widen(Tile { level: self.finest, face, x: x as u32, y: y as u32 }, extent);
+
+--- replace
+                    let _ = (x, y, extent);
+
+--- end

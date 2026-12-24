@@ -1,0 +1,8 @@
+# More bytes than a tile has are not refused for that.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_there_are_no_tiles_but_those_of_the_file
+--- find
+if bytes.len() > long {
+--- replace
+if bytes.len() > long && long == 0 {
+--- end

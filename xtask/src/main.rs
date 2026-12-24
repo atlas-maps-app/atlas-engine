@@ -14,6 +14,7 @@
 //!   cargo run -p xtask -- ice ...                and assets/ice.mosaic, out of two files
 //!   cargo run -p xtask -- rivers ...             and assets/rivers.strokes
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
+//!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
@@ -24,6 +25,7 @@
 mod areas;
 mod bundle;
 mod claims;
+mod heights;
 mod history;
 mod lines;
 mod names;
@@ -58,10 +60,11 @@ fn main() {
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
+        ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|names> [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
             );
             std::process::exit(2);
         }

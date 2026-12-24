@@ -1,0 +1,8 @@
+# A coarser level has steps as short as the last one.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+((step as u32) << coarser).min(LARGEST)
+--- replace
+(step as u32).min(LARGEST)
+--- end

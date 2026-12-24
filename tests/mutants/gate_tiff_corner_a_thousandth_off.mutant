@@ -1,0 +1,8 @@
+# A corner may be off by a hundredth of a cell.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+off > 1e-3 {
+--- replace
+off > 2e-2 {
+--- end

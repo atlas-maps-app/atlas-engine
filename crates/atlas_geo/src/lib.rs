@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cube;
+pub mod heights;
 pub mod mosaic;
 pub mod names;
 mod places;

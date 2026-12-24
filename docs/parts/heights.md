@@ -1,0 +1,540 @@
+# Heights of the ground (`atlas_geo::heights`, `atlas_gate::Heights`)
+
+How high the ground is everywhere on Earth, on land and under the sea: from a picture that somebody
+else has made to tiles that the engine can ask for. Nothing draws them yet and no program reads
+them, so `atlas` is as large as it was.
+
+| | |
+|---|---|
+| `atlas_gate::tiff` | lets in the picture, part by part ([gate.md](gate.md)) |
+| `assembler/src/ground.rs` | puts its heights on the grids of all tiles, and averages them level by level |
+| `assembler/src/heights.rs`, `pack.rs` | tell every tile by how far it is off what is expected, and pack that |
+| `xtask heights` | makes the file, and proves that it was made of that picture |
+| `atlas_geo::heights` | what a tile has, and what is to be expected of it |
+| `atlas_gate::Heights` | lets in the file, tile by tile |
+
+```
+cargo run --release -p xtask -- heights ETOPO_2022_v1_60s_N90W180_surface.tif          # makes assets/ground.heights
+cargo run --release -p xtask -- heights --check ETOPO_2022_v1_60s_N90W180_surface.tif  # proves that it was made of that
+cargo run --release -p xtask -- heights --levels 7 --step 4 --to FILE ETOPO_2022_v1_60s_N90W180_surface.tif
+```
+
+The last one makes a file with all that is in the picture. It has 123 MB and does not ship.
+
+## Where they come from
+
+From [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) of NOAA, the American
+agency for the oceans and the atmosphere: the whole Earth with the floor of the sea, in cells of one
+minute, which are 1.9 km at the equator. The picture is not in this repository.
+
+| file | bytes | SHA-256 |
+|---|---:|---|
+| `ETOPO_2022_v1_60s_N90W180_surface.tif` | 465,969,062 | `9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e` |
+| `assets/ground.heights`, made of it | 2,882,630 | `f9a301b9f79e2a1f306c64192a544e4d23d0f788fedd7a5f5d43b0d94a8ab19d` |
+
+(A test compares the second one with the file.)
+
+NOAA gives it away under
+[CC0 1.0](https://catalog.data.gov/dataset/etopo-2022-15-arc-second-global-relief-model): it keeps no
+rights and sets no conditions. It wishes to be named like this:
+
+> NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief
+> Model. NOAA National Centers for Environmental Information. DOI: 10.25921/fd45-gt74. Accessed
+> 23 December 2026.
+
+It is not meant for navigation. How it was made is in
+[MacFerrin and others, 2025](https://essd.copernicus.org/articles/17/1835/2025/): each cell has the
+mean height of the ground in it, or that of the ice on it, in metres over the geoid EGM2008, which is
+about the level of the sea ([see below](#over-the-geoid)). The file says that its cells are areas. So
+the *corner* of the first one is on the north pole and at 180° west, and its centre is half a minute
+away from both.
+
+**Most of its land is the work of others.** Between 60° south and 80° north it comes from FABDEM 1.0 of the
+University of Bristol, which is the Copernicus DEM of the European Union without trees and houses, as well
+as these can be reckoned away. Nearer to the poles it is the Copernicus DEM as it is. By itself FABDEM is
+free only for uses that are not commercial
+([CC BY-NC-SA 4.0](https://gee-community-catalog.org/projects/fabdem/), read in a catalogue: its makers' own
+page did not answer). NOAA names both as sources, puts ETOPO 2022 under CC0, and allows commercial uses in
+[its guide](https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/docs/1.2%20ETOPO%202022%20User%20Guide.pdf)
+as well. What the terms of the sources mean for that is said neither there nor in the paper. We rely on what
+NOAA says about its own work.
+
+**To see how small heights with more detail get**, one degree of the
+[Copernicus DEM GLO-30](https://copernicus-dem-30m.s3.amazonaws.com/readme.html) itself was measured,
+from 43° to 44° north and from 7° to 8° east: the mountains behind Monaco, and the sea before it
+(`Copernicus_DSM_COG_10_N43_00_E007_00_DEM.tif`, 12,574,196 bytes, SHA-256
+`234bb778988bde3a554a45184b8328e67accd8187d2b8745a4c456d41edd6466`). Its cells are one second, there
+31 m from north to south and 22 m from west to east. In this file the *centre* of the first cell is
+on the whole degree. It has what a radar sees: with trees and houses, and with some noise. Whoever
+gives away something that was made of it has to add
+[a notice](https://dataspace.copernicus.eu/node/1306). So nothing of it is in this repository.
+
+## What a tile has
+
+A `Grid`: 129 x 129 heights at the corners of its 128 x 128 cells, in whole 64ths of a metre. The
+tiles are the same as for everything else on the globe ([geo.md](geo.md)): the six faces of a cube,
+quartered again and again. In the middle of a face, where they are largest, the cells of level 0 are
+100 km wide, those of level 3 12.5 km, and those of level 6 1.6 km. Every level has all its tiles.
+
+- **The finest level** that a picture is good for is the first one whose cells are nowhere longer from
+  south to north than the picture's: level 6 for cells of one minute. A height there is taken from
+  between the centres of the four cells around its place. A pole is as high as the cells around it on
+  average. (From west to east the cells of a picture get narrower towards the poles, and those of a
+  tile do not. From about 50° on they are wider than the picture's, 1.45 times at 60°, 2.3 times at
+  70° and 4.8 times at 80°. There a height is a sample: what other cells around it have is in no height,
+  only in the bounds.)
+- **Every other level is an average** of the next finer one, over the four cells there that meet in a
+  place. So the place itself counts four times, those beside it twice, those at the corners once.
+  On the edge of a face half of these cells are on another one, at a corner of the cube a third of
+  them on each of three.
+- **There are no cracks.** On their border two neighbours have the same heights, to the last digit.
+  That holds on the edges of the cube and at its corners too. Nobody has to compare them for that:
+  what is on a border is worked out and told from what is on that border alone. `xtask heights` does
+  compare all of them, before it writes anything.
+- **Between its heights the ground is two triangles in each cell**, always cut from the lower left
+  corner to the upper right one (`Grid::ground`). Whoever draws it, puts something on it or must not get
+  below it has to take these. Then every triangle of a coarser level consists of whole ones of the next
+  finer level, and one surface can become the other without a jump. (`Grid::height` takes no side and
+  goes straight across a cell. In its middle, on land, that is 3.6 m or more off the triangles in half of
+  the cells that ship, and 93 m or more in one of a hundred.)
+- **`Bounds`** are the lowest and the highest height of a tile in whole metres, rounded outwards. In
+  between are its own heights, those of all finer tiles in its place, all of the finest level that the
+  picture is good for, and all cells of the picture that have their centre in the tile: also where
+  the file has no level that shows them. An average loses a peak, the bounds do not. Whoever leaves
+  out a tile because of them leaves out nothing that a finer one would have shown.
+- **How far a tile is from the ground** (`off`) is what chooses the level: the most by which the finest
+  level that the picture is good for is above or below a surface through the tile's own heights, in
+  metres, rounded up to the next half. Such a surface consists of triangles, and the four corners of a
+  cell can be cut into two of them in two ways. What the tile says holds for both, and for what goes
+  straight across and straight up. It does not know the steps of the finest level, half of which may
+  come on top where a finer tile is compared, and a single cell of the picture can be farther away
+  ([below](#what-comes-out)).
+
+## How a tile is told
+
+By how far it is off what the coarser one, of which it is a quarter, lets expect. The order, the
+curves and all numbers are in `crates/atlas_geo/src/heights.rs`, which the assembler and the reader
+share.
+
+1. **First every second place of every second row.** The coarser grid has them too. They are expected
+   at that height, but a little against the bend: an average is too low on a hilltop and too high in
+   a valley.
+2. **Then the places between two of those**, along the rows and across them. They are expected on the
+   curve of the fifth degree through six in a line, beside the border through four or three.
+3. **Then the others**, each in the middle of eight that are known by now.
+4. **What is told is a number of steps**, by which the height is off. What comes out of it, not the
+   true height, is what the next ones are expected from. So nothing adds up, and there is **a
+   promise: no height is farther from the average it stands for than half a step.** The assembler
+   checks that for every height of every tile. (Averages are whole 4096ths of a metre. That adds less
+   than a millimetre.) On each coarser level a step is twice as long, up to 256 m. The height itself
+   is not rounded to steps: where the ground is smooth it stays smooth.
+5. **How large the number will be is known before**, more or less: by how far those around the place
+   were off, and by how much the ground bends there. That is the doubt, one of 13, and each has its
+   own table of what numbers are how likely.
+6. **The numbers are packed by these chances** (rANS, from
+   [Duda's asymmetric numeral systems](https://arxiv.org/abs/1311.2540), 2013). A likely one takes a
+   part of a bit, an unlikely one several. There are four states, which take turns, because a
+   processor can work on four at once.
+
+The file begins with what its heights are over, the steps, the chances, and for each tile how many bytes
+it has, its bounds, how far it is from the ground, and its checksum. All of that is described in
+`crates/atlas_gate/src/heights.rs`, and what is expected, to the last digit, in
+`crates/atlas_geo/src/heights.rs`: enough to write another reader.
+
+## Asking for them
+
+```rust
+Heights::beginning(file, limit) -> Result<usize, Refused>           // how much of the file is read first
+Heights::new(beginning, size, limit) -> Result<Heights, Refused>
+heights.bounds(tile) -> Result<Bounds, Refused>                     // lowest and highest, in metres
+heights.off(tile)    -> Result<f64, Refused>                        // how far the ground is from it
+heights.error(level) -> Result<f64, Refused>                        // half a step
+heights.parts(tile)  -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>  // what has to be read
+heights.read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&Grid, Refused>
+heights.way(file).to(tile) -> Result<&Grid, Refused>                // if the file is in memory
+
+Tile::seen(direction, level) -> (Tile, [f64; 2])                    // which tile a place is in, and where
+grid.rows(), grid.ground(x, y)                                      // in 64ths of a metre; in metres
+```
+
+The gate opens nothing: whoever asks reads the bytes. Nor does it keep any heights. A tile is told by how
+far it is off the coarser one that it is a quarter of, and that one has to be handed in (`above`). So
+a tile of level 6 takes seven reads of 3 to 6 KB each, if nothing is there yet. But all seven are known
+at once, and may be read at the same time, together with those of other tiles, and in any order. Only the
+unpacking has to go from the coarser to the finer one. Nothing changes in a `Heights` by that, so
+several threads can use the same one, each with a `Room` of its own. A tile that is not the right one,
+or is out of another file, is refused as `above`.
+
+What to keep for how long is known only to whoever draws. If of every level just the last tile stays, as
+on a `Way`, 3.6 tiles have to be unpacked for each one that is wanted, for 7 x 7 tiles of level 6 around a
+place, the nearest first. If all stay that others are quarters of it is 1.6. (Counted for 2,000 places.)
+
+## How this was chosen
+
+In experiments outside of this repository, on grids of two kinds: Monaco's degree with cells of 24,
+49 and 97 m (in the middle of a face; there they are a third smaller) and steps of 1 m, and ETOPO with
+cells of 1.6 km and steps of 4 m or 12.5 km and 16 m. The next coarser level had always steps twice as
+long. All times are of one core of an Apple M1 Pro that had other work as well.
+
+**What is expected.** Bits for a height on the land of Monaco's degree, if all are packed as well as
+their chances allow:
+
+| expected from | 24 m | 49 m | 97 m |
+|---|---:|---:|---:|
+| the height before in the row | 3.23 | 4.43 | 5.58 |
+| three heights before, as a plane | 1.92 | 3.02 | 4.37 |
+| the same, but not beyond two of them (as pictures are packed, "MED") | 2.29 | 3.38 | 4.62 |
+| the coarser level alone | 1.86 | 2.91 | 4.23 |
+| both of these | 1.63 | 2.38 | 3.68 |
+| the coarser level, then those between known ones, straight | 1.43 | 2.53 | 3.81 |
+| **the same on curves** | 1.19 | 2.11 | 3.49 |
+
+With curves through six heights instead of four, and with what else is said above, 1.15, 2.00 and
+3.24 bits were left. (All of these with tables for this one level. The file has the same ones for all.)
+
+**How the numbers are packed.** Real bytes, in bits for a height, and time for a height, all in all:
+
+| | Monaco, 24 m | 49 m | 97 m | ETOPO, 1.6 km | 12.5 km |
+|---|---:|---:|---:|---:|---:|
+| what the chances allow | 1.159 | 2.034 | 3.275 | 1.708 | 3.027 |
+| rANS, one state | 1.168, 5.5 ns | 2.042, 6.0 ns | 3.280, 6.4 ns | 1.719, 5.9 ns | 3.037, 6.8 ns |
+| rANS, two | 1.169, 3.7 ns | 2.043, 4.2 ns | 3.281, 4.6 ns | 1.721, 4.2 ns | 3.038, 5.0 ns |
+| **rANS, four** | 1.172, 3.5 ns | 2.046, 4.0 ns | 3.284, 4.8 ns | 1.723, 3.9 ns | 3.041, 5.1 ns |
+| Huffman's codes, a table for each doubt | 1.496, 5.3 ns | 2.135, 5.3 ns | 3.361, 5.3 ns | 1.981, 5.4 ns | 3.131, 5.4 ns |
+| Rice's codes, one for each doubt | 1.499, 4.1 ns | 2.183, 4.1 ns | 3.817, 4.1 ns | 2.078, 4.2 ns | 3.722, 4.2 ns |
+| binary choices whose chances adapt, as in LZMA | 1.155, 7.8 ns | 2.015, 11.3 ns | 3.265, 18.4 ns | 1.686, 11.1 ns | 3.028, 17.8 ns |
+
+Without any packing, with the numbers ready in memory, it is 1.1 ns. Huffman's codes take 2 to 28%
+more and are not faster: a code takes at least one bit, also where nearly every number is 0. Rice's
+codes take 7 to 28% more in about the same time. Chances that adapt save up to 2% and take two to four
+times as long. (All but the one that was taken were written for this comparison only.)
+
+**How many cells along the side of a tile.** Bits for a cell, with 12 bytes for what the file says
+about each tile (this time with the sea before Monaco, which takes next to nothing):
+
+| | 32 | 64 | **128** | 256 |
+|---|---:|---:|---:|---:|
+| Monaco, 24 m | 0.730 | 0.568 | 0.520 | 0.505 |
+| Monaco, 49 m | 1.123 | 0.926 | 0.864 | 0.845 |
+| ETOPO, 1.6 km | 1.994 | 1.774 | 1.700 | 1.671 |
+| ETOPO, 12.5 km | 3.457 | 3.200 | 3.105 | 3.067 |
+
+The time for a height is about the same. With 256 there would be 1 to 3% less to read, but always four
+times as much to unpack and to keep.
+
+**What a coarser level is.** How far its surface is from the finest one, how much the highest peak
+loses, and bits for a height. For Monaco's degree with cells of 49 m, and six blocks of ETOPO with
+cells of 1.6 km:
+
+| weights | | 1, 2, 3, 4 levels up, m rms | highest peak, m | bits, finest level and two up |
+|---|---|---|---|---|
+| 0 1 0 (every second one) | Monaco | 1.4, 4.5, 11.1, 23.4 | -6, -6, -6, -60 | 0.854, 1.193, 1.390 |
+| | ETOPO | 15, 38, 83, 156 | -160, -211, -442, -592 | 1.819, 2.315, 2.836 |
+| **1 2 1** | Monaco | 2.0, 6.1, 13.9, 27.4 | -9, -20, -50, -133 | 0.841, 1.044, 1.167 |
+| | ETOPO | 19, 48, 98, 164 | -220, -409, -625, -1136 | 1.809, 2.005, 2.325 |
+| 1 6 1 | Monaco | 1.7, 5.2, 12.2, 24.5 | -8, -14, -32, -102 | 0.816, 1.082, 1.234 |
+| | ETOPO | 17, 42, 88, 153 | -190, -332, -564, -975 | 1.758, 2.091, 2.492 |
+| -1 2 6 2 -1 | Monaco | 1.2, 3.6, 9.1, 19.6 | -3, +8, +16, -49 | 0.928, 1.316, 1.546 |
+| | ETOPO | 13, 32, 70, 135 | -100, -133, -230, -530 | 1.942, 2.553, 3.176 |
+
+With weights below 0 a level stays closer to the ground. But it has heights that are nowhere, and it
+takes a quarter to a third more on the coarser levels. 1 2 1 was taken because it is never beyond what
+is there, because the mean height stays what it is, and because it is the smallest, all levels
+together. It is also the one that loses most of a peak. That is what the bounds are for.
+
+**Smaller things.** Twelve doubts instead of 24 cost 0.6 to 0.9%, one table for all numbers 10 to 14%.
+One set of tables for the file takes 0.3% more than one for each level. Chances in 512ths take 0.5%
+more, in 2048ths 0.2% less and twice the memory.
+
+**What ships.** It had to be 3 MB at most. That is enough for four levels with short steps or for five
+with long ones, and neither is the better one everywhere (measured [as below](#what-comes-out)):
+
+| levels, steps on the last | bytes | cells | land: rms | within 10 m | within 100 m | sea: rms | within 10 m | within 100 m |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **4, 20 m** | 2,882,630 | 12.5 km | 94 m | 46% | 89% | 106 m | 29% | 84% |
+| 4, 40 m | 2,150,592 | 12.5 km | 94 m | 38% | 89% | 106 m | 25% | 84% |
+| 5, 128 m | 3,617,914 | 6.2 km | 70 m | 19% | 92% | 60 m | 19% | 94% |
+| 5, 192 m | 2,938,688 | 6.2 km | 76 m | 14% | 91% | 67 m | 14% | 92% |
+| 5, 256 m | 2,346,228 | 6.2 km | 83 m | 12% | 86% | 76 m | 11% | 87% |
+
+A fifth level is nearer to the ground on the whole: mountains and trenches are what it is best at. But
+its plains and coasts are up to 96 m off, and on a map a coast is seen first. Light and shadow would show
+it, too. Slopes on cells of 6.2 km, against those of the file with all detail: where land falls by less
+than half a metre in a hundred, five levels with 192 m are 1.04 m in a hundred off (rms), which is more
+than there is, and four with 20 m only 0.27. On all land it is 1.32 and 1.56, where slopes have 2.52 m in a
+hundred. So it is four levels and 20 m. Once these heights are drawn both should be looked at.
+
+## What comes out
+
+`assets/ground.heights`, 2,882,630 bytes. ("Average" is how far a height may be from the average it stands
+for, half a step. "Ground" is what the tiles say about how far the ground is from them, `off`: half of the
+tiles say less than the first number, and none more than the second.)
+
+| level | widest cell | tiles | bytes | bits for a cell | average | ground | lowest | highest |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 99.7 km | 6 | 40,238 | 3.27 | 80 m | 4,945, 6,186.5 m | -8,215.6 m | 5,600.0 m |
+| 1 | 49.8 km | 24 | 101,764 | 2.07 | 40 m | 4,078, 5,780 m | -8,908.3 m | 5,828.9 m |
+| 2 | 24.9 km | 96 | 494,582 | 2.52 | 20 m | 2,703, 4,379 m | -9,587.6 m | 6,111.5 m |
+| 3 | 12.5 km | 384 | 2,238,266 | 2.85 | 10 m | 1,467, 3,491 m | -10,174.6 m | 6,333.8 m |
+
+With all that is in the picture (`--levels 7 --step 4`), 123,170,206 bytes:
+
+| level | widest cell | tiles | bytes | bits for a cell | average | ground | lowest | highest |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 99.7 km | 6 | 35,368 | 2.88 | 128 m | 5,010, 6,175.5 m | -8,192.0 m | 5,632.0 m |
+| 1 | 49.8 km | 24 | 82,424 | 1.68 | 64 m | 4,072.5, 5,798 m | -8,883.6 m | 5,807.8 m |
+| 2 | 24.9 km | 96 | 412,270 | 2.10 | 32 m | 2,682.5, 4,386.5 m | -9,557.6 m | 6,132.4 m |
+| 3 | 12.5 km | 384 | 1,889,666 | 2.40 | 16 m | 1,474.5, 3,486.5 m | -10,155.2 m | 6,329.4 m |
+| 4 | 6.2 km | 1,536 | 7,363,014 | 2.34 | 8 m | 675.5, 2,740 m | -10,513.2 m | 7,058.5 m |
+| 5 | 3.1 km | 6,144 | 24,998,226 | 1.99 | 4 m | 267.5, 1,606 m | -10,684.3 m | 7,567.6 m |
+| 6 | 1.6 km | 24,576 | 87,994,380 | 1.75 | 2 m | 2, 2 m | -10,748.7 m | 8,103.4 m |
+
+The lowest cell of the picture has -10,752.1 m, the highest 8,157.4 m. So **level 0 loses 2.6 km of the
+highest mountains and of the deepest trench**, level 3 1.8 km and 0.6 km. The bounds of the tiles there
+say 8,158 and -10,753 m.
+
+What a tile says is its worst place. How far the surface of a level is from the picture on the whole was
+measured at the centres of all its 233 million cells, weighed by their areas:
+
+| level | land: rms | within 10 m | within 100 m | sea: rms | within 10 m | within 100 m |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 247 m | 11% | 68% | 352 m | 6% | 49% |
+| 1 | 177 m | 19% | 78% | 258 m | 11% | 61% |
+| 2 | 130 m | 31% | 84% | 178 m | 18% | 72% |
+| 3 | 94 m | 46% | 89% | 106 m | 29% | 84% |
+| 6, with all detail | 18 m | 83% | 99.4% | 10 m | 89% | 99.9% |
+
+Level 6 has cells about as large as the picture's, but at other places. The farthest off of all, by
+1,547 m, is at 74.008° south, 25.808° west: the corner of a sheet of floating ice, 16 to 29 m high beside
+2,900 m of water. In the picture this sheet is cut off along 25.00° west, as if two maps met there. So
+cliffs of 3 km will be seen when somebody draws the floor of the sea.
+
+## Is that the Earth?
+
+**All of it together.** Land is what is higher than 0 here, also where it is ice that swims.
+
+| | published | what ships | with all detail |
+|---|---:|---:|---:|
+| land | [29.05%](https://arxiv.org/pdf/1810.08658) | 29.12% | 29.11% |
+| its mean height | [797 m](https://arxiv.org/pdf/1810.08658) | 792.8 m | 794.4 m |
+| mean depth of the sea | [3,682 m](https://oceanservice.noaa.gov/facts/oceandepth.html) | 3,696.7 m | 3,696.6 m |
+
+(The first two are from Eakins and Sharman, 2012, who used an older model of NOAA's.)
+
+**Single places.** What is published, what the cell of the picture has there, and what the files have at
+these degrees north and east:
+
+| | at | published | picture | all detail, level 6 | what ships, level 3 |
+|---|---|---:|---:|---:|---:|
+| [Mount Everest](https://en.wikipedia.org/wiki/Mount_Everest) | 27.9883, 86.9253 | 8,848.86 m | 8,157.4 | 7,997.1 | 5,970.4 |
+| [Mont Blanc](https://en.wikipedia.org/wiki/Mont_Blanc) | 45.8328, 6.8650 | 4,805.6 m | 4,008.6 | 4,060.8 | 2,583.4 |
+| [Mont Agel](https://en.wikipedia.org/wiki/Mont_Agel), above Monaco | 43.7753, 7.4264 | 1,148 m | 968.3 | 846.1 | 338.4 |
+| [Challenger Deep](https://repository.library.noaa.gov/view/noaa/33477) | 11.3733, 142.5917 | -10,935 m | -10,460.0 | -10,425.2 | -9,710.7 |
+| [Dead Sea](https://en.wikipedia.org/wiki/Dead_Sea), its surface | 31.5000, 35.5000 | -439.8 m in 2025 | -427.0 | -427.6 | -399.6 |
+| [South Pole](https://www.nsf.gov/geo/opp/support/southp.jsp) | -90 | 2,835 m | 2,833.9 | 2,833.6 | 2,836.7 |
+| [Vostok](https://en.wikipedia.org/wiki/Vostok_Station), Antarctica | -78.4642, 106.8375 | 3,488 m | 3,493.2 | 3,490.9 | 3,486.7 |
+| [Dome C](https://en.wikipedia.org/wiki/Dome_C), Antarctica | -75.0997, 123.3322 | 3,233 m | 3,265.7 | 3,266.6 | 3,267.7 |
+| [Summit Camp](https://en.wikipedia.org/wiki/Summit_Camp), Greenland | 72.5796, -38.4592 | 3,216 m | 3,203.0 | 3,201.2 | 3,205.8 |
+| [Salar de Uyuni](https://en.wikipedia.org/wiki/Salar_de_Uyuni), a plain of salt | -20.1338, -67.4891 | 3,656 m | 3,653.5 | 3,654.2 | 3,656.9 |
+| [Lake Victoria](https://en.wikipedia.org/wiki/Lake_Victoria), its surface | -1.0000, 33.0000 | 1,135 m | 1,133.0 | 1,132.5 | 1,129.6 |
+
+Where the ground is flat it is right to some metres on every level. Peaks and trenches are cut: the
+picture itself has 691 m less than Mount Everest, because a cell is the mean of two kilometres of
+steep ground, and 394 m less than the Challenger Deep even at the deepest cell nearby. (The Copernicus
+DEM with its 30 m cells has 1,145.4 m on Mont Agel, 3 m less than is published, at 43.7708, 7.4197.)
+
+**33 m too much at Dome C** are perhaps no mistake. The page calls the 3,233 m a height above the sea
+and does not say where they are from. If they are over the ellipsoid, which is what satellites measure,
+they have to be compared with another number: the geoid EGM2008 is
+[39.2 m below the ellipsoid](https://geographiclib.sourceforge.io/cgi-bin/GeoidEval?input=-75.1+123.333)
+there, so the picture has 3,226.5 m over that, 6.5 m too little instead of 33 m too much. Nobody has shown
+that it is so.
+
+## What the whole Earth would take with 30 m
+
+**20 to 35 GB if no height may be off by more than 0.5 m, 15 to 25 GB with 1 m.** That is an estimate out
+of one degree, and where in this range it is hangs on something that this degree cannot say: how rough
+forests are. The plan was 25 GB ([ROADMAP](../ROADMAP.md)).
+
+Level 11 has cells of 49 m in the middle of a face and of 35 m on average, which is close to what the
+Copernicus DEM has. On land that is 120,000 million heights. The land of Monaco's degree takes, with all
+coarser levels (each with steps twice as long), 3.0 bits for each of them with steps of 1 m, 2.1 with 2 m.
+If all land were like that, it would be 45 or 32 GB. But this degree is steep: 92% of the tiles with land
+that ETOPO has are smoother. What the others take can be seen in three ways:
+
+- **As ETOPO sees it**, with cells of 1.6 km, the land of the Earth takes 0.44 to 0.6 times the bits of
+  this degree, depending on the steps. If that is so with 30 m too, it is 20 to 27 GB with steps of 1 m and
+  15 to 19 GB with 2 m. (Most of it has no trees and houses on it there.)
+- **As the flat places in this degree see it**, where the ground falls by less than one metre in a
+  hundred, a height takes two thirds of what it takes on average there. What is smooth over kilometres is
+  not smooth over 30 m, with trees, houses, dams and the noise of a radar on it. If all land were like
+  these places, it would be 29 GB with 1 m and 20 GB with 2 m. That is no upper bound: these are floors of
+  valleys, 0.6% of one degree.
+- **As a forest may see it.** [Nearly a third](https://www.fao.org/interactive/forest-resources-assessment/2020/en/)
+  of the land is forest, and there this picture has the tops of the trees. How much these differ from one
+  cell to the next is not known here. So plains were made whose cells differ by chance, and nothing else:
+
+  | noise from cell to cell, rms | 1 m | 2 m | 3 m | 4 m | 5 m | Monaco's land in the same way |
+  |---|---:|---:|---:|---:|---:|---:|
+  | bits with steps of 1 m, all levels | 1.3 | 2.1 | 2.6 | 3.0 | 3.3 | 2.9 |
+  | with steps of 2 m | 0.8 | 1.4 | 1.8 | 2.1 | 2.4 | 2.0 |
+
+  With 3 to 5 m of noise a forest takes about what these mountains do. If all forests do, and the other two
+  thirds are as ETOPO sees them, it is 26 to 35 GB with steps of 1 m and 19 to 25 GB with 2 m.
+
+Two more degrees would say more than any computation: a flat one with towns, and one that is all forest
+(the same source, `Copernicus_DSM_COG_10_N52_00_E005_00_DEM.tif`, 27,128,497 bytes, and
+`Copernicus_DSM_COG_10_S04_00_W061_00_DEM.tif`, 44,747,048 bytes). Nothing here says what dunes take, or
+ice.
+
+Level 12 has cells of 17 m on average and 24 m at most, less than the 31 m that the picture has from north
+to south, and four times as many of them. It would take two to three times as much, most of it for detail
+that the picture does not have. The floor of the sea comes on top: 0.12 GB as it is here. NOAA has it with
+cells of 15 seconds too, 16 times as many, which was not measured.
+
+**What could still be saved** was looked at, and is not worth it so far:
+
+- **Tiles that are not there.** Of the file that ships none has nothing to say. With 30 m seven of ten tiles
+  are sea, for which that picture has nothing but 0. Each takes 28 bytes here, 12 at the beginning of the
+  file and 16 for its states: 0.5 GB of 20 to 35. The list alone would need 600 MB of memory, so for that
+  many tiles this file is the wrong one anyway ([below](#known-flaws)).
+- **Longer steps in the sea.** Tiles without any land take 29% of the file that ships and 55% of the one with
+  all detail. If steps were twice as long there, 7.5% of the first would be saved and 15% of the second, with
+  steps four times as long 14% and 25%. (With 30 m nothing: that picture has only 0 there.) But then what
+  ships would be up to 20 or 40 m off there instead of 10 m, borders with tiles that have land would have to
+  be told with the steps of those, and each tile would need a mark and an error of its own. Whether the
+  floor of the sea needs its steps is seen once it is drawn.
+- Not tried: longer steps inside of a tile where the ground is rough (not on its borders), and leaving out
+  a level where the picture has no more detail.
+
+## Over the geoid
+
+These are heights over the geoid EGM2008, about what the sea would have without tides and currents.
+The engine's globe is the ellipsoid WGS84. The geoid is
+[between 106 m below it and 85 m above it](https://en.wikipedia.org/wiki/Geoid). So whoever puts
+these heights on the globe as they are puts them up to 106 m too high or 85 m too low. Mountains keep
+their shape, for the geoid is smooth. But it matters as soon as something is put on this ground that was
+measured with satellites, a plane for instance.
+
+What it takes to correct that, all of it together with the picture, before anything is averaged:
+
+- NOAA has the height of the geoid for the same cells:
+  [`ETOPO_2022_v1_60s_N90W180_geoid.tif`](https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_geoid_gtif/ETOPO_2022_v1_60s_N90W180_geoid.tif),
+  426,406,081 bytes. Both numbers of a cell only have to be added. If it is the same kind of file the
+  gate can read it as it is.
+- A smaller one is that of the PROJ library,
+  [`us_nga_egm08_25.tif`](https://cdn.proj.org/us_nga_egm08_25.tif), 80,585,622 bytes, with cells of
+  2.5 minutes. That is enough for something so smooth, but the gate would have to learn it.
+
+Neither has been downloaded. With one of them the sea is no longer at 0: whoever draws its surface has
+to know the geoid as well. So it may be better to keep it apart, in some levels of its own. The file says
+over what its heights are, and a reader that does not know it refuses the file. So heights over the
+ellipsoid can never be taken for these.
+
+## Budget
+
+- **The program** is as large as before: nothing in it asks for heights yet. (569,728 bytes, 16 more, but
+  320 bytes less of machine code.) The file has 2.88 MB.
+- **Time.** A tile takes 53 to 62 µs on one core of an Apple M1 Pro, 3.2 to 3.7 ns for a height, with
+  its checksum and its bounds. On a small ARM core nothing has been measured yet.
+- **Memory** is taken once, when a file is opened: 75 KB for the file that ships and 0.66 MB for the one
+  with all detail, which is 66 KB for the chances and 18 bytes for each tile that there is. More than the
+  caller allows is refused before any is taken. Whoever asks for tiles holds them, 67 KB each as they come
+  out, and 85 KB to work in for each thread. Reading takes nothing more (all of that is asserted).
+- **Reading.** The beginning of the file has 7.8 KB, or 395 KB with all detail. Then a tile of level 3
+  has 6 KB, one of level 6 3 KB, the largest of all 13 KB.
+- **Making the file that ships** takes 51 s of one core of an Apple M1 Pro and 222 MB of memory at most.
+  (With other work on the same machine it was 72 s on the clock.) The one with all detail took 98 s and 480
+  MB before the ground was gone over once more to see how far it is from what came out. That is half of the
+  time for what ships. For the other one it was not measured yet. The picture would take 933 MB: only 64 MB
+  of it stay in memory, those parts that were needed last. The numbers of all tiles would take still more.
+  So every tile is worked out twice, once to count them and once to pack them.
+
+## How it is judged
+
+- **From a picture to heights** (`assembler/tests/heights.rs`). The tests write small pictures of an
+  Earth with 1 to 5 cells to a degree, and send them through the gate, the assembler, the file and the
+  reader. Every height that comes out on every level is compared with an average that is worked out in
+  another way, in `f64` and in one formula from the finest level: half a step is the limit, also on all
+  edges and corners of the cube and at the poles. All levels have the same mean height, to 0.2 mm. Places
+  that are asked for by their latitude and longitude have the height of the hills that the picture was
+  made of. Bounds have to hold every cell of the picture, and 200 single peaks and holes, also beside a
+  border. How far a tile is from the ground is worked out in a second way, for both ways to cut its cells.
+- **No cracks**: on every level all borders of all tiles are compared to the last digit.
+- **The file** (`crates/atlas_gate/tests/heights.rs`) is written by the tests in a second way, slowly and
+  place by place, with Lagrange's formula for the curves. What the reader makes of it has to be the
+  same to the last digit, in whatever order tiles arrive. Every rule is broken once, every bit of the
+  beginning is wrong in turn, and files that were made on purpose, with sums that fit, may say what they
+  want: either it is within the bounds or it is refused.
+- **What is to be expected** (`crates/atlas_geo/tests/heights.rs`): ground that bends evenly is expected
+  exactly as it is, and neighbours expect the same on their border whatever is beside it. Any place on
+  the two triangles of any cell is on the ground, and a quarter that has the heights of the coarser tile at
+  its places is the same ground everywhere.
+- **The file that ships** is the one whose checksum is above. It is compared with places on Earth whose
+  height is known, and with the coasts of the [land](land.md) that ships, which others have made: wherever
+  the ground is as high on a coast with the sea in the east as on one with the sea in the west, both are at
+  the same place. Over 800,000 km of coast the ground is 0.4 km too far west and 0.4 km too far south, for
+  cells of 12.5 km. If it were 5 km off the test would say so (it tries).
+- 176 deliberate defects in `tests/mutants` (`geo_heights_*`, `geo_tile_*`, `gate_heights_*`,
+  `gate_tiff_*`, `assembler_ground_*`, `assembler_heights_*`, `assembler_pack_*`, `xtask_heights_*`) are
+  noticed by these tests.
+- **During development** the file with all detail was compared with the picture itself, on 27,880 random
+  places of all levels, in a second program with averages of its own: off by at most 112.7, 63.7, 31.8,
+  15.95, 7.998, 3.999 and 2.0001 m on the levels 0 to 6, where 128, 64, 32, 16, 8, 4 and 2 are promised.
+  Somebody else has done that with all 543 million places of it, and with programs written for that
+  alone: none was farther off than half a step and 0.2 mm.
+- **NOAA's authors** [compared their picture](https://essd.copernicus.org/articles/17/1835/2025/) with a
+  satellite's laser: 7.2 m rms on land, for its cells of 15 seconds.
+
+## What drawing them will need
+
+- **First light and shadow only**, on the map as it is: one image with the slopes of all cells, which the
+  globe's program reads once for a pixel. What follows is for a surface that is really there.
+- **The level** comes out of `off`, which is known before a tile is read: so many metres, seen from so
+  far away, are so many pixels.
+- **The coarser tile as well.** A coarser level is an average, not every second height of the finer
+  one. So nothing stays where it is when a tile takes the place of a coarser one: each corner has to
+  move from where the coarser surface is to its own height. Both grids are there when a tile has just
+  been unpacked.
+- **Borders between two levels.** Tiles of one level fit together. Where level 6 meets level 5 there
+  would be gaps: half of the tiles have less than 64 m on their borders, 9 of 10 less than 174 m, the
+  worst 988 m. They can be closed exactly. What a tile's parent has on the border is, to the last digit,
+  what the neighbour of that level has there. So a tile whose border stands on the surface of its parent
+  fits, as long as neighbours are never more than one level apart.
+- **Slopes.** On its border a tile knows only one half of the ground around a place. If light is worked
+  out from that, the borders are seen. So the first row of the neighbour is needed as well.
+- **One unit for all tiles of a level** if heights are to have 16 bits on the way to the GPU. They are
+  enough for a tile (33 KB). But if each tile had a scale of its own, neighbours would round the same
+  height differently, and there would be cracks again. Each may begin at a height of its own, a whole
+  number of units, and the unit of a coarser level has to be a multiple of the finer one's.
+- **The geoid**, or the decision to do without ([above](#over-the-geoid)).
+- **A surface for the sea.** This is the ground, also under water.
+
+What to measure first: how long a tile takes on a small ARM core, and how many triangles a phone draws
+while it turns (a tile has 32,768).
+
+## Known flaws
+
+- **Nobody uses them yet.** What is said above about drawing is a plan.
+- Heights are over the geoid, the rest of the engine is over the ellipsoid.
+- **Peaks are cut**, on every level, and by the picture itself. The file knows how much only for a tile
+  as a whole, by its bounds.
+- **`off` is a worst case.** It is the most of a whole tile. One cliff in the sea makes a tile look bad
+  that is right everywhere else.
+- The coast in these heights is not that of [the land](land.md), which comes from other maps. On the whole
+  they are at the same place ([above](#how-it-is-judged)), but not everywhere: with cells of 12.5 km there
+  is land below 0 and sea above it. Lakes are what they are in ETOPO: the Caspian Sea and Lake Superior
+  have their floor, Lake Victoria and Lake Titicaca their surface.
+- **Neither this file nor what makes it is for 30 m.** What the file says about each tile has to be in
+  memory as a whole, 18 bytes for each: 0.6 MB up to level 6, 604 MB up to level 11. There [the world's
+  container](../ROADMAP.md) has to take over. A tile is a block that can be read on its own, once the
+  coarser one is there. The assembler keeps all levels up to the second before the finest in memory, which
+  would be 550 GB for cells of one second.
+- A tile cannot be read without all coarser ones in its place. One wrong bit in a coarse tile takes all
+  finer ones with it.
+- Neighbours are not compared by the reader, only by `xtask heights`. A file that was made on purpose can
+  have cracks.
+- On level 0 there is nothing to expect the first places from, so they are told from 0. That costs
+  about a bit for each cell there, 12 KB in all.
+- The file is made on one core.
+- All times are from one kind of processor, which had other work as well. Nothing was measured on a phone.

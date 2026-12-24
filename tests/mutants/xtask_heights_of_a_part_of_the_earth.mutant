@@ -1,0 +1,8 @@
+# A picture of a part of the Earth is taken for all of it.
+file: xtask/src/heights.rs
+killed-by: -p xtask heights::tests::heights_are_proved_to_be_made_of_a_picture
+--- find
+picture.whole_earth().ok_or("heights: a picture that is not of the whole Earth")?
+--- replace
+picture.per_degree[0]
+--- end

@@ -1,0 +1,8 @@
+# Keys may be fewer than there are numbers for, and the others do not count.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+u32::from(keys) * 4 + 4 == count
+--- replace
+u32::from(keys) * 4 + 4 <= count
+--- end

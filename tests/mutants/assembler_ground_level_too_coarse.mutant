@@ -1,0 +1,8 @@
+# The finest level has cells twice as wide as those of the picture.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+2.0 / (CELLS << level) as f64 <= cell
+--- replace
+1.0 / (CELLS << level) as f64 <= cell
+--- end

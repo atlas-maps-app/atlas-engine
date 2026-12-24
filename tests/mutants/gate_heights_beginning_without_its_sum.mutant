@@ -1,0 +1,8 @@
+# A damaged beginning is not noticed.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_no_damaged_file_of_heights_is_let_in
+--- find
+if sum.to_le_bytes() != head[end - 4..] {
+--- replace
+if head[end - 4..].is_empty() {
+--- end

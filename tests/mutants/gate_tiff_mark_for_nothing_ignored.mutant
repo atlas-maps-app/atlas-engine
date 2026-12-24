@@ -1,0 +1,8 @@
+# A cell without a height has the mark for that as its height.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_a_tile_without_a_height_is_refused
+--- find
+let nothing = |height: &f32| Some(*height) == self.nothing;
+--- replace
+let nothing = |height: &f32| Some(*height) == self.nothing && height.is_nan();
+--- end

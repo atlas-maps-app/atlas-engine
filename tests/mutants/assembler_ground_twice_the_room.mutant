@@ -1,0 +1,8 @@
+# A picture takes twice the memory that it may.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_picture_is_read_in_parts
+--- find
+(self.picture.kept / (4 * side * side)).max(4)
+--- replace
+(self.picture.kept / (2 * side * side)).max(4)
+--- end

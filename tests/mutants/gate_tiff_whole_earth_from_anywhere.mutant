@@ -1,0 +1,8 @@
+# Where the first cell of a picture of the whole Earth is is not looked at.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_it_is_known_whether_a_picture_is_of_the_whole_earth
+--- find
+(cells == upwards && size && corner).then_some
+--- replace
+(cells == upwards && size).then_some
+--- end

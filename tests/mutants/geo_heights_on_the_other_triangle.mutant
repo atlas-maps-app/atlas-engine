@@ -1,0 +1,8 @@
+# A place in a cell gets its height from the triangle that it is not in.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_the_ground_is_two_triangles_in_every_cell
+--- find
+if x >= y {
+--- replace
+if x < y {
+--- end

@@ -1,0 +1,8 @@
+# What stands behind the last column is taken for heights of the picture.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_heights_come_out_as_they_went_in
+--- find
+let (columns, rows) = ((self.columns - column).min(self.side), (self.rows - row).min(self.side));
+--- replace
+let (columns, rows) = (self.side, (self.rows - row).min(self.side));
+--- end

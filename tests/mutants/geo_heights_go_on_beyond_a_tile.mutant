@@ -1,0 +1,8 @@
+# Beyond the side of a tile a height goes on rising or falling.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_between_its_places_a_height_goes_straight
+--- find
+at.clamp(0.0, 1.0) * CELLS as f64
+--- replace
+at * CELLS as f64
+--- end

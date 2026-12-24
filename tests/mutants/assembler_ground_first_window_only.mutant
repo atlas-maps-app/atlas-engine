@@ -1,0 +1,8 @@
+# How far the ground is off a tile is looked at in the first window of every row only.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_tile_says_how_far_the_ground_is_from_it
+--- find
+for columns in (left..left + cells).step_by(part) {
+--- replace
+for columns in (left..left + cells).step_by(cells) {
+--- end

@@ -1,0 +1,9 @@
+# A picture that is described behind the part of the file that was read passes for a file that was
+# cut off.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_a_damaged_picture_gives_heights_or_nothing
+--- find
+if (head.len() as u64) < size {
+--- replace
+if (head.len() as u64) < size && size == 0 {
+--- end

@@ -1,0 +1,8 @@
+# 16 bits are taken for 32, and any older way to pack for the newer one.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            if number != value {
+--- replace
+            if number > value {
+--- end

@@ -1,0 +1,8 @@
+# The south pole is a whole cell away from the last row, so half of its height is that of a cell.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+2.0 * (y - last)
+--- replace
+y - last
+--- end

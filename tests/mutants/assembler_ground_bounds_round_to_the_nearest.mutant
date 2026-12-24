@@ -1,0 +1,8 @@
+# The lowest height of a tile is rounded up if that is nearer.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+lowest: low.div_euclid(FINE) as i16
+--- replace
+lowest: (low + FINE / 2).div_euclid(FINE) as i16
+--- end

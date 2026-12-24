@@ -21,7 +21,7 @@ atlas_gate      strict readers for data from outside          (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
 atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 assembler       makes the world's files; does not ship        (no unsafe)
-assets          what it made: land, lakes, ice, rivers, borders, names, letters
+assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
@@ -170,7 +170,8 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
 of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
-nodes, ways and relations out of OpenStreetMap's files, and outlines of letters out of typefaces
+nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF, and
+outlines of letters out of typefaces
 (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
@@ -178,7 +179,8 @@ assembler, which cuts them into tiles and simplifies them for each level of deta
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
-`docs/parts/lines.md`, `docs/parts/names.md`).
+`docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
+tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

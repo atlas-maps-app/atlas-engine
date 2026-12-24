@@ -1,0 +1,8 @@
+# What is behind the last tile is not noticed.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if at < size {
+--- replace
+if at < size && size == 0 {
+--- end

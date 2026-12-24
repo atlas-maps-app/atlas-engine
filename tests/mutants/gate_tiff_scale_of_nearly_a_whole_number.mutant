@@ -1,0 +1,9 @@
+# Cells that are a little too large are let in: the last one of a row round the Earth is
+# centimetres off.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+(scale * whole - 1.0).abs() > 1e-11
+--- replace
+(scale * whole - 1.0).abs() > 1e-9
+--- end

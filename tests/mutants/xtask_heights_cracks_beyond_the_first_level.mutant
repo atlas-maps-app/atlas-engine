@@ -1,0 +1,8 @@
+# Cracks between the tiles of the finer levels are not looked for.
+file: xtask/src/heights.rs
+killed-by: -p xtask heights::tests::a_crack_between_tiles_is_noticed
+--- find
+for level in 0..heights.levels() {
+--- replace
+for level in 0..heights.levels().min(1) {
+--- end

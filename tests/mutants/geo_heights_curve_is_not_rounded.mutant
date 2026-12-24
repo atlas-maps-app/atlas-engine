@@ -1,0 +1,8 @@
+# What is expected between six heights is always rounded down.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+3 * (row[i - 2] + row[i + 3]) + 128) >> 8
+--- replace
+3 * (row[i - 2] + row[i + 3])) >> 8
+--- end

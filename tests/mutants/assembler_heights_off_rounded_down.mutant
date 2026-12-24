@@ -1,0 +1,8 @@
+# How far the ground is off a tile is rounded down.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_a_tile_says_how_far_the_ground_is_from_it
+--- find
+(2 * most).div_ceil(FINE as u64 * side as u64) as u16
+--- replace
+(2 * most / (FINE as u64 * side as u64)) as u16
+--- end

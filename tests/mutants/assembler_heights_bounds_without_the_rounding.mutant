@@ -1,0 +1,9 @@
+# Heights that were rounded up or down are beyond the bounds of their tile.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+            all.widen_all(own);
+
+--- replace
+
+--- end

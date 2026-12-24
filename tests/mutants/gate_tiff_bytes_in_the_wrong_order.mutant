@@ -1,0 +1,8 @@
+# The bytes of a height are put together from the lowest on, though the highest ones come first.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_heights_come_out_as_they_went_in
+--- find
+u32::from_be_bytes([a[i], b[i], c[i], d[i]])
+--- replace
+u32::from_le_bytes([a[i], b[i], c[i], d[i]])
+--- end

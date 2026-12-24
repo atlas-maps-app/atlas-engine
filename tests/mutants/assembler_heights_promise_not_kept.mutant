@@ -1,0 +1,8 @@
+# Whether each height is as near to its average as promised is not looked at.
+file: assembler/src/heights.rs
+killed-by: -p atlas_assembler --test heights e2e_what_cannot_be_made_is_refused
+--- find
+if off.max().is_some_and(|off| 2 * off > step * FINER) {
+--- replace
+if off.max().is_none() {
+--- end

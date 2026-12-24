@@ -1,0 +1,8 @@
+# A state takes a word while it still has enough.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+let (empty, more) = (x < FULL, x << 16 | word);
+--- replace
+let (empty, more) = (x <= FULL, x << 16 | word);
+--- end

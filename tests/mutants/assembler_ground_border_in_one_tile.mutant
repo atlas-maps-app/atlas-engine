@@ -1,0 +1,8 @@
+# What is on a border is in the bounds of the tile on one side of it only.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+at.saturating_sub(1) / CELLS..=
+--- replace
+at / CELLS..=
+--- end

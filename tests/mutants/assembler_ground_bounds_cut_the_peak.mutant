@@ -1,0 +1,8 @@
+# The highest height of a tile is rounded down.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+highest: -(-high).div_euclid(FINE) as i16
+--- replace
+highest: high.div_euclid(FINE) as i16
+--- end

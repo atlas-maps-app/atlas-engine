@@ -1,0 +1,8 @@
+# A tile may be as high as no land is.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+ || !POSSIBLE.contains(&highest) {
+--- replace
+ {
+--- end

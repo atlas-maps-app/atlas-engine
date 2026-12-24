@@ -1,0 +1,10 @@
+# Memory is reserved for as many tiles as two numbers say, before anybody looks for them in the
+# file.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
+--- find
+        if memory > limit as u64 {
+--- replace
+        let _early: Vec<(u32, u32)> = Vec::with_capacity(tiles.min(1 << 20) as usize);
+        if memory > limit as u64 {
+--- end

@@ -1,0 +1,8 @@
+# East of the last cell of a row there is nothing, instead of the first one.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+if column + 1 == self.columns { 0 } else { column + 1 }
+--- replace
+if column + 1 == self.columns { column } else { column + 1 }
+--- end

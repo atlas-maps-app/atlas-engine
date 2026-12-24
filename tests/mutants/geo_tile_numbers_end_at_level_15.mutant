@@ -1,0 +1,8 @@
+# On level 16 a tile has the number of another one.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --test heights e2e_tiles_are_numbered_quarter_by_quarter
+--- find
+digits as u64 & 0xffff
+--- replace
+digits as u64 & 0x7fff
+--- end

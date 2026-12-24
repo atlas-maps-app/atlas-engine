@@ -1,0 +1,14 @@
+# Parts of the picture that no place of a grid is in are not in the bounds.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_peak_that_no_grid_has_is_in_the_bounds
+--- find
+            if !self.parts.seen[part] {
+                self.parts.read(part)?;
+            }
+
+--- replace
+            if self.parts.seen.is_empty() {
+                self.parts.read(part)?;
+            }
+
+--- end

@@ -1,0 +1,8 @@
+# What is wrong with a file is found out, and it is written all the same.
+file: xtask/src/heights.rs
+killed-by: -p xtask heights::tests::a_crack_between_tiles_is_noticed
+--- find
+let borders = proved(made).map_err(|why| format!("heights: {why}"))?;
+--- replace
+let borders = proved(made).unwrap_or_default();
+--- end

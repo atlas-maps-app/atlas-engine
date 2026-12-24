@@ -1,0 +1,8 @@
+# For the bounds of tiles a cell is looked for as on a sphere, up to 11 km from where it is.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
+--- find
+up * (WGS84_B / WGS84_A)
+--- replace
+up
+--- end

@@ -1,0 +1,8 @@
+# A tile takes twice the memory that the caller allows.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
+--- find
+        if memory > limit as u64 {
+--- replace
+        if memory / 2 > limit as u64 {
+--- end

@@ -1,0 +1,8 @@
+# The last digits of a large number below 0 bring it nearer to 0.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_heights_in_tiles_come_out_as_they_went_in
+--- find
+number += if number < 0 { -more } else { more };
+--- replace
+number += more;
+--- end

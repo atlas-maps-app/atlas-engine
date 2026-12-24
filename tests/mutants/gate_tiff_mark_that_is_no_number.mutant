@@ -1,0 +1,8 @@
+# A mark for nothing that is no number is let in, and then no cell is without a height.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+matches!(byte, b'0'..=b'9' | b'.' | b'-')
+--- replace
+byte.is_ascii_graphic()
+--- end

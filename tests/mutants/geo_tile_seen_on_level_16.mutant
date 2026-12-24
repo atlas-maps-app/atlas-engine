@@ -1,0 +1,8 @@
+# From level 16 on a place is looked for among the tiles of a much coarser level.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --test heights e2e_a_tile_is_found_from_the_centre
+--- find
+let tiles = (1u64 << level) as f64;
+--- replace
+let tiles = (1u64 << (level & 15)) as f64;
+--- end

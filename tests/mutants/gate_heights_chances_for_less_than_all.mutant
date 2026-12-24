@@ -1,0 +1,8 @@
+# Chances may leave places that belong to no number.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if begin != WHOLE {
+--- replace
+if begin > WHOLE {
+--- end

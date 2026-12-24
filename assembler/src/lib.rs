@@ -20,14 +20,20 @@
 //! [`strokes`] does the same for lines, rivers and borders: courses that go on where others end are
 //! joined, then cut as outlines are, and those that are to be dashed become dashes before anything
 //! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
+//!
+//! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
+//! `atlas_gate::Heights`.
 #![forbid(unsafe_code)]
 
 mod edges;
 mod faces;
 mod file;
+mod ground;
+mod heights;
 mod inside;
 mod letters;
 mod names;
+mod pack;
 mod repair;
 mod rings;
 mod seas;
@@ -41,6 +47,8 @@ use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_strokes};
+pub use ground::Picture;
+pub use heights::{Level, heights};
 use inside::Inside;
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};

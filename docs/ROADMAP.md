@@ -98,10 +98,17 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 ## Phase C: 3D world
 
-8. ◻ **Terrain.** Elevation from open DEMs (Copernicus GLO-30, national
-   LiDAR where licensed), geoid, quantised meshes with skirts or
-   clipmap/RTIN selected by measurement, relative-to-centre coordinates,
-   horizon culling.
+8. **Terrain**, in steps.
+   - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
+     NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
+     one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
+   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
+     upper left, as maps have it, and weaker on the floor of the sea than on land.
+   - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
+     to level, borders between levels that are closed exactly, the map on top of it, and depth, which
+     buildings need as well. Of several ways to do that a phone has to say which is the quickest.
+   - 8d ◻ **Over the ellipsoid.** The geoid EGM2008, of which up to 106 m are missing.
+   - 8e ◻ **Finer ones.** Copernicus GLO-30, national LiDAR where licensed, in the world container.
 9. ◻ **Buildings and roads (the streets.gl port).** Assessed in
    `docs/port/streets-gl.md`: a partial port. Its OSM tag rules and geometry
    builders (roofs, walls, road intersections, power lines) are rewritten in
@@ -150,7 +157,7 @@ Rough orders of magnitude that drive the container design:
 | layer | raw / common form | budget idea |
 |-------|-------------------|-------------|
 | OSM geometry + tags (planet) | ~80 GB PBF | ~35 GB: quantised deltas, tag dictionaries, entropy coding |
-| Elevation, 30 m global | ~0.5 TB as GeoTIFF | ~25 GB: hierarchical residuals, lossy within a stated error |
+| Elevation, 30 m global | ~0.5 TB as GeoTIFF | ~25 GB: hierarchical residuals, lossy within a stated error. Estimated from one degree of it: 20 to 35 GB if no height is off by more than 0.5 m, 15 to 25 GB with 1 m. Where in between hangs on how rough forests are, which that degree cannot say (`docs/parts/heights.md`) |
 | Land cover, 10 m | ~100+ GB | ~10 GB: class maps, run-length + context coding |
 | Buildings beyond OSM (Overture) | ~200+ GB GeoParquet | merged into the geometry budget; heights quantised |
 | Everything else (models, textures, labels) | | ~15 GB |

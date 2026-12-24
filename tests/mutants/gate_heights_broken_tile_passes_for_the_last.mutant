@@ -1,0 +1,9 @@
+# What a broken tile left behind passes for the tile that was there before.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_a_broken_tile_does_not_pass_for_another
+--- find
+        out.is = None;
+
+--- replace
+
+--- end

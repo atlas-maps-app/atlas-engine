@@ -1,0 +1,8 @@
+# If there is no room for a part, the one that was needed last goes.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_picture_is_read_in_parts
+--- find
+kept().min_by_key(|i| self.used[*i])
+--- replace
+kept().max_by_key(|i| self.used[*i])
+--- end

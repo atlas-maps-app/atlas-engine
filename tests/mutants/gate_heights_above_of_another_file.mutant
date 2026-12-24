@@ -1,0 +1,8 @@
+# A quarter is told by a tile out of another file.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_a_broken_tile_does_not_pass_for_another
+--- find
+if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
+--- replace
+if above.and_then(|above| above.tile()) != coarser {
+--- end

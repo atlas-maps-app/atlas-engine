@@ -1,0 +1,8 @@
+# Of the further pictures only the first is looked at.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+(end, next) = (further.end, further.next);
+--- replace
+(end, next) = (further.end, further.next & 0);
+--- end

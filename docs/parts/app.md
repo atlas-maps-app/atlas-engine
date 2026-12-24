@@ -26,7 +26,7 @@ be.
 ## How large it is
 
 **The limit is 600,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 569,712. The file grows in steps of 16 KB, so there is room for 32 KB
+(`xtask ci` checks it). It has 569,728. The file grows in steps of 16 KB, so there is room for 32 KB
 more.
 
 What its machine code consists of, in bytes:

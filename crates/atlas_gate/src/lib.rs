@@ -16,6 +16,7 @@
 //! See `docs/parts/gate.md`.
 #![forbid(unsafe_code)]
 
+mod heights;
 mod inflate;
 mod letters;
 mod mosaic;
@@ -26,9 +27,11 @@ mod shapefile;
 mod strokes;
 mod sums;
 mod table;
+pub mod tiff;
 mod typeface;
 mod zip;
 
+pub use heights::{Heights, Unpacked, Way};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
 pub use letters::letters;

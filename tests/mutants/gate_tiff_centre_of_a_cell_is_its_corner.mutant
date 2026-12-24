@@ -1,0 +1,9 @@
+# Where the file speaks of the corner of a cell it is taken for the centre, and the other way
+# round.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_heights_come_out_as_they_went_in
+--- find
+        if area {
+--- replace
+        if !area {
+--- end

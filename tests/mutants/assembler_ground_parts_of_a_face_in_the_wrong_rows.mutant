@@ -1,0 +1,8 @@
+# Of a face that is made in parts all rows of parts are written over the lowest one.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+whole.heights[row * (last + 1) + columns..]
+--- replace
+whole.heights[(row - rows) * (last + 1) + columns..]
+--- end

@@ -1,0 +1,8 @@
+# Degrees on another ellipsoid are taken for those on WGS84.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+2048 => value == 4326,
+--- replace
+2048 => value > 0,
+--- end

@@ -1,0 +1,8 @@
+# A tile may have quarters that are higher than it says. Whoever leaves it out leaves them out.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
+--- find
+if level > 0 && !entries
+--- replace
+if level > 1 && !entries
+--- end

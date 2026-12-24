@@ -1,0 +1,8 @@
+# What is counted in other parts of a circle is taken for degrees.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+2054 => value == 9102,
+--- replace
+2054 => value > 0,
+--- end

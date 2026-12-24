@@ -1,0 +1,8 @@
+# A whole face, which is told by itself, is told by what a refused tile left behind.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_a_broken_tile_does_not_pass_for_another
+--- find
+let coarse = coarser.and(above).map(
+--- replace
+let coarse = above.map(
+--- end

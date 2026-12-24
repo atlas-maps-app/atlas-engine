@@ -1,0 +1,8 @@
+# The corner of the first cell is taken for its centre: everything is half a cell too far north.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_a_place_has_the_height_that_the_ground_has_there
+--- find
+(90.0 - north) * cells - 0.5];
+--- replace
+(90.0 - north) * cells];
+--- end

@@ -1,0 +1,8 @@
+# A key whose value stands somewhere else is read as if it stood here.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+if !right || elsewhere != 0 {
+--- replace
+if !right {
+--- end

@@ -1,0 +1,8 @@
+# In an average the corners count as much as the middle.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_heights_are_the_averages_of_the_ground_on_every_level
+--- find
+row[left] + 2 * row[at] + row[right]
+--- replace
+row[left] + row[at] + row[right]
+--- end

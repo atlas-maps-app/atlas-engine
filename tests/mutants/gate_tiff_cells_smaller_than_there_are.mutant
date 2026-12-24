@@ -1,0 +1,8 @@
+# A degree may have more cells than there is a limit for.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+(1.0..=36_000.0)
+--- replace
+(1.0..=40_000.0)
+--- end

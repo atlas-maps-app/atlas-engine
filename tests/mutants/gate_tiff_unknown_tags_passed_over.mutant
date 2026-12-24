@@ -1,0 +1,8 @@
+# A tag that is not known is passed over: one can say that the picture is turned around.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            if !known {
+--- replace
+            if !known && entry.tag < COLUMNS {
+--- end

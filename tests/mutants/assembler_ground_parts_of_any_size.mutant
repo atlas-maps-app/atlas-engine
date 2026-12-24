@@ -1,0 +1,8 @@
+# A part of a picture with too few cells is not noticed before somebody asks for the others.
+file: assembler/src/ground.rs
+killed-by: -p atlas_assembler --test heights e2e_what_cannot_be_made_is_refused
+--- find
+if heights.len() != width * height {
+--- replace
+if heights.len() > width * height {
+--- end

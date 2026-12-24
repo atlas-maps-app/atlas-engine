@@ -1,0 +1,8 @@
+# A height is asked for at a place that is mirrored.
+file: crates/atlas_geo/src/heights.rs
+killed-by: -p atlas_geo --test heights e2e_between_its_places_a_height_goes_straight
+--- find
+(place(x), place(y))
+--- replace
+(place(y), place(x))
+--- end

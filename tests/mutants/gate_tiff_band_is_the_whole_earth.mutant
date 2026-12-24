@@ -1,0 +1,8 @@
+# A band round the Earth whose cells are half as high as wide passes for the whole Earth.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_it_is_known_whether_a_picture_is_of_the_whole_earth
+--- find
+(cells == upwards && size && corner).then_some
+--- replace
+(upwards > 0 && size && corner).then_some
+--- end
