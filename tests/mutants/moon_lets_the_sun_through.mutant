@@ -1,0 +1,8 @@
+# Only the lit side of the Moon hides what is behind it: the sun shines through in an eclipse.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_moon_covers_the_sun_in_an_eclipse
+--- find
+float part = i == 0 ? disc : bright;
+--- replace
+float part = i == 0 ? 0.0 : bright;
+--- end

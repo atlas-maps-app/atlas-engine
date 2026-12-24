@@ -9,10 +9,13 @@ extern crate alloc;
 
 pub mod cube;
 pub mod heights;
+pub mod moon;
 pub mod mosaic;
 pub mod names;
 mod places;
 mod plane;
+pub mod planets;
+pub mod stars;
 pub mod strokes;
 pub mod sun;
 

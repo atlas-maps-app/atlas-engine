@@ -1,0 +1,9 @@
+# The faintest star that shows is taken from the middle of the picture: in its corners, where a pixel gets
+# more of a star, some are missing.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test stars e2e_no_more_stars_are_drawn_than_can_be_seen
+--- find
+faintest * around * corner.powi(3)
+--- replace
+faintest * around
+--- end

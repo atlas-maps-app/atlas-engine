@@ -1,5 +1,5 @@
-# Programs in SPIR-V 1.4 and later are cut like older ones. The list of variables at their
-# beginning then names some that are gone.
+# Programs in SPIR-V 1.4 and later are cut like older ones, though nobody has looked at what is
+# different in them.
 file: crates/atlas_spirv/src/lib.rs
 killed-by: -p atlas_spirv --lib
 --- find

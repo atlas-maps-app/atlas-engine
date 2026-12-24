@@ -1,0 +1,8 @@
+# A star of which the list does not say the colour is bluish white.
+file: crates/atlas_gate/src/star_list.rs
+killed-by: -p atlas_gate --test star_list e2e_stars_of_a_list_come_out_as_they_were_written
+--- find
+index: if index.1.is_empty() { None } else
+--- replace
+index: if index.1.is_empty() { Some(0.0) } else
+--- end

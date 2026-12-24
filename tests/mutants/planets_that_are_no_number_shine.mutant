@@ -1,0 +1,8 @@
+# A light that is no number is taken for the brightest there can be.
+file: crates/atlas_globe/src/points.rs
+killed-by: -p e2e --test planets e2e_too_many_lights_or_no_real_ones_do_no_harm
+--- find
+.clamp(0.0, 1.0e9)
+--- replace
+.min(1.0e9).max(0.0)
+--- end

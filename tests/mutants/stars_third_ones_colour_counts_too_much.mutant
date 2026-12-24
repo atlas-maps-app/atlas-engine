@@ -1,0 +1,7 @@
+# Of three that are one, the colour of the last counts as if there were two.
+file: assembler/src/stars.rs
+killed-by: -p atlas_assembler --test stars e2e_stars_that_nobody_tells_apart_are_one
+--- find
+        self.colored += other.colored;
+--- replace
+--- end

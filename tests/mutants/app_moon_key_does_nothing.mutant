@@ -1,0 +1,8 @@
+# The key M does nothing.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test moon e2e_window_switches_the_moon_and_moves_it_with_the_time
+--- find
+Key::M => self.features = toggle(self.features, Features::MOON),
+--- replace
+Key::M => {}
+--- end

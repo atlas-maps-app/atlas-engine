@@ -1,0 +1,8 @@
+# A frame may draw one star more than the engine has: the GPU reads beyond the end of them.
+file: crates/atlas_engine/src/stars.rs
+killed-by: -p e2e --test stars_life e2e_a_frame_with_stars_that_do_not_fit_is_refused
+--- find
+if packet.vertex_count > 3 * self.count {
+--- replace
+if packet.vertex_count > 3 * self.count + 3 {
+--- end

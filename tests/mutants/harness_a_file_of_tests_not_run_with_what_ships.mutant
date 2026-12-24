@@ -3,10 +3,12 @@
 file: xtask/src/main.rs
 killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
 --- find
-const STARTING: [&str; 7] = [
+const STARTING: [&str; 10] = [
     "crates/atlas_app/tests/bundle.rs",
+    "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
 --- replace
-const STARTING: [&str; 6] = [
+const STARTING: [&str; 9] = [
     "crates/atlas_app/tests/bundle.rs",
+    "crates/atlas_app/tests/moon.rs",
 --- end

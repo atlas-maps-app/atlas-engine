@@ -1,0 +1,8 @@
+# Who sees the dark side of the rings of Saturn sees them shine.
+file: crates/atlas_geo/src/planets.rs
+killed-by: -p atlas_geo --test planets planets_are_as_bright_as_they_are_published_to_be
+--- find
+/ far).max(0.0).sqrt();
+--- replace
+/ far).abs().sqrt();
+--- end

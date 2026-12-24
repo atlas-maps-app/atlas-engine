@@ -1,0 +1,8 @@
+# In the window the stars stay where they were when the program started, whatever time is shown.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test stars e2e_window_switches_the_stars_and_moves_them_with_the_time
+--- find
+stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
+--- replace
+stars: stars_at(scene.features, self.stars.as_ref(), self.args.time.unwrap_or(0.0)),
+--- end

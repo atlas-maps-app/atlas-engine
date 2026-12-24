@@ -1,0 +1,8 @@
+# The Earth's axis straightens up by 0.013 degrees a century. Here it leans over by as much.
+file: crates/atlas_geo/src/moon.rs
+killed-by: -p atlas_geo --test moon moon_is_within_its_documented_error_for_a_century
+--- find
+[23.439_291, -0.013_004]
+--- replace
+[23.439_291, 0.013_004]
+--- end

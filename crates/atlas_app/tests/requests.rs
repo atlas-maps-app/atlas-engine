@@ -37,7 +37,7 @@ fn night(folder: &Path, options: &[&str]) -> (Option<Vec<u8>>, String, String) {
     let path = folder.join("picture.png");
     let _ = std::fs::remove_file(&path);
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    atlas.args(["--no-names", "--no-land", "--size", "160x100", "--measure", "--exposure", "1e6"]);
+    atlas.args(["--no-names", "--no-land", "--no-stars", "--size", "160x100", "--measure", "--exposure", "1e6"]);
     atlas.args(["--lat", "69.6", "--lon", "19", "--alt", "400", "--pitch", "25", "--time", &TIME.to_string()]);
     atlas.args(options).arg("--out").arg(&path);
     if let Some(lib) = e2e::vulkan_library() {

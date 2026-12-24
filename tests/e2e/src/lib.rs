@@ -21,6 +21,7 @@ pub mod reference;
 pub mod registers;
 pub mod roofs;
 pub mod shim;
+pub mod sky;
 pub mod slopes;
 pub mod source;
 pub mod spirv;

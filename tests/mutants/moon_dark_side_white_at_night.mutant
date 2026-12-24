@@ -1,0 +1,9 @@
+# To eyes that are used to the night the light of the Earth makes all of the Moon white, and there
+# is no crescent.
+file: shaders/globe.frag
+killed-by: -p e2e --test moon e2e_the_earth_shines_on_the_dark_side_of_the_moon
+--- find
+min(EARTHSHINE * sun_e, 0.05 / pc.cam_r.w)
+--- replace
+EARTHSHINE * sun_e
+--- end
