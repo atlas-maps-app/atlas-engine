@@ -176,8 +176,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
-    // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
+    // The script that plays the user in the window's tests (`--script`).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
@@ -186,7 +185,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // in a package, that has them.
     ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`, or `capture` in a script).
+    // (`--out`).
     (
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
@@ -1830,9 +1829,11 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
+/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
+/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -1897,7 +1898,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 109, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1908,7 +1909,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1224,
+        1229,
         7,
     ),
     (
@@ -1922,7 +1923,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::RIVERS)
             .with(Features::BORDERS)
             .with(Features::RELIEF),
-        1332,
+        1337,
         7,
     ),
 ];

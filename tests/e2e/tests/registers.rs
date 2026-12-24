@@ -22,8 +22,9 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
 const EXCEPTIONS: [(&str, usize); 7] = [
-    // Where a point of light is, how large and how bright. (There is room for two on both. Without points it keeps 8.)
-    ("globe.vert", 30),
+    // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
+    // both. Without points it keeps 8. When it had 32 there was room for one in the second half that Mesa makes of it.)
+    ("globe.vert", 27),
     // With light and shadow on the ground, land and the graticule. Without light and shadow it keeps 27, where it goes
     // through the rows of a pixel on the Moon (then there is room for two on the G52), and without that 25, where it
     // works out the longitude and the latitude of a place for the graticule.

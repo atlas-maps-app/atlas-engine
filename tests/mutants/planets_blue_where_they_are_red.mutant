@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-look.xyz * 2.55
+unpackUnorm4x8(look).xyz * 2.55
 --- replace
-look.zyx * 2.55
+unpackUnorm4x8(look).zyx * 2.55
 --- end

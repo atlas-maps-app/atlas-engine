@@ -301,10 +301,7 @@ fn on_small_devices(root: &Path, profiles: &Path, own: &Path, watch: &Watch) -> 
         let mut atlas = Command::new(&program);
         atlas.current_dir(root).args(options.split_whitespace());
         let in_light = options.ends_with(IN_LIGHT);
-        if in_light {
-            // (Somebody has to want something of the program. It does not draw for nobody.)
-            atlas.arg("--measure");
-        } else {
+        if !in_light {
             atlas.arg("--out").arg(&picture);
         }
         let (out, said) = watch.run(&mut atlas, layers, settings)?;

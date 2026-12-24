@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-if (most * comes.y > 1.002) {
+if (over > 2e-3) {
 --- replace
-if (most * comes.y > 1.0e9) {
+if (over > 1.0e9) {
 --- end

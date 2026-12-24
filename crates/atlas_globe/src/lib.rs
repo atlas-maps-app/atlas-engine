@@ -344,7 +344,10 @@ pub fn emit_with(
         packet.add_push_f32(&pack_moonlight(view, place, output));
     }
     if draws_points(&packet.key) {
-        packet.push_len = POINTS_BYTES as u8; // zeros: this one is the whole picture
+        // This one is the whole picture: it has no light, or that of the Moon, for its glare.
+        let glare = moon.and_then(|(moon, _)| points::pack(view, &packet, &moon.light, true));
+        packet.push_len = POINTS_BYTES as u8 - 16;
+        packet.add_push_f32(&glare.unwrap_or_default());
     }
     frame.push(packet)
 }

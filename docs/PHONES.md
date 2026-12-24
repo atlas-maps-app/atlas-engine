@@ -165,7 +165,8 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 up to 13 more or fewer.
 - **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
   every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
-  Moon is elsewhere, and only those on its disc through the other 126. Of the 33 for points of light 29 are for pixels around one.
+  Moon is elsewhere, and only those on its disc through the other 126. Of the 38 for points of light 35 are for pixels around one, and for all as long as
+  the Moon has a [glare](parts/moon.md#its-glare).
 - **Two halves:** both compilers make two programs of one for corners. The first says where a corner is. The second says the rest (Mali), or all of it again
   (Adreno).
 
@@ -234,7 +235,7 @@ of them are, each from where it is made to where it is needed for the last time 
 
 | program | at a time | threads on a G52, a G610 | what for |
 |---|---:|---:|---|
-| `globe.vert` | 30 | 2, 2 | where a point of light is, how large and how bright; without any 8, and 14 if it says where the light on the ground comes from |
+| `globe.vert` | 27 | 2, 2 | where a point of light is, how large and how bright, and the same of the Moon's glare; without points 8, and 14 if it says where the light on the ground comes from |
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 53 | 1, 1 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |
