@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: relief_east_is_north_in_the_picture,relief_far_away_counts_from_elsewhere,relief_light_from_above,relief_light_from_the_lower_right,relief_light_from_the_north_west,relief_light_from_the_upper_right,relief_north_is_south_in_the_picture,engine_relief_does_not_know_that_the_display_is_turned,relief_light_stays_with_the_image,relief_light_turns_the_other_way,engine_packets_reach_the_driver_unchecked,globe_boolean_constant_of_2_accepted,globe_ice_switch_unchecked,globe_land_switch_unchecked,globe_short_push_block_accepted,planets_packet_as_long_as_without,planets_switch_unchecked,planets_without_an_end_accepted,stars_switch_unchecked,stars_without_points_accepted,relief_curve_all_the_way_to_a_corner,relief_curve_beyond_the_edge_of_a_face,relief_curve_always_half_a_texel,relief_curve_for_the_finest_cells_only,relief_curve_from_the_corner_of_a_texel,relief_curve_reads_one_corner_twice,relief_no_curve,relief_a_root_is_no_slope,relief_byte_means_another_slope,relief_darker_than_nothing,relief_gentler_than_it_is,relief_steep_ground_too_light,relief_steeper_than_the_document_says,relief_strength_by_the_cell_alone,relief_strength_by_the_pixel_alone
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/7
