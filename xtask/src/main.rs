@@ -11,6 +11,7 @@
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
+//!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -42,6 +43,7 @@ mod lines;
 mod names;
 mod ndk;
 mod phones;
+mod release;
 mod stars;
 mod system;
 mod validate;
@@ -78,6 +80,7 @@ fn main() {
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         ["apk", ref options @ ..] => apk::command(&root, options),
+        ["release", ref options @ ..] => release::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
@@ -87,7 +90,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }

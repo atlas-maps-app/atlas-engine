@@ -1413,11 +1413,135 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
+    // (What makes a release is held to other things, below. It stands here between the others.)
+    let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
+    all.insert(2, RELEASE.0);
+    assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
+}
+
+/// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
+/// whether there may be a release, and two make the files, on four machines: none of them may do anything to the
+/// repository. The fourth may add a release. So it is the one that takes nothing out of this repository but a number
+/// and a text, and starts nothing that comes with it or out of it.
+const RELEASE: (&str, &[(&str, &str)]) = (
+    "workflows/release.yml",
+    &[
+        // Somebody of the project begins it by hand, and it asks them for nothing.
+        ("on workflow_dispatch", ""),
+        ("permissions", "{}"),
+        // Whatever fails here, there is no release.
+        ("jobs ready runs-on", "ubuntu-24.04"),
+        ("jobs ready timeout-minutes", "5"),
+        ("jobs ready steps run", "git init -q ."),
+        ("jobs ready steps run", FETCH),
+        ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
+        ("jobs ready steps run", VERSION),
+        ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
+        ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
+        ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
+        (
+            "jobs ready steps run",
+            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
+             --json databaseId --jq length)\"",
+        ),
+        ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
+        ("jobs programs needs", "ready"),
+        ("jobs programs strategy matrix include machine", "macos-26"),
+        // (The browser that is on these machines brings SwiftShader with it.)
+        (
+            "jobs programs strategy matrix include driver",
+            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Libraries/\
+             libvk_swiftshader.dylib",
+        ),
+        ("jobs programs strategy matrix include machine", "ubuntu-24.04"),
+        ("jobs programs strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs programs strategy matrix include machine", "ubuntu-24.04-arm"),
+        ("jobs programs strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs programs runs-on", "${{ matrix.machine }}"),
+        ("jobs programs timeout-minutes", "30"),
+        ("jobs programs env ATLAS_VK_LIB", "${{ matrix.driver }}"),
+        ("jobs programs steps run", "git init -q ."),
+        ("jobs programs steps run", FETCH),
+        ("jobs programs steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs programs steps run", "rustc --version"),
+        ("jobs programs steps if", "runner.os == 'Linux'"),
+        ("jobs programs steps run", "sudo apt-get update -qq"),
+        ("jobs programs steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
+        ("jobs programs steps run", "dpkg-query --show mesa-vulkan-drivers"),
+        ("jobs programs steps run", "cargo run -q -p xtask -- release --out files"),
+        ("jobs programs steps uses", KEEP),
+        ("jobs programs steps with name", "${{ matrix.machine }}"),
+        ("jobs programs steps with path", "files"),
+        ("jobs programs steps with if-no-files-found", "error"),
+        ("jobs phone needs", "ready"),
+        ("jobs phone runs-on", "ubuntu-24.04"),
+        ("jobs phone timeout-minutes", "30"),
+        ("jobs phone steps run", "git init -q ."),
+        ("jobs phone steps run", FETCH),
+        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs phone steps run", "rustc --version"),
+        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
+        ("jobs phone steps run", "cargo run -q -p xtask -- release --phone --out files"),
+        ("jobs phone steps uses", KEEP),
+        ("jobs phone steps with path", "files"),
+        ("jobs phone steps with if-no-files-found", "error"),
+        ("jobs publish needs", "[programs, phone]"),
+        ("jobs publish runs-on", "ubuntu-24.04"),
+        ("jobs publish timeout-minutes", "10"),
+        // Here, and nowhere else.
+        ("jobs publish permissions contents", "write"),
+        ("jobs publish steps run", "git init -q ."),
+        ("jobs publish steps run", FETCH),
+        ("jobs publish steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs publish steps uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"),
+        ("jobs publish steps with path", "files"),
+        ("jobs publish steps with merge-multiple", "true"),
+        ("jobs publish steps env GH_TOKEN", "${{ github.token }}"),
+        ("jobs publish steps run", VERSION),
+        ("jobs publish steps run", "sha256sum files/*"),
+        ("jobs publish steps run", "test \"$(ls files | grep -c \"^atlas-$version-\")\" -eq 4 || { echo \"not four files\"; exit 1; }"),
+        (
+            "jobs publish steps run",
+            "gh release create \"v$version\" files/* --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
+             --title \"Atlas $version\" --notes-file \"docs/releases/$version.md\"",
+        ),
+    ],
+);
+const FETCH: &str = "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"";
+const VERSION: &str = r#"version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)""#;
+/// A step of GitHub's own: there is no other way for a file from one of its machines to the next. It is named by the
+/// hash of what it was when it was looked at, so nobody can put something else in its place.
+const KEEP: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
+
+/// Nobody but the last job of a release may write anything, and nothing happens there or before that is not listed.
+#[test]
+fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
+    let (file, all) = RELEASE;
+    let text = read(&root().join(".github"), file);
+    let problems = workflow_problems(&text, all);
+    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
+    // (The list above is as good as whoever changes it. This does not depend on it.)
+    let last = text.find("\n  publish:\n").expect("the last job");
+    assert_eq!(text.matches("write").count(), 1, "{file}: something else may write");
+    assert!(text.find("contents: write").is_some_and(|at| at > last), "{file}: another job may write");
+    let words: Vec<_> = text[last..].split_whitespace().collect();
+    let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
+    assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
+    let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
+    assert_eq!(foreign.len(), 3);
+    for step in foreign {
+        let (name, hash) = step.split_once('@').expect("a name and a hash");
+        assert!(name.starts_with("actions/") && hash.split(' ').next().is_some_and(|hash| hash.len() == 40), "{step}");
+    }
+    // What is published says what it is, and what is wrong with it.
+    let version = env!("CARGO_PKG_VERSION");
+    let notes = read(&root(), &format!("docs/releases/{version}.md"));
+    assert!(notes.contains("known"), "docs/releases/{version}.md does not say what is known to be wrong");
 }
 
 #[test]

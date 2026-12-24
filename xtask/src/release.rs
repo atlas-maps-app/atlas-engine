@@ -1,0 +1,326 @@
+//! `release`: what is published for others, made on the kind of machine that it is for.
+//!
+//! ```text
+//! atlas-0.1.0-linux-x86_64.tar.gz
+//!   atlas-0.1.0-linux-x86_64/
+//!     atlas                             the program
+//!     land.mosaic, ...                  the files that it draws from: all of `bundle::maps`
+//!     LICENSE
+//!     README.txt                        how to start it, and where its source is
+//! atlas-0.1.0-android-arm64.apk         with `--phone`: the package that `apk` makes
+//! ```
+//!
+//! Before an archive gets its name it is unpacked in another place, by the system's own `tar`, and the program in
+//! it has to draw the picture that it draws in the repository, where every file is. So a file that is missing or
+//! damaged, or a program that does not start by itself, is noticed here and not by whoever fetched it.
+//!
+//! `.github/workflows/release.yml` runs this on GitHub's machines (`docs/RELEASES.md`).
+
+use crate::bundle::maps;
+use crate::{apk, cargo};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const README: &str = "\
+Atlas @VERSION@, a map engine around an exact globe
+
+  ./atlas --out globe.png --measure --time 1700045000     a picture of Africa by day, and what it cost
+  ./atlas --help                                          everything else
+@WINDOW@
+It needs a driver for Vulkan 1.1. Where the system has none, or to use another one, name its library:
+
+@DRIVER@
+
+This is an early version. No real graphics chip has run it yet, as far as we know: every test used a driver that
+draws on the processor. What it does on yours is worth a report.
+
+It sends nothing and asks for nothing. Without --time it is now, and a picture of a place where it is night is black.
+
+The source, what is known to be wrong with every part, and where the data comes from:
+https://github.com/atlas-maps-app/atlas-engine/tree/v@VERSION@
+
+Copyright (C) 2026 the Atlas engine authors. GNU General Public License, version 3: LICENSE. The letters are under
+the SIL Open Font License (open_sans.txt), and stars.txt says whose list the stars are from.
+";
+
+/// What differs between the systems: a window, and where a driver is.
+const MAC: [&str; 2] = [
+    "  ./atlas --window                                        fly around in it; the keys are printed\n",
+    "  export ATLAS_VK_LIB=/path/to/libvulkan_kosmickrisp.dylib
+
+A browser made of Chromium has one that draws on the processor. This takes the first that it finds:
+
+  export ATLAS_VK_LIB=\"$(ls /Applications/*.app/Contents/Frameworks/*.framework/Versions/Current/Libraries/libvk_swiftshader.dylib | head -1)\"
+
+Apple has not checked this program. If a browser fetched the archive, macOS refuses to start what is in it until you
+say, in this folder, that you want it:
+
+  xattr -dr com.apple.quarantine .",
+];
+const LINUX: [&str; 2] = [
+    "\nThere is no window on Linux yet.\n",
+    "  export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
+
+This one draws on the processor. Debian and Ubuntu have it in the package mesa-vulkan-drivers.",
+];
+
+/// A view with land, lakes, ice, rivers, borders, names, and light and shadow on mountains: Europe by day.
+const VIEW: [&str; 10] = ["--lat", "48", "--lon", "12", "--alt", "3000", "--size", "640x400", "--time", "1782036000"];
+
+/// `release [--phone] [--program FILE] [--out DIRECTORY]`
+pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
+    let (phone, options) = match options {
+        ["--phone", rest @ ..] => (true, rest),
+        all => (false, all),
+    };
+    let (mut program, mut out) = (None, root.join("target/release-files"));
+    for pair in options.chunks(2) {
+        let [name, value] = pair else { return Err(format!("{} needs a value", pair[0])) };
+        match *name {
+            "--program" if !phone => program = Some(PathBuf::from(value)),
+            "--out" => out = PathBuf::from(value),
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    make_folder(&out)?;
+    if phone {
+        let folder = root.join("target/release-phone");
+        apk::command(root, &["--out", folder.to_str().ok_or("a folder with a strange name")?])?;
+        let package = out.join(format!("atlas-{VERSION}-android-arm64.apk"));
+        write(&package, &read(&folder.join("atlas.apk"))?)?;
+        println!("release: {}", package.display());
+        return Ok(());
+    }
+    let program = match program {
+        Some(program) => program,
+        None => {
+            run(cargo(root).args(["build", "--release", "-p", "atlas_app"]))?;
+            root.join("target/release/atlas")
+        }
+    };
+    // As old as the commit, whenever it is made. (After the number git may complain about something else.)
+    let time = run(Command::new("git").current_dir(root).args(["show", "-s", "--format=%ct", "HEAD"]))?;
+    let time = time.lines().next().unwrap_or_default();
+    let time = time.parse().map_err(|_| format!("release: git says that the commit is from {time:?}"))?;
+    let archive = make(root, &program, time, &root.join("target/release-work"))?;
+    let place = out.join(archive.file_name().expect("a file"));
+    write(&place, &read(&archive)?)?;
+    println!("release: {}: {} bytes, and it draws what the program in the repository draws", place.display(), read(&place)?.len());
+    Ok(())
+}
+
+/// Makes the archive in the folder `work`, with files as old as `time`, and tries it.
+fn make(root: &Path, program: &Path, time: u64, work: &Path) -> Result<PathBuf, String> {
+    let _ = fs::remove_dir_all(work);
+    make_folder(work)?;
+    let name = format!("atlas-{VERSION}-{}-{}", env::consts::OS, env::consts::ARCH);
+    let [window, driver] = if cfg!(target_os = "macos") { MAC } else { LINUX };
+    let readme = README.replace("@VERSION@", VERSION).replace("@WINDOW@", window).replace("@DRIVER@", driver);
+    let mut files = vec![("atlas", read(program)?)];
+    for file in maps() {
+        files.push((file, read(&root.join("assets").join(file))?));
+    }
+    files.push(("LICENSE", read(&root.join("LICENSE"))?));
+    files.push(("README.txt", readme.into_bytes()));
+    let archive = packed(work, &name, time, &files)?;
+    check(&archive, &name, &files, program, &work.join("tried"))?;
+    Ok(archive)
+}
+
+/// The archive with these files, in the folder `work`.
+fn packed(work: &Path, name: &str, time: u64, files: &[(&str, Vec<u8>)]) -> Result<PathBuf, String> {
+    let plain = work.join(format!("{name}.tar"));
+    write(&plain, &tar(name, time, files))?;
+    // (`-n`: without the name and the time of what was there before.)
+    run(Command::new("gzip").args(["-9", "-n", "-f"]).arg(&plain))?;
+    Ok(work.join(format!("{name}.tar.gz")))
+}
+
+/// An archive (POSIX's "ustar") with these files in a folder, of which the first is a program. It says nothing about
+/// whoever made it: the same files give the same archive on every machine.
+fn tar(folder: &str, time: u64, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut all = Vec::new();
+    for (i, (name, bytes)) in files.iter().enumerate() {
+        let mut head = [0; 512];
+        let mut put = |at: usize, text: &str| head[at..at + text.len()].copy_from_slice(text.as_bytes());
+        put(0, &format!("{folder}/{name}"));
+        put(100, if i == 0 { "0000755" } else { "0000644" });
+        // It belongs to nobody in particular.
+        put(108, "0000000");
+        put(116, "0000000");
+        put(124, &format!("{:011o}", bytes.len()));
+        put(136, &format!("{time:011o}"));
+        // The sum of all that stands here counts itself as spaces.
+        put(148, "        ");
+        put(156, "0");
+        put(257, "ustar\x0000");
+        let sum: u32 = head.iter().map(|byte| u32::from(*byte)).sum();
+        head[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        all.extend(head);
+        all.extend(bytes);
+        all.resize(all.len().next_multiple_of(512), 0);
+    }
+    all.resize(all.len() + 1024, 0);
+    all
+}
+
+/// Unpacks the archive into the folder `tried`, looks at every file, and lets the program there draw a picture.
+fn check(archive: &Path, name: &str, files: &[(&str, Vec<u8>)], program: &Path, tried: &Path) -> Result<(), String> {
+    let wrong = |what: String| format!("release: {}: {what}", archive.display());
+    make_folder(tried)?;
+    run(Command::new("tar").arg("-xzf").arg(archive).arg("-C").arg(tried))?;
+    let folder = tried.join(name);
+    let there = fs::read_dir(&folder).map_err(|e| wrong(e.to_string()))?.count();
+    if there != files.len() {
+        return Err(wrong(format!("{there} files, and {} were put in", files.len())));
+    }
+    for (file, bytes) in files {
+        if read(&folder.join(file))? != *bytes {
+            return Err(wrong(format!("{file} is not what was put in")));
+        }
+    }
+    let draw = |program: &Path, picture: PathBuf| -> Result<(String, Vec<u8>), String> {
+        // (Not from a folder in which it would find something by chance.)
+        let said = run(Command::new(program).current_dir("/").args(VIEW).arg("--out").arg(&picture))?;
+        Ok((said, read(&picture)?))
+    };
+    let (_, right) = draw(&absolute(program)?, absolute(&tried.join("right.png"))?)?;
+    let (said, picture) = draw(&absolute(&folder.join("atlas"))?, absolute(&tried.join("tried.png"))?)?;
+    if let Some(line) = said.lines().find(|line| line.contains("is not where it should be")) {
+        return Err(wrong(format!("its program says: {line}")));
+    }
+    if picture != right {
+        return Err(wrong("its program draws another picture than the one in the repository".into()));
+    }
+    Ok(())
+}
+
+fn absolute(path: &Path) -> Result<PathBuf, String> {
+    std::path::absolute(path).map_err(|e| format!("release: {}: {e}", path.display()))
+}
+
+/// What a program says, on both ways that it has.
+fn run(command: &mut Command) -> Result<String, String> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let done = command.output().map_err(|e| format!("release: cannot start {name}: {e}"))?;
+    let said = [&done.stdout, &done.stderr].map(|text| String::from_utf8_lossy(text).into_owned()).concat();
+    if done.status.success() { Ok(said) } else { Err(format!("release: {name}: {}: {said}", done.status)) }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    fs::read(path).map_err(|e| format!("release: {}: {e}", path.display()))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(path, bytes).map_err(|e| format!("release: {}: {e}", path.display()))
+}
+
+fn make_folder(folder: &Path) -> Result<(), String> {
+    fs::create_dir_all(folder).map_err(|e| format!("release: {}: {e}", folder.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = crate::root().join("target/release-tests").join(name);
+        let _ = fs::remove_dir_all(&folder);
+        make_folder(&folder).unwrap();
+        folder
+    }
+
+    /// Plays the program: its picture is what it finds beside itself or else in the repository. `also` is what else it
+    /// does. (`$here` is where it has found something.)
+    fn play(folder: &Path, also: &str) -> PathBuf {
+        let assets = crate::root().join("assets");
+        let program = folder.join("play");
+        let script = format!(
+            "#!/bin/sh\nhere=$(dirname \"$0\")\n[ -e \"$here/README.txt\" ] || here='{}'\n\
+             while [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\n\
+             cat \"$here\"/*.mosaic \"$here/stars.lights\" > \"$out\"\n{also}\n",
+            assets.display()
+        );
+        write(&program, script.as_bytes()).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        program
+    }
+
+    /// Everything that the program draws from is in the archive, with whose it is, and nothing else. The same files
+    /// give the same archive.
+    #[test]
+    fn an_archive_has_everything_and_its_program_has_drawn() {
+        let work = folder("whole");
+        let program = play(&work, "");
+        let archive = make(&crate::root(), &program, 1_750_000_000, &work.join("one")).unwrap();
+        let name = archive.file_name().unwrap().to_str().unwrap().strip_suffix(".tar.gz").unwrap().to_string();
+        assert!(name.starts_with(&format!("atlas-{VERSION}-")) && name.ends_with(env::consts::ARCH), "{name}");
+        let listed = run(Command::new("tar").arg("-tzf").arg(&archive)).unwrap();
+        let expected: Vec<_> =
+            ["atlas"].into_iter().chain(maps()).chain(["LICENSE", "README.txt"]).map(|file| format!("{name}/{file}")).collect();
+        assert_eq!(listed.lines().collect::<Vec<_>>(), expected);
+        assert!(expected.contains(&format!("{name}/open_sans.txt")) && expected.contains(&format!("{name}/stars.txt")));
+        let readme = String::from_utf8(read(&work.join("one/tried").join(&name).join("README.txt")).unwrap()).unwrap();
+        assert!(readme.contains(&format!("tree/v{VERSION}")) && !readme.contains("@"), "{readme}");
+
+        let again = make(&crate::root(), &program, 1_750_000_000, &work.join("two")).unwrap();
+        assert!(read(&archive).unwrap() == read(&again).unwrap(), "the same files make another archive");
+    }
+
+    /// Nobody learns from an archive who made it and where.
+    #[test]
+    fn an_archive_does_not_say_who_made_it() {
+        let work = folder("nobody");
+        let all = tar("there", 1_750_000_000, &[("one", vec![1; 513]), ("two", vec![])]);
+        assert_eq!(all.len(), 512 + 1024 + 512 + 1024);
+        for head in [&all[..512], &all[1536..2048]] {
+            assert_eq!((&head[108..124], &head[265..512]), (&b"0000000\x000000000\0"[..], &[0; 247][..]), "an owner, or more");
+        }
+        write(&work.join("a.tar"), &all).unwrap();
+        run(Command::new("tar").arg("-xf").arg(work.join("a.tar")).arg("-C").arg(&work)).unwrap();
+        let there = |name: &str| fs::metadata(work.join("there").join(name)).unwrap();
+        let old = there("two").modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert_eq!((there("one").len(), there("two").len(), old), (513, 0, 1_750_000_000));
+        assert_eq!([there("one"), there("two")].map(|file| file.permissions().mode() & 0o777), [0o755, 0o644]);
+    }
+
+    /// What nobody could use is noticed before it has its name.
+    #[test]
+    fn an_archive_that_is_not_right_is_refused() {
+        let work = folder("wrong");
+        let refused = |name: &str, also: &str| make(&crate::root(), &play(&work, also), 0, &work.join(name)).unwrap_err();
+        let missing = "[ -e \"$here/README.txt\" ] && echo 'no stars: stars.lights is not where it should be; --stars FILE says'; true";
+        let why = refused("missing", missing);
+        assert!(why.contains("its program says: no stars: stars.lights"), "{why}");
+        let why = refused("other", "[ -e \"$here/README.txt\" ] && echo more >> \"$out\"; true");
+        assert!(why.contains("draws another picture"), "{why}");
+        let why = refused("ends", "[ -e \"$here/README.txt\" ] && echo 'no driver' && exit 3; true");
+        assert!(why.contains("no driver") && why.contains('3'), "{why}");
+
+        let program = play(&work, "");
+        let files = [("atlas", read(&program).unwrap()), ("land.mosaic", vec![1; 1000]), ("README.txt", vec![2; 1000])];
+        let mut changed = files.clone();
+        changed[1].1[999] = 0;
+        for (what, there) in [("2 files, and 3 were put in", &files[..2]), ("land.mosaic is not what was put in", &changed)] {
+            let archive = packed(&work, "a", 0, there).unwrap();
+            let why = check(&archive, "a", &files, &program, &work.join("tried")).unwrap_err();
+            assert!(why.contains(what), "{why}");
+            fs::remove_dir_all(work.join("tried")).unwrap();
+        }
+    }
+
+    #[test]
+    fn options_that_nobody_knows_are_refused() {
+        for (options, why) in [
+            (&["--out"][..], "--out needs a value"),
+            (&["--driver", "x"], "unknown option --driver"),
+            (&["--phone", "--program", "x"], "unknown option --program"),
+        ] {
+            assert_eq!(command(&crate::root(), options).unwrap_err(), why);
+        }
+    }
+}

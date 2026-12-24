@@ -92,13 +92,16 @@ before relying on anything.
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1478 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3139 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1483 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3146 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
 
-It takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
+Programs for Macs with Apple silicon, for Linux and for Android phones come with every
+[release](https://github.com/atlas-maps-app/atlas-engine/releases) ([how they are made](docs/RELEASES.md)).
+
+To build it takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
 
 **On a Mac** every application that is made of Chromium has such a driver inside: Chrome and Edge, and many
 that are no browsers. This takes the first that it finds:
@@ -158,6 +161,7 @@ All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which n
 - [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which licences, and
   what of it fits into 100 GB.
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the choice of language.
+- [docs/RELEASES.md](docs/RELEASES.md): how programs are made for others, and what that may do.
 - [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as that can be said
   without one.
 - [docs/parts/](docs/parts): one document per part.

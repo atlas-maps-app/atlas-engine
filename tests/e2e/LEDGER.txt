@@ -2312,3 +2312,10 @@ tests/e2e/tests/rules.rs::<helpers> @ 1e734f7253bb528d
 tests/e2e/tests/turned.rs::<helpers> @ 4c491cb04c6dd19c
 crates/atlas_app/src/relief.rs::the_first_picture_has_light_and_shadow @ 7810456ae76c56fa
 tests/e2e/tests/land.rs::e2e_a_coast_right_below_the_viewer_is_a_line @ 289d37a35b5d58e8
+tests/e2e/tests/rules.rs::e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place @ 363dd0e99a2bc162
+tests/e2e/tests/rules.rs::e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing @ 1634c6b21e11da48
+xtask/src/release.rs::an_archive_does_not_say_who_made_it @ 4f7b4a0162b60517
+xtask/src/release.rs::an_archive_has_everything_and_its_program_has_drawn @ 7cda1d7ff25d0cf5
+xtask/src/release.rs::an_archive_that_is_not_right_is_refused @ 2ef7e0856807c483
+xtask/src/release.rs::options_that_nobody_knows_are_refused @ 2f12f4f7ccf36e71
+tests/e2e/tests/rules.rs::<helpers> @ daaa080227532bfc
