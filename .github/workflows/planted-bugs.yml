@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: touch_what_nobody_saw_is_lost,touch_a_turn_that_nobody_saw_is_lost,phone_takes_the_first_of_two_moves_for_all,window_forgets_what_it_was_told_before_it_sleeps,doc_flight_counted_before_the_last_change
+      ONLY: relief_curve_of_a_smaller_copy,relief_by_the_light_of_the_sun_alone,engine_relief_before_it_is_there,engine_relief_reads_all_levels_at_once,engine_relief_waits_for_all_levels,geo_sun_second_harmonic_dropped,watch_a_framebuffer_is_what_the_last_one_was
     steps:
       - name: Fetch the commit
         run: |
