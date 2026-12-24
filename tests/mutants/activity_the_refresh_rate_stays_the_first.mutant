@@ -1,0 +1,9 @@
+# The display changes its rate to save power, and the program goes on with the one it
+# heard first.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android knows_the_refresh_rate
+--- find
+        shared.tell(|state| state.refresh_rate = 1.0e9 / nanoseconds as f64);
+--- replace
+        shared.tell(|state| if state.refresh_rate == 60.0 { state.refresh_rate = 1.0e9 / nanoseconds as f64 });
+--- end

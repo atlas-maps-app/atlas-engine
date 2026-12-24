@@ -90,10 +90,14 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
         // The display takes one at a refresh, in order. (The billionth is for what is rounded off.)
         let taken = ((done / refresh - 1.0e-9).ceil() as u64).max(earlier(1).map_or(0, |p| p.taken + 1));
 
-        // By now the time of the picture before last is known, whose command buffer this one used.
+        // By now the time of the picture before last is known, whose command buffer this one used. (That it
+        // took no time is not handed on by the engine: some GPUs say so of every picture.)
         if let (true, false, Some(timed)) = (seen.moving, new_program, earlier(FRAMES_IN_FLIGHT)) {
-            let work = (timed.gpu * phone.says).max(phone.build + phone.record);
-            quality.update_drawn_at(timed.tier, (work * 1.0e9) as u64, target);
+            let says = timed.gpu * phone.says;
+            if says > 0.0 {
+                let work = says.max(phone.build + phone.record);
+                quality.update_drawn_at(timed.tier, (work * 1.0e9) as u64, target);
+            }
         }
         pictures.push(Picture { input, tier, moving: seen.moving, answers, gpu: done - began, done, taken });
     }

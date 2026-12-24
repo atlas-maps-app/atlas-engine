@@ -1,0 +1,10 @@
+# A finger whose going went unsaid comes again, and is two: one of them stays for ever,
+# and every stroke is a pinch.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch a_forgotten_one
+--- find
+        self.forget(finger.id); // it cannot be there, unless something went unsaid
+
+--- replace
+
+--- end

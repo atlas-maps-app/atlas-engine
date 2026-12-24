@@ -11,6 +11,7 @@
 //! in statics), and the counters are process-wide, so tests that read them
 //! must not run Vulkan code concurrently.
 
+pub mod android;
 pub mod answers;
 pub mod costs;
 pub mod journal;

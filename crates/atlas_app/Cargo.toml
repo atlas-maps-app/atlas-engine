@@ -18,6 +18,8 @@ bench = false
 default = ["measure"]
 # Installs the counting allocator so --measure can report heap traffic.
 measure = []
+# The program as Android starts it, on this machine (see `atlas_window`). Nothing that ships enables it.
+stand-in = ["atlas_window/stand-in"]
 
 [dependencies]
 atlas_sys.workspace = true

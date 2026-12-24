@@ -1,0 +1,9 @@
+# A finger with the ground in its hand goes above the horizon: there is no place where
+# the ground could be, and the camera stops instead of going as far as it can.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch a_finger_may_leave_the_ground
+--- find
+    if down >= cos || side == DVec3::ZERO { direction } else { side * (sin / side.length()) - up * cos }
+--- replace
+    if down >= cos || side == DVec3::ZERO { direction } else { side * (0.0 * sin / side.length()) + direction }
+--- end

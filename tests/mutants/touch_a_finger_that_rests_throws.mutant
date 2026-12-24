@@ -1,0 +1,8 @@
+# What the finger did before it came to rest counts when it lets go.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch let_go_in_motion
+--- find
+        if time - last.time > RESTED || passed < 0.1 * RECENT {
+--- replace
+        if passed < 0.1 * RECENT {
+--- end

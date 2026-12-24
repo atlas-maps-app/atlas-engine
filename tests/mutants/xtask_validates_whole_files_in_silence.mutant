@@ -1,0 +1,9 @@
+# What the tests of a whole file say is not among what is expected: the run fails with every message
+# that is explained in the list, or nobody notices that they do not come.
+file: xtask/src/validate.rs
+killed-by: -p xtask what_a_whole_file_says_is_expected_of_it
+--- find
+    let expected: Vec<_> = EXPECTED.iter().filter(|(f, t, ..)| *f == file && *t == test.unwrap_or(WHOLE_FILE)).collect();
+--- replace
+    let expected: Vec<_> = EXPECTED.iter().filter(|(f, t, ..)| *f == file && *t != WHOLE_FILE && Some(*t) == test).collect();
+--- end

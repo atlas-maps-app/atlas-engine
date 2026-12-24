@@ -21,6 +21,7 @@ extern crate alloc;
 
 pub mod ask;
 pub mod buildings;
+mod flight;
 mod heights;
 mod http;
 mod inflate;
@@ -42,6 +43,7 @@ mod typeface;
 mod world;
 mod zip;
 
+pub use flight::{FLIGHT, Flight, flight};
 pub use heights::{Heights, Unpacked, Way};
 pub use http::{Answer, HTTP_HEAD, http};
 use inflate::DENSEST;

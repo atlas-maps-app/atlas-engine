@@ -1,0 +1,9 @@
+# Somebody starts the program with other options, to see something else, and it goes on
+# where it was with the old ones.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android leaves_what_the_program_has_kept
+--- find
+    (had == options.as_bytes()).then_some(kept)
+--- replace
+    (had.len() >= options.len().min(1)).then_some(kept)
+--- end

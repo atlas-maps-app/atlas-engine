@@ -1,0 +1,10 @@
+# What is kept for the next time is where the flight began, and not where it has come to.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_flight_goes_on
+--- find
+            again::keep(app);
+--- replace
+            if app.drawn == 0 {
+                again::keep(app);
+            }
+--- end

@@ -1,0 +1,8 @@
+# On a phone nobody gives the engine the stars out of the package.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program stars_come_out_of_the_package
+--- find
+    let stars = stars::give(args, wanted, &mut engine)?;
+--- replace
+    let stars = if window.is_handheld() { None } else { stars::give(args, wanted, &mut engine)? };
+--- end

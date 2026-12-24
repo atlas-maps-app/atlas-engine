@@ -1,0 +1,11 @@
+# The engine turns nothing: what a phone does with that costs a pass over the whole
+# screen for every picture, and nobody sees why.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_picture
+--- find
+        surface::TURNS && self.turns
+
+--- replace
+        surface::TURNS && self.turns && self.lost
+
+--- end

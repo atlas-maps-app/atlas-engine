@@ -25,6 +25,19 @@ layout(location = 0) flat in vec4 v_first;
 layout(location = 1) flat in uvec4 v_image;
 layout(location = 0) out vec4 o_color;
 
+#ifdef TURNED
+layout(constant_id = 0) const uint QUARTERS = 1u; // as in shaders/name.vert
+
+// Where in the picture this pixel is. (Exactly there: the size is a whole number, and these are halves. So
+// from here on all is as on a display that is not turned, to the last bit.)
+vec2 here() {
+    vec2 size = round(2.0 / pc.pixel);
+    if (QUARTERS == 1u) return vec2(gl_FragCoord.y, size.y - gl_FragCoord.x);
+    if (QUARTERS == 2u) return size - gl_FragCoord.xy;
+    return vec2(size.x - gl_FragCoord.y, gl_FragCoord.x);
+}
+#endif
+
 float at(uint i) {
     return float(word[i >> 2] >> (8u * (i & 3u)) & 255u);
 }
@@ -45,7 +58,12 @@ float deep(vec2 place, uint first, uint samples) {
 void main() {
     // From the first sample of both images. (Not by way of the corners of the piece: a GPU puts those on
     // a grid, which may be as coarse as a sixteenth of a pixel.)
-    vec4 place = (gl_FragCoord.xyxy - v_first) * (vec4(STEPS, -STEPS, STEPS, -STEPS) / pc.size);
+#ifdef TURNED
+    vec4 way = here().xyxy - v_first;
+#else
+    vec4 way = gl_FragCoord.xyxy - v_first;
+#endif
+    vec4 place = way * (vec4(STEPS, -STEPS, STEPS, -STEPS) / pc.size);
     // (What leans is upright once every place is moved back to the left as far as it is up.)
     place.xz -= pc.lean * place.yw;
     // Of two letters that is there which is nearer. In pixels, and above 0 inside.
