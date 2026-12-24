@@ -1,8 +1,0 @@
-# The air around the Earth is taken to reach 200 km up.
-file: tests/pace/src/flights.rs
-killed-by: -p pace --test phone what_is_in_a_picture
---- find
-const TOP_OF_THE_AIR: f64 = 100_000.0;
---- replace
-const TOP_OF_THE_AIR: f64 = 200_000.0;
---- end

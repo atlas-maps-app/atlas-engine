@@ -1,0 +1,8 @@
+# What an order takes for the words above blocks is not in the memory that it says.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_a_store_takes_what_it_says_or_nothing
+--- find
+let order = size_of::<Order>() as u64 + u64::from(largest.bytes) + tree + largest.kept();
+--- replace
+let order = size_of::<Order>() as u64 + u64::from(largest.bytes) + tree;
+--- end

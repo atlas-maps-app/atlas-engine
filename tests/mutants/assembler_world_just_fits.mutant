@@ -1,0 +1,8 @@
+# A block that would just fill its slot is cut.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_no_block_needs_more_than_a_slot
+--- find
+heaviest.filter(|_| parts[more] > 1.0)
+--- replace
+heaviest.filter(|_| parts[more] >= 1.0)
+--- end

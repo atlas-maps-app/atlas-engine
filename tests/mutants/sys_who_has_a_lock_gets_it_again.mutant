@@ -1,0 +1,9 @@
+# The lock is of the usual kind. A thread that has the value and asks for it once more waits for itself, and where
+# GNU's library only watches such a lock it has the value twice.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test thread nobody_has_the_value_twice
+--- find
+            done(c::pthread_mutexattr_settype(how.get(), c::PTHREAD_MUTEX_ERRORCHECK), "to make a lock");
+--- replace
+            done(c::pthread_mutexattr_settype(how.get(), 0), "to make a lock");
+--- end

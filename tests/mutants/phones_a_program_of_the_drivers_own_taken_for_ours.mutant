@@ -1,7 +1,0 @@
-# Adreno's driver adds a program for pixels where the engine has none. It stands there like one of the engine's.
-file: tests/e2e/src/phones.rs
-killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
---- find
-                part.name = format!("driver's {}", part.name);
---- replace
---- end

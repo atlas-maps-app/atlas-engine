@@ -3,6 +3,7 @@
 ## Shape
 
 ```
+atlas_sys       asks the system: files, time, memory, threads, output, numbers
 atlas_math      f64 vectors, quaternions                      (no unsafe)
 atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
@@ -18,12 +19,12 @@ atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside          (no unsafe)
+atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
-atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
+atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
 assembler       makes the world's files; does not ship        (no unsafe)
 assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
-tests/pace      a computed phone, on which tiers are chosen   (no unsafe)
 tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
@@ -41,7 +42,13 @@ did. With three of them there is still nothing that such a table would say more 
 engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
-`e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
+`e2e_unsafe_is_fenced` fails when a crate outside the list of six does not. The program has one file
+besides, `atlas_app/src/bin/atlas.rs`, where the system starts it: a `main` with C's types, and two
+functions that nothing calls, but that Rust's other libraries ask for.
+
+What ships does without Rust's standard library: every crate from `atlas_sys` to `atlas_app` is
+`no_std`, and what it needs of the system it has from `atlas_sys` (`docs/parts/sys.md` says why, and
+what that library did silently). Tests, the assembler and `xtask` have it.
 
 ## One frame
 
@@ -180,7 +187,10 @@ assembler, which cuts them into tiles and simplifies them for each level of deta
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
-`docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
+`docs/parts/lines.md`, `docs/parts/names.md`). These files are read whole. One that has all layers of
+areas and lines, and of which only what is in view has to be read, exists as well, and so does what says
+for every picture which of its blocks to read and which to forget (`atlas_store`). The program uses
+neither yet (`docs/parts/store.md`). The heights of the ground go the same way, but tile by
 tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
 
 Which files of the program reach outside at all, for what and how often, is a

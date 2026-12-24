@@ -1,0 +1,8 @@
+# How much tiles matter together is summed up in 32 bits.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+link.matters.saturating_add(weight.into())
+--- replace
+(link.matters as u32).wrapping_add(weight).into()
+--- end

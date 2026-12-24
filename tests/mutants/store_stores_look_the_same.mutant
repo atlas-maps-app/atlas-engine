@@ -1,0 +1,8 @@
+# All stores have the same number.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_an_order_of_another_store_goes_nowhere
+--- find
+STORES.fetch_add(1, Ordering::Relaxed)
+--- replace
+STORES.load(Ordering::Relaxed)
+--- end

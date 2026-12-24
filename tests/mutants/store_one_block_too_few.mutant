@@ -1,0 +1,8 @@
+# There is no room for a block that would just fill it.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+slots > 0 && parts >= Parts::of(block.words)
+--- replace
+slots > 1 && parts >= Parts::of(block.words)
+--- end

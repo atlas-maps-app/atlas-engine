@@ -1,0 +1,8 @@
+# A block is said to keep the words of all its pieces for those below it.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
+--- find
+words: below.iter().map(|i| self.words(*i).len()).sum(),
+--- replace
+words: pieces.iter().map(|i| self.words(*i).len()).sum(),
+--- end

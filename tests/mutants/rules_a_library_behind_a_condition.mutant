@@ -1,0 +1,8 @@
+# Rule 9: a crate links a library of the system on some systems only, and nobody sees it.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+            if a.mentions("link") || a.mentions("link_name") {
+--- replace
+            if a.is("link") || a.mentions("link_name") {
+--- end

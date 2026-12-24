@@ -1,37 +1,42 @@
 //! Checksums. They find damage, not intent: whoever changes data on purpose
 //! writes the sum that goes with it.
 
-use std::sync::OnceLock;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// `[n][b]`: what byte `b` does to the sum when `n` more bytes follow.
-type Tables = [[u32; 256]; 8];
+type Tables = [[AtomicU32; 256]; 8];
 
-fn tables() -> Tables {
-    let mut tables = [[0; 256]; 8];
-    for i in 0..8 * 256 {
-        let (n, byte) = (i / 256, i % 256);
-        let sum = if n == 0 { byte as u32 } else { tables[n - 1][byte] };
-        tables[n][byte] = (0..8).fold(sum, |sum, _| if sum & 1 == 1 { sum >> 1 ^ 0xedb8_8320 } else { sum >> 1 });
+/// (Made when they are needed first, for they are quicker to make than to read from a disk. Who
+/// needs them at the same moment makes the same ones.)
+fn tables() -> &'static Tables {
+    static TABLES: Tables = [const { [const { AtomicU32::new(0) }; 256] }; 8];
+    static MADE: AtomicBool = AtomicBool::new(false);
+    if !MADE.load(Ordering::Acquire) {
+        let mut sums = [0; 256];
+        for (i, made) in TABLES.iter().flatten().enumerate() {
+            let sum = if i < 256 { i as u32 } else { sums[i % 256] };
+            sums[i % 256] = (0..8).fold(sum, |sum, _| if sum & 1 == 1 { sum >> 1 ^ 0xedb8_8320 } else { sum >> 1 });
+            made.store(sums[i % 256], Ordering::Relaxed);
+        }
+        MADE.store(true, Ordering::Release);
     }
-    tables
+    &TABLES
 }
 
 /// CRC-32 as in ZIP and PNG, 8 bytes at a time.
 pub fn crc32(data: &[u8]) -> u32 {
-    // (Made when they are needed first, for they are quicker to make than to read from a disk.)
-    static TABLES: OnceLock<Tables> = OnceLock::new();
-    let tables = TABLES.get_or_init(tables);
+    let tables = tables();
     let mut sum = !0u32;
     let mut parts = data.chunks_exact(8);
     for part in &mut parts {
         let part = u64::from_le_bytes(part.try_into().unwrap_or_default()) ^ u64::from(sum);
         sum = 0;
         for (table, byte) in tables.iter().rev().zip(part.to_le_bytes()) {
-            sum ^= table[usize::from(byte)];
+            sum ^= table[usize::from(byte)].load(Ordering::Relaxed);
         }
     }
     for byte in parts.remainder() {
-        sum = sum >> 8 ^ tables[0][usize::from(sum as u8 ^ byte)];
+        sum = sum >> 8 ^ tables[0][usize::from(sum as u8 ^ byte)].load(Ordering::Relaxed);
     }
     !sum
 }

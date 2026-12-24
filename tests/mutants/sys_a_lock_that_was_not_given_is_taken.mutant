@@ -1,0 +1,8 @@
+# Nobody looks whether the system has given the lock. Who has it already goes on with two guards of one value.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test thread nobody_has_the_value_twice
+--- find
+        done(unsafe { c::pthread_mutex_lock(self.0.lock.get()) }, "to lock");
+--- replace
+        unsafe { c::pthread_mutex_lock(self.0.lock.get()) };
+--- end

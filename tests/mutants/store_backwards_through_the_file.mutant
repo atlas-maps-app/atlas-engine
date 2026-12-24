@@ -1,0 +1,8 @@
+# Of blocks that matter as much as each other the last one in the file comes first.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+(self.matters(link), Reverse(link.place.range().start))
+--- replace
+(self.matters(link), link.place.range().start)
+--- end

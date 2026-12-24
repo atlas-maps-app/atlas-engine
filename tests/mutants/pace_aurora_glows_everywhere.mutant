@@ -1,8 +1,0 @@
-# An aurora is charged for wherever its layer is, not only in the oval around a pole.
-file: tests/pace/src/flights.rs
-killed-by: -p pace --test phone what_is_in_a_picture
---- find
-height > AURORA_LAYER[0] && (8.1
---- replace
-height > AURORA_LAYER[0] || (8.1
---- end

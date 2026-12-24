@@ -1,0 +1,8 @@
+# For a block that needs the room of several only one is given up.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+while !self.has_room(&place.extent(), 0, 0) {
+--- replace
+if !self.has_room(&place.extent(), 0, 0) {
+--- end

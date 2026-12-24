@@ -17,6 +17,10 @@ jobs:
       matrix:
         include:
           - machine: ubuntu-24.04
+            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04
             driver: /opt/google/chrome/libvk_swiftshader.so
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90

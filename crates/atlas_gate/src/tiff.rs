@@ -27,7 +27,10 @@
 
 use crate::reader::Reader;
 use crate::{DENSEST, Refused, Why, zlib};
+use alloc::vec::Vec;
 use atlas_geo::heights;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 use core::ops::Range;
 
 /// No ground is lower or higher than that, in metres.

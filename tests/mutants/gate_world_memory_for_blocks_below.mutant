@@ -1,0 +1,8 @@
+# A block of 32 bytes is taken for one that has room for the places of 256 others.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
+--- find
++ 8 * PLACE as u64 * u64::from(e.below);
+--- replace
++ u64::from(e.below);
+--- end

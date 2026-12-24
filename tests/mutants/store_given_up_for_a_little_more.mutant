@@ -1,0 +1,9 @@
+# A block that is wanted is given up for one that matters only a little more. Then both take
+# turns.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+self.matters(link).div_ceil(2), least)
+--- replace
+self.matters(link), least)
+--- end

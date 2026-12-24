@@ -1,8 +1,0 @@
-# Chance makes pictures dearer and never cheaper, so all prices are a twentieth too high.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone chance_favours_nobody
---- find
-self.noise * (dice.roll() - dice.roll())
---- replace
-self.noise * dice.roll()
---- end
