@@ -1,0 +1,8 @@
+# Two test files that may run at the same time write the same picture.
+file: tests/e2e/tests/globe_geometry.rs
+killed-by: -p e2e --test rules e2e_no_two_test_files_write_to_the_same_place
+--- find
+    shot.save("globe_orbit");
+--- replace
+    shot.save("atmosphere_half_lit");
+--- end

@@ -211,8 +211,7 @@ pub struct FrameStats {
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,
     /// Pixels that the draws over the whole target cover, width x height each:
-    /// one, and with land or lines in the picture another for the land's mask, or two
-    /// with ice.
+    /// one, and with land in the picture another for its mask, or two with ice.
     /// (The triangles that they are counted with shade nothing. Those of lines and
     /// names do, but how many pixels, only the GPU knows.) Not a GPU counter.
     pub shaded_pixels: u64,

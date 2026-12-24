@@ -10,7 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, root};
+use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -606,6 +606,74 @@ fn e2e_what_ships_can_be_tested() {
     for (function, calls) in [("ci", "ships"), ("tests", "ships"), ("ships", "STARTING"), ("ships", "ANSWERED")] {
         assert!(within("fn", function, ")", "{").iter().any(|t| t.is(calls)), "`{function}` in xtask does without `{calls}`");
     }
+}
+
+/// Test files run beside each other (`xtask/src/beside.rs`). What measures how long something takes would say there how
+/// busy the machine is, and so it runs alone. Whoever asks for a time has to be in the list of these, his file or he
+/// himself, and only tests may be in it.
+#[test]
+fn e2e_what_measures_time_runs_alone() {
+    let (root, asks) = (root(), ["elapsed", "gpu_ns", "gpu_wait_ns"]);
+    let runner = read(&root, "xtask/src/beside.rs");
+    let tokens = lex(&runner).unwrap();
+    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("ALONE")).expect("xtask has a list `ALONE`");
+    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+    let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
+    let alone: BTreeSet<&str> = list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect();
+
+    let ledger = read(&root, "tests/e2e/LEDGER.txt");
+    let tests: BTreeSet<&str> = ledger.lines().filter_map(|line| Some(line.split_once(" @ ")?.0)).collect();
+    for name in &alone {
+        let a_test = tests.contains(name) || tests.iter().any(|test| test.split_once("::").is_some_and(|(file, _)| file == *name));
+        assert!(a_test, "{name} is to run alone, and there are no such tests");
+    }
+
+    let mut times = 0;
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
+        let text = read(&root, &file);
+        let tokens = lex(&text).unwrap();
+        for ask in (0..tokens.len()).filter(|&i| asks.iter().any(|word| tokens[i].is(word))) {
+            let function = (1..ask).rev().find(|&i| tokens[i - 1].is("fn") && !tokens[i].is("(")).map_or("", |i| tokens[i].text);
+            let test = format!("{file}::{function}");
+            assert!(alone.contains(&*file) || alone.contains(&*test), "{test} measures time, and is not in `ALONE` in xtask/src/beside.rs");
+            times += 1;
+        }
+    }
+    assert!(times >= 14, "nobody measures time any more: {times} times");
+}
+
+/// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
+/// the build output. What it puts where every program of the machine may put something has the number of its process in
+/// its name.
+#[test]
+fn e2e_no_two_test_files_write_to_the_same_place() {
+    let root = root();
+    let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
+    let mut numbered = 0;
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
+        let text = read(&root, &file);
+        let tokens = lex(&text).unwrap();
+        for i in 1..tokens.len().saturating_sub(2) {
+            let kind = match tokens[i].text {
+                _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
+                "artefacts" => "a folder",
+                "save" => "a picture",
+                "temp_dir" => "a folder for everybody",
+                _ => continue,
+            };
+            let named = &tokens[i + 2];
+            if named.text.starts_with('"') {
+                let other = places.insert((kind, named.text.to_string()), file.clone());
+                assert!(other.as_ref().is_none_or(|other| *other == file), "{file} and {other:?} both write to {}", named.text);
+            } else {
+                let rest = tokens[i..].iter().take_while(|token| !token.is(";"));
+                assert!(rest.clone().any(|token| token.is("id")), "{file} writes to {kind} without a name of its own");
+                numbered += 1;
+            }
+        }
+    }
+    assert!(places.len() >= 14 && numbered >= 4, "{places:?} and {numbered} more");
+    assert_ne!(place("window", true), place("window", false), "what ships is tried at the same time");
 }
 
 // ---------------------------------------------------------------- rule 1 --
@@ -1461,26 +1529,19 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
 /// after, with the graticule 30 instead of 33, with the aurora 355 instead of 365, with
 /// all parts 253 instead of 255.
-///
-/// 19 more in the aurora are what it works out again, where before it was kept in registers. A
-/// phone's GPU has too few for all that was in them, and wrote 62 to 85 numbers to memory for every
-/// pixel. By a compiler for such GPUs a pixel at night takes 49 cycles of a Mali-G52 now and took 148,
-/// and 15 of a Mali-G610 instead of 186 (`docs/PHONES.md`,
-/// `e2e_no_program_keeps_more_than_a_phone_has_room_for`). On SwiftShader the night takes
-/// as long as before (0.6% more, which is as much as measurements differ).
 const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
     (Features::NONE, 60, 0),
     (Features::GRATICULE, 154, 0),
     (Features::ATMOSPHERE, 261, 3),
     (Features::ALL, 355, 3),
-    (Features::AURORA, 622, 2),
-    (Features::ALL.with(Features::AURORA), 917, 5),
+    (Features::AURORA, 603, 2),
+    (Features::ALL.with(Features::AURORA), 898, 5),
     (Features::SUN, 103, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 960, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 941, 5),
     (Features::LAND, 74, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 974, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 955, 5),
     (Features::LAND.with(Features::ICE), 84, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 984, 5),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 965, 5),
     (Features::LAND.with(Features::RIVERS), 79, 0),
     (Features::LAND.with(Features::BORDERS), 79, 0),
     (
@@ -1491,7 +1552,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 15] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        994,
+        975,
         5,
     ),
 ];

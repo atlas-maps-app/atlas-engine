@@ -4,7 +4,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
 --- find
-                        float to = i > 0 ? start + stretch * s / (bend - s) : from;
+float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
 --- replace
-                        float to = i > 0 ? lowest + side * len * s : from;
+float x = (t.y - t.x) * s;
 --- end

@@ -59,7 +59,7 @@ vec3 on_the_ground(uint word) {
     ivec2 q = (ivec2(word >> 13, word) & 0x1fff) << ((pc.kind >> 4) & 15u);
     q = (pc.kind & 4u) != 0u ? q.yx : q;
     uint axis = pc.kind & 3u;
-    ivec3 whole = ivec3(pc.x, pc.y, pc.z) + (axis < 1u ? ivec3(0, q) : axis == 1u ? ivec3(q.y, 0, q.x) : ivec3(q, 0));
+    ivec3 whole = ivec3(pc.x, pc.y, pc.z) + (axis == 0u ? ivec3(0, q) : axis == 1u ? ivec3(q.y, 0, q.x) : ivec3(q, 0));
     vec3 d = (vec3(whole) - pc.part) * pc.unit;
     float n0 = length(pc.place);
     float m = dot(2.0 * pc.place + d, d);

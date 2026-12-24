@@ -3,12 +3,11 @@
 ```
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
-                                # format, warnings, every test, release
-                                # build, the README's numbers, nothing for
-                                # tests in the program, Android type-check,
-                                # what ships as it ships
-cargo run -p xtask -- tests     # the last two steps of that alone: every test
-                                # in the ledger ran and passed, and those that
+                                # format, warnings, release build, the
+                                # README's numbers, nothing for tests in the
+                                # program, Android type-check, every test
+cargo run -p xtask -- tests     # the last step of that alone: every test in
+                                # the ledger ran and passed, and those that
                                 # start the program passed with what ships
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
 cargo run -p xtask -- mutants land_,gpu_mask 2/4
@@ -112,6 +111,34 @@ and on the validation layer. The command lists say what the author believes the
 specification asks for, with the reasons beside them (`commands.rs`); the layer
 is a second opinion.
 
+## Several files at a time
+
+`ci` and `tests` run several test files beside each other (`xtask/src/beside.rs`). One after the other they
+leave most of a machine idle: of the tests in a file only one draws at a time, and a driver on the CPU does
+not keep eight processors busy with that.
+
+- **How many:** one more than the machine has pairs of processors, which is 5 on eight processors and 3 on
+  four. `ATLAS_TESTS_AT_ONCE=4` asks for another number. The last line says how much memory they and all that
+  they started took together at the most, looked at once a second.
+- **In which order:** the long ones begin, so that none is left over at the end. Nobody keeps a list of
+  those. A file that draws is taken for the longer the more loops it has. By the times of one run, 5 at a time
+  take 3% longer in that order than in the best there is, and 45% longer in the one in which cargo names them.
+- **What asks a clock runs alone,** one file after the other when all others are done: windows, and what
+  measures how long something takes. `ALONE` lists these, a file or a single test of one.
+  `e2e_what_measures_time_runs_alone` finds whoever asks for a time and is not in it.
+- **What fails beside others runs once more, alone, and that counts.** A driver on the CPU that has to share it
+  may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
+  last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same
+  one, something is wrong with it.
+- **What a file prints** comes in one piece, when it is done.
+- **No two of them write the same file** (`e2e_no_two_test_files_write_to_the_same_place`). Those that start
+  the program run twice, with what cargo builds for tests and with what ships, and leave their files in
+  two places.
+- **A file that ends early has failed,** also if it ends as if all was well: each has to tell of as many tests
+  as it announced, and to say at the end what came of them.
+
+Before, one after the other, the tests of the ledger took 1,483 s and all of `ci` 1,688 s, on an Apple M1 Pro.
+
 ## On other machines
 
 After every push to the main branch GitHub runs every test on two machines that are not the one
@@ -120,9 +147,9 @@ Vulkan driver for the CPU (lavapipe). It has nothing in common with SwiftShader 
 specification says. `.github/workflows/tests.yml` is all there is to it: fetch the commit, install that
 driver, `xtask tests`. The five tests of the code for a Mac's windows exist on a Mac only; every other
 one has to have run and passed there as well. (22 of them, of windows and of a Mac's bundle, see there
-no more than that the program says it has none.) Then the program is linked as it ships, without Rust's
-standard library, and the tests that start it run again: nothing else shows whether Linux has all that
-it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
+no more than that the program says it has none.) The program is linked as it ships, too, without Rust's
+standard library, and the tests that start it run a second time with that: nothing else shows whether Linux
+has all that it asks for ([the system](parts/sys.md)). The other steps of `ci` are for whoever publishes.
 
 It was worth it at once. A line in the code that traces calls had to be mended before it compiled for
 Linux on ARM, and in the first run, on 2026-12-23, 14 of 793 tests failed, the same ones on both
@@ -350,7 +377,6 @@ mapped) so a failure can be looked at.
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
-| Registers | no program of the GPU keeps more numbers at a time than a phone has room for, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
