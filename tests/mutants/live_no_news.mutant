@@ -1,9 +1,0 @@
-# There is something new, and nobody is told.
-file: crates/atlas_live/src/lib.rs
-killed-by: -p atlas_live --test live
---- find
-            self.news.fetch_add(1, Ordering::Release);
-
---- replace
-
---- end

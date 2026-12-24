@@ -1,9 +1,0 @@
-# One more corner in a mesh. The last one has the number that says to some GPUs that a strip ends
-# there.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test prisms a_mesh_has_as_many
---- find
-if i >= usize::from(u16::MAX) {
---- replace
-if i > usize::from(u16::MAX) {
---- end

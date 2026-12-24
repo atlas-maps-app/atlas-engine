@@ -9,7 +9,7 @@
 //! where it is needed for the last time, and what counts is the place where most of them are:
 //!
 //! - Every part of a vector is a number by itself. One that nobody needs is none.
-//! - A copy of a number is that number. So is what a choice leaves behind when only one of its sides is there.
+//! - A copy of a number is that number.
 //! - A constant is not kept, nor is what stands in push constants: a GPU reads them where they are.
 //! - An array is kept as a whole if the program works out which entry it wants, from where something is
 //!   written into it to where it is asked for the last time.
@@ -19,8 +19,9 @@
 //!
 //! It is an estimate. A compiler can do better, by putting instructions into another order, or by working
 //! something out twice instead of keeping it. And it can do worse: numbers that are written or read together
-//! have to be side by side, and copies are made for that. So how much of this count a GPU has room for has been
-//! found by trying ([`ROOM`], [`ROOM_FOR_TWO`]).
+//! have to be side by side, and copies are made for that. So with 32 or fewer there can be two at work side by
+//! side, but nothing promises it: with 23 to 27 Mesa's compiler for two of Arm's GPUs found room for two in some
+//! forms of one program and not in others.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -293,12 +294,9 @@ impl Reader {
     /// An instruction in a block, by its number and with the words after that.
     fn instruction(&mut self, op: u16, w: &[u32]) -> Result<(), String> {
         match (op, w) {
-            // OpPhi: another number for each block that control can come from. (Some are made further below.) If it is
-            // the same from everywhere, as it is where only one way is left, then it is a copy.
-            (245, [ty, id, value, _, others @ ..]) if others.chunks_exact(2).all(|pair| pair[0] == *value) => {
-                let numbers = self.value(*value)?.to_vec();
-                self.copy(*ty, *id, numbers)
-            }
+            // OpPhi: another number for each block that control can come from. (Some are made further below.) If that is
+            // only one, as where a part of a program was cut out, it is a copy.
+            (245, [ty, id, of, _]) => self.copy(*ty, *id, self.value(*of)?.to_vec()),
             (245, [ty, id, from @ ..]) => {
                 let numbers = self.keep(*id, self.size(*ty)?, false);
                 for (nth, number) in numbers.iter().enumerate() {
@@ -542,28 +540,24 @@ pub fn most_alive(program: &[u32]) -> Result<usize, String> {
     Ok(most.div_ceil(2))
 }
 
-/// More than this does not fit. Arm's GPUs have 64 registers, and a few of them hold what the GPU itself has to say:
-/// which corner of what this is, or which pixel. (Mesa's compiler for two of these GPUs kept all of a program with 58
-/// in registers, and not all of one with 74. Of one with 56 it wrote two numbers to memory, on one of the two. So
-/// just below this it depends on the program, too.)
+/// What a program may keep. Arm's GPUs have 64 registers, and a few of them hold what the GPU itself has to say:
+/// which corner of what this is, or which pixel. (With 58 a program kept all in registers, with 74 it did not, by
+/// Mesa's compiler for two of these GPUs.)
 pub const ROOM: usize = 60;
-/// With so many or fewer a program leaves room for two corners or pixels, and these GPUs work on both side by side.
-/// Each of the two has 32 registers then, and how many numbers a compiler can keep in them depends on the program.
-/// So this was found by trying: of 270 programs all with up to 20 numbers had room for two, of those with 23 to 28
-/// some, all with 30 to 38, and none with 48 or more (docs/PHONES.md).
-pub const ROOM_FOR_TWO: usize = 20;
+/// The most that each of two could have if they are to be worked on side by side. It is no promise (see above).
+pub const ROOM_FOR_TWO: usize = 32;
 
-/// What is wrong with programs that keep so much. One that keeps more than [`ROOM_FOR_TWO`] has to be among the
-/// exceptions, with that very number. So nobody makes one worse without knowing it, and whoever makes one better has
-/// to say so.
+/// What is wrong with programs that keep so much. One for corners has [`ROOM`], one for pixels [`ROOM_FOR_TWO`]. If it
+/// keeps more, then it has to be among the exceptions, with that very number. So nobody makes one worse without
+/// knowing it, and whoever makes one better has to say so.
 pub fn judge(programs: &[(&str, usize)], exceptions: &[(&str, usize)]) -> Vec<String> {
     let mut wrong = Vec::new();
     for (program, keeps) in programs {
+        let room = if program.contains(".vert") { ROOM } else { ROOM_FOR_TWO };
         let what = format!("{program} keeps {keeps} numbers at a time");
         match exceptions.iter().find(|(name, _)| name == program) {
-            None if *keeps > ROOM => wrong.push(format!("{what}, more than the {ROOM} that there is room for")),
-            None if *keeps > ROOM_FOR_TWO => wrong.push(format!("{what}, more than {ROOM_FOR_TWO}")),
-            Some(_) if *keeps <= ROOM_FOR_TWO => wrong.push(format!("{what}: it is no exception any more")),
+            None if *keeps > room => wrong.push(format!("{what}, more than {room}")),
+            Some(_) if *keeps <= room => wrong.push(format!("{what}: it is no exception any more")),
             Some((_, known)) if known != keeps => wrong.push(format!("{what}, not {known}")),
             _ => {}
         }
@@ -798,20 +792,23 @@ mod tests {
     }
 
     #[test]
-    fn what_a_part_that_is_off_leaves_of_a_choice_is_a_copy() {
-        // that = x < y ? one : other; a = x + y; out = that * a; out = x * y;
-        let fork: &[Op] =
-            &[(184, &[BOOL, 50, 41, 42]), (247, &[33, 0]), (DECIDE, &[50, 31, 32]), (LABEL, &[31]), (GO, &[33]), (LABEL, &[32])];
-        let chosen = |fork: &[Op], ways: &[u32]| {
-            let that = [&[FLOAT, 51], ways].concat();
-            let join: &[Op] = &[(GO, &[33]), (LABEL, &[33]), (PHI, &that), (ADD, &[FLOAT, 52, 41, 42]), (TIMES, &[FLOAT, 53, 51, 52])];
-            let end: &[Op] = &[(STORE, &[OUT, 53]), (TIMES, &[FLOAT, 54, 41, 42]), (STORE, &[OUT, 54]), DONE];
-            keeps(&[], &[&[ARRIVES, X, Y], fork, join, end].concat())
-        };
-        assert_eq!(chosen(fork, &[42, 31, 41, 32]), Ok(4), "a real choice: that, a, x and y");
-        assert_eq!(chosen(fork, &[41, 31, 41, 32]), Ok(3), "x either way");
-        assert_eq!(chosen(fork, &[HALF, 31, HALF, 32]), Ok(3), "a constant either way");
-        assert_eq!(chosen(&[], &[41, 30]), Ok(3), "x, and no other way");
+    fn what_comes_from_one_side_only_is_the_same_number() {
+        // Where the other side of a branch was cut away: x and y go on under other names, and one instruction needs
+        // both names of each.
+        let body: &[Op] = &[
+            ARRIVES,
+            X,
+            Y,
+            (GO, &[31]),
+            (LABEL, &[31]),
+            (PHI, &[FLOAT, 50, 41, 30]),
+            (PHI, &[FLOAT, 51, 42, 30]),
+            (80, &[VEC4, 52, 41, 42, 50, 51]),
+            (148, &[FLOAT, 53, 52, 52]),
+            (STORE, &[OUT, 53]),
+            DONE,
+        ];
+        assert_eq!(keeps(&[], body), Ok(2));
     }
 
     #[test]
@@ -845,21 +842,16 @@ mod tests {
 
     #[test]
     fn too_much_is_an_error_unless_it_is_named() {
-        // (These were 60 and 61 for corners and 32 and 33 for pixels, until it was found by trying that there may be no
-        // room for two with 23: see `ROOM_FOR_TWO`. Whatever had to be named then has to be named now.)
-        let named = [("a.vert", 61), ("b.frag", 21)];
-        assert_eq!(judge(&[("a.vert", 61), ("b.frag", 21), ("c.vert", 20), ("d.frag", 20)], &named), [""; 0]);
-        let programs = [("a.vert", 20), ("b.frag", 22), ("c.vert", 61), ("d.frag", 21), ("f.vert", 21), ("g.frag", 60)];
+        let named = [("a.vert", 61), ("b.frag", 33)];
+        assert_eq!(judge(&[("a.vert", 61), ("b.frag", 33), ("c.vert", 60), ("d.frag", 32)], &named), [""; 0]);
+        let wrong = judge(&[("a.vert", 60), ("b.frag", 34), ("c.vert", 61), ("d.frag", 33)], &[&named[..], &[("e", 99)]].concat());
         let expected = [
-            "a.vert keeps 20 numbers at a time: it is no exception any more",
-            "b.frag keeps 22 numbers at a time, not 21",
-            "c.vert keeps 61 numbers at a time, more than the 60 that there is room for",
-            "d.frag keeps 21 numbers at a time, more than 20",
-            "f.vert keeps 21 numbers at a time, more than 20",
-            "g.frag keeps 60 numbers at a time, more than 20",
+            "a.vert keeps 60 numbers at a time: it is no exception any more",
+            "b.frag keeps 34 numbers at a time, not 33",
+            "c.vert keeps 61 numbers at a time, more than 60",
+            "d.frag keeps 33 numbers at a time, more than 32",
             "there is no e",
         ];
-        let wrong = judge(&programs, &[&named[..], &[("e", 99)]].concat());
         assert_eq!(wrong, expected);
     }
 }

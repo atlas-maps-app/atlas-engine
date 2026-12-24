@@ -1,8 +1,0 @@
-# Nobody hears of what a relation names and is far away.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_what_is_far_away_is_no_part
---- find
-                apart += 1;
-
---- replace
---- end

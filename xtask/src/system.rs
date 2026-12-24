@@ -53,7 +53,7 @@ fn this_linux() -> Option<Target> {
     if cfg!(all(target_os = "linux", target_env = "gnu")) { linux(std::env::consts::ARCH) } else { None }
 }
 
-const HEADERS: [&str; 15] = [
+const HEADERS: [&str; 13] = [
     "errno.h",
     "fcntl.h",
     "math.h",
@@ -61,10 +61,8 @@ const HEADERS: [&str; 15] = [
     "signal.h",
     "stddef.h",
     "stdint.h",
-    "stdio.h",
     "stdlib.h",
     "string.h",
-    "sys/file.h",
     "sys/stat.h",
     "sys/types.h",
     "time.h",

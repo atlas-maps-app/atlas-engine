@@ -63,16 +63,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one.
-     - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
-       that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
-       that somebody has fetched themselves is shown.
-     - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
-     - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
-       that are functions; nothing in the program uses it yet.
-     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
-       same machine.
-     - 4d5 ◻ **The first request**, if somebody switches it on.
+   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.
@@ -134,10 +125,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests. The geometry of buildings comes first, before anything
-   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
-   roofs of all shapes that are often mapped, and a file with 23 bytes for a
-   building of Monaco and 8 for a house in a village. Drawing it comes next.
+   acceptance tests.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.

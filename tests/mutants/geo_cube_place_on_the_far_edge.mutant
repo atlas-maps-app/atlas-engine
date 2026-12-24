@@ -1,8 +1,0 @@
-# A place on the far edge of a face is in a tile that does not exist.
-file: crates/atlas_geo/src/cube.rs
-killed-by: -p atlas_geo --lib a_place_is_in_one_tile
---- find
-.clamp(0.0, tiles - 1.0)
---- replace
-.clamp(0.0, tiles)
---- end

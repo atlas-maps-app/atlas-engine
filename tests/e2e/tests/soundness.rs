@@ -553,7 +553,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("a globe that begins where stars do", with(|p| p.first_vertex = 3)),
         ("two stars of a program without any", with(|p| (p.first_vertex, p.vertex_count) = (3, 6))),
     ];
-    let mut refused = |what: &str, packet: DrawPacket| {
+    for (what, packet) in broken {
         // Alone, and behind a valid packet: nothing of such a frame may run.
         for behind_a_valid_one in [false, true] {
             let mut frame = Frame::new();
@@ -565,23 +565,6 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
             let (result, issued) = traced(|| eng.render(&frame));
             assert!(matches!(result, Err(GpuError::InvalidArgument(_))), "{what}: {result:?}");
             assert!(issued.is_empty(), "{what} reached Vulkan: {issued:?}");
-        }
-    };
-    for (what, packet) in broken {
-        refused(what, packet);
-    }
-    // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without.
-    let samples_and_the_output = [2, 3, 4, 6, 9, 16];
-    assert_eq!(base.key.spec_len, 18, "is the new constant a switch?");
-    for word in (0..18).filter(|word| !samples_and_the_output.contains(word)) {
-        for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
-            for value in [2, u32::MAX] {
-                let mut packet = base;
-                (packet.push_len, packet.key.spec[15], packet.key.spec[16]) = (bytes, points, END);
-                packet.key.spec[word] = value;
-                refused(&format!("constant {word} that is {value}, in a packet of {bytes} bytes"), packet);
-            }
         }
     }
 

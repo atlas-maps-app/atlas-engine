@@ -1,8 +1,0 @@
-# The eye does not stop where two faces meet if there are only two.
-file: tests/e2e/src/eye.rs
-killed-by: -p e2e --test eye e2e_an_eye_sees
---- find
-filter(|_| self.faces.len() > 1)
---- replace
-filter(|_| self.faces.len() > 2)
---- end

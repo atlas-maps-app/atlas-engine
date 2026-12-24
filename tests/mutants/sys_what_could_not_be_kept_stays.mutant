@@ -1,9 +1,0 @@
-# If a file cannot be put in the place of the old one it stays beside it.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files a_file_is_replaced
---- find
-        let _ = gone(&beside); // Why there is none is the first thing that went wrong.
-
---- replace
-
---- end

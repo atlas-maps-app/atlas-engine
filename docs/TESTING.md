@@ -29,6 +29,11 @@ read back and judged. Four kinds of judgement, in order of preference:
    - `atmosphere_reference.rs`: single scattering integrated in ECEF metres.
      The converged shader matches it within 0.14%, tier 3 within 2% to 18%
      depending on the regime.
+   - `walks.rs`: light that turns any number of times, by random walks from the eye to the sun.
+     Each answer comes with its error. They are held against published numbers for layers of air
+     and haze, against the light that an all white Earth may not lose, and for the first turn
+     against the reference above. What they will judge is not in the engine yet
+     ([atmosphere](parts/atmosphere.md#light-that-turns-more-than-once)).
    - `land.rs`: Natural Earth's own polygons, asked in latitude and longitude
      with rays through every pixel. They know nothing of tiles, levels or the cube.
      Where those are too coarse, close to the ground, the outlines of the finest
@@ -45,17 +50,6 @@ read back and judged. Four kinds of judgement, in order of preference:
      name's place says. And 256 places in every pixel, asked whether they are inside of the
      typeface's outlines. `names_chosen.rs` follows the rule by which names are chosen in another
      space, and needs no GPU.
-   - `buildings.rs`: where the corners of a building are on the ellipsoid, and how much lies inside
-     of its outlines, from the map alone. The mesh is asked in whole numbers whether it is closed,
-     what is in it and where it looks. What parts make of a building is asked at many places in it
-     and around it, at each height.
-   - `slopes.rs`: how high a roof with a face above every wall is, by two rules that know no faces:
-     distances measured in squares, and the lowest of slabs on walls and tracks.
-   - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
-     ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it, and the engine's pictures can be as soon as there are any.
-   - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
-     asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -371,7 +365,7 @@ mapped) so a failure can be looked at.
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
-| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded |
+| Atmosphere | `f64` reference (the model, and every tier by regime), forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; changes no pixel but its own; absent when off |
@@ -394,8 +388,8 @@ mapped) so a failure can be looked at.
 | GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets, those with lines or the Moon, with one of the four outputs each, and one in four of the 576 with planets, stars or both); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
-| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a driver prints by itself is not taken for any of it; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
-| Registers | no program of the GPU keeps so many numbers at a time that a phone may have no room for two pixels or corners side by side, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, choices with only one way left, numbers that need not be exact |
+| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
+| Registers | no program of the GPU keeps more numbers at a time than a phone has room for, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |

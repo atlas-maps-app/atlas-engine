@@ -1,8 +1,0 @@
-# A gabled house with two wings has one ridge across both of them.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_ridges_end
---- find
-Kind::Gabled | Kind::Gambrel if self.has_one_ridge(outline) => itself.to_vec(),
---- replace
-Kind::Gabled | Kind::Gambrel if self.has_one_ridge(outline) || top > eaves => itself.to_vec(),
---- end

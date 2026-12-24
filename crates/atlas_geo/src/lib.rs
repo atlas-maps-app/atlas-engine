@@ -13,7 +13,6 @@ pub mod moon;
 pub mod mosaic;
 pub mod names;
 mod places;
-mod plane;
 pub mod planets;
 pub mod stars;
 pub mod strokes;
@@ -22,7 +21,6 @@ pub mod sun;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
 pub use places::{Areas, Lines, Place};
-pub use plane::Plane;
 
 use atlas_math::DVec3;
 

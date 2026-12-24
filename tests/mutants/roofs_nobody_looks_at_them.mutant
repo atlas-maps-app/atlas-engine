@@ -1,8 +1,0 @@
-# What comes of rounding a roof to steps is taken on trust.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-if solid.is_sound(kind != Kind::Onion) {
---- replace
-if solid.is_sound(kind != Kind::Onion) || !solid.corners.is_empty() {
---- end

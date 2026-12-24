@@ -1,6 +1,6 @@
-# Stars straight behind the viewer show as well.
+# Stars behind the viewer show as well, on the other side of the picture.
 file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_that_nobody_sees_take_no_pixel
+killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
 --- find
 float z = dot(to, front) / light;
 --- replace

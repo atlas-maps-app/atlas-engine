@@ -1,8 +1,0 @@
-# A server that has answered, though not well, counts as one that has not for as long as before.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_after_a_good_answer_the_waits_begin_anew
---- find
-again: after(longer(LONG, refusals, LONGEST)), failures: 0, refusals,
---- replace
-again: after(longer(LONG, refusals, LONGEST)), refusals,
---- end

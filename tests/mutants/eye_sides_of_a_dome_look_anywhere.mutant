@@ -1,8 +1,0 @@
-# On the side of a curved face the eye divides nothing by nothing.
-file: tests/e2e/src/eye.rs
-killed-by: -p e2e --test eye e2e_a_dome_looks
---- find
-if (x - part * to_x).hypot(y - part * to_y) < 1e-6 {
---- replace
-if (x - part * to_x).hypot(y - part * to_y) < 0.0 {
---- end

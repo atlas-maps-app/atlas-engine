@@ -131,10 +131,10 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
   constant.
 - 140 instructions and two loops, of four rounds and of two, whatever else is on: 217 instead of 77 for the
   bare globe. A pixel of the sky goes through 20 of them if the Moon is somewhere else, one of the ground
-  through 8. With an atmosphere there are 37 more, half of them once for every step along the ray: 1,192
-  instead of 1,015 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
+  through 8. With an atmosphere there are 32 more, half of them once for every step along the ray: 1,229
+  instead of 1,057 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
-  without it (56), by day 53 instead of 49, without air 27 instead of 25.
+  without it (56), by day 42 instead of 38, without air 27 instead of 25.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
   nobody works out where it is.
 - The program is 3,600 bytes larger than before there was a Moon: 1,812 are in the shader (packed), 471 of
@@ -286,10 +286,6 @@ eyes in a window get used to its light and to its going.
 - **From far away the night side stays black.** From two of the Earth's radii up the last glow of the day around
   it keeps eyes at an exposure of 19. Moonlight shows there only when the exposure is fixed.
 - The Moon does not blind, as the sun does. Through a telescope at night it is one white surface.
-- **It has no glare, and a bright planet has one**: beside it the planet looks brighter. Seen from 420 km above 23.84° S,
-  96.55° E on 2026-11-02 at 18:00 UTC, 39% of the Moon are lit, and Jupiter stands 2.0° beside it with a 1,165th of its
-  light. In 540 lines of 25° the Moon is 9 pixels wide, and Jupiter with its glare 13 at an exposure of 300,000 and 19 at
-  1,000,000 (where green is at least half of what it can be).
 - **By moonlight a night costs a GPU as much as a day.**
 - **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 18 to 41 km too far north, a
   fifth of its width, and all is 47 s late, because on that day the sun stands 16.9" beside its place, the Moon

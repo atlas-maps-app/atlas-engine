@@ -1,8 +1,0 @@
-# A curved roof may go through the last corner of the outline, which does not say how it looks.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-if is_curved && i < corners {
---- replace
-if is_curved && i + 1 < corners {
---- end

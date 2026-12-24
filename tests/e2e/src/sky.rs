@@ -212,17 +212,14 @@ impl Point {
         let outside = |at: f64, size: u32| (-at).max(at - size as f64).max(0.0);
         let beside = outside(self.at.0, view.width).hypot(outside(self.at.1, view.height));
         let sets = through_the_ground(0.0);
-        // (Higher than 99 km there is nothing that would take any of it.)
-        let comes_through_air = air && !sets && through_the_ground(-99_000.0);
-        let red = if comes_through_air { sun_transmittance(&EARTH, pos, to, Quadrature::DEFAULT)[0] } else { 1.0 };
+        let red = if air && !sets { sun_transmittance(&EARTH, pos, to, Quadrature::DEFAULT)[0] } else { 1.0 };
         // (So far from its middle are the corners of the triangle around it.)
         let corners = 2.62 * self.reach() + 1.0;
         match () {
             _ if self.most <= self.unseen => Fate::Faint,
             _ if beside > corners => Fate::Beside,
             _ if air && through_the_ground(15_000.0) => Fate::Set,
-            // (What the corners know of the air is rough: 0.75 to 2.6 times as much comes through as here.)
-            _ if self.most * red < self.unseen / 3.0 => Fate::Dimmed,
+            _ if self.most * red < 0.5 * self.unseen => Fate::Dimmed,
             _ if self.most * red > 2.0 * self.unseen && beside == 0.0 && !sets => Fate::Seen,
             _ => Fate::Hardly,
         }
@@ -240,24 +237,21 @@ impl Point {
 pub fn lights_at_every_limit(rng: &mut Rng, view: &View, output: OutputMode, count: usize) -> Vec<Point> {
     let size = [view.width as f64, view.height as f64];
     let on_the_ground = |[x, y]: [f64; 2]| ray_dips_below_ellipsoid(view.camera.pos, screen_ray(view, x, y));
-    let anywhere = |rng: &mut Rng| size.map(|size| rng.range(0.0, size));
     let light = |n: usize| {
-        let mut place = anywhere(rng);
-        let tries = if n % 3 == 0 { 8 } else { 0 };
-        let beyond = (0..tries).map(|_| anywhere(rng)).find(|other| on_the_ground(*other) != on_the_ground(place));
-        if let Some(mut other) = beyond {
+        let [mut place, mut other] = [(); 2].map(|_| size.map(|size| rng.range(0.0, size)));
+        if n % 3 == 0 && on_the_ground(place) != on_the_ground(other) {
             // Between the two is the edge.
             for _ in 0..20 {
                 let middle = [0.5 * (place[0] + other[0]), 0.5 * (place[1] + other[1])];
                 *(if on_the_ground(middle) == on_the_ground(place) { &mut place } else { &mut other }) = middle;
             }
-            place[1] += 4.0 * rng.range(-1.0, 1.0).powi(3);
+            place[1] += rng.range(-4.0, 4.0);
         } else if n % 3 == 1 {
             let (side, far) = (n / 3 % 2, rng.range(-10.0, 150.0));
             place[side] = if n / 6 % 2 == 0 { -far } else { size[side] + far };
         }
         let most = match n / 12 % 3 {
-            0 => unseen(output) * 10f64.powf(rng.range(-0.5, 1.0)),
+            0 => unseen(output) * rng.range(0.5, 6.0),
             1 => rng.range(0.9, 1.2),
             _ => 10f64.powf(rng.range(-4.0, 3.5)),
         };

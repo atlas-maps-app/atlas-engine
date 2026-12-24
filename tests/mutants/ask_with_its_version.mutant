@@ -1,8 +1,0 @@
-# The program says who it is, and in which version: those who have not updated can be told from the others.
-file: crates/atlas_gate/src/ask.rs
-killed-by: -p atlas_gate --test every_request
---- find
-Host: {host}\r\nAccept
---- replace
-Host: {host}\r\nUser-Agent: atlas-maps-app/0.1\r\nAccept
---- end

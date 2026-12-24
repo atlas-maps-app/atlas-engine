@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 105,076 bytes. In the application they take 34,663 (`pack.rs`). A word
+The nine programs have 108,908 bytes. In the application they take 36,003 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -133,25 +133,25 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 10,571 | |
-| all | 9,886 | 1,224 |
-| all but the planets | 9,638 | 1,192 |
-| without the Moon either | 8,453 | 1,015 |
-| nor rivers and borders | 8,373 | 1,005 |
-| nor ice | 8,305 | 995 |
-| nor any land | 8,154 | 981 |
-| nor the sun | 7,847 | 938 |
-| aurora | 5,747 | 637 |
-| atmosphere and graticule | 4,186 | 378 |
-| atmosphere | 3,599 | 284 |
-| Moon | 3,002 | 217 |
-| planets | 2,334 | 109 |
-| sun | 2,393 | 120 |
-| graticule | 2,673 | 171 |
-| land, rivers and borders | 2,317 | 101 |
-| land and ice | 2,305 | 101 |
-| land | 2,237 | 91 |
-| none | 2,086 | 77 |
+| the whole shader | 11,469 | |
+| all | 10,216 | 1,261 |
+| all but the planets | 9,968 | 1,229 |
+| without the Moon either | 8,795 | 1,057 |
+| nor rivers and borders | 8,715 | 1,047 |
+| nor ice | 8,647 | 1,037 |
+| nor any land | 8,496 | 1,023 |
+| nor the sun | 8,189 | 980 |
+| aurora | 5,893 | 637 |
+| atmosphere and graticule | 4,528 | 420 |
+| atmosphere | 3,941 | 326 |
+| Moon | 3,148 | 217 |
+| planets | 2,480 | 109 |
+| sun | 2,539 | 120 |
+| graticule | 2,819 | 171 |
+| land, rivers and borders | 2,463 | 101 |
+| land and ice | 2,451 | 101 |
+| land | 2,383 | 91 |
+| none | 2,232 | 77 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -210,12 +210,6 @@ drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Togg
 less than 1 now, as Dawn does, and a test looks at all nine programs
 (`e2e_no_program_asks_whether_an_unsigned_number_is_nothing`). Whether anything was wrong on such
 a phone is not known: none has drawn this yet.
-
-No program for corners has a way out (`return`) before its end. glslc puts all of a program that has
-one into a `switch` with nothing but a default case, and if a loop comes after the way out Mesa's
-compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
-program for lines had four of them. They are ifs around the rest now, and a test looks at all five
-programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
 
 ## Known flaws
 

@@ -1,0 +1,9 @@
+# The formula takes the way to the sun whatever number of steps is asked for. Then nothing
+# holds it against anything.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
+--- find
+if (SUN_STEPS == 1) {
+--- replace
+if (SUN_STEPS >= 1) {
+--- end

@@ -22,8 +22,6 @@ same ([what it consists of](app.md#how-large-it-is)).
 | | |
 |---|---|
 | `read_file`, `write_file`, `File`, `Path` | a file as a whole, or what is at some place of it, which several threads may read at once |
-| `replace_file` | a file that takes the place of another one, whole or not at all, which only its user may read |
-| `Alone` | what only one can have at a time, of all programs that run |
 | `args`, `variable`, `program_file` | what the program is told, and which file it is itself |
 | `print!`, `println!`, `eprint!`, `eprintln!`, `ExitCode` | as in std |
 | `Instant`, `unix_time` | [the clock for measuring](window.md) and the one on the wall |
@@ -55,8 +53,6 @@ same ([what it consists of](app.md#how-large-it-is)).
 | **A folder, a pipe or a device instead of a file.** | It is not opened, but refused as "not a file". (std opens everything: for a pipe that nobody writes to one waits for ever.) So a script of `--script` has to be a file as well. What the system makes up while one reads has no size, such as the files in Linux's `/proc`: that comes out empty, or is refused. |
 | **A file grows or shrinks** while it is read. | One gets what it had when it was opened, or less. |
 | **Whether a file was written** may only be known when it is closed. | That is asked too. (std does not.) |
-| **The program ends while it writes a file**, or the machine does. | `write_file` leaves half of it, as std does. `replace_file` writes beside it, waits until the disk has it (`fsync`), and only then gives it its name. On a Mac the disk may still have it in a memory of its own then. (`F_FULLFSYNC` would wait for that as well. If the power fails in that moment, what is kept so far is an older one, or damaged, which its reader has to notice.) |
-| **Something is in the place of a file already**: a pipe, or a link to somewhere else. | `write_file` opens it, as std does. `replace_file` never opens what it finds: it makes a new file, and that takes the place. |
 
 **A failure** says what and where in one line, and ends the program by the signal SIGABRT, which is what the caller saw
 before:
@@ -142,15 +138,12 @@ the program offers anything.
 ## Tests
 
 - `crates/atlas_sys/tests`: files (places beyond 4 GB, 8 threads in one file, a pipe that takes a file in pieces while
-  signals come in between, errors in std's words, a file in the place of another one, of a pipe and of a link), memory,
-  numbers, threads, the clocks.
-- What only one can have at a time is tried by 8 threads at once, 200 times, and by another program that is stopped while it
-  has it (`alone.rs`).
+  signals come in between, errors in std's words), memory, numbers, threads, the clocks.
 - **The moment in which a call to wake up could be lost** is too short to be met by chance: threads that took turns 100,000
   times did not notice a planted bug there. So `falling_asleep.rs` makes it last. It has functions of its own with the
   names of the system's, which wait for 5 ms before they call those.
 - **What nobody sees from outside**, or on one system only, `unseen.rs` sees in the same way: that files are closed and
-  threads let go, that the disk has a file before it gets its name, that it is said if any of this goes wrong for a file, how much is written at once, and how large a stack is
+  threads let go, that it is said if that goes wrong for a file, how much is written at once, and how large a stack is
   asked for.
 - `tests/ends` is a program that is linked as `atlas` is and does what `atlas` cannot be made to do: it fails, by itself,
   in a thread and while it says why, wants more memory than there is, uses up its stack. Its tests look at how it ends and at
@@ -181,6 +174,3 @@ the program offers anything.
 - The program looks whether something is a file, and then opens it. If somebody puts a pipe in its place between the two,
   it waits until somebody writes to that.
 - The lock does not lend its owner the priority of who waits for it.
-- **A program that is started has all that is open for a moment**, until it has begun: also what `Alone` has locked. So
-  somebody may find it taken about 10 ms longer than it is. (Seen on a Mac, where a test started other programs all the time.)
-- `Alone` is `flock`. On a disk of another machine it may not work, or only among the programs of one machine.

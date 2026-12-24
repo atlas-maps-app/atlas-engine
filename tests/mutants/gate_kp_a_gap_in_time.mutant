@@ -1,8 +1,0 @@
-# That one time follows the other is not looked at: behind a gap every number is shown too early.
-file: crates/atlas_gate/src/kp.rs
-killed-by: -p atlas_gate --test kp
---- find
-if time != found.begins + n as i64 * INTERVAL {
---- replace
-if time < found.begins {
---- end

@@ -29,8 +29,8 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 - The picture is put together the way these GPUs want it. Most of what their makers ask for is there.
 - The air is what keeps a cheap phone from 60 pictures a second: at 1080 x 2400 even tier 0 takes 3 to 5 times the budget. Findings 1 and 2 matter most.
 - The parts of the pass are hardly merged anywhere. That is 6 bytes more per pixel and picture: worth measuring, but no disaster.
-- On Mali two programs needed more numbers at a time than there are registers: that for lines, and the globe's with northern lights. Memory then took 3 to
-  45 times as long as all else, by [Mesa's compilers](#what-compilers-say). Both are mended.
+- On Mali one program needs more numbers at a time than there are registers: lines. That makes it 10 to 45 times as dear as it need be, by
+  [Mesa's compilers](#what-compilers-say). Being mended. With northern lights the globe's did, too, and does not any more.
 - What is known least is how good the drivers of cheap phones are (3, 12, and the table of driver bugs).
 - On the first phone, in this order: the two tests named in 12, the pictures of all other tests, GPU times (4), tiers (1), then the rest.
 
@@ -38,9 +38,7 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 
 | when | what | before | now |
 |---|---|---|---|
-| 2026-12-24 | three [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, lines in sight without land | none |
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
-| 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
 
 ## Findings, the most important first
 
@@ -132,6 +130,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 13. **Small things, to be measured with and without.**
     - Names read a buffer up to 8 times for a pixel (`name.frag`), though Mali filters textures at full speed ([Arm][arm], "Texture sampling performance").
     - Command buffers are reset singly (`create_empty_command_pool`): 1.16% of the time, whole pools 0.45% ([Khronos][khronos], "Command buffer usage").
+    - `line.vert` picks from three arrays by a changing index. That is not so small: on Mali it [overfills the registers](#what-compilers-say).
     - Painting the mask covers the picture with four samples, twice with ice (`LandLayer::record`): about 1 ms each (r).
 
 ## What compilers say
@@ -151,12 +150,13 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | the same without Moon, planets and stars | 49.9; 1 | 15.3; 1 | 2,008; 16 | 2,042; 16 | 1,742; 16 |
 | `globe.vert` | 9.9 + 10.4; 2 | 3.1 + 6 (3); 2 | 445 + 494; 12 | 464 + 512; 8 | 391 + 450; 12 |
 | `land.vert` | 22.5; 2 | 6.1; 2 | 993 + 993; 12 | 996 + 996; 8 | 828 + 828; 12 |
-| `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
+| `line.vert` | **359** (37); 1 | **365** (8); 1 | 1,042 + 1,640; 24 | 1,049 + 1,664; 32 | 952 + 1,470; 24 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
-- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory.
+- **Mali:** cycles, for one pixel or one corner on one core; then threads. In brackets, where memory takes longest: without memory. For lines (bold) the
+  registers are full, and numbers are written to memory and read again.
 - **Adreno:** instructions; then registers, of four numbers each. A 740 has the same as a 730, a 750 one instruction more at times.
 - **The Moon looks dearer than it is.** Both sides of every branch are counted, and most of it is behind one: of its 192 instructions (SPIR-V, by day)
   every pixel goes through 43, for the light that it sends to the ground and to the air, one that shows the sky through 23 more, which find out that the
@@ -168,21 +168,15 @@ There is far more: other kinds of `globe.frag`, each unit by itself, bytes, wait
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
 of it:
 
-1. **Lines on Mali.** `line.vert` needed more numbers at a time than there are registers. 22 were in arrays that it read by a changing index. On a G52 it wrote
-   89 to memory and read 254, which took 359 cycles, and all its arithmetic 37; on a G610 it was 365 and 8. In the example, with the lines of Africa (38,265
-   corners), that made 7 ms out of 0.7 (r). Mended the same day: it has no arrays, keeps 50 numbers instead of 81, and none goes to memory
-   ([lines](parts/lines.md#room-for-64-numbers)). A corner that is seen goes through both halves now, 62 cycles on a G52, and one that is not only through the
-   first, 30. Left whole, as it had to be before (see 3 below), the program took 33 for either. Which is less depends on how many corners are seen, and no phone
-   was asked. On Adreno, where none went to memory before, it is a seventh to a fifth shorter, in 12 registers instead of 24 or 32.
+1. **Lines on Mali.** `line.vert` needs more numbers at a time than there are registers. 22 are in arrays that it reads by a changing index. On a G52 it writes
+   89 to memory and reads 254. In the example, with the lines of Africa (38,265 corners), that makes 7 ms out of 0.7 (r). Being mended.
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
-   ([aurora](parts/aurora.md#measured)). With planets or stars a G610 writes two again and reads one, which takes it 3 cycles, while its arithmetic
-   takes 20.5.
-3. **Mesa's compiler for Mali went down** with the first half of `line.vert`, on both Malis. What it was showed when parts of the program were taken away until
-   it passed: four ways out (`return`) before a loop. glslc puts all of such a program into a `switch` with nothing but a default case, and the compiler ends
-   at a null pointer: it looks for the way into a block that has none. With ifs around the rest it makes both halves. Mended the same day, and
-   `e2e_no_program_for_corners_is_left_before_its_end` looks at all programs for corners. It never said anything about phones, which have Arm's compiler, but
-   some small computers with a Mali have Mesa's.
+   ([aurora](parts/aurora.md#measured)). With planets or stars on a G610 writes two again and reads one, which are 3 of its 20.5 cycles, at the same
+   time as others.
+3. **Mesa's compiler for Mali goes down** with the first half of `line.vert`, why is not known. The numbers above are of the whole program
+   (`BIFROST_MESA_DEBUG=noidvs`). It says nothing about phones, which have Arm's compiler, but some small computers with a Mali have Mesa's. To be tried again
+   when lines are mended.
 4. **Adreno works out every corner of the land twice**, to sort triangles into tiles and to draw them. The second half cannot be shorter, for the program says
    nothing but where a corner is. So what is saved in `land.vert` or by fewer corners (11) counts double there. Mali does it once.
 5. **More than a quarter of what an Adreno 618 has to do by day is to wait:** 385 of 1,372 instructions are `nop`. (On a 730 it is 223 of 1,213.)
@@ -212,57 +206,40 @@ What it is worth:
 - **It is another compiler than a phone's.** Those of Arm and Qualcomm are closed, and may do better or worse.
 - **A loop counts once,** however often it is run, and so do both sides of a branch. So the programs with air cost more than this, the more the higher the
   tier.
-- **What is the same for all pixels costs more here than on a phone with a Mali.** Mesa's compiler for Mali works out for every pixel again what follows from
-  push constants alone, and reads a uniform block from memory. Arm says of its own drivers that most of such sums are made once for a draw call, and that
-  uniforms are in registers before a program begins: 128 bytes of them are its rule of thumb, push constants and blocks alike, but no array that a changing
-  index picks from ([Arm][arm], "Uniform subexpressions", "Uniforms"). It names no GPU and no driver for that. [Mesa][pan-ir] knows of 512 bytes of such
-  registers in all Bifrost and Valhall GPUs. They hold a program's constants, too, and what does not fit is read by every pixel ([Arm][moc-registers]).
 - **What it is good for:** to compare two versions of a program, to see which unit has the most to do, and whether the registers are enough. How many of those
   there are does not depend on the compiler.
 
 ## How many numbers a program keeps
 
-A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 for each of two that it works on side by side (its two threads). Arm says the same of its own
-compiler ([its guide][moc-threads]; the newest, Mali-G2, has 128, and loses threads in smaller steps). What does not fit goes to memory and comes back, and such
-a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are alive where most
-of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
+A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 for each of two that it works on side by side. What does not fit goes to memory and comes
+back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
+alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
 
-| program | at a time | threads on a G52, a G610 | what for |
-|---|---:|---:|---|
-| `globe.vert` | 30 | 2, 2 | where a point of light is, how large and how bright; without any 8 |
-| `globe.frag` | 27 | 2, 1 | whatever is on, but for air and northern lights: most where it goes through the Moon's rows, one after another (side by side it was 35); without the Moon 25, where it looks for the graticule |
-| `globe.frag` with air | 53 | 1, 1 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
-| `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is; later, on the way through the air, 55 |
-| `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
-| `cover.vert` | 2 | 2, 2 | |
-| `cover.frag` | 0 | 2, 2 | |
-| `line.vert` | 50 | 1, 1 | both ends of an edge, and the planes that cut it off at the sides of the picture |
-| `line.frag` | 38 | 2, 2 | it works out four distances at a time, and how each changes from pixel to pixel |
-| `name.vert` | 17 | 2, 2 | |
-| `name.frag` | 10 | 2, 2 | |
+| program | at a time | what for |
+|---|---:|---|
+| `globe.vert` | 30 | where a point of light is, how large and how bright; without any 8 |
+| `globe.frag` | 27 | whatever is on, but for air and northern lights: most where it goes through the Moon's rows, one after another (side by side it was 38) |
+| `globe.frag` with air | 42 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; 38 without the Moon |
+| `globe.frag` with northern lights | 56 | on the way through the northern lights 54, and where in the picture the pixel is |
+| `land.vert` | 32 | |
+| `cover.vert` | 2 | |
+| `cover.frag` | 0 | |
+| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
+| `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
+| `name.vert` | 17 | |
+| `name.frag` | 10 | |
 
-**The limit is 20.** A program that keeps more is named in the test with its number, and the test fails when that number changes, whether it goes up or down.
-Up to there every program that was tried has two threads. This line does not follow from anything. It was found by trying, with Mesa's compiler, 270 programs:
-the engine's own, as they were and as they are, and forms of `globe.frag` that were made only for this.
-
-| numbers at a time | programs | with two threads on a G52 | on a G610 | that write to memory |
-|---:|---:|---:|---:|---:|
-| 0 to 20 | 40 | 40 | 40 | 0 |
-| 23 to 28 | 29 | 18 | 5 | 0 |
-| 30 to 38 | 11 | 11 | 11 | 0 |
-| 48 to 55 | 173 | 0 | 0 | 0 |
-| 56 | 7 | 0 | 0 | 5, on the G610 |
-| 58 | 4 | 0 | 0 | 0 |
-| 74 and 81 | 6 | 0 | 0 | 6 |
-
-Between 20 and 50 the number does not decide it, but how well the compiler gets by: of 10 programs with 24 numbers four have one thread on a G52, and
-`line.frag` has two with 38. More than 60 do not fit at all, for a few registers hold what the GPU itself has to say. Just below that it is the compiler again:
-the night with planets or stars keeps 56, and on a G610 it writes two to memory and reads one, where a form of the night with 58 wrote none. Nor does one with
-55, which has in one number instead of two where in the picture the pixel is. It takes as many cycles as before, 20.5, so the program was left as it is.
+A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32: the most that each of two could have, and no
+promise that there will be two (see below). What keeps more is named in the test with its number, and the test fails when that number changes, whether it goes
+up or down.
 
 This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
-and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word. A
-number that need not be exact (`mediump`) counts as half of one, as two of them go into a register. No program has such numbers yet.
+and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
+They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. The limit has been tried from both sides:
+the globe's program with northern lights did not spill in a form with 58, and did with 74. About threads the count says little. Of ten forms of
+`globe.frag` without air that were tried, with 23 to 27 numbers, Mesa's compiler found room for two threads in five on the G52 and in one on the G610, and
+fewer numbers did not decide it: 25 and 24 had one where 27 had two. `line.frag` has two on both, with 38. A number that need not be exact (`mediump`) counts
+as half of one, as two of them go into a register. No program has such numbers yet.
 
 ## Memory on the chip, and what would silently break its use
 
@@ -281,22 +258,16 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 | GPU, driver | bug | here |
 |---|---|---|
 | PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | **720 and 1080 are none.** Round down, after the swap in 6 |
-| Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too ([lines](parts/lines.md#budget-asserted-by-tests)) |
-| Adreno | `pow()` can crash the compiler (D) | None. The programs write `exp2(y * log2(x))`, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)). It costs the same: when it came, 24.46 cycles by day on a Mali-G52 instead of 24.50, and 2,018 instructions at night on an Adreno 618 instead of 2,017 |
-| Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | None. Three places in `land.vert` and `line.vert` ask for `x < 1u` now, and a test looks for others ([spirv](parts/spirv.md#tests)) |
-| Adreno 5xx, or old | a colour mask of 0 is not always obeyed (P) | One, while land is counted. It stays (see below) |
+| Adreno | a pass in which nothing is drawn does not resolve (D) | Possible: lines in sight, but no land. Paint the mask then, too |
+| Adreno | `pow()` can crash the compiler (D) | Five in `globe.frag`. `exp2(y * log2(x))` with x above 0 costs the same |
+| Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | Possible: `land.vert`, `line.vert`. Write `x < 1u` |
+| Adreno 5xx, or old | a colour mask of 0 is not always obeyed (P) | Possible: `create_count_pipeline` has one. Blend with factors 0 and 1 instead |
 | Adreno | branches in loops, and large blocks, can crash the compiler (D) | Not known: `main` of `globe.frag`. Compile all tiers there early |
-| Mali, PowerVR | wrong conversions and branches; wrong `switch` (D) | Not known: `name.vert`, `land.vert`. No program for corners has a `switch` any more, not even one made of early returns, and a test looks for them ([spirv](parts/spirv.md#tests)) |
+| Mali, PowerVR | wrong conversions and branches; wrong `switch` (D) | Not known: `name.vert`, `land.vert`; early returns become a `switch` |
 
 D is [Dawn's list][dawn], P that of PPSSPP ([page][ppsspp-bugs], [source][ppsspp]). Dawn applies most to every version of a driver, so newer ones may be free
 of them. Not hit, and best kept so: two threads that compile at once (PowerVR), `discard` with the stencil on (Mali, Adreno), reading what the same part writes
 (Adreno, PowerVR), unsigned division (PowerVR), and dynamic rendering, which has faults on Mali before r52 and Adreno before 512.801 ([ANGLE][angle]).
-
-**The colour mask of 0 stays** (`create_count_pipeline` in `layer.rs`). The bug was found where a [depth test
-fails](https://github.com/hrydgard/ppsspp/issues/10421). While land is counted no test can fail, and there is no program for pixels whose colour could be
-written; `e2e_the_mask_lives_inside_of_a_pass` asks for both. PPSSPP goes round it by blending with factors 0 and 1. That draws the same pictures here, too, but
-it tells a GPU to read and write a colour for every triangle that is counted, and what that costs has been measured on none. A driver that draws with the CPU
-does not say: of eight pairs of times for a picture, five were shorter with blending, by up to 16%, and three longer, by up to 11%.
 
 ## Right as it is
 
@@ -325,9 +296,6 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 [img]: https://docs.imgtec.com/performance-guides/graphics-recommendations/html/topics/introduction.html
 [khronos]: https://docs.vulkan.org/samples/latest/samples/performance/README.html
 [moc]: https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/accelerating-shader-programs-with-mali-offline-compiler-7
-[moc-registers]: https://documentation-service.arm.com/documentation/101863/2026-7/Using-Mali-Offline-Compiler/Performance-analysis/Resource-usage?lang=en&rev=2026.7-00
-[moc-threads]: https://documentation-service.arm.com/documentation/101863/2026-7/Arm-GPU-pipelines/Arm-Valhall-and-5th-Generation-architectures/Arm-Valhall-and-5th-Generation-thread-occupancy-breakpoints?lang=en&rev=2026.7-00
-[pan-ir]: https://fuchsia.googlesource.com/third_party/mesa/+/main/src/panfrost/util/pan_ir.h
 [ppsspp]: https://github.com/hrydgard/ppsspp/tree/master/Common/GPU/Vulkan
 [ppsspp-bugs]: https://www.ppsspp.org/docs/articles/vulkan-driver-bugs
 [profile]: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Profiles/main/profiles/VP_ANDROID_baseline_2021.json

@@ -1,9 +1,0 @@
-# A relation says no more than that there is a building, and the way round it how high it is. It is
-# as high as any.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
---- find
-said.map_or(self.said, |way| self.said.or(&areas[way].said))
---- replace
-said.map_or(self.said, |_| self.said)
---- end

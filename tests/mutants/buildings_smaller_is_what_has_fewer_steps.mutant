@@ -1,8 +1,0 @@
-# A hall in a tile with long steps counts as smaller than a house in one with short ones.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
---- find
-size(building) as f64 / (steps * steps)
---- replace
-size(building) as f64
---- end

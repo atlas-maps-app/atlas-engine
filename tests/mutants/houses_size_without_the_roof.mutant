@@ -1,8 +1,0 @@
-# How large a building is goes by where its walls end. A tent has none.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test houses e2e_what_is_large_in_any_way
---- find
-self.roof.rises.iter().copied().chain(nodes).fold(0, i16::max)
---- replace
-self.roof.rises.iter().copied().chain(nodes).fold(0, i16::min)
---- end

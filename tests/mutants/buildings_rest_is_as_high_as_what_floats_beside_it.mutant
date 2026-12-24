@@ -1,8 +1,0 @@
-# What is left is as high as a bridge beside it, which does not stand on the ground.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-part.heights[0] <= bottom && part.heights[1] > bottom
---- replace
-part.heights[1] > bottom
---- end

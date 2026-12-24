@@ -1,13 +1,11 @@
-# The path towards the sun is marched to its end although the planet blocks it, and
-# the result thrown away: the same picture, and a night frame at more than twice
-# its cost.
+# How deep the air is towards the sun is worked out also where the planet is in the way, and
+# the result thrown away: the same picture, and a night frame at @@ its cost.
 file: shaders/globe.frag
 killed-by: -p e2e --test timing e2e_a_night_frame_costs_far_less_than_a_day_frame
 --- find
-    if (!lit) {
-        return vec3(0.0); // nobody uses the depth of a blocked path
-    }
-    float t1
+                    if (!dark(over)) {
+                        vec3 to_light = depth_to_light(p, to, k_sun, over, there.xy);
 --- replace
-    float t1
+                    vec3 to_light = depth_to_light(p, to, k_sun, over, there.xy);
+                    if (!dark(over)) {
 --- end

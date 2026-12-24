@@ -1,8 +1,0 @@
-# A gabled roof across a house is as high as one along it, so it is half as steep.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_begin_and_end
---- find
-let across = || wide(outline, self.across(outline));
---- replace
-let across = || if self.kind == Kind::Gabled { short() } else { wide(outline, self.across(outline)) };
---- end

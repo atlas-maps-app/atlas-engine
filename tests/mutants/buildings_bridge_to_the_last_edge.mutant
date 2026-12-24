@@ -1,8 +1,0 @@
-# A hole takes any edge to the west of it for the first one, also one that is behind another.
-file: crates/atlas_buildings/src/triangles.rs
-killed-by: -p atlas_buildings --test prisms
---- find
-if is_there && first.is_none_or(|(near, _)| far[0] * near[1] < near[0] * far[1]) {
---- replace
-if is_there {
---- end

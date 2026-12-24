@@ -1,8 +1,0 @@
-# What is larger than 5 km does not find its parts.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
---- find
-const WIDEST: f64 = 0.004;
---- replace
-const WIDEST: f64 = 0.0004;
---- end

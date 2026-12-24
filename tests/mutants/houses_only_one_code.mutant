@@ -1,9 +1,0 @@
-# What does not occur has no code. So a symbol that is alone in its table gets the only one there is,
-# and half of all codes mean nothing.
-file: assembler/src/buildings/file.rs
-killed-by: -p atlas_assembler --lib codes_are_as_short
---- find
-counts.iter().enumerate().map(|(i, n)| (*n, vec![i])).collect();
---- replace
-counts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(i, n)| (*n, vec![i])).collect();
---- end

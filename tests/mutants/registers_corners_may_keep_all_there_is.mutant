@@ -1,8 +1,0 @@
-# Only programs for pixels have to leave room for two.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib too_much_is_an_error_unless_it_is_named
---- find
-            None if *keeps > ROOM_FOR_TWO => wrong.push(
---- replace
-            None if *keeps > ROOM_FOR_TWO && program.contains(".frag") => wrong.push(
---- end

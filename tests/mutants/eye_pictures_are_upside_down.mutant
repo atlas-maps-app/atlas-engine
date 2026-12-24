@@ -1,8 +1,0 @@
-# The rows of a picture come from below.
-file: tests/e2e/src/eye.rs
-killed-by: -p e2e --test eye e2e_a_picture
---- find
-(0..view.height).flat_map(|y|
---- replace
-(0..view.height).rev().flat_map(|y|
---- end

@@ -1,9 +1,0 @@
-# Whoever wants to know what there is learns nothing while a server takes its time, though it is on the disk.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_what_was_kept_is_shown_without_asking
---- find
-        around.tell(&self.told);
-
---- replace
-
---- end
