@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: glare_drowns_the_phase,glare_of_points_as_published,moon_glare_as_if_there_were_no_air,moon_glare_as_wide_on_any_screen,moon_glare_flashes_beside_the_viewer,moon_glare_from_the_middle_of_its_disc,moon_glare_goes_out_before_it_is_beside_the_viewer,moon_glare_gone_far_from_the_earth,moon_glare_no_further_than_that_of_a_point,moon_glare_of_a_crescent_that_has_set,moon_glare_of_a_full_one,moon_glare_of_a_point,moon_glare_of_what_the_screen_shows,moon_glare_only_while_it_is_in_the_picture,moon_glare_sets_at_once,moon_glare_stays_after_it_has_set,moon_glare_that_nobody_sees_is_sent,moon_glare_with_a_bright_spot,planets_as_wide_on_any_screen,planets_beside_themselves,planets_blue_where_they_are_red,planets_fainter_in_corners,planets_measured_where_the_earth_is_a_ball,planets_upside_down,points_counted_from_the_corner,points_glare_as_far_as_its_red,points_glare_cut_off,points_glare_ends_with_an_edge,points_glare_from_behind_the_moon,points_glare_looked_for_nearby,points_glare_stays_white,points_glare_through_the_earth,points_glare_through_the_thickest_air,points_no_glare_near_the_moon,points_not_seen_cover_the_screen,points_rays_of_their_own,points_without_a_glare,registers_a_loop_hands_nothing_on,registers_a_result_is_new_wherever_ways_meet,registers_the_first_half_says_the_rest_as_well,registers_the_second_half_says_where_as_well,registers_what_is_handed_on_does_not_wait,relief_light_follows_the_sun,relief_light_from_above,relief_light_from_ten_degrees_beside,relief_light_from_the_lower_right,relief_light_from_the_upper_right,stars_behind_the_camera,stars_not_seen_cover_the_screen,stars_without_their_colours
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
