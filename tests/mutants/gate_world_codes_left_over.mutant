@@ -1,8 +1,0 @@
-# A table with codes that no symbol has is let in: some bits would mean nothing.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_codes_that_do_not_fit_together_are_refused
---- find
-if at != 1 << LONGEST {
---- replace
-if at > 1 << LONGEST {
---- end

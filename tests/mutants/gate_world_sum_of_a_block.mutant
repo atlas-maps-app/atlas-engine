@@ -1,8 +1,0 @@
-# The sum of a block is read and not compared.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_damaged_block_is_refused
---- find
-} else if sums::crc32(bytes) ^ self.number() != self.place.sum {
---- replace
-} else if sums::crc32(bytes) ^ self.number() != self.place.sum && bytes.is_empty() {
---- end

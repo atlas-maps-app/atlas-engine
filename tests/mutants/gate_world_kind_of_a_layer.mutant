@@ -1,8 +1,0 @@
-# Lines are read as areas.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_layer_of_another_kind_keeps_nobody_from_the_others
---- find
-let out = if self.layer.kind == Layer::AREAS {
---- replace
-let out = if self.layer.kind <= Layer::LINES {
---- end

@@ -1,8 +1,0 @@
-# What stands in the last eight bytes is not looked at.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_nothing_is_left_over_behind_a_block
---- find
-if !whole || self.b.bits != 0 || !input.ends_with(&[0; 8]) {
---- replace
-if !whole || self.b.bits != 0 {
---- end

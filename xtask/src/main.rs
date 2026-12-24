@@ -18,8 +18,6 @@
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
-//!   cargo run -p xtask -- world FILE             put all areas and lines into one file, in blocks
-//!   cargo run -p xtask -- world --check FILE     prove that it was made of them
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -36,7 +34,6 @@ mod names;
 mod phones;
 mod system;
 mod validate;
-mod world;
 
 use atlas_land::paint;
 use std::fmt::Write as _;
@@ -71,10 +68,9 @@ fn main() {
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
-        ["world", ref options @ ..] => world::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
             );
             std::process::exit(2);
         }

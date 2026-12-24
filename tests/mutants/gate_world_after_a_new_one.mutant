@@ -1,8 +1,0 @@
-# After a new corner the symbols are read as if a known one had been before.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-ON + usize::from(known)
---- replace
-ON + usize::from(known || n > 0)
---- end

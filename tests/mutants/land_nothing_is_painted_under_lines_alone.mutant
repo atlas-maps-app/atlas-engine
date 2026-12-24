@@ -1,0 +1,9 @@
+# In a picture with lines and no area nothing is drawn in the part of the pass that makes the mask. Some
+# drivers may not hand on what is in the samples then.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test lines_life e2e_a_frame_with_lines_is_these_commands_in_this_order
+--- find
+            let nothing = frame.tile_count() == 0;
+--- replace
+            let nothing = false;
+--- end

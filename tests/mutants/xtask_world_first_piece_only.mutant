@@ -1,8 +1,0 @@
-# What a block needs is what the largest of its pieces needs, and not all of them.
-file: xtask/src/world.rs
-killed-by: -p xtask what_comes_out_is_compared_with_what_went_in
---- find
-all.saturating_add(needs(&mut count, &read, i))
---- replace
-all.max(needs(&mut count, &read, i))
---- end

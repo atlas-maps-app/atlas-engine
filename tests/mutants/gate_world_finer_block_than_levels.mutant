@@ -1,8 +1,0 @@
-# Quarters in a block below are let in on a level that the layer does not have.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
---- find
-                if tile.level + 1 >= block.layer.levels {
---- replace
-                if tile.level >= block.layer.levels {
---- end

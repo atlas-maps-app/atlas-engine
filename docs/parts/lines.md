@@ -134,6 +134,14 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | push constants | 104 bytes more, and 20 for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
+Lines can be in sight without any area, but hardly ever are: in 10 of 14,071 random pictures with
+lines at 1280 x 720, and in 1 of 11,644 at 1080 x 2400. Then what paints the land runs all the same,
+one draw and one program, and has nothing to paint. If nothing were drawn in the part of the pass
+that makes the mask, the globe might take anything for land: on Adreno a pass in which nothing is
+drawn does not hand on its samples (`vulkan_add_work_to_empty_resolve_pass` in [the list of what Dawn
+goes round in drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)).
+Whether that is so for one part of a pass, too, is not known.
+
 | only while the engine has a land with lines | |
 |---|---|
 | corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |

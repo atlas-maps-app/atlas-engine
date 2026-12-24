@@ -1,8 +1,0 @@
-# A tile on a face that the cube does not have is the first one of something else.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
---- find
-let is_one = tile.face < FACES && tile.level
---- replace
-let is_one = tile.level
---- end

@@ -36,11 +36,6 @@ which says how much of the ground a pixel shows when the line begins to be seen 
 First come those of lines that are drawn as a whole, then dashes, and both stand in the order of
 their ranks: what is seen from farthest away first.
 
-**What is in one tile** can be a `Mosaic` or `Strokes` of its own: it begins with the four quarters
-of that tile where another begins with the six faces, and promises the same. That is how
-[one file for the Earth](store.md) is read piece by piece. A `Builder` can make one after the other in
-memory that it takes once (`with_room`, then `begin` for each).
-
 **Heights in tiles** (`heights`) have [a document of their own](heights.md). A `Grid` has 129 x 129
 heights of the ground, and between them two triangles in each cell (`Grid::ground`). `finer` says what
 is to be expected of a tile when the one is known that it is a quarter of. The assembler and the reader

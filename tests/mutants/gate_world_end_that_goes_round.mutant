@@ -1,8 +1,0 @@
-# A chain that ends with its first corner can be told in two ways.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
---- find
-(END, _) if n < 2 || chain[0] != chain[n - 1] => break,
---- replace
-(END, _) => break,
---- end

@@ -1,8 +1,0 @@
-# The words in the next part of a list are not read from its beginning on.
-file: crates/atlas_store/src/parts.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-(part, at, left) = (self.next[part as usize], 0, left - n);
---- replace
-(part, at, left) = (self.next[part as usize], at % 7, left - n);
---- end

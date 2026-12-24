@@ -1,8 +1,0 @@
-# The first pieces of a block see what is above them as if each were the lower left quarter.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
---- find
-let q = (i + 8 - first) % 4;
---- replace
-let q = if i < first { 0 } else { (i - first) % 4 };
---- end

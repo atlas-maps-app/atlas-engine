@@ -1,8 +1,0 @@
-# The corners are forgotten that the edges of outlines get on the last level.
-file: crates/atlas_land/src/size.rs
-killed-by: -p atlas_land --test size e2e_words_are_counted_as_they_are_made
---- find
-if level + 1 == mosaic.levels() { LONGEST } else { f64::INFINITY }
---- replace
-if level == mosaic.levels() { LONGEST } else { f64::INFINITY }
---- end

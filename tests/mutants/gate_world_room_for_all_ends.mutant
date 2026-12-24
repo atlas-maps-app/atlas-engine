@@ -1,8 +1,0 @@
-# More memory is asked for than is taken, if there are more outlines than places on a border.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_more_outlines_than_places_on_a_border_need_no_room_for_all_ends
---- find
-mosaic::ENDS.min(areas.chains.saturating_mul(2))
---- replace
-areas.chains.saturating_mul(2)
---- end

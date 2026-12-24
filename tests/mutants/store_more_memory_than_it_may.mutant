@@ -1,8 +1,0 @@
-# More memory is taken than the caller allows.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_a_store_takes_what_it_says_or_nothing
---- find
-if Self::memory(layers, limits) > limits.memory.min(isize::MAX as usize) as u64 {
---- replace
-if Self::memory(layers, limits) > isize::MAX as u64 {
---- end

@@ -1,8 +1,0 @@
-# A store is made in which the largest block never has room.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_a_store_takes_what_it_says_or_nothing
---- find
-if limits.blocks == 0 || !Parts::has_room(limits.words, largest.words) {
---- replace
-if limits.blocks == 0 {
---- end
