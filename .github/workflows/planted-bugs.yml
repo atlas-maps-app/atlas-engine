@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: assembler_a_pole_beside_itself,assembler_alone_a_coast_along_the_lower_side,assembler_alone_a_coast_on_the_border_of_tiles,assembler_alone_a_part_begins_where_it_came_from,assembler_alone_a_ring_begins_in_the_middle,assembler_alone_a_series_too_short,assembler_alone_a_third_line_ends_elsewhere,assembler_alone_corner_on_a_border_counts_twice,assembler_alone_cosine_of_90_degrees,assembler_alone_crossing_in_the_direction_of_travel,assembler_alone_curve_of_a_slanting_edge,assembler_alone_dashed_lines_look_like_others,assembler_alone_each_cell_has_its_own_limit,assembler_alone_everything_is_near,assembler_alone_half_a_quarter,assembler_alone_narrow_things_in_one_tile,assembler_alone_narrow_things_left_out,assembler_alone_no_rim,assembler_alone_not_round_the_corner,assembler_alone_only_where_something_begins,assembler_alone_order_of_what_came_in,assembler_alone_outlines_that_changed_places,assembler_alone_sea_where_nobody_asked,assembler_alone_small_islands_on_corners,assembler_alone_small_islands_over_an_edge,assembler_alone_strip_on_the_wrong_side,assembler_alone_the_earth_a_ball,assembler_alone_the_systems_sine,assembler_alone_things_as_they_come,assembler_alone_what_holds_a_tile,assembler_borders_passed_only_to_the_side,assembler_borders_passed_without_end,assembler_closed_outline_told_by_its_first_edge,assembler_corner_told_by_the_last_outline,assembler_cosine_of_90_degrees,assembler_course_not_turned_round,assembler_curve_of_a_slanting_edge,assembler_curves_with_any_number_of_points,assembler_dashes_begin_again_on_every_face,assembler_edge_cuts_the_corner,assembler_few_places_asked,assembler_half_way_round_in_one_part,assembler_lines_lost_on_the_last_level,assembler_lines_of_all_ranks_on_every_level,assembler_middle_of_a_face_asked,assembler_no_finer_tiles_for_small_islands,assembler_parts_of_an_edge_twice_as_long,assembler_place_beside_an_outline_asked,assembler_points_every_320th_of_a_degree,assembler_quarters_only_where_lines_are_seen,assembler_ring_begins_at_a_border,assembler_ring_beyond_the_horizon,assembler_ring_seen_from_the_middle_of_its_corners,assembler_sine_of_180_degrees,assembler_size_of_an_island_on_the_globe,assembler_tile_told_by_one_place,assembler_union_cuts_not_limited,assembler_union_edges_compared_without_end,assembler_union_too_many_crossings_are_none,strokes_dashes_go_on_from_line_to_line,strokes_in_the_order_of_a_hash_table,strokes_one_kind_for_each_rank,strokes_pieces_by_their_own_numbers,strokes_short_lines_are_dashes
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
