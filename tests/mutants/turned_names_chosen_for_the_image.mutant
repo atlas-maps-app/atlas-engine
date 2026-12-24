@@ -1,9 +1,0 @@
-# On a phone that lies on its side names are chosen for the image that is handed over, which is
-# upright: other ones, on top of each other, and none is where its town is.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned e2e_a_turned_display_has_the_same_names
---- find
-        names.emit(frame, view, settings.output);
---- replace
-        names.emit(frame, image, settings.output);
---- end

@@ -40,7 +40,7 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 831 layouts and constants, 474 field types, 90
+  real `vulkan_core.h`: 828 layouts and constants, 474 field types, 90
   function signatures. The release binary has about 570 KB on a Mac (`ci`
   refuses one over 600 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
@@ -107,12 +107,6 @@ dashed](docs/images/lines_himalaya.png)
   sleeps; in motion the quality follows the time the GPU needs, by a
   controller with a proven bound on how often it changes its mind. The exposure
   follows the light as eyes do ([docs/parts/window.md](docs/parts/window.md)).
-- **A package for Android phones**, without Gradle and without a line of Java, that **has never run on
-  a phone**. One finger takes the globe along, two come closer, turn the view and tilt it. All that is
-  different there (a window that comes and goes, a program that Android ends and begins anew where it
-  was, pictures drawn turned for the display, files that stay in the package) is tested here against a
-  stand-in for Android, in thousands of orders. On a phone it can measure itself, and writes what a
-  picture costs into the log ([docs/parts/android.md](docs/parts/android.md)).
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
@@ -129,8 +123,8 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **967 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1882 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **862 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1664 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
@@ -172,6 +166,8 @@ cargo run -p xtask -- mutants
 - [docs/TESTING.md](docs/TESTING.md)
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
   choice of language.
+- [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as
+  that can be said without one.
 - [docs/parts/](docs/parts): one document per part.
 - [docs/port/streets-gl.md](docs/port/streets-gl.md): what will be ported from
   streets.gl, and what will not.

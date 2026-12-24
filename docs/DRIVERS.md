@@ -10,11 +10,12 @@ real GPU.
 
 | driver | where | status |
 |---|---|---|
-| SwiftShader (CPU, Vulkan 1.3) | development machine | every test runs on it |
+| SwiftShader (CPU, Vulkan 1.3) | development machine; GitHub's machines, Linux on Intel | every test runs on it here, and there the tests that have to notice the planted bugs ([testing](TESTING.md#on-other-machines)) |
 | lavapipe (CPU, Mesa 25.2.8, Vulkan 1.4) | GitHub's machines, Linux on Intel and on ARM | every test but those of windows runs on it after every push ([testing](TESTING.md#on-other-machines)) |
 | KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
-| Android drivers (Mali, Adreno, PowerVR, ...) | devices | **never run**. What Android itself does between a program and its driver is played by the tests ([android](parts/android.md)) |
+| PanVK (Mali) and Turnip (Adreno), Mesa 25.2.8 | GitHub's machines, Linux on ARM, with GPUs that are only played | they compile the engine's programs and say what these cost ([phones](PHONES.md#what-compilers-say)); nothing can be drawn there |
+| Android drivers (Mali, Adreno, PowerVR, ...) | devices | never run; the code type-checks for `aarch64-linux-android` |
 
 The development machine is a virtual Mac. Its only Metal device is the
 paravirtual one, which reports Metal families up to Apple5 and neither Metal 3
@@ -25,21 +26,6 @@ here on 2026-12-23. It opens, and has no device: the engine says "no Vulkan devi
 with a graphics queue" when it enters the driver directly, and that
 `vkEnumeratePhysicalDevices` failed (-3) through the SDK's loader. It can only draw
 on a physical Apple silicon Mac.
-
-## Known of phones' drivers
-
-What others have found, who have met more phones than this engine, which has met none. Only what it does
-something about is listed here.
-
-- **PowerVR before 1.386.1368**: images of a swapchain are garbage if they are not so many times 32
-  pixels wide. PPSSPP found this on an Honor 7S and rounds the width down for those drivers (**read in
-  source**, [17]). So does this engine (`surface::width_for_driver`), and Android stretches the picture to
-  its window (**read in source**, [13]).
-- **Times of 0.** Dawn, the WebGPU of Chrome, found that the GPUs of "various Android devices" report that
-  they have worked for no time at all, or for suspiciously little, if they are asked inside of a render pass,
-  and that it is much better outside (**read**, [18]). This engine asks outside, and takes a 0 for no answer
-  (`FrameStats::gpu_ns`). Else the quality of the pictures would climb as if there were time for anything.
-  What is too little but not 0 would go unnoticed.
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 
@@ -187,6 +173,3 @@ here; later versions may differ.
     docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html
 15. Dolby, Dolby Vision for games: professional.dolby.com (page dated 2025)
 16. Rattle: github.com/anthropics/rattle
-17. PPSSPP, read on 2026-12-24: github.com/hrydgard/ppsspp (`Common/GPU/Vulkan/VulkanContext.cpp`, issues
-    11743 and 15773)
-18. Dawn, commit 14aabfca88e5: dawn.googlesource.com/dawn/+/14aabfca88e5956630dc96ce06ef0c8eefd4afe5

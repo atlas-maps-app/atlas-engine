@@ -1,9 +1,0 @@
-# Whoever has asked for a quality and then lets the program choose gets the cheapest one
-# first.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_quality_begins_low
---- find
-    let first = if app.window.is_handheld() && !app.args.tier_given { 0 } else { app.args.tier.min(MAX_TIER) };
---- replace
-    let first = if app.window.is_handheld() { 0 } else { app.args.tier.min(MAX_TIER) };
---- end

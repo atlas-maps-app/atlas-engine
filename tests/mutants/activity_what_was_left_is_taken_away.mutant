@@ -1,9 +1,0 @@
-# Whoever looks at what was left takes it away. If Android ends the program before it has
-# drawn a picture, nothing is left the next time.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android leaves_what_the_program_has_kept
---- find
-        Some(self.shared.lock().for_later.clone()).filter(|kept| !kept.is_empty())
---- replace
-        Some(core::mem::take(&mut self.shared.lock().for_later)).filter(|kept| !kept.is_empty())
---- end

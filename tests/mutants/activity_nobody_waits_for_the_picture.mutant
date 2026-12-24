@@ -1,9 +1,0 @@
-# The system asks for a picture and goes on without it: people see an old one stretched,
-# or nothing.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android has_a_picture_when_the_system_asks
---- find
-    while state.shown < this && !state.over {
---- replace
-    while state.shown > this && !state.over {
---- end

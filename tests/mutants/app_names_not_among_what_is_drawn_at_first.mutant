@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test names e2e_window_at_rest_shows_what_a_key_switches
 --- find
-        features: named(land::present(wanted, land.as_ref()), names.as_ref()),
+        features: named(land::present(args.features, land.as_ref()), names.as_ref()),
 --- replace
-        features: land::present(wanted, land.as_ref()),
+        features: land::present(args.features, land.as_ref()),
 --- end

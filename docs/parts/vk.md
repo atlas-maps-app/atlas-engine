@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 827 entries today. This catches a field at the
+entry, in both directions: 872 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (474 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (500 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (90 today) and
+declarations go to `abi/signatures.txt` (92 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -141,18 +141,9 @@ structures say are not looked at. For the frames the engine records they are
 asserted from the journal instead, and a real validation layer looks at them when
 `xtask validate` is run (`docs/TESTING.md`).
 
-### Android, played
-
-`src/trace/android.rs` stands before the driver and does what Android's own part of
-Vulkan does with a native window: it offers its kind of surface, says what a phone would
-say of the window, turns what it shows, and writes down among the broken rules what is
-done with a window that is gone. A test that wants to be on Android says so before it
-opens a driver (`enter`). What it plays, and where it could differ, is in
-[android](android.md#the-stand-in).
-
 ### Journal and answers
 
-Three more tools in the same builds:
+Four more tools in the same builds:
 
 - **The journal** (`src/trace/journal.rs`) writes down every command with all of
   its arguments, structures and what they point to included, handles numbered
@@ -165,8 +156,8 @@ Three more tools in the same builds:
   call fails, that present is suboptimal, the surface is 0 pixels wide. A CPU
   driver without a window says none of this by itself. A device command can be
   missing, and what the driver reports can be changed after the fact: limits,
-  queue families, memory types, surface formats, the number of swapchain images,
-  the times that the GPU has written down (`change_reports`). A made-up number never makes the driver write more than
+  queue families, memory types, surface formats, the number of swapchain images
+  (`change_reports`). A made-up number never makes the driver write more than
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
   how many calls to let through, how many to answer, and what). The shipping program does
@@ -175,6 +166,12 @@ Three more tools in the same builds:
   the driver, which can be given another one instead. So the tests see what is
   compiled, and can compare its pictures with those of the program it was made of
   (`tests/e2e/tests/programs.rs`).
+- **Costs** (`src/trace/costs.rs`): what the driver's compiler has made of each pipeline's
+  programs, in its own numbers (`VK_KHR_pipeline_executable_properties`). The engine asks for
+  none of it. While somebody asks (`costs::ask`), the extension, its feature and a flag are added
+  on the way to the driver, which is asked for its numbers when the pipeline is there. So they
+  are those of the engine's own pipelines. The program `phones` of the tests makes a table of them
+  ([PHONES.md](../PHONES.md)). `ci` looks into the shipping program: it has no word of this.
 
 ## Known flaws
 

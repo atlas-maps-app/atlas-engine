@@ -2,9 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_exposure_follows
 --- find
-        fixed_exposure,
-        eyes:
+fixed_exposure: args.exposure_given.then_some(args.exposure),
 --- replace
-        fixed_exposure: fixed_exposure.or(Some(args.exposure)),
-        eyes:
+fixed_exposure: Some(args.exposure),
 --- end

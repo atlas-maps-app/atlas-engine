@@ -1,9 +1,0 @@
-# The angle across the picture is taken for as many times the one along it as its sides
-# are. That holds for the tangents of their halves only.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p e2e --test turned e2e_a_turned_view_looks_at_the_same_places
---- find
-            let across = (self.camera.fov_y * 0.5).tan() * f64::from(self.width) / f64::from(self.height);
---- replace
-            let across = (self.camera.fov_y * 0.5 * f64::from(self.width) / f64::from(self.height)).min(1.5).tan();
---- end

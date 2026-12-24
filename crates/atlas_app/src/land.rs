@@ -6,7 +6,6 @@ use atlas_engine::Engine;
 use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
-use atlas_window::Shipped;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -166,34 +165,25 @@ impl OnTheLand<'_> {
     }
 }
 
-/// What is in a file, if there is nothing wrong with it. (Where the program comes in a package, a
-/// name without a folder is that of a file in there.)
+/// What is in a file, if there is nothing wrong with it.
 pub fn read<T>(path: &Path, reader: Reader<T>) -> Result<T, String> {
     let mut file = Vec::new();
     let wrong = |why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
-    if let Some(shipped) = Shipped::open(path) {
-        shipped.take(LARGEST as u64).read_to_end(&mut file).map_err(|e| wrong(&e))?;
-    } else {
-        let about = std::fs::metadata(path).map_err(|e| wrong(&e))?;
-        if !about.is_file() {
-            return Err(wrong(&"not a file")); // from a pipe one might wait for ever
-        }
-        if about.len() > LARGEST as u64 {
-            return Err(wrong(&"too large"));
-        }
-        // (It may grow while it is read.)
-        std::fs::File::open(path).and_then(|f| f.take(LARGEST as u64).read_to_end(&mut file)).map_err(|e| wrong(&e))?;
+    let about = std::fs::metadata(path).map_err(|e| wrong(&e))?;
+    if !about.is_file() {
+        return Err(wrong(&"not a file")); // from a pipe one might wait for ever
     }
+    if about.len() > LARGEST as u64 {
+        return Err(wrong(&"too large"));
+    }
+    // (It may grow while it is read.)
+    std::fs::File::open(path).and_then(|f| f.take(LARGEST as u64).read_to_end(&mut file)).map_err(|e| wrong(&e))?;
     reader(&file, LARGEST).map_err(|refused| wrong(&refused))
 }
 
-/// A file that comes with the program. The package of a phone and an application bundle have it
-/// inside. Else it is next to the program, or where the repository has it, seen from where `cargo`
-/// puts programs.
+/// A file that comes with the program. An application bundle has it inside. Else it is next
+/// to the program, or where the repository has it, seen from where `cargo` puts programs.
 pub fn own_file(args: &Args, file: &str) -> Option<PathBuf> {
-    if Shipped::open(Path::new(file)).is_some() {
-        return Some(PathBuf::from(file));
-    }
     let folder = args.program.as_deref().and_then(Path::parent)?;
     let places: &[&str] = if args.bundled { &["../Resources"] } else { &[".", "../../assets"] };
     places.iter().map(|place| folder.join(place).join(file)).find(|path| path.is_file())

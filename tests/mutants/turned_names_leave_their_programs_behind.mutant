@@ -1,8 +1,0 @@
-# When the names go, only the program for a display that is not turned goes with them.
-file: crates/atlas_engine/src/names.rs
-killed-by: -p e2e --test turned e2e_names_have_a_program_for_each_way_a_display_is_turned
---- find
-        for programs in &mut self.programs {
---- replace
-        for programs in &mut self.programs[..1] {
---- end

@@ -1,9 +1,0 @@
-# A display that shows fewer pictures in a second than at first, to save power, or more, is not
-# noticed: what a picture may take stays what it was.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program quality_follows_the_display
---- find
-refresh_interval = 1.0 / app.window.refresh_rate(); // it changes there, to save power
---- replace
-refresh_interval += 0.0 * app.window.refresh_rate();
---- end

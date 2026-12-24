@@ -11,10 +11,6 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
   `CAMetalLayer`. No library beyond what comes with the system. The
   application owns the loop: `poll` hands over what has happened, `wait`
   sleeps until something does. There are no callbacks into Rust.
-- **Android** has a document of its own, [android](android.md): an activity, touch, and a
-  window that comes and goes. What a program asks of it is the same (`follow_surface`,
-  `wants_picture`, ...), and on a desk the answers are known when the program is built, so
-  that nothing of it is in the program there.
 - **Elsewhere** `Window::open` returns `Unsupported`.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
@@ -157,8 +153,9 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
 
-- **Only macOS has been seen.** Android's side has only run against a stand-in
-  ([android](android.md)).
+- **Only macOS.** Android needs an activity, touch input and pre-rotation;
+  the engine's side of it (`SurfaceSource::android`) type-checks and has never
+  run.
 - **Never run on a GPU.** The CPU driver copies each frame into the window.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to

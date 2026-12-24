@@ -1,9 +1,0 @@
-# Looking around forgets how the camera is banked: at the first touch of the sky the
-# horizon jumps.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch the_sky_stays_under_the_finger
---- find
-    let bank = DQuat::from_axis_angle(DVec3::Z, level_roll(camera).unwrap_or(0.0));
---- replace
-    let bank = DQuat::from_axis_angle(DVec3::Z, 0.0 * level_roll(camera).unwrap_or(0.0));
---- end

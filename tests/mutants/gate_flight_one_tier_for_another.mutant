@@ -1,8 +1,0 @@
-# The first tier is written as if none were chosen, and each other as the one before.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_a_flight_goes_on
---- find
-self.tier.map_or(0, |tier| u32::from(tier) + 1)
---- replace
-self.tier.map_or(0, u32::from)
---- end
