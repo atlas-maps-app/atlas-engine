@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/land.rs
 killed-by: -p atlas_app --test options e2e_rivers_and_borders_have_their_switches_and_their_files
 --- find
-        on_it.go_without(part, format!("{}: {why}", file.display()))?;
+        on_it.go_without(part, format!("{file}: {why}"))?;
 --- replace
         let _ = file;
         on_it.go_without(part, why.to_string())?;

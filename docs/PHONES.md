@@ -36,8 +36,8 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 
 ## Findings, the most important first
 
-Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` and `main.rs` in `crates/atlas_app/src`, `layer.rs` in `crates/atlas_gpu/src`, and what has no path here
-in `crates/atlas_engine/src`. If something has been done since, the last line of a finding says so.
+Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`, `layer.rs` in `crates/atlas_gpu/src`, and what has no path here in
+`crates/atlas_engine/src`. If something has been done since, the last line of a finding says so.
 
 1. **The air is worked out anew for every pixel.** Large.
    - **Where, why:** `main` in `globe.frag` marches along the ray, and from each step towards the sun (`sun_depth`). `ATMOSPHERE_TIERS` in
@@ -61,9 +61,10 @@ in `crates/atlas_engine/src`. If something has been done since, the last line of
    - **Remedy:** at the first start, and when the driver's version changes, draw a few pictures of 64 x 64 pixels with every program, compare, and switch off
      what fails. **Measure:** the tests' pictures on one phone each with PowerVR GE8320, PowerVR BXM-8-256, Adreno 610 or 619, Mali-G52 or G57.
 4. **The tier hangs on GPU times, which may be missing or wrong.** Large where that happens.
-   - **Where, why:** without times `sample_for_quality` (`fly.rs`) learns nothing, and a phone stays at the tier it began with, 2 (`parse_args` in `main.rs`):
-     130 to 215 ms per picture in the example. Times of 0 count (`busy_ticks` in `lib.rs`) and lead to tier 3. [Dawn][dawn-times] found times of 0 or far too
-     low inside of a pass on several Android devices, and good ones outside, where this engine takes them. [Qualcomm][qualcomm] wants them inside.
+   - **Where, why:** without times `sample_for_quality` (`fly.rs`) learns nothing, and a phone stays at the tier it began with, 2 (`parse_args` in
+     `crates/atlas_app/src/lib.rs`): 130 to 215 ms per picture in the example. Times of 0 count (`busy_ticks` in `lib.rs`) and lead to tier 3.
+     [Dawn][dawn-times] found times of 0 or far too low inside of a pass on several Android devices, and good ones outside, where this engine takes them.
+     [Qualcomm][qualcomm] wants them inside.
    - **Remedy:** a second sign that can only lower the tier: in motion, three pictures in a row more than 1.5 refreshes apart. Throw away times of 0. Start
      phones at tier 0. **Measure:** `timestampValidBits`, `timestampPeriod` and `gpu_ns` beside the profiler of the GPU's maker.
 5. **Programs are compiled in the middle of a flight, and not kept.** Medium to large: stutter.

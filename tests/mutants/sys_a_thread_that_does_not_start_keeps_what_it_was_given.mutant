@@ -1,0 +1,8 @@
+# A thread cannot start, and what it was given to work with is never given back.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test thread a_thread_that_cannot_start
+--- find
+            drop(unsafe { Box::from_raw(what) });
+--- replace
+            let _ = unsafe { &*what };
+--- end

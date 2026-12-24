@@ -34,6 +34,7 @@
 //! queues.
 
 use super::super::*;
+use alloc::{format, string::String, vec::Vec};
 use core::ffi::c_void;
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 

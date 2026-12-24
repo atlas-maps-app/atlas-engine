@@ -4,7 +4,9 @@
   bytes. Per-thread counters (`AllocScope`) make "this code path allocated
   exactly N times" testable under parallel tests, and `HeldScope` does the same
   for "it never held more than N bytes". A scope cannot leave the thread it
-  counts (the compiler refuses it).
+  counts (the compiler refuses it). The numbers of a thread are in a `PerThread`
+  ([the system](sys.md)), which takes memory for them from the system itself, so
+  that counting is never counted.
 - `FrameStats`: exact per-frame counts of what went to the CPU heap, across
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.

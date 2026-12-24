@@ -1,0 +1,9 @@
+# Two threads need the numbers for the first time at once. The slower one goes on with a key that
+# nobody will ask for again.
+file: crates/atlas_sys/src/memory.rs
+killed-by: -p atlas_sys --test per_thread
+--- find
+                Some(key_of(first))
+--- replace
+                Some(key)
+--- end

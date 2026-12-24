@@ -2,11 +2,11 @@
 //!
 //!   cargo run -p xtask -- shaders           compile shaders/*.{vert,frag} into Rust source
 //!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
-//!   cargo run -p xtask -- abi               regenerate the Vulkan ABI truth table from the C header
-//!   cargo run -p xtask -- android           type-check the engine for aarch64 Android
+//!   cargo run -p xtask -- abi               compare what is declared of Vulkan and of the systems with their C headers
+//!   cargo run -p xtask -- android           type-check the engine for Android, and link the program
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
-//!   cargo run -p xtask -- tests             the last step of that alone: every test in the ledger ran and passed
+//!   cargo run -p xtask -- tests             the last two steps of that alone: every test, and what ships
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
@@ -32,6 +32,7 @@ mod history;
 mod lines;
 mod names;
 mod phones;
+mod system;
 mod validate;
 
 use atlas_land::paint;
@@ -51,15 +52,15 @@ fn main() {
         ["shaders", "--check"] => check_shaders(&root),
         ["abi"] => {
             abi(&root);
-            Ok(())
+            system::write(&root)
         }
         ["android"] => {
             android(&root);
-            Ok(())
+            system::links(&root).map(|said| println!("{said}"))
         }
         ["mutants", ref options @ ..] => mutants::command(&root, options),
         ["ci"] => ci(&root),
-        ["tests"] => ledger::run_tests(&root).map(|found| println!("\ntests: {found}")),
+        ["tests"] => tests(&root),
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
@@ -112,6 +113,7 @@ fn ci(root: &Path) -> Result<(), String> {
     step("ledger is append-only", &|| ledger::check_against_git(root, no_git))?;
     step("no test and no mutant was ever deleted", &|| history::check(root, no_git))?;
     step("SPIR-V is what the shaders compile to", &|| check_shaders(root).map(|()| format!("{} modules identical", SHADERS.len())))?;
+    step("the system is declared as its headers do", &|| system::check(root))?;
     step("formatted, and no warnings in any build", &|| {
         run(cargo(root).args(["fmt", "--all", "--check"]));
         run(cargo(root).args(["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]));
@@ -131,6 +133,11 @@ fn ci(root: &Path) -> Result<(), String> {
     })?;
     step("Android type-check", &|| {
         android(root);
+        Ok("passed".into())
+    })?;
+    step("all that the program needs is there on Android", &|| system::links(root))?;
+    step("what ships, as it ships", &|| {
+        ships(root);
         Ok("passed".into())
     })?;
     step("tests", &|| ledger::run_tests(root))?;
@@ -682,11 +689,72 @@ fn c_fn_pointer(sig: &str) -> String {
 }
 
 fn android(root: &Path) {
-    // Type-checks every engine crate for 64-bit ARM Android. No linker or NDK
-    // needed for `check`; needs `rustup target add aarch64-linux-android`.
-    run(cargo(root).args(["check", "--target", "aarch64-linux-android", "-p", "atlas_engine", "-p", "atlas_app"]));
-    println!("android: aarch64-linux-android type-checks");
+    // Type-checks every engine crate for Android, on ARM and as in an emulator. No linker or
+    // NDK needed for `check`; needs `rustup target add aarch64-linux-android x86_64-linux-android`.
+    for target in ["aarch64-linux-android", "x86_64-linux-android"] {
+        run(cargo(root).args(["check", "--target", target, "-p", "atlas_engine", "-p", "atlas_app"]));
+        println!("android: {target} type-checks");
+    }
 }
+
+/// `tests`: that every test in the ledger ran and passed, and the program as it ships. That is tried, too, if
+/// a test has failed: whoever reads the log of another machine wants to know all of it.
+fn tests(root: &Path) -> Result<(), String> {
+    let found = ledger::run_tests(root);
+    if let Err(why) = &found {
+        eprintln!("{why}"); // now, for `ships` ends this program if something fails
+    }
+    ships(root);
+    println!("\ntests: {}; what ships passed as it ships", found?);
+    Ok(())
+}
+
+/// Runs the tests that start a program once more, with the ones that a release build makes. What cargo
+/// builds for tests has the standard library, unwinds when something fails, and is compiled in another
+/// way: none of that is so in what ships (docs/parts/sys.md).
+fn ships(root: &Path) {
+    let test = |package: &str| {
+        let mut test = cargo(root);
+        test.env("ATLAS_PROGRAMS", root.join("target/release")).args(["test", "-q", "-p", package]);
+        test
+    };
+    // Numbers, memory, files and threads. (Not linked as one piece, which takes minutes and changes
+    // nothing within a function.)
+    run(test("atlas_sys").args(["--release", "--config", "profile.release.lto=false", "--config", "profile.release.codegen-units=16"]));
+    // How a program begins and ends, by one that can be made to fail. Then `atlas` itself: its options and files, what it
+    // says to wrong ones, in a bundle and in a window.
+    for package in ["ends", "atlas_app"] {
+        run(cargo(root).args(["build", "--release", "-p", package]));
+        let mut test = test(package);
+        for name in STARTING.iter().filter_map(|file| file.split_once(&format!("/{package}/tests/"))?.1.strip_suffix(".rs")) {
+            test.args(["--test", name]);
+        }
+        test.arg("--").args(ANSWERED.iter().flat_map(|name| ["--skip", name]));
+        run(&mut test);
+    }
+}
+
+/// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
+/// with what is there.)
+const STARTING: [&str; 6] = [
+    "crates/atlas_app/tests/bundle.rs",
+    "crates/atlas_app/tests/names.rs",
+    "crates/atlas_app/tests/night.rs",
+    "crates/atlas_app/tests/options.rs",
+    "crates/atlas_app/tests/window.rs",
+    "tests/ends/tests/ends.rs",
+];
+
+/// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
+/// tests can do.
+const ANSWERED: [&str; 6] = [
+    "e2e_no_memory_for_the_land_is_said",
+    "e2e_no_memory_for_the_names_is_said",
+    "e2e_window_at_rest_shows_names_that_come_late",
+    "e2e_window_goes_on_when_the_names_cannot_come",
+    "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
+    "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
+];
 
 /// What libtest and cargo print about a test run.
 mod libtest {
@@ -1137,8 +1205,10 @@ mod mutants {
     }
 
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
-    /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.)
-    const OF_A_MAC: [&str; 4] = ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else"];
+    /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
+    /// and cosines, which other systems calculate alike whether one asks for both at once or not.
+    const OF_A_MAC: [&str; 5] =
+        ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else", "a_sine_and_its_cosine_are_stds_pair"];
 
     /// Those that this machine can judge, and the others with the reason. What is only on a Mac is not even
     /// compiled elsewhere, or [not looked at](OF_A_MAC). And where the shaders are compiled to other words
@@ -1390,21 +1460,25 @@ mod mutants {
             made.and_then(|()| fs::write(&path, bytes)).map_err(|e| format!("mutants: copy of {file}: {e}"))
         }
 
-        /// `cargo test <args>` in the copy.
+        /// `cargo test <args>` in the copy. `ships -p <package> ...` stands for `-p <package> ...` with
+        /// the program of that package as it ships, which is built before that.
         fn test(&self, args: &[String]) -> Result<(bool, String, String), String> {
-            let out = Command::new("cargo")
-                .current_dir(self.repo())
-                .arg("test")
-                .args(args)
-                .env("CARGO_TARGET_DIR", self.dir.join("target"))
-                .env("CARGO_TERM_COLOR", "never")
-                .env("CARGO_NET_OFFLINE", "true")
-                .env_remove("ATLAS_LEDGER_UPDATE")
-                .env_remove("RUST_TEST_NOCAPTURE")
-                .output()
-                .map_err(|e| format!("mutants: cannot start cargo: {e}"))?;
-            let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-            Ok((out.status.success(), text(&out.stdout), text(&out.stderr)))
+            let target = self.dir.join("target");
+            let cargo = |what: &str, args: &[&str], programs: Option<PathBuf>| {
+                let mut cargo = Command::new("cargo");
+                cargo.current_dir(self.repo()).arg(what).args(args).env("CARGO_TARGET_DIR", &target);
+                cargo.env("CARGO_TERM_COLOR", "never").env("CARGO_NET_OFFLINE", "true");
+                cargo.env_remove("ATLAS_LEDGER_UPDATE").env_remove("RUST_TEST_NOCAPTURE").env_remove("ATLAS_PROGRAMS");
+                programs.map(|folder| cargo.env("ATLAS_PROGRAMS", folder));
+                let out = cargo.output().map_err(|e| format!("mutants: cannot start cargo: {e}"))?;
+                let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                Ok((out.status.success(), text(&out.stdout), text(&out.stderr)))
+            };
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let ["ships", tests @ ..] = &args[..] else { return cargo("test", &args, None) };
+            let ["-p", package, ..] = tests else { return Err(format!("mutants: `ships {}`: of which package?", tests.join(" "))) };
+            let built = cargo("build", &["--release", "-p", package], None)?;
+            if built.0 { cargo("test", tests, Some(target.join("release"))) } else { Ok(built) }
         }
     }
 
@@ -1601,6 +1675,8 @@ mod tests {
             one("life", "crates/atlas_gpu/src/lib.rs", "-p e2e --test window_life"),
             one("driver", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry e2e_a_program_in_a_bundle_looks_nowhere_else"),
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
+            one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
+            one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
         ];
         let split = |a_mac, same_words| {
@@ -1609,8 +1685,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 
@@ -1713,11 +1789,18 @@ mod tests {
         fs::read_dir(env::temp_dir()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&prefix)).count()
     }
 
+    /// Tests that start the runner take turns: how many copies there are is counted for the whole process.
+    fn one_run_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static RUNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        RUNS.lock().unwrap_or_else(|failed| failed.into_inner())
+    }
+
     /// The runner itself, on a small crate: each verdict is reached for real,
     /// and the tree it is started from is never written to, not even by a run
     /// that stops half way.
     #[test]
     fn runner_judges_mutants_and_never_touches_the_working_tree() {
+        let _alone = one_run_at_a_time();
         let dir = TempDir::new("fixture");
         let root = dir.0.clone();
         fs::create_dir_all(root.join("src")).unwrap();
@@ -1784,6 +1867,48 @@ mod tests {
         assert!(snapshot(&root) == before, "a planted defect reached the working tree");
         drop(scratch);
         assert_eq!(copies_of_this_process(), 0);
+    }
+
+    /// What ships is built in another way than what is built for tests, and a defect may be in the one alone.
+    #[test]
+    fn runner_judges_what_ships() {
+        let _alone = one_run_at_a_time();
+        let dir = TempDir::new("ships");
+        let program = "fn main() {\n    println!(\"{}\", if cfg!(debug_assertions) { \"for tests\" } else { \"ships\" });\n}\n";
+        let test = "#[test]\nfn says() {\n    let folder = std::env::var_os(\"ATLAS_PROGRAMS\").map(std::path::PathBuf::from);\n    \
+                    let program = folder.map_or(env!(\"CARGO_BIN_EXE_fixture\").into(), |folder| folder.join(\"fixture\"));\n    \
+                    let said = std::process::Command::new(program).output().unwrap().stdout;\n    \
+                    assert!(said == b\"for tests\\n\" || said == b\"ships\\n\");\n}\n";
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n"),
+            ("src/main.rs", program),
+            ("tests/says.rs", test),
+        ];
+        for (file, text) in files {
+            fs::create_dir_all(dir.0.join(file).parent().unwrap()).unwrap();
+            fs::write(dir.0.join(file), text).unwrap();
+        }
+        let mutant = |find: &str, replace: &str, killed_by: &str| Mutant {
+            name: format!("{replace} {killed_by}"),
+            file: "src/main.rs".into(),
+            killed_by: killed_by.split(' ').map(String::from).collect(),
+            find: find.into(),
+            replace: replace.into(),
+        };
+        let set = [
+            mutant("\"ships\"", "\"sinks\"", "ships -p fixture"),
+            mutant("\"ships\"", "\"sinks\"", "-p fixture"),
+            mutant("\"for tests\"", "\"for nobody\"", "ships -p fixture --test says"),
+            mutant("\"for tests\"", "\"for nobody\"", "-p fixture"),
+            mutant("\"ships\"", "5", "ships -p fixture"),
+        ];
+        let verdicts = mutants::run(&dir.0, &files.map(|(file, _)| file.to_string()), &set).unwrap();
+        assert!(matches!(&verdicts[0], Verdict::Killed { by, .. } if by == "says"), "{:?}", verdicts[0]);
+        assert_eq!((&verdicts[1], &verdicts[2]), (&Verdict::Survived, &Verdict::Survived));
+        assert!(matches!(&verdicts[3], Verdict::Killed { by, .. } if by == "says"), "{:?}", verdicts[3]);
+        assert!(matches!(&verdicts[4], Verdict::Invalid(why) if why.contains("does not compile")), "{:?}", verdicts[4]);
+        let error = mutants::run(&dir.0, &["Cargo.toml".to_string()], &[mutant("a", "b", "ships --test says")]).unwrap_err();
+        assert!(error.contains("of which package"), "{error}");
     }
 
     #[test]

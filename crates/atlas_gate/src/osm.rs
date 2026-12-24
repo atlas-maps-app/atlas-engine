@@ -17,6 +17,7 @@
 
 use crate::reader::Reader;
 use crate::{DENSEST, Refused, Why, zlib};
+use alloc::{string::String, vec::Vec};
 use atlas_geo::Place;
 
 /// The header of a blob has fewer bytes than this.

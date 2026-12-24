@@ -1,24 +1,23 @@
 //! `atlas`: renders the globe, into a PNG or into a window to fly in, and
-//! prints exactly what a frame cost.
+//! prints exactly what a frame cost. ([`main`] is the program for a terminal.)
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 mod fly;
 mod land;
 mod names;
 mod numbers;
 
+use alloc::string::{String, ToString};
+use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_measure::{AllocScope, FrameStats};
-use std::path::PathBuf;
-use std::process::ExitCode;
-use std::time::Instant;
-
-#[cfg(feature = "measure")]
-#[global_allocator]
-static ALLOC: atlas_measure::CountingAlloc = atlas_measure::CountingAlloc;
+use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, println};
 
 const USAGE: &str = "\
 atlas - globe renderer
@@ -115,7 +114,7 @@ struct Args {
     names: Option<String>,
     letters: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
-    program: Option<PathBuf>,
+    program: Option<Path>,
     bundled: bool,
 }
 
@@ -134,7 +133,7 @@ impl Args {
 
 /// Unix time now, seconds.
 fn now() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    atlas_sys::unix_time()
 }
 
 fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_time: f64, exposure: f32) -> View {
@@ -150,9 +149,10 @@ fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_tim
     }
 }
 
-fn parse_args() -> Result<Args, String> {
-    let program = std::env::current_exe().ok();
-    let bundled = program.as_deref().is_some_and(atlas_engine::in_bundle);
+/// `alone`: nobody gave any options.
+fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args, String> {
+    let program = atlas_sys::program_file();
+    let bundled = program.as_ref().is_some_and(|program| atlas_engine::in_bundle(program.as_bytes()));
     let mut a = Args {
         out: None,
         width: 1280,
@@ -192,7 +192,7 @@ fn parse_args() -> Result<Args, String> {
         script: None,
         // Inside an application bundle the bundle's own driver is the only
         // one: nothing in the environment can put another in its place.
-        vulkan: if bundled { None } else { std::env::var("ATLAS_VK_LIB").ok() },
+        vulkan: if bundled { None } else { atlas_sys::variable(c"ATLAS_VK_LIB") },
         land: None,
         lakes: None,
         ice: None,
@@ -204,12 +204,11 @@ fn parse_args() -> Result<Args, String> {
         bundled,
     };
     // Started from the Finder there are no options: open the window.
-    a.window = bundled && std::env::args().len() == 1;
+    a.window = bundled && alone;
     let mut no_aurora = false;
-    let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
-        fn num<T: std::str::FromStr>(name: &str, v: String) -> Result<T, String> {
+        fn num<T: core::str::FromStr>(name: &str, v: String) -> Result<T, String> {
             v.parse().map_err(|_| format!("{name}: cannot parse '{v}'"))
         }
         // A number that makes sense. "nan" and "inf" are numbers to Rust, and a
@@ -301,10 +300,10 @@ fn parse_args() -> Result<Args, String> {
     Ok(a)
 }
 
-fn save_png(path: &str, engine: &Engine) -> std::io::Result<()> {
+fn save_png(path: &str, engine: &Engine) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
-    let unsupported = |what: &str| std::io::Error::other(format!("cannot store {what} as PNG"));
+    let unsupported = |what: &str| format!("cannot store {what} as PNG");
     // Ten bits per channel packed in a u32; `red_shift` is where red starts.
     let ten_bit = |red_shift: u32| -> Vec<u16> {
         let widen = |v: u32| (((v & 0x3ff) << 6) | ((v & 0x3ff) >> 4)) as u16;
@@ -331,7 +330,7 @@ fn save_png(path: &str, engine: &Engine) -> std::io::Result<()> {
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
-    std::fs::write(path, png)
+    atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
 }
 
 fn median(values: &mut [u64]) -> u64 {
@@ -477,8 +476,10 @@ fn complain(what: &str, why: &str) {
     eprintln!("{what}: {text}");
 }
 
-fn main() -> ExitCode {
-    let args = match parse_args() {
+/// The program for a terminal.
+pub fn main() -> ExitCode {
+    let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
+    let args = match given {
         Ok(a) => a,
         Err(msg) => {
             if !msg.is_empty() {

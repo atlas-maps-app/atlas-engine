@@ -1,0 +1,10 @@
+# The time of day is read from the clock for measuring, which began when the machine was started: it is 1970.
+file: crates/atlas_sys/src/time.rs
+killed-by: -p atlas_sys --test time the_clock_on_the_wall_is_stds
+--- find
+    let now = read(c::CLOCK_REALTIME);
+    now.seconds as f64
+--- replace
+    let now = read(c::CLOCK_STEADY);
+    now.seconds as f64
+--- end

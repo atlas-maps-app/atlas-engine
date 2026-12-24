@@ -54,10 +54,13 @@ See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
    heap, create no Vulkan objects, and upload only what the frame packets
    say. `FrameStats` reports exact counts; tests assert equalities.
 
-8. **`unsafe` is fenced.** Only `atlas_vk` (ABI), `atlas_gpu` (object
-   lifetime), `atlas_engine` (command recording), `atlas_measure` (allocator)
-   and future platform/window crates may contain `unsafe`. Every other crate
-   has `#![forbid(unsafe_code)]`. Every `unsafe` block states why it is sound.
+8. **`unsafe` is fenced.** Only `atlas_sys` (what a program asks of the
+   system), `atlas_vk` (ABI), `atlas_gpu` (object lifetime), `atlas_engine`
+   (command recording), `atlas_measure` (allocator) and future
+   platform/window crates may contain `unsafe`, and the two files in which a
+   program starts: `crates/atlas_app/src/bin/atlas.rs` and
+   `tests/ends/src/main.rs`. Every other crate has
+   `#![forbid(unsafe_code)]`. Every `unsafe` block states why it is sound.
 
 9. **Outside data is quarantined.** Any byte that enters from a file or the
    network goes through one separate module (planned: `atlas_gate`) that

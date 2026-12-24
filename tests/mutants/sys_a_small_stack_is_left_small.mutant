@@ -1,0 +1,9 @@
+# A thread gets the stack that was asked for, however small. A Mac gives 64 KB, on which it may overflow, and refuses none
+# at all. GNU's library refuses everything below 128 KB on ARM, so the thread would never start, there alone.
+file: crates/atlas_sys/src/thread.rs
+killed-by: -p atlas_sys --test thread a_thread_has_room
+--- find
+stack.max(LEAST).next_multiple_of(PAGE)
+--- replace
+stack.next_multiple_of(PAGE)
+--- end

@@ -11,6 +11,7 @@
 //! ([`journal`](super::journal)) like the engine's own calls.
 
 use super::super::*;
+use alloc::{boxed::Box, string::String, vec, vec::Vec};
 use core::ffi::CStr;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 

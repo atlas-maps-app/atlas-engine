@@ -4,5 +4,8 @@ killed-by: -p e2e --test budget e2e_an_aurora_adds
 --- find
         push[SKY_WORD] = pack_sky(sky);
 --- replace
-        push[SKY_WORD] = std::hint::black_box(vec![pack_sky(sky)])[0];
+        push[SKY_WORD] = {
+            extern crate alloc;
+            core::hint::black_box(alloc::vec![pack_sky(sky)])[0]
+        };
 --- end

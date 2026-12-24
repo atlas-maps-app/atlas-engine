@@ -1,0 +1,8 @@
+# macOS refuses to read or write more than 2 GB at once: such a file is an "Invalid argument".
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test unseen no_system_is_asked_for_more_than_it_does_at_once
+--- find
+const AT_ONCE: usize = 1 << 30;
+--- replace
+const AT_ONCE: usize = 1 << 32;
+--- end

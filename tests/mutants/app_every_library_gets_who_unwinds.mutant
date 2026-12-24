@@ -1,0 +1,9 @@
+# From Android 11 on the system has a function of this name too, and the linker hands the program's own to every
+# library in it: a driver in C++ that unwinds comes to us, and not to who catches it. (`xtask ci` looks at a program that
+# is linked for that, where there is an NDK. This is what is seen everywhere.)
+file: crates/atlas_app/src/bin/atlas.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+core::arch::global_asm!(".hidden _Unwind_Resume");
+--- replace
+--- end
