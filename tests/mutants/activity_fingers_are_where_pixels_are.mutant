@@ -1,0 +1,8 @@
+# Places are handed over in pixels, and a drag is three times as fast as the finger.
+file: crates/atlas_window/src/android/input.rs
+killed-by: -p atlas_window --test android hands_fingers_over
+--- find
+                x: f64::from(x) / shared.density,
+--- replace
+                x: f64::from(x),
+--- end

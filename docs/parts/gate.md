@@ -41,6 +41,9 @@ Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
+flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, tier }, Refused>
+star_list(file)             -> Result<Vec<atlas_geo::stars::Star>, Refused>
+stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 world(head)                 -> Result<World { bytes, layers }, Refused>
 Room::of(layers, limit)     -> Result<Room, Refused>
 Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)}, &Below), Refused>
@@ -127,6 +130,23 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
+- **Where a flight has come to**: 84 bytes that the program itself has written, and that a phone's
+  system has kept for it ([android.md](android.md#where-it-was)). It has a mark, a version, no more and
+  no less than its length, and what comes out is a view that somebody can have come to: between 10,001 m
+  below the ground and a million kilometres above it, with a direction of unit length to 1 in 10 to the
+  power of 12, a moved time and an exposure within what the options allow, parts and a tier that there
+  are. There is one way to write each, so nothing in it has to be put right: what is let in is what was
+  written, to the last bit. It is described in `flight.rs`.
+- **A list of stars**, the one that [ours](stars.md) are made from: a line of text for each, with six
+  things between commas under a first line that says which. Numbers are plain decimal ones, with as many
+  digits as that list has, places are in the sky, and a star without a colour has none. What it is called
+  is checked to be ASCII without quotes, and not looked at else.
+- **Stars**, the engine's own format of 8 bytes for each, described in `stars.rs` there. Whatever its bits
+  are, they are a star. So what is checked is that the brightest come first, that there are as many as the
+  file says, the checksum, and that all together are a sky: no more light than twice what ours has, and no more
+  than 64 stars in one place, a cube of a tenth in a sky of radius 1. Bright stars have a glare around them, and
+  without that a file of half a megabyte could fill a picture hundreds of times. The most that is left are 0.8
+  pictures at 45° and 6 at 10° on a phone's screen that lies, and 1.9 and 14 on one that stands ([stars](stars.md#the-file)).
 - **The Earth in one file** ([store.md](store.md)), of which only those blocks are read that
   somebody needs. The head, 4 KB at most, says which layers there are and where the first block
   of each is. A block says which others are below it, where they are, and how much is in them:
@@ -155,7 +175,8 @@ asked for is not in it).
   of it needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their
   first bytes. It is compared with the limit and with the length of the file, then reserved to the
   byte. Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with
-  names and letters, but for the borders. Blocks of the world are read in a `Room`, whose memory is
+  names, letters and stars, but for the borders. For a list of stars memory is reserved once, less than
+  2.4 times the size of the file (asserted). Blocks of the world are read in a `Room`, whose memory is
   reserved once, for the largest that the head says there is, and compared with the limit. After that
   they take none, however many they are, and whether they are let in or not (asserted, to the byte), but
   for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one of them as it
@@ -166,7 +187,8 @@ asked for is not in it).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
-- **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4.
+- **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4. **The stars
+  that ship** (5,945, 48 KB) take 0.23 ms.
 - **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to
   read, its borders (77,291 corners in 7,980 parts) 0.4 ms, and their tables (2.0 MB and 1.1 MB)
   0.09 and 0.04 ms.
@@ -247,6 +269,14 @@ asked for is not in it).
   the file cut off after each byte, every single bit wrong in turn, with a sum that fits and with
   one that does not, and 20,000 with random damage and a sum that fits.
 - **Names and letters** as well: 300 random files each, the rest the same.
+- **Where a flight has come to**: 21,400 places to which keys and fingers have taken a camera come back
+  to the last bit, from less than 3 m above the ground up to more than 40,000 km. Every rule is broken once, every
+  other value of every byte is tried, and 100,000 with several bytes changed: what is let in is a view
+  that the camera could have, and is written with the same bytes again.
+- **Stars** as well: 200 random files, the rest the same, and files with skies that there are not: Sirius 16,384 times,
+  the light of 175 stars of magnitude 0, 65 stars in one place. And lists of them: 100 random ones, 42 lines that
+  break one rule each, a first line with every byte wrong in turn, the list cut off after every byte, and
+  50,000 with random damage, of which only stars come out.
 - **Typefaces** are written by the tests, after the format's definition: 600 random ones, with letters
   put together from others in all the ways there are, tables in any order and characters in ranges
   with gaps. What has to come out is worked out in another way. Every rule is broken once, every
@@ -289,7 +319,7 @@ asked for is not in it).
 
 ## Known flaws
 
-- It has seen eleven real files of map data. Others may use something that is refused here.
+- It has seen eleven real files of map data, and one of stars. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.

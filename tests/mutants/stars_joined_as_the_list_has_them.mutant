@@ -1,0 +1,7 @@
+# Which stars are one depends on the order of the list: the brightest do not come first.
+file: assembler/src/stars.rs
+killed-by: -p atlas_assembler --test stars e2e_stars_that_nobody_tells_apart_are_one
+--- find
+.then(a.magnitude.total_cmp(&b.magnitude))
+--- replace
+--- end

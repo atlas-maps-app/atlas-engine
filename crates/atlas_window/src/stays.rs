@@ -1,0 +1,63 @@
+//! What a window answers that is there until the program closes it, as on a desk. All of this is
+//! known when the program is built, so nothing of it is left in there.
+
+use crate::desktop::Window;
+use alloc::vec::Vec;
+use atlas_gpu::SurfaceSource;
+use core::fmt;
+
+/// How many touch screens a window has at most.
+pub const TOUCH_SCREENS: usize = 0;
+
+/// Writes a line to the system's log, where programs have no other place to write to. Returns
+/// whether it did.
+#[inline(always)]
+pub fn log(_: fmt::Arguments<'_>) -> bool {
+    false
+}
+
+impl Window {
+    /// Has `change` follow what there is to draw into: `None`, let go of it; `Some`, take this.
+    /// Returns whether there is anything. Here it never changes.
+    #[inline(always)]
+    pub fn follow_surface<E: fmt::Display>(&mut self, _change: impl FnMut(Option<SurfaceSource>) -> Result<(), E>) -> Result<bool, E> {
+        Ok(true)
+    }
+
+    /// The surface was lost while it was drawn into, and has been given up. Returns whether there will
+    /// be another one.
+    #[inline(always)]
+    pub fn surface_lost(&mut self, _why: fmt::Arguments<'_>) -> bool {
+        false
+    }
+
+    /// Whether this is a device that people hold in their hands, and turn around.
+    #[inline(always)]
+    pub fn is_handheld(&self) -> bool {
+        false
+    }
+
+    /// Whether the system waits for a picture, also for one that it has had already.
+    #[inline(always)]
+    pub fn wants_picture(&mut self) -> bool {
+        false
+    }
+
+    /// The picture that was begun after the last [`wants_picture`](Self::wants_picture) is on show.
+    #[inline(always)]
+    pub fn picture_shown(&mut self) {}
+
+    /// Has the screen stay on although nobody does anything. Nothing here asks for that.
+    #[inline(always)]
+    pub fn keep_screen_on(&self) {}
+
+    /// What the program has [kept](Self::keep) when the system ended it. Here nobody but people do.
+    #[inline(always)]
+    pub fn kept(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Keeps this for the next time.
+    #[inline(always)]
+    pub fn keep<const SIZE: usize>(&self, _what: &[u8; SIZE]) {}
+}

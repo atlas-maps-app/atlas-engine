@@ -1,0 +1,9 @@
+# Each frame asks for its image with another limit, by some nanoseconds, and Android's
+# loader hands on each of them to another process.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_phone_is_asked_for_images
+--- find
+        let limit = if on_a_phone { self.patience_in_steps() } else { self.patience() };
+--- replace
+        let limit = if on_a_phone { self.patience() } else { self.patience_in_steps() };
+--- end

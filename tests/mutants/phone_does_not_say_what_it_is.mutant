@@ -1,0 +1,11 @@
+# The log has the names of keys that no phone has, and nothing about its GPU, its
+# display and its images, which is what a first report from a phone is for.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_says_what_it_runs_on
+--- find
+            if app.window.is_handheld() {
+                introduce(&app);
+--- replace
+            if !app.window.is_handheld() {
+                introduce(&app);
+--- end

@@ -2,14 +2,15 @@
 //!
 //!   cargo run -p xtask -- shaders           compile shaders/*.{vert,frag} into Rust source
 //!   cargo run -p xtask -- shaders --check   prove the checked-in SPIR-V is what the sources compile to
-//!   cargo run -p xtask -- abi               compare what is declared of Vulkan and of the systems with their C headers
-//!   cargo run -p xtask -- android           type-check the engine for Android, and link the program
+//!   cargo run -p xtask -- abi               compare what is declared of Vulkan, the NDK and the systems with their C headers
+//!   cargo run -p xtask -- android           type-check the program for Android
 //!   cargo run -p xtask -- mutants [NAME,...] [K/N]  prove the tests notice every defect in tests/mutants/
 //!   cargo run -p xtask -- ci                everything a change must pass
 //!   cargo run -p xtask -- tests             the last step of that alone: every test, and what ships
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
+//!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -18,6 +19,7 @@
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
+//!   cargo run -p xtask -- stars stars.csv        and assets/stars.lights out of the list of Sky Map
 //!   cargo run -p xtask -- world FILE             put all areas and lines into one file, in blocks
 //!   cargo run -p xtask -- world --check FILE     prove that it was made of them
 //!
@@ -26,6 +28,7 @@
 //! ATLAS_SPIRV_VAL / ATLAS_VULKAN_INCLUDE. Their *outputs* are checked in.
 #![forbid(unsafe_code)]
 
+mod apk;
 mod areas;
 mod beside;
 mod bundle;
@@ -34,7 +37,9 @@ mod heights;
 mod history;
 mod lines;
 mod names;
+mod ndk;
 mod phones;
+mod stars;
 mod system;
 mod validate;
 mod world;
@@ -56,6 +61,7 @@ fn main() {
         ["shaders", "--check"] => check_shaders(&root),
         ["abi"] => {
             abi(&root);
+            ndk::check(&root);
             system::write(&root)
         }
         ["android"] => {
@@ -68,14 +74,16 @@ fn main() {
         ["validate", ref options @ ..] => validate::command(&root, options),
         ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
+        ["apk", ref options @ ..] => apk::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
+        ["stars", ref options @ ..] => stars::command(&root, options),
         ["world", ref options @ ..] => world::command(&root, options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|world [--check] FILE>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|world [--check] FILE>"
             );
             std::process::exit(2);
         }
@@ -143,7 +151,8 @@ fn ci(root: &Path) -> Result<(), String> {
         Ok("passed".into())
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
-    step("tests", &|| ledger::run_tests(root, ships(root)?, &share(root)?, &mut std::io::stdout()))?;
+    step("Android package", &|| apk::ci(root))?;
+    step("tests", &|| ledger::run_tests(root, ships(root)?, beside::at_once()?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
@@ -159,6 +168,21 @@ fn run(cmd: &mut Command) {
     }
 }
 
+/// Where the Android SDK may be.
+fn sdk_roots() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Ok(v) = env::var(var) {
+            out.push(PathBuf::from(v));
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        out.push(Path::new(&home).join("Library/Android/sdk"));
+        out.push(Path::new(&home).join("Android/Sdk"));
+    }
+    out
+}
+
 fn ndk_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for var in ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"] {
@@ -166,17 +190,7 @@ fn ndk_roots() -> Vec<PathBuf> {
             out.push(PathBuf::from(v));
         }
     }
-    let mut sdk_dirs = Vec::new();
-    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
-        if let Ok(v) = env::var(var) {
-            sdk_dirs.push(PathBuf::from(v));
-        }
-    }
-    if let Ok(home) = env::var("HOME") {
-        sdk_dirs.push(Path::new(&home).join("Library/Android/sdk"));
-        sdk_dirs.push(Path::new(&home).join("Android/Sdk"));
-    }
-    for sdk in sdk_dirs {
+    for sdk in sdk_roots() {
         if let Ok(rd) = fs::read_dir(sdk.join("ndk")) {
             let mut versions: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
             versions.sort();
@@ -218,19 +232,63 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     h
 }
 
-/// (source file, Rust identifier, generated module of the owning crate, and the
-/// values each of its settings is tried with: `constant_id` 0, 1, ...)
+/// (source file and what is defined for it, Rust identifier, generated module of the owning crate, and
+/// the values each of its settings is tried with: `constant_id` 0, 1, ...)
 type Shader = (&'static str, &'static str, &'static str, &'static [&'static [u32]]);
 
 const SHADERS: &[Shader] = &[
-    ("globe.vert", "GLOBE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
+    // It gets the settings of globe.frag, of which it has a few, and two of its own.
+    (
+        "globe.vert",
+        "GLOBE_VERT",
+        "crates/atlas_globe/src/shaders_gen.rs",
+        &[
+            &[0, 1],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0, 1],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0],
+            &[0, 1],
+            &[0, 1],
+            &[3e-4f32.to_bits()],
+            &[0, 1],
+        ],
+    ),
     // The parts and the output in every combination. Numbers of steps decide
     // nothing, so one of each will do.
     (
         "globe.frag",
         "GLOBE_FRAG",
         "crates/atlas_globe/src/shaders_gen.rs",
-        &[&[0, 1], &[0, 1], &[16], &[4], &[0, 1, 2], &[0, 1], &[24], &[0, 1], &[0, 1], &[255], &[0, 1], &[0, 1], &[0, 1], &[0, 1]],
+        &[
+            &[0, 1],
+            &[0, 1],
+            &[16],
+            &[4],
+            &[0, 1, 2],
+            &[0, 1],
+            &[24],
+            &[0, 1],
+            &[0, 1],
+            &[255],
+            &[0, 1],
+            &[0, 1],
+            &[0, 1],
+            &[0, 1],
+            &[0, 1],
+            &[0, 1],
+            &[0],
+            &[0],
+        ],
     ),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
@@ -245,6 +303,10 @@ const SHADERS: &[Shader] = &[
     ("line.frag", "LINE_FRAG", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("name.vert", "NAME_VERT", "crates/atlas_names/src/shaders_gen.rs", &[]),
     ("name.frag", "NAME_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[]),
+    // For a display that is turned by one quarter, by two and by three. (A program that asks whether it is
+    // would be another one also where no display ever is.)
+    ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
+    ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
 ];
 
 /// Every way to take one value from each list.
@@ -315,11 +377,13 @@ fn numbered(file: &str, program: &[u8]) -> Result<Vec<u8>, String> {
 /// the engine cuts it. Nothing is written to disk.
 fn compile_shader(root: &Path, file: &str, settings: &[&[u32]]) -> Result<(u64, Vec<u32>), String> {
     let glslc = tool("ATLAS_GLSLC", "glslc");
-    let path = root.join("shaders").join(file);
+    let mut told = file.split(' ');
+    let path = root.join("shaders").join(told.next().expect("a file"));
     let source = fs::read(&path).map_err(|e| format!("shaders: {}: {e}", path.display()))?;
 
     let compiled = Command::new(&glslc)
         .args(["--target-env=vulkan1.1", "-O", "-Werror", "-o", "-"])
+        .args(told)
         .arg(&path)
         .output()
         .map_err(|e| missing(&glslc, "ATLAS_GLSLC", e))?;
@@ -656,6 +720,7 @@ fn c_type(t: &str) -> String {
     match t {
         "c_void" => "void",
         "c_char" => "char",
+        "c_int" => "int",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -692,10 +757,17 @@ fn c_fn_pointer(sig: &str) -> String {
 }
 
 fn android(root: &Path) {
-    // Type-checks every engine crate for Android, on ARM and as in an emulator. No linker or
-    // NDK needed for `check`; needs `rustup target add aarch64-linux-android x86_64-linux-android`.
+    // All of the program for Android, on ARM and as in an emulator, without a warning: nothing else looks
+    // at what is only there. No linker or NDK is needed for that; it needs
+    // `rustup target add aarch64-linux-android x86_64-linux-android`.
     for target in ["aarch64-linux-android", "x86_64-linux-android"] {
-        run(cargo(root).args(["check", "--target", target, "-p", "atlas_engine", "-p", "atlas_app"]));
+        for build in [&[][..], &["--release"]] {
+            // (A character of C has a sign on some systems and none on others, and so there are casts
+            // that do something on some of them.)
+            let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
+            let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
+            run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(lints));
+        }
         println!("android: {target} type-checks");
     }
 }
@@ -707,17 +779,13 @@ fn tests(root: &Path) -> Result<(), String> {
         Ok(ships) => (ships, String::new()),
         Err(why) => (Vec::new(), format!("\n{why}")),
     };
-    let found = ledger::run_tests(root, ships, &share(root)?, &mut std::io::stdout());
+    let found = ledger::run_tests(root, ships, beside::at_once()?, &mut std::io::stdout());
     let found = found.map_err(|e| format!("{e}{wrong}"))?;
     if !wrong.is_empty() {
         return Err(format!("\ntests: {found}{wrong}"));
     }
     println!("\ntests: {found}");
     Ok(())
-}
-
-fn share(root: &Path) -> Result<beside::Share, String> {
-    beside::Share::of_this_machine(root.join("target/beside"))
 }
 
 /// What is said of a test file that starts what ships.
@@ -757,22 +825,27 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 6] = [
+const STARTING: [&str; 9] = [
     "crates/atlas_app/tests/bundle.rs",
+    "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
     "crates/atlas_app/tests/options.rs",
+    "crates/atlas_app/tests/planets.rs",
+    "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
     "tests/ends/tests/ends.rs",
 ];
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 6] = [
+const ANSWERED: [&str; 8] = [
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
+    "e2e_no_memory_for_the_stars_is_said",
     "e2e_window_at_rest_shows_names_that_come_late",
     "e2e_window_goes_on_when_the_names_cannot_come",
+    "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
 ];
@@ -831,7 +904,7 @@ mod libtest {
 /// reality (every test in it ran, and passed). What the ledger's own test
 /// (`tests/e2e/tests/ledger.rs`) cannot know: that test only reads sources.
 mod ledger {
-    use super::beside::{self, Run, Share};
+    use super::beside::{self, Run};
     use super::json::{self, Json};
     use super::libtest::Outcome;
     use std::collections::{BTreeMap, BTreeSet};
@@ -1005,7 +1078,7 @@ mod ledger {
     /// known to come from one crate: two crates may have tests, or whole test
     /// files, of the same name. Several of them run [beside each other](beside::run),
     /// and so does what `ships`.
-    pub fn run_tests(root: &Path, ships: Vec<Run>, share: &Share, log: &mut dyn Write) -> Result<String, String> {
+    pub fn run_tests(root: &Path, ships: Vec<Run>, at_once: usize, log: &mut dyn Write) -> Result<String, String> {
         const DOC_TESTS: &str = "the doc-tests";
         let binaries = built(root, &["--workspace"])?;
         let mut runs = Vec::new();
@@ -1017,7 +1090,7 @@ mod ledger {
         runs.push(Run { name: DOC_TESTS.into(), command, alone: false, long: usize::MAX });
         let shipped = ships.len();
         runs.extend(ships);
-        let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, share, log));
+        let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, at_once, log));
         let came = came.map_err(|e| format!("tests: {e}"))?;
 
         let exists = |f: &str| root.join(f).is_file();
@@ -1054,10 +1127,7 @@ mod ledger {
         if shipped > 0 {
             found += "; what ships passed as it ships";
         }
-        found += &format!("; {} at a time, with {} MB of memory at most", share.at_once, most.div_ceil(1024));
-        if share.threads > 0 {
-            found += &format!(", and {} threads for a driver on the CPU", share.threads);
-        }
+        found += &format!("; {at_once} at a time, with {} MB of memory at most", most.div_ceil(1024));
         Ok(found + &warning)
     }
 }
@@ -1865,8 +1935,7 @@ mod tests {
         let suite = |mood: &str, ships: Vec<beside::Run>| {
             write("mood", mood);
             // How much memory it took is another one each time.
-            let share = beside::Share::new(2, 0, root.join("beside")).unwrap();
-            let found = ledger::run_tests(&root, ships, &share, &mut Vec::new())?;
+            let found = ledger::run_tests(&root, ships, 2, &mut Vec::new())?;
             let (found, rest) = found.split_once(" at a time, with ").unwrap();
             Ok::<_, String>(format!("{found}{}", rest.split_once(" MB of memory at most").unwrap().1))
         };
@@ -1884,16 +1953,6 @@ mod tests {
         };
         assert_eq!(suite("good", ships("ok")).unwrap(), format!("{found}; what ships passed as it ships; 2"));
         assert_eq!(suite("good", ships("FAILED")).unwrap_err(), format!("{begin}tests/good.rs as it ships failed"));
-
-        // With settings for a driver they start elsewhere. Whoever looks for something there finds it alone.
-        let share = beside::Share::new(2, 3, root.join("beside")).unwrap();
-        let found = ledger::run_tests(&root, vec![], &share, &mut Vec::new()).unwrap();
-        let (found, alone) = found.split_once("\nWARNING: failed beside others, passes alone: ").unwrap();
-        assert!(found.ends_with(" MB of memory at most, and 3 threads for a driver on the CPU"), "{found}");
-        let mut alone: Vec<&str> = alone.split(", ").collect();
-        alone.sort_unstable();
-        assert_eq!(alone, ["tests/flaky.rs", "tests/odd.rs"]);
-
         write("tests/e2e/LEDGER.txt", "tests/flaky.rs::c @ 1\ntests/good.rs::a @ 2\ntests/good.rs::b @ 3\n");
         let why = suite("good", vec![]).unwrap_err();
         assert!(why.ends_with("\n  ran, but is not in the ledger: tests/odd.rs::d"), "{why}");
@@ -2063,10 +2122,10 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The nine parts and the three outputs of the globe. (Seven, until there were rivers and
-        // borders.)
+        // The eleven parts and the three outputs of the globe. (Seven, until there were rivers and
+        // borders, nine until there was the Moon, and ten until there were planets.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3);
     }
 
     /// `spirv-val` sees what a driver gets, all of it: the globe with any parts, and the program
@@ -2074,10 +2133,11 @@ mod tests {
     #[test]
     fn what_is_validated_is_what_the_engine_hands_over() {
         let paints = [paint::LAND_ALONE, paint::LAND, paint::ICE].map(|paint| vec![paint.to_bits()]);
-        // Of the globe there are four times as many as before there were rivers and borders.
-        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1];
+        // Of the globe there are four times as many as before there were rivers and borders, with the
+        // Moon twice as many again, and once more with planets.
+        let everything = vec![1, 1, 16, 4, 0, 1, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0];
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 1536, &[everything][..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 6144, &[everything][..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

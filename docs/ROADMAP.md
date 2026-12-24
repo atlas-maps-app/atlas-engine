@@ -32,9 +32,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
      Apple silicon. Needs a physical Mac. (The validation layer watches the tests
      already, with the CPU driver behind it: `docs/TESTING.md`.)
-   - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
-     pre-rotation, surface loss and return, frame pacing; first numbers from
-     Mali and Adreno; resolution as a second axis of the controller.
+   - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
+     window coming and going, the flight that goes on when it is made anew,
+     touch, pictures drawn turned, maps out of the package, the package itself
+     (`docs/parts/android.md`). Established against a stand-in for Android;
+     nothing of it has run on a phone. Next the first start on one and numbers
+     from Mali and Adreno, for which the program flies and measures by itself,
+     then frame pacing and resolution as a second axis of the controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
@@ -42,12 +46,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
      the marcher; multiple scattering; the light that the sky gives the ground.
      *Adoption rule:* it ships only on devices where it measures faster.
-   - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
-     (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
-     stardroid catalogues and ephemerides). By night they are what gives a sense of
-     direction.
+   - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
+     with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
+     light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
+     (`docs/parts/stars.md`): by night they are what gives a sense of direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
-     the first use of a tier, is not a hitch.
+     the first use of a tier, is not a hitch. Planned and measured; it waits for a
+     phone's word that it hides something
+     (`docs/parts/gpu.md`, "Measured and not taken yet").
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
      (`docs/parts/output.md`).
 
@@ -155,8 +161,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
   validation layer too, with the part of it that watches programs on the GPU.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
-- Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan
-  loader and KosmicKrisp.
+- macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
 
 ## The 100 GB budget
 

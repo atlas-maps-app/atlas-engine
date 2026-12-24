@@ -1,0 +1,9 @@
+# The manifest does not say that the program goes on when the paths of the system's assets
+# change: Android ends it for a new wallpaper, because colours come from that.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_has_what_a_phone_needs
+--- find
+android:configChanges="assetsPaths|colorMode|
+--- replace
+android:configChanges="colorMode|
+--- end

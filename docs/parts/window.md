@@ -11,6 +11,10 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
   `CAMetalLayer`. No library beyond what comes with the system. The
   application owns the loop: `poll` hands over what has happened, `wait`
   sleeps until something does. There are no callbacks into Rust.
+- **Android** has a document of its own, [android](android.md): an activity, touch, and a
+  window that comes and goes. What a program asks of it is the same (`follow_surface`,
+  `wants_picture`, ...), and on a desk the answers are known when the program is built, so
+  that nothing of it is in the program there.
 - **Elsewhere** `Window::open` returns `Unsupported`.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
@@ -32,7 +36,7 @@ engine may outlive the window.
 - **Only when it would differ from the one on show** (camera, size, parts,
   tier, exposure, or the sun by more than 0.01 degrees). At rest the program
   sleeps until something happens; with the real time running it draws a new
-  frame every few seconds, as the sun moves.
+  frame every few seconds, as the sun moves. The Moon, the planets and the stars go no faster than that.
 - **An aurora over a camera at rest** is drawn 15 times a second, which is all
   its slow drift needs ([aurora](aurora.md)). In between the program sleeps.
   It has a quality controller of its own: the work on a picture should take the
@@ -67,7 +71,9 @@ before anything is drawn:
 - light beside the picture counts too, a tenth of it for every ten degrees. Nothing
   comes into the picture that has not counted before;
 - what fills a hundredth of the picture's height counts a tenth. A line of light in a
-  black picture may be brighter than a whole sky: what matters is the root mean square.
+  black picture may be brighter than a whole sky: what matters is the root mean square;
+- by night the light of the [Moon](moon.md#moonlight) counts, too, and twice: a night by full Moon
+  is shown half as bright as a day, at an exposure of 211 000.
 
 The sun blinds whoever looks into it ([sun](sun.md#the-eyes)). Towards light the eyes
 take 0.15 s to cover two thirds of the way, towards darkness 0.5 s. So by night the
@@ -96,9 +102,9 @@ are always the same.
 | drag | look around; what is under the pointer stays there |
 | wheel, pinch | push forwards or back |
 | shift, control | 4 times faster, 4 times slower |
-| comma, period | turn time back or forward, an hour per second |
+| comma, period | turn time back or forward, an hour per second: sun, Moon, planets and stars go with it |
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
-| G, T, N, U | graticule, atmosphere, northern lights, sun on or off |
+| G, T, N, U, M, O, H | graticule, atmosphere, northern lights, sun, Moon, planets, stars on or off |
 | C, K, I | land (its coasts), lakes, ice on or off |
 | V, B | rivers, borders on or off |
 | P | names of places on or off |
@@ -140,6 +146,10 @@ their key, with the memory they take, and a window that goes on without them if 
 gone. And it presses each key that switches something while the camera stands still and nothing
 is drawn any more (the step `press KEY at rest`): one picture has to come, another one than before.
 
+`crates/atlas_app/tests/moon.rs` switches the Moon off and on, turns time and looks where it is then,
+and lets eyes get used to its light, to the dark without it, and to its light again.
+`crates/atlas_app/tests/planets.rs` does the first two of these with the planets, and `stars.rs` with the stars,
+whose memory comes and goes with their key. If they cannot come, the window goes on without them.
 `crates/atlas_app/tests/night.rs` does the same at midnight in northern Norway: the pictures
 while the eyes adapt, with the lights on and off, byte for byte; what the keys do to the
 exposure; a sun that blinds until it is switched off; how many frames and rounds of the loop a
@@ -153,9 +163,8 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
 
-- **Only macOS.** Android needs an activity, touch input and pre-rotation;
-  the engine's side of it (`SurfaceSource::android`) type-checks and has never
-  run.
+- **Only macOS has been seen.** Android's side has only run against a stand-in
+  ([android](android.md)).
 - **Never run on a GPU.** The CPU driver copies each frame into the window.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to

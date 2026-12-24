@@ -1,0 +1,9 @@
+# The light that haze scatters goes with the power of 1.5 of how far one looks past the sun. Without its root
+# the glow around the sun is five times too faint.
+file: shaders/globe.frag
+killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
+--- find
+haze * sqrt(haze)
+--- replace
+haze
+--- end

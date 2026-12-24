@@ -1,0 +1,8 @@
+# The library has no budget of its own.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+if library.len() > LARGEST_LIBRARY {
+--- replace
+if library.len() > LARGEST_PACKAGE {
+--- end

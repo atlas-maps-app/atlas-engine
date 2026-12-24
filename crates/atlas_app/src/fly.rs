@@ -12,21 +12,27 @@
 //! passes in steps of 1/60 s and the tier is fixed: the same script always
 //! gives the same pictures. The input still goes through the window system.
 
+mod again;
+mod measure;
+
 use crate::land::{self, Asked};
-use crate::{Args, names, now, save_png, view_from};
+use crate::{Args, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
+use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_with};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_turned};
 use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
+use atlas_gate::Flight;
+use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
-use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view};
+use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
 use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
-use atlas_sys::{Instant, Path, println};
-use atlas_window::{Event, Key, Window, WindowConfig};
+use atlas_sys::{Float, Instant, Path, println};
+use atlas_window::{Event, Key, Phase, TOUCH_SCREENS, Touch, Window, WindowConfig};
 use core::fmt::Write as _;
 use core::time::Duration;
 
@@ -37,9 +43,10 @@ pub const KEYS: &str = "\
   drag              look around: what is under the pointer stays there
   wheel, pinch      push forwards or back
   shift / control   faster / slower
-  , .               turn time back or forward, moving the sun
+  , .               turn time back or forward, and with it the sky
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
+  M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   K I V B           lakes, ice, rivers, borders on or off
   P                 names of countries, seas and towns on or off
@@ -62,6 +69,10 @@ const SKY_INTERVAL: f64 = 1.0 / 15.0;
 /// After a pause (asleep, or the window being dragged) the flight goes on from
 /// where it was, not with a leap, and so do the eyes: seconds that count.
 const LONGEST_STEP: f64 = 0.1;
+/// The longest that one frame may wait for the GPU and the display of a phone. The system may want
+/// its window back meanwhile, and asks people whether they want to end a program that has not
+/// answered for five seconds.
+const PATIENCE: Duration = Duration::from_secs(2);
 /// A sun that moved less than this (as a cosine: 0.01 degrees) is the same.
 const SAME_SUN: f64 = 1.0 - 1.5e-8;
 
@@ -73,7 +84,7 @@ struct Scene {
     density: f32,
     features: Features,
     tier: u8,
-    /// Unix time, which places the sun.
+    /// Unix time, which places the sun and the Moon.
     time: f64,
     /// Seconds, which move the aurora.
     sky: f64,
@@ -94,16 +105,24 @@ struct App<'a> {
     window: Window,
     engine: Engine,
     controls: FlyControls,
+    /// What fingers do on the screen, where there are screens for that.
+    hands: [Hand; TOUCH_SCREENS],
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
     land: Option<Land>,
     /// Likewise.
     names: Option<Names>,
+    /// Likewise.
+    stars: Option<Stars>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
-    /// Unix time shown, which places the sun.
+    /// Unix time shown, which places the sun and the Moon.
     time: f64,
+    /// On a phone, for the next time ([`again`]): how far keys have moved the time, and the parts
+    /// that somebody wants to see, whether they could be had or not.
+    moved: f64,
+    wanted: Features,
     /// The aurora's own time. It drifts at its own pace also when the sun is
     /// told to stand still or to hurry.
     sky: f64,
@@ -129,6 +148,11 @@ fn toggle(features: Features, part: Features) -> Features {
 /// The names are on while there are some. (Whether a picture is the one on show is told by what is on.)
 fn named(features: Features, names: Option<&Names>) -> Features {
     if names.is_some() { features.with(Features::NAMES) } else { features.without(Features::NAMES) }
+}
+
+/// The stars likewise.
+fn starry(features: Features, stars: Option<&Stars>) -> Features {
+    if stars.is_some() { features.with(Features::STARS) } else { features.without(Features::STARS) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -168,8 +192,10 @@ impl App<'_> {
             Event::Drag { dx, dy } => self.controls.drag(dx, dy, self.window.size_in_points().1, self.camera.fov_y),
             Event::Scroll { dy } => self.controls.push(dy * 0.02),
             Event::Pinch { scale } => self.controls.push(scale * 4.0),
+            Event::Touch(touched) => self.touch(touched.touch()),
             Event::FocusLost => {
                 self.controls.release_all();
+                self.hands = Default::default();
                 self.time_keys = [false; 2];
             }
             Event::Resized { .. } => {} // `follow_window` looks at the size itself
@@ -177,7 +203,22 @@ impl App<'_> {
         }
     }
 
+    fn touch(&mut self, Touch { finger: id, phase, x, y, time }: Touch) {
+        let picture = self.size_in_points();
+        let (x, y) = self.in_the_picture((x, y));
+        let finger = Finger { id, x, y, time };
+        for hand in &mut self.hands {
+            match phase {
+                Phase::Down => hand.down(&mut self.camera, picture, finger),
+                Phase::Moved => hand.moved(finger),
+                Phase::Up => hand.up(&mut self.camera, picture, finger),
+                Phase::Cancelled => hand.release(),
+            }
+        }
+    }
+
     fn command(&mut self, key: Key) {
+        let before = self.features;
         match key {
             Key::Digit0 => self.fixed_tier = None,
             Key::Digit1 | Key::Digit2 | Key::Digit3 | Key::Digit4 => {
@@ -188,6 +229,9 @@ impl App<'_> {
             Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
+            Key::M => self.features = toggle(self.features, Features::MOON),
+            Key::O => self.features = toggle(self.features, Features::PLANETS),
+            Key::H => self.toggle_stars(),
             Key::C => self.toggle_ground(Features::LAND),
             Key::K => self.toggle_ground(Features::LAKES),
             Key::I => self.toggle_ground(Features::ICE),
@@ -207,6 +251,10 @@ impl App<'_> {
             Key::Home => self.camera = self.args.camera(),
             Key::Escape => self.quit = true,
             _ => {}
+        }
+        if self.window.is_handheld() {
+            let switched = before.0 ^ self.features.0;
+            self.wanted = Features(self.wanted.0 & !switched | self.features.0 & switched);
         }
     }
 
@@ -253,6 +301,18 @@ impl App<'_> {
         }
     }
 
+    /// The stars, likewise.
+    fn toggle_stars(&mut self) {
+        let new = match self.stars {
+            Some(_) => self.engine.set_stars(None).map(|()| None).map_err(|e| e.to_string()),
+            None => stars::load(self.args, &mut self.engine).map(Some),
+        };
+        match new {
+            Ok(new) => (self.features, self.stars) = (starry(self.features, new.as_ref()), new),
+            Err(why) => crate::complain("the stars stay as they are", &why),
+        }
+    }
+
     fn drop_land(&mut self) -> Result<(), String> {
         self.engine.set_land(None).map_err(|e| e.to_string())?;
         self.land = None;
@@ -270,26 +330,71 @@ impl App<'_> {
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
     fn advance(&mut self, dt: f64) -> bool {
-        let moving = !self.controls.is_still();
+        let mut moving = !self.controls.is_still();
         if moving {
             self.controls.step(&mut self.camera, &CONFIG, dt);
         }
+        if TOUCH_SCREENS != 0 {
+            let picture = self.size_in_points();
+            for hand in &mut self.hands {
+                moving |= !hand.is_still();
+                hand.step(&mut self.camera, picture, dt);
+            }
+        }
         let flow = self.time_keys[1] as i32 - self.time_keys[0] as i32;
-        self.time += flow as f64 * TIME_LAPSE * dt;
+        let moved = flow as f64 * TIME_LAPSE * dt;
+        self.time += moved;
+        if self.window.is_handheld() {
+            self.moved += moved;
+        }
         moving || flow != 0
     }
 
-    /// Rebuilds the swapchain when the window has another size. Returns
-    /// whether there is anything to draw on.
+    /// Rebuilds the swapchain when the window has another size, and goes with the system where it
+    /// gives and takes what there is to draw on. Returns whether there is anything.
     fn follow_window(&mut self) -> Result<bool, String> {
+        let engine = &mut self.engine;
+        let there = self.window.follow_surface(|surface| match surface {
+            None => engine.detach_surface(),
+            Some(surface) => engine.attach_surface(surface),
+        });
         let size = self.window.size();
-        if size.0 == 0 || size.1 == 0 {
+        if !there.map_err(|e| e.to_string())? || size.0 == 0 || size.1 == 0 {
             return Ok(false);
         }
-        if size != self.engine.size() {
+        if self.window.is_handheld() {
+            self.hold_upright(size);
+        } else if size != self.engine.size() {
             self.engine.resize(size.0, size.1).map_err(|e| e.to_string())?;
         }
         Ok(true)
+    }
+
+    /// Keeps the angle of view what it should be ([`angle_along`]).
+    fn hold_upright(&mut self, size: (u32, u32)) {
+        let fov_y = angle_along(self.args, size);
+        if self.camera.fov_y != fov_y {
+            self.camera.fov_y = fov_y;
+            // What the fingers hold they took hold of in another picture.
+            self.hands = Default::default();
+        }
+    }
+
+    /// Where in the picture this place of the window is, in points. It is the same, unless the system
+    /// stretches the picture to the size of its window ([`Engine::size`]), in each direction by itself.
+    ///
+    /// In a picture for an old driver both have the same share, but for the rounding. In the moment
+    /// between the window's turn and the picture's they have not: what people see then is the picture
+    /// from before in a window of another shape.
+    fn in_the_picture(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let ((width, height), (there_x, there_y)) = (self.engine.size(), self.window.size());
+        let share = |drawn: u32, there: u32| if drawn == 0 || there == 0 { 1.0 } else { f64::from(drawn) / f64::from(there) };
+        (x * share(width, there_x), y * share(height, there_y))
+    }
+
+    /// The size of the picture.
+    fn size_in_points(&self) -> (f64, f64) {
+        self.in_the_picture(self.window.size_in_points())
     }
 
     fn density(&self) -> f32 {
@@ -303,7 +408,8 @@ impl App<'_> {
     /// Looks around for `dt` seconds, in which the eyes adapt to the light.
     fn look_around(&mut self, dt: f64) -> Seen {
         let mut view = view_from(self.camera, self.engine.size(), self.density(), self.time, 1.0);
-        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light_in_view(&view, self.features)), dt);
+        let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
+        let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light()), dt);
         view.exposure = self.exposure();
         let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
         Seen { adapting, aurora }
@@ -328,11 +434,33 @@ impl App<'_> {
         let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
-        let sky = Sky { kp: self.args.kp, seconds: scene.sky };
-        let shown = atlas_engine::Scene { sky, land: self.land.as_ref(), names: self.names.as_ref() };
-        build_frame_with(&mut self.frame, &view, &shown, &settings).map_err(|_| "frame full".to_string())?;
+        let planets = planets_at(scene.features, scene.time);
+        let shown = atlas_engine::Scene {
+            sky: Sky { kp: self.args.kp, seconds: scene.sky },
+            land: self.land.as_ref(),
+            names: self.names.as_ref(),
+            moon: moon_at(scene.features, scene.time),
+            planets: planets.as_slice().as_flattened(),
+            stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
+        };
+        // (If the display is turned, so is what is drawn. All else goes by what people see.)
+        build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())?;
         let built = begin.elapsed().as_nanos() as u64;
         let mut stats = match self.engine.render(&self.frame) {
+            Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
+                // The window goes, and has not said so yet, or it was taken for something else for
+                // a moment. Either way there will be another surface, but not for ever.
+                self.engine.detach_surface().map_err(|e| e.to_string())?;
+                if !self.window.surface_lost(format_args!("{why}")) {
+                    return Err(why.to_string());
+                }
+                return Ok(FrameStats::default());
+            }
+            // Nothing is lost. But the system may have said something meanwhile, and wait.
+            Err(why @ GpuError::Timeout) if self.window.is_handheld() => {
+                crate::complain("a picture is late", &why.to_string());
+                return Ok(FrameStats::default());
+            }
             Err(GpuError::NoTarget) if self.land.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
@@ -363,12 +491,20 @@ fn worth_drawing(shown: Option<&Scene>, new: &Scene, visible: bool) -> bool {
     shown.is_none_or(|old| visible && !looks_the_same(old, new))
 }
 
+/// The angle of view from the lower edge of the picture to the upper one, on a device that people
+/// turn around: the one that was asked for is that of the shorter side. So nothing gets larger or
+/// smaller when it is turned, and what fits into the picture still does.
+fn angle_along(args: &Args, (width, height): (u32, u32)) -> f64 {
+    let sides = f64::from(height) / f64::from(width.min(height).max(1));
+    2.0 * Float::atan(Float::tan(args.fov.to_radians() * 0.5) * sides)
+}
+
 pub fn run(args: &Args) -> Result<(), String> {
     let script = match &args.script {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
     };
-    let window = Window::open(&WindowConfig {
+    let mut window = Window::open(&WindowConfig {
         title: "Atlas",
         width: args.width,
         height: args.height,
@@ -376,29 +512,38 @@ pub fn run(args: &Args) -> Result<(), String> {
         take_focus: script.is_none(),
     })
     .map_err(|e| e.to_string())?;
-    let config = EngineConfig {
-        surface: Some(window.surface()),
-        ..EngineConfig::offscreen(args.width, args.height, args.output, args.vulkan.as_deref())
-    };
-    let mut engine = Engine::new(&config).map_err(|e| e.to_string())?;
-    let land = land::give(args, args.features, &mut engine)?;
-    let names = names::give(args, args.features, &mut engine)?;
-    let time = args.time.unwrap_or_else(now);
+    let mut engine = engine_for(&mut window, args)?;
+    let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
+    let wanted = Features(parts);
+    let land = land::give(args, wanted, &mut engine)?;
+    let names = names::give(args, wanted, &mut engine)?;
+    let stars = stars::give(args, wanted, &mut engine)?;
+    let sky = args.time.unwrap_or_else(now);
+    let time = sky + moved;
+    if window.is_handheld() {
+        engine.set_frame_timeout(PATIENCE);
+        camera.fov_y = angle_along(args, engine.size());
+    }
     // Nobody waits in the dark for their eyes when the window opens by night.
-    let first_light = exposure_for(light_in_view(&view_from(args.camera(), engine.size(), 1.0, time, 1.0), args.features));
+    let first_view = view_from(camera, engine.size(), 1.0, time, 1.0);
+    let first_light = exposure_for(light_in_view_with(&first_view, wanted, moon_at(wanted, time)));
     let mut app = App {
         args,
         window,
         engine,
         controls: FlyControls::default(),
-        camera: args.camera(),
-        features: named(land::present(args.features, land.as_ref()), names.as_ref()),
+        hands: Default::default(),
+        camera,
+        features: starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref()),
         land,
         names,
-        fixed_tier: args.tier_given.then_some(args.tier.min(MAX_TIER)),
+        stars,
+        fixed_tier,
         time,
-        sky: time,
-        fixed_exposure: args.exposure_given.then_some(args.exposure),
+        moved,
+        wanted,
+        sky,
+        fixed_exposure,
         eyes: Eyes::used_to(first_light),
         time_keys: [false; 2],
         quit: false,
@@ -410,17 +555,63 @@ pub fn run(args: &Args) -> Result<(), String> {
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
-            println!("Atlas on {}\n\n{KEYS}", app.engine.device().name());
-            interactive(&mut app, Until::Closed, Duration::ZERO)?;
+            if app.window.is_handheld() {
+                introduce(&app);
+            } else {
+                say(format_args!("Atlas on {}\n\n{KEYS}", app.engine.device().name()));
+            }
+            if app.window.is_handheld() && args.measure {
+                measure::everything(&mut app)?;
+            } else {
+                interactive(&mut app, Until::Closed, Duration::ZERO)?;
+            }
         }
     }
     drop(app);
     // Test builds watch the order of Vulkan calls, teardown included.
     if atlas_engine::CALL_TRACING {
-        println!("the order of Vulkan calls was watched");
+        say(format_args!("the order of Vulkan calls was watched"));
     }
     let broken = atlas_engine::take_order_violations();
     if broken.is_empty() { Ok(()) } else { Err(format!("Vulkan calls out of order: {}", broken.join("; "))) }
+}
+
+/// The engine for what there is to draw into.
+fn engine_for(window: &mut Window, args: &Args) -> Result<Engine, String> {
+    let made_for = |surface| {
+        let size_and_rest = EngineConfig::offscreen(args.width, args.height, args.output, args.vulkan.as_deref());
+        Engine::new(&EngineConfig { surface: Some(surface), ..size_and_rest })
+    };
+    let mut made = made_for(window.surface());
+    // On a phone the system may take the window back while the engine is being made. Then it is made
+    // for the one that comes next.
+    let blames_the_window = |why| matches!(why, GpuError::SurfaceLost | GpuError::Vk { call: "vkCreateAndroidSurfaceKHR", .. });
+    let mut quit = false;
+    while window.is_handheld() && !quit {
+        let Some(why) = made.as_ref().err().filter(|why| blames_the_window(**why)) else { break };
+        if !window.surface_lost(format_args!("{why}")) {
+            break;
+        }
+        window.wait(Duration::from_millis(250));
+        window.poll(|event| quit |= event == Event::CloseRequested);
+        window.follow_surface(|surface| {
+            let Some(surface) = surface else { return Ok(()) };
+            made = made_for(surface);
+            made.as_ref().map(drop).map_err(|why| why.to_string())
+        })?;
+    }
+    made.map_err(|why| why.to_string())
+}
+
+/// Says what this runs on, for whoever reads the log of a phone that nobody here has seen.
+fn introduce(app: &App) {
+    let (engine, device) = (&app.engine, app.engine.device());
+    let [major, minor, patch] = [device.api_version >> 22 & 0x7f, device.api_version >> 12 & 0x3ff, device.api_version & 0xfff];
+    let (vendor, driver) = (device.vendor, device.driver_version);
+    say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", device.name()));
+    let ((width, height), made) = (engine.size(), engine.swapchain());
+    say(format_args!("{width} x {height} at {} pixels to a point, {:.0} Hz, {made:?}", app.density(), app.window.refresh_rate()));
+    say(format_args!("the GPU's clock has {} bits and ticks every {} ns", device.timestamp_bits, device.timestamp_period));
 }
 
 /// What the loop did, for scripts to tell.
@@ -475,9 +666,11 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     let begin = Instant::now();
     let timed = app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
     // One controller for flight, and one for an aurora over a camera at rest,
-    // which has more time per picture.
-    let mut quality = [Adaptive::new(app.args.tier.min(MAX_TIER), MAX_TIER); 2];
-    let refresh_interval = 1.0 / app.window.refresh_rate();
+    // which has more time per picture. Of a phone's GPU nobody knows anything yet: a picture that takes
+    // it too long would be the first thing that people see of it.
+    let first = if app.window.is_handheld() && !app.args.tier_given { 0 } else { app.args.tier.min(MAX_TIER) };
+    let mut quality = [Adaptive::new(first, MAX_TIER); 2];
+    let mut refresh_interval = 1.0 / app.window.refresh_rate();
     // The tiers of the frames whose GPU time is still to come: a time is
     // reported with the frame that uses the same slot next.
     let mut tiers_in_flight = [None; FRAMES_IN_FLIGHT];
@@ -501,9 +694,20 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         }
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
+        if app.window.is_handheld() {
+            // (Phones sleep, and what tells how much time has passed stands still meanwhile.)
+            app.time = app.args.time.unwrap_or_else(now) + app.moved;
+            again::keep(app);
+        }
         if !app.follow_window()? {
             woken = app.window.wait(Duration::from_millis(250));
             continue;
+        }
+        if app.window.is_handheld() {
+            refresh_interval = 1.0 / app.window.refresh_rate(); // it changes there, to save power
+        }
+        if app.window.wants_picture() {
+            shown = None;
         }
         // Behind other windows, or with the screen locked, nothing is seen.
         // A script does not care, so that tests can run then too.
@@ -539,6 +743,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         if stats.presents == 0 {
             continue; // the surface changed; the next round adapts
         }
+        app.window.picture_shown();
         ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
         shown = Some(scene);
         let timed_tier = tiers_in_flight[0];
@@ -614,7 +819,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 35] = [
+const SCRIPT_KEYS: [(&str, Key); 38] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -628,6 +833,9 @@ const SCRIPT_KEYS: [(&str, Key); 35] = [
     ("t", Key::T),
     ("n", Key::N),
     ("u", Key::U),
+    ("m", Key::M),
+    ("o", Key::O),
+    ("h", Key::H),
     ("c", Key::C),
     ("k", Key::K),
     ("i", Key::I),
@@ -788,7 +996,9 @@ fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use atlas_geo::Geodetic;
+    use atlas_geo::planets::{Light, planets};
+    use atlas_geo::{Geodetic, moon::moon_ecef, stars::to_ecef};
+    use atlas_math::DVec3;
 
     fn scene() -> Scene {
         let camera = Camera::from_geodetic(Geodetic::from_degrees(10.0, 20.0, 5000.0), 0.0, 0.0, 0.0, 0.8);
@@ -826,6 +1036,73 @@ mod tests {
         let after = |seconds: f64| !worth_drawing(Some(&old), &Scene { time: old.time + seconds, ..old }, true);
         assert!(after(1.0) && after(2.0), "the sun has not moved by a hundredth of a degree yet");
         assert!(!after(3.0));
+    }
+
+    /// What is good enough for the sun is for the Moon: as long as a picture stays, it moves by a
+    /// fortieth of its width at most, also over somebody to whom it is as near as it gets.
+    #[test]
+    fn the_moon_moves_no_further_than_the_sun_while_a_picture_stays() {
+        let mut furthest = 0.0f64;
+        for hours in 0..28 * 24 {
+            let old = Scene { time: 1.7e9 + 3600.0 * hours as f64, ..scene() };
+            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
+            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
+            let (from, to) = (moon_ecef(old.time), moon_ecef(after(stays).time));
+            let viewer = from.normalize() * atlas_geo::WGS84_A;
+            let (from, to) = ((from - viewer).normalize(), (to - viewer).normalize());
+            furthest = furthest.max(from.cross(to).length().asin().to_degrees());
+        }
+        assert!((0.009..0.0115).contains(&furthest), "{furthest} degrees");
+    }
+
+    /// Nor do the planets, which go round with the sky.
+    #[test]
+    fn planets_move_no_further_than_the_sun_while_a_picture_stays() {
+        for days in 0..366 {
+            let old = Scene { time: 1.7e9 + 86_400.0 * days as f64, ..scene() };
+            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
+            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
+            for (from, to) in planets(old.time).iter().zip(planets(after(stays).time)) {
+                let moved = from.direction.cross(to.direction).length().asin().to_degrees();
+                assert!((0.008..0.0115).contains(&moved), "{moved} degrees on day {days}");
+            }
+        }
+    }
+
+    /// Nor does any star. (The sun is not always where the sky turns fastest: over its equator that is up to
+    /// a tenth more.)
+    #[test]
+    fn stars_move_no_further_than_the_sun_while_a_picture_stays() {
+        let mut furthest = (f64::MAX, 0.0f64);
+        for days in 0..366 {
+            let old = Scene { time: 1.7e9 + 86_400.0 * days as f64, ..scene() };
+            let after = |seconds: f64| Scene { time: old.time + seconds, ..old };
+            let stays = (1..100).map(|n| 0.1 * n as f64).take_while(|s| looks_the_same(&old, &after(*s))).last().unwrap();
+            let [from, to] = [old.time, after(stays).time].map(to_ecef);
+            let turned = 2.0 * (from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w).abs().min(1.0).acos();
+            furthest = (furthest.0.min(turned.to_degrees()), furthest.1.max(turned.to_degrees()));
+        }
+        assert!(furthest.0 > 0.009 && furthest.1 < 0.0115, "{furthest:?} degrees");
+    }
+
+    /// What is off is not in use: nobody works out where it is.
+    #[test]
+    fn moon_and_planets_are_nowhere_when_they_are_off() {
+        let (time, all) = (1.7e9, Features::ALL.with(Features::MOON).with(Features::PLANETS));
+        assert_eq!((moon_at(all, time), planets_at(all, time)), (Some(moon_ecef(time)), Some(planets(time))));
+        assert_eq!(moon_at(all.without(Features::MOON), time), None);
+        assert_eq!(planets_at(all.without(Features::PLANETS), time), None);
+    }
+
+    /// Nor how the sky is turned.
+    #[test]
+    fn stars_are_nowhere_when_they_are_off() {
+        let star = Light { direction: DVec3::new(0.0, 0.0, 1.0), light: 1.0e-12, color: [100; 3] };
+        let stars = Stars::new([star].into_iter()).expect("a star");
+        let (time, on) = (1.7e9, Features::ALL.with(Features::STARS));
+        assert_eq!(stars_at(on, Some(&stars), time), Some((&stars, to_ecef(time))));
+        assert_eq!(stars_at(on.without(Features::STARS), Some(&stars), time), None);
+        assert_eq!(stars_at(on, None, time), None);
     }
 
     #[test]

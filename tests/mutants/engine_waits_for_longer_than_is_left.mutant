@@ -1,0 +1,9 @@
+# What is left of a frame's time is rounded up: the wait for an image may take longer than
+# the frame may.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_phone_is_asked_for_images
+--- find
+        if left < step { left } else { left - left % step }
+--- replace
+        if left < step { left } else { left - left % step + step }
+--- end

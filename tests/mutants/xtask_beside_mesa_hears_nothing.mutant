@@ -1,8 +1,0 @@
-# Mesa's driver has a thread for every processor in every test file.
-file: xtask/src/beside.rs
-killed-by: -p xtask who_runs_beside_others_tells_the_driver_to_start_fewer_threads
---- find
-            command.current_dir(&self.folder).env("LP_NUM_THREADS", self.threads.to_string());
---- replace
-            command.current_dir(&self.folder);
---- end

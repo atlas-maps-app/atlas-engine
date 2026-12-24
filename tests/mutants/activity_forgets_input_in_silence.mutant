@@ -1,0 +1,10 @@
+# Events are forgotten because there are too many, and with them that a key was
+# released.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android keeps_no_more_input
+--- find
+            self.events.clear();
+            self.events.push(Event::FocusLost);
+--- replace
+            self.events.clear();
+--- end

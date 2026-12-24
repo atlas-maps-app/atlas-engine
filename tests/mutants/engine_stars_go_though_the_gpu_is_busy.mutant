@@ -1,0 +1,12 @@
+# Stars go although the GPU did not say in time that it is done with them.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test stars_life e2e_stars_stay_until_the_gpu_is_done_with_them
+--- find
+            self.wait_for_all(&mut 0)?;
+            self.destroy_retired(u64::MAX);
+            self.drop_stars();
+--- replace
+            let _ = self.wait_for_all(&mut 0);
+            self.destroy_retired(u64::MAX);
+            self.drop_stars();
+--- end

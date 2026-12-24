@@ -1,0 +1,11 @@
+# Two fingers never let go at the same moment. What the last one does until it follows
+# is taken for a stroke.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch what_ends_a_gesture
+--- find
+        self.alone_since = Some(finger.time);
+
+--- replace
+        self.alone_since = None;
+
+--- end

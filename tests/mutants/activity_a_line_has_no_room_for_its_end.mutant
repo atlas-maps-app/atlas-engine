@@ -1,0 +1,8 @@
+# A line of the log may be as long as its room, and then there is none for the zero after it.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features stand-in --test android a_long_line_goes_on_in_the_next
+--- find
+self.length + c.len_utf8() >= self.text.len()
+--- replace
+self.length + c.len_utf8() > self.text.len()
+--- end

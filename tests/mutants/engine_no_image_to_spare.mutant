@@ -3,7 +3,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test commands e2e_a_swapchain_is_made_of_what_the_surface_offers
 --- find
-        min_image_count: surface::choose_image_count(caps),
+        min_image_count: if p.turns() { surface::choose_image_count_of_a_phone(caps) } else { surface::choose_image_count(caps) },
 --- replace
-        min_image_count: caps.minImageCount,
+        min_image_count: if p.turns() { surface::choose_image_count_of_a_phone(caps) } else { caps.minImageCount },
 --- end

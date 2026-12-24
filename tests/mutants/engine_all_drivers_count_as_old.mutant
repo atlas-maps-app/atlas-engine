@@ -1,0 +1,9 @@
+# What is wrong with the drivers of one maker is held against all: every phone gets
+# narrower images, whose drivers have low numbers.
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p e2e --test turned e2e_an_old_driver_gets_images
+--- find
+if vendor == IMAGINATION && driver < MENDED
+--- replace
+if vendor >= IMAGINATION && driver < MENDED
+--- end

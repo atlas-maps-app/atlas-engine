@@ -1,0 +1,16 @@
+# At its end the engine waits for the GPU for half a minute, on a phone too, whose system
+# asks people after five seconds whether to end a program that does not answer.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_an_engine_on_a_phone_ends_soon
+--- find
+                return self.gpu.abandon();
+            }
+        } else {
+
+--- replace
+                return self.gpu.abandon();
+            }
+        }
+        {
+
+--- end

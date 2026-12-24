@@ -1,0 +1,8 @@
+# Two that are one to the eye are as bright as the brighter one of them.
+file: assembler/src/stars.rs
+killed-by: -p atlas_assembler --test stars e2e_stars_that_nobody_tells_apart_are_one
+--- find
+self.light += other.light;
+--- replace
+self.light = self.light.max(other.light);
+--- end

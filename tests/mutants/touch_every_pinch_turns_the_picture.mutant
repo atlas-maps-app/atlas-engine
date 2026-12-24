@@ -1,0 +1,9 @@
+# The first point along the circle turns the picture. No pinch is quite straight, so
+# north is lost with every one.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch part_a_little_askew
+--- find
+const TURNS_AFTER: f64 = 12.0;
+--- replace
+const TURNS_AFTER: f64 = 0.0;
+--- end

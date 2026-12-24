@@ -1,0 +1,8 @@
+# The part that is locked is looked for by a name that `readelf` does not use.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
+--- find
+parts("GNU_RELRO")
+--- replace
+parts("RELRO")
+--- end

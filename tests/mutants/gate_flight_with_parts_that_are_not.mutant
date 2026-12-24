@@ -1,0 +1,8 @@
+# Parts that nobody knows are let in, as long as others are with them that somebody does.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+    if on & !parts != 0 {
+--- replace
+    if on != 0 && on & parts == 0 {
+--- end

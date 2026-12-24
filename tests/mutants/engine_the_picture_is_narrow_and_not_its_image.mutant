@@ -1,0 +1,11 @@
+# The width that an old driver can show is that of the picture as people see it: on a
+# display that is turned the image has another one, and is garbage.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_an_old_driver_gets_images
+--- find
+    let size = turn.size((extent.width, extent.height));
+    let (width, height) = surface::size_for_driver(size, device.vendor, device.driver_version);
+--- replace
+    let seen = surface::size_for_driver((extent.width, extent.height), device.vendor, device.driver_version);
+    let (width, height) = turn.size(seen);
+--- end
