@@ -12,8 +12,6 @@ use atlas_globe::MAX_TIER;
 pub const GPU_SHARE: f64 = 0.85;
 /// Pictures that are on their way at most when another one is recorded.
 pub const FRAMES_IN_FLIGHT: usize = 2;
-/// Seconds without motion until the best picture is drawn.
-pub const MOMENT: f64 = 0.3;
 /// Seconds between two pictures of a view that rests. The sun has moved enough after 2.4 s, but the
 /// loop sleeps for a second at a time.
 pub const SUN_MOVED: f64 = 3.0;
@@ -63,11 +61,9 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
         let mut answers = None;
         if seen.moving {
             answers = rest.take().map(|(_, moves)| moves);
-        } else if !pictures.is_empty() {
+        } else {
             let moves = flight.next_move(now);
-            // Now the last picture in motion has been drawn, or the first one of all.
-            let (due, _) = rest.unwrap_or((now + MOMENT, moves));
-            if now < due {
+            if let Some((due, _)) = rest.filter(|(due, _)| now < *due) {
                 rest = Some((due, moves));
                 now = due.min(moves);
                 continue;
@@ -75,7 +71,7 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
             rest = Some((now + SUN_MOVED, moves));
         }
         let input = now;
-        let tier = if rest.is_none() { quality.tier() } else { MAX_TIER };
+        let tier = if seen.moving { quality.tier() } else { MAX_TIER };
         let earlier = |n: usize| pictures.len().checked_sub(n).map(|i| pictures[i]);
 
         // The picture is built. Then the engine waits until its command buffer is free again,

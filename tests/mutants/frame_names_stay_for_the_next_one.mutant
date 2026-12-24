@@ -2,7 +2,7 @@
 file: crates/atlas_frame/src/lib.rs
 killed-by: -p atlas_frame --lib names_are_bounded_and_gone_with_the_next_frame
 --- find
-        (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
+        (self.drawn_len, self.names) = (0, NamesDraw::EMPTY);
 --- replace
-        (self.names, self.may_come) = (NamesDraw::EMPTY, Features::NONE);
+        self.names = NamesDraw::EMPTY;
 --- end

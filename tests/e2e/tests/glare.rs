@@ -244,14 +244,15 @@ fn e2e_the_glare_beside_a_large_moon_is_too_dark_by_no_more_than_is_said() {
 }
 
 /// Through a very wide lens the Moon passes beside the viewer while it is still so near to the picture that its glare might reach it.
-/// There is as much as there should be, and no flash.
+/// There is as much as there should be, and no flash. Behind the viewer there is none. (Exactly beside him rounding decides which
+/// of the two it is.)
 #[test]
 fn e2e_the_moon_passes_beside_the_viewer_without_a_flash() {
     let _gpu = gpu_lock();
     let mut eng = engine(SIZE.0, SIZE.1, LINEAR);
     let camera = Camera::look_at(DVec3::X * 2.0e7, DVec3::X * 4.0e7, DVec3::Z, 150f64.to_radians());
     let mut lit = 0;
-    for hundredths in (8600..=9010).step_by(10).chain(8990..=9002) {
+    for hundredths in (8600..9000).step_by(10).chain(8991..9000).chain([9001, 9002, 9010]) {
         let (sin, cos) = (0.01 * hundredths as f64).to_radians().sin_cos();
         let towards = camera.forward() * cos + camera.right() * sin;
         // A full one, to eyes that are used to its light.
@@ -261,7 +262,7 @@ fn e2e_the_moon_passes_beside_the_viewer_without_a_flash() {
         // The place in the picture that is nearest to it.
         let light = shown[at((239.5, 80.5)).expect("inside")][1];
         // (All of its light in one place, as the engine has it: a part of the disc may be beside the viewer already.)
-        let expected = if cos > 1.0e-9 { Glare::with_shown(&v, moon, 60, |_| false).expected((239.5, 80.5), 1.0) } else { 0.0 };
+        let expected = if cos > 0.0 { Glare::with_shown(&v, moon, 60, |_| false).expected((239.5, 80.5), 1.0) } else { 0.0 };
         assert!((light - expected).abs() < 1.0e-3, "{hundredths} hundredths of a degree beside the middle: {light:.4}, not {expected:.4}");
         lit += u32::from(light > 0.01);
     }

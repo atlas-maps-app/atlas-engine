@@ -289,8 +289,7 @@ library that Android loads, and has nothing in it but the function that Android 
   drawn something, and better pictures come as soon as it has shown that it has the time for them
   ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
   with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
-  first, and hardly ever better ones later. At rest the best one follows after 0.3 s, as on a desk. So
-  what a phone draws first of all is cheap, too, and there soon.
+  first, and hardly ever better ones later. At rest it is the best one from the start, as on a desk.
 - **What it has to say goes to the log**: at the start the GPU, the version of its Vulkan, of its driver
   and who made it, size, density and refresh rate of the display, what the images are, and how fine the
   GPU's clock is; twice a second while something moves where that is, how good and how many the

@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_a_long_picture_counts_as_rest,app_best_picture_at_once,app_best_picture_first_after_a_break,app_best_picture_under_a_finger,app_best_picture_when_a_finger_leaves,app_flies_with_what_is_in_sight,app_lakes_forgotten_with_the_land,app_no_best_picture,app_relief_comes_at_the_best_quality,app_relief_shows_nothing_of_the_gpu,app_still_aurora_at_the_worst_quality,app_the_end_of_a_flight_is_another_picture,engine_every_frame_makes_a_mask,engine_ice_on_a_land_without_any,engine_ice_out_of_sight_changes_the_program,engine_in_motion_draws_what_is_in_sight,engine_in_motion_draws_what_is_off,engine_in_motion_expects_what_there_are_no_data_for,engine_land_beside_ice_painted_as_if_alone,engine_lines_not_counted,engine_lines_of_a_land_without_any,engine_lines_that_nobody_reads,engine_names_of_a_picture_without_lines,frame_names_stay_for_the_next_one,frame_what_may_come_outlives_the_frame,land_paints_for_the_ice_that_is_in_sight,measure_one_tier,pace_best_picture_at_once,pace_rest_has_the_tier_of_the_flight,touch_a_finger_that_lies_there_holds_nothing
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

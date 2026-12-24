@@ -4,10 +4,8 @@ killed-by: -p e2e --test lines_life e2e_rivers_and_borders_cost_what_their_tiles
 --- find
                     stats.draw_calls += 1;
                 }
-            }
-            if draws_lines {
+                (self.l.vkCmdNextSubpass)
 --- replace
                 }
-            }
-            if draws_lines {
+                (self.l.vkCmdNextSubpass)
 --- end

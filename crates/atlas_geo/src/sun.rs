@@ -1,8 +1,8 @@
-//! Low-precision solar ephemeris (Astronomical Almanac "low precision
-//! formulas for the Sun"). Between 1950 and 2050 it is within 0.014° of the
-//! true place, 0.005° in the root mean square (measured by `tests/sun.rs`):
-//! the terminator is at most 1.6 km off. A higher-order series can replace it
-//! behind the same function without touching callers.
+//! Where the sun is: the ellipse of the Earth's way around it (Meeus, *Astronomical Algorithms*, second
+//! edition, chapter 25), and the largest waves that the other planets and the Moon make in it. Between 1950
+//! and 2050 it is within 5 seconds of arc of its place among the stars, 1.5 in the root mean square (measured
+//! by `tests/sun.rs`), where an eclipse is total if the Moon is in its place as well. That the Earth's axis
+//! nods, by up to 9 seconds of arc, is left out for all that is in the sky.
 
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
@@ -14,13 +14,53 @@ pub fn julian_date(unix_seconds: f64) -> f64 {
     unix_seconds / 86_400.0 + 2_440_587.5
 }
 
+/// Centuries since the beginning of the year 2000 in an even time, which sun and Moon keep. The Earth turns
+/// ever more slowly, and our clocks follow it: they were 29 s behind in 1950, 64 s in 2000, and are 69 s behind
+/// since 2017. In that time the Moon goes on by 38 seconds of arc, and the sun by 3.
+#[inline(never)] // or it is in the program twice
+pub(crate) fn even_centuries(unix_seconds: f64) -> f64 {
+    let t = (julian_date(unix_seconds) - 2_451_545.0) / 36_525.0;
+    t + (64.0 + 70.0 * t).min(69.0) / (36_525.0 * 86_400.0)
+}
+
+/// A wave in the longitude of the Earth: how much, in units of 1e-8 radians, where in its turn it is when the
+/// year 2000 begins, and by how much it turns in a thousand years, in units of 0.0001 radians.
+struct Wave {
+    size: u16,
+    phase: u16,
+    rate: u32,
+}
+
+/// One with its numbers as they are printed.
+const fn wave(size: u16, phase: f64, rate: f64) -> Wave {
+    Wave { size, phase: (1.0e4 * phase + 0.5) as u16, rate: (1.0e4 * rate + 0.5) as u32 }
+}
+
+/// What the planets and the Moon do to the way of the Earth: all waves of 1.5 seconds of arc and more in the
+/// theory VSOP87 (P. Bretagnon and G. Francou, 1988; Meeus, appendix III) that are over in less than 200 years.
+/// The slower ones are in the mean longitude below. The first line is the smaller wave of the ellipse itself.
+#[rustfmt::skip]
+static WAVES: [Wave; 12] = [
+    wave(34_894, 4.6261, 12_566.0391),
+    wave(3497, 2.7441, 5753.3849), wave(3136, 3.6277, 77713.7715), wave(2676, 4.4181, 7860.4194), wave(2343, 6.1352, 3930.2097),
+    wave(1324, 0.7425, 11506.7698), wave(1273, 2.0371, 529.6910), wave(1199, 1.1096, 1577.3435), wave(990, 5.233, 5884.927),
+    wave(857, 3.508, 398.149), wave(780, 1.179, 5223.694), wave(753, 2.533, 5507.553),
+];
+
 /// Apparent right ascension and declination of the Sun, radians.
 pub fn sun_ra_dec(unix_seconds: f64) -> (f64, f64) {
-    let n = julian_date(unix_seconds) - 2_451_545.0;
-    let mean_lon = (280.460 + 0.985_647_4 * n).to_radians();
-    let mean_anom = (357.528 + 0.985_600_3 * n).to_radians();
-    let ecl_lon = mean_lon + (1.915f64).to_radians() * mean_anom.sin() + (0.020f64).to_radians() * (2.0 * mean_anom).sin();
-    let obliquity = (23.439 - 0.000_000_4 * n).to_radians();
+    let t = even_centuries(unix_seconds);
+    // The mean longitude as it is seen: 20 seconds of arc behind, because light takes its time. The six slow waves
+    // are in it as what they come to in 2000, -0.00224 degrees, and what they gain in a century, -0.00152.
+    let mean_lon = (280.458_53 + 36_000.768_31 * t).to_radians();
+    let mean_anom = (357.529_11 + 35_999.050_29 * t).to_radians();
+    let ellipse = (1.914_602 - 0.004_817 * t) * mean_anom.sin();
+    let mut waves = 0.0;
+    for wave in &WAVES {
+        waves += wave.size as f64 * (1.0e-4 * (wave.phase as f64 + wave.rate as f64 * 0.1 * t)).cos();
+    }
+    let ecl_lon = mean_lon + ellipse.to_radians() + 1.0e-8 * waves;
+    let obliquity = (23.439_291 - 0.013_004 * t).to_radians();
     let (sl, cl) = ecl_lon.sin_cos();
     let (so, co) = obliquity.sin_cos();
     let ra = (co * sl).atan2(cl);
