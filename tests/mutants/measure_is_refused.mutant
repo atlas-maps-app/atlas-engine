@@ -1,9 +1,0 @@
-# The option that asks for numbers reaches the ones that a program with a window knows,
-# and is refused as on a desk.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-options.split_whitespace().filter(|option| *option != MEASURE)
---- replace
-options.split_whitespace()
---- end

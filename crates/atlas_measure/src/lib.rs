@@ -206,8 +206,7 @@ pub struct FrameStats {
     /// Time the GPU worked on the newest frame known to be finished, from its
     /// own timestamps. Offscreen that is this frame, on a surface the one two
     /// frames back. `None` unless the engine was asked to time the GPU
-    /// (`Engine::set_gpu_timing`) and the device can, and never 0: a device that
-    /// says so does not know.
+    /// (`Engine::set_gpu_timing`) and the device can.
     pub gpu_ns: Option<u64>,
     /// Device memory currently allocated by the engine.
     pub gpu_mem_bytes: u64,

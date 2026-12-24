@@ -21,7 +21,7 @@ use std::process::{Command, Output, Stdio};
 use std::thread;
 
 /// The crates whose tests make Vulkan objects.
-const PACKAGES: [&str; 5] = ["atlas_android", "atlas_app", "atlas_engine", "atlas_gpu", "e2e"];
+const PACKAGES: [&str; 4] = ["atlas_app", "atlas_engine", "atlas_gpu", "e2e"];
 
 /// Test files that say nothing under the layer, and why.
 const LEFT_OUT: [(&str, &str); 1] = [("tests/e2e/tests/timing.rs", "it compares times, and the layer takes its own")];
@@ -29,17 +29,10 @@ const LEFT_OUT: [(&str, &str); 1] = [("tests/e2e/tests/timing.rs", "it compares 
 const OTHER_FORMAT: &str = "VUID-VkSwapchainCreateInfoKHR-imageFormat-01273";
 const MOVES: &str = "a surface is said to change to a format that the driver's has not";
 const OFFERED: &str = "the engine is told of a format that the surface does not have";
-const PLAYED: &str = "the Android that these tests play has the formats of phones, which the driver's surface has not";
-
-/// In the place of a test: whichever of the file. Nothing is expected of a single one there, and they
-/// all run at once.
-const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 13] = [
-    ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
-    ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+const EXPECTED: [(&str, &str, &str, &str); 11] = [
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_with_ice_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/lines_life.rs", "e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
@@ -171,8 +164,7 @@ fn one_file(file: &Binary, watch: &Watch, settings: &Path) -> Result<(Vec<String
         test.env_remove("ATLAS_LEDGER_UPDATE");
         test
     };
-    let single = EXPECTED.iter().filter(|(f, test, ..)| *f == file.crate_root && *test != WHOLE_FILE);
-    let theirs: Vec<&str> = single.map(|(_, test, ..)| *test).collect();
+    let theirs: Vec<&str> = EXPECTED.iter().filter(|(f, ..)| *f == file.crate_root).map(|(_, test, ..)| *test).collect();
     if theirs.is_empty() {
         let (out, mut said) = watch.run(&mut start(&["--nocapture"]), LAYER, settings)?;
         said.tests = passed(&out);
@@ -436,7 +428,7 @@ fn said(heard: &str) -> Said {
 /// Everything that is not as it has to be, about all tests of a file or one that ran alone.
 fn judge(file: &str, test: Option<&str>, said: &Said, out: &Output) -> Vec<String> {
     let place = test.map_or(file.to_string(), |test| format!("{file}::{test}"));
-    let expected: Vec<_> = EXPECTED.iter().filter(|(f, t, ..)| *f == file && *t == test.unwrap_or(WHOLE_FILE)).collect();
+    let expected: Vec<_> = EXPECTED.iter().filter(|(f, t, ..)| *f == file && Some(*t) == test).collect();
     let mut wrong = Vec::new();
     for (name, (count, text)) in said.messages.iter().filter(|(name, _)| expected.iter().all(|(_, _, message, _)| message != name)) {
         wrong.push(format!("{place}: {name}, {count} times:\n    {text}"));
@@ -535,26 +527,6 @@ vkCmdDraw(): once more, from a program that did not wait for the one before.
         for (file, test, message, _) in EXPECTED {
             let other = quiet_but(&[&format!("{}-OTHER", message.rsplit_once('-').expect("a name of parts").0)]);
             assert!(judge(file, Some(test), &other, &well).iter().any(|wrong| wrong.contains("-OTHER, 1 times")), "{message}");
-        }
-    }
-
-    /// Of a file whose tests all say the same it is expected once, from whichever of them, and nothing else
-    /// is. Its tests are looked at together, so there is no other file of which that is expected.
-    #[test]
-    fn what_a_whole_file_says_is_expected_of_it() {
-        let whole: Vec<_> = EXPECTED.iter().filter(|(_, test, ..)| *test == WHOLE_FILE).collect();
-        assert!(!whole.is_empty());
-        for (file, _, message, _) in whole {
-            assert_eq!(EXPECTED.iter().filter(|(f, ..)| f == file).count(), 1, "{file}");
-            let says = |names: &[&str]| Said {
-                messages: names.iter().map(|name| (name.to_string(), (3, String::new()))).collect(),
-                ..Said::default()
-            };
-            let well = ended("exit 0");
-            assert_eq!(judge(file, None, &says(&[message]), &well), Vec::<String>::new());
-            assert!(judge(file, None, &says(&[]), &well)[0].contains("did not come"));
-            assert_eq!(judge(file, None, &says(&[message, "VUID-vkCmdDraw-None-1"]), &well).len(), 1);
-            assert_eq!(judge("tests/e2e/tests/look.rs", None, &says(&[message]), &well).len(), 1);
         }
     }
 

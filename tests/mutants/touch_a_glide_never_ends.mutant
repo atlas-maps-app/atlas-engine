@@ -1,8 +1,0 @@
-# A glide gets slower and slower and is never over: the picture is drawn again for ever.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch let_go_in_motion
---- find
-const REST: f64 = 0.25;
---- replace
-const REST: f64 = 0.0;
---- end

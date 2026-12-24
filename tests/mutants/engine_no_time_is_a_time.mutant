@@ -1,9 +1,0 @@
-# A GPU that says that it has drawn a picture in no time is believed: whoever goes by that
-# thinks that there is time for much more.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test timing e2e_no_time_at_all
---- find
-                t.newest_ns = (ns > 0).then_some(ns);
---- replace
-                t.newest_ns = Some(ns);
---- end

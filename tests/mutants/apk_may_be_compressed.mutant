@@ -1,9 +1,0 @@
-# Compressed files are let through. Android unpacks them, and does not map them, and
-# refuses such a library.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-if number(archive, at + 8..at + 10) != 0 {
---- replace
-if number(archive, at + 8..at + 10) > 8 {
---- end

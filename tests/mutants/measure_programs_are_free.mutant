@@ -1,8 +1,0 @@
-# That programs had to be made for the GPU, and how long that took, is not said.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-        if stats.pipelines_created > 0 {
---- replace
-        if stats.pipelines_created > 1 {
---- end

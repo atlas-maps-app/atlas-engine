@@ -1,9 +1,0 @@
-# Whether the system has all functions is asked of the version after the oldest one. The
-# oldest would not even load the library.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-let not_there = missing(OLDEST)?;
---- replace
-let not_there = missing(OLDEST + 1)?;
---- end

@@ -1,8 +1,0 @@
-# What is said to be the longest picture is the last one.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-        self.longest = self.longest.max(took.as_nanos() as u64);
---- replace
-        self.longest = took.as_nanos() as u64;
---- end

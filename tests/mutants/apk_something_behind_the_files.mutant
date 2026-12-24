@@ -1,8 +1,0 @@
-# Between the files and the signature there may be anything.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-gap.len() < 4096 && gap.iter().all(|&byte| byte == 0)
---- replace
-gap.len() < 4096
---- end

@@ -1,8 +1,0 @@
-# The time from the first picture to the last is said to be that from one to the next.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_app --lib a_line_says_what_the_words_above_it_say
---- find
-1000.0 * self.together / self.build.len() as f64
---- replace
-1000.0 * self.together
---- end

@@ -61,21 +61,21 @@ rounded does not make a star brighter; it is up to 3, 2 and 2 hundredths off in 
 bits of a star are, they are a star. So what [the gate](gate.md) looks at is the order, the number of them, the
 checksum, and whether all together are a sky (`crates/atlas_gate/src/stars.rs`).
 
-**A file could ask for too much.** What is brighter than white has a glare around it, of up to 52,000 pixels on an
+**A file could ask for too much.** What is brighter than white has a glare around it, of up to 49,000 pixels on an
 ordinary screen. If a file could have 65,536 stars as bright as magnitude -2, all in one place, they would fill a
-picture of 45° 490 times and one of 10° 3,700 times. So there may be 16,384 stars. All together have no more light than
+picture of 45° 460 times and one of 10° 3,500 times. So there may be 16,384 stars. All together have no more light than
 175 of magnitude 0, twice as much as ours. And no more than 64 are in one place, a cube of a tenth in a sky of
 radius 1; of ours up to 21 are. This is the most that is left, whatever a file has in it and wherever one looks, by
 night, in full pictures (worked out, and an upper bound):
 
 | picture | 90° | 45° | 10° | 1° |
 |---|---:|---:|---:|---:|
-| 1280 x 720 | 0.5 | 0.7 | 5.6 | 25 |
-| 3840 x 2160, two pixels that look like one | 0.2 | 0.5 | 3.5 | 6 |
-| 2400 x 1080, three | 0.6 | 0.8 | 6.0 | 41 |
-| 1080 x 2400, three | 0.8 | 1.9 | 14 | 41 |
+| 1280 x 720 | 0.5 | 0.7 | 5.3 | 24 |
+| 3840 x 2160, two pixels that look like one | 0.2 | 0.5 | 3.3 | 5 |
+| 2400 x 1080, three | 0.6 | 0.8 | 5.6 | 39 |
+| 1080 x 2400, three | 0.8 | 1.8 | 13 | 39 |
 
-With the light alone it would be 300 pictures through a lens of 1°. Our own stars fill [a few hundredths](#measured) of
+With the light alone it would be 280 pictures through a lens of 1°. Our own stars fill [a few hundredths](#measured) of
 one.
 
 In memory (`atlas_geo::stars::Stars`) a star has 16 bytes, as the GPU reads them: three numbers that are the
@@ -177,7 +177,7 @@ By full Moon nearly all of that is [moonlight in the air](moon.md#measured), whi
 
 **How steady they are.** Of a star that wanders over the pixels at 45° in 720 lines, on a screen of 8 bits, all light
 that the screen gives off for it stays within 2.4% of its mean, for every magnitude from -2 to 6. With a bell of half
-a pixel and no glare it was up to 13.9%. On a screen with two pixels for one it is 0.2% (1.0% without the glare).
+a pixel and no glare it was up to 13.9%. On a screen with two pixels for one it is 0.5% (1.0% without the glare).
 
 **`atlas_geo::stars::to_ecef`** is within 0.112" of all terms from 1950 to 2050, and within 0.468" from 1900 to 2100;
 within 0.173" of those of IAU 2006 from 1950 to 2050.

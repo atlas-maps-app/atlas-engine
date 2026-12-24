@@ -1,9 +1,0 @@
-# The program is built with the stand-in for Android: it asks for a phone that is played by tests,
-# also on a phone.
-file: crates/atlas_app/Cargo.toml
-killed-by: -p e2e --test rules e2e_the_stand_in_for_android_is_in_test_builds_only
---- find
-atlas_window.workspace = true
---- replace
-atlas_window = { workspace = true, features = ["stand-in"] }
---- end

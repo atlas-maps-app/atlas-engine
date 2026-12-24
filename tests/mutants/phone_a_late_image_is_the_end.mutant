@@ -1,9 +1,0 @@
-# The display gives no image for two seconds, for example because it is off. The program
-# takes that for the end of all things.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_lost_surface_comes_back
---- find
-            Err(why @ GpuError::Timeout) if self.window.is_handheld() =>
---- replace
-            Err(why @ GpuError::Timeout) if !self.window.is_handheld() =>
---- end

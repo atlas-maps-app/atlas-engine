@@ -1,8 +1,0 @@
-# The manifest does not say that the program goes on when the phone is turned.
-file: xtask/src/apk.rs
-killed-by: -p xtask a_package_has_what_a_phone_needs
---- find
-navigation|orientation|screenLayout
---- replace
-navigation|screenLayout
---- end

@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test stars e2e_stars_that_nobody_sees_take_no_pixel
 --- find
-        if (gl_VertexIndex > 2 || most > 0.0) {
+        if (!screen) {
 --- replace
-        if (most > 0.0) {
+        if (!screen && most > 0.0) {
 --- end

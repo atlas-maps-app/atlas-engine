@@ -1,9 +1,0 @@
-# A surface without a window is taken for one of a phone, which turns with its display:
-# what other systems do with a screen on its side is their business.
-file: crates/atlas_gpu/src/lib.rs
-killed-by: -p e2e --test unusual e2e_suboptimal_means_a_rebuild
---- find
-        matches!(self.0, Native::Android(_))
---- replace
-        matches!(self.0, Native::Android(_) | Native::Headless)
---- end

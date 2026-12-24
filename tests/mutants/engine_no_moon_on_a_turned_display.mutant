@@ -1,9 +1,0 @@
-# There is no Moon on a display that is turned.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned a_turned_display_shows_the_same_sky
---- find
-    atlas_globe::emit_with(frame, image, sky, scene.moon, features, settings.tier, settings.output)?;
---- replace
-    let moon = scene.moon.filter(|_| turn == Turn::None);
-    atlas_globe::emit_with(frame, image, sky, moon, features, settings.tier, settings.output)?;
---- end

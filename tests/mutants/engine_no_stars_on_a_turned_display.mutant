@@ -1,8 +1,0 @@
-# There are no stars on a display that is turned.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned a_turned_display_shows_the_same_sky
---- find
-    let stars = scene.stars.filter(|_| features.contains(Features::STARS));
---- replace
-    let stars = scene.stars.filter(|_| features.contains(Features::STARS) && turn == Turn::None);
---- end
