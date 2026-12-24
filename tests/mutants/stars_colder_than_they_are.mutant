@@ -1,8 +1,0 @@
-# The colour index is taken as this simple model has it, without holding it against the sun's.
-file: assembler/src/stars.rs
-killed-by: -p atlas_assembler --test stars e2e_stars_have_the_colours_of_their_kind
---- find
-index: index - sun.0 + SUN.0,
---- replace
-index,
---- end

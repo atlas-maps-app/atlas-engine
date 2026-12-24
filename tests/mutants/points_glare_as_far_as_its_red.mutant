@@ -1,8 +1,0 @@
-# How far a glare reaches is judged by its red, not by its green.
-file: shaders/globe.vert
-killed-by: -p e2e --test planets e2e_the_glare_of_a_light_comes_through_the_air_as_well
---- find
-FAINTEST_GLARE / (over * comes.y)
---- replace
-FAINTEST_GLARE / (over * comes.x)
---- end

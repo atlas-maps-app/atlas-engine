@@ -1,8 +1,0 @@
-# The format's own list of places to put right is taken for one that every phone reads.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
---- find
-if OLDEST < 30 && 
---- replace
-if OLDEST < 28 && 
---- end

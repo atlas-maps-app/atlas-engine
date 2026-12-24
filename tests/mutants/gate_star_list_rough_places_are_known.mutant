@@ -1,8 +1,0 @@
-# A place that is known to a hundredth of a degree is taken for one that is known well.
-file: crates/atlas_gate/src/star_list.rs
-killed-by: -p atlas_gate --test star_list e2e_stars_of_a_list_come_out_as_they_were_written
---- find
-rough: digits < 5,
---- replace
-rough: digits < 2,
---- end

@@ -104,49 +104,14 @@ Made when the first layer needs it, and only then are its commands loaded:
   descriptor set with the buffer, the mask and the lines in it.
 
 [Names](names.md) have a buffer and a descriptor set of their own, which consists of nothing else,
-and pipelines whose colours go over what is there (`create_over_pipeline`). So have [stars](stars.md), but the
-globe's program reads theirs in the vertex stage, as the second of two sets: the first one is the land's, or an
-empty place for it (`create_joint_layout`). Where there are
-[points of light](planets.md) the brightest of all that is drawn on a pixel remains
-(`create_brightest_pipeline`). For both every target has to allow blending, and one that does not is
-refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
-one, `A2R10G10B10`, and a window whose surface offers others takes one of those.
-
-## Measured and not taken yet
-
-**Programs made in the background.** A program for the GPU is made when it is first needed, and that
-picture waits for it. This happens in flight as well: ice, an aurora or the first name comes into
-sight, or the controller takes another tier. Three times around the Earth and from pole to pole, 200 km
-up, takes 9 programs for the globe at one tier, and 16 with an aurora. Another thread could make them,
-while what is there already draws the picture without the part that is missing. A rough version of
-that was built to measure it, and is not in here.
-
-What one more program costs with the only driver here (SwiftShader, 960 x 600), in milliseconds of all
-threads together, the least of five:
-
-| | in `vkCreateGraphicsPipelines` | in all, up to the end of the first picture |
-|---|---:|---:|
-| the globe alone, tier 1 | 3.5 | 52 |
-| with an atmosphere, tiers 1 to 4 | 7 | 72 to 82 |
-| with an aurora, tiers 1 and 4 | 14 | 149 to 162 |
-| the first name | 4 | 62 |
-
-A thread hides what is in the call, which are 4 to 14 of 52 to 162 ms here. The rest of the work this
-driver does when something is first drawn with the program. For so little the thread, and frames
-that are drawn by another program than their own, are not worth it (`atlas` would grow by 4 to 17 KB).
-
-What drivers of phones do nobody has measured with this engine. Their log says it: each line of
-`--measure` ends with how many programs were made, how long the calls took and how long the longest
-picture was there ([android](android.md)).
-
-- If the calls take long, longer than a picture may, a thread hides them, and this should be built.
-- If the calls are short and the longest picture is not, a thread hides nothing. Then something that
-  nobody sees has to be drawn with each program beforehand.
-- If both are short there is nothing to hide.
+and pipelines whose colours go over what is there (`create_over_pipeline`). For these every target
+has to allow blending, and one that does not is refused (`UnsupportedFormat`). The specification
+asks every device for that in all formats here but one, `A2R10G10B10`, and a window whose surface
+offers others takes one of those.
 
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the nine there are with land, lines, names and stars; a
+- One `VkDeviceMemory` per resource. Fine for the eight there are with land, lines and names; a
   sub-allocator is needed before textures arrive, and tiles that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
@@ -167,5 +132,5 @@ picture was there ([android](android.md)).
   and limit negotiation (and the "adaptive" device tiers built on it) are
   not written yet.
 - No pipeline cache object (`VkPipelineCache`) and no on-disk cache: first
-  use of a pipeline compiles it, and that picture waits (see above).
+  use of a pipeline compiles it.
 - Device loss is reported as an error; there is no recovery path.

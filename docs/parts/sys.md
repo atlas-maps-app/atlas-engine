@@ -14,8 +14,6 @@ same ([what it consists of](app.md#how-large-it-is)).
   failures, the allocator, and the names of two functions that would unwind the program, which Rust's other libraries ask
   for. (On a Mac one of them would not be missed. Elsewhere the program could not be linked.) A build for tests unwinds when
   something fails. That takes the standard library, and so such a build has it, but only its handler of failures is used.
-- `crates/atlas_android/src/lib.rs` has the same for the library that Android loads, which begins with another name
-  ([android](android.md)). What it has to say when it fails goes to the log.
 - If a crate of the program needs std after all, the release build fails: it names the crate, and says that there are two
   handlers (`duplicate lang item`). `rules.rs` finds the word before that.
 
@@ -113,9 +111,8 @@ and sleep, and `wake` wakes all that sleep. There is nothing else, on purpose:
 
 They are built on the system's own (`pthread_…`), and take memory only for what is shared, and for what a thread begins with.
 
-The program for Android was the first to need them: all of it runs on a thread of its own
-([android](android.md#two-threads)). `atlas` starts none so far, and so has none of this in it. The part that reads the
-world from one file will be the next.
+`atlas` starts no thread so far, and so has none of this in it. The part that reads the world from one file will be the
+first.
 
 ## How the declarations are known to be right
 
@@ -131,8 +128,7 @@ the headers of iOS, and so the crate does not compile for it.
 A function may be declared as it should be, and not be there. Where the NDK is, ci also links `atlas` in release for
 Android 10 on ARM, and the tests of `atlas_sys` and `ends`, which between them call every function that it declares. This
 has found two things that the standard library used to bring along: the library with `dlopen`, and somebody to unwind the
-program. What ships there is the library in the package. That is linked for Android 10 as well, and what it asks the system
-for is looked up in the NDK's lists ([android](android.md#the-package)).
+program.
 
 What the program has instead of the latter is nobody else's. Android has a function of the same name since its version 11,
 and if a program is linked for that, the linker offers the program's own to every library in it: a driver in C++ that unwinds

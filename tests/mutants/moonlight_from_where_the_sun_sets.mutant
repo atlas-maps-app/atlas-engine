@@ -1,9 +1,0 @@
-# The Moon takes over as soon as the sun is below the horizon of a place, though high up it still
-# shines there: dusk is over at once.
-file: shaders/globe.frag
-killed-by: -p e2e --test moonlight e2e_the_light_of_sun_and_moon_adds_up_in_every_tier
---- find
-    return min(-b, b * b - (dot(p, p) - 1.0)) > 0.0;
---- replace
-    return b < 0.0;
---- end

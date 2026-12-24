@@ -1,9 +1,0 @@
-# One round is all that a ball would need. The Earth is none, and the ground under the
-# finger is off by a part of the way in 298.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch the_ground_stays_under_the_finger
---- find
-const ROUNDS: (u32, u32) = (12, 8);
---- replace
-const ROUNDS: (u32, u32) = (1, 1);
---- end

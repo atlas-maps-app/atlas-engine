@@ -1,8 +1,0 @@
-# Of two stars that a rough one may belong to it joins the brighter one, not the closer one.
-file: assembler/src/stars.rs
-killed-by: -p atlas_assembler --test stars e2e_a_star_somewhere_there_is_a_half_of_the_one_that_is_there
---- find
-.max_by(|a, b| nearness(a).total_cmp(&nearness(b)))
---- replace
-.next()
---- end

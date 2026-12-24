@@ -1,8 +1,0 @@
-# When the window opens the eyes are used to a night without a Moon.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test moon e2e_window_eyes_get_used_to_moonlight
---- find
-exposure_for(light_in_view_with(&first_view, wanted, moon_at(wanted, time)));
---- replace
-exposure_for(light_in_view_with(&first_view, wanted, None));
---- end

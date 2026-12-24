@@ -3,8 +3,13 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test aurora e2e_every_tier_of_the_aurora
 --- find
-                        float to = i > 0 ? start + stretch * s / (bend - s) : from;
+                    int up = part == 0 ? AURORA_STEPS - i : i; // 0 at the lowest point
+                    float s = (float(up) + (up > 0 && up < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
+                    float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
+                    float to = part == 0 ? t.y - x : t.x + x;
 --- replace
-                        float to = i > 0 ? start + stretch * s / (bend - s) : from;
-                        to = side < 0.0 ? lowest + highest - to : to;
+                    int up = i;
+                    float s = (float(up) + (up > 0 && up < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
+                    float x = up > 0 ? at.x + rest * bend * s / (1.0 + bend - s) : 0.0;
+                    float to = t.x + x;
 --- end

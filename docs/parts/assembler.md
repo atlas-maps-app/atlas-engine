@@ -1,9 +1,9 @@
 # Assembler (`assembler/`)
 
 Makes the engine's world files out of map data. It is a developer's tool: what ships is what
-comes out of it. So far that is nine files: the land, the lakes, the ice, the rivers and the
-borders of the Earth, the heights of its ground, the names of its countries, seas and towns, the
-letters for those, and the stars:
+comes out of it. So far that is eight files: the land, the lakes, the ice, the rivers and the
+borders of the Earth, the heights of its ground, the names of its countries, seas and towns, and the
+letters for those:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
@@ -17,7 +17,6 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
-cargo run -p xtask -- stars stars.csv                # assets/stars.lights
 cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
 
@@ -25,16 +24,13 @@ The first three are areas, which most of this is about. [Lines](#lines) go a sho
 [names](#names) and [letters](#letters) one of their own. [One file](#one-file) is what areas and
 lines will be in one day. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
-what they take, and what is refused. What is made of the list of stars, and when two of them are one, is
-in [their own document](stars.md#where-they-come-from), too.
+what they take, and what is refused.
 
 ## Where they come from
 
 [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain, and for the
 letters [Open Sans](https://github.com/googlefonts/opensans), a typeface under the SIL Open Font
-License 1.1. The stars are from [Sky Map (Stardroid)](https://github.com/sky-map-team/stardroid), Copyright (c) 2026
-Penterakt LLC, GPL-3.0-or-later. None of these files is changed, and only the smallest of Natural Earth's is in this
-repository.
+License 1.1. None of these files is changed, and only the smallest is in this repository.
 
 | file | what for | bytes | SHA-256 |
 |------|----------|------:|---------|
@@ -48,21 +44,18 @@ repository.
 | `ne_10m_admin_0_label_points.zip`, version 5.1.0 | the same | 179,189 | `5b3fe5b5c31e69d44ce4c60026e85241e8c9a82619d8df620a1941d3819afac3` |
 | `ne_10m_geography_marine_polys.zip`, version 5.1.0 | the same | 940,563 | `a2d3395904c41e718e02c3ec5bc988712164c524c236fad32d95d282ca303b2a` |
 | `OpenSans-Regular.ttf`, version 3.003 | `assets/open_sans.letters` | 147,528 | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
-| `stars.csv`, as of 2026-12-15 | `assets/stars.lights` | 300,370 | `c63bd6e09c23c1979716877fc88035adc0d8963472b69648ea8ac9e6ee7e0c4e` |
 | `ne_110m_land.zip`, version 4.1.0 | the tests, in `assembler/tests/data/` | 69,700 | `1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de` |
 
 Those of Natural Earth are at `https://naciscdn.org/naturalearth/10m/physical/`, borders, places
 and label points at `https://naciscdn.org/naturalearth/10m/cultural/` and the last one at
 `https://naciscdn.org/naturalearth/110m/physical/`. The typeface is in the directory
-`fonts/ttf` of its own repository, and the stars are in `stardroid-v2/source-data` of theirs, as of commit
-`6210669a651093faad16f9a3a7817c9b55af70a6`. They enter through [the gate](gate.md), like everything that
+`fonts/ttf` of its own repository. They enter through [the gate](gate.md), like everything that
 comes from outside.
 
 What is made of the typeface is a changed version of it in the sense of its licence, stays under
 that licence and not under the one of the engine, and never goes without
 [`assets/open_sans.txt`](../../assets/open_sans.txt), which says so, names its authors and has
-the licence in full. Application bundles carry it too. It is the same with the stars and
-[`assets/stars.txt`](../../assets/stars.txt), only that their licence is the engine's own, or any later version of it.
+the licence in full. Application bundles carry it too.
 
 ## Areas that overlap become one
 

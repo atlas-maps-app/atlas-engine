@@ -1,8 +1,0 @@
-# A density that is no number, or less than one, is taken as it is.
-file: crates/atlas_globe/src/points.rs
-killed-by: -p e2e --test planets e2e_lights_on_a_screen_of_no_real_density_look_like_any
---- find
-if view.density >= COARSEST { view.density.min(MAX_DENSITY) } else { COARSEST }
---- replace
-view.density.min(MAX_DENSITY)
---- end

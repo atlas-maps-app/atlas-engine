@@ -1,8 +1,0 @@
-# A number that need not be exact takes as much room as any other.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib half_a_number_is_half_of_one
---- find
-(if self.rough.contains(&id) { 1 } else { 2 }, entries)
---- replace
-(2, entries)
---- end

@@ -1,8 +1,0 @@
-# Two keys of a keyboard at the phone do what the other one should.
-file: crates/atlas_window/src/android/input.rs
-killed-by: -p atlas_window --features stand-in --test android hands_keys_over_and_leaves_the_rest
---- find
-(AKEYCODE_COMMA, Key::Comma), (AKEYCODE_PERIOD, Key::Period),
---- replace
-(AKEYCODE_COMMA, Key::Period), (AKEYCODE_PERIOD, Key::Comma),
---- end

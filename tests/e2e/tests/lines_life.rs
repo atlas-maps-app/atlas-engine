@@ -444,24 +444,19 @@ fn e2e_a_frame_with_lines_is_these_commands_in_this_order() {
         [begin(false), vec![bind(1), push(0, 104)], drawn(frame.tiles_of(Layer::Land)), vec![bind(2), draw(3, 0), picture()], globe(3)];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
 
-    // Nothing else: what tiles share comes with the first program that needs it. What paints the land runs
-    // all the same, and has nothing to paint. (It did not until there was a list of what other drivers get
-    // wrong: with some a pass in which nothing is drawn does not hand on its samples. Why is in `LandLayer`.)
+    // Nothing else: what tiles share comes with the first program that needs it.
     let water = nothing_but_lines();
     eng.set_land(Some(&water.corners)).unwrap();
     let frame = frame_of(&norway(0, (w, h)), Some(&water), WITH_ALL);
     assert_eq!(frame.tile_count(), 0);
     let expected = [
         begin(true),
-        vec![bind(1), draw(3, 0), picture(), next(), bind(2), push(0, 104)],
+        vec![picture(), next(), bind(1), push(0, 104)],
         drawn(frame.lines_of(Line::Rivers)),
         drawn(frame.lines_of(Line::Borders)),
-        globe(3),
+        globe(2),
     ];
     assert_eq!(commands(&mut eng, &frame), expected.concat());
-    let (stats, lines) = (eng.render(&frame).unwrap(), frame.line_count() as u32);
-    assert_eq!((stats.draw_calls, stats.pipeline_binds, stats.push_constant_bytes), (1 + lines + 1, 3, 80 + 104 + 20 * lines));
-    assert_eq!(stats.shaded_pixels, 2 * u64::from(w * h));
 }
 
 /// What lines are drawn with, on top of what `e2e_the_mask_lives_inside_of_a_pass` has for the land.

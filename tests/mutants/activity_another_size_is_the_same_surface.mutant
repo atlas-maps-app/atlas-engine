@@ -1,9 +1,0 @@
-# A window of another size keeps its number, so the program keeps a surface of the old
-# size.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android follows_the_size_of_its_window
---- find
-            (given.serial, given.size) = (self.serial, size);
---- replace
-            given.size = size;
---- end

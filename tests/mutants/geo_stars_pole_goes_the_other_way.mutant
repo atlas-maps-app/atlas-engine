@@ -1,8 +1,0 @@
-# The pole of the sky wanders the other way as the Earth's axis goes round.
-file: crates/atlas_geo/src/stars.rs
-killed-by: -p atlas_geo --test stars a_star_is_where_a_published_example_has_it
---- find
--half(2004.3109)
---- replace
-half(2004.3109)
---- end

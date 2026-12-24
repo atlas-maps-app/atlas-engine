@@ -1,7 +1,0 @@
-# A star has some colour, and not its own.
-file: shaders/globe.vert
-killed-by: -p e2e --test stars e2e_stars_stand_in_their_places_with_all_their_light
---- find
-                look = unpackUnorm4x8(it.w);
---- replace
---- end

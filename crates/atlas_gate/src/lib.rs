@@ -19,7 +19,6 @@
 
 extern crate alloc;
 
-mod flight;
 mod heights;
 mod inflate;
 mod letters;
@@ -28,8 +27,6 @@ mod names;
 pub mod osm;
 mod reader;
 mod shapefile;
-mod star_list;
-mod stars;
 mod strokes;
 mod sums;
 mod table;
@@ -38,7 +35,6 @@ mod typeface;
 mod world;
 mod zip;
 
-pub use flight::{FLIGHT, Flight, flight};
 pub use heights::{Heights, Unpacked, Way};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
@@ -46,8 +42,6 @@ pub use letters::letters;
 pub use mosaic::mosaic;
 pub use names::names;
 pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, shapefile_points};
-pub use star_list::star_list;
-pub use stars::stars;
 pub use strokes::strokes;
 pub use table::{Row, table, table_without_breaks};
 pub use typeface::typeface;

@@ -1,8 +1,0 @@
-# Northern lights are measured by day, when there are none.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program log_says_what_pictures_cost
---- find
-pitch: -15.0, time: NIGHT
---- replace
-pitch: -15.0, time: DAY
---- end

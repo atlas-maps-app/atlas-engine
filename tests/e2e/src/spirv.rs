@@ -22,8 +22,6 @@ pub mod op {
     pub const CONSTANT_TRUE: u16 = 41;
     pub const CONSTANT_FALSE: u16 = 42;
     pub const CONSTANT: u16 = 43;
-    pub const CONSTANT_COMPOSITE: u16 = 44;
-    pub const CONSTANT_NULL: u16 = 46;
     pub const SPEC_CONSTANT_TRUE: u16 = 48;
     pub const SPEC_CONSTANT_FALSE: u16 = 49;
     pub const SPEC_CONSTANT: u16 = 50;
@@ -35,7 +33,6 @@ pub mod op {
     pub const VARIABLE: u16 = 59;
     pub const LOAD: u16 = 61;
     pub const STORE: u16 = 62;
-    pub const ACCESS_CHAIN: u16 = 65;
     pub const DECORATE: u16 = 71;
     pub const VECTOR_SHUFFLE: u16 = 79;
     pub const COMPOSITE_EXTRACT: u16 = 81;
@@ -89,8 +86,6 @@ pub mod glsl {
     pub const POW: u32 = 26;
     pub const EXP: u32 = 27;
     pub const EXP2: u32 = 29;
-    pub const SMOOTH_STEP: u32 = 49;
-    pub const CROSS: u32 = 68;
 }
 
 const DECORATION_SPEC_ID: u32 = 1;

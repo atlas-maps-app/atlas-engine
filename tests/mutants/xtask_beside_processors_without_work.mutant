@@ -1,0 +1,8 @@
+# Where the processors do not go up in the test files, some of them have nothing to do.
+file: xtask/src/beside.rs
+killed-by: -p xtask each_has_its_part_of_the_processors_unless_somebody_says_how_many
+--- find
+processors.div_ceil(at_once)
+--- replace
+(processors / at_once).max(1)
+--- end

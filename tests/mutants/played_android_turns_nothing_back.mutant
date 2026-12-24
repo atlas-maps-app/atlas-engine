@@ -1,9 +1,0 @@
-# What stands in for Android shows pictures as they are in memory. A test that compares
-# them would find fault with the right ones.
-file: crates/atlas_vk/src/trace/android.rs
-killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_picture
---- find
-                let (ix, iy) = turned((x, y), (w, h), turns);
---- replace
-                let (ix, iy) = turned((x, y), (w, h), turns / 4);
---- end

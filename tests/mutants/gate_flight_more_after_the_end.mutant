@@ -1,8 +1,0 @@
-# What follows after the last number is let go in silence.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-    if r.at != bytes.len() {
---- replace
-    if r.at > bytes.len() {
---- end

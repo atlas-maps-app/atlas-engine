@@ -1,9 +1,0 @@
-# What stands in for Android lets a window have a second surface, which a phone does
-# not.
-file: crates/atlas_vk/src/trace/android.rs
-killed-by: -p e2e --test turned e2e_the_played_android_notices
---- find
-    if state.surfaces.iter().any(|surface| surface.window == window) {
---- replace
-    if state.surfaces.iter().filter(|surface| surface.window == window).count() > 1 {
---- end

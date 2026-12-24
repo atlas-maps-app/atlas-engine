@@ -193,9 +193,9 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 - A picture without any of it goes through the pass it always did, with a program that does
   not know of land. `Engine::set_land(None)` destroys everything in the second table. A layer
   that is off is not in it.
-- The globe's program has 14 instructions more for land: 91 instead of 77 for the bare globe,
-  995 instead of 981 with everything. Where there is ice in the picture it has 10 more: 101 and
-  1,005. A picture without ice is drawn as if there were none anywhere.
+- The globe's program has 14 instructions more for land: 74 instead of 60 for the bare globe,
+  955 instead of 941 with everything. Where there is ice in the picture it has 10 more: 84 and
+  965. A picture without ice is drawn as if there were none anywhere.
 - `atlas` grew from 536 to 586 KB with the land. (Its file grows in steps of 16 KB on a Mac.) It
   would have been 65 more. Building the program's own crate for size took 33 KB off, and one way
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice

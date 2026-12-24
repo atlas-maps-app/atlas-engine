@@ -1,8 +1,0 @@
-# "Any density" is taken for a number of dots, as if they were 65,534 to an inch.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features stand-in --test android has_a_density_whatever_the_system_says
---- find
-ACONFIGURATION_DENSITY_DEFAULT | ACONFIGURATION_DENSITY_ANY | ACONFIGURATION_DENSITY_NONE => 1.0,
---- replace
-ACONFIGURATION_DENSITY_DEFAULT | ACONFIGURATION_DENSITY_NONE => 1.0,
---- end
