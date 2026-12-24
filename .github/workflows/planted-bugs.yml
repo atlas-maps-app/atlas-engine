@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: line_as_far_along_as_on_the_cube,line_as_near_as_at_its_first_end,line_as_wide_as_at_its_first_end,line_as_wide_as_at_the_end_of_its_edge,line_as_wide_as_beyond_its_end,line_as_wide_as_if_it_were_here,line_as_wide_as_where_the_pixel_is,line_as_wide_in_all_of_a_pixel,line_as_wide_on_every_screen,line_begins_with_a_width,line_behind_the_horizon_of_its_chord,line_beside_a_corner_left_out,line_borders_grow_as_rivers_do,line_borders_painted_as_rivers_grow,line_comes_early_on_a_fine_screen,line_corners_of_the_triangle_too_close,line_cut_at_the_nearest_step,line_cut_off_by_the_lens,line_cut_off_on_a_dense_screen,line_cut_off_towards_the_viewer,line_drawn_where_the_gpu_puts_it,line_drawn_with_the_numbers_of_the_areas,line_end_behind_the_viewer,line_ends_at_every_corner,line_ends_at_the_upper_side_of_a_tile,line_ends_flat_and_far,line_ends_over_the_corners,line_ends_where_a_pixel_still_reaches,line_ends_with_its_tile,line_flat_from_low_over_the_ground,line_from_afar_raised_as_from_close_by,line_from_close_by_raised_as_from_afar,line_goes_on_for_ever,line_goes_on_where_it_turns_away,line_goes_the_way_its_far_end_says,line_gone_around_the_viewer,line_gone_at_the_side_of_the_picture,line_gone_before_half_of_it_is_out,line_ground_no_smaller_than_a_thousandth,line_hard_edges,line_has_nothing_behind_its_end,line_is_there_all_at_once,line_larger_than_a_gpu_draws,line_last_end_like_the_first,line_left_before_its_end,line_level_divides_by_nothing,line_looks_at_one_corner_only,line_measured_on_the_sphere,line_nearly_beside_the_viewer_left_out,line_on_the_ground_in_its_middle,line_seen_from_its_last_end_as_from_its_first,line_seen_through_the_globe,line_side_of_the_triangle_too_close,line_sides_as_soft_as_its_ends,line_that_reaches_into_no_picture,line_tiles_all_as_if_of_the_last_level,line_told_from_its_two_ends,line_triangle_of_an_ordinary_screen,line_under_the_ground,line_wide_at_the_sides_of_the_picture,line_with_no_ends
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
