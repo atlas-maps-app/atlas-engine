@@ -25,12 +25,9 @@ extern crate std;
 
 use alloc::ffi::CString;
 use alloc::{vec, vec::Vec};
-use atlas_sys::Instant;
 use atlas_vk::*;
 use core::ffi::{CStr, c_char, c_void};
-use core::fmt;
 use core::ptr::{null, null_mut};
-use core::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuError {
@@ -317,8 +314,10 @@ macro_rules! traced {
 // (Below the macro, so that it can use it.)
 mod cube;
 mod layer;
+mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
+pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
 /// `required` and `preferred` property, else the first with the required ones.
@@ -427,8 +426,6 @@ pub struct SwapchainDesc {
 /// screen-covering pass, and of what is drawn over one
 /// ([`Gpu::create_over_pipeline`]).
 pub struct ScreenPipelineDesc<'a> {
-    /// What it is, for whoever [hears of it](Gpu::tell_of_programs).
-    pub what: &'a dyn fmt::Display,
     /// The programs of the two stages, in SPIR-V.
     pub vert: &'a [u32],
     pub frag: &'a [u32],
@@ -437,14 +434,6 @@ pub struct ScreenPipelineDesc<'a> {
     /// The part of the pass it draws in: 0, or the last one in a pass with a mask.
     pub subpass: u32,
 }
-
-/// Whether anybody can hear of programs. Whoever has a phone at hand can only send its log, and whoever sits at a
-/// desk can look for themselves: a program for desks has nothing of this. (Test builds have.)
-pub const TELLS: bool = cfg!(any(target_os = "android", feature = "trace"));
-
-/// Hears of every program that the driver makes for the GPU: what it is, and nothing else yet, and once it
-/// is there how long that took. A driver may take a second for one, or never come back.
-pub type HearsOfPrograms = fn(what: &dyn fmt::Display, took: Option<Duration>);
 
 /// What a pipeline does with the pixels its triangles cover.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -465,6 +454,8 @@ enum Paints {
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
+    /// Its fragment shader writes four numbers to each image of a table.
+    Pages,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -498,9 +489,6 @@ pub struct Gpu {
     r: Option<SamplerFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
-    /// Who hears of programs, if somebody does. And of how many, and how long they took together.
-    hears: Option<HearsOfPrograms>,
-    heard: (u32, Duration),
     /// Objects are left behind on purpose (see [`Gpu::abandon`]).
     abandoned: bool,
 }
@@ -994,8 +982,6 @@ impl Gpu {
             r: None,
             mem_props,
             stats: GpuMemStats::default(),
-            hears: None,
-            heard: (0, Duration::ZERO),
             abandoned: false,
         })
     }
@@ -1561,7 +1547,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Brightest | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over | Paints::Pages => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1587,13 +1573,15 @@ impl Gpu {
             // (The factors are of no meaning then.)
             Paints::Most(_) | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
-            Paints::Color | Paints::Counts | Paints::Counted { .. } => {
+            Paints::Color | Paints::Counts | Paints::Counted { .. } | Paints::Pages => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
             }
         };
+        // (The same for all the images that it draws to.)
+        let blend_attachments = [blend_attachment; PAGES];
         let blend = VkPipelineColorBlendStateCreateInfo {
-            attachmentCount: 1,
-            pAttachments: &blend_attachment,
+            attachmentCount: if paints == Paints::Pages { PAGES as u32 } else { 1 },
+            pAttachments: blend_attachments.as_ptr(),
             ..VkPipelineColorBlendStateCreateInfo::new()
         };
         let dynamic_states = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR];
@@ -1619,35 +1607,13 @@ impl Gpu {
             basePipelineIndex: -1,
             ..VkGraphicsPipelineCreateInfo::new()
         };
-        let hears = if TELLS { self.hears } else { None };
-        let begin = hears.map(|hears| {
-            hears(desc.what, None);
-            Instant::now()
-        });
         let mut pipeline = VkPipeline::NULL;
         // SAFETY: valid device; every pointer references a live local.
         check("vkCreateGraphicsPipelines", unsafe {
             (self.d.vkCreateGraphicsPipelines)(self.device, VkPipelineCache::NULL, 1, &ci, null(), &mut pipeline)
         })?;
-        if let (Some(hears), Some(begin)) = (hears, begin) {
-            let took = begin.elapsed();
-            self.heard = (self.heard.0 + 1, self.heard.1 + took);
-            hears(desc.what, Some(took));
-        }
         self.stats.live_objects += 1;
         Ok(pipeline)
-    }
-
-    /// From now on `who` hears of every program that is made, where [anybody can](TELLS). (If nobody does, no
-    /// clock is asked.)
-    pub fn tell_of_programs(&mut self, who: HearsOfPrograms) {
-        self.hears = Some(who);
-    }
-
-    /// Of how many programs somebody has heard, and how long it took to make them all.
-    #[inline]
-    pub fn programs_heard_of(&self) -> (u32, Duration) {
-        self.heard
     }
 
     /// # Safety

@@ -23,11 +23,6 @@ pub fn log(what: fmt::Arguments<'_>) -> bool {
     android::log(what) || stays::log(what)
 }
 
-/// The same of what went wrong.
-pub fn log_error(what: fmt::Arguments<'_>) -> bool {
-    android::log_error(what) || stays::log_error(what)
-}
-
 macro_rules! either {
     ($window:expr, $w:ident => $what:expr) => {
         match $window {
@@ -58,9 +53,6 @@ impl Window {
     }
     pub fn is_handheld(&self) -> bool {
         either!(self, w => w.is_handheld())
-    }
-    pub fn waits_without_a_limit(&self) -> bool {
-        either!(self, w => w.waits_without_a_limit())
     }
     pub fn wants_picture(&mut self) -> bool {
         either!(self, w => w.wants_picture())

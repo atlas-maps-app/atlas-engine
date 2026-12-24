@@ -3,9 +3,9 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_shader_converges_to_the_f64_reference
 --- find
-                float k = length(d * vec3(1.0, 1.0, B_OVER_A));
-                float k_sun = sun_unit();
+                    float k = length(d * vec3(1.0, 1.0, B_OVER_A));
+                    float k_sun = sun_unit();
 --- replace
-                float k = 1.0;
-                float k_sun = 1.0;
+                    float k = 1.0;
+                    float k_sun = 1.0;
 --- end

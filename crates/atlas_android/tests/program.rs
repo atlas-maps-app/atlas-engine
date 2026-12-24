@@ -19,8 +19,8 @@ use atlas_globe::look::{NIGHT_EXPOSURE, exposure_for, light_in_view_with};
 use atlas_land::Land;
 use atlas_names::Names;
 use atlas_vk::{
-    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_OUT_OF_HOST_MEMORY,
-    VK_ERROR_SURFACE_LOST_KHR, VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
+    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_SURFACE_LOST_KHR,
+    VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
 };
 use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packed, Phone, Shape, code_from_key, window_at};
 use atlas_window::{Key, ndk};
@@ -160,12 +160,11 @@ impl Stage {
         assert_eq!(want.differs_from(activity), "", "what people see at rest");
     }
 
-    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others. In many
-    /// steps: if all of this has to stand still for a while then only one of them is over.)
+    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others.)
     fn rests(&self) {
         for _ in 0..100 {
             let before = counts();
-            (0..60).for_each(|_| std::thread::sleep(A_MOMENT / 10));
+            std::thread::sleep(6 * A_MOMENT);
             if calls(&before, "vkQueuePresentKHR") == 0 {
                 return;
             }
@@ -276,9 +275,15 @@ impl Beside {
     }
 }
 
-/// These, and all of the sky that needs no file.
+/// These, and all of the sky that needs no file. (The air is out of a table, as the program has it if nobody says otherwise.)
 fn with_a_sky(parts: Features) -> Features {
-    [Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
+    [Features::AIR_TABLE, Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
+}
+
+/// The same with the air worked out anew for every pixel, which the program does if it is asked for (`--no-air-table`). That takes more
+/// steps in every tier, so by day a picture tells in which one it was drawn. Out of a table the air is the same in all of them.
+fn with_a_sky_in_steps(parts: Features) -> Features {
+    with_a_sky(parts).without(Features::AIR_TABLE)
 }
 
 /// At this moment, in the light of day.
@@ -839,7 +844,7 @@ fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
     });
     let mut files = shipped().split_off(5);
     files.truncate(1);
-    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither", files);
+    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table", files);
     let activity = stage.launch();
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
@@ -849,7 +854,7 @@ fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
     activity.inputs(vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)])]);
     let (parts, view) = (Features::ALL.with(Features::RELIEF), seen_from(alone.camera, UPRIGHT, TIME));
     let mut beside = Beside::with(parts);
-    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), tier));
+    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky_in_steps(parts), tier));
     within("a better quality", || better.iter().any(|picture| picture.differs_from(&activity).is_empty()));
     assert_ne!(lowest.differs_from(&activity), "", "one cannot be told from the other");
     activity.input(alone.after(1.0).up(0, 6.0, 8.0));
@@ -899,7 +904,8 @@ fn e2e_on_android_stars_come_out_of_the_package() {
 
 /// Drivers of Adreno 5xx crash on a set with nothing in it between two others (docs/DRIVERS.md). So no driver ever hears of one
 /// from the whole program, whatever its parts have together. The land has three things in its set, and names, stars, and light
-/// and shadow have one each.
+/// and shadow have one each. The tables of the air have six, and one kind of set with a single thing stands for whatever a program
+/// does not have beside them.
 #[test]
 fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
     let _gpu = on_android();
@@ -916,7 +922,7 @@ fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
     };
     let mut sets: Vec<u32> = lines.iter().filter(|line| line.starts_with("vkCreateDescriptorSetLayout(")).map(things).collect();
     sets.sort_unstable();
-    assert_eq!(sets, [1, 1, 1, 3], "how many things are in each set, {:#?}", stage.phone.log());
+    assert_eq!(sets, [1, 1, 1, 1, 3, 6], "how many things are in each set, {:#?}", stage.phone.log());
     stage.end(&activity);
 }
 
@@ -1194,95 +1200,6 @@ fn e2e_on_android_the_log_has_every_request_if_somebody_asks() {
     assert_eq!(stage.phone.faults(), [""; 0]);
 }
 
-/// A driver may take long for a program, or crash over one. So the log says first which phone this is, then what its
-/// GPU is, and then of every program what it is, before the driver has it: whatever happens there, the last line
-/// says over what. And in the end how long people waited for the first picture, and for how much of that these
-/// programs were made.
-#[test]
-fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
-    const MADE: &str = "vkCreateGraphicsPipelines";
-    let _gpu = on_android();
-    // (Somewhere where there are names in the picture.)
-    let stage = Stage::with(&format!("{STILL} --lat 46 --lon 8 --alt 8e5"), shipped());
-    let activity = stage.launch();
-    let before = counts();
-    activity.open(UPRIGHT);
-    within("the first picture", || stage.said("the first picture is on its way") > 0);
-    within("names", || stage.said("makes a program: what draws names") > 0);
-    stage.rests();
-    let (log, made) = (stage.phone.log(), calls(&before, MADE) as usize);
-    assert!(log[0].starts_with("on a Nobody Stand-in (paper) with Android 14"), "{log:#?}");
-    let place = |what: &str| log.iter().position(|line| line.starts_with(what)).unwrap_or_else(|| panic!("no \"{what}\": {log:#?}"));
-    let announced: Vec<usize> = (0..log.len()).filter(|n| log[*n].starts_with("makes a program: ")).collect();
-    assert!(place("Atlas on ") < announced[0], "{log:#?}");
-    assert_eq!(announced.len(), made, "{log:#?}");
-    // (Nobody else speaks in between: it is one thread that has them made and writes this.)
-    let of_the_program = |n: usize| log[n + 1..].iter().find(|line| line.starts_with("made in ") && line.ends_with(" ms"));
-    assert!(announced.iter().all(|n| of_the_program(*n).is_some()), "{log:#?}");
-    assert_eq!(stage.said("made in "), made);
-    for what in [
-        "what counts areas",
-        "what paints areas",
-        "what draws lines",
-        "what draws names",
-        "the globe, quality 2 of 4, sun, land, ice, rivers, borders, Moon, planets, stars, relief, grid",
-    ] {
-        assert!(place(&format!("makes a program: {what}")) < log.len());
-    }
-    let first = &log[place("the first picture is on its way after ")];
-    let numbers: Vec<usize> = first.split(' ').filter_map(|word| word.parse().ok()).collect();
-    let until_then = announced.iter().filter(|n| **n < place("the first picture")).count();
-    assert!(numbers[1] == until_then && numbers[0] >= numbers[2], "{until_then} programs: {first}");
-    assert_eq!(stage.phone.errors(), [""; 0]);
-    stage.end(&activity);
-}
-
-/// If the driver does not make one, the line above what went wrong says which. That is an error, for whoever
-/// looks for nothing else, and what the program says of itself is not.
-#[test]
-fn e2e_on_android_what_went_wrong_is_an_error_in_the_log() {
-    let _gpu = on_android();
-    let stage = Stage::with(STILL, shipped());
-    let activity = stage.launch();
-    // (Of the land the first one counts, the second one paints.)
-    let refuses = Answer { command: "vkCreateGraphicsPipelines", after: 1, times: 1, result: VK_ERROR_OUT_OF_HOST_MEMORY, done: false };
-    let answers = answer(&[refuses]);
-    activity.open(UPRIGHT);
-    within("a picture without land", || stage.said("the first picture is on its way") > 0);
-    assert_eq!(answers.given(), 1);
-    drop(answers);
-    let (log, errors) = (stage.phone.log(), stage.phone.errors());
-    let [error] = &errors[..] else { panic!("{errors:#?}") };
-    assert!(error.starts_with("no land: ") && error.contains("vkCreateGraphicsPipelines"), "{error}");
-    let before = log.iter().position(|line| line == error).and_then(|n| log.get(n - 1));
-    assert_eq!(before.map(String::as_str), Some("makes a program: what paints areas"), "{log:#?}");
-    activity.end();
-    assert_eq!(stage.phone.faults(), [""; 0]);
-}
-
-/// Android 10 waits for an image of the display as long as it takes, whatever it was told, and writes a line to the
-/// log each time that it was told anything else. So there it is not, and from the next Android on it is.
-#[test]
-fn e2e_on_android_10_has_no_reason_to_complain() {
-    let _gpu = on_android();
-    for (level, limited) in [(29, false), (30, true)] {
-        let stage = Stage { phone: Phone::new(&Model { options: STILL.into(), level, ..Model::default() }) };
-        let journal = journal::record();
-        let activity = stage.launch();
-        activity.open(UPRIGHT);
-        within("the first picture", || stage.said("the first picture is on its way") > 0);
-        stage.rests();
-        let lines = journal.take();
-        drop(journal);
-        let asks = lines.iter().filter_map(|line| line.strip_prefix("vkAcquireNextImageKHR("));
-        // (The device, the swapchain, and then the nanoseconds.)
-        let limits: Vec<u64> = asks.filter_map(|line| line.split(", ").nth(2)?.parse().ok()).collect();
-        assert!(!limits.is_empty(), "{lines:#?}");
-        assert!(limits.iter().all(|limit| if limited { *limit <= 2_000_000_000 } else { *limit == u64::MAX }), "level {level}: {limits:?}");
-        stage.end(&activity);
-    }
-}
-
 /// Without any options: the light, the time and the quality are those of the moment. The log says
 /// what it runs on, for whoever has to find out from there why it does not.
 #[test]
@@ -1350,12 +1267,13 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
     const MOMENT: Duration = Duration::from_millis(300);
     let _gpu = on_android();
     let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
+    let mut from = |camera| {
+        [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky_in_steps(Features::ALL), tier))
+    };
     let mut alone = Alone::new(UPRIGHT);
     let [quick, best] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
+    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(0));
     activity.open(UPRIGHT);
     let first = |quick: &Picture, best: &Picture| {
@@ -1418,15 +1336,16 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
 fn e2e_on_android_a_stroke_that_nobody_saw_was_a_movement() {
     let _gpu = on_android();
     let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
+    let mut from = |camera| {
+        [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky_in_steps(Features::ALL), tier))
+    };
     let mut alone = Alone::new(UPRIGHT);
     let [quick, best] = from(alone.camera);
     // (It lies still before it leaves, so nothing goes on by itself.)
     let stroke = vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]), alone.after(1.0).up(0, 6.0, 8.0)];
     let [quick_there, best_there] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
+    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(1));
     activity.open(UPRIGHT);
     stage.shows(&activity, &quick);
@@ -1443,6 +1362,28 @@ fn e2e_on_android_a_stroke_that_nobody_saw_was_a_movement() {
     drop(images);
     stage.rests_with(&activity, &best_there);
     stage.end(&activity);
+}
+
+/// Out of a table the air is the same in every tier. So by day the quick picture is the best one already: after a stroke there is
+/// that, and then nothing is drawn any more. (With the air in steps there are two, as above.)
+#[test]
+fn e2e_on_android_a_picture_out_of_a_table_is_shown_once() {
+    const SHOW: &str = "vkQueuePresentKHR";
+    let _gpu = on_android();
+    for (options, pictures) in [("", 1), (" --no-air-table", 2)] {
+        let stage = Stage::new(&format!("--time 1.75e9 --exposure 1 --no-aurora --no-dither{options}"));
+        let activity = stage.launch();
+        activity.open(UPRIGHT);
+        within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
+        stage.rests();
+        // (It lies still before it leaves, so nothing goes on by itself.)
+        let (before, mut alone) = (counts(), Alone::new(UPRIGHT));
+        activity.inputs(vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]), alone.after(1.0).up(0, 6.0, 8.0)]);
+        within("a picture of where it led", || calls(&before, SHOW) > 0);
+        stage.rests();
+        assert_eq!(calls(&before, SHOW), pictures, "so many pictures after a stroke{options}: {:#?}", stage.phone.log());
+        stage.end(&activity);
+    }
 }
 
 /// The sun goes on, and every few seconds there is a new best picture for that alone. But there is none under a finger that
@@ -1981,8 +1922,9 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
     }
     let together: f64 = rows.iter().map(|row| 2.0e-3 * row.times[0]).sum();
     assert!(held.iter().map(|held| held[0]).sum::<f64>() < together && together < took, "{together} s of {took}");
-    // Programs for the GPU are made once.
-    assert_eq!(rows[0].made[0], 1.0);
+    // Programs for the GPU are made once: here the one that draws the globe, and the one that fills the table of its air.
+    // (It was one until 2026-12-24, when there was no such table.)
+    assert_eq!(rows[0].made[0], 2.0);
     assert!(rows[all.len()..].iter().all(|row| row.made[..2] == [0.0; 2]));
     for line in ["with the display, 60 Hz", "without waiting for the display"] {
         assert_eq!(stage.said(line), 1, "\"{line}\" is not in {log:#?}");
@@ -2031,7 +1973,8 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     within("it ends by itself", || activity.life().finishing);
     assert_eq!(shown(), 14 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
-    assert_eq!(rows[0].made[0], 1.0, "made for a picture that nobody saw");
+    // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
+    assert_eq!(rows[0].made[0], 2.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
     // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
     // be left out either.)
@@ -2068,61 +2011,6 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
         assert!(gpu.is_nan() && most.is_nan() && build + record <= every + 0.015, "{what}");
     }
     assert_eq!(stage.said("pictures always wait for this display"), 1);
-    stage.end(&activity);
-}
-
-/// A display that has no image to spare for ever, or a GPU that hangs: each picture is given up after two seconds. Then
-/// nothing can be measured, and nobody should have to wait for it. The program ends by itself, and says why.
-#[test]
-fn e2e_on_android_measuring_ends_if_no_picture_comes() {
-    let _gpu = on_android();
-    let stage = Stage::new("--measure");
-    let activity = stage.launch();
-    let busy = vulkan::busy();
-    activity.open(UPRIGHT);
-    within("it ends by itself", || activity.life().finishing);
-    drop(busy);
-    let log = stage.phone.log();
-    assert!(table(&log).is_empty() && stage.said("a picture is late") > 1, "{log:#?}");
-    assert_eq!(stage.phone.errors().last().map(String::as_str), Some("error: no picture of globe in 10 seconds"), "{log:#?}");
-    activity.end();
-    assert_eq!(stage.phone.faults(), [""; 0]);
-}
-
-/// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
-/// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
-/// measured with the best ones that are left. One picture alone that something has held up is no reason for that.
-#[test]
-fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
-    let _gpu = on_android();
-    let stage = Stage::new("--measure --frames 2 --no-aurora --no-dither");
-    let activity = stage.launch();
-    // All of the first line, and what does not count of the second. The two pictures that do take long.
-    let images = vulkan::ration(5 + 3);
-    let before = counts();
-    activity.open(UPRIGHT);
-    for shown in [8, 9] {
-        within("the next picture", || calls(&before, "vkQueuePresentKHR") == shown && vulkan::somebody_waits());
-        std::thread::sleep(Duration::from_millis(700));
-        images.more(1);
-    }
-    within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
-    // Of the next line, over Europe, the first of the two that count. Together they take more than half a second for each.
-    images.more(3);
-    within("the next line", || calls(&before, "vkQueuePresentKHR") == 13 && vulkan::somebody_waits());
-    std::thread::sleep(Duration::from_millis(1300));
-    drop(images);
-    within("it ends by itself", || activity.life().finishing);
-    let rows = table(&stage.phone.log());
-    let mut expected: Vec<(String, u8)> = vec![("globe".into(), 0), ("globe".into(), 1)];
-    expected.extend(["Europe", "Finland", "aurora"].iter().flat_map(|place| (0..4).map(move |tier| ((*place).into(), tier))));
-    expected.extend([("Finland no air".into(), 3), ("globe again".into(), 1)]);
-    let twice: Vec<_> = expected.iter().chain(&expected).cloned().collect();
-    assert_eq!(rows.iter().map(|row| (row.what.clone(), row.tier)).collect::<Vec<_>>(), twice, "{:#?}", stage.phone.log());
-    for tier in [3, 4] {
-        let line = format!("left out: globe in tier {tier}, for in tier 2 a picture takes more than 0.5 s");
-        assert_eq!(stage.said(&line), 2, "\"{line}\" is not in {:#?}", stage.phone.log());
-    }
     stage.end(&activity);
 }
 

@@ -278,8 +278,6 @@ struct Things {
     refresh_rate: f64,
     options: String,
     log: Vec<String>,
-    /// What of it was said to be an error.
-    errors: Vec<String>,
     faults: Vec<String>,
     activities: HashMap<usize, ActivityState>,
     windows: HashMap<usize, WindowState>,
@@ -780,12 +778,7 @@ pub mod system {
         match text.to_str() {
             // (Longer than this, and the system cuts it off. And under another name nobody would find it who
             // types what the document says: names are written out here, and not taken from the program.)
-            Ok(text) if text.len() < 4000 && tag == c"atlas" && [ANDROID_LOG_INFO, ANDROID_LOG_ERROR].contains(&priority) => {
-                things.log.push(text.into());
-                if priority == ANDROID_LOG_ERROR {
-                    things.errors.push(text.into());
-                }
-            }
+            Ok(text) if text.len() < 4000 && tag == c"atlas" && priority == ANDROID_LOG_INFO => things.log.push(text.into()),
             _ => things.fault(format!("__android_log_write: {tag:?} {text:?}")),
         }
         1
@@ -810,24 +803,16 @@ pub mod system {
     /// See above.
     pub unsafe extern "C" fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int {
         // SAFETY: per the contract of the real one the name ends.
-        let name = unsafe { CStr::from_ptr(name) };
+        let known = unsafe { CStr::from_ptr(name) } == c"debug.atlas";
         let android = android();
-        let told = match name.to_bytes() {
-            b"debug.atlas" => android.things().options.clone(),
-            b"ro.product.manufacturer" => "Nobody".into(),
-            b"ro.product.model" => "Stand-in".into(),
-            b"ro.board.platform" => "paper".into(),
-            // (Android 10 has API level 29, and there are two levels of Android 12.)
-            b"ro.build.version.release" => format!("{}", android.level - 19 - i32::from(android.level > 31)),
-            _ => String::new(),
-        };
-        assert!(told.len() < PROP_VALUE_MAX, "a property is not that long");
+        let options = if known { android.things().options.clone() } else { String::new() };
+        assert!(options.len() < PROP_VALUE_MAX, "a property is not that long");
         // SAFETY: ...and there is room for so much, and for the end.
         unsafe {
-            core::ptr::copy_nonoverlapping(told.as_ptr(), value as *mut u8, told.len());
-            *value.add(told.len()) = 0;
+            core::ptr::copy_nonoverlapping(options.as_ptr(), value as *mut u8, options.len());
+            *value.add(options.len()) = 0;
         }
-        told.len() as c_int
+        options.len() as c_int
     }
 
     /// # Safety
@@ -990,11 +975,6 @@ impl Phone {
     /// What the program wrote to the log.
     pub fn log(&self) -> Vec<String> {
         self.android.things().log.clone()
-    }
-
-    /// Those lines of it that are errors, by what the program says.
-    pub fn errors(&self) -> Vec<String> {
-        self.android.things().errors.clone()
     }
 
     /// What it did wrong.

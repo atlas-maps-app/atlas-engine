@@ -28,7 +28,7 @@ use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_turned};
 use atlas_frame::adaptive::{Adaptive, Target};
-use atlas_frame::{Features, Frame, Sky};
+use atlas_frame::{Features, Frame, OutputMode, Sky};
 use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
@@ -164,8 +164,8 @@ struct App<'a> {
     /// Keys and drags that have arrived, for scripts to wait for.
     input_seen: u64,
     frame: Frame,
-    /// When the program did, for its log to say how long people waited for the first picture.
-    began: Instant,
+    /// False when the GPU could not make the table that the air comes out of. The key that switches the air asks for it anew.
+    has_table: bool,
     /// Frames shown so far.
     drawn: u64,
 }
@@ -262,7 +262,7 @@ impl App<'_> {
                 self.fixed_tier = Some((tier as u8).min(MAX_TIER));
             }
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
-            Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
+            Key::T => (self.features, self.has_table) = (toggle(self.features, Features::ATMOSPHERE), true),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
             Key::M => self.features = toggle(self.features, Features::MOON),
@@ -478,9 +478,10 @@ impl App<'_> {
         Seen { adapting, aurora }
     }
 
-    /// The picture to draw: what is on, less an aurora that cannot be seen anyway.
+    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and a table that cannot be made.
     fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
+        let features = if self.has_table { features } else { features.without(Features::AIR_TABLE) };
         Scene {
             camera: self.camera,
             size: self.engine.size(),
@@ -535,16 +536,14 @@ impl App<'_> {
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
+            Err(why) if self.engine.lacks_table() => {
+                crate::without_a_table(scene.features, &why);
+                self.has_table = false;
+                return self.draw(&Scene { features: scene.features.without(Features::AIR_TABLE), ..*scene });
+            }
             result => result.map_err(|e| e.to_string())?,
         };
         stats.cpu_build_ns = built;
-        if self.drawn == 0 && stats.presents > 0 && self.window.is_handheld() {
-            let (after, (programs, took)) = (self.began.elapsed().as_millis(), self.engine.programs_heard_of());
-            say(format_args!(
-                "the first picture is on its way after {after} ms, and {programs} programs took {} of them",
-                took.as_millis()
-            ));
-        }
         self.drawn += stats.presents as u64;
         Ok(stats)
     }
@@ -552,11 +551,15 @@ impl App<'_> {
 
 /// Whether `new` would look like `old`. The sun may move a little: with the
 /// real time running, a still view is redrawn every few seconds. So may an
-/// aurora, for a moment.
+/// aurora, for a moment. And another tier is another picture only if something in it goes by
+/// that: out of a table the air is the same in all of them.
 fn looks_the_same(old: &Scene, new: &Scene) -> bool {
     let sun = |s: &Scene| atlas_geo::sun::sun_direction_ecef(s.time);
-    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, in_motion: false, ..*s };
+    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, tier: 0, in_motion: false, ..*s };
+    // (What a display is like has no say in it, so any will do.)
+    let program = |s: &Scene| atlas_globe::pipeline_key(s.features, s.tier, OutputMode::SdrSrgb);
     but_these(old) == but_these(new)
+        && program(old) == program(new)
         && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
         && !(new.features.contains(Features::AURORA) && (new.sky - old.sky).abs() >= SKY_INTERVAL)
 }
@@ -576,7 +579,6 @@ fn angle_along(args: &Args, (width, height): (u32, u32)) -> f64 {
 }
 
 pub fn run(args: &Args) -> Result<(), String> {
-    let began = Instant::now();
     let script = match &args.script {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
@@ -590,11 +592,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())?;
     let mut engine = engine_for(&mut window, args)?;
-    if window.is_handheld() {
-        // Whatever goes wrong from here on, its log says on what.
-        introduce(args, &window, &engine);
-        engine.tell_of_programs(crate::tells_of_a_program);
-    }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let land = land::give(args, wanted, &mut engine)?;
@@ -608,9 +605,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     let time = sky + moved;
     if window.is_handheld() {
         engine.set_frame_timeout(PATIENCE);
-        if window.waits_without_a_limit() {
-            engine.wait_for_images_without_a_limit();
-        }
         camera.fov_y = angle_along(args, engine.size());
     }
     // Nobody waits in the dark for their eyes when the window opens by night.
@@ -642,14 +636,16 @@ pub fn run(args: &Args) -> Result<(), String> {
         events: Vec::with_capacity(64),
         input_seen: 0,
         frame: Frame::new(),
-        began,
+        has_table: true,
         drawn: 0,
     };
     app.features = shaded(app.features, app.relief.as_ref());
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
-            if !app.window.is_handheld() {
+            if app.window.is_handheld() {
+                introduce(&app);
+            } else {
                 say(format_args!("Atlas on {}\n\n{KEYS}", harmless(app.engine.device().name())));
             }
             if measures {
@@ -696,14 +692,13 @@ fn engine_for(window: &mut Window, args: &Args) -> Result<Engine, String> {
 }
 
 /// Says what this runs on, for whoever reads the log of a phone that nobody here has seen.
-fn introduce(args: &Args, window: &Window, engine: &Engine) {
-    let device = engine.device();
+fn introduce(app: &App) {
+    let (engine, device) = (&app.engine, app.engine.device());
     let [major, minor, patch] = [device.api_version >> 22 & 0x7f, device.api_version >> 12 & 0x3ff, device.api_version & 0xfff];
     let (vendor, driver) = (device.vendor, device.driver_version);
     say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", harmless(device.name())));
     let ((width, height), made) = (engine.size(), engine.swapchain());
-    let density = args.density.unwrap_or(window.density() as f32);
-    say(format_args!("{width} x {height} at {density} pixels to a point, {:.0} Hz, {made:?}", window.refresh_rate()));
+    say(format_args!("{width} x {height} at {} pixels to a point, {:.0} Hz, {made:?}", app.density(), app.window.refresh_rate()));
     say(format_args!("the GPU's clock has {} bits and ticks every {} ns", device.timestamp_bits, device.timestamp_period));
 }
 
@@ -1164,6 +1159,19 @@ mod tests {
         for new in &changes {
             assert!(worth_drawing(Some(&old), new, true));
             assert!(!worth_drawing(Some(&old), new, false), "nobody can see it");
+        }
+    }
+
+    /// Out of a table the air is the same in every tier. So the best picture of a day is on show already when a movement
+    /// ends. Northern lights are drawn better at rest, with a table too.
+    #[test]
+    fn another_tier_is_another_picture_only_where_something_goes_by_it() {
+        let by = |tier: u8, features: Features| Scene { tier, features, ..scene() };
+        let table = Features::ALL.with(Features::AIR_TABLE);
+        for (features, is_another) in
+            [(Features::ALL, true), (table, false), (table.with(Features::AURORA), true), (table.without(Features::ATMOSPHERE), false)]
+        {
+            assert_eq!(worth_drawing(Some(&by(0, features)), &by(3, features), true), is_another, "{features:?}");
         }
     }
 

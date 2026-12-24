@@ -1,0 +1,9 @@
+# The columns for rays to the sky end where they do for the ground that the viewer sees. The last light, in high air far
+# behind the horizon, is only in the tables of those who are high up themselves.
+file: shaders/air.glsl
+killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
+--- find
+vec2(max(near, 1.0 / R_TOP), 1.0 / R_TOP) + sqrt(1.0 - NIGHT * NIGHT) * vec2(min(far, AROUND), AROUND)
+--- replace
+vec2(max(near, 1.0 / R_TOP)) + sqrt(1.0 - NIGHT * NIGHT) * vec2(min(far, AROUND))
+--- end

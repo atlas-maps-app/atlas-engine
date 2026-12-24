@@ -3,7 +3,7 @@ file: crates/atlas_window/src/android/mod.rs
 killed-by: -p atlas_window --test android ends_when_the_program_does
 --- find
 fn say_why(what: &dyn fmt::Display) {
-    write(ANDROID_LOG_ERROR, format_args!("{what}"));
+    note(format_args!("{what}"));
 --- replace
 fn say_why(what: &dyn fmt::Display) {
     let _ = what;

@@ -1,8 +1,0 @@
-# On Android 10 a wait for an image has a limit, and its log a line about that for each picture.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_10_has_no_reason_to_complain
---- find
-if window.waits_without_a_limit() {
---- replace
-if window.waits_without_a_limit() && !window.is_handheld() {
---- end

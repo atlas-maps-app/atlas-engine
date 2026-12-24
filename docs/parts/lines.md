@@ -279,9 +279,8 @@ time. None goes to memory any more: by the same compilers a corner takes 30 cycl
 the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
 seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
 shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
-(To raise an edge for somebody far away came later: 861 instructions for single numbers instead of
-820, and still 50 numbers at a time. That makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the
-G610, and 13 or 16 registers on Adreno's.)
+(To raise an edge for somebody far away came later: 41 instructions more, and still 50 numbers. That
+makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the G610, and 13 or 16 registers on Adreno's.)
 What made the difference:
 
 - **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the

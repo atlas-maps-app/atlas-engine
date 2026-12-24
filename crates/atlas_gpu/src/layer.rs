@@ -113,7 +113,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over => return None,
+        Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over | Paints::Pages => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -528,7 +528,7 @@ impl Gpu {
         layout: VkPipelineLayout,
         pass: VkRenderPass,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { what: &"what counts areas", vert, frag: &[], layout, render_pass: pass, subpass: 0 };
+        let desc = ScreenPipelineDesc { vert, frag: &[], layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
         unsafe { self.make_pipeline(&desc, Paints::Counts) }
     }
@@ -549,7 +549,7 @@ impl Gpu {
         pass: VkRenderPass,
         again: bool,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { what: &"what paints areas", vert, frag, layout, render_pass: pass, subpass: 0 };
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 0 };
         // SAFETY: per the contract above; that part of the pass has counts.
         unsafe { self.make_pipeline(&desc, Paints::Counted { again }) }
     }
@@ -568,7 +568,7 @@ impl Gpu {
         pass: VkRenderPass,
         lines: LineImage,
     ) -> Result<VkPipeline, GpuError> {
-        let desc = ScreenPipelineDesc { what: &"what draws lines", vert, frag, layout, render_pass: pass, subpass: 1 };
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass: 1 };
         // SAFETY: per the contract above.
         unsafe { self.make_pipeline(&desc, Paints::Most(lines)) }
     }

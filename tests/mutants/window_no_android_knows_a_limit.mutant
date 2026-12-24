@@ -1,8 +1,0 @@
-# On every Android a picture waits for an image as long as it takes, though the system may want the window back.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_android --test program e2e_on_android_10_has_no_reason_to_complain
---- find
-self.shared.level == 29
---- replace
-self.shared.level >= 29
---- end

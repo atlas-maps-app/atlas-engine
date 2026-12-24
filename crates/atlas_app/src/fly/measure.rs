@@ -6,7 +6,7 @@
 //! people see it: a GPU that has time to spare slows down then, and takes longer for the same
 //! picture. The second time nothing waits for the display, which shows what the GPU can do.
 
-use super::{App, PATIENCE, Scene, angle_along};
+use super::{App, Scene, angle_along};
 use crate::{Args, Made, moon_at, say, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
@@ -65,12 +65,6 @@ const GETS_READY: f64 = 0.3;
 const COUNTS: f64 = 0.9;
 /// So many pictures do not count in any case: the time that the GPU took comes two pictures late.
 const FIRST: u32 = 3;
-/// After so long a line ends with what there is, however slow the GPU is. (With `--frames`: so long after its
-/// last picture.)
-const AT_MOST: Duration = Duration::from_secs(10);
-/// Seconds that a picture may take. If most take longer the better ones of that place are not drawn at all. A
-/// driver may take a GPU that works on one for two seconds for one that hangs.
-const TOO_LONG: f64 = 0.5;
 
 impl Place {
     /// The camera after so many seconds. It is on its way to the east, and turns. So no picture is
@@ -117,8 +111,6 @@ struct Costs {
     gpu: Vec<u64>,
     build: Vec<u64>,
     record: Vec<u64>,
-    /// From one to the next.
-    every: Vec<u64>,
     /// All of them, one after the other, in seconds.
     together: f64,
     /// This is about the others as well.
@@ -127,13 +119,9 @@ struct Costs {
 
 /// The value that such a part of them is not above, in milliseconds.
 fn up_to(part: f64, values: &mut [u64]) -> String {
-    nanoseconds_up_to(part, values).map_or("-".into(), |ns| format!("{:.2}", ns as f64 * 1.0e-6))
-}
-
-fn nanoseconds_up_to(part: f64, values: &mut [u64]) -> Option<u64> {
     values.sort_unstable();
     let at = Float::ceil(part * values.len() as f64) as usize;
-    values.get(at.max(1) - 1).copied()
+    values.get(at.max(1) - 1).map_or("-".into(), |ns| format!("{:.2}", *ns as f64 * 1.0e-6))
 }
 
 const HEAD: &str = "                      tier   every     GPU 9 in 10   build  record  programs made in longest";
@@ -144,9 +132,7 @@ impl Costs {
         self.gpu.extend(stats.gpu_ns);
         self.build.push(stats.cpu_build_ns);
         self.record.push(stats.cpu_record_ns);
-        let together = together.as_secs_f64();
-        self.every.push(((together - self.together) * 1.0e9) as u64);
-        self.together = together;
+        self.together = together.as_secs_f64();
     }
 
     fn line(&mut self, case: &Case) -> String {
@@ -156,7 +142,7 @@ impl Costs {
         let (build, record) = (up_to(0.5, &mut self.build), up_to(0.5, &mut self.record));
         let Made { programs, .. } = self.made;
         let [time, longest] = [self.made.time, self.made.longest].map(|ns| ns as f64 * 1.0e-6);
-        // (Where a number is longer than there is room for, it still does not run into the next one.)
+        // (Where a number is longer than there is room for it still does not run into the next one.)
         let of_pictures = format!("{name:<22}{:>4} {every:>7} {gpu:>7} {most:>7} {build:>7} {record:>7}", case.tier + 1);
         format!("{of_pictures} {programs:>9} {time:>7.0} {longest:>7.0}")
     }
@@ -170,8 +156,6 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     app.feed(Duration::MAX)?;
     let (begin, cases) = (Instant::now(), cases(app.args, app.features));
     say(format_args!("measures how many milliseconds a picture takes, in twice {} lines, and ends by itself", cases.len()));
-    // Of each place, as well as it is measured: as far as pictures do not take too long.
-    let mut best = [MAX_TIER; PLACES.len()];
     for vsync in [true, false] {
         let waits = app.engine.set_vsync(vsync).map_err(|e| e.to_string())?;
         if waits != vsync {
@@ -184,24 +168,8 @@ pub fn everything(app: &mut App) -> Result<(), String> {
             say(format_args!("without waiting for the display:\n{HEAD}"));
         }
         for case in &cases {
-            let place = PLACES.iter().position(|place| place.name == case.place.name).unwrap_or_default();
-            if case.tier > best[place] && case.what.is_empty() {
-                let (name, tier, slow) = (case.place.name, case.tier + 1, best[place] + 1);
-                say(format_args!("left out: {name} in tier {tier}, for in tier {slow} a picture takes more than {TOO_LONG} s"));
-                continue;
-            }
-            // (What a part costs is measured with the best pictures that are left.)
-            let case = &Case { tier: case.tier.min(best[place]), ..*case };
             let Some(mut costs) = fly_over(app, case)? else { return Ok(()) };
-            if costs.build.is_empty() {
-                return Err(format!("no picture of {} in {} seconds", case.place.name, AT_MOST.as_secs()));
-            }
             say(format_args!("{}", costs.line(case)));
-            // (Half of them, for something else may hold up any one.)
-            let usual = nanoseconds_up_to(0.5, &mut costs.every).unwrap_or(0);
-            if usual as f64 * 1.0e-9 > TOO_LONG {
-                best[place] = case.tier;
-            }
         }
     }
     let there = app.engine.gpu_stats();
@@ -217,8 +185,6 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
     let counted = app.args.frames > 1;
     let (gets_ready, takes) = if counted { (0.0, 0.0) } else { (GETS_READY, COUNTS) };
     let (mut costs, mut last) = (Costs::default(), Instant::now());
-    // How long this takes already. (If all of the program stands still for a while, that does not count.)
-    let (mut takes_already, mut round) = (Duration::ZERO, Instant::now());
     // If something becomes of the window meanwhile, it begins anew. (Programs that were made for the
     // GPU until then stay, also if their picture was never seen.)
     'anew: loop {
@@ -234,14 +200,7 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
             if !app.follow_window()? {
                 app.window.wait(Duration::from_millis(250));
                 last = Instant::now();
-                (takes_already, round) = (Duration::ZERO, last);
                 continue 'anew;
-            }
-            let now = Instant::now();
-            takes_already += now.saturating_duration_since(round).min(PATIENCE);
-            round = now;
-            if takes_already >= AT_MOST {
-                return Ok(Some(costs));
             }
             if app.engine.size() != size {
                 continue 'anew;
@@ -258,9 +217,6 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
             }
             app.window.picture_shown();
             pictures += 1;
-            if counted {
-                takes_already = Duration::ZERO;
-            }
             let now = Instant::now();
             costs.made.count(&stats, now.saturating_duration_since(last));
             last = now;

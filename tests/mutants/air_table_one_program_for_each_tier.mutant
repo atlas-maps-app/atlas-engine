@@ -1,0 +1,8 @@
+# A tier that says nothing to a table makes the driver compile the same program once more.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test air_table e2e_a_tier_is_of_no_account_to_a_table
+--- find
+if atmosphere && !table {
+--- replace
+if atmosphere {
+--- end

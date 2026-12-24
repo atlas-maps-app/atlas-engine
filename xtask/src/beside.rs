@@ -19,14 +19,13 @@ use std::{env, thread};
 /// test of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run
 /// when all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are
 /// missing.)
-const ALONE: [&str; 27] = [
+const ALONE: [&str; 26] = [
     "assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer",
     "assembler/tests/union.rs::detail_in_a_small_place_takes_no_longer",
     "crates/atlas_android/tests/program.rs::e2e_on_android_a_line_takes_about_a_second",
     "crates/atlas_android/tests/program.rs::e2e_on_android_a_surface_that_is_of_no_use_ends_it",
     "crates/atlas_android/tests/program.rs::e2e_on_android_the_best_picture_waits_for_a_moment_of_rest",
     "crates/atlas_android/tests/program.rs::e2e_on_android_the_log_says_what_pictures_cost",
-    "crates/atlas_android/tests/program.rs::e2e_on_android_what_takes_too_long_is_not_measured_better",
     "crates/atlas_app/tests/night.rs::e2e_window_draws_a_still_aurora_at_its_own_pace",
     "crates/atlas_app/tests/night.rs::e2e_window_goes_on_after_a_pause_without_a_leap",
     "crates/atlas_app/tests/night.rs::e2e_window_has_the_sun_where_the_clock_says",

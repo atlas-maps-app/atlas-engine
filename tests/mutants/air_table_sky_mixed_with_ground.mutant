@@ -1,0 +1,8 @@
+# Just above the horizon the light is half that of rays that end on the ground.
+file: shaders/globe.frag
+killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
+--- find
+in_table.y = (GROUND_ROWS + 0.5) / (GROUND_ROWS + SKY_ROWS) + to.z
+--- replace
+in_table.y = GROUND_ROWS / (GROUND_ROWS + SKY_ROWS) + to.z
+--- end

@@ -1,0 +1,8 @@
+# Nobody remembers what a table is full of, so it is filled for every picture.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p e2e --test air_table e2e_a_table_is_filled_when_the_viewer_or_the_sun_has_moved
+--- find
+*filled = numbers.map(|numbers| numbers.map(f32::to_bits)).or(*filled);
+--- replace
+*filled = numbers.map(|numbers| numbers.map(|_| 1)).or(*filled);
+--- end

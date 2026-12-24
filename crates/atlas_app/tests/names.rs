@@ -20,7 +20,7 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, of what shows here. There is no land but where a test
 /// says so.
-const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
+const BARE: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
 const NAMES: Features = BARE.with(Features::NAMES);
 
 /// The program over Europe, without the land that comes with it.
@@ -350,8 +350,9 @@ fn e2e_window_goes_on_when_the_names_cannot_come() {
     // Off, on, and on again.
     let shots: [PathBuf; 3] = shots("no_names");
     let script: String = shots.iter().map(|shot| step(Some('p'), shot)).collect();
-    // Memory is asked for once for the names, once for the first capture, and then for names again.
-    let Some((_, complaint)) = fly("no_memory", &["--no-land"], &script, "vkAllocateMemory 2 1 -2") else { return };
+    // Memory is asked for once for the names, three times for the table of the air, once for the first capture, and then for
+    // names again.
+    let Some((_, complaint)) = fly("no_memory", &["--no-land"], &script, "vkAllocateMemory 5 1 -2") else { return };
     assert!(complaint.starts_with("the names stay as they are: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     for (shot, right) in shots.iter().zip(&pictures) {
         assert!(std::fs::read(shot).expect("a picture") == *right, "{}: another picture", shot.display());
