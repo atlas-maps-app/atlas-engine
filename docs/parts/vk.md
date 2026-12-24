@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 904 entries today. This catches a field at the
+entry, in both directions: 827 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (518 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (474 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (95 today) and
+declarations go to `abi/signatures.txt` (90 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -107,12 +107,11 @@ is gone: whether it was destroyed after anything was made from it or before, and
 something else has got its handle since. (Memory that was freed may still hold the right
 picture: a CPU driver does not show that.) For this it hears of everything that is made
 and destroyed. Watched are pipelines, framebuffers, render passes, buffers, images, their
-views and their memory, samplers, descriptor pools and their sets, command pools, swapchains,
-fences and semaphores; not query pools.
+views and their memory, descriptor pools and their sets, command pools, swapchains, fences
+and semaphores; not query pools.
 
 And nothing may be drawn beyond an image: how large each one is, is noted, too, and a
-framebuffer has to fit into all of its images, a pass into its framebuffer, and what is copied
-into an image into the one of its smaller copies that it goes to.
+framebuffer has to fit into all of its images and a pass into its framebuffer.
 
 A pipeline draws only in the part of a pass that it was made for, or in the same part of a
 pass that is like that one. What "like" means is written in the specification ("Render Pass
@@ -144,7 +143,7 @@ asserted from the journal instead, and a real validation layer looks at them whe
 
 ### Journal and answers
 
-Four more tools in the same builds:
+Three more tools in the same builds:
 
 - **The journal** (`src/trace/journal.rs`) writes down every command with all of
   its arguments, structures and what they point to included, handles numbered
@@ -167,12 +166,6 @@ Four more tools in the same builds:
   the driver, which can be given another one instead. So the tests see what is
   compiled, and can compare its pictures with those of the program it was made of
   (`tests/e2e/tests/programs.rs`).
-- **Costs** (`src/trace/costs.rs`): what the driver's compiler has made of each pipeline's
-  programs, in its own numbers (`VK_KHR_pipeline_executable_properties`). The engine asks for
-  none of it. While somebody asks (`costs::ask`), the extension, its feature and a flag are added
-  on the way to the driver, which is asked for its numbers when the pipeline is there. So they
-  are those of the engine's own pipelines. The program `phones` of the tests makes a table of them
-  ([PHONES.md](../PHONES.md)). `ci` looks into the shipping program: it has no word of this.
 
 ## Known flaws
 

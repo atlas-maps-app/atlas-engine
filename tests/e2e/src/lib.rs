@@ -8,16 +8,18 @@
 
 pub mod atmosphere_reference;
 pub mod aurora_reference;
+pub mod buildings;
+pub mod eye;
 pub mod failing;
 pub mod land;
 pub mod life;
 pub mod lines;
 pub mod names;
-pub mod phones;
-pub mod probe_gen;
+pub mod osm;
 pub mod reference;
-pub mod relief;
+pub mod roofs;
 pub mod shim;
+pub mod slopes;
 pub mod source;
 pub mod spirv;
 
@@ -39,19 +41,6 @@ static ALLOC: atlas_measure::CountingAlloc = atlas_measure::CountingAlloc;
 /// Scene unit: 1.0 is the radiance of a white Lambertian surface lit head-on
 /// by the sun in space, so the sun's illuminance is π.
 pub const SUN: f32 = core::f32::consts::PI;
-
-/// The program that a test starts: the one that cargo built for it, `built`, or that of the same name in
-/// the folder that `ATLAS_PROGRAMS` names. That is how ci has the same tests look at what ships.
-pub fn program(built: &str) -> std::path::PathBuf {
-    let built = std::path::Path::new(built);
-    std::env::var_os("ATLAS_PROGRAMS").map_or(built.into(), |folder| std::path::Path::new(&folder).join(built.file_name().expect("a name")))
-}
-
-/// Whether the program said at its end that the order of its Vulkan calls was watched, as it has to if it
-/// was built for tests. What ships cannot watch it, and so must not say so.
-pub fn watched(out: &str) -> bool {
-    out.contains("the order of Vulkan calls was watched") != std::env::var_os("ATLAS_PROGRAMS").is_some()
-}
 
 /// Vulkan library for the tests: `ATLAS_VK_LIB`, else a SwiftShader CPU driver
 /// found on this machine, else `None` (engine default search).

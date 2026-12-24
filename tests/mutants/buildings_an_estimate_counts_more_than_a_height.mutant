@@ -1,0 +1,8 @@
+# Somebody has measured it, and what somebody else guessed is built.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+&["height", "est_height"]
+--- replace
+&["est_height", "height"]
+--- end

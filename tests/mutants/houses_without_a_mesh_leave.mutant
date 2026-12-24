@@ -1,0 +1,8 @@
+# A file leaves although a device can make no mesh of some buildings.
+file: xtask/src/buildings.rs
+killed-by: -p xtask a_wrong_file_does_not_leave
+--- find
+Some(first) => Err(format!("buildings: {} have no mesh. The first is {first}", all.without)),
+--- replace
+Some(_) => Ok(()),
+--- end

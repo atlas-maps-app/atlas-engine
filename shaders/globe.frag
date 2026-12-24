@@ -1,8 +1,7 @@
 #version 450
 // Globe pass, fragment stage: exact WGS84 ellipsoid by ray casting, optional
-// land, optional light and shadow on the ground, optional graticule, optional
-// atmosphere, optional aurora, optional sun, the output transform, and optional
-// dithering.
+// land, optional graticule, optional atmosphere, optional aurora, optional sun,
+// the output transform, and optional dithering.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -16,10 +15,6 @@
 // direction u in ECEF is S u (normalised) in unit space, and a length t along a
 // unit-space unit vector d is t |S^-1 d| in ECEF: the factor lies between b and
 // a and belongs to the ray, so view and sun rays each carry their own.
-
-// Numbers have 32 bits, but for what is said to do with 16 (mediump).
-precision highp float;
-precision highp int;
 
 layout(constant_id = 0) const bool F_ATMOSPHERE = true;
 layout(constant_id = 1) const bool F_GRATICULE = true;
@@ -36,10 +31,6 @@ layout(constant_id = 10) const bool F_LAND = true; // and what is on it
 layout(constant_id = 11) const bool F_ICE = true;
 layout(constant_id = 12) const bool F_RIVERS = true;
 layout(constant_id = 13) const bool F_BORDERS = true;
-layout(constant_id = 14) const bool F_RELIEF = true;
-layout(constant_id = 15) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
-
-layout(location = 1) flat in vec3 v_light; // where relief has its light from
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -57,9 +48,6 @@ layout(push_constant, std430) uniform Push {
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 // How much of it is covered by rivers, and by borders (shaders/line.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
-// How much the ground rises to the east and to the north on the way there: of both the root, by the
-// root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
-layout(set = 1, binding = 0) uniform mediump samplerCube u_relief;
 
 layout(location = 0) in vec3 v_aside;
 layout(location = 0) out vec4 o_color;
@@ -79,10 +67,6 @@ const vec3 GRATICULE_COLOR = vec3(0.90, 0.90, 0.90);
 const float GRATICULE_OPACITY = 0.6;
 const float GRATICULE_STEP = PI / 18.0; // 10 degrees
 const float GRATICULE_MAX_LAT = 1.48352986; // 85 degrees: meridians stop here
-
-// Light and shadow on the ground (docs/parts/relief.md).
-const float RELIEF_MOST = 0.5; // (keep in sync with atlas_relief)
-const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of ground are shown as steep as they are
 
 // |o|^2 - 1 of a viewer who is far away: from 1.41 radii on, 2 600 km up. There both ways
 // to find the globe's edge are about as exact (docs/parts/globe.md).
@@ -430,56 +414,8 @@ void main() {
         // Geodetic normal: gradient of the ellipsoid, back in ECEF.
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
-        float land = 0.0;
-        if (F_RELIEF && RELIEF_HALF == 71.0) {
-        float ice = 0.0;
         if (F_LAND) {
-            land = subpassLoad(u_ground).x;
-            if (F_ICE) {
-                float samples = floor(21.25 * land + 0.5);
-                ice = floor(0.2 * samples);
-                samples -= 4.0 * ice;
-                land = 0.25 * samples;
-                ice /= max(samples, 1.0);
-            }
-            float below = -(b + eye) / pc.cam_u.w;
-            if (below < 1.42) {
-                land = step(below < 0.1 ? 0.125 : 0.375, land);
-            }
-        }
-            float shade = 1.0;
-            if (dot(n, l) > 0.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = pc.cam_r.yzx;
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            shade = max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            if (F_LAND) {
-                vec3 its_albedo = LAND_ALBEDO;
-                if (F_RIVERS) {
-                    its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
-                }
-                if (F_ICE) {
-                    its_albedo = mix(its_albedo, ICE_ALBEDO, ice);
-                }
-                albedo = mix(albedo, its_albedo, land);
-            }
-            albedo *= shade;
-        } else {
-        if (F_LAND) {
-            land = subpassLoad(u_ground).x;
+            float land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
             if (F_RIVERS) {
                 its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
@@ -508,166 +444,13 @@ void main() {
             }
             albedo = mix(albedo, its_albedo, land);
         }
-        }
-        if (F_RELIEF) {
-            if (RELIEF_HALF == 64.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            else if (RELIEF_HALF == 65.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = pc.cam_r.yzx;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            else if (RELIEF_HALF == 66.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = v_light;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            else if (RELIEF_HALF == 67.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = pc.cam_r.yzx;
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            else if (RELIEF_HALF == 68.0) {
-            if (dot(n, l) > 0.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            }
-            else if (RELIEF_HALF == 69.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = sqrt(0.5) * (normalize(pc.cam_u.xyz * TO_ECEF) - normalize(pc.cam_r.xyz * TO_ECEF));
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * wide / max(-dot(d, s), 0.05);
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            mediump vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = sqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = sqrt(max(piece * (1.0 / RELIEF_TRUE), 1.0));
-            mediump float strong = RELIEF_MOST * steeper * (0.5 + 0.5 * land);
-            mediump vec2 at_half = at;
-            mediump vec2 slope = root * abs(root) * strong;
-            mediump float factor = max(1.0 - dot(slope, at_half), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            albedo *= factor;
-            }
-            else if (RELIEF_HALF == 70.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = pc.cam_r.yzx;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-            else if (RELIEF_HALF == 72.0) {
-            const vec3 TO_ECEF = vec3(1.0, 1.0, B_OVER_A);
-            vec3 light = v_light;
-            float wide = (t_ground - eye) * pc.cam_u.w / dir_len;
-            float texels = RELIEF_HALF * (wide / max(-dot(d, s), 0.05));
-            vec3 to = abs(s);
-            float m = max(to.x, max(to.y, to.z));
-            vec2 root = textureLod(u_relief, s, 0.5 * log2(texels * texels / (m * m * m))).xy;
-            float off = dot(n.xy, n.xy);
-            float by = inversesqrt(max(off, 1e-12));
-            vec2 out_of_axis = n.xy * by;
-            vec2 at = vec2(out_of_axis.x * light.y - out_of_axis.y * light.x,
-                           off * by * light.z - n.z * dot(out_of_axis, light.xy));
-            float piece = inversesqrt(wide * max(wide, 1.0 / RELIEF_HALF));
-            float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
-            vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
-            albedo *= max(1.0 - dot(slope, at), 0.0) * inversesqrt(1.0 + dot(slope, slope));
-            }
-        }
         if (F_GRATICULE) {
             float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
             float lon = angle(s.y, s.x);
             // Analytic pixel footprint on the sphere: no screen derivatives,
             // so it does not depend on how a GPU forms them.
             float cos_i = max(-dot(d, s), 0.05);
-            bool joined = F_RELIEF && (RELIEF_HALF == 70.0 || RELIEF_HALF == 71.0 || RELIEF_HALF == 72.0);
-            float w = max(joined ? (t_ground - eye) * pc.cam_u.w / dir_len / cos_i : (t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
             float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
             float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
             float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;

@@ -1,0 +1,8 @@
+# What is just between two steps goes to the lower one.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+    (2 * a + b).div_euclid(2 * b)
+--- replace
+    (2 * a + b - 1).div_euclid(2 * b)
+--- end

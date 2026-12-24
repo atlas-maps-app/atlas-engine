@@ -12,9 +12,6 @@
 //!   may outlive the window.
 //! - In debug builds every message sent to a system object is first compared
 //!   with the type the system declares for it (`macos/objc.rs`).
-#![cfg_attr(not(test), no_std)]
-
-extern crate alloc;
 
 use core::fmt;
 
@@ -63,7 +60,7 @@ impl fmt::Display for WindowError {
     }
 }
 
-impl core::error::Error for WindowError {}
+impl std::error::Error for WindowError {}
 
 /// A physical key, named after what a US keyboard prints on it. Its place
 /// matters, not its letter: `W` is above `S` on every layout.

@@ -1,0 +1,7 @@
+# A part of a block of flats that says nothing is as high as a house.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+self.usual = self.usual.or(other.usual);
+--- replace
+--- end

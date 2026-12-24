@@ -7,7 +7,7 @@ mutant to a copy of the repository in a temporary directory outside it (the
 working tree is never written to) and fails if any of them survives.
 `mutants land_,gpu_mask` takes only those with one of these in their names, and
 `mutants 2/4` every fourth from the second on: four such shares at the same time do the
-work of one run. On another system than a Mac those are left out by name that only a Mac can judge.
+work of one run.
 
 The first independent review found eight defects that the suite of the time
 did not notice. Those eight, the holes found since, and one mutant for each
@@ -34,8 +34,6 @@ ground *= lit ? vec3(1.0) : vec3(0.0);
   (not fail to compile) for the mutant to count as killed. Name the narrowest
   target that kills it (a test binary, optionally a test name filter after
   it), so the suite stays fast.
-  `killed-by: ships -p ends` lets those tests start the program of that package
-  as it ships: it is built in release first, and `ATLAS_PROGRAMS` names its folder.
 - `find`: text that occurs **exactly once** in the file, compared byte for
   byte, may span lines. A mutant whose text is not found once is stale and is
   an error: update it together with the code it mutates.

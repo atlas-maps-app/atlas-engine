@@ -1,8 +1,0 @@
-# A frame that says that there is relief gets it, whatever is switched on.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p atlas_globe
---- find
-relief_words(if features.contains(Features::RELIEF) { frame.relief } else { 0 })
---- replace
-relief_words(frame.relief)
---- end

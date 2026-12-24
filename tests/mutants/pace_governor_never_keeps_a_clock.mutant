@@ -1,8 +1,0 @@
-# Between the two thresholds the clock has to stay as it is.
-file: tests/pace/src/phone.rs
-killed-by: -p pace --test phone the_governor_keeps_to_the_published_rule
---- find
-percent > f64::from(up - down)
---- replace
-percent > f64::from(up)
---- end

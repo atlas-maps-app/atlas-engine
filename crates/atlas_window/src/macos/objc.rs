@@ -7,10 +7,6 @@
 //! debug builds (all tests are) compares them with the runtime's before the
 //! first call from each place in the code.
 
-#[cfg(debug_assertions)]
-use alloc::format;
-#[cfg(any(debug_assertions, test))]
-use alloc::string::{String, ToString};
 use core::ffi::{CStr, c_char, c_void};
 
 /// Any object, class or null.

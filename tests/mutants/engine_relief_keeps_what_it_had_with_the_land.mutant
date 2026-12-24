@@ -1,8 +1,0 @@
-# What a program finds that reads both stays when the land goes, and is made again when it comes.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_relief_and_land_come_and_go_in_any_order
---- find
-            relief.part(&mut self.gpu);
---- replace
-            let _ = relief;
---- end

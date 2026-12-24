@@ -12,12 +12,7 @@ publish.workspace = true
 trace = ["atlas_vk/trace"]
 
 [dependencies]
-atlas_sys.workspace = true
 atlas_vk.workspace = true
-
-[dev-dependencies]
-atlas_math.workspace = true
-e2e.workspace = true
 
 [lints]
 workspace = true

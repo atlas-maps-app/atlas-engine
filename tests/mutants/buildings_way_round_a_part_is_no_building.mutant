@@ -1,0 +1,8 @@
+# A building of which the outline is that of a part as well is left out as said twice.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_part_belongs
+--- find
+way.said.building &= !self.said.building;
+--- replace
+way.said.building &= !self.said.building && !self.said.part;
+--- end

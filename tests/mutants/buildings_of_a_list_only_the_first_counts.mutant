@@ -1,0 +1,8 @@
+# A building with parts of 3 and of 4 levels has 3.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+.reduce(|a, b| Some(one(a?, b?)))?
+--- replace
+.reduce(|a, b| b.and(a))?
+--- end

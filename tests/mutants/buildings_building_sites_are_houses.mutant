@@ -1,0 +1,8 @@
+# Where somebody is building stands what is not there yet.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+const GONE: [&str; 5] = ["construction",
+--- replace
+const GONE: [&str; 5] = ["collapsed",
+--- end

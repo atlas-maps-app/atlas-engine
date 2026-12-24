@@ -3,7 +3,6 @@
 
 use crate::reader::Reader;
 use crate::{Refused, Why};
-use alloc::vec::Vec;
 use atlas_geo::{Areas, Lines, Place};
 
 /// The kinds of shape that are read, by their numbers in the format.

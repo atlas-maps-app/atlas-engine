@@ -4,5 +4,5 @@ killed-by: -p atlas_geo --test places e2e_a_place_is_the_nearest_step
 --- find
         let steps = |degrees: f64| (degrees * f64::from(Self::DEGREE)).round();
 --- replace
-        let steps = |degrees: f64| (degrees * f64::from(Self::DEGREE)) as i64 as f64;
+        let steps = |degrees: f64| (degrees * f64::from(Self::DEGREE)).trunc();
 --- end

@@ -1,0 +1,9 @@
+# The curve goes through each quarter in the same way, and so jumps from one to the next.
+file: assembler/src/buildings/file.rs
+killed-by: -p atlas_assembler --lib a_curve_goes
+--- find
+            (x, y) = (y, x);
+
+--- replace
+
+--- end

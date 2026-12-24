@@ -1,7 +1,0 @@
-# An image is made with more mips than the device says it can have.
-file: crates/atlas_gpu/src/lib.rs
-killed-by: -p atlas_gpu --test cube e2e_what_no_cube_can_be_is_refused
---- find
-kind.mips > limits.maxMipLevels || 
---- replace
---- end

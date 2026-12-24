@@ -1,8 +1,0 @@
-# The first picture after a rest is taken for one that is as late as the rest was long.
-file: tests/pace/src/score.rs
-killed-by: -p pace --test today the_document_has_the_table
---- find
-if !(picture.moving && before.moving && picture.answers.is_none()) {
---- replace
-if !picture.moving {
---- end

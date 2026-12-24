@@ -1,8 +1,0 @@
-# Where the ground rises to the north the image says that it falls.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
---- find
-let north = metre * WIDER *
---- replace
-let north = -metre * WIDER *
---- end

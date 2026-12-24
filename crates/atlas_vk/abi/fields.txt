@@ -134,24 +134,6 @@ field VkImageViewCreateInfo.viewType u32
 field VkImageViewCreateInfo.format u32
 field VkImageViewCreateInfo.components VkComponentMapping
 field VkImageViewCreateInfo.subresourceRange VkImageSubresourceRange
-field VkSamplerCreateInfo.sType u32
-field VkSamplerCreateInfo.pNext *const c_void
-field VkSamplerCreateInfo.flags VkFlags
-field VkSamplerCreateInfo.magFilter u32
-field VkSamplerCreateInfo.minFilter u32
-field VkSamplerCreateInfo.mipmapMode u32
-field VkSamplerCreateInfo.addressModeU u32
-field VkSamplerCreateInfo.addressModeV u32
-field VkSamplerCreateInfo.addressModeW u32
-field VkSamplerCreateInfo.mipLodBias f32
-field VkSamplerCreateInfo.anisotropyEnable VkBool32
-field VkSamplerCreateInfo.maxAnisotropy f32
-field VkSamplerCreateInfo.compareEnable VkBool32
-field VkSamplerCreateInfo.compareOp u32
-field VkSamplerCreateInfo.minLod f32
-field VkSamplerCreateInfo.maxLod f32
-field VkSamplerCreateInfo.borderColor u32
-field VkSamplerCreateInfo.unnormalizedCoordinates VkBool32
 field VkBufferCreateInfo.sType u32
 field VkBufferCreateInfo.pNext *const c_void
 field VkBufferCreateInfo.flags VkFlags
@@ -492,29 +474,3 @@ field VkAndroidSurfaceCreateInfoKHR.sType u32
 field VkAndroidSurfaceCreateInfoKHR.pNext *const c_void
 field VkAndroidSurfaceCreateInfoKHR.flags VkFlags
 field VkAndroidSurfaceCreateInfoKHR.window *mut ANativeWindow
-field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.sType u32
-field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.pNext *mut c_void
-field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.pipelineExecutableInfo VkBool32
-field VkPipelineInfoKHR.sType u32
-field VkPipelineInfoKHR.pNext *const c_void
-field VkPipelineInfoKHR.pipeline VkPipeline
-field VkPipelineExecutablePropertiesKHR.sType u32
-field VkPipelineExecutablePropertiesKHR.pNext *mut c_void
-field VkPipelineExecutablePropertiesKHR.stages VkFlags
-field VkPipelineExecutablePropertiesKHR.name [c_char; 256]
-field VkPipelineExecutablePropertiesKHR.description [c_char; 256]
-field VkPipelineExecutablePropertiesKHR.subgroupSize u32
-field VkPipelineExecutableInfoKHR.sType u32
-field VkPipelineExecutableInfoKHR.pNext *const c_void
-field VkPipelineExecutableInfoKHR.pipeline VkPipeline
-field VkPipelineExecutableInfoKHR.executableIndex u32
-field VkPipelineExecutableStatisticKHR.sType u32
-field VkPipelineExecutableStatisticKHR.pNext *mut c_void
-field VkPipelineExecutableStatisticKHR.name [c_char; 256]
-field VkPipelineExecutableStatisticKHR.description [c_char; 256]
-field VkPipelineExecutableStatisticKHR.format u32
-field VkPipelineExecutableStatisticKHR.value VkPipelineExecutableStatisticValueKHR
-field VkPipelineExecutableStatisticValueKHR.b32 VkBool32
-field VkPipelineExecutableStatisticValueKHR.i64 i64
-field VkPipelineExecutableStatisticValueKHR.u64 u64
-field VkPipelineExecutableStatisticValueKHR.f64 f64

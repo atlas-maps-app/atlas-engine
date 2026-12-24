@@ -1,0 +1,8 @@
+# Whoever looks just at a ridge sees the face behind it, through its back.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_an_eye_sees_nothing_from_behind
+--- find
+.into_iter().flatten().find(|(looks, _)| dot(*looks, d) < 0.0);
+--- replace
+.into_iter().flatten().next();
+--- end

@@ -1,13 +1,12 @@
 # A second way in: a crate reads a file by itself, unseen by the list of places
-# that may. For that it takes the standard library, which what ships does without.
+# that may.
 file: crates/atlas_gate/src/sums.rs
 killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
 --- find
 /// Adler-32 (RFC 1950).
 --- replace
-pub fn adler32_of(path: &str) -> Option<u32> {
-    extern crate std;
-    std::fs::read(path).ok().map(|data| adler32(&data))
+pub fn adler32_of(path: &str) -> std::io::Result<u32> {
+    std::fs::read(path).map(|data| adler32(&data))
 }
 
 /// Adler-32 (RFC 1950).

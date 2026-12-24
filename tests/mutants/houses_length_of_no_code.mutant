@@ -1,0 +1,8 @@
+# What stands behind the last length is not looked at.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_codes_are_complete
+--- find
+if (first..2 * Self::BYTES).any(|half| length(half) != 0) {
+--- replace
+if (first..first).any(|half| length(half) != 0) {
+--- end

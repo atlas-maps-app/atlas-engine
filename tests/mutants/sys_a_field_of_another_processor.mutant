@@ -1,9 +1,0 @@
-# What kind of file it is stands at another place on an Android with an x86, where nobody looks
-# while the program is written.
-file: crates/atlas_sys/src/c.rs
-killed-by: -p xtask the_system_is_declared
---- find
-    pub const MODE_AT: usize = 24;
---- replace
-    pub const MODE_AT: usize = 16;
---- end

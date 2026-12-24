@@ -1,8 +1,0 @@
-# The GPU begins to draw into an image that the display still shows.
-file: tests/pace/src/today.rs
-killed-by: -p pace --test phone twenty_milliseconds
---- find
-gpu.draw(now.max(gone as f64 * refresh), 
---- replace
-gpu.draw(now, 
---- end

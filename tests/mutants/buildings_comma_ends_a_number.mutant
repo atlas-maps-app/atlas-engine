@@ -1,0 +1,8 @@
+# What comes after a decimal comma is no longer a part of the number.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+!c.is_ascii_digit() && c != '.' && c != ','
+--- replace
+!c.is_ascii_digit() && c != '.'
+--- end

@@ -4,9 +4,7 @@
   bytes. Per-thread counters (`AllocScope`) make "this code path allocated
   exactly N times" testable under parallel tests, and `HeldScope` does the same
   for "it never held more than N bytes". A scope cannot leave the thread it
-  counts (the compiler refuses it). The numbers of a thread are in a `PerThread`
-  ([the system](sys.md)), which takes memory for them from the system itself, so
-  that counting is never counted.
+  counts (the compiler refuses it).
 - `FrameStats`: exact per-frame counts of what went to the CPU heap, across
   to the GPU, and what GPU memory is held.
 - `Budget`: limits checked against `FrameStats`.
@@ -60,6 +58,6 @@ place that allocates it took 20 KB.
 - On a surface the work on vertices may begin before the swapchain's image is there, and
   so before the first timestamp. That was next to nothing, but land and what is on it have up to
   84 000 triangles in a frame: on a tile-based GPU a part of their time may be missing.
-- `upload_bytes` counts what frames bring into images: tiles of light and shadow on the ground, until all of them are
-  there ([relief.md](relief.md)). Push constants are counted as `push_constant_bytes`. The corners of the land and
-  the letters of names are copied once, when the engine is given them, and show in the GPU memory only.
+- `upload_bytes` is always 0: no frame uploads anything but push constants, and
+  those are counted as `push_constant_bytes`. The corners of the land are copied once,
+  when the engine is given them, and show in the GPU memory only.

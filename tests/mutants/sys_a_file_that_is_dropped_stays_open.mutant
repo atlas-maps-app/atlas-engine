@@ -1,8 +1,0 @@
-# A file that nobody needs any more keeps its number. After some hundred of them no other one can be opened.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test unseen a_file_is_closed_when_nobody_needs_it
---- find
-        unsafe { c::close(self.0) };
---- replace
-
---- end

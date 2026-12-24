@@ -1,0 +1,8 @@
+# A face may have more corners than are cut at once, if they are on several ways round it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+face = if is_hole { face + size } else { size };
+--- replace
+face = size;
+--- end

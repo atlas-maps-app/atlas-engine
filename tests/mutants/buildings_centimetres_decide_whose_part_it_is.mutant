@@ -1,0 +1,8 @@
+# A part that is 5 cm out of its house belongs to the block around it.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
+--- find
+const SAME: f64 = 0.125;
+--- replace
+const SAME: f64 = 0.001;
+--- end

@@ -3,10 +3,9 @@
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
 borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 32 bytes). If there are [light and shadow on the
-ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
-executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
-before submission.
+[names](names.md) (which letters, and 32 bytes). Parts add to it; `Engine::render` executes it.
+Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
+submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -25,17 +24,15 @@ trusted:
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
   `…_with_lines_…`). It is the same with names, which also must not have a number that is none
-  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), and with light and shadow on the ground, if
-  the engine's image has another width, or nothing that can be read yet
-  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
-  is on it, names, if any, and what the engine has of light and shadow on the ground.
-  `build_frame` takes an ordinary night and nothing of all that.
+  is on it, and names, if any.
+  `build_frame` takes an ordinary night, no land and no names.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.
@@ -230,17 +227,10 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   phone.** A governor that slows the GPU until it is 80 to 90 % busy makes
   every tier look expensive, and a tier that fits at full clock starts at the
   low one. Simulated with costs of 0.10 / 0.18 / 0.30 / 0.55 T at full clock,
-  from tier 0, with an ideal governor and clocks in eighths: goals of 80 and
-  90 % reach tier 3 after 38 000 frames (11 minutes) if the governor reacts
-  within two frames, and never go beyond tier 1 if it takes three or more,
-  because overload is acted on in three. Milestone 2 stayed at tier 1 in both
-  cases. (This also said that a goal of 70 % reaches tier 3 at once. That hung
-  on a hair: tier 2 then takes 0.6 T, which is where headroom ends. With costs
-  1 % lower it is so. With costs 1 % higher it takes three minutes, or for
-  ever if the governor takes three frames.) Linux' `simple_ondemand` looks
-  every 0.1 s in Arm's driver, which is six frames. On the
-  [computed phone](pace.md#governors) it then takes five minutes from tier 2
-  until tier 3 is tried, and five frames until it is given up, every time.
+  from tier 0: a goal of 70 % busy reaches tier 3 at once. Goals of 80 and 90 %
+  reach it after 38 000 frames (11 minutes) if the governor reacts within two
+  frames, and never go beyond tier 1 if it takes three or more, because
+  overload is acted on in three. Milestone 2 stayed at tier 1 in both cases.
   (Over a camera at rest it is known to happen, and dealt with: see "Two limits".)
 - The controller prefers calm to quality. A step down within 1920 frames of a
   step up counts as a failure even when the scene, not the tier, was the cause:

@@ -1,0 +1,8 @@
+# What gets no face above every wall gets no pyramid either.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_what_no_skeleton
+--- find
+_ if self.slopes(self.kind).is_some() => [&faces[..], &pointed].concat(),
+--- replace
+_ if self.slopes(self.kind).is_some() => faces.to_vec(),
+--- end

@@ -1,0 +1,8 @@
+# What nobody can mean about a roof is left out in silence.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test roofs e2e_roofs_lie
+--- find
+nonsense: nonsense + of_roof,
+--- replace
+nonsense: nonsense + of_roof.min(0),
+--- end

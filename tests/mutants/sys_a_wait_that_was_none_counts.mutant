@@ -1,8 +1,0 @@
-# Nobody looks whether the system has waited. Who waits in a loop goes round and round, and never says why.
-file: crates/atlas_sys/src/thread.rs
-killed-by: -p atlas_sys --test falling_asleep a_wait_that_goes_wrong_is_a_failure
---- find
-        done(unsafe { c::pthread_cond_wait(self.place.changed.get(), self.place.lock.get()) }, "to wait");
---- replace
-        unsafe { c::pthread_cond_wait(self.place.changed.get(), self.place.lock.get()) };
---- end

@@ -1,0 +1,8 @@
+# Of a relation with two outlines the first one says how high all parts are.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_a_part_takes_from_the_outline
+--- find
+parts.iter().map(|part| home(part).unwrap_or(0)).collect()
+--- replace
+parts.iter().map(|part| home(part).map_or(0, |_| 0)).collect()
+--- end

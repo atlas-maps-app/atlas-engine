@@ -1,8 +1,0 @@
-# The name of a file that is no text becomes another name, and that file is written.
-file: crates/atlas_sys/src/start.rs
-killed-by: -p ends e2e_what_the_program_is_told_arrives
---- find
-        text(word).ok_or_else(|| format!("argument {i} is no text (UTF-8)"))
---- replace
-        Ok::<String, String>(String::from_utf8_lossy(word.to_bytes()).into_owned())
---- end

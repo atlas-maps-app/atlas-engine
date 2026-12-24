@@ -1,0 +1,8 @@
+# A building that is lower than its highest part is as high as one of them all the same, and says nothing.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
+--- find
+own().all(|part| higher(part) <= same) &&
+--- replace
+own().all(|part| higher(part) <= 1e9) &&
+--- end

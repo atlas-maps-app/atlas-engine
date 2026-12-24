@@ -8,8 +8,6 @@ use crate::AURORA_LAYER;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{WGS84_A, WGS84_B, ray_ellipsoid};
 use atlas_math::DVec3;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// Rays across and down: each stands for a fiftieth of the picture.
 const RAYS: (u32, u32) = (8, 6);

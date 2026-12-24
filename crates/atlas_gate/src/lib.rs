@@ -14,11 +14,9 @@
 //!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
 //!
 //! See `docs/parts/gate.md`.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-extern crate alloc;
-
+pub mod buildings;
 mod heights;
 mod inflate;
 mod letters;
@@ -85,4 +83,4 @@ impl core::fmt::Display for Refused {
     }
 }
 
-impl core::error::Error for Refused {}
+impl std::error::Error for Refused {}

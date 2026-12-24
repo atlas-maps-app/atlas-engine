@@ -1,0 +1,8 @@
+# Where no place sees all of an outline, a pyramidal roof is flat.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_what_no_skeleton
+--- find
+Kind::Pyramidal => [&itself[..], &hipped].concat(),
+--- replace
+Kind::Pyramidal => itself.to_vec(),
+--- end

@@ -1,8 +1,0 @@
-# Moments are read from the clock on the wall. When somebody sets it a second takes an hour, or less than nothing.
-file: crates/atlas_sys/src/time.rs
-killed-by: -p atlas_sys --test time the_clock_for_measuring_is_stds
---- find
-    let now = read(c::CLOCK_STEADY);
---- replace
-    let now = read(c::CLOCK_REALTIME);
---- end

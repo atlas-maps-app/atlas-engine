@@ -1,0 +1,8 @@
+# If nobody says how high the roof of a low building is, it may be all of it.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin
+--- find
+const ROOF: f64 = 0.4;
+--- replace
+const ROOF: f64 = 1.0;
+--- end

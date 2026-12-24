@@ -1,7 +1,0 @@
-# The buffer is as large as somebody wants who has no idea how many tiles there are.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_relief_that_fails_anywhere_leaves_nothing_behind
---- find
-let size = ReliefSize { at_once: size.at_once.min(tiles(size.levels)), ..size };
---- replace
---- end
