@@ -1,8 +1,0 @@
-# How many levels there are to be is not looked at.
-file: crates/atlas_engine/src/relief.rs
-killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_that_does_not_fit_is_refused
---- find
-if !(1..=MAX_RELIEF_LEVELS).contains(&size.levels) || size.at_once == 0 {
---- replace
-if size.at_once == 0 {
---- end

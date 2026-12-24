@@ -26,7 +26,6 @@ use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packe
 use atlas_window::{Key, ndk};
 use e2e::land::World;
 use e2e::names::Named;
-use e2e::relief::Relief;
 use e2e::sky::shipped as shipped_stars;
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, vulkan_library};
 use std::sync::Arc;
@@ -78,7 +77,7 @@ fn calls(before: &[(&'static str, u64)], name: &str) -> u64 {
 
 /// The files of the package, as they are in this repository.
 fn shipped() -> Vec<Packed> {
-    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes", "ground.heights"];
+    let ground = ["land.mosaic", "lakes.mosaic", "ice.mosaic", "rivers.strokes", "borders.strokes"];
     let file = |name| Packed {
         name,
         bytes: std::fs::read(e2e::source::root().join("assets").join(name)).expect("it is there").into(),
@@ -241,7 +240,7 @@ impl Beside {
         Self::with(Features::ALL)
     }
 
-    /// With land and what is on it, with names, with stars and with light and shadow on the ground, if these have any.
+    /// With land and what is on it, with names and with stars, if these have any.
     fn with(parts: Features) -> Self {
         let mut engine = engine(UPRIGHT.width as u32, UPRIGHT.height as u32, OutputMode::SdrSrgb);
         engine.set_stars(parts.contains(Features::STARS).then(shipped_stars)).expect("stars");
@@ -249,9 +248,6 @@ impl Beside {
         let world = parts.contains(Features::LAND).then(World::with_lines);
         let land = world.and_then(|world| world.given_to(&mut engine, parts));
         let names = Named::given(&mut engine, parts);
-        if parts.contains(Features::RELIEF) {
-            Relief::shipped().given_to(&mut engine);
-        }
         Self { engine, parts: with_a_sky(parts), land, names }
     }
 
@@ -267,8 +263,7 @@ impl Beside {
         let settings = Settings { features, tier, output: OutputMode::SdrSrgb };
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
-        let relief = self.engine.relief();
-        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief };
+        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -670,8 +665,7 @@ fn e2e_on_android_a_window_may_go_before_there_is_an_engine() {
 fn e2e_on_android_the_land_comes_out_of_the_package() {
     let _gpu = on_android();
     let on_the_ground = [Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
-    let parts = Features::ALL.with(Features::LAND).with(Features::NAMES).with(Features::RELIEF);
-    let everything = on_the_ground.into_iter().fold(parts, Features::with);
+    let everything = on_the_ground.into_iter().fold(Features::ALL.with(Features::LAND).with(Features::NAMES), Features::with);
     let mut whole = Beside::with(everything);
     // All of the globe, and the Alps with the lakes around them.
     let near = start(46.0, 8.0, 8.0e5, UPRIGHT);
@@ -715,7 +709,7 @@ fn e2e_on_android_names_come_out_of_the_package() {
     let (mut named, mut nameless) = (Beside::with(Features::ALL.with(Features::NAMES)), Beside::new());
     // Larger than the pictures of the other tests, so that there is room for more than one.
     let upright = Shape { width: 240, height: 420, turns: 0 };
-    let mut files = shipped().split_off(6);
+    let mut files = shipped().split_off(5);
     let stage = Stage::with(&options, files.clone());
     let activity = stage.launch();
     activity.open(upright);
@@ -742,44 +736,6 @@ fn e2e_on_android_names_come_out_of_the_package() {
     stage.end(&activity);
 }
 
-/// And so does light and shadow on the ground, which comes little by little and from the same side, whichever way the phone
-/// is held. If its file cannot be read there is none, and the log says why.
-#[test]
-fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
-    let _gpu = on_android();
-    let above = |shape| start(46.0, 8.0, 2.0e6, shape);
-    let options = format!("{STILL} --lat 46 --lon 8 --alt 2e6");
-    let (mut shaded, mut flat) = (Beside::with(Features::ALL.with(Features::RELIEF)), Beside::new());
-    let mut files = shipped().split_off(5);
-    files.truncate(1);
-    let stage = Stage::with(&options, files.clone());
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    for shape in all_ways(UPRIGHT) {
-        if shape != UPRIGHT {
-            activity.reshape(shape);
-        }
-        let picture = shaded.picture(above(shape), shape);
-        let without = flat.picture(above(shape), shape);
-        let differs = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) >= 4);
-        let lit = picture.pixels.iter().zip(&without.pixels).filter(|(a, b)| differs((a, b))).count();
-        assert!(10 * lit > picture.pixels.len(), "light or shadow is on {lit} pixels");
-        stage.shows(&activity, &picture);
-    }
-    assert_eq!(stage.said("no relief"), 0, "{:#?}", stage.phone.log());
-    stage.rests();
-    stage.end(&activity);
-    drop(stage);
-
-    files[0].breaks_after = Some(100_000);
-    let stage = Stage::with(&options, files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    stage.shows(&activity, &flat.picture(above(UPRIGHT), UPRIGHT));
-    assert_eq!(stage.said("no relief: ground.heights: the system cannot read it"), 1, "{:#?}", stage.phone.log());
-    stage.end(&activity);
-}
-
 /// And so do the stars. (What else shines at night needs no file.) If theirs cannot be read there are none,
 /// and the log says why.
 #[test]
@@ -795,7 +751,7 @@ fn e2e_on_android_stars_come_out_of_the_package() {
         let view = View { exposure: NIGHT_EXPOSURE, ..seen_from(from(shape), shape, NIGHT) };
         beside.draw(&view, NIGHT, Sky::default(), with_a_sky(parts), 1)
     };
-    let mut files = shipped().split_off(8);
+    let mut files = shipped().split_off(7);
     let stage = Stage::with(options, files.clone());
     let activity = stage.launch();
     activity.open(UPRIGHT);
@@ -1349,7 +1305,7 @@ fn to_the_front(activity: &Activity<'_>, rng: &mut Rng) -> Shape {
 
 /// All that is on at the start.
 fn everything() -> Features {
-    let more = [Features::DITHER, Features::AURORA, Features::NAMES, Features::STARS, Features::RELIEF];
+    let more = [Features::DITHER, Features::AURORA, Features::NAMES, Features::STARS];
     let ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
     more.into_iter().chain(ground).fold(with_a_sky(Features::ALL), Features::with)
 }
@@ -1377,7 +1333,6 @@ fn cases(parts: Features) -> Vec<Case> {
     all.push(case(EUROPE, "no names", 3, parts.without(Features::NAMES)));
     all.push(case(EUROPE, "no lines", 3, parts.without(Features::RIVERS).without(Features::BORDERS)));
     all.push(case(EUROPE, "no land", 3, parts.without(Features::LAND)));
-    all.push(case(EUROPE, "no relief", 3, parts.without(Features::RELIEF)));
     all.push(case(FINLAND, "no air", 3, parts.without(Features::ATMOSPHERE)));
     all.push(case(AURORA, "no aurora", 3, parts.without(Features::AURORA)));
     all.push(case(AURORA, "no stars", 3, parts.without(Features::STARS)));
@@ -1433,7 +1388,7 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         assert!([globe, finland, aurora].iter().all(has_less), "{globe:?} {europe:?} {finland:?} {aurora:?}");
         assert!(europe.0.iter().all(|corners| *corners > 0), "land, lakes, ice, rivers, borders: {europe:?}");
         // How much of the picture is something else then.
-        let missed = [(7, 16, 0.01), (7, 17, 0.01), (7, 18, 0.1), (7, 19, 0.01), (11, 20, 0.9), (15, 21, 0.1), (15, 22, 0.001)];
+        let missed = [(7, 16, 0.01), (7, 17, 0.01), (7, 18, 0.1), (11, 19, 0.9), (15, 20, 0.1), (15, 21, 0.001)];
         for (with, without, at_least) in missed {
             let [with, without]: [&Case; 2] = [&all[with], &all[without]];
             let [a, b] = [with, without].map(|case| {
@@ -1636,12 +1591,11 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     let rows = table(&stage.phone.log());
     assert_eq!(rows[0].made[0], 1.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
-    // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
-    // be left out either.)
+    // (There is no land in this package, and there are no names, so they cannot be left out either.)
     let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "globe again"];
     let expected: Vec<_> = whats.iter().chain(&whats).map(|what| ((*what).to_owned(), 0)).collect();
     assert_eq!(rows, expected);
-    let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::RELIEF).without(Features::DITHER);
+    let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::DITHER);
     let last = Beside::with(parts).measured(&case(GLOBE, "again", 0, parts), 4, UPRIGHT);
     assert_eq!(last.differs_from(&activity), "", "the last picture");
     stage.end(&activity);

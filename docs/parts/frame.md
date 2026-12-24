@@ -3,10 +3,9 @@
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
 borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 32 bytes). If there are [light and shadow on the
-ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
-executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
-before submission.
+[names](names.md) (which letters, and 32 bytes). Parts add to it; `Engine::render` executes it.
+Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
+submission.
 
 A frame is plain data that any safe code can write, so nothing in it is
 trusted:
@@ -28,9 +27,7 @@ trusted:
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
   `…_with_lines_…`). It is the same with names, which also must not have a number that is none
-  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), and with light and shadow on the ground, if
-  the engine's image has another width, or nothing that can be read yet
-  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
@@ -38,8 +35,8 @@ trusted:
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
   is on it, names, if any, the place of the Moon, the planets, or whatever else is a point of
-  light, the stars, with how the sky is turned, and what the engine has of light and shadow on the
-  ground. `build_frame` takes an ordinary night and nothing of all this.
+  light, and the stars, with how the sky is turned. `build_frame` takes an ordinary night and nothing
+  of all this.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
   times as wide, and names so many times as large. It is a number from 1 to 8 (`MAX_DENSITY`):
   whatever else it is, infinite or none at all, is taken for the nearest of these.
@@ -153,10 +150,8 @@ unless noted. 10 000 frames:
 | only tier 3 does, the others take 0.7 T | 0 / 3.00 | 0 / 3.00 | 5 / 2.04 |
 
 The cases that need longer runs, 100 000 frames. "Engine costs" are the
-14.4 / 20.0 / 29.4 / 68.1 ms that were measured for the four tiers, scaled so that tier 2
-takes the time given; tier 2 is the best that fits. (That was when the air was gone through in steps [towards the
-sun](atmosphere.md#the-way-to-the-sun), too. Now tier 3 takes 1.75 times what tier 2 does, and not 2.3 times. That is
-easier: the tests of the controller have both.)
+measured 14.4 / 20.0 / 29.4 / 68.1 ms of the four tiers, scaled so that tier 2
+takes the time given; tier 2 is the best that fits.
 
 | load | milestone 1 | milestone 2 | now |
 |------|---:|---:|---:|
@@ -214,7 +209,7 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
-  samples. `build_frame` never asks for more than one packet of 32.
+  samples. `build_frame` never asks for more than one packet of 32 x 8.
 - The adaptive controller steers the quality tier of `atlas --window` by GPU
   time (`docs/parts/window.md`), so far on the CPU driver only. Resolution
   scaling is not an axis yet.
@@ -223,8 +218,8 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
 - **Every tier change is a visible step in brightness.** In SDR over the day
-  side, 0 to 1 changes 52 to 78 % of the lit channels by 2 or more codes (mean +1.5 to +2.0,
-  at most 38), 1 to 2 changes 1 to 5 % (at most 14), 2 to 3 hardly any. A try that
+  side, 1 to 2 changes 66 % of the lit channels by 2 or more codes (mean +2.3,
+  at most 18), 0 to 1 changes 58 % (at most 39), 2 to 3 only 2 %. A try that
   fails is a blink of at least 3 frames, each of which also misses the target.
   Cross-fading the tiers or matching their mean brightness would hide it;
   neither exists.

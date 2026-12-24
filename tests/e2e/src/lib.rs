@@ -17,17 +17,14 @@ pub mod lines;
 pub mod names;
 pub mod osm;
 pub mod phones;
-pub mod probe_gen;
 pub mod reference;
 pub mod registers;
-pub mod relief;
 pub mod roofs;
 pub mod shim;
 pub mod sky;
 pub mod slopes;
 pub mod source;
 pub mod spirv;
-pub mod walks;
 
 use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::{CapabilitiesChanged, change_surface_capabilities};

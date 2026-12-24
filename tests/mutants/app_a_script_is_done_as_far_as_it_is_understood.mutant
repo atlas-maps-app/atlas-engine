@@ -1,0 +1,10 @@
+# A line that the program does not know is passed over, and what stands around it is done.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test options e2e_a_script_is_understood_as_a_whole_or_not_begun
+--- find
+            _ => return Err(wrong()),
+        });
+--- replace
+            _ => continue,
+        });
+--- end

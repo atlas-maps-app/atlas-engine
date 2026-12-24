@@ -5,7 +5,7 @@ macOS, Linux and Android: files, time, arguments and the environment, output, me
 that come with the system. Only Vulkan's loader and the window ask the system for something themselves.
 
 **Why.** The standard library comes compiled. With it come 138 KB of machine code that say where a program failed, whether
-it ever fails or not, and none of that can be left out. Without the library `atlas` had 335 KB instead of 570, and did the
+it ever fails or not, and none of that can be left out. Without the library `atlas` has 335 KB instead of 570, and does the
 same ([what it consists of](app.md#how-large-it-is)).
 
 - Every crate of the program is `#![no_std]`, with `alloc` for memory. In their own tests they are not: there std is at

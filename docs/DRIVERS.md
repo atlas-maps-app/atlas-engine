@@ -78,7 +78,7 @@ cargo run -p xtask -- bundle --driver /path/to/libvulkan_kosmickrisp.dylib \
                              --notice /path/to/its/licence
 ```
 
-makes `target/Atlas.app` with the program, the driver, the eight files of the Earth and that
+makes `target/Atlas.app` with the program, the driver, the seven files of the Earth and that
 of the stars, the licences of program, driver and letters, whose the stars are, and an ad hoc
 signature. The program in it opens that driver and no other; neither `ATLAS_VK_LIB` nor an
 option can name another one. Started from the Finder it opens its window.

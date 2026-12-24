@@ -26,7 +26,7 @@ use atlas_vk::{
     VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_TIMEOUT,
 };
 use e2e::land::World;
-use e2e::life::{SDR, above, calls, few_hills, few_names, live, norway};
+use e2e::life::{SDR, above, calls, few_names, live, norway};
 use e2e::names::Named;
 use e2e::reference::screen_ray;
 use e2e::sky::{Heaven, Point, from, in_space, stars_of};
@@ -348,58 +348,6 @@ fn e2e_a_turned_display_shows_the_same_sky() {
             let found = apart(&rgb(&android::shown(1).expect("a picture")), &right);
             println!("{what}, {turns} quarters: {found:?}");
             assert!(found.0 <= 2 && found.1 <= 0.02, "{what}, {turns} quarters: {found:?}");
-        }
-    }
-}
-
-/// Light on the ground comes from the upper left of what people see, and not of the image that is drawn: a mountain is a
-/// mountain on a phone that lies on its side, too, and no valley. One program does that for all the ways to turn, and none of
-/// them costs more than another.
-#[test]
-fn e2e_a_turned_display_has_light_from_the_same_side() {
-    let _gpu = on_android();
-    let (size, shaded) = ((192, 120), GLOBE.with(Features::RELIEF));
-    let cost = |s: &FrameStats| (s.presents, s.draw_calls, s.vertices, s.pipeline_binds, s.push_constant_bytes);
-    let draw = |engine: &mut Engine, view: &View, features: Features| {
-        let (mut frame, scene) = (Frame::new(), Scene { relief: engine.relief(), ..Scene::default() });
-        build_frame_turned(&mut frame, view, engine.turn(), &scene, &Settings { features, tier: 1, output: SDR }).expect("frame");
-        engine.render(&frame).expect("a picture")
-    };
-    android::look(true);
-    place(1, window(size, 0));
-    let (mut off, mut eng) = (engine(size.0, size.1, SDR), engine_on(1));
-    few_hills().given_to(&mut off);
-    few_hills().given_to(&mut eng);
-    let view = globe(size);
-    let mut upright = |view: &View, features: Features| {
-        off.resize(view.width, view.height).unwrap();
-        draw(&mut off, view, features);
-        decode_rgb8(off.pixel_layout(), off.pixels())
-    };
-    let right = upright(&view, shaded);
-    let missed = apart(&upright(&view, GLOBE), &right);
-    assert!(missed.0 > 20 && missed.1 > 0.2, "nobody would miss it: {missed:?}");
-    let mut costs = None;
-    for turns in 0..4 {
-        eng.detach_surface().unwrap();
-        place(1, window(size, turns));
-        eng.attach_surface(SurfaceSource::played(1)).unwrap();
-        let stats = draw(&mut eng, &view, shaded);
-        assert_eq!(stats.pipelines_created, u32::from(turns == 0), "{turns} quarters");
-        assert_eq!(cost(&stats), *costs.get_or_insert(cost(&stats)), "{turns} quarters");
-        let found = apart(&rgb(&android::shown(1).expect("a picture")), &right);
-        println!("{turns} quarters: {found:?}");
-        assert!(found.0 <= 2 && found.1 <= 0.02, "{turns} quarters: {found:?}");
-        // Light from the upper left of the image would be another one, and be seen as such.
-        if turns > 0 {
-            let image = upright(&view.turned(turns), shaded);
-            let across = if turns == 2 { size.0 } else { size.1 };
-            let back = |k: usize| {
-                let (x, y) = turned((k as u32 % size.0, k as u32 / size.0), size, turns);
-                image[(y * across + x) as usize]
-            };
-            let other = apart(&(0..right.len()).map(back).collect::<Vec<_>>(), &right);
-            assert!(other.0 > 20 && other.1 > 0.2, "{turns} quarters would hide a mistake: {other:?}");
         }
     }
 }

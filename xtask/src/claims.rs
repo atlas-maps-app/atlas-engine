@@ -1,6 +1,6 @@
-//! What `README.md` says in numbers, held against the repository. A number was
-//! true when it was written; whoever changes something else later does not see
-//! that it no longer is.
+//! What `README.md` says in numbers, held against the repository, and against the
+//! documents that have measured them. A number was true when it was written;
+//! whoever changes something else later does not see that it no longer is.
 
 use std::fs;
 use std::path::Path;
@@ -8,14 +8,30 @@ use std::path::Path;
 /// The largest the shipped program may be, in KB of 1000 bytes. A budget like
 /// any other, and no more than what is there needs: whatever comes and needs more
 /// raises it, and says what for in `docs/parts/app.md`.
-const PROGRAM_KB: u64 = 386;
+const PROGRAM_KB: u64 = 370;
+
+/// Numbers that a document has from another one: the words after the number, and then the document that says how
+/// it was counted, and the words after it there. All of these words are in their file once.
+const REPEATED: [(&str, &str, &str, &str); 10] = [
+    ("README.md", " views, all", "docs/parts/land.md", " views, 3.5 million pixels right"),
+    ("README.md", " pictures, from 10 cm", "docs/parts/lines.md", " pictures. The rows from"),
+    ("docs/TESTING.md", " pictures: made-up lines", "docs/parts/lines.md", " pictures. The rows from"),
+    ("README.md", " towns, of", "docs/parts/names.md", " towns in them"),
+    ("README.md", " oceans, seas, bays", "docs/parts/names.md", " oceans, seas, bays"),
+    ("README.md", " countries and other parts", "docs/parts/names.md", " countries and other parts"),
+    ("README.md", " pairs of views", "docs/parts/names.md", " times two views"),
+    ("docs/TESTING.md", " pairs of views next to each other", "docs/parts/names.md", " times two views"),
+    ("README.md", " that eyes can see from", "docs/parts/stars.md", " of them, where they stand"),
+    ("README.md", " damaged streams", "docs/parts/gate.md", " streams that differ from one of"),
+];
 
 /// The number in front of `words`, which occur once. Where the text is broken
 /// into lines does not matter.
 fn number_before(text: &str, words: &str) -> Option<u64> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let (before, after) = text.split_once(words)?;
-    let digits = before.rsplit(|c: char| !c.is_ascii_digit()).next()?;
+    // (7,341 has a comma.)
+    let digits = before.rsplit(|c: char| !(c.is_ascii_digit() || c == ',')).next()?.replace(',', "");
     if after.contains(words) { None } else { digits.parse().ok() }
 }
 
@@ -50,6 +66,14 @@ pub fn check(root: &Path, program: &Path) -> Result<String, String> {
     }
     let readme = read("README.md")?;
     let mut wrong = Vec::new();
+    for (file, words, source, there) in REPEATED {
+        match (number_before(&read(file)?, words), number_before(&read(source)?, there)) {
+            (Some(said), Some(counted)) if said == counted => {}
+            (Some(said), Some(counted)) => wrong.push(format!("{file}: \"{said}{words}\" should be {counted}, as {source} has it")),
+            (None, _) => wrong.push(format!("{file}: \"{words}\" has no number in front of it, or is there twice")),
+            (_, None) => wrong.push(format!("{source}: \"{there}\" has no number in front of it, or is there twice")),
+        }
+    }
     for (words, least, most) in &claims {
         match number_before(&readme, words) {
             Some(n) if (least..=most).contains(&&n) => {}
@@ -62,9 +86,9 @@ pub fn check(root: &Path, program: &Path) -> Result<String, String> {
         wrong.push(format!("the program has {bytes} bytes, more than the {PROGRAM_KB} KB it may have"));
     }
     if wrong.is_empty() {
-        return Ok(format!("{} are right, and the program has {bytes} bytes", claims.len()));
+        return Ok(format!("{} are right, and the program has {bytes} bytes", claims.len() + REPEATED.len()));
     }
-    Err(format!("README.md does not say what is there:\n  {}", wrong.join("\n  ")))
+    Err(format!("README.md or what it was taken from does not say what is there:\n  {}", wrong.join("\n  ")))
 }
 
 #[cfg(test)]
@@ -76,7 +100,23 @@ mod tests {
         format!(
             "The bindings: 2 layouts and constants, 1 field types, 3\n  function signatures. The program has about \
              100 KB on a Mac (never more than\n  {PROGRAM_KB} KB).\n- **4 tests**, and **2 deliberate\n  defects**.\n"
-        )
+        ) + &repeated("README.md")
+    }
+
+    /// What such a file says of the numbers that are in two documents: 1,000 for the first of them, 2,000 for the
+    /// second. Whoever counts for two is one line.
+    fn repeated(file: &str) -> String {
+        let mut lines = Vec::new();
+        for (n, (there, words, source, counted)) in REPEATED.iter().enumerate() {
+            let first = REPEATED.iter().position(|(_, _, s, c)| (s, c) == (source, counted)).unwrap_or(n);
+            for (place, words) in [(there, words), (source, counted)] {
+                let line = format!("There are {},000{words} here.\n", first + 1);
+                if *place == file && !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+        }
+        lines.concat()
     }
 
     /// A repository for which all of that is true, in a temporary directory.
@@ -97,6 +137,9 @@ mod tests {
                 ("crates/atlas_vk/abi/signatures.txt", "sig a\nsig b\nsig c\n"),
             ] {
                 repo.write(path, text);
+            }
+            for file in REPEATED.iter().flat_map(|(file, _, source, _)| [*file, *source]).filter(|file| *file != "README.md") {
+                repo.write(file, &repeated(file));
             }
             repo.program(100_000);
             repo
@@ -140,6 +183,38 @@ mod tests {
             repo.write("README.md", &readme().replace(from, to));
             let said = repo.check().expect_err(to);
             assert!(said.contains(why) && said.lines().count() == 2, "{to}: {said}");
+        }
+    }
+
+    /// Whoever counts anew writes it into the document of the part, and not always into README.
+    #[test]
+    fn a_number_in_two_documents_is_the_one_that_was_counted() {
+        let repo = Repo::new();
+        assert!(repo.check().unwrap().starts_with(&format!(
+            "{} are right",
+            REPEATED.len() + 6 + usize::from(cfg!(all(target_os = "macos", target_arch = "aarch64")))
+        )));
+        for (n, (file, words, source, there)) in REPEATED.into_iter().enumerate() {
+            let line = |words: &str, number: &str| format!("There are {number}{words} here.\n");
+            let first = REPEATED.iter().position(|(_, _, s, c)| (*s, *c) == (source, there)).unwrap_or(n) + 1;
+            let text = if file == "README.md" { readme() } else { repeated(file) };
+            let right = line(words, &format!("{first},000"));
+            assert!(text.contains(&right), "{file}: {right}");
+            for (number, why) in [
+                ("1,234", format!("\"1234{words}\" should be {first}000, as {source} has it")),
+                ("many", format!("{file}: \"{words}\" has no number")),
+            ] {
+                repo.write(file, &text.replace(&right, &line(words, number)));
+                let said = repo.check().expect_err(words);
+                assert!(said.contains(&why) && said.lines().count() == 2, "{words}: {said}");
+            }
+            repo.write(file, &text);
+            repo.check().unwrap();
+            // Nor may it go from where it was counted.
+            let counted = repeated(source);
+            repo.write(source, &counted.replace(&line(there, &format!("{first},000")), ""));
+            assert!(repo.check().expect_err(there).contains(&format!("{source}: \"{there}\" has no number")), "{there}");
+            repo.write(source, &counted);
         }
     }
 

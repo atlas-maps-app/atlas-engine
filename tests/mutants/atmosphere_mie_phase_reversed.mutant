@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_forward_scattering_peak_toward_the_sun
 --- find
-1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu
+- 2.0 * MIE_G * mu;
 --- replace
-1.0 + MIE_G * MIE_G + 2.0 * MIE_G * mu
++ 2.0 * MIE_G * mu;
 --- end

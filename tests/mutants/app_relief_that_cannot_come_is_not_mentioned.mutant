@@ -1,8 +1,0 @@
-# The key for light and shadow brings none, and the program does not say why.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_goes_on_when_the_relief_cannot_come
---- find
-            Err(why) => crate::complain("light and shadow stay as they are", &why),
---- replace
-            Err(_) => {}
---- end

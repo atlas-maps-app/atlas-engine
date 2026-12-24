@@ -18,7 +18,6 @@ layout(constant_id = 15) const bool F_POINTS = true;
 // (atlas_globe::look::unseen).
 layout(constant_id = 16) const float FAINTEST = 3e-4;
 layout(constant_id = 17) const bool F_STARS = true; // not without points
-layout(constant_id = 18) const bool F_RELIEF = true;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // where the viewer is              (see globe.frag)
@@ -58,9 +57,6 @@ layout(location = 1) flat out vec3 v_point;
 layout(location = 2) flat out vec4 v_light;
 // The same for its glare: what is too bright for the screen scatters in the eye.
 layout(location = 3) flat out vec4 v_glare;
-// To the upper left of the picture, in ECEF. Light on the ground comes from there (docs/parts/relief.md),
-// and from half way up the sky, so that this is sqrt(1/2) long.
-layout(location = 4) flat out vec3 v_upper_left;
 
 // Of glare nobody misses this much: a step and a half on the screen.
 const float FAINTEST_GLARE = 2e-3;
@@ -85,13 +81,6 @@ void main() {
     // (There is a whole number of pixels, so this is exact.)
     vec2 middle = 0.5 * floor(2.0 * half_a_screen / pc.cam_u.w + 0.5);
     v_picture = vec4(middle, 1.0 / middle);
-    if (F_RELIEF) {
-        // The upper left is that of what people see. A display that is turned wants a picture that is turned
-        // clockwise, by so many quarters as the engine says with the number of the instance.
-        int quarters = gl_InstanceIndex;
-        float up = float(1 - (quarters & 2)), aside = float(((quarters + 1) & 2) - 1);
-        v_upper_left = sqrt(0.5) * (above * (up / half_a_screen.y) + right * (aside / half_a_screen.x));
-    }
     if (F_POINTS) {
         v_point = vec3(0.0);
         v_light = vec4(0.0);

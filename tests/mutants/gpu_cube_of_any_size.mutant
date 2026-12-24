@@ -1,9 +1,0 @@
-# A cube may be as wide as one likes. If it is no power of two, its mips are not half as wide as the
-# one before.
-file: crates/atlas_gpu/src/cube.rs
-killed-by: -p atlas_gpu --test cube e2e_what_no_cube_can_be_is_refused
---- find
-if !side.is_power_of_two() {
---- replace
-if side == 0 {
---- end

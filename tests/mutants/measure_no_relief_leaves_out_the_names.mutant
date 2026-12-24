@@ -1,8 +1,0 @@
-# Where relief should be missing there are no names instead.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program e2e_on_android_the_log_says_what_pictures_cost
---- find
-    (1, "no relief", &[Features::RELIEF]),
---- replace
-    (1, "no relief", &[Features::NAMES]),
---- end

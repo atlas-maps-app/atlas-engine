@@ -1,13 +1,12 @@
 //! What tests of a layer's life have in common, be it of land, of ice or of lines: a small world
 //! with that layer in it, what an engine is told and what it keeps, and what happens if any call that
-//! the layer consists of fails: when it comes, in a window, and on another screen. And what happens then to
-//! names and stars, which are drawn in the passes of all these, and to relief, which is on the ground of all these.
+//! the layer consists of fails: when it comes, in a window, and on another screen. And what happens to
+//! names and stars then, which are drawn in the passes of all these.
 
 use crate::failing::{FAILURE, command, fail_each_call};
 use crate::land::{World, land_frame};
 use crate::lines::{LINES, lines_of};
 use crate::names::{Named, made_up};
-use crate::relief::{Hills, Relief};
 use crate::sky::{Point, stars_of};
 use crate::{SUN, decode_rgb8, engine, gpu_lock, surface_engine};
 use atlas_assembler::Kind;
@@ -59,8 +58,6 @@ pub struct Simple {
     pub named: Option<&'static Named>,
     /// Stars, likewise. The sky is not turned: their directions are in ECEF.
     pub stars: Option<&'static Stars>,
-    /// Light and shadow on the ground, likewise.
-    pub relief: Option<&'static Relief>,
 }
 
 /// Three names around the coast of Norway, of both kinds and in all sizes, and one far away.
@@ -92,18 +89,9 @@ pub fn few_stars() -> &'static Stars {
     })
 }
 
-/// Ground that rises and falls, on a single level: the smallest image there is.
-pub fn few_hills() -> &'static Relief {
-    static FEW: OnceLock<Relief> = OnceLock::new();
-    FEW.get_or_init(|| {
-        let hills = Hills::new(0x6665);
-        Relief::new(1, |_, at| hills.height(at))
-    })
-}
-
 impl Simple {
     pub fn land() -> Self {
-        Self { world: World::coarse(), features: Features::LAND, programs: 2, named: None, stars: None, relief: None }
+        Self { world: World::coarse(), features: Features::LAND, programs: 2, named: None, stars: None }
     }
 
     /// All of the land is under ice.
@@ -111,7 +99,7 @@ impl Simple {
         static ICY: OnceLock<World> = OnceLock::new();
         let coarse = &World::coarse().mosaic;
         let world = ICY.get_or_init(|| World::of(coarse.clone(), None, Some(coarse.clone())));
-        Self { world, features: Features::LAND.with(Features::ICE), programs: 4, named: None, stars: None, relief: None }
+        Self { world, features: Features::LAND.with(Features::ICE), programs: 4, named: None, stars: None }
     }
 
     /// Two rivers and a border go through it.
@@ -129,7 +117,7 @@ impl Simple {
             World::with(mosaic, None, None, rivers, borders)
         });
         // (Two for each of its passes, and the one that draws lines.)
-        Self { world, features: LINES, programs: 5, named: None, stars: None, relief: None }
+        Self { world, features: LINES, programs: 5, named: None, stars: None }
     }
 
     /// The same, with names over all of it.
@@ -144,13 +132,7 @@ impl Simple {
         Self { features: LINES.with(Features::STARS), stars: Some(few_stars()), ..lines }
     }
 
-    /// The same with light and shadow on the ground instead.
-    pub fn with_relief() -> Self {
-        let lines = Self::with_lines();
-        Self { features: LINES.with(Features::RELIEF), relief: Some(few_hills()), ..lines }
-    }
-
-    /// Gives an engine that has just begun its names, its stars and its relief.
+    /// Gives an engine that has just begun its names and its stars.
     fn names_for(self, mut eng: Engine) -> Engine {
         if let Some(named) = self.named {
             eng.set_names(Some(&named.words)).expect("names");
@@ -158,26 +140,22 @@ impl Simple {
         if self.stars.is_some() {
             eng.set_stars(self.stars).expect("stars");
         }
-        if let Some(relief) = self.relief {
-            relief.given_to(&mut eng);
-        }
         eng
     }
 
     pub fn picture(self, eng: &Engine) -> Frame {
-        let frame = match (self.named, self.stars, self.relief) {
-            (None, None, None) => seen(eng, self.world, self.features),
-            (named, stars, relief) => {
+        let frame = match (self.named, self.stars) {
+            (None, None) => seen(eng, self.world, self.features),
+            (named, stars) => {
                 let (width, height) = eng.size();
                 let (names, stars) = (named.map(|named| &named.chosen), stars.map(|stars| (stars, DQuat::IDENTITY)));
-                let scene = Scene { land: Some(&self.world.land), names, stars, relief: eng.relief(), ..Scene::default() };
+                let scene = Scene { land: Some(&self.world.land), names, stars, ..Scene::default() };
                 let mut frame = Frame::new();
                 let settings = Settings { features: self.features, tier: 1, output: SDR };
                 build_frame_with(&mut frame, &norway(0, (width.max(1), height.max(1))), &scene, &settings).expect("a frame");
                 let shows = eng.size() != (0, 0);
                 assert_eq!(frame.drawn_names().is_empty(), named.is_none() || !shows);
                 assert!(!shows || frame.packets().len() == 1 + usize::from(stars.is_some()));
-                assert_eq!(frame.relief > 0, relief.is_some());
                 frame
             }
         };
@@ -376,7 +354,7 @@ pub fn fails_in_a_window(simple: Simple) {
             _ => assert_eq!(rebuilt.map(|s| (s.swapchain_recreations, s.presents)), Ok((1, 0)), "{failing:?}"),
         }
         let Some(line) = failing else { return calls };
-        let others = [simple.named.is_some(), simple.stars.is_some(), simple.relief.is_some()].map(u32::from).iter().sum::<u32>();
+        let others = u32::from(simple.named.is_some()) + u32::from(simple.stars.is_some());
         assert_eq!(live(&eng).live_allocations, 1 + others, "{line}: more than the corners is left of the land");
         for _ in 0..2 {
             assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");

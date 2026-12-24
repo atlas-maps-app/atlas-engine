@@ -48,11 +48,10 @@ const PLACES: [Place; 4] = [
 ];
 
 /// What is left out, and at which of these places, to see what it costs there.
-const WITHOUT: [(usize, &str, &[Features]); 7] = [
+const WITHOUT: [(usize, &str, &[Features]); 6] = [
     (1, "no names", &[Features::NAMES]),
     (1, "no lines", &[Features::RIVERS, Features::BORDERS]),
     (1, "no land", &[Features::LAND]),
-    (1, "no relief", &[Features::RELIEF]),
     (2, "no air", &[Features::ATMOSPHERE]),
     (3, "no aurora", &[Features::AURORA]),
     (3, "no stars", &[Features::STARS]),
@@ -152,8 +151,6 @@ impl Costs {
 pub fn everything(app: &mut App) -> Result<(), String> {
     app.window.keep_screen_on();
     app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
-    // (The engine has all of light and shadow already. What they were made of can go.)
-    app.feed(Duration::MAX)?;
     let (begin, cases) = (Instant::now(), cases(app.args, app.features));
     say(format_args!("measures how many milliseconds a picture takes, in twice {} lines, and ends by itself", cases.len()));
     for vsync in [true, false] {

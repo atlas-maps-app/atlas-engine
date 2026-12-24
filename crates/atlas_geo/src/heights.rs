@@ -205,20 +205,18 @@ struct Row {
 }
 
 impl Row {
-    /// Finishes the row, which has so many places, `EVEN` at the most. (Once for all four kinds of them. With what `by`
-    /// does it is a large part of [`finer`], and it would be in there four times.)
-    #[inline(never)]
-    fn told(&mut self, places: usize, by: &mut impl Steps, first: [usize; 2], step: i32, heights: &mut [i32; EVEN], off: &mut Off) {
-        let n = places.min(EVEN);
-        by.row(first, &self.expected[..n], &self.doubts[..n], &mut self.steps[..n]);
-        for i in 0..n {
+    /// Finishes the row, which has `N` places.
+    #[inline(always)]
+    fn told<const N: usize>(&mut self, by: &mut impl Steps, first: [usize; 2], step: i32, heights: &mut [i32; EVEN], off: &mut Off) {
+        by.row(first, &self.expected[..N], &self.doubts[..N], &mut self.steps[..N]);
+        for i in 0..N {
             heights[i] = self.expected[i].wrapping_add(self.steps[i].wrapping_mul(step)).clamp(-FAR, FAR);
         }
-        for i in 0..n {
+        for i in 0..N {
             off[i + 1] = self.steps[i].unsigned_abs().min(255) as u8;
         }
         off[0] = off[1];
-        off[n + 1] = off[n];
+        off[N + 1] = off[N];
     }
 }
 
@@ -316,7 +314,7 @@ pub fn finer(coarse: Option<&Grid>, quarter: u32, step: i32, by: &mut impl Steps
             let [a, b, c] = three(before, i);
             row.doubts[i] = doubt(4 * (a + b + c) + bent(row.bend[i], shift) + 8);
         }
-        row.told(EVEN, by, [0, 2 * j], step, &mut first[j], &mut first_off[j]);
+        row.told::<EVEN>(by, [0, 2 * j], step, &mut first[j], &mut first_off[j]);
     }
 
     for j in 0..EVEN {
@@ -331,7 +329,7 @@ pub fn finer(coarse: Option<&Grid>, quarter: u32, step: i32, by: &mut impl Steps
             let [_, d, e] = three(&first_off[j], i);
             row.doubts[i] = doubt(4 * (a + c) + 10 * b + 2 * (d + e) + bent(9 * row.bend[i], shift + 1) + 1);
         }
-        row.told(HALF, by, [1, 2 * j], step, &mut across[j], &mut across_off[j]);
+        row.told::<HALF>(by, [1, 2 * j], step, &mut across[j], &mut across_off[j]);
     }
 
     for j in 0..HALF {
@@ -346,7 +344,7 @@ pub fn finer(coarse: Option<&Grid>, quarter: u32, step: i32, by: &mut impl Steps
             let ([f, g, _], [h, k, _]) = (three(&across_off[j], i), three(&across_off[j + 1], i));
             row.doubts[i] = doubt(2 * (a + c) + 7 * b + d + e + f + g + h + k + bent(13 * row.bend[i], shift + 1));
         }
-        row.told(EVEN, by, [0, 2 * j + 1], step, &mut up[j], &mut up_off[j]);
+        row.told::<EVEN>(by, [0, 2 * j + 1], step, &mut up[j], &mut up_off[j]);
     }
 
     for j in 0..HALF {
@@ -362,7 +360,7 @@ pub fn finer(coarse: Option<&Grid>, quarter: u32, step: i32, by: &mut impl Steps
             let ([_, d, _], [_, e, _], [_, f, g]) = (three(&across_off[j], i), three(&across_off[j + 1], i), three(&up_off[j], i));
             row.doubts[i] = doubt(2 * (a + c) + 4 * b + ((9 * (d + e + f + g)) >> 2) + bent(row.bend[i], shift + 1));
         }
-        row.told(HALF, by, [1, 2 * j + 1], step, &mut middle[j], &mut middle_off[j]);
+        row.told::<HALF>(by, [1, 2 * j + 1], step, &mut middle[j], &mut middle_off[j]);
     }
 
     for (j, two) in out.0.chunks_mut(2).enumerate() {

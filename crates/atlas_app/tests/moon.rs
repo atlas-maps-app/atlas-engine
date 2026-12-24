@@ -34,9 +34,8 @@ fn atlas() -> Command {
 /// The same, with the exposure that it finds.
 fn atlas_by_itself() -> Command {
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
-    // (Stars came later than this, and are what `stars.rs` is about. Then came light and shadow on the ground, and
-    // `relief.rs`.)
-    atlas.args(["--size", "160x100", "--tier", "1", "--no-land", "--no-names", "--no-stars", "--no-relief", "--no-aurora"]);
+    // (Stars came later than this, and are what `stars.rs` is about.)
+    atlas.args(["--size", "160x100", "--tier", "1", "--no-land", "--no-names", "--no-stars", "--no-aurora"]);
     atlas.args(["--time", &TIME.to_string()]);
     for (option, value) in PLACE {
         atlas.args([option, &value.to_string()]);

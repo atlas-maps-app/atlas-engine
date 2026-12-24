@@ -4,21 +4,16 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
-land of the Earth, its coasts, lakes, ice, rivers and borders, light and shadow on the ground, the names of
-countries, seas and towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the
-Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac
-you can fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
+land of the Earth, its coasts, lakes, ice, rivers and borders, the names of countries, seas and
+towns, a graticule, a physically based atmosphere, northern lights, the disc of the sun, the Moon, the
+planets and the stars, in SDR, HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can
+fly around it in a window. There are no roads yet and no 3D world, and it has not run on a real GPU:
 every picture and number here comes from a CPU implementation of Vulkan. What comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
-
-![Light and shadow on the ground: the Himalaya and the plain of the Ganges from 2500
-km](docs/images/relief_himalaya.png)
-
-![The floor of the North Atlantic from 7000 km](docs/images/relief_atlantic.png)
 
 ![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
 
@@ -45,9 +40,9 @@ dashed](docs/images/lines_himalaya.png)
 
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The
   Vulkan bindings are written by hand and verified by a C compiler against the
-  real `vulkan_core.h`: 907 layouts and constants, 518 field types, 95
-  function signatures. The release binary has about 385 KB on a Mac (`ci`
-  refuses one over 386 KB).
+  real `vulkan_core.h`: 875 layouts and constants, 500 field types, 92
+  function signatures. The release binary has about 368 KB on a Mac (`ci`
+  refuses one over 370 KB).
 - **An exact globe.** The ellipsoid is ray cast per pixel. Its silhouette (to a
   tenth of a pixel), the closed-form size of its limb, geodetic (not
   geocentric) coordinates and the horizon from 2 m above the ground, also
@@ -64,32 +59,30 @@ dashed](docs/images/lines_himalaya.png)
 - **Lakes on it, and ice over it**: 1,355 lakes with their islands, glaciers, ice sheets and
   ice shelves, each kind with a switch of its own. Lakes are counted together with the land,
   the other way round, so what one takes away is what the other has put there, sample by
-  sample. All three are chosen in the time that land alone took before.
-- **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each
-  begins as nothing and grows as you come closer, so nothing is there all at once. A border on
-  which countries do not agree is dashed. A line is drawn as one small triangle for every edge,
-  and a pixel works out how much of its square the line covers. Held against rays in 3,306
-  pictures, from 10 cm to 30,000 km up and through lenses of up to 170 degrees, lines cover 98%
-  to 100% of what they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens
-  can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
-  5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
-- **Light and shadow on the ground**, on land and on the floor of the sea, as maps have it: from the
-  upper left, whatever the hour. The slopes of the whole Earth are one image on the faces of a cube, 16.8
-  MB with its smaller copies, in bytes that have the root of a slope. A pixel reads it once and does 71
-  instructions more, or from close by, where a curve through nine texels takes away their lattice, four times
-  and 105. It is filled while pictures are drawn, up to six tiles with each and the coarse ones
-  first, and costs nothing after that but this. Slopes are shown steeper than they are, or nothing would be
-  seen of them from space, and the document says by how much
-  ([docs/parts/relief.md](docs/parts/relief.md)).
-- **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
-  every frame those are chosen that there is room for, from the view alone, mostly in less than 10
-  µs: none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views
-  a 1024th of a pixel apart no name got clearer or fainter by a thousandth. Letters come out of a
-  typeface through the gate, and are stored as how far it is to the edge of their ink. So one set of
-  them does for every size, and a name glides with its place while the globe turns. Images of
-  letters, and the exact area, were built as well and measured against that. Names take 1% of a
-  frame, and nothing where none is in sight. Latin letters only so far
-  ([docs/parts/names.md](docs/parts/names.md)).
+  sample. On the CPU driver there is, a picture of Africa takes 28.4 ms with all three, 19.2 with
+  land alone; one of the north of Canada, full of both, 43.1 and 25.6
+  ([docs/parts/land.md](docs/parts/land.md#measured)).
+- **Rivers and borders**, as wide as they should be on the screen, with smooth edges. Each begins
+  as nothing and grows as you come closer, so nothing is there all at once. A border on which
+  countries do not agree is dashed. A line is drawn as one small triangle for every edge, and a
+  pixel works out how much of its square the line covers. Held against rays in 3,506 pictures, from
+  10 cm to 30,000 km up and through lenses of up to 170 degrees, lines cover 98% to 100% of what
+  they should, and a pixel is usually off by 0.076 or less. (Only an extreme lens can make a line
+  wider than a picture shows. Then parts of it are missing.) On the CPU driver both cost 4 to 5% of
+  a frame as they were first published, and some more since they are right at the edges of a
+  picture, too; where none is in sight they cost nothing
+  ([docs/parts/lines.md](docs/parts/lines.md)). What they cost on a phone nobody has measured. What
+  compilers for phones say of it is in [docs/PHONES.md](docs/PHONES.md#what-compilers-say).
+- **Names** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries and other
+  parts of the Earth, from the whole globe down to the street. For every frame those are chosen
+  that there is room for, from the view alone. At 1280 x 720 that takes less than 10 µs in half of
+  the views, and less than 19 in 99 of a hundred. None is in the way of another, and none appears
+  or vanishes at once. In 48,000 pairs of views a 1024th of a pixel apart no name got clearer or
+  fainter by a thousandth. Letters come out of a typeface through the gate, and are stored as how
+  far it is to the edge of their ink. So one set of them does for every size, and a name glides
+  with its place while the globe turns. Images of letters, and the exact area, were built as well
+  and measured against that. Names take 1% of a frame, and nothing where none is in sight. Latin
+  letters only so far ([docs/parts/names.md](docs/parts/names.md)).
 - **Atmosphere.** Rayleigh, Mie and ozone single scattering in four quality
   tiers. The model agrees with an independent `f64` reference within 0.14%;
   what each tier gives up is measured, regime by regime
@@ -153,15 +146,15 @@ dashed](docs/images/lines_himalaya.png)
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
 - **The heights of the ground** are the eighth, on land and under the sea, in tiles that fit
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
-  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). So far only
-  light and shadow come of them ([docs/parts/heights.md](docs/parts/heights.md)).
+  NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
+  draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
 - **Buildings out of OpenStreetMap**, with their parts and 16 shapes of roofs, also hipped and gabled
   ones on any outline. What ships are no meshes but outlines, heights and the faces of roofs: 23 bytes
   for a building of Monaco, 8 for a house in a village. A device makes the triangles when it loads a
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
-- **1472 tests**, edge to edge where it matters, in an append-only ledger, and
-  **3126 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **1423 tests**, edge to edge where it matters, in an append-only ledger, and
+  **2972 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
@@ -170,27 +163,64 @@ known flaws. They are worth reading before relying on anything.
 
 ## Try it
 
+It takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU: some drivers draw on the processor, and
+all that is said here was found out with those.
+
+**On a Mac** every application that is made of Chromium has such a driver inside: Chrome and Edge, and many
+that are no browsers. This takes the first that it finds:
+
+```
+export ATLAS_VK_LIB="$(ls /Applications/*.app/Contents/Frameworks/*.framework/Versions/Current/Libraries/libvk_swiftshader.dylib | head -1)"
+```
+
+**On Linux** Mesa has one, in the package `mesa-vulkan-drivers` of Debian and Ubuntu:
+
+```
+export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
+```
+
+Then, in the same terminal:
+
 ```
 cargo build --release -p atlas_app
-ATLAS_VK_LIB=/path/to/libvulkan-or-driver \
-  target/release/atlas --out globe.png --measure
-target/release/atlas --window
-target/release/atlas --window --lat 69.6 --lon 19 --alt 400 --pitch 30 \
-  --time 1700000000 --aurora 6    # midnight in northern Norway
+target/release/atlas --out globe.png --measure --time 1700045000
 target/release/atlas --help
 ```
 
-`ATLAS_VK_LIB` may name a Vulkan loader or a bare driver; without it the
-engine looks for a bundled, then a system `libvulkan`. On macOS the intended
-driver is KosmicKrisp bundled with the application
-([docs/DRIVERS.md](docs/DRIVERS.md)); the test suite runs on SwiftShader
-([docs/TESTING.md](docs/TESTING.md)).
+The picture is Africa by day, and what is printed is what it cost.
+
+And a window to fly in, on a Mac. (On Linux there is none yet, and Android has [a package](docs/parts/android.md).)
+The keys are printed when it opens. The second one is midnight in northern Norway, under northern lights:
 
 ```
-cargo test --workspace
-cargo run -p xtask -- ci
-cargo run -p xtask -- mutants
+target/release/atlas --window
+target/release/atlas --window --lat 69.6 --lon 19 --alt 400 --pitch 30 \
+  --time 1700000000 --aurora 6
 ```
+
+Without `--time` it is now, and a single picture of a place where it is night is black but for names and
+stars. (A window gets used to the dark.) The program needs the files in `assets`, where the repository has
+them or beside itself: a copy of the program alone draws an Earth without land, and says so. Without
+`ATLAS_VK_LIB` it looks for a driver in its bundle, if it is in one, or else in the system. On a Mac the
+intended one is KosmicKrisp, which has drawn nothing yet ([docs/DRIVERS.md](docs/DRIVERS.md)).
+
+**What you need for what:**
+
+| | you need | it takes, on an Apple M1 Pro |
+|---|---|---|
+| to build and to draw | Rust and a driver, as above | |
+| `cargo test -p atlas_geo`, or another crate that draws nothing | Rust | seconds |
+| `cargo test --workspace` | a driver. On a Mac somebody has to be logged in: small windows open, for about ten seconds each | half an hour |
+| `cargo run -p xtask -- tests`, which runs the same, several files at a time | the same | less |
+| `cargo run -p xtask -- ci`, which a change has to pass | also rustfmt and clippy; `rustup target add aarch64-linux-android x86_64-linux-android`; and of Android the NDK, the build-tools (35 or later) and a platform (36 or later) of the SDK, and Java. The NDK's `glslc` has to make the very shaders that are in the repository: that of r30 (30.0.16248370) does | half an hour |
+| `cargo run -p xtask -- mutants` | a driver | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
+| [a phone](docs/parts/android.md#the-first-run-on-a-phone) | what `ci` needs of Android, and a cable. Nobody has done it yet | |
+
+(In other documents a remark follows some commands, after a `#`. The shell of a Mac takes that for a part of
+the command when it is typed or pasted, until it is told `setopt interactive_comments`.)
+
+All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which nobody has tried. Every step,
+and what it finds, is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Documents
 

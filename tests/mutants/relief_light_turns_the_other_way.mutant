@@ -1,8 +1,0 @@
-# A display that is turned to the right has the light of one that is turned to the left.
-file: shaders/globe.vert
-killed-by: -p e2e --test turned e2e_a_turned_display_has_light_from_the_same_side
---- find
-int quarters = gl_InstanceIndex;
---- replace
-int quarters = 4 - gl_InstanceIndex;
---- end

@@ -1,8 +1,0 @@
-# A cell rises as much as its lower side does, whatever its upper side does.
-file: crates/atlas_relief/src/lib.rs
-killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
---- find
-*sum += below + above;
---- replace
-*sum += 2 * below;
---- end

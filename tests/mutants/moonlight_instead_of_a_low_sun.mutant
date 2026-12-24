@@ -1,8 +1,0 @@
-# Where the sun is lower than six degrees the air gets the light of the Moon in its place. By day that is none.
-file: shaders/globe.frag
-killed-by: -p e2e --test moonlight e2e_by_day_the_moon_changes_no_pixel_beside_it
---- find
-                        if (dark(over)) {
---- replace
-                        if (over.x < 0.1) {
---- end

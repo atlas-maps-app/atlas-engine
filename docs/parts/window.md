@@ -49,9 +49,6 @@ engine may outlive the window.
   after 57 ms: with so little to do a GPU slows down, and takes several times as
   long ([frame](frame.md#adaptive-quality-controller)). By day, or with the oval out
   of view, there is nothing to draw.
-- **While light and shadow on the ground come** ([relief](relief.md#in-the-program)), at the start and
-  after their key, every frame brings some of them along. So one is drawn after the other until all are
-  there: 85 of them, or more if the processor needs longer than 2 ms for what comes with one.
 - **While the eyes adapt** (below) every frame is another one. Once they have
   settled they rest until the light has changed by 2%. At dusk, when it changes
   all the time, that is a new picture every few seconds, as for the sun itself.
@@ -116,7 +113,6 @@ are always the same.
 | C, K, I | land (its coasts), lakes, ice on or off |
 | V, B | rivers, borders on or off |
 | P | names of places on or off |
-| J | light and shadow on the ground on or off |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -154,9 +150,6 @@ on show and the program says why. The order of all Vulkan calls is watched in th
 their key, with the memory they take, and a window that goes on without them if their files are
 gone. And it presses each key that switches something while the camera stands still and nothing
 is drawn any more (the step `press KEY at rest`): one picture has to come, another one than before.
-`relief.rs` does it for [light and shadow on the ground](relief.md), which come little by little: the
-pictures on the way, those that it takes until a window is at rest, and a file that turns out to be
-damaged in the middle of it.
 
 `crates/atlas_app/tests/moon.rs` switches the Moon off and on, turns time and looks where it is then,
 and lets eyes get used to its light, to the dark without it, and to its light again.

@@ -1,0 +1,8 @@
+# The runner does not say where the developer tool is, and two tests have cargo put it in its place at the same time.
+file: xtask/src/beside.rs
+killed-by: -p xtask whoever_needs_the_developer_tool_is_told_where_it_is
+--- find
+command.env("ATLAS_XTASK", this)
+--- replace
+command.env("ATLAS_TOOL", this)
+--- end

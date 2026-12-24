@@ -1,9 +1,0 @@
-# The four reads are half a texel beside every place. That is the mean over a square, which has a bend
-# wherever its side comes to the middle of a texel.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_light_has_no_bends_where_cells_meet
---- find
-(f * f + 0.25)
---- replace
-0.5
---- end

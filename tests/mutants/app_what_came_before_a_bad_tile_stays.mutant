@@ -1,9 +1,0 @@
-# Half of the image stays on show when a tile has gone bad, though light and shadow are off.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test relief e2e_window_goes_on_when_the_relief_cannot_come
---- find
-            self.engine.set_relief(None).map_err(|e| e.to_string())?;
-            (self.features, self.relief) = (shaded(self.features, None), None);
---- replace
-            self.relief = None;
---- end

@@ -3,7 +3,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_sky_in_the_planets_shadow_is_black
 --- find
-    return over.x < 0.0 && over.x * over.x - over.y > 0.0;
+lit = !(b < 0.0 && b * b - (r2 - 1.0) > 0.0);
 --- replace
-    return false;
+lit = true;
 --- end

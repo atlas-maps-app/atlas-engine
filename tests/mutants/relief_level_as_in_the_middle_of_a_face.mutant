@@ -1,8 +1,0 @@
-# To the edges and corners of the cube cells are smaller, and pixels leave some of them out.
-file: shaders/globe.frag
-killed-by: -p e2e --test relief e2e_a_pixel_reads_cells_of_its_own_size
---- find
-0.5 * log2(texels * texels / (m * m * m))
---- replace
-log2(texels)
---- end
