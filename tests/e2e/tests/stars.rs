@@ -263,9 +263,7 @@ fn e2e_the_moon_covers_a_star_when_it_did() {
                 build_frame_with(&mut frame, &v, &scene, &Settings { features, tier: 0, output: LINEAR }).unwrap();
                 shoot(&mut eng, &frame).rgba
             };
-            // (Without it: half a day later in the sky, where it is behind the viewer. With stars on the Moon has a glare, and
-            // that is no light of the star.)
-            let (with, without) = (shot(Some((&stars, to_ecef(unix)))), shot(Some((&stars, to_ecef(unix + 43_200.0)))));
+            let (with, without) = (shot(Some((&stars, to_ecef(unix)))), shot(None));
             // (But for so little that nobody sees it. A star is up to 2,000 times white here, and in 32 bits the parts of
             // a pixel that the Moon covers add up to 6e-8 less than all of it.)
             let changed = |(a, b): &(&[f32; 4], &[f32; 4])| (0..3).any(|c| (a[c] - b[c]).abs() > 1.0e-3 * b[c].abs() + 1.0e-4);
@@ -392,7 +390,7 @@ fn e2e_stars_change_only_the_pixels_around_them() {
                         elsewhere += 1;
                     }
                 }
-                // (The glare of the brightest one alone reaches 33 pixels far.)
+                // (The glare of the brightest one alone is 35 pixels wide.)
                 assert!(changed >= 40 && elsewhere > 25_000, "{what}: {changed} pixels show them, and {elsewhere} must not");
             }
         }

@@ -1,0 +1,9 @@
+# Where rounding has put two outlines on the wrong side of each other, fewer than none hold what is
+# between them. That part of the border of a cell is taken for one like any other.
+file: assembler/src/cells.rs
+killed-by: -p atlas_assembler --test alone
+--- find
+let [a, b] = if number > 0 { [from, to] } else { [to, from] }
+--- replace
+let [a, b] = if number != 0 { [from, to] } else { [to, from] }
+--- end

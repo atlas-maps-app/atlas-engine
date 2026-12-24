@@ -3,7 +3,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-vec2 half_a_screen = vec2(length(r * TO_ECEF), length(u * TO_ECEF));
+vec2 half_a_screen = vec2(length(right), length(above));
 --- replace
 vec2 half_a_screen = vec2(length(r), length(u));
 --- end

@@ -152,7 +152,7 @@ Whether that is so for one part of a pass, too, is not known.
 
 | only while the engine has a land with lines | |
 |---|---|
-| corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
+| corners | 3,554,760 bytes: rivers 2,641,860, borders 912,896, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
 | the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |

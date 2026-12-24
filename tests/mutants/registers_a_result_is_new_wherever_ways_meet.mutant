@@ -1,8 +1,0 @@
-# What is handed on is a number to be kept as soon as two ways meet, even if both have left the same constant in it.
-file: tests/e2e/src/registers.rs
-killed-by: -p e2e --lib what_is_handed_on_is_kept_from_where_it_is_no_constant
---- find
-                    if arriving.len() > 1 && !met.contains_key(&(n, which)) {
---- replace
-                    if from[n].len() > 1 && !met.contains_key(&(n, which)) {
---- end

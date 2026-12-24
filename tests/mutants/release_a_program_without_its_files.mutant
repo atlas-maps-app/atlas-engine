@@ -1,8 +1,0 @@
-# The archive has the program and no map: it draws an Earth without land.
-file: xtask/src/release.rs
-killed-by: -p xtask an_archive_has_everything_and_its_program_has_drawn
---- find
-    for file in maps() {
---- replace
-    for file in maps().skip(1) {
---- end

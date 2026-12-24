@@ -1,8 +1,0 @@
-# The glare of the Moon goes out all at once, when the middle of its light sets.
-file: shaders/globe.vert
-killed-by: -p e2e --test glare e2e_the_glare_of_the_moon_sets_with_it
---- find
-            comes *= clamp(0.5 - 0.5 * below / high, 0.0, 1.0);
---- replace
-            comes *= step(below, 0.0);
---- end

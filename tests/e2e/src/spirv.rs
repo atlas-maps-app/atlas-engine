@@ -92,10 +92,6 @@ pub mod glsl {
     pub const EXP2: u32 = 29;
     pub const LOG2: u32 = 30;
     pub const SMOOTH_STEP: u32 = 49;
-    pub const PACK_SNORM_4X8: u32 = 54;
-    pub const PACK_UNORM_4X8: u32 = 55;
-    pub const UNPACK_SNORM_4X8: u32 = 63;
-    pub const UNPACK_UNORM_4X8: u32 = 64;
     pub const CROSS: u32 = 68;
 }
 

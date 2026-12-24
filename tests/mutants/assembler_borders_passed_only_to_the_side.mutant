@@ -1,9 +1,13 @@
 # How many borders of tiles outlines pass is told by how far they go to the side: what goes
 # straight up passes none.
-file: assembler/src/tiles.rs
+file: assembler/src/grid.rs
 killed-by: -p atlas_assembler --test union outlines_that_are_too_long_for_tiles_are_refused
 --- find
-(two[0][0] - two[1][0]).abs() + (two[0][1] - two[1][1]).abs();
+(b[0] - a[0]).abs() + (b[1] - a[1]).abs()
+    };
+    segments
 --- replace
-(two[0][0] - two[1][0]).abs();
+(b[0] - a[0]).abs()
+    };
+    segments
 --- end

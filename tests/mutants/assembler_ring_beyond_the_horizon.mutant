@@ -1,10 +1,9 @@
-# What a ring encloses that reaches the other half of the globe is worked out like that of any
-# other one. A corner opposite to its first one has no direction from there, and a continent may
-# have less than nothing.
-file: assembler/src/rings.rs
+# How large a ring is that goes on on the other half of the globe is told like that of any other one. What it
+# goes round here and there may be next to nothing together.
+file: assembler/src/mosaic.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-    if ring.iter().any(|p| first.dot(*p) < 0.0) {
+(!is_far).then
 --- replace
-    if ring.iter().any(|p| first.dot(*p) < -1.5) {
+(!is_far || is_far).then
 --- end

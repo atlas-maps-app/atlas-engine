@@ -23,6 +23,8 @@ pub struct Cube {
     samplers: [VkSampler; MAX_CUBE_SETS],
     pool: VkDescriptorPool,
     set_layout: VkDescriptorSetLayout,
+    /// For programs that have nothing in a set before.
+    nothing: VkDescriptorSetLayout,
 }
 
 impl Cube {
@@ -32,6 +34,7 @@ impl Cube {
         samplers: [VkSampler::NULL; MAX_CUBE_SETS],
         pool: VkDescriptorPool::NULL,
         set_layout: VkDescriptorSetLayout::NULL,
+        nothing: VkDescriptorSetLayout::NULL,
     };
 
     /// Descriptor set 2 of programs that read mip `finest` and smaller ones, and no larger one: at
@@ -183,11 +186,15 @@ impl Gpu {
                 stageFlags: VK_SHADER_STAGE_FRAGMENT_BIT,
                 pImmutableSamplers: null(),
             };
-            let ci = VkDescriptorSetLayoutCreateInfo { bindingCount: 1, pBindings: &binding, ..VkDescriptorSetLayoutCreateInfo::new() };
-            check("vkCreateDescriptorSetLayout", unsafe {
-                (l.vkCreateDescriptorSetLayout)(self.device, &ci, null(), &mut out.set_layout)
-            })?;
-            self.stats.live_objects += 1;
+            for (bindings, layout) in [(1, &mut out.set_layout), (0, &mut out.nothing)] {
+                let ci = VkDescriptorSetLayoutCreateInfo {
+                    bindingCount: bindings,
+                    pBindings: if bindings == 0 { null() } else { &binding },
+                    ..VkDescriptorSetLayoutCreateInfo::new()
+                };
+                check("vkCreateDescriptorSetLayout", unsafe { (l.vkCreateDescriptorSetLayout)(self.device, &ci, null(), layout) })?;
+                self.stats.live_objects += 1;
+            }
             let size = VkDescriptorPoolSize { r#type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: sets as u32 };
             let ci = VkDescriptorPoolCreateInfo {
                 maxSets: sets as u32,
@@ -243,8 +250,8 @@ impl Gpu {
                     (l.vkDestroyDescriptorPool)(self.device, cube.pool, null());
                     self.stats.live_objects -= 1;
                 }
-                if !cube.set_layout.is_null() {
-                    (l.vkDestroyDescriptorSetLayout)(self.device, cube.set_layout, null());
+                for layout in [cube.set_layout, cube.nothing].into_iter().filter(|layout| !layout.is_null()) {
+                    (l.vkDestroyDescriptorSetLayout)(self.device, layout, null());
                     self.stats.live_objects -= 1;
                 }
             }
@@ -259,9 +266,7 @@ impl Gpu {
     }
 
     /// A layout for programs that read a cube, with a block of `push_bytes` bytes of push constants for
-    /// both stages. `others` are what they have as sets 0 and 1, if anything. Where they have nothing, the
-    /// layout says that there could be a cube, too, and nobody has to bind one: drivers of Adreno 5xx crash
-    /// on a set without anything in it between two others (`docs/DRIVERS.md`).
+    /// both stages. `others` are what they have as sets 0 and 1, if anything.
     ///
     /// # Safety
     /// All of these are live objects of this `Gpu`.
@@ -271,7 +276,7 @@ impl Gpu {
         cube: &Cube,
         others: [Option<&Bindings>; 2],
     ) -> Result<VkPipelineLayout, GpuError> {
-        let [first, second] = others.map(|other| other.map_or(cube.set_layout, |other| other.set_layout));
+        let [first, second] = others.map(|other| other.map_or(cube.nothing, |other| other.set_layout));
         let sets = [first, second, cube.set_layout];
         // SAFETY: per the contract above.
         unsafe { self.make_layout(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, push_bytes, &sets) }

@@ -233,7 +233,7 @@ fn all_around(count: usize, magnitude: u32) -> Vec<One> {
     (0..count).map(star).collect()
 }
 
-/// What is brighter than white has a glare around it, up to 92 pixels on an ordinary screen. If a file were allowed to
+/// What is brighter than white has a glare around it, up to 95 pixels on an ordinary screen. If a file were allowed to
 /// have as many such stars in one place as there may be, a picture would be filled a thousand times. So it is
 /// refused if all of its stars together have more light than 175 of magnitude 0, twice what the sky has, or if
 /// more than 64 of them are in one place, three times what the sky has.

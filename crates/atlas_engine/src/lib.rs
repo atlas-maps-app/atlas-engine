@@ -989,15 +989,17 @@ impl Engine {
         let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
         let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &land.bindings));
         let joined = joined.and_then(|()| self.join_relief());
-        // No frame will be drawn any more to images that are stale: the engine may have the size of
-        // the next ones already. Whoever makes those fits the land to them.
-        let is_stale = matches!(&self.target, Target::Present(p) if p.stale || p.lost);
-        joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_land())
+        joined.and_then(|()| self.fit_land()).inspect_err(|_| self.drop_land())
     }
 
     /// Makes what the land needs for the images of the target, of which there are
-    /// new ones, or none. The next frame is drawn to them.
+    /// new ones, or none.
     fn fit_land(&mut self) -> Result<(), GpuError> {
+        // Images that no frame will be drawn to any more: the engine may have the
+        // size of the next ones already. Whoever makes those comes here again.
+        if matches!(&self.target, Target::Present(p) if p.stale || p.lost) {
+            return Ok(());
+        }
         let (Some(land), views) = (&mut self.land, self.target.views()) else { return Ok(()) };
         if views.iter().any(|view| view.is_null()) {
             return Ok(());
@@ -1507,7 +1509,6 @@ impl Engine {
             // picture), and what it said before may be old. It says nothing by itself.
             self.check_whether_stale();
         }
-        // (Also if the next frame gets others once more. This one is drawn to these.)
         // These are the largest images there are, and only frames with land need them:
         // without them those get `NoTarget`, and all others are drawn.
         let _without_land = self.fit_land();

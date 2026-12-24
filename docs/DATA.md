@@ -10,8 +10,8 @@ is a reading, not legal advice. "LE90 4 m" means that nine of ten heights are of
 
 | file | bytes | made of | licence |
 |---|---:|---|---|
-| `land.mosaic`, `lakes.mosaic`, `ice.mosaic` | 2,619,026; 819,992; 928,950 | Natural Earth 1:10 m: land 5.1.1, lakes 5.0.0, glaciated areas 4.1.0, Antarctic ice shelves 4.1.0 | public domain |
-| `rivers.strokes`, `borders.strokes` | 1,389,983; 479,789 | rivers and lake centrelines 5.0.0, land boundaries 5.1.0 | public domain |
+| `land.mosaic`, `lakes.mosaic`, `ice.mosaic` | 2,619,004; 819,981; 928,916 | Natural Earth 1:10 m: land 5.1.1, lakes 5.0.0, glaciated areas 4.1.0, Antarctic ice shelves 4.1.0 | public domain |
+| `rivers.strokes`, `borders.strokes` | 1,389,985; 479,799 | rivers and lake centrelines 5.0.0, land boundaries 5.1.0 | public domain |
 | `places.names` | 153,751 | populated places (simple) 5.1.2, label points of countries 5.1.0, marine areas 5.1.0 | public domain |
 | `open_sans.letters`, with `open_sans.txt` | 214,466 | 146 letters of [Open Sans](https://github.com/googlefonts/opensans) 3.003, "Copyright 2020 The Open Sans Project Authors" | SIL OFL 1.1 |
 | `stars.lights`, with `stars.txt` | 47,576 | the list of stars of [Sky Map (Stardroid)](https://github.com/sky-map-team/stardroid), Copyright (c) 2026 Penterakt LLC, as of 15 December 2026, which goes back to the Yale Bright Star Catalogue | GPL-3.0-or-later |
@@ -145,7 +145,7 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 
 | layer | GB | what the number is |
 |---|---:|---|
-| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,284 bytes in the [world's container](parts/store.md) |
+| far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,484 bytes in the [world's container](parts/store.md) |
 | shapes of OSM, 14 levels (steps of 38 cm) | 23 to 39 | **scaled** from Monaco (41,911 nodes) to the planet's [11,083,243,435](https://planet.openstreetmap.org/statistics/data_stats.html) |
 | tags of OSM: names, heights, kinds | ? | **not measured** |
 | heights, 30 m, none off by more than 1 m | 15 to 25 | **scaled** from one steep degree (N43 E007) and from ETOPO; 20 to 35 with 0.5 m |
