@@ -76,7 +76,7 @@ glare](#what-is-too-bright-for-a-screen).
 
 **The globe's own program draws it.** A frame has one triangle that covers the screen, and one more for
 each planet in the picture, just large enough for all of its light and glare that anybody could see. On an
-ordinary screen these are 40 to 60 pixels for a light without a glare, 3,000 for magnitude 0, and 50,000 for Venus.
+ordinary screen these are 40 to 60 pixels for a light without a glare, 2,800 for magnitude 0, and 49,000 for Venus.
 The same program with the same settings runs in all of them. In the small ones it finds once more
 what it found there before, and the light with it: behind the air, which dims and reddens it, and behind
 the output's curve, as everything else. The brightest of all that is drawn on a pixel remains
@@ -86,8 +86,8 @@ has no border that could be seen: where its light ends it draws the picture that
 - **One pipeline.** Whether a planet is in the picture or not, the program is the same. Nobody waits
   for another one when it rises, and no tier needs two.
 - **All else is worked out for the corners** of the triangle, in the vertex shader: where the point is, how
-  far its light goes and how strong it is, and the same for its glare. A pixel does an exponential, a square root,
-  a few products, and two `if`s: one for the ground, and one that lets every pixel without a point pass.
+  far its light goes and how strong it is, and the same for its glare. A pixel does an exponential, a logarithm, a
+  square root, a few products, and two `if`s: one for the ground, and one that lets every pixel without a point pass.
 - **What is not seen has no triangle.** The frame builder does not know whether the Earth is in the way, nor how much the
   air leaves of a light. The vertex shader does: if nobody would see it all three corners are in one place, and no pixel
   is drawn. (For a while a planet kept the corners of the triangle that covers the screen then. It drew the whole
@@ -126,10 +126,18 @@ one sees that. On a screen that stops at white nothing is left to be scattered, 
   terms from about 1' to 1°, and 58% of all light is in it. A degree has 47 pixels of [an ordinary
   screen](https://www.w3.org/TR/css-values-3/#reference-pixel).
 - **How much of it there is**: that of the light that is over white in the middle of the bell. What a screen can
-  show gets no glare, so faint stars stay fine points. It ends where 0.002 of white is left, a step and a half of 8
-  bits where these are finest.
-- **It belongs to the eye.** So it lies over the ground as well, and when a light sets its glare goes with it: there is none
-  if the way to the middle of the light meets the ground, the sun or the Moon. The air has
+  show gets no glare, so faint stars stay fine points.
+- **How bright it looks** is less than how strong it is: V ln(1 + g / V), where g is that strength for a white of 1, and
+  V is 0.01. What is much weaker than a hundredth of white looks as bright as it is, and what is much stronger as its
+  logarithm: a hundred times the light is not a hundred times as bright to an eye. It ends where 0.002 of white is left, a
+  step and a half of 8 bits where these are finest. So Venus has 0.09 of white around its middle, Jupiter 0.06 and
+  Sirius 0.06, and a star of magnitude 2 has 0.02 and nothing 11 pixels further out. The [Moon](moon.md#its-glare)
+  has its glare by the same law, and is the reason for it. Of two lights the one that sends more has the brighter glare, as
+  far from it.
+- **Red says how strong it is**, of which most comes through the air, and all three colours are as much brighter or
+  darker as that is. With a logarithm for each the glare of a red light would hardly be red.
+- **It belongs to the eye.** So it lies over the ground as well, over sun and Moon too, and when a light sets its glare goes
+  with it: there is none if the way to the middle of the light meets the ground, the sun or the Moon. The air has
   dimmed and reddened it where the light came through, not where the pixel looks: the vertex shader works that
   out in [a short way](#through-the-air).
 - **Colour** is seen only where there is much light. A light that is no brighter than white in the middle is
@@ -145,8 +153,8 @@ one sees that. On a screen that stops at white nothing is left to be scattered, 
 - When it is on, 128 bytes for the globe, with the Moon or without, and for each planet that can be seen one
   draw of three vertices and 128 bytes more. No pass, no texture, no memory, no other pipeline. Two more
   specialization constants. A frame has room for 31 of them.
-- 32 instructions, of which a pixel without a point goes through a single one: 109 instead of 77 for the bare
-  globe, 1,224 instead of 1,192 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
+- 37 instructions, of which a pixel without a point goes through a single one: 114 instead of 77 for the bare
+  globe, 1,229 instead of 1,192 for everything (`e2e_the_gpu_program_stays_within_its_budget`).
 - On the CPU 3 µs for the places, once for every picture, and 20 ns for each packet. If the part is off
   nobody works out where they are.
 - The program has 4,264 bytes more: 2 KB for the places, 0.7 KB for shaders, 0.6 KB for the packets,
@@ -211,12 +219,12 @@ of them together get as much light as before, but a display cannot show it all: 
 light that a display gives off for a point, most over least of 36 places within a pixel, by how bright its middle
 is, in pictures of an ordinary screen:
 
-| its middle, in times white | 0.1 | 0.3 | 0.5 | 1 | 3 | 10 | 60 | 300 |
+| the middle of the wider bell, in times white | 0.1 | 0.3 | 0.5 | 1 | 3 | 10 | 60 | 300 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 8 bits, a bell of half a pixel | 1.14 | 1.24 | 1.29 | 1.10 | 1.09 | 1.02 | 1.00 | 1.00 |
-| 8 bits, of 0.7 pixels | 1.02 | 1.05 | 1.02 | 1.05 | 1.01 | 1.01 | 1.00 | 1.00 |
-| HDR10, half a pixel | 1.06 | 1.06 | 1.06 | 1.05 | 1.05 | 1.05 | 1.29 | 1.11 |
-| HDR10, 0.7 pixels | 1.01 | 1.01 | 1.01 | 1.00 | 1.01 | 1.00 | 1.05 | 1.04 |
+| 8 bits, a bell of half a pixel | 1.14 | 1.24 | 1.29 | 1.12 | 1.14 | 1.15 | 1.08 | 1.05 |
+| 8 bits, of 0.7 pixels | 1.02 | 1.05 | 1.02 | 1.05 | 1.02 | 1.05 | 1.03 | 1.01 |
+| HDR10, half a pixel | 1.06 | 1.06 | 1.06 | 1.06 | 1.05 | 1.06 | 1.43 | 1.31 |
+| HDR10, 0.7 pixels | 1.01 | 1.01 | 1.01 | 1.00 | 1.00 | 1.00 | 1.06 | 1.09 |
 
 So a bell is 0.7 pixels of the screen wide, or half of what looks like a pixel if that is more, as from 1.4
 pixels for one on. That costs twice the pixels on an ordinary screen, and nothing on finer ones. A wider one would
@@ -286,7 +294,8 @@ at once. CPU time per frame in ms as above, without points → with them:
 - two that overlap: in every pixel the brighter one, whichever is drawn first;
 - the Earth covers them pixel by pixel, from 2 m to 20 000 km up, by day and where it is as black as the sky, and
   so do the sun and the Moon, its dark side too;
-- the glare lies over the ground until the light has set. From 0.1° below the horizon on no pixel of the ground has any
+- the glare is as bright as the law above says for the published one, and lies over the ground until the light has set. From
+  0.1° below the horizon on no pixel of the ground has any
   of it, not even in the last bit, seen from 2 m to 400 km up, with air and without. A pixel outside the edge of the sun or
   the Moon a light has all of it, and a pixel inside nothing;
 - the air dims and reddens them as the atmosphere's reference says, in every tier, and their glare as well, within
@@ -348,16 +357,22 @@ that Jupiter is in the middle of the picture when the almanac says so.
 - **The magnitude of Mars is up to 0.12 off** (1954-12-04): which side it shows us, and its seasons, are left
   out.
 - **Eyes do not count their light**, and no planet blinds. How open eyes are is worked out without them.
+- **How bright a glare looks is a choice** that no measurement backs. Eyes do see less of a strong one than its share of the
+  light, but the logarithm and its 0.01 were taken by eye, among [five others](moon.md#tried-and-rejected).
 - **The glare is that of a screen that ends at white.** In HDR more than white can be shown, and what is shown
-  has a glare of its own in the eye. So there is too much of it: 4% for a light of 100 times white on a screen that
-  goes up to 1,000 cd/m², and nearly twice as much as there should be for one of five times white.
+  has a glare of its own in the eye. So it counts too much light: 4% for one of 100 times white on a screen that
+  goes up to 1,000 cd/m², and nearly twice as much as it should for one of five times white.
 - **On a screen of density 1 it is 1.4 times as wide** as published, with the same light in it: it is measured in
   widths of the bell, and that is [so much wider there](#how-wide-a-point-is).
-- **At the edge of the Earth seen from space it is up to 3.4 times too bright** ([above](#through-the-air)): in green, from
-  120 km up.
+- **At the edge of the Earth seen from space a glare is up to 2.5 times too bright** ([above](#through-the-air)): in green, by 0.04 of
+  white at most, from 50 km up on.
 - **Its widest part is left out**: some 5% of the light that falls into an eye goes further than a degree and lies as
   a thin veil over all that it sees.
-- **Sun and Moon have no glare**, and where they are none of another light lies over them: it ends at their edges.
+- **The sun has no glare.** By day that of its light would be a pale veil far around it.
+- **It lies over the discs of the Moon and the sun**, as over all else: it arises in the eye. (Until the Moon had a glare that of a
+  planet ended at their edges.)
+- **Where a point is, that of the Moon is not.** Of all that is drawn on a pixel the brightest remains, so a star in the
+  Moon's glare is as bright as it is without it, and one that is fainter than the glare there is lost in it.
 - **What the Moon, the sun or the Earth covers are pixels, not lights.** The light of a point is spread over some pixels, and
   those beside the edge still have their part of it when its middle is up to four pixels behind it.
 - **They do not twinkle**, and there is no refraction: near the horizon they stand up to 0.6° too low.
