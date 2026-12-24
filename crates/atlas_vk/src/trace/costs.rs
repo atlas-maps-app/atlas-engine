@@ -290,6 +290,134 @@ unsafe extern "system" fn create_shader_module(
     }
 }
 
+/// TRIAL ONLY, never to be landed: a program for pixels that the engine does not have.
+pub struct Trial {
+    /// It is made as soon as the engine makes a pipeline with this program for pixels, in the same pass and the same
+    /// states.
+    pub beside: Vec<u32>,
+    /// The program for corners, if it is not that of the engine's pipeline.
+    pub vert: Option<Vec<u32>>,
+    pub words: Vec<u32>,
+    /// It has a pass of its own, with three images of half floats, and asks for a block of uniforms alone.
+    pub fills: bool,
+}
+
+/// TRIAL ONLY.
+pub static TRIALS: Mutex<Vec<Trial>> = Mutex::new(Vec::new());
+
+/// TRIAL ONLY: makes the pipeline of `trial`, and says what it costs.
+///
+/// # Safety
+/// `info` is what the driver has just made a pipeline of, for `device`; `vert` are the words of its first stage.
+unsafe fn try_out(fns: Option<&CostFns>, device: VkDevice, info: &VkGraphicsPipelineCreateInfo, vert: &[u32], trial: &Trial) {
+    let (i, d) = (INSTANCE.get().unwrap(), DEVICE.get().unwrap());
+    // SAFETY: per the contract above. What is made here is never destroyed: the process ends soon.
+    unsafe {
+        let l = LayerFns::load(|name| (i.vkGetDeviceProcAddr)(device, name)).unwrap();
+        let module = |words: &[u32]| {
+            let info = VkShaderModuleCreateInfo { codeSize: 4 * words.len(), pCode: words.as_ptr(), ..VkShaderModuleCreateInfo::new() };
+            let mut module = VkShaderModule::NULL;
+            assert_eq!((d.vkCreateShaderModule)(device, &info, core::ptr::null(), &mut module), VK_SUCCESS);
+            module
+        };
+        let mut stages = [*info.pStages, *info.pStages];
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = module(&trial.words);
+        if let Some(words) = &trial.vert {
+            stages[0].module = module(words);
+        }
+
+        // Set 0 is the land's, as `atlas_gpu` makes it, set 2 the air's: a uniform buffer (6), and an image with a sampler (1).
+        let slot = |binding, descriptorType, stageFlags| VkDescriptorSetLayoutBinding {
+            binding,
+            descriptorType,
+            descriptorCount: 1,
+            stageFlags,
+            pImmutableSamplers: core::ptr::null(),
+        };
+        let land = [
+            slot(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_VERTEX_BIT),
+            slot(1, VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT),
+            slot(2, VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT),
+        ];
+        let air = [slot(0, 6, VK_SHADER_STAGE_FRAGMENT_BIT), slot(1, 1, VK_SHADER_STAGE_FRAGMENT_BIT)];
+        let sets: Vec<&[VkDescriptorSetLayoutBinding]> = if trial.fills { vec![&air[..1]] } else { vec![&land, &[], &air] };
+        let sets: Vec<VkDescriptorSetLayout> = sets
+            .iter()
+            .map(|slots| {
+                let info = VkDescriptorSetLayoutCreateInfo {
+                    bindingCount: slots.len() as u32,
+                    pBindings: slots.as_ptr(),
+                    ..VkDescriptorSetLayoutCreateInfo::new()
+                };
+                let mut set = VkDescriptorSetLayout::NULL;
+                assert_eq!((l.vkCreateDescriptorSetLayout)(device, &info, core::ptr::null(), &mut set), VK_SUCCESS);
+                set
+            })
+            .collect();
+        let range = VkPushConstantRange { stageFlags: VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, offset: 0, size: 80 };
+        let of = VkPipelineLayoutCreateInfo {
+            setLayoutCount: sets.len() as u32,
+            pSetLayouts: sets.as_ptr(),
+            pushConstantRangeCount: u32::from(!trial.fills),
+            pPushConstantRanges: &range,
+            ..VkPipelineLayoutCreateInfo::new()
+        };
+        let mut layout = VkPipelineLayout::NULL;
+        assert_eq!((d.vkCreatePipelineLayout)(device, &of, core::ptr::null(), &mut layout), VK_SUCCESS);
+
+        let mut mine = VkGraphicsPipelineCreateInfo { stageCount: 2, pStages: stages.as_ptr(), layout, ..*info };
+        let image = VkAttachmentDescription {
+            flags: 0,
+            format: VK_FORMAT_R16G16B16A16_SFLOAT,
+            samples: 1,
+            loadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            storeOp: VK_ATTACHMENT_STORE_OP_STORE,
+            stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+            finalLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        };
+        let images = [image; 3];
+        let refs = [0, 1, 2].map(|attachment| VkAttachmentReference { attachment, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL });
+        let part = VkSubpassDescription { colorAttachmentCount: 3, pColorAttachments: refs.as_ptr(), ..VkSubpassDescription::zeroed() };
+        let writes = VkPipelineColorBlendAttachmentState { colorWriteMask: 15, ..VkPipelineColorBlendAttachmentState::zeroed() };
+        let writes = [writes; 3];
+        let blend = VkPipelineColorBlendStateCreateInfo {
+            attachmentCount: 3,
+            pAttachments: writes.as_ptr(),
+            ..VkPipelineColorBlendStateCreateInfo::new()
+        };
+        if trial.fills {
+            let pass = VkRenderPassCreateInfo {
+                attachmentCount: 3,
+                pAttachments: images.as_ptr(),
+                subpassCount: 1,
+                pSubpasses: &part,
+                ..VkRenderPassCreateInfo::new()
+            };
+            let mut made = VkRenderPass::NULL;
+            assert_eq!((d.vkCreateRenderPass)(device, &pass, core::ptr::null(), &mut made), VK_SUCCESS);
+            (mine.renderPass, mine.subpass) = (made, 0);
+            mine.pColorBlendState = &blend;
+            mine.pDepthStencilState = core::ptr::null();
+        }
+        let programs = [
+            Program { stage: VK_SHADER_STAGE_VERTEX_BIT, words: trial.vert.clone().unwrap_or(vert.to_vec()) },
+            Program { stage: VK_SHADER_STAGE_FRAGMENT_BIT, words: trial.words.clone() },
+        ];
+        say(News::Coming(&programs));
+        let mut pipeline = VkPipeline::NULL;
+        let result = (d.vkCreateGraphicsPipelines)(device, VkPipelineCache::NULL, 1, &mine, core::ptr::null(), &mut pipeline);
+        let said = match (result, fns) {
+            (VK_SUCCESS, Some(fns)) => costs(fns, device, pipeline),
+            (VK_SUCCESS, None) => Ok(Vec::new()),
+            _ => Err(Failed { call: "vkCreateGraphicsPipelines", result }),
+        };
+        say(News::Made(&programs, said));
+    }
+}
+
 unsafe extern "system" fn create_graphics_pipelines(
     device: VkDevice,
     cache: VkPipelineCache,
@@ -302,12 +430,6 @@ unsafe extern "system" fn create_graphics_pipelines(
     let fns = lock(&KNOWN).devices.iter().find(|(known, _)| *known == device.0 as usize).map(|(_, fns)| *fns);
     // SAFETY: see above. The device has the extension that the flag belongs to: it is one of those that tell.
     unsafe {
-        let Some(fns) = fns.filter(|_| somebody_asks()) else { return next(device, cache, count, infos, alloc, out) };
-        let with_flag = |info: &VkGraphicsPipelineCreateInfo| VkGraphicsPipelineCreateInfo {
-            flags: info.flags | VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR,
-            ..*info
-        };
-        let infos: Vec<_> = list(infos, count).iter().map(with_flag).collect();
         let words = |module: VkShaderModule| {
             let known = lock(&KNOWN);
             known.modules.iter().find(|(known, _)| *known == module).map(|(_, words)| words.clone()).unwrap_or_default()
@@ -315,6 +437,26 @@ unsafe extern "system" fn create_graphics_pipelines(
         let programs = |info: &VkGraphicsPipelineCreateInfo| -> Vec<Program> {
             list(info.pStages, info.stageCount).iter().map(|s| Program { stage: s.stage, words: words(s.module) }).collect()
         };
+        let trials = |fns: Option<&CostFns>, info: &VkGraphicsPipelineCreateInfo, programs: &[Program]| {
+            let [vert, frag] = programs else { return };
+            let (mine, others): (Vec<_>, Vec<_>) =
+                core::mem::take(&mut *lock(&TRIALS)).into_iter().partition(|trial| trial.beside == frag.words);
+            *lock(&TRIALS) = others;
+            mine.iter().for_each(|trial| try_out(fns, device, info, &vert.words, trial));
+        };
+        let Some(fns) = fns.filter(|_| somebody_asks()) else {
+            let result = next(device, cache, count, infos, alloc, out);
+            // (A driver that does not say what programs cost: they are made all the same, to see whether they can be.)
+            if std::env::var_os("ATLAS_TRIAL").is_some() {
+                list(infos, count).iter().for_each(|info| trials(None, info, &programs(info)));
+            }
+            return result;
+        };
+        let with_flag = |info: &VkGraphicsPipelineCreateInfo| VkGraphicsPipelineCreateInfo {
+            flags: info.flags | VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR,
+            ..*info
+        };
+        let infos: Vec<_> = list(infos, count).iter().map(with_flag).collect();
         let programs: Vec<_> = infos.iter().map(programs).collect();
         for programs in &programs {
             say(News::Coming(programs));
@@ -326,6 +468,9 @@ unsafe extern "system" fn create_graphics_pipelines(
                 _ => Err(Failed { call: "vkCreateGraphicsPipelines", result }),
             };
             say(News::Made(programs, said));
+        }
+        for (info, programs) in infos.iter().zip(&programs) {
+            trials(Some(&fns), info, programs);
         }
         result
     }

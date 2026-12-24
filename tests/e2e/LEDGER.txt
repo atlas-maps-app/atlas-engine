@@ -1681,5 +1681,3 @@ tests/e2e/src/lib.rs::<helpers> @ 3a58bdbbd4a6c893
 tests/e2e/src/registers.rs::<helpers> @ 320d13e5a7915562
 tests/e2e/tests/registers.rs::<helpers> @ 9ec3b49c3fcce2eb
 tests/e2e/tests/rules.rs::<helpers> @ fbf928590686555e
-tests/e2e/tests/lines_anywhere.rs::e2e_lines_are_right_from_a_fingers_width_up @ 8c466a86a73d7fcf
-tests/e2e/tests/registers.rs::<helpers> @ d908790d7d084d71

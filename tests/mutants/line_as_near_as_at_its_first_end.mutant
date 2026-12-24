@@ -3,7 +3,7 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines_anywhere e2e_wide_lines_are_right_through_wide_lenses
 --- find
-begins / p.z * (1.0 - pixel * (lean.x * beyond_closer + lean.y * beside)));
+first_seen = begins / p.z * vec3(1.0, (i == 0 ? pixel : -pixel) * along.z, -pixel * aside.z);
 --- replace
-begins / p.z);
+first_seen = begins / p.z * vec3(1.0, 0.0, 0.0);
 --- end

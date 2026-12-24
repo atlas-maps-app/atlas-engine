@@ -138,6 +138,45 @@ fn cover(paint: f32) -> Vec<u32> {
     cut(&COVER_FRAG, &[paint.to_bits()])
 }
 
+/// TRIAL ONLY, never to be landed: what each is called, its words, and whether it fills the table of the air.
+fn trials() -> Vec<(String, Vec<u32>, bool)> {
+    let words = |bytes: &[u8]| bytes.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<u32>>();
+    let (march, reader) = (words(include_bytes!("trial/march.spv")), words(include_bytes!("trial/reader.spv")));
+    let mut all = vec![
+        ("trial: fills the air's table".to_string(), words(include_bytes!("trial/air_table.spv")), true),
+        // (What comes through is there before the loop, and has to be kept.)
+        ("trial: fills it, one output early".to_string(), words(include_bytes!("trial/air_table_v2.spv")), true),
+    ];
+    for (when, features, tiers) in [("by day", BY_DAY, 4), ("at night", BY_DAY.with(Features::AURORA), 1)] {
+        let settings = |tier| {
+            let key = pipeline_key(features, tier, SDR);
+            let mut settings = key.spec[..key.spec_len as usize].to_vec();
+            // One step towards the sun stands for the formula.
+            settings[3] = 1;
+            settings
+        };
+        all.push((format!("trial: globe.frag, {when}, tier 0, with the table"), cut(&reader, &settings(0)), false));
+        all.extend(
+            (0..tiers).map(|tier| (format!("trial: globe.frag, {when}, tier {tier}, sun by formula"), cut(&march, &settings(tier)), false)),
+        );
+    }
+    all
+}
+
+/// TRIAL ONLY: hands over those of them that are wanted. They are made beside the globe's program by day at tier 0.
+fn try_out(work: &Work) {
+    let key = pictures()[0].key();
+    let beside = cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize]);
+    let wanted = |words: &[u32]| work.programs.iter().any(|known| known.wanted && known.words == words);
+    let trials = trials().into_iter().filter(|(_, words, _)| wanted(words)).map(|(_, words, fills)| costs::Trial {
+        beside: beside.clone(),
+        vert: fills.then(|| COVER_VERT.to_vec()),
+        words,
+        fills,
+    });
+    *lock(&costs::TRIALS) = trials.collect();
+}
+
 /// All programs that are to be in the table, in its order.
 fn programs() -> Vec<Known> {
     const VERTEX: u32 = VK_SHADER_STAGE_VERTEX_BIT;
@@ -160,6 +199,9 @@ fn programs() -> Vec<Known> {
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
     ]);
+    // (The trials are made beside it, on a second try too.)
+    all[1].shared = true;
+    all.extend(trials().into_iter().map(|(name, words, _)| program(&name, FRAGMENT, words, false)));
     all
 }
 
@@ -273,6 +315,7 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 /// that it finds, whose name has to have `gpu` in it. For the rest see [`Work::new`].
 fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> {
     let work = Arc::new(Mutex::new(Work::new(pipelines, second)));
+    try_out(&lock(&work));
     let (programs, news) = (work.clone(), work.clone());
     let _another = change_programs(move |words| lock(&programs).instead_of(words));
     let _asking = costs::ask(move |what| lock(&news).hear(what));
@@ -301,7 +344,7 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         if !device.contains(gpu) {
             return Err(format!("this is not {gpu}, but {device}"));
         }
-        if let Some(missing) = lock(&work).silent {
+        if let Some(missing) = lock(&work).silent.filter(|_| std::env::var_os("ATLAS_TRIAL").is_none()) {
             return Err(format!("{device} does not say what programs cost: it has no {missing}"));
         }
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
@@ -484,15 +527,6 @@ fn in_processes_of_their_own(gpu: &str) -> Result<(), String> {
 /// that it has, whose name has to have `GPU` in it. Ends with an error if something is missing in it.
 pub fn command(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let ["--lab", ref files @ ..] = args[..] {
-        for file in files {
-            match lab(file) {
-                Ok(told) => println!("whole {file} {told}"),
-                Err(why) => println!("refused {file} {why}"),
-            }
-        }
-        return ExitCode::SUCCESS;
-    }
     if let [way @ (FIRST_TRY | SECOND_TRY), gpu, ref pipelines @ ..] = args[..] {
         // Another one of these has started it, and gets the table, or hears why there is none.
         let (told, code) = match table(gpu, pipelines, way == SECOND_TRY) {
@@ -512,55 +546,6 @@ pub fn command(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
-}
-
-/// Trial: has the driver make the pipeline of rivers and borders with the program in `file` in the place of
-/// line.vert, and returns what it says of that, if it comes back.
-fn lab(file: &str) -> Result<String, String> {
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-    let words: Vec<u32> = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    let said = Arc::new(Mutex::new(Vec::<String>::new()));
-    let (heard, instead, of) = (said.clone(), words.clone(), words);
-    let _another = change_programs(move |words| (words == &LINE_VERT[..]).then(|| instead.clone()));
-    let _asking = costs::ask(move |news| {
-        if let News::Made(pipeline, Ok(parts)) = news {
-            if pipeline.iter().any(|program| program.words == of) {
-                for part in parts.iter().filter(|part| part.stages & VK_SHADER_STAGE_VERTEX_BIT != 0) {
-                    let number = |wanted: &[&str]| {
-                        let found = part.numbers.iter().find(|number| wanted.contains(&number.name.as_str()));
-                        found.map_or("-".to_string(), as_text)
-                    };
-                    lock(&heard).push(format!(
-                        "[{}: {} instructions, {} cycles, {} load/store, {} threads, {} loops, {}:{} spills:fills]",
-                        part.name,
-                        number(&["Instructions", "Instruction Count"]),
-                        number(&["Cycles"]),
-                        number(&["Load/store"]),
-                        number(&["Threads"]),
-                        number(&["Loops"]),
-                        number(&["Spills"]),
-                        number(&["Fills"]),
-                    ));
-                }
-            }
-        }
-    });
-    let undrawn = |command| Answer { command, after: 0, times: u64::MAX, result: VK_SUCCESS, done: false };
-    let _undrawn = answer(&[undrawn("vkQueueSubmit"), undrawn("vkWaitForFences")]);
-    let library = vulkan_library();
-    let settings = EngineConfig::offscreen(SIZE.0, SIZE.1, SDR, library.as_deref());
-    let mut engine = Engine::new(&settings).map_err(|e| e.to_string())?;
-    let world = World::with_lines();
-    engine.set_land(Some(&world.corners)).map_err(|e| e.to_string())?;
-    let view = above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE);
-    let scene = Scene { land: Some(&world.land), ..Scene::default() };
-    let settings = Settings { features: Features::NONE.with(Features::LAND).with(Features::RIVERS), tier: 0, output: SDR };
-    let mut frame = Frame::new();
-    build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "too much for a frame".to_string())?;
-    engine.render(&frame).map_err(|e| e.to_string())?;
-    drop(engine);
-    let said = lock(&said).join(" ");
-    Ok(said)
 }
 
 #[cfg(test)]
