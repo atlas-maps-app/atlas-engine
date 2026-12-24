@@ -1,0 +1,10 @@
+# The angle of view is that of the height of the picture, as on a desk: on a phone that
+# is held upright the globe is cut off on both sides.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_globe_is_upright
+--- find
+    let sides = f64::from(height) / f64::from(width.min(height).max(1));
+--- replace
+    let _ = (width, height);
+    let sides = 1.0;
+--- end

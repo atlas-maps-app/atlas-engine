@@ -1,0 +1,9 @@
+# The first pictures of a phone take long, because programs are made for its GPU, and
+# just then its window may still change. The log would not say what that has cost.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program measuring_goes_on_whatever_happens
+--- find
+        costs = Costs { made: costs.made, ..Costs::default() };
+--- replace
+        costs = Costs::default();
+--- end

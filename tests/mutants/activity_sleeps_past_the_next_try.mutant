@@ -1,0 +1,9 @@
+# While there is nothing to draw into the program sleeps for as long as it likes, and
+# forgets that it wanted to try the window again.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android tries_a_surface_again
+--- find
+at_most.min(rest)
+--- replace
+at_most.max(rest)
+--- end

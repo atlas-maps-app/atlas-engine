@@ -1,0 +1,9 @@
+# From far away a finger beside the Earth turns the view, and the Earth is out of the
+# picture with one stroke.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch from_far_away_the_earth_stays
+--- find
+                let far = highest_view(stand(camera).1) == 0.0;
+--- replace
+                let far = highest_view(stand(camera).1) < 0.0;
+--- end

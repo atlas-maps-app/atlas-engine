@@ -1,0 +1,8 @@
+# The camera turns, but does not get anywhere.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+self.lon + 1.0e-6 * self.height * seconds
+--- replace
+self.lon + 0.0 * seconds
+--- end

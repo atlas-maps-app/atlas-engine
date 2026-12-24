@@ -1,0 +1,11 @@
+# A phone takes a file with the Kp index, and shows the usual aurora without a word.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_is_wrong_is_said_and_ends_it
+--- find
+        kp::give(&mut args)?;
+        fly::run(&args)
+--- replace
+        args.kp_file = None;
+        kp::give(&mut args)?;
+        fly::run(&args)
+--- end

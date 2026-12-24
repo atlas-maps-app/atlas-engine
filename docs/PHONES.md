@@ -74,12 +74,14 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      [Qualcomm][qualcomm] wants them inside.
    - **Remedy:** a second sign that can only lower the tier: in motion, three pictures in a row more than 1.5 refreshes apart. Throw away times of 0. Start
      phones at tier 0. **Measure:** `timestampValidBits`, `timestampPeriod` and `gpu_ns` beside the profiler of the GPU's maker.
+   - **Since:** times of 0 are thrown away, and phones start at tier 0. The second sign is not there. ([android](parts/android.md))
 5. **Programs are compiled in the middle of a flight, and not kept.** Medium to large: stutter.
    - **Where, why:** each tier is a program of its own, compiled when it is first drawn (`resolve_pipelines` in `lib.rs`): 50 to 300 ms (r). `create_pipeline`
      in `crates/atlas_gpu/src/lib.rs` uses no cache. With one, 50 ms became 24 on a Mali-G76 ([Khronos][khronos], "Pipeline cache"). Android keeps none for
      Vulkan by itself, and nothing should be created while somebody interacts ([Arm][arm], "Pipeline creation in Vulkan").
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
+   - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). No more yet.
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -87,6 +89,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** `preTransform = currentTransform`, width and height swapped, the camera's right and up turned. Names (`name.vert`, `name.frag`) and the
      pointer must learn which way is up; globe, land and lines take any turn. A Redmi 9A reports the new turn with the old size ([PPSSPP][ppsspp],
      `VulkanContext.cpp`). **Measure:** the same view with and without. `dumpsys SurfaceFlinger` says who turns it.
+   - **Since:** done, for names and fingers too. Another size is another surface, so that the old one does no harm. ([android](parts/android.md))
 7. **The parts of the pass are hardly merged anywhere.** Medium.
    - **Where:** `create_masked_render_pass` in `layer.rs`. What becomes of it (files: [Mesa](https://github.com/chaotic-cx/mesa-mirror/tree/main/src)):
      - Mali: the mask's part stays alone, for its 4 samples and a stencil that no other part has ([Arm][arm], "Multipass rendering"). The others may merge.
@@ -111,6 +114,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      all and writes a warning each time. **Remedy:** always the same one, and on Android 10 none.
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
+   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 warns all the same.
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -233,6 +237,8 @@ alive where most of them are, each from where it is made to where it is needed f
 | `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
 | `name.vert` | 17 | |
 | `name.frag` | 10 | |
+| `name.turned.vert` | 17 | `name.vert` for a display that is turned, on Android |
+| `name.turned.frag` | 10 | `name.frag` for the same |
 
 A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32: the most that each of two could have, and no
 promise that there will be two (see below). What keeps more is named in the test with its number, and the test fails when that number changes, whether it goes
@@ -263,7 +269,7 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 
 | GPU, driver | bug | here |
 |---|---|---|
-| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | **720 and 1080 are none.** Round down, after the swap in 6 |
+| PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | 720 and 1080 are none. Since: rounded down, the height with it ([drivers](DRIVERS.md#known-of-phones-drivers)) |
 | Adreno | a pass in which nothing is drawn does not resolve (D) | Possible: lines in sight, but no land. Paint the mask then, too |
 | Adreno | `pow()` can crash the compiler (D) | Five in `globe.frag`. `exp2(y * log2(x))` with x above 0 costs the same |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | Possible: `land.vert`, `line.vert`. Write `x < 1u` |

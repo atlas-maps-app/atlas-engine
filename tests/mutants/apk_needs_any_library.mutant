@@ -1,0 +1,9 @@
+# The library may need others that are not on every phone, or in no way open to
+# programs.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
+--- find
+find(|name| !SYSTEM.contains(&name.as_str()))
+--- replace
+find(|name| name.is_empty() || !name.starts_with("lib"))
+--- end

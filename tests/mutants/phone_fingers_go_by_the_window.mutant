@@ -1,0 +1,10 @@
+# A picture that the system stretches to the size of the window is taken for one that is
+# as large: the ground does not stay under the finger that holds it.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_ground
+--- find
+        (x * share(width, there_x), y * share(height, there_y))
+--- replace
+        let _ = (share(width, there_x), share(height, there_y));
+        (x, y)
+--- end

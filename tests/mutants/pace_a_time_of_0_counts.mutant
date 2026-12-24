@@ -1,0 +1,9 @@
+# The computed engine hands on that a picture took the GPU no time. The real one does not: a GPU that says
+# so of every picture would seem to have time for the best of them.
+file: tests/pace/src/today.rs
+killed-by: -p pace --test today a_gpu_that_says_no_times
+--- find
+            if says > 0.0 {
+--- replace
+            if says >= 0.0 {
+--- end

@@ -1,0 +1,8 @@
+# The quality that a phone begins with is also the best that it ever gets in motion.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_quality_begins_low
+--- find
+    let mut quality = [Adaptive::new(first, MAX_TIER); 2];
+--- replace
+    let mut quality = [Adaptive::new(first, first); 2];
+--- end

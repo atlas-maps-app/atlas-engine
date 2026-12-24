@@ -1,0 +1,9 @@
+# Files of the package are read up to a limit that the land of the Earth does not fit
+# into.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_android --test program land_comes_out_of_the_package
+--- find
+shipped.read(LARGEST)
+--- replace
+shipped.read(LARGEST >> 5)
+--- end

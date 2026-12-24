@@ -1,0 +1,8 @@
+# An exposure is let in with which nothing can be seen, or that is no number.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+exposure.is_some_and(|exposure| !EXPOSURES.contains(&exposure))
+--- replace
+exposure.is_some_and(|exposure| exposure < 0.0)
+--- end

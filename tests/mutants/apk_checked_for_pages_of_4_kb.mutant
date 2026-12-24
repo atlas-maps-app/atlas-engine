@@ -1,0 +1,8 @@
+# Whether a library can be mapped is looked at for small pages only.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+args(["-c", "-P", "16", "4"])
+--- replace
+args(["-c", "-P", "4", "4"])
+--- end

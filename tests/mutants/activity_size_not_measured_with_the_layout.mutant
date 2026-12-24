@@ -1,0 +1,13 @@
+# Only `onNativeWindowResized` counts. Android does not call it when a window is again
+# as large as it was when it came.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android follows_the_size_of_its_window
+--- find
+unsafe extern "C" fn on_layout(activity: *mut ANativeActivity, _: *const ARect) {
+    // SAFETY: see above.
+    unsafe { of(activity) }.shared.tell(State::measure);
+--- replace
+unsafe extern "C" fn on_layout(activity: *mut ANativeActivity, _: *const ARect) {
+    // SAFETY: see above.
+    unsafe { of(activity) }.shared.tell(|_| ());
+--- end

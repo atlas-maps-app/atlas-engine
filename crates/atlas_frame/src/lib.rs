@@ -10,7 +10,9 @@
 pub mod adaptive;
 
 use atlas_camera::Camera;
-use atlas_math::DVec3;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
+use atlas_math::{DQuat, DVec3};
 
 /// Hard cap on draw packets per frame.
 pub const MAX_PACKETS: usize = 32;
@@ -140,6 +142,23 @@ pub struct View {
     pub sun_illuminance: f32,
     /// Linear scale applied to scene radiance before the output transform.
     pub exposure: f32,
+}
+
+impl View {
+    /// The view that draws the same picture turned clockwise by so many quarters, for a display
+    /// that wants it like that. The camera is rolled the other way, and what was the width of the
+    /// picture is its height. So nothing that draws the world has to know.
+    pub fn turned(&self, quarters: u32) -> Self {
+        let mut turned = *self;
+        let roll = f64::from(quarters % 4) * core::f64::consts::FRAC_PI_2;
+        turned.camera.orient = self.camera.orient.mul(DQuat::from_axis_angle(DVec3::Z, roll)).normalize();
+        if quarters % 2 == 1 {
+            let across = (self.camera.fov_y * 0.5).tan() * f64::from(self.width) / f64::from(self.height);
+            turned.camera.fov_y = 2.0 * across.atan();
+            (turned.width, turned.height) = (self.height, self.width);
+        }
+        turned
+    }
 }
 
 /// What goes on in the sky, for the parts that show it.
@@ -338,6 +357,10 @@ pub struct Frame {
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
     pub target: FrameTarget,
+    /// How far what they draw is turned for a display that wants it so: clockwise, in quarters. The
+    /// numbers of names are the same however far, since those stand upright in the picture that people
+    /// see. All others were made for a view that is turned ([`View::turned`]).
+    pub turned: u32,
 }
 
 impl Default for Frame {
@@ -361,6 +384,7 @@ impl Frame {
             names: NamesDraw::EMPTY,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
+            turned: 0,
         }
     }
     #[inline]
