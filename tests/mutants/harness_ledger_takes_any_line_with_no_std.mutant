@@ -1,0 +1,9 @@
+# A crate says that it has no standard library where it ships, and in the same line that it is not
+# there in a build for tests. Its tests never run, and nobody hears of it.
+file: tests/e2e/tests/ledger.rs
+killed-by: -p e2e --test ledger e2e_ledger_sees_every_way_to_silence_a_test
+--- find
+&& a.text() != NO_STD
+--- replace
+&& !a.text().contains("no_std")
+--- end

@@ -5,6 +5,8 @@
 //! behind the same function without touching callers.
 
 use atlas_math::DVec3;
+#[cfg(not(test))] // std has its own
+use atlas_math::Float as _;
 
 /// Julian Date for a Unix timestamp (seconds since 1970-01-01T00:00:00Z).
 #[inline]

@@ -75,7 +75,7 @@ fn e2e_names_have_their_switch_and_their_files() {
     let _gpu = gpu_lock();
     let home = folder("a program alone");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     let look = |program: &Path, options: &[&str], answers: &str| {
         let _ = std::fs::remove_file(&out);
         let mut atlas = atlas(program);
@@ -179,7 +179,7 @@ fn e2e_names_have_their_switch_and_their_files() {
 /// The program as `cargo` has built it. It is told where its files are, for what `cargo` builds does not
 /// have to be where the repository is.
 fn built() -> Command {
-    let mut atlas = atlas(Path::new(env!("CARGO_BIN_EXE_atlas")));
+    let mut atlas = atlas(&e2e::program(env!("CARGO_BIN_EXE_atlas")));
     let [names, letters] = shipped_name_files();
     atlas.arg("--names").arg(names).arg("--letters").arg(letters);
     atlas
@@ -219,7 +219,7 @@ fn fly_with(mut atlas: Command, name: &str, options: &[&str], script: &str, answ
         assert!(!run.status.success() && err.contains("windows are not supported on this platform yet"), "{out}{err}");
         return None;
     }
-    assert!(run.status.success() && out.contains("the order of Vulkan calls was watched"), "{name}: {out}{err}");
+    assert!(run.status.success() && e2e::watched(&out), "{name}: {out}{err}");
     Some((out, err))
 }
 
@@ -299,7 +299,7 @@ fn e2e_window_at_rest_shows_what_a_key_switches() {
     // Switched on, but there was no memory for them at the start: the key brings them.
     let home = folder("a program with its names");
     let program = home.join("atlas");
-    std::fs::copy(env!("CARGO_BIN_EXE_atlas"), &program).expect("a copy of the program");
+    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
     for (file, own) in shipped_name_files().iter().zip(["places.names", "open_sans.letters"]) {
         std::fs::copy(file, home.join(own)).expect("a copy of a file");
     }

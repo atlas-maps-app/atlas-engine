@@ -1,0 +1,12 @@
+# `exp(x) - 1` has no digit left where x is small, which is what `exp_m1` is there for.
+file: crates/atlas_sys/src/number.rs
+killed-by: -p atlas_sys --test numbers
+--- find
+        exp_m1() = expm1;
+--- replace
+    }
+    fn exp_m1(self) -> f64 {
+        Float::exp(self) - 1.0
+    }
+    from_the_library! {
+--- end

@@ -4,6 +4,7 @@
 //! packets; the engine executes them. Building a frame never touches the heap
 //! and never talks to the GPU, so what a frame will cost is known (and
 //! testable) before anything is submitted.
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod adaptive;

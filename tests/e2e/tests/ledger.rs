@@ -26,6 +26,10 @@ const ALLOWED_CFGS: &[(&str, &str)] = &[
     ("crates/atlas_window/src/lib.rs", "cfg(all(target_os=\"macos\",target_arch=\"aarch64\"))"),
 ];
 
+/// How the root of a crate begins that has no standard library where it ships, and has it in its tests. In
+/// a build for tests nothing is left of this line, so it cannot keep any from running. Only this very line.
+const NO_STD: &str = "cfg_attr(not(test),no_std)";
+
 /// What the sources say about tests. The rule is textual and strict: a test is
 ///
 /// ```text
@@ -144,7 +148,7 @@ impl Scanner<'_> {
                 i = a.end;
                 if !a.inner {
                     attributes.push(a);
-                } else if (a.is("cfg") || a.is("cfg_attr")) && !ALLOWED_CFGS.contains(&(file, a.text().as_str())) {
+                } else if (a.is("cfg") || a.is("cfg_attr")) && a.text() != NO_STD && !ALLOWED_CFGS.contains(&(file, a.text().as_str())) {
                     silenced = Some(format!("#![{}]", a.text()));
                 }
             }
@@ -312,6 +316,10 @@ fn e2e_ledger_sees_every_way_to_silence_a_test() {
     assert_eq!(tree.problems, [""; 0]);
     assert_eq!(tree.tests.keys().collect::<Vec<_>>(), ["x/src/lib.rs::a", "x/src/lib.rs::b"]);
 
+    // Built for tests this is the same crate.
+    let ships_without_std = scan_fixture(&[("x/src/lib.rs", &format!("#![cfg_attr(not(test), no_std)]\n{honest}"))]);
+    assert_eq!((ships_without_std.problems, ships_without_std.tests), (vec![], tree.tests));
+
     // Still there for a reader, gone for cargo.
     let gone = |source: &str| {
         let tree = scan_fixture(&[("x/src/lib.rs", source)]);
@@ -335,6 +343,9 @@ fn e2e_ledger_sees_every_way_to_silence_a_test() {
         ("#[cfg(any())]\nmod outer { mod inner {\n#[test]\nfn a() {}\n} }", "mod outer` can keep"),
         ("mod tests {\n#![cfg(any())]\n#[test]\nfn a() {}\n}", "`#![cfg(any())]` can keep"),
         ("#![cfg(any())]\n#[test]\nfn a() {}", "`#![cfg(any())]` can keep"),
+        ("#![cfg_attr(test, cfg(any()))]\n#[test]\nfn a() {}", "`#![cfg_attr(test,cfg(any()))]` can keep"),
+        ("#![cfg_attr(test, no_std, cfg(any()))]\n#[test]\nfn a() {}", "`#![cfg_attr(test,no_std,cfg(any()))]` can keep"),
+        ("#![cfg_attr(not(test), no_std)]\n#![cfg(any())]\n#[test]\nfn a() {}", "`#![cfg(any())]` can keep"),
         ("macro_rules! m { () => { #[test] fn a() {} } }", "only 0 directly in a module"),
         ("fn f() {\n#[test]\nfn a() {}\n}", "only 0 directly in a module"),
         ("mod m {\n#[test]\nfn a() {}\n}\nmod n {\n#[test]\nfn a() {}\n}", "two tests of this name"),

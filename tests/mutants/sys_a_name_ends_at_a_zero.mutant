@@ -1,0 +1,12 @@
+# For the system a name ends where a 0 is. So the program opens another file than the one that is
+# named.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files what_is_wrong
+--- find
+        if self.0.contains(&0) {
+            return Err(Error::System(c::EINVAL));
+        }
+
+--- replace
+
+--- end
