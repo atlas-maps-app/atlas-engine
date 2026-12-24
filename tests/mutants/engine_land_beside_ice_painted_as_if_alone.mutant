@@ -3,7 +3,7 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test lakes_and_ice e2e_ice_covers_what_is_under_it_and_no_more
 --- find
-if ice.is_empty() { it.covering } else { it.covering_first }
+if frame.draws_ice() { it.covering_first } else { it.covering }
 --- replace
 it.covering
 --- end

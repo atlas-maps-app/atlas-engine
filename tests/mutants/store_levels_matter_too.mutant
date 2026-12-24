@@ -2,11 +2,10 @@
 file: crates/atlas_store/src/lib.rs
 killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
 --- find
-        while let Some(link) = next {
-
+        for link in &way[..blocks] {
+            let link = &mut self.links[*link];
 --- replace
-        let mut weight = u64::from(weight) << MAX_LEVELS;
-        while let Some(link) = next {
-            weight /= 2;
-
+        for (i, link) in way[..blocks].iter().enumerate() {
+            let weight = u64::from(weight) << i;
+            let link = &mut self.links[*link];
 --- end

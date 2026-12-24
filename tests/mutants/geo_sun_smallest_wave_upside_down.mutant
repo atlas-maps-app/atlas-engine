@@ -1,0 +1,8 @@
+# The smallest of the waves in its way goes down where it should go up: 3 seconds of arc.
+file: crates/atlas_geo/src/sun.rs
+killed-by: -p atlas_geo --test sun sun_keeps_to_its_way_within_five_seconds_of_arc
+--- find
+wave(753, 2.533, 5507.553)
+--- replace
+wave(753, 5.6746, 5507.553)
+--- end

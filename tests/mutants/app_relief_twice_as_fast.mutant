@@ -1,0 +1,8 @@
+# A picture of a window brings twice as many tiles along as it should, and takes twice as long.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test relief e2e_window_switches_the_relief
+--- find
+const SLOPES_AT_ONCE: u32 = 6;
+--- replace
+const SLOPES_AT_ONCE: u32 = 12;
+--- end

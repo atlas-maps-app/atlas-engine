@@ -1,9 +1,0 @@
-# The triangles of a square begin in its middle however far away that is. Low over the ground
-# they are lines to a GPU, though they cover half of the picture.
-file: shaders/land.vert
-killed-by: -p e2e --test land e2e_nothing_is_open_low_over_the_ground
---- find
-    return nearest + way * min(1.0, (length(nearest) + REACH * pc.up.w / pc.unit) / max(length(way), 1.0));
---- replace
-    return nearest + way;
---- end

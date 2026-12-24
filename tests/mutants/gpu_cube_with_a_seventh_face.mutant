@@ -1,0 +1,8 @@
+# A square may go to a seventh face.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_squares_that_do_not_fit_are_not_copied
+--- find
+self.face >= 6
+--- replace
+self.face > 6
+--- end

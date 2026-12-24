@@ -10,6 +10,7 @@ use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,21 +176,21 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // The script that plays the user in the window's tests (`--script`).
+    // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
+    // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
-    // The files with the land and with what is on it, which go through the gate. (Whether one is
-    // there is asked of the program's own only.) Where the program comes in a package, that has them.
+    // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
+    // which go through the gate. (Whether one is there is asked of the program's own only.) Where the program comes
+    // in a package, that has them.
     ("crates/atlas_app/src/land.rs", &[("Path::is_file", 1), ("a file of the package", 2), ("atlas_sys::read_file", 1)]),
     // The arguments, `ATLAS_VK_LIB` and whether this is a bundle; the picture the user asked for
-    // (`--out`).
+    // (`--out`, or `capture` in a script).
     (
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
-    // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
@@ -637,7 +638,7 @@ const ASK: &str = "crates/atlas_gate/src/ask.rs";
 const ANSWER: (&str, &str) = ("crates/atlas_gate/src/http.rs", "b\"HTTP/1.1 \"");
 
 /// The names of files that the program has in its texts, by their ends. No server's name ends like this.
-const FILES: [&str; 7] = ["dylib", "letters", "lights", "mosaic", "names", "png", "strokes"];
+const FILES: [&str; 8] = ["dylib", "heights", "letters", "lights", "mosaic", "names", "png", "strokes"];
 /// And those whose ends a server's name could have as well, and what Android calls the options.
 const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
 
@@ -796,17 +797,21 @@ fn e2e_what_ships_can_be_tested() {
 }
 
 /// Test files run beside each other (`xtask/src/beside.rs`). What measures how long something takes would say there how
-/// busy the machine is, and so it runs alone. Whoever asks for a time has to be in the list of these, his file or he
-/// himself, and only tests may be in it.
+/// busy the machine is, and so it runs alone. Whoever asks for a time, or has a window go by the clock, has to be in
+/// the list of these, his file or he himself, and only tests may be in it.
 #[test]
 fn e2e_what_measures_time_runs_alone() {
     let (root, asks) = (root(), ["elapsed", "gpu_ns", "gpu_wait_ns"]);
     let runner = read(&root, "xtask/src/beside.rs");
     let tokens = lex(&runner).unwrap();
-    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("ALONE")).expect("xtask has a list `ALONE`");
-    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
-    let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
-    let alone: BTreeSet<&str> = list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect();
+    // (Those that take long are in a list, too. The names in it have to be right as well.)
+    let [alone, long] = ["ALONE", "LONG"].map(|name| -> BTreeSet<&str> {
+        let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is(name)).expect("xtask has these lists");
+        let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+        let list = &tokens[open + 1..group_end(&tokens, open).unwrap() - 1];
+        list.iter().filter(|t| !t.is(",")).map(|t| t.text.trim_matches('"')).collect()
+    });
+    assert!(alone.is_disjoint(&long), "what runs alone is not beside others");
 
     let ledger = read(&root, "tests/e2e/LEDGER.txt");
     let tests: BTreeSet<&str> = ledger.lines().filter_map(|line| Some(line.split_once(" @ ")?.0)).collect();
@@ -814,19 +819,45 @@ fn e2e_what_measures_time_runs_alone() {
         let a_test = tests.contains(name) || tests.iter().any(|test| test.split_once("::").is_some_and(|(file, _)| file == *name));
         assert!(a_test, "{name} is to run alone, and there are no such tests");
     }
+    for name in &long {
+        assert!(tests.contains(name), "{name} takes long, and there is no such test");
+    }
 
-    let mut times = 0;
+    // `live 2` in the script of a window: two seconds of them. All other steps go by numbers of pictures.
+    let seconds = |step: &str| step.strip_prefix("live ").is_some_and(|time| time.starts_with(|c: char| c == '{' || c.is_ascii_digit()));
+    let lives = |token: &Token| token.text.trim_start_matches('"').split("\\n").any(seconds);
+    let mut times = [0, 0];
     for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
         let text = read(&root, &file);
         let tokens = lex(&text).unwrap();
-        for ask in (0..tokens.len()).filter(|&i| asks.iter().any(|word| tokens[i].is(word))) {
+        for (ask, token) in tokens.iter().enumerate() {
+            let window = lives(token);
+            if !window && !asks.iter().any(|word| token.is(word)) {
+                continue;
+            }
             let function = (1..ask).rev().find(|&i| tokens[i - 1].is("fn") && !tokens[i].is("(")).map_or("", |i| tokens[i].text);
             let test = format!("{file}::{function}");
             assert!(alone.contains(&*file) || alone.contains(&*test), "{test} measures time, and is not in `ALONE` in xtask/src/beside.rs");
-            times += 1;
+            times[window as usize] += 1;
         }
     }
-    assert!(times >= 14, "nobody measures time any more: {times} times");
+    assert!(times[0] >= 14 && times[1] >= 6, "nobody measures time any more, or no window goes by the clock: {times:?}");
+}
+
+/// Cargo puts a program in its place anew every time it is told to run it. A Mac checks the file of a program that
+/// begins, and ends the program without a word if the file is gone at that moment. Test files run beside each other,
+/// and so none of them has cargo run the developer tool if whoever runs the tests is that program and says where it is.
+#[test]
+fn e2e_no_two_tests_have_cargo_run_the_same_program() {
+    let (root, mut found) = (root(), 0);
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
+        let text = read(&root, &file);
+        let count = |name: &str| lex(&text).unwrap().iter().filter(|t| t.text == name).count();
+        let (starts, asks) = (count("\"cargo\""), count("\"ATLAS_XTASK\""));
+        assert_eq!(starts, asks, "{file} starts cargo without asking for `ATLAS_XTASK` first");
+        found += starts;
+    }
+    assert!(found > 0, "nobody starts cargo any more");
 }
 
 /// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
@@ -1609,6 +1640,18 @@ const PARTS: &[Part] = &[
         certain: &[glsl::EXP],
         settings: &[],
     },
+    // Which of the smaller copies of its image a pixel reads is a logarithm. The setting is how wide
+    // that is. (That it is not even named without it: `e2e_the_driver_hears_of_the_land_only_where_there_is_some`.)
+    Part {
+        name: "relief",
+        feature: Features::RELIEF,
+        switch: 18,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[19],
+    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
@@ -1732,7 +1775,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 9] = [
+    let programs: [(&str, &[u32], usize); 13] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1742,6 +1785,10 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("probe.vert", &PROBE_VERT, 0),
+        ("probe.frag", &PROBE_FRAG, 0),
+        ("wall.vert", &WALL_VERT, 0),
+        ("wall.frag", &WALL_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1815,9 +1862,11 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// light. With an atmosphere there are 37 more, which let that light into the air. They cost 4% of a
 /// frame by day, when nobody sees it, and by night as much as sunlight does (`docs/parts/moon.md`).
 ///
-/// Points of light add 32. A pixel without one goes through a single one of them, one with a light and its
+/// Points of light add 37. A pixel without one goes through a single one of them, one with a light and its
 /// glare through all: the light itself is for pixels of the sky only, the glare is over all else. What else
-/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`).
+/// they need is worked out for the three corners of each (`docs/parts/planets.md`, `stars.md`). They were 32 while
+/// a glare looked as bright as it is strong and the Moon had none: 5 more make a logarithm of that, and one that
+/// begins at the edge of a disc (`docs/parts/moon.md`). Who has no glare in the picture still goes through one.
 ///
 /// Sets with an atmosphere have one more since there is no `pow` in the programs, and with the Moon's
 /// light in it two (`docs/DRIVERS.md`): what it was is written as a root and a product now.
@@ -1836,7 +1885,12 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// above it was missing (`docs/parts/globe.md`). Nothing takes longer for that. In processor time for a picture
 /// (best of ten, 1280 x 720, SwiftShader) the bare globe has 22.1 ms and had 22.2, with the graticule 29.0
 /// and 28.7, everything by day 301 and 302, by night 209 and 210.
-const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
+///
+/// Light and shadow on the ground add 109, whatever else is on it, and no loop: which way east and north
+/// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
+/// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
+/// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
+const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
     (Features::ATMOSPHERE, 284, 3),
@@ -1864,6 +1918,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
     ),
     (Features::MOON, 217, 2),
     (Features::ATMOSPHERE.with(Features::MOON), 461, 5),
+    (Features::RELIEF, 186, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1876,7 +1931,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 109, 0),
+    (Features::PLANETS, 111, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -1887,7 +1942,21 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 20] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1224,
+        1229,
+        7,
+    ),
+    (
+        Features::ALL
+            .with(Features::AURORA)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF),
+        1338,
         7,
     ),
 ];
@@ -1909,6 +1978,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (13, on(Features::BORDERS)),
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
+        (18, on(Features::RELIEF)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -1946,4 +2016,188 @@ fn e2e_the_outputs_stay_within_their_budget() {
         (output, with(Features::NONE), with(Features::DITHER))
     });
     assert_eq!(actual, OUTPUT_BUDGET, "(output, instructions without, with dithering): not what docs/parts/output.md says");
+}
+
+// ----------------------------------------------------------- what is there twice --
+
+/// The numbers that a file gives names to: in GLSL `const vec3 NAME = vec3(1.0, 2.0, 3.0);`, in Rust `pub const NAME:
+/// [f64; 3] = [1.0, 2.0, 3.0];`, and each likewise with one number.
+fn named_numbers(text: &str) -> BTreeMap<String, Vec<f64>> {
+    let mut found = BTreeMap::new();
+    for line in text.lines() {
+        let Some(line) = ["pub const ", "const vec3 ", "const float "].iter().find_map(|start| line.strip_prefix(start)) else { continue };
+        let Some((name, value)) = line.split_once(" = ") else { continue };
+        let value = value.split(';').next().unwrap_or("").trim_start_matches("vec3").trim_matches(['(', ')', '[', ']']);
+        let numbers: Result<Vec<f64>, _> = value.split(',').map(|number| number.trim().parse()).collect();
+        if let Ok(numbers) = numbers {
+            let name = name.split(':').next().unwrap_or(name);
+            assert!(found.insert(name.to_string(), numbers).is_none(), "{name} is there twice");
+        }
+    }
+    found
+}
+
+/// The colours of the ground are in the shader, and once more in Rust, for tests and for whoever has to know them on the
+/// other side. The tests of pictures fail as well if they differ, but in words about geometry.
+#[test]
+fn e2e_colours_are_the_same_in_the_shader_and_in_the_engine() {
+    const BOTH: [&str; 6] = ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO"];
+    let root = root();
+    let [shader, engine] = ["shaders/globe.frag", "crates/atlas_globe/src/lib.rs"].map(|file| named_numbers(&read(&root, file)));
+    let both: Vec<&str> = shader.keys().filter(|name| engine.contains_key(*name)).map(String::as_str).collect();
+    assert_eq!(both, BOTH, "the names that shaders/globe.frag and crates/atlas_globe/src/lib.rs both have a number for");
+    for name in BOTH {
+        let (drawn, said) = (&shader[name], &engine[name]);
+        assert_eq!(drawn, said, "{name} is {drawn:?} in shaders/globe.frag and {said:?} in crates/atlas_globe/src/lib.rs");
+    }
+    let (sea, reference) = (atlas_globe::ALBEDO, e2e::atmosphere_reference::EARTH.ground_albedo);
+    assert_eq!(sea, reference, "ALBEDO is {sea:?} in the engine and {reference:?} in tests/e2e/src/atmosphere_reference.rs");
+}
+
+// ---------------------------------------------------------------- documents --
+
+/// The lines of a document that are text, without what stands between two lines of ```.
+fn outside_code(text: &str) -> impl Iterator<Item = &str> {
+    let mut code = false;
+    text.lines().filter(move |line| {
+        let fence = line.starts_with("```");
+        code ^= fence;
+        !code && !fence
+    })
+}
+
+/// Where a document leads: `[words](here)` and pictures, `[name]: here`, and `src="here"` and `href="here"`.
+fn links(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = outside_code(text).collect();
+    let text = lines.join("\n");
+    let after = |start: &str, end: char| -> Vec<String> {
+        text.split(start).skip(1).filter_map(|rest| rest.split_once(end)).map(|(to, _)| to.to_string()).collect()
+    };
+    let mut found = [after("](", ')'), after("src=\"", '"'), after("href=\"", '"')].concat();
+    let named = lines.iter().filter(|line| line.starts_with('[')).filter_map(|line| line.split_once("]: "));
+    found.extend(named.map(|(_, to)| to.trim().to_string()));
+    found.retain(|to| !to.is_empty() && !to.contains(char::is_whitespace));
+    found
+}
+
+/// The names that GitHub gives to the headings of a document, for links that end in `#name`: small letters, digits, `-`
+/// and `_`, with `-` for a space, and a number after one that was there before.
+fn headings(text: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for line in outside_code(text) {
+        let title = line.trim_start_matches('#');
+        if !(1..=6).contains(&(line.len() - title.len())) || !title.starts_with(' ') {
+            continue;
+        }
+        let mut title = title.trim().to_lowercase();
+        while let Some((before, rest)) = title.split_once("](") {
+            title = format!("{before}{}", rest.split_once(')').map_or("", |(_, after)| after));
+        }
+        let kept = title.chars().filter(|c| c.is_alphanumeric() || [' ', '-', '_'].contains(c));
+        let name: String = kept.map(|c| if c == ' ' { '-' } else { c }).collect();
+        let again = (1..).map(|n| format!("{name}-{n}"));
+        let name = std::iter::once(name.clone()).chain(again).find(|name| !found.contains(name)).expect("a new name");
+        found.insert(name);
+    }
+    found
+}
+
+/// What the links of `file` say that is not so. What has a scheme (`https:`) is somebody else's. `there` tells whether a
+/// file or folder is there, by its path from the root, and `text` what is in it.
+fn leads_nowhere(file: &str, there: &dyn Fn(&str) -> bool, text: &dyn Fn(&str) -> String) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for link in links(&text(file)) {
+        let scheme = link.split_once(':').is_some_and(|(before, _)| before.chars().all(|c| c.is_ascii_lowercase()));
+        if scheme {
+            continue;
+        }
+        let (path, heading) = link.split_once('#').unwrap_or((&link, ""));
+        let mut to: Vec<&str> = if path.is_empty() { file.split('/').collect() } else { parent(file).split('/').collect() };
+        to.retain(|part| !part.is_empty());
+        let mut outside = false;
+        for part in path.split('/').filter(|part| !["", "."].contains(part)) {
+            if part == ".." {
+                outside |= to.pop().is_none();
+            } else {
+                to.push(part);
+            }
+        }
+        let to = to.join("/");
+        if outside || !there(&to) {
+            wrong.push(format!("{file}: {link} is not there"));
+        } else if !heading.is_empty() && to.ends_with(".md") && !headings(&text(&to)).contains(heading) {
+            wrong.push(format!("{file}: {link}: there is no such heading"));
+        }
+    }
+    wrong
+}
+
+/// Every link and every picture in the documents leads to a file or folder of the repository that is there, and to a
+/// heading if it names one. (It is looked for where the tests run. A file that nobody has committed is missed on other
+/// machines first.)
+#[test]
+fn e2e_documents_lead_to_what_is_there() {
+    let root = root();
+    // Each part of a path is compared letter by letter: a Mac would find `Readme.md`, and Linux not.
+    let there = |path: &str| {
+        let mut folder = root.clone();
+        path.split('/').filter(|part| !part.is_empty()).all(|part| {
+            let named = std::fs::read_dir(&folder).is_ok_and(|mut entries| entries.any(|e| e.is_ok_and(|e| e.file_name() == part)));
+            folder.push(part);
+            named
+        })
+    };
+    let documents = files(&root, &|file| file.ends_with(".md"));
+    let count: usize = documents.iter().map(|file| links(&read(&root, file)).len()).sum();
+    assert!(documents.len() >= 40 && count >= 300, "only {count} links in {} documents", documents.len());
+    let wrong: Vec<String> = documents.iter().flat_map(|file| leads_nowhere(file, &there, &|file| read(&root, file))).collect();
+    assert!(wrong.is_empty(), "{} links lead to nothing:\n  {}", wrong.len(), wrong.join("\n  "));
+}
+
+#[test]
+fn e2e_link_check_knows_what_leads_nowhere() {
+    let made_up = [
+        ("README.md", "# One\n"),
+        ("docs/a.md", "# A [part](b.md), *once* `x_y`\n## Twice\n```\n## In code\n```\n## Twice\n#no heading\n"),
+        ("docs/shot.png", ""),
+    ];
+    let folder = |path: &str| made_up.iter().any(|(file, _)| file.starts_with(&format!("{path}/")));
+    let there = |path: &str| ["", "docs/this.md"].contains(&path) || folder(path) || made_up.iter().any(|(file, _)| *file == path);
+    let wrong = |document: &str| {
+        let text = |file: &str| match made_up.iter().find(|(name, _)| *name == file) {
+            Some((_, text)) => text.to_string(),
+            None => document.to_string(),
+        };
+        leads_nowhere("docs/this.md", &there, &text)
+    };
+    for right in [
+        "[a](a.md), [on\ntwo lines](../README.md#one), [a folder](../docs) and [all](..)",
+        "![a picture](shot.png) and <img src=\"./shot.png\"> <a href=\"a.md#twice\">",
+        "[a](a.md#a-part-once-x_y) [b](a.md#twice) [c](a.md#twice-1)",
+        "[named]\n\n[named]: a.md#twice",
+        "# Here\n[up](#here)",
+        "[else](https://example.org/a.md#nothing) [mail](mailto:nobody)",
+        "```\n[in code](nowhere.md)\n```",
+        "an array[i](with words)",
+    ] {
+        assert_eq!(wrong(right), [""; 0], "{right}");
+    }
+    for (document, link, why) in [
+        ("[a](b.md)", "b.md", " is not there"),
+        ("[on\ntwo lines](b.md)", "b.md", " is not there"),
+        ("![a picture](other.png)", "other.png", " is not there"),
+        ("<img src=\"other.png\">", "other.png", " is not there"),
+        ("<a href=\"b.md\">", "b.md", " is not there"),
+        ("[named]: b.md", "b.md", " is not there"),
+        ("[a](docs/a.md)", "docs/a.md", " is not there"),
+        ("[a](../../docs/a.md)", "../../docs/a.md", " is not there"),
+        ("```\ncode\n```\n[a](b.md)", "b.md", " is not there"),
+        ("[a](a.md#thrice)", "a.md#thrice", ": there is no such heading"),
+        ("[a](a.md#twice-2)", "a.md#twice-2", ": there is no such heading"),
+        ("[a](a.md#in-code)", "a.md#in-code", ": there is no such heading"),
+        ("[a](a.md#no-heading)", "a.md#no-heading", ": there is no such heading"),
+        ("[a](#here)", "#here", ": there is no such heading"),
+    ] {
+        assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
+    }
 }

@@ -1,13 +1,15 @@
-//! The low-precision solar ephemeris against a much more exact one.
+//! The sun's place against a much more exact one.
 //!
 //! The reference is the "higher accuracy" method of Meeus, *Astronomical
 //! Algorithms*, chapter 25: the Earth's heliocentric longitude from the
 //! largest terms of the VSOP87 theory (Bretagnon and Francou 1988; the same
 //! tables are printed in Meeus' appendix III and in Reda and Andreas, NREL
-//! report TP-560-34302, table A4.2), then nutation and aberration. It shares
-//! no formula with `sun.rs`, which adds two sines to a mean longitude. It is
+//! report TP-560-34302, table A4.2), then nutation and aberration. `sun.rs`
+//! adds two sines and eleven of these terms to a mean longitude. The reference is
 //! itself held to two published worked examples (to 0.0001°, and to 0.0003° in
-//! declination, because it leaves out the sun's tiny ecliptic latitude).
+//! declination, because it leaves out the sun's tiny ecliptic latitude), and to 24
+//! places that the Jet Propulsion Laboratory computes from its ephemeris DE441, which
+//! has nothing to do with any series (<https://ssd.jpl.nasa.gov/horizons/>, target 10).
 #![forbid(unsafe_code)]
 
 use atlas_geo::sun::{gmst, sun_direction_ecef, sun_ra_dec};
@@ -54,6 +56,11 @@ struct Sun {
     longitude: f64,
     ra: f64,
     dec: f64,
+    /// Nutation: by how much the true equinox is ahead of the mean one, along the ecliptic. And how much the
+    /// Earth's axis leans, with its nodding and without.
+    sway: f64,
+    tilt: f64,
+    mean_tilt: f64,
 }
 
 /// The apparent sun at a Julian Ephemeris Date (terrestrial time).
@@ -84,6 +91,9 @@ fn reference(jde: f64) -> Sun {
         longitude: longitude.rem_euclid(360.0),
         ra: (cos_e * sin_l).atan2(cos_l).to_degrees().rem_euclid(360.0),
         dec: (sin_e * sin_l).asin().to_degrees(),
+        sway: nutation / 3600.0,
+        tilt: (mean_obliquity + nodding) / 3600.0,
+        mean_tilt: mean_obliquity / 3600.0,
     }
 }
 
@@ -217,4 +227,89 @@ fn sun_stands_over_the_right_place_for_a_century() {
     }
     println!("sun over the ground, {n} dates: off by at most {worst:.4}°");
     assert!(worst < 0.015, "the sun stands {worst:.4}° from where it should (limit 0.015°)");
+}
+
+/// Days since the beginning of 1950, right ascension and declination of the sun as it is seen from the centre of
+/// the Earth, in degrees (apparent, from the true equator and equinox of the date).
+#[rustfmt::skip]
+const PUBLISHED: [(f64, f64, f64); 24] = [
+    (0.0, 280.884_734, -23.070_740), (1_537.3, 357.391_352, -1.130_918), (3_074.6, 70.004_089, 22.169_778),
+    (4_611.9, 146.779_252, 13.363_811), (6_149.2, 216.917_843, -14.600_854), (7_686.5, 298.758_029, -20.815_965),
+    (9_223.8, 12.334_994, 5.292_195), (10_761.1, 86.985_953, 23.410_321), (12_298.4, 161.835_758, 7.698_325),
+    (13_835.7, 233.475_995, -19.212_132), (15_373.0, 315.868_122, -16.799_505), (16_910.3, 27.445_971, 11.299_548),
+    (18_447.6, 104.016_953, 22.812_517), (19_984.9, 176.601_593, 1.472_252), (21_522.2, 250.937_968, -22.283_274),
+    (23_059.5, 332.087_767, -11.470_795), (24_596.8, 43.006_823, 16.470_606), (26_134.1, 120.686_053, 20.446_014),
+    (27_671.4, 191.412_873, -4.903_239), (29_208.7, 269.009_111, -23.431_899), (30_746.0, 347.558_031, -5.334_789),
+    (32_283.3, 59.191_601, 20.418_893), (33_820.6, 136.737_087, 16.546_113), (35_357.9, 206.628_081, -10.994_029),
+];
+
+/// Seconds that clocks were behind an even time (terrestrial minus universal time), as observed
+/// (<https://maia.usno.navy.mil/ser7/historic_deltat.data> and
+/// <https://eclipse.gsfc.nasa.gov/SEhelp/deltaT.html>). Since 2017 it is 69.2 s as long as nobody
+/// adds a leap second, and the published places take that for granted as well.
+#[rustfmt::skip]
+const CLOCKS: [(f64, f64); 11] = [
+    (1950.0, 29.15), (1955.0, 31.07), (1960.0, 33.15), (1965.0, 35.74), (1970.0, 40.18), (1980.0, 50.54), (1990.0, 56.86),
+    (2000.0, 63.83), (2010.0, 66.07), (2017.0, 69.18), (2051.0, 69.18),
+];
+
+fn behind(jd: f64) -> f64 {
+    let year = 2000.0 + (jd - 2_451_545.0) / 365.25;
+    let n = CLOCKS.iter().rposition(|(from, _)| *from <= year).unwrap_or(0).min(CLOCKS.len() - 2);
+    let ((from, a), (to, b)) = (CLOCKS[n], CLOCKS[n + 1]);
+    a + (b - a) * (year - from) / (to - from)
+}
+
+/// Longitude and latitude in the plane of the Earth's orbit, in degrees, for an axis that leans so much.
+fn from_the_ecliptic(ra: f64, dec: f64, tilt: f64) -> (f64, f64) {
+    let ((sin_a, cos_a), (sin_d, cos_d), (sin_e, cos_e)) = (ra.sin_cos(), dec.sin_cos(), tilt.to_radians().sin_cos());
+    let longitude = (cos_d * sin_a * cos_e + sin_d * sin_e).atan2(cos_d * cos_a);
+    (longitude.to_degrees(), (sin_d * cos_e - cos_d * sin_a * sin_e).asin().to_degrees())
+}
+
+#[test]
+fn the_reference_stands_where_the_sun_is_published_to_stand() {
+    let mut worst = 0.0f64;
+    for (days, ra, dec) in PUBLISHED {
+        let jd = 2_433_282.5 + days;
+        let s = reference(jd + behind(jd) / 86_400.0);
+        let off = 3600.0 * (difference(s.ra, ra) * dec.to_radians().cos()).hypot(s.dec - dec);
+        println!("{days} days after 1950: {off:.2}\"");
+        worst = worst.max(off);
+    }
+    // The book promises 1", and leaves out the sun's latitude, which is up to 1.2".
+    assert!(worst < 0.7, "{worst:.2}\" from DE441");
+}
+
+/// Eclipses are where sun and Moon stand to each other, so here the sun has to be better than anybody sees of it
+/// alone: along its way among the stars, from the mean equinox, by which the engine's sidereal time goes.
+/// docs/parts/geo.md: measured 4.5" at worst, 1.5" in the root mean square, and against DE441 2.9".
+#[test]
+fn sun_keeps_to_its_way_within_five_seconds_of_arc() {
+    let (mut worst, mut squares, mut n) = ((0.0f64, 0.0), 0.0, 0);
+    let mut look = |jd: f64, longitude: f64, latitude: f64| {
+        let (ra, dec) = sun_ra_dec((jd - 2_440_587.5) * 86_400.0);
+        let (along, across) = from_the_ecliptic(ra, dec, reference(jd).mean_tilt);
+        let off = 3600.0 * difference(along, longitude);
+        assert!((across - latitude).abs() * 3600.0 < 1.3, "{jd}: {:.2}\" beside its way", 3600.0 * (across - latitude));
+        worst = if off.abs() > worst.0 { (off.abs(), jd) } else { worst };
+        (squares, n) = (squares + off * off, n + 1);
+        off
+    };
+    for (days, ra, dec) in PUBLISHED {
+        let jd = 2_433_282.5 + days;
+        let there = reference(jd + behind(jd) / 86_400.0);
+        let (longitude, latitude) = from_the_ecliptic(ra.to_radians(), dec.to_radians(), there.tilt);
+        let off = look(jd, longitude - there.sway, latitude);
+        println!("{days} days after 1950: {off:+.2}\"");
+        assert!(off.abs() < 5.0, "{days} days after 1950: {off:.2}\"");
+    }
+    for t in a_century() {
+        let jd = julian_date(t);
+        let there = reference(jd + behind(jd) / 86_400.0);
+        look(jd, there.longitude - there.sway, 0.0);
+    }
+    let usual = (squares / f64::from(n)).sqrt();
+    println!("sun, {n} dates: {:.2}\" at most ({:.1}), {usual:.2}\" rms", worst.0, 2000.0 + (worst.1 - 2_451_545.0) / 365.25);
+    assert!(n > 9_000 && worst.0 < 5.0 && usual < 1.6, "{:.2}\" at most, {usual:.2}\" rms", worst.0);
 }

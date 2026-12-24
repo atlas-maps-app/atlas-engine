@@ -12,7 +12,9 @@
 //! objects and uploads nothing but push constants; the tests assert it.
 //! The corners of the land's outlines are in the GPU's memory once and for all
 //! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]) and the stars
-//! ([`Engine::set_stars`]).
+//! ([`Engine::set_stars`]). The image that light and shadow on the ground come from is filled by the
+//! first frames ([`Engine::set_relief`]). The first frame in which something stands makes what that
+//! takes ([`Engine::set_depth`]), and [`Engine::prepare`] makes it before.
 //!
 //! # Safety boundary
 //!
@@ -35,9 +37,11 @@
 
 extern crate alloc;
 
+mod depth;
 mod land;
 mod names;
 mod packed;
+mod relief;
 mod stars;
 pub mod surface;
 
@@ -45,22 +49,25 @@ use alloc::{string::String, vec::Vec};
 use atlas_frame::{
     DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
 };
+use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
-use atlas_land::blocks::Blocks;
 use atlas_land::{Corners, Land, with_pixels_around};
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_names::{Names, Words};
+use atlas_relief::Slopes;
 use atlas_sys::Instant;
 use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
 use core::time::Duration;
+use depth::DepthLayer;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
+use relief::ReliefLayer;
 use stars::StarLayer;
 use surface::Turn;
 
@@ -70,6 +77,7 @@ pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
 #[cfg(feature = "trace")]
 pub use atlas_vk::trace as vulkan_trace;
 pub use atlas_vk::{Entry, in_bundle};
+pub use relief::{MAX_RELIEF_LEVELS, ReliefSize};
 
 /// Distinct pipelines kept alive. At least `MAX_PACKETS`, so one frame can
 /// never evict a pipeline it is itself using.
@@ -131,11 +139,17 @@ pub struct Scene<'a> {
     /// The stars, if there are data, and how the sky is turned (`atlas_geo::stars::to_ecef`). The
     /// engine has to have them ([`Engine::set_stars`]).
     pub stars: Option<(&'a Stars, DQuat)>,
+    /// Light and shadow on the ground: what [`Engine::relief`] says now. 0: there are none.
+    pub relief: u32,
+    /// The camera moves, and other places will be in sight soon. Then the GPU's program can draw all that is
+    /// on and may be on the ground, whether there is any of it in this picture or not. To make another
+    /// one whenever the first ice or the last river comes and goes takes a phone longer than many pictures.
+    pub in_motion: bool,
 }
 
 /// [`build_frame_under`] a sky, with all else that there is. Land that would not
 /// show in this picture is off for this frame, as an aurora is, and so are ice, rivers
-/// and borders.
+/// and borders. (All but the aurora only if nothing moves: [`Scene::in_motion`].)
 #[inline]
 pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
     build_frame_turned(frame, view, Turn::None, scene, settings)
@@ -145,35 +159,6 @@ pub fn build_frame_with(frame: &mut Frame, view: &View, scene: &Scene<'_>, setti
 /// see it, of the size that they see ([`Engine::size`]). It is drawn turned, so that they see on
 /// this display what they would on any other.
 pub fn build_frame_turned(frame: &mut Frame, view: &View, turn: Turn, scene: &Scene<'_>, settings: &Settings) -> Result<(), FrameFull> {
-    build(frame, view, turn, scene, settings, &mut |frame, image, features| {
-        features.contains(Features::LAND) && scene.land.is_some_and(|land| land.emit_parts(frame, image, features))
-    })
-}
-
-/// The same with land that comes in blocks, in place of that of the scene. They hear of every picture
-/// what is to be seen in it, and if that is no land, that none of them is wanted.
-pub fn build_frame_of_blocks(
-    frame: &mut Frame,
-    view: &View,
-    turn: Turn,
-    scene: &Scene<'_>,
-    blocks: &mut Blocks,
-    settings: &Settings,
-) -> Result<(), FrameFull> {
-    build(frame, view, turn, scene, settings, &mut |frame, image, features| {
-        blocks.emit(frame, image, if features.contains(Features::LAND) { features } else { Features::NONE })
-    })
-}
-
-/// `land` adds what is on the ground, and says whether there is any.
-fn build(
-    frame: &mut Frame,
-    view: &View,
-    turn: Turn,
-    scene: &Scene<'_>,
-    settings: &Settings,
-    land: &mut dyn FnMut(&mut Frame, &View, Features) -> bool,
-) -> Result<(), FrameFull> {
     let turned;
     // What the world is drawn for: the image that is handed over.
     let image = if surface::TURNS && turn != Turn::None {
@@ -192,14 +177,21 @@ fn build(
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
     }
-    if !land(frame, image, features) {
+    if let Some(land) = scene.land.filter(|_| features.contains(Features::LAND)) {
+        let in_sight = land.emit_parts(frame, image, features);
+        // (If the camera is not above the ground, there is no picture of the land, and it has no number.)
+        if scene.in_motion && (in_sight || frame.land.id != 0) {
+            frame.may_come = land.less_what_is_missing(features);
+        }
+    }
+    if !frame.draws_ground() {
         features = features.without(Features::LAND);
     }
-    if frame.tiles_of(Layer::Ice).is_empty() {
+    if !frame.draws_ice() {
         features = features.without(Features::ICE);
     }
     for line in Line::ALL {
-        if frame.lines_of(line).is_empty() {
+        if !frame.draws_lines_of(line) {
             features = features.without(line.feature());
         }
     }
@@ -207,6 +199,9 @@ fn build(
         // (These stand upright, and there is room for them or not, in what people see. The engine draws
         // them with a program that knows how that is turned.)
         names.emit(frame, view, settings.output);
+    }
+    if features.contains(Features::RELIEF) {
+        frame.relief = scene.relief;
     }
     if scene.planets.is_empty() {
         features = features.without(Features::PLANETS);
@@ -318,6 +313,8 @@ pub struct SwapchainInfo {
 #[derive(Clone, Copy)]
 struct CachedPipeline {
     key: PipelineKey,
+    /// It is for frames in which something stands.
+    deep: bool,
     pipeline: VkPipeline,
     last_used: u64,
 }
@@ -528,9 +525,6 @@ pub struct Engine {
     /// Number of the frame being built, or of the last one. A frame gets its
     /// number when the wait for its slot has succeeded.
     frame_index: u64,
-    /// What was copied for the next frame, and how long that had to wait for the GPU.
-    uploaded: u64,
-    blocked_before: u64,
     timeout_ns: u64,
     /// The last wait for the GPU was in vain. (Phones only.)
     in_vain: bool,
@@ -544,6 +538,10 @@ pub struct Engine {
     names: Option<NameLayer>,
     /// `None` while there are no stars, likewise.
     stars: Option<StarLayer>,
+    /// `None` while there are no light and shadow on the ground, likewise.
+    relief: Option<ReliefLayer>,
+    /// `None` while no frame may have something that stands. Most of it waits for the first that does.
+    depth: Option<DepthLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
     /// Nothing more is rendered; dropping the engine still cleans up.
     failed: bool,
@@ -573,8 +571,6 @@ impl Engine {
             retired: [(VkPipeline::NULL, 0); MAX_RETIRED],
             retired_len: 0,
             frame_index: 0,
-            uploaded: 0,
-            blocked_before: 0,
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
             in_vain: false,
             deadline: None,
@@ -582,6 +578,8 @@ impl Engine {
             land: None,
             names: None,
             stars: None,
+            relief: None,
+            depth: None,
             failed: false,
             gpu,
         };
@@ -835,6 +833,9 @@ impl Engine {
                         self.gpu.destroy_pipeline(c.pipeline);
                     }
                 }
+                if let Some(depth) = &mut self.depth {
+                    depth.destroy(&mut self.gpu);
+                }
                 self.gpu.destroy_render_pass(core::mem::replace(&mut self.render_pass, VkRenderPass::NULL));
             }
             self.render_pass = self.gpu.create_color_render_pass(choice.format.format, PassEnd::Present)?;
@@ -961,9 +962,7 @@ impl Engine {
         // A frame that timed out may still be rendering into the target.
         self.start_clock();
         self.wait_for_all(&mut 0)?;
-        if let Some(land) = &mut self.land {
-            land.release(&mut self.gpu);
-        }
+        self.release_sized();
         match &mut self.target {
             Target::Present(_) => unreachable!("returned above"),
             Target::Offscreen { image, framebuffer } => {
@@ -1009,61 +1008,119 @@ impl Engine {
         let Some(corners) = corners else { return Ok(()) };
         let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
         let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &land.bindings));
-        joined.and_then(|()| self.fit_land()).inspect_err(|_| self.drop_land())
-    }
-
-    /// Copies corners into one of the slots that the land has for some that come and go
-    /// (`atlas_land::blocks`), in place of those that were there. Says whether they are there now. Not
-    /// if the last frame was drawn with some of the others, and may be in flight: then again after the
-    /// next one. For the frame before that it waits, as the next one would.
-    ///
-    /// How many bytes it was is in the numbers of the next frame ([`FrameStats::upload_bytes`]).
-    pub fn put_corners(&mut self, slot: u32, words: &[u32]) -> Result<bool, GpuError> {
-        if self.failed {
-            return Err(GpuError::Failed);
-        }
-        self.start_clock();
-        let index = match self.target {
-            Target::Offscreen { .. } => 0,
-            _ => (self.frame_index + 1) % FRAMES_IN_FLIGHT as u64,
-        };
-        let mut blocked_ns = 0;
-        self.wait_slot(index as usize, &mut blocked_ns)?;
-        self.blocked_before += blocked_ns;
-        // The first frame that may be in flight still. (Offscreen none is.)
-        let some = self.slots.iter().any(|slot| slot.pending);
-        let last = if some { (self.frame_index + 2).saturating_sub(FRAMES_IN_FLIGHT as u64) } else { u64::MAX };
-        let land = self.land.as_mut().ok_or(GpuError::InvalidArgument("corners for a land that is not there"))?;
-        let is_there = land.put(&mut self.gpu, slot, words, last)?;
-        self.uploaded += if is_there { size_of_val(words) as u64 } else { 0 };
-        Ok(is_there)
-    }
-
-    /// Waits until no frame is in flight. Then [`put_corners`](Self::put_corners) refuses none.
-    pub fn wait_for_frames(&mut self) -> Result<(), GpuError> {
-        if self.failed {
-            return Err(GpuError::Failed);
-        }
-        self.start_clock();
-        let mut blocked_ns = 0;
-        (0..FRAMES_IN_FLIGHT).try_for_each(|index| self.wait_slot(index, &mut blocked_ns))?;
-        self.blocked_before += blocked_ns;
-        Ok(())
+        let joined = joined.and_then(|()| self.join_relief());
+        // No frame will be drawn any more to images that are stale: the engine may have the size of
+        // the next ones already. Whoever makes those fits the land to them.
+        let is_stale = matches!(&self.target, Target::Present(p) if p.stale || p.lost);
+        joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_land())
     }
 
     /// Makes what the land needs for the images of the target, of which there are
-    /// new ones, or none.
+    /// new ones, or none. The next frame is drawn to them.
     fn fit_land(&mut self) -> Result<(), GpuError> {
-        // Images that no frame will be drawn to any more: the engine may have the
-        // size of the next ones already. Whoever makes those comes here again.
-        if matches!(&self.target, Target::Present(p) if p.stale || p.lost) {
-            return Ok(());
-        }
         let (Some(land), views) = (&mut self.land, self.target.views()) else { return Ok(()) };
         if views.iter().any(|view| view.is_null()) {
             return Ok(());
         }
         land.fit(&mut self.gpu, views, self.width, self.height)
+    }
+
+    /// Destroys what land and depth have of the target's size. No frame in flight uses it.
+    fn release_sized(&mut self) {
+        // (The land's framebuffers have images of depth.)
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
+        if let Some(depth) = &mut self.depth {
+            depth.release(&mut self.gpu);
+            depth.has_no_room = false;
+        }
+    }
+
+    /// Whether frames may have something that stands ([`Frame::deep`]). Without (as an engine starts)
+    /// nothing exists that this takes. With it nothing does either until a frame has something that
+    /// stands: then the engine makes a pass with a depth buffer and four samples for a pixel, and the
+    /// programs for it. The images of that pass go again when nothing has stood in 60 frames.
+    ///
+    /// A device without such a depth buffer refuses ([`GpuError::UnsupportedFormat`]). If there is no room for
+    /// those images, frames that need them get [`GpuError::NoDepth`]. That is not tried again before the target
+    /// has another size, or depth was taken away and given back. To take it away the frames in flight are
+    /// waited for. If they cannot be waited for ([`GpuError::Timeout`], or worse) it stays.
+    pub fn set_depth(&mut self, on: bool) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if on == self.depth.is_some() {
+            return Ok(());
+        }
+        if on {
+            self.gpu.check_depth()?;
+            self.depth = Some(DepthLayer::NEW);
+            return Ok(());
+        }
+        self.start_clock();
+        self.wait_for_all(&mut 0)?;
+        // Some of them may have been made for its passes.
+        self.destroy_retired(u64::MAX);
+        self.drop_depth();
+        Ok(())
+    }
+
+    /// Destroys all that is for frames in which something stands. No frame in flight uses any of that.
+    fn drop_depth(&mut self) {
+        let Some(mut depth) = self.depth.take() else { return };
+        self.forget_programs(|c| c.deep);
+        if let Some(names) = &mut self.names {
+            names.flatten(&mut self.gpu);
+        }
+        if let Some(land) = &mut self.land {
+            land.flatten(&mut self.gpu);
+        }
+        depth.destroy(&mut self.gpu);
+    }
+
+    /// Makes the pass that `frame` needs because something stands in it, unless it is there. With land
+    /// come the programs of the land's: returns how many were made. The engine has land if the frame has.
+    fn make_deep_pass(&mut self, frame: &Frame) -> Result<u32, GpuError> {
+        let (gpu, end) = (&mut self.gpu, self.target.pass_end());
+        let depth = self.depth.as_mut().ok_or(GpuError::FrameMismatch)?;
+        match self.land.as_mut().filter(|_| frame.draws_ground()) {
+            Some(land) => land.deepen(gpu, end, frame.draws_lines()),
+            None => depth.make_pass(gpu, self.format, end).map(|()| 0),
+        }
+    }
+
+    /// Makes the images of depth, and what connects them with those of the target, unless they are there.
+    /// `frame` is drawn to those now, and its pass has been made.
+    fn make_deep_images(&mut self, frame: &Frame) -> Result<(), GpuError> {
+        let depth = self.depth.as_mut().ok_or(GpuError::FrameMismatch)?;
+        if depth.has_no_room {
+            return Err(GpuError::NoDepth);
+        }
+        depth.last_used = self.frame_index;
+        let (gpu, views) = (&mut self.gpu, self.target.views());
+        let made =
+            depth.fit(gpu, self.format, self.width, self.height).and_then(|()| match self.land.as_mut().filter(|_| frame.draws_ground()) {
+                Some(land) => land.connect(gpu, views, &depth.images, frame.draws_lines(), [self.width, self.height]),
+                None => depth.connect(gpu, views, self.width, self.height),
+            });
+        // These are the largest images there are. Without them other frames can be drawn all the same.
+        made.map_err(|_| {
+            depth.has_no_room = true;
+            GpuError::NoDepth
+        })
+    }
+
+    /// The images of depth go when no frame has needed them for long. Every frame up to the one before the
+    /// last is complete.
+    fn let_depth_rest(&mut self) {
+        let now = self.frame_index;
+        let rests = |depth: &&mut DepthLayer| !depth.images.color.view.is_null() && now - depth.last_used > depth::REST;
+        let Some(depth) = self.depth.as_mut().filter(rests) else { return };
+        if let Some(land) = &mut self.land {
+            land.disconnect(&mut self.gpu);
+        }
+        depth.release(&mut self.gpu);
     }
 
     /// Destroys the land and the programs that draw with it. No frame in flight
@@ -1074,11 +1131,41 @@ impl Engine {
             // (In its passes, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
         }
-        self.forget_programs(atlas_globe::reads_land);
+        self.forget_programs(|c| atlas_globe::reads_land(&c.key));
         if let Some(stars) = &mut self.stars {
             stars.part(&mut self.gpu);
         }
+        if let Some(relief) = &mut self.relief {
+            relief.part(&mut self.gpu, 0);
+        }
         land.destroy(&mut self.gpu);
+    }
+
+    /// Lets the engine have light and shadow on the ground, or takes them away. Without (as an engine
+    /// starts) nothing of them exists: no image, no buffer, no program. With them the engine has an
+    /// image of this size, with nothing in it yet. It says which tile it wants next
+    /// ([`wanted_slopes`](Self::wanted_slopes)), and every frame brings into the image what it was given
+    /// before ([`give_slopes`](Self::give_slopes)). Once it is full, frames bring nothing any more, and
+    /// the buffer that they did it with is gone.
+    ///
+    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from then on
+    /// there is none.
+    pub fn set_relief(&mut self, size: Option<ReliefSize>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.relief.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            self.destroy_retired(u64::MAX);
+            self.drop_relief();
+        }
+        if let Some(size) = size {
+            let places = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 };
+            self.relief = Some(ReliefLayer::new(&mut self.gpu, size, places)?);
+            self.join_relief().inspect_err(|_| self.drop_relief())?;
+        }
+        Ok(())
     }
 
     /// Gives the engine stars, of which it keeps a copy in the GPU's memory, or takes them away. Only an
@@ -1100,21 +1187,60 @@ impl Engine {
         if let Some(stars) = stars {
             let land = self.land.as_ref().map(|land| &land.bindings);
             self.stars = Some(StarLayer::new(&mut self.gpu, stars, land)?);
+            self.join_relief().inspect_err(|_| self.drop_stars())?;
         }
         Ok(())
+    }
+
+    /// How light and shadow on the ground can be read by a frame that is built and rendered now
+    /// ([`Scene::relief`]). 0 if not at all: there are none, or not even the coarsest level of them was
+    /// given to the engine yet. From then on the picture gets finer with every level that is complete.
+    pub fn relief(&self) -> u32 {
+        self.relief.as_ref().map_or(0, ReliefLayer::cells)
+    }
+
+    /// The tile whose slopes the engine wants now ([`give_slopes`](Self::give_slopes)): as long as there
+    /// is one, the next frame can bring more tiles along. `None` if it has all of them, or if it has as
+    /// many as a frame may bring ([`ReliefSize::at_once`]); then ask again after the next frame.
+    pub fn wanted_slopes(&self) -> Option<Tile> {
+        self.relief.as_ref().and_then(ReliefLayer::wants)
+    }
+
+    /// Gives the engine the slopes of the tile that it wants. It keeps a copy, and the next frame brings
+    /// it into the image. Those of another tile are refused.
+    pub fn give_slopes(&mut self, slopes: &Slopes) -> Result<(), GpuError> {
+        self.relief.as_mut().ok_or(GpuError::InvalidArgument("slopes for an engine without relief"))?.take(slopes)
+    }
+
+    /// Makes what the globe's program finds light and shadow with when it reads the land or the stars too, or both, as
+    /// far as there are any.
+    fn join_relief(&mut self) -> Result<(), GpuError> {
+        let others = [self.land.as_ref().map(|land| &land.bindings), self.stars.as_ref().map(StarLayer::bindings)];
+        self.relief.as_mut().map_or(Ok(()), |relief| relief.join(&mut self.gpu, others))
+    }
+
+    /// Destroys light and shadow and the programs that read them. No frame in flight uses any of
+    /// that.
+    fn drop_relief(&mut self) {
+        let Some(mut relief) = self.relief.take() else { return };
+        self.forget_programs(|c| atlas_globe::reads_relief(&c.key));
+        relief.destroy(&mut self.gpu);
     }
 
     /// Destroys the stars and the programs that read them. No frame in flight uses any of that.
     fn drop_stars(&mut self) {
         let Some(mut stars) = self.stars.take() else { return };
-        self.forget_programs(atlas_globe::reads_stars);
+        self.forget_programs(|c| atlas_globe::reads_stars(&c.key));
+        if let Some(relief) = &mut self.relief {
+            relief.part(&mut self.gpu, 1);
+        }
         stars.destroy(&mut self.gpu);
     }
 
-    /// Destroys the programs of the globe that read this. No frame in flight uses them.
-    fn forget_programs(&mut self, that_read: fn(&PipelineKey) -> bool) {
+    /// Destroys these programs of the globe. No frame in flight uses them.
+    fn forget_programs(&mut self, these: fn(&CachedPipeline) -> bool) {
         for slot in &mut self.pipelines {
-            if let Some(c) = slot.take_if(|c| that_read(&c.key)) {
+            if let Some(c) = slot.take_if(|c| these(c)) {
                 // SAFETY: a pipeline in the cache is live, and it leaves the cache;
                 // nothing uses it, per the contract above.
                 unsafe { self.gpu.destroy_pipeline(c.pipeline) };
@@ -1126,8 +1252,10 @@ impl Engine {
     /// program reads.
     fn layout_for(&self, key: &PipelineKey) -> VkPipelineLayout {
         let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
-        match &self.stars {
-            Some(stars) if atlas_globe::reads_stars(key) => stars.layout(land.is_some()),
+        let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
+        match (&self.relief, stars) {
+            (Some(relief), _) if atlas_globe::reads_relief(key) => relief.layout([land.is_some(), stars.is_some()]),
+            (_, Some(stars)) => stars.layout(land.is_some()),
             _ => land.map_or(self.layout, |land| land.bindings.layout),
         }
     }
@@ -1162,23 +1290,29 @@ impl Engine {
     }
 
     /// The pass that draws `frame`, and which part of it draws what is seen. The engine has land if
-    /// the frame has.
+    /// the frame has, and depth.
     fn last_part(&self, frame: &Frame) -> LastPart {
-        let (pass, subpass) = match self.land.as_ref().filter(|_| frame.has_ground()) {
-            Some(land) => land.pass(frame.line_count() > 0),
-            None => (self.render_pass, 0),
+        let (pass, subpass) = match self.land.as_ref().filter(|_| frame.draws_ground()) {
+            Some(land) => land.pass(frame.draws_lines(), frame.deep),
+            None => (self.pass_without_land(frame.deep), 0),
         };
-        LastPart { pass, subpass, turn: self.turn() }
+        LastPart { pass, subpass, deep: frame.deep, turn: self.turn() }
     }
 
-    /// Returns the pipeline for `key`, creating it on first use.
+    /// `deep`: for frames in which something stands. The engine has depth then.
+    fn pass_without_land(&self, deep: bool) -> VkRenderPass {
+        self.depth.as_ref().filter(|_| deep).map_or(self.render_pass, |depth| depth.pass)
+    }
+
+    /// Returns the pipeline for `key`, creating it on first use. `deep`: for a frame in
+    /// which something stands.
     ///
     /// The caller has checked the packet the key belongs to with its part's
     /// `check_packet`, so its settings are valid, and that there is land if it
-    /// draws with that, and that there are stars.
-    fn pipeline_for(&mut self, key: &PipelineKey) -> Result<(VkPipeline, bool), GpuError> {
+    /// draws with that, that there are stars, light and shadow on the ground, and a pass with depth.
+    fn pipeline_for(&mut self, key: &PipelineKey, deep: bool) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
-        if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key) {
+        if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key && c.deep == deep) {
             c.last_used = now;
             return Ok((c.pipeline, false));
         }
@@ -1204,20 +1338,23 @@ impl Engine {
         };
         let layout = self.layout_for(key);
         let (render_pass, subpass) = match &self.land {
-            Some(land) if atlas_globe::reads_land(key) => land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line))),
-            _ => (self.render_pass, 0),
+            Some(land) if atlas_globe::reads_land(key) => {
+                land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)), deep)
+            }
+            _ => (self.pass_without_land(deep), 0),
         };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
         // `main`, use only the push-constant block of that layout, and the mask,
-        // the lines and the stars if the key says so (then there are some, see above),
-        // and write one colour. Cut in any way they are valid (`xtask shaders` asks
-        // `spirv-val`), and `check_packet` accepted the settings (see above).
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass };
+        // the lines, the stars and the image of slopes if the key says so (then there
+        // are some, see above), and write one colour. Cut in any way they are valid
+        // (`xtask shaders` asks `spirv-val`), and `check_packet` accepted the settings
+        // (see above).
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass, deep };
         let points = atlas_globe::draws_points(key);
         let pipeline = unsafe { if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) } }?;
-        self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
+        self.pipelines[slot] = Some(CachedPipeline { key: *key, deep, pipeline, last_used: now });
         Ok((pipeline, true))
     }
 
@@ -1229,30 +1366,41 @@ impl Engine {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
                 _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
             }
-            let there_is = (frame.has_ground(), !frame.tiles_of(Layer::Ice).is_empty());
+            let there_is = (frame.draws_ground(), frame.draws_ice());
             if (atlas_globe::reads_land(&packet.key), atlas_globe::reads_ice(&packet.key)) != there_is {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
-            if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) == frame.lines_of(line).is_empty()) {
+            if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
             }
             if atlas_globe::reads_stars(&packet.key) {
                 self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
             }
+            if !atlas_globe::has_relief_of(&packet.key, frame.relief) {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about light and shadow on the ground"));
+            }
         }
-        if frame.has_ground() {
-            let land = self.land.as_mut().ok_or(GpuError::FrameMismatch)?;
-            land.check(frame, self.target.views().len(), self.frame_index)?;
+        if frame.relief > 0 && frame.relief != self.relief() {
+            return Err(GpuError::FrameMismatch);
         }
-        if !frame.drawn_names().is_empty() {
-            let to = self.last_part(frame);
-            let names = self.names.as_mut().ok_or(GpuError::FrameMismatch)?;
-            names.check(frame)?;
+        if frame.draws_ground() {
+            let land = self.land.as_ref().ok_or(GpuError::FrameMismatch)?;
+            land.check(frame, self.target.views().len())?;
+        }
+        let is_named = !frame.drawn_names().is_empty();
+        if is_named {
+            self.names.as_ref().ok_or(GpuError::FrameMismatch)?.check(frame)?;
+        }
+        if frame.deep {
+            stats.pipelines_created += self.make_deep_pass(frame)?;
+        }
+        let to = self.last_part(frame);
+        if let Some(names) = self.names.as_mut().filter(|_| is_named) {
             // SAFETY: the engine's own live pass, or one of the land's.
             stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
         }
         for (slot, packet) in out.iter_mut().zip(frame.packets()) {
-            let (pipeline, created) = self.pipeline_for(&packet.key)?;
+            let (pipeline, created) = self.pipeline_for(&packet.key, frame.deep)?;
             *slot = pipeline;
             stats.pipelines_created += created as u32;
         }
@@ -1319,15 +1467,14 @@ impl Engine {
                 }
                 return Err(GpuError::Timeout);
             }
-            result => {
-                // Nobody knows any more what the GPU still uses, whoever asked.
-                self.failed = true;
-                return Err(GpuError::Vk { call: "vkWaitForFences", result });
-            }
+            result => return Err(GpuError::Vk { call: "vkWaitForFences", result }),
         }
         // SAFETY: the fence is signalled, so the queue no longer uses it.
         vk("vkResetFences", unsafe { (self.gpu.fns().vkResetFences)(self.gpu.device(), 1, &fence) })?;
         self.slots[index].pending = false;
+        if let Some(relief) = &mut self.relief {
+            relief.over(&mut self.gpu, index);
+        }
         if self.readback_state == Readback::Pending(index) {
             self.readback_state = Readback::Ready;
         }
@@ -1434,6 +1581,9 @@ impl Engine {
     /// The frame in slot `index` was submitted: its fence is pending.
     fn mark_submitted(&mut self, index: usize) {
         self.slots[index].pending = true;
+        if let Some(relief) = &mut self.relief {
+            relief.sent(index);
+        }
         if let Some(t) = &mut self.timing {
             t.submitted[index] = true;
         }
@@ -1488,6 +1638,7 @@ impl Engine {
             // picture), and what it said before may be old. It says nothing by itself.
             self.check_whether_stale();
         }
+        // (Also if the next frame gets others once more. This one is drawn to these.)
         // These are the largest images there are, and only frames with land need them:
         // without them those get `NoTarget`, and all others are drawn.
         let _without_land = self.fit_land();
@@ -1495,13 +1646,11 @@ impl Engine {
     }
 
     /// Destroys what only waited for the frames in flight, and what has the
-    /// size of the old swapchain: the capture buffer and the land's images. The
-    /// device is idle.
+    /// size of the old swapchain: the capture buffer and the images of land and
+    /// depth. The device is idle.
     fn release_after_idle(&mut self) {
         self.destroy_retired(u64::MAX);
-        if let Some(land) = &mut self.land {
-            land.release(&mut self.gpu);
-        }
+        self.release_sized();
         self.readback_state = Readback::Empty;
         // SAFETY: the engine's own buffer (or null), replaced by null; the
         // caller has waited for the device.
@@ -1547,15 +1696,17 @@ impl Engine {
     ///
     /// These errors leave the engine usable: [`GpuError::FrameMismatch`]
     /// (the frame was built for another output, for another size of an
-    /// offscreen target or turned for one, or with a land or names that the engine does not have),
+    /// offscreen target or turned for one, or with a land, with names, with light and shadow on
+    /// the ground, or with depth that the engine does not have),
     /// [`GpuError::InvalidArgument`] (a packet no program
     /// accepts), [`GpuError::Timeout`] (the GPU is still busy; call again),
     /// [`GpuError::SurfaceLost`] (attach another surface),
     /// [`GpuError::TargetTooLarge`] (the surface is larger than the device
-    /// can draw) and [`GpuError::NoTarget`] (something of the target's size could
-    /// not be made, for want of memory; if the frame has land, one without it may
-    /// be drawn all the same). Any other error is final: later
-    /// calls return [`GpuError::Failed`].
+    /// can draw), [`GpuError::NoTarget`] (something of the target's size could
+    /// not be made, for want of memory; if the frame has land, one without may be drawn all the
+    /// same) and [`GpuError::NoDepth`] (that was what a frame needs in which something stands; one
+    /// in which nothing does is drawn). Any other error is final: later calls return
+    /// [`GpuError::Failed`].
     pub fn render(&mut self, frame: &Frame) -> Result<FrameStats, GpuError> {
         if self.failed {
             return Err(GpuError::Failed);
@@ -1573,31 +1724,70 @@ impl Engine {
         } else {
             self.render_surface(frame, &mut stats, &mut blocked_ns)
         };
-        match result {
-            Ok(()) => {}
-            Err(GpuError::SurfaceLost) => {
-                self.lose_surface();
-                return Err(GpuError::SurfaceLost);
-            }
-            Err(
-                e @ (GpuError::Timeout
-                | GpuError::FrameMismatch
-                | GpuError::InvalidArgument(_)
-                | GpuError::NoTarget
-                | GpuError::TargetTooLarge { .. }),
-            ) => return Err(e),
-            Err(e) => {
-                self.failed = true;
-                return Err(e);
-            }
-        }
-        stats.gpu_wait_ns = blocked_ns + core::mem::take(&mut self.blocked_before);
-        stats.upload_bytes = core::mem::take(&mut self.uploaded);
+        self.settle(result)?;
+        stats.gpu_wait_ns = blocked_ns;
         stats.gpu_ns = self.timing.as_ref().and_then(|t| t.newest_ns);
         stats.cpu_record_ns = (start.elapsed().as_nanos() as u64).saturating_sub(blocked_ns);
         stats.gpu_mem_bytes = self.gpu.stats().live_bytes;
         stats.heap_allocs = scope.allocs();
         Ok(stats)
+    }
+
+    /// Notes what an error means for all that comes after it.
+    fn settle(&mut self, result: Result<(), GpuError>) -> Result<(), GpuError> {
+        match &result {
+            Err(GpuError::SurfaceLost) => self.lose_surface(),
+            Ok(())
+            | Err(
+                GpuError::Timeout
+                | GpuError::FrameMismatch
+                | GpuError::InvalidArgument(_)
+                | GpuError::NoTarget
+                | GpuError::NoDepth
+                | GpuError::TargetTooLarge { .. },
+            ) => {}
+            Err(_) => self.failed = true,
+        }
+        result
+    }
+
+    /// Makes the programs that a frame like this one needs and that are not there yet, and draws nothing.
+    /// The driver has to compile them, and nobody can say how long that takes. Whoever knows what will come
+    /// in sight can ask for them while nobody waits for a picture. Then the first frame that shows it makes
+    /// none. Returns how many were made.
+    ///
+    /// The images that a frame needs in which something stands are not made: they are as large as the target
+    /// and go when nobody needs them (`docs/parts/depth.md` says what they cost the frame that makes them).
+    ///
+    /// Nothing is made if there is no room for more programs beside those of the last frame and those that
+    /// were prepared since ([`MAX_PIPELINES`]), and nothing for a display that is turned otherwise than it is
+    /// now. The size of the frame does not matter. Errors are those of [`render`](Self::render), and mean the
+    /// same.
+    pub fn prepare(&mut self, frame: &Frame) -> Result<u32, GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if frame.target.output != self.output {
+            return Err(GpuError::FrameMismatch);
+        }
+        if matches!(&self.target, Target::Present(p) if p.lost) {
+            return Err(GpuError::SurfaceLost); // and with it, it may be, the pass that programs are made for
+        }
+        let is_offscreen = matches!(self.target, Target::Offscreen { .. });
+        if surface::TURNS && self.turn as u32 != frame.turned {
+            return if is_offscreen { Err(GpuError::FrameMismatch) } else { Ok(0) };
+        }
+        let kept = self.pipelines.iter().flatten().filter(|c| c.last_used == self.frame_index).count();
+        if kept + frame.packets().len() > MAX_PIPELINES {
+            return Ok(0);
+        }
+        self.start_clock();
+        let mut stats = FrameStats::default();
+        // (An offscreen frame that timed out may still use a program that makes room for another.)
+        let waited = if is_offscreen { self.wait_slot(0, &mut 0) } else { Ok(()) };
+        let made = waited.and_then(|()| self.resolve_pipelines(frame, &mut [VkPipeline::NULL; MAX_PACKETS], &mut stats));
+        self.settle(made)?;
+        Ok(stats.pipelines_created)
     }
 
     fn render_offscreen(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
@@ -1616,8 +1806,12 @@ impl Engine {
         // buffer, its fence and the pipelines it uses are touched.
         self.wait_slot(0, blocked_ns)?;
         self.frame_index += 1;
+        self.let_depth_rest();
         let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
+        if frame.deep {
+            self.make_deep_images(frame)?;
+        }
 
         let d = self.gpu.fns();
         let cmd = self.slots[0].cmd;
@@ -1633,6 +1827,7 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, 0);
+            self.record_copies(cmd, stats);
             self.record_pass(cmd, 0, frame, &resolved, stats);
             self.record_readback(cmd, image);
             self.record_timing_end(cmd, 0);
@@ -1664,6 +1859,7 @@ impl Engine {
         // pipeline evicted during frame f was last used before f, so it is
         // free once frame f - 1 is complete.
         self.destroy_retired((index + 1).saturating_sub(FRAMES_IN_FLIGHT as u64));
+        self.let_depth_rest();
 
         if matches!(&self.target, Target::Present(p) if p.stale) && self.update_swapchain(blocked_ns)? {
             stats.swapchain_recreations = 1;
@@ -1685,6 +1881,9 @@ impl Engine {
         // Everything that can fail on its own happens before an image is taken.
         let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
+        if frame.deep {
+            self.make_deep_images(frame)?;
+        }
         if capture {
             // An earlier capture that timed out may still be writing the buffer.
             if let Readback::Pending(busy) = self.readback_state {
@@ -1742,6 +1941,7 @@ impl Engine {
             let begin = VkCommandBufferBeginInfo { flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, ..VkCommandBufferBeginInfo::new() };
             vk("vkBeginCommandBuffer", (d.vkBeginCommandBuffer)(cmd, &begin))?;
             self.record_timing_begin(cmd, slot_index);
+            self.record_copies(cmd, stats);
             self.record_pass(cmd, image_index as usize, frame, &resolved, stats);
             if capture {
                 // The render pass left the image ready to present, and its
@@ -1855,6 +2055,19 @@ impl Engine {
         Ok(())
     }
 
+    /// Records what the frame brings into images, before its pass: on a GPU that draws in tiles a
+    /// copy in the middle of one would break it up.
+    ///
+    /// # Safety
+    /// `cmd` is recording outside a render pass. It is submitted next, and then
+    /// [`mark_submitted`](Self::mark_submitted) is called.
+    unsafe fn record_copies(&self, cmd: VkCommandBuffer, stats: &mut FrameStats) {
+        if let Some(relief) = &self.relief {
+            // SAFETY: per the contract above; the layer was made by this `Gpu`.
+            unsafe { relief.record(&self.gpu, cmd, stats) };
+        }
+    }
+
     /// Records the render pass with the land and every packet of `frame`.
     ///
     /// # Safety
@@ -1871,13 +2084,15 @@ impl Engine {
     ) {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
-        // Without land in the picture it is the pass without the land's images, and without
+        // If nothing on the ground is drawn it is the pass without the land's images, and without
         // lines the one that has none for them.
-        let land = self.land.as_ref().filter(|_| frame.has_ground());
-        let lines = frame.line_count() > 0;
-        let (render_pass, framebuffer) = match land {
-            Some(land) => (land.pass(lines).0, land.framebuffer(lines, image)),
-            None => (self.render_pass, self.target.framebuffer(image)),
+        let land = self.land.as_ref().filter(|_| frame.draws_ground());
+        let lines = frame.draws_lines();
+        let depth = self.depth.as_ref().filter(|_| frame.deep);
+        let (render_pass, framebuffer) = match (land, depth) {
+            (Some(land), _) => (land.pass(lines, frame.deep).0, land.framebuffer(lines, frame.deep, image)),
+            (None, Some(depth)) => (depth.pass, depth.framebuffers[image]),
+            (None, None) => (self.render_pass, self.target.framebuffer(image)),
         };
         // SAFETY: per the contract above; pointers reference live locals; a
         // checked packet's push constants are a multiple of four bytes, lie
@@ -1894,12 +2109,21 @@ impl Engine {
             // colour that BT.709 cannot show.
             let brightest = frame.packets().first().is_some_and(|packet| atlas_globe::draws_points(&packet.key));
             let begin = if brightest { [-65504.0; 4] } else { frame.clear_color };
-            let clear = [begin, [0.0; 4], counts, [0.0; 4], [0.0; 4]].map(|color| VkClearValue { color });
+            let mut clear = [begin, [0.0; 4], counts, [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]];
+            let mut count = land.map_or(1, |_| if lines { 5 } else { 3 });
+            if depth.is_some() {
+                // Then not the target but samples of colour, and of depth, which come last: nothing is
+                // farther away than 0.
+                let first = land.map_or(1, |_| if lines { 5 } else { 4 });
+                (clear[first], clear[first + 1]) = (begin, [0.0; 4]);
+                count = first + 2;
+            }
+            let clear = clear.map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
                 framebuffer,
                 renderArea: VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent },
-                clearValueCount: land.map_or(1, |_| if lines { 5 } else { 3 }),
+                clearValueCount: count as u32,
                 pClearValues: clear.as_ptr(),
                 ..VkRenderPassBeginInfo::new()
             };
@@ -1929,6 +2153,9 @@ impl Engine {
                     if let Some(stars) = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(&packet.key)) {
                         stars.bind(cmd, layout);
                     }
+                    if let Some(relief) = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(&packet.key)) {
+                        relief.bind(cmd, layout);
+                    }
                 }
                 if packet.push_len > 0 {
                     (d.vkCmdPushConstants)(
@@ -1941,7 +2168,10 @@ impl Engine {
                     );
                     stats.push_constant_bytes += packet.push_len as u32;
                 }
-                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, packet.first_vertex, 0);
+                // Light on the ground comes from the upper left as people see it. Where that is in the picture,
+                // globe.vert learns from the number of the instance: nothing else has room for it.
+                let quarters = if surface::TURNS && atlas_globe::reads_relief(&packet.key) { frame.turned } else { 0 };
+                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, packet.first_vertex, quarters);
                 stats.draw_calls += 1;
                 stats.vertices += packet.vertex_count;
             }
@@ -2132,6 +2362,8 @@ impl Drop for Engine {
             return self.gpu.abandon();
         }
         self.destroy_retired(u64::MAX);
+        self.drop_relief();
+        self.drop_depth();
         self.drop_land();
         self.drop_names();
         self.drop_stars();

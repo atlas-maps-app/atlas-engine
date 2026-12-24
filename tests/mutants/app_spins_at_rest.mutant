@@ -2,7 +2,9 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_hurries
 --- find
-        None => 1.0,
+                _ => 1.0,
+
 --- replace
-        None => 0.0,
+                _ => 0.0,
+
 --- end

@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 872 entries today. This catches a field at the
+entry, in both directions: 907 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -28,7 +28,7 @@ Rust type stands for with the address of the header's field
 type, signedness, pointer depth, pointee type, constness or array length.
 Three deliberately wrong declarations (`f32` as `u32`, `*const f32` as
 `*const u64`, a pointer to a handle as the handle) must be rejected, or the
-run stops. The accepted list goes to `abi/fields.txt` (500 fields today),
+run stops. The accepted list goes to `abi/fields.txt` (518 fields today),
 and `e2e_vk_field_types_match_c_header` requires the crate to match it. The
 first run of this check found six fields declared `*const c_void` whose C
 type is a pointer to a structure; they now name their pointee.
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (92 today) and
+declarations go to `abi/signatures.txt` (95 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 
@@ -129,11 +129,12 @@ is gone: whether it was destroyed after anything was made from it or before, and
 something else has got its handle since. (Memory that was freed may still hold the right
 picture: a CPU driver does not show that.) For this it hears of everything that is made
 and destroyed. Watched are pipelines, framebuffers, render passes, buffers, images, their
-views and their memory, descriptor pools and their sets, command pools, swapchains, fences
-and semaphores; not query pools.
+views and their memory, samplers, descriptor pools and their sets, command pools, swapchains,
+fences and semaphores; not query pools.
 
 And nothing may be drawn beyond an image: how large each one is, is noted, too, and a
-framebuffer has to fit into all of its images and a pass into its framebuffer.
+framebuffer has to fit into all of its images, a pass into its framebuffer, and what is copied
+into an image into the one of its smaller copies that it goes to.
 
 A pipeline draws only in the part of a pass that it was made for, or in the same part of a
 pass that is like that one. What "like" means is written in the specification ("Render Pass
@@ -141,14 +142,8 @@ Compatibility"), and is worked out from what each pass is made of: the formats a
 its images, what each part does with which of them, and what waits for what. It is compared
 at every draw. A driver need not say anything if it is wrong, and the picture may be right
 all the same: here it was, with a pipeline for a pass that had one part more.
-
-Vulkan does not hear of it when the CPU writes to memory that shaders read, and a CPU driver has
-long finished with it. So the engine says it (`written`, called where all such words are copied,
-`Gpu::write_words`), and the watch knows from the draws which words every frame in flight reads:
-those may not be written until its fence has been waited for. How a shader gets from a vertex to a
-word is not in the calls. The watch takes it to be one word for every three vertices, and the one
-behind the last, as it is for tiles on the ground (`shaders/land.vert`, `line.vert`). Those are
-the only words that are written while others of the same buffer are in use ([store](store.md)).
+So it is with framebuffers: each is good for passes like the one it was made for, and a pass
+that begins without any is noticed, too.
 
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
@@ -224,8 +219,7 @@ Four more tools in the same builds:
   (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
   declared as opaque types: their names are verified, they have no layout.
 - The order watch does not look at whether what the parts of a pass wait for is enough, at
-  a draw outside of any pass, or at more parts than a pass has. Of letters and stars it does not know
-  which words are read: they are written once, before anybody knows of their buffers.
+  a draw outside of any pass, or at more parts than a pass has.
 - Call tracing supports one Vulkan driver per process, and its counters are
   process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the

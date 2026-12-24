@@ -1,0 +1,11 @@
+# There is no room for depth, and the engine says what it says when there is none for the land:
+# whoever hears that takes the land away.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_depth_without_room_is_not_tried_with_every_frame
+--- find
+            depth.has_no_room = true;
+            GpuError::NoDepth
+--- replace
+            depth.has_no_room = true;
+            GpuError::NoTarget
+--- end

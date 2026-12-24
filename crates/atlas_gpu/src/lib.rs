@@ -4,6 +4,8 @@
 //! holds exactly N bytes of GPU memory" and "nothing leaked" are facts the
 //! tests can assert. Per-frame command recording is not wrapped: callers use
 //! the raw command table [`Gpu::fns`] directly (no overhead, no hidden work).
+//! One thing is, [`Gpu::record_squares`]: what may be copied into an image that
+//! is in use, and what has to wait for that, belongs to how the image was made.
 //!
 //! # Safety boundary
 //!
@@ -51,7 +53,7 @@ pub enum GpuError {
     NoSuitableDevice,
     /// No memory type satisfies the request.
     NoMemoryType,
-    /// The device cannot render to this `VkFormat`.
+    /// The device cannot render to this `VkFormat`, or cannot read it as it was asked to.
     UnsupportedFormat(u32),
     /// The GPU did not finish a frame in time.
     Timeout,
@@ -66,15 +68,18 @@ pub enum GpuError {
     /// The render target, or something else that has its size and that the frame
     /// needs, could not be made after a resize.
     NoTarget,
+    /// The images with four samples for a pixel and with depth, for a frame in which something
+    /// stands, could not be made. One in which nothing stands needs none of them.
+    NoDepth,
     /// The Vulkan implementation is older than 1.1 (the value is the version
     /// found, as `VK_MAKE_API_VERSION`).
     VulkanTooOld(u32),
-    /// A render target larger than the device supports, in either direction.
+    /// A render target, or another image, larger than the device supports, in either direction.
     TargetTooLarge { max: u32 },
     /// An argument that Vulkan would not accept was refused before the call.
     InvalidArgument(&'static str),
     /// The frame was built for another target size or output than the engine's,
-    /// or with another land or other names.
+    /// or with another land, another relief or other names.
     FrameMismatch,
     /// An earlier error left the engine in a state it cannot continue from.
     Failed,
@@ -93,17 +98,20 @@ impl core::fmt::Display for GpuError {
             Self::Vk { call, result } => write!(f, "{call} failed with VkResult {result}"),
             Self::NoSuitableDevice => write!(f, "no Vulkan device with a graphics queue"),
             Self::NoMemoryType => write!(f, "no suitable Vulkan memory type"),
-            Self::UnsupportedFormat(fmt) => write!(f, "device cannot render to VkFormat {fmt}"),
+            Self::UnsupportedFormat(fmt) => write!(f, "device cannot use VkFormat {fmt} for this"),
             Self::Timeout => write!(f, "GPU did not finish the frame in time"),
             Self::MissingExtension(name) => write!(f, "presentation needs the Vulkan extension {name}"),
             Self::NoPresentationDevice => write!(f, "no Vulkan device can present to the surface"),
             Self::UnsupportedSurface => write!(f, "the surface offers no supported format"),
             Self::TooManySwapchainImages(n) => write!(f, "swapchain has {n} images, more than supported"),
             Self::NoTarget => write!(f, "the render target could not be recreated"),
+            Self::NoDepth => write!(f, "there is no room for images with depth, which what stands is drawn to"),
             Self::VulkanTooOld(v) => write!(f, "Vulkan 1.1 is required, found {}.{}", VK_API_VERSION_MAJOR(*v), VK_API_VERSION_MINOR(*v)),
-            Self::TargetTooLarge { max } => write!(f, "render target too large: this device supports at most {max} pixels per side"),
+            Self::TargetTooLarge { max } => write!(f, "image too large: this device supports at most {max} pixels per side"),
             Self::InvalidArgument(what) => write!(f, "invalid argument: {what}"),
-            Self::FrameMismatch => write!(f, "the frame was built for another target size or output, or with another land or other names"),
+            Self::FrameMismatch => {
+                write!(f, "the frame was built for another target size or output, or with another land, another relief or other names")
+            }
             Self::Failed => write!(f, "the engine stopped after an earlier Vulkan error"),
         }
     }
@@ -308,7 +316,11 @@ macro_rules! traced {
 }
 
 // (Below the macro, so that it can use it.)
+mod cube;
+mod depth;
 mod layer;
+pub use cube::{Cube, MAX_CUBE_SETS, Square};
+pub use depth::DepthImages;
 pub use layer::{Bindings, MaskImages, NOTHING};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -340,7 +352,15 @@ fn choose_by_wishes(types: &[VkMemoryType], type_bits: u32, required: u32, wishe
 
 /// How a frame's drawing to its target in part `subpass` of a pass is ordered
 /// after the use of the target before, and before the copy out of it.
-const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
+const fn target_dependencies(subpass: u32, deep: bool) -> [VkSubpassDependency; 2] {
+    // Every frame draws to the same images of samples: the one before must be done with them. (All
+    // that it writes there counts, also that they are given up at the end of its pass.)
+    const SAMPLES: [u32; 3] = [
+        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+    ];
+    let [stages, written, used] = if deep { SAMPLES } else { [0; 3] };
     [
         // The previous frame's copy must finish before this frame clears. (What
         // is drawn over a picture reads that, too, but only what the pass itself
@@ -348,10 +368,10 @@ const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
         VkSubpassDependency {
             srcSubpass: VK_SUBPASS_EXTERNAL,
             dstSubpass: subpass,
-            srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
-            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            srcStageMask: VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | stages,
+            dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | stages,
+            srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT | written,
+            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | used,
             dependencyFlags: 0,
         },
         // Rendering must finish before the copy reads the image.
@@ -367,9 +387,16 @@ const fn target_dependencies(subpass: u32) -> [VkSubpassDependency; 2] {
     ]
 }
 
-/// One sample per pixel, of colour; the rest is up to whoever makes it.
-const COLOR_IMAGE: ImageKind =
-    ImageKind { format: VK_FORMAT_UNDEFINED, usage: 0, samples: VK_SAMPLE_COUNT_1_BIT, aspect: VK_IMAGE_ASPECT_COLOR_BIT };
+/// A flat image without smaller copies, one sample per pixel, of colour; the rest is up to whoever
+/// makes it.
+const COLOR_IMAGE: ImageKind = ImageKind {
+    format: VK_FORMAT_UNDEFINED,
+    usage: 0,
+    samples: VK_SAMPLE_COUNT_1_BIT,
+    aspect: VK_IMAGE_ASPECT_COLOR_BIT,
+    mips: 1,
+    cube: false,
+};
 
 /// What an image is made for.
 struct ImageKind {
@@ -377,6 +404,19 @@ struct ImageKind {
     usage: u32,
     samples: u32,
     aspect: u32,
+    /// The image and its smaller copies.
+    mips: u32,
+    /// Six layers, the faces of a cube.
+    cube: bool,
+}
+
+impl ImageKind {
+    const fn layers(&self) -> u32 {
+        if self.cube { 6 } else { 1 }
+    }
+    const fn flags(&self) -> VkFlags {
+        if self.cube { VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT } else { 0 }
+    }
 }
 
 /// Most swapchain images the engine keeps views and framebuffers for.
@@ -405,6 +445,8 @@ pub struct ScreenPipelineDesc<'a> {
     pub render_pass: VkRenderPass,
     /// The part of the pass it draws in: 0, or the last one in a pass with a mask.
     pub subpass: u32,
+    /// Whether that part has depth ([`Gpu::create_deep_render_pass`]).
+    pub deep: bool,
 }
 
 /// What a pipeline does with the pixels its triangles cover.
@@ -426,6 +468,9 @@ enum Paints {
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
+    /// Its fragment shader writes their colour where nothing is closer, and what is farther away
+    /// is hidden from then on. Triangles that go with the clock are not seen.
+    Stands,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -455,6 +500,8 @@ pub struct Gpu {
     t: Option<TimingFns>,
     /// What layers of the map need; `None` until there is one.
     l: Option<LayerFns>,
+    /// What images need that are read with a sampler; `None` until there is one.
+    r: Option<SamplerFns>,
     mem_props: VkPhysicalDeviceMemoryProperties,
     stats: GpuMemStats,
     /// Objects are left behind on purpose (see [`Gpu::abandon`]).
@@ -947,6 +994,7 @@ impl Gpu {
             w,
             t: None,
             l: None,
+            r: None,
             mem_props,
             stats: GpuMemStats::default(),
             abandoned: false,
@@ -1077,7 +1125,7 @@ impl Gpu {
                 VK_IMAGE_TYPE_2D,
                 VK_IMAGE_TILING_OPTIMAL,
                 usage,
-                0,
+                kind.flags(),
                 &mut limits,
             )
         };
@@ -1092,6 +1140,9 @@ impl Gpu {
         if width > limits.maxExtent.width || height > limits.maxExtent.height {
             return Err(GpuError::TargetTooLarge { max: limits.maxExtent.width.min(limits.maxExtent.height) });
         }
+        if kind.mips > limits.maxMipLevels || kind.layers() > limits.maxArrayLayers {
+            return Err(GpuError::UnsupportedFormat(format));
+        }
         Ok(())
     }
 
@@ -1104,15 +1155,16 @@ impl Gpu {
     }
 
     /// An image whose size and kind [`check_combination`](Self::check_combination)
-    /// has accepted.
+    /// has accepted, with a view of all of it.
     fn make_image(&mut self, width: u32, height: u32, kind: &ImageKind, memory: &[u32]) -> Result<Image, GpuError> {
-        let &ImageKind { format, usage, samples, aspect } = kind;
+        let &ImageKind { format, usage, samples, aspect, mips, cube } = kind;
         let ci = VkImageCreateInfo {
+            flags: kind.flags(),
             imageType: VK_IMAGE_TYPE_2D,
             format,
             extent: VkExtent3D { width, height, depth: 1 },
-            mipLevels: 1,
-            arrayLayers: 1,
+            mipLevels: mips,
+            arrayLayers: kind.layers(),
             samples,
             tiling: VK_IMAGE_TILING_OPTIMAL,
             usage,
@@ -1132,14 +1184,14 @@ impl Gpu {
             check("vkBindImageMemory", unsafe { (self.d.vkBindImageMemory)(self.device, out.image, out.memory, 0) })?;
             let vi = VkImageViewCreateInfo {
                 image: out.image,
-                viewType: VK_IMAGE_VIEW_TYPE_2D,
+                viewType: if cube { VK_IMAGE_VIEW_TYPE_CUBE } else { VK_IMAGE_VIEW_TYPE_2D },
                 format,
                 subresourceRange: VkImageSubresourceRange {
                     aspectMask: aspect,
                     baseMipLevel: 0,
-                    levelCount: 1,
+                    levelCount: mips,
                     baseArrayLayer: 0,
-                    layerCount: 1,
+                    layerCount: kind.layers(),
                 },
                 ..VkImageViewCreateInfo::new()
             };
@@ -1245,18 +1297,19 @@ impl Gpu {
     /// image (a copy, or the wait for a swapchain image) and before the next
     /// copy out of it.
     pub fn create_color_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
-        let attachment = self.target_attachment(format, end)?;
-        let color_ref = VkAttachmentReference { attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
-        let subpass = VkSubpassDescription {
-            pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
-            colorAttachmentCount: 1,
-            pColorAttachments: &color_ref,
-            ..VkSubpassDescription::zeroed()
-        };
-        let deps = target_dependencies(0);
+        self.make_color_pass(format, end, false)
+    }
+
+    fn make_color_pass(&mut self, format: u32, end: PassEnd, deep: bool) -> Result<VkRenderPass, GpuError> {
+        let target = self.target_attachment(format, end, deep)?;
+        let [color, depth] = depth::attachments(format);
+        let attachments = [target, color, depth];
+        let drawn = depth::Drawn::new(deep.then_some(1));
+        let subpass = drawn.part();
+        let deps = target_dependencies(0, deep);
         let ci = VkRenderPassCreateInfo {
-            attachmentCount: 1,
-            pAttachments: &attachment,
+            attachmentCount: if deep { 3 } else { 1 },
+            pAttachments: attachments.as_ptr(),
             subpassCount: 1,
             pSubpasses: &subpass,
             dependencyCount: deps.len() as u32,
@@ -1277,8 +1330,9 @@ impl Gpu {
         Ok(pass)
     }
 
-    /// The target of a pass: cleared, drawn to, and left as `end` says.
-    fn target_attachment(&self, format: u32, end: PassEnd) -> Result<VkAttachmentDescription, GpuError> {
+    /// The target of a pass: cleared, drawn to, and left as `end` says. (In a `deep` pass it is
+    /// written once, with the mean of samples, and what was there before does not matter.)
+    fn target_attachment(&self, format: u32, end: PassEnd, deep: bool) -> Result<VkAttachmentDescription, GpuError> {
         if !self.can_render_to(format) {
             return Err(GpuError::UnsupportedFormat(format));
         }
@@ -1292,7 +1346,7 @@ impl Gpu {
             flags: 0,
             format,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
+            loadOp: if deep { VK_ATTACHMENT_LOAD_OP_DONT_CARE } else { VK_ATTACHMENT_LOAD_OP_CLEAR },
             storeOp: VK_ATTACHMENT_STORE_OP_STORE,
             stencilLoadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             stencilStoreOp: VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -1504,13 +1558,13 @@ impl Gpu {
         let viewport = VkPipelineViewportStateCreateInfo { viewportCount: 1, scissorCount: 1, ..VkPipelineViewportStateCreateInfo::new() };
         let raster = VkPipelineRasterizationStateCreateInfo {
             polygonMode: VK_POLYGON_MODE_FILL,
-            cullMode: VK_CULL_MODE_NONE,
+            cullMode: if paints == Paints::Stands { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
             frontFace: VK_FRONT_FACE_COUNTER_CLOCKWISE,
             lineWidth: 1.0,
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Brightest | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over | Paints::Stands => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1518,9 +1572,10 @@ impl Gpu {
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
             Paints::Most => (VK_SAMPLE_COUNT_1_BIT, VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT),
         };
+        let samples = if desc.deep { layer::SAMPLES } else { samples };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
-        let stencil = layer::stencil_state(paints);
+        let tests = if desc.deep { Some(depth::state(paints)) } else { layer::stencil_state(paints) };
         // All of what is written, and with it so much of what is there.
         let mixed = |there, op| VkPipelineColorBlendAttachmentState {
             blendEnable: VK_TRUE,
@@ -1536,7 +1591,7 @@ impl Gpu {
             // (The factors are of no meaning then.)
             Paints::Most | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
-            Paints::Color | Paints::Counts | Paints::Counted { .. } => {
+            Paints::Color | Paints::Counts | Paints::Counted { .. } | Paints::Stands => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
             }
         };
@@ -1559,7 +1614,7 @@ impl Gpu {
             pViewportState: &viewport,
             pRasterizationState: &raster,
             pMultisampleState: &multisample,
-            pDepthStencilState: stencil.as_ref().map_or(null(), |s| s as *const _),
+            pDepthStencilState: tests.as_ref().map_or(null(), |s| s as *const _),
             pColorBlendState: &blend,
             pDynamicState: &dynamic,
             layout: desc.layout,

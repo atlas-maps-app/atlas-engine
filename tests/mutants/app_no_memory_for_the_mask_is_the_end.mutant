@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test window e2e_window_goes_on_when_there_is_no_memory_for_the_land
 --- find
-Err(GpuError::NoTarget) if self.earth.is_some() =>
+Err(GpuError::NoTarget) if self.land.is_some() =>
 --- replace
-Err(GpuError::NoTarget) if self.earth.is_some() && false =>
+Err(GpuError::NoTarget) if self.land.is_some() && false =>
 --- end

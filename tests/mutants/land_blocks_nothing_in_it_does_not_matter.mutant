@@ -1,8 +1,0 @@
-# A tile with nothing in it is not wanted. So a block that is there matters less than one that is missing.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_who_hardly_moves_does_not_read_the_same_over_and_over
---- find
-if is_empty && self.store.is_none() {
---- replace
-if is_empty {
---- end

@@ -1,0 +1,8 @@
+# Two frames draw to the same samples, and the second one does not wait for the first.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test depth e2e_the_pass_with_depth_is_made_of_this
+--- find
+let [stages, written, used] = if deep { SAMPLES } else { [0; 3] };
+--- replace
+let [stages, written, used] = if deep && subpass > 2 { SAMPLES } else { [0; 3] };
+--- end

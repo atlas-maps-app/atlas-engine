@@ -1,0 +1,8 @@
+# The order watch does not hear of it when a sampler is destroyed.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_sampler_is_watched_like_the_image_that_it_reads
+--- find
+vkDestroySampler: destroy_sampler,
+--- replace
+vkDestroySampler: table.vkDestroySampler,
+--- end

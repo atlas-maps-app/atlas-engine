@@ -1,0 +1,8 @@
+# 7,341 is read as 341, and 8,341 would be right as well.
+file: xtask/src/claims.rs
+killed-by: -p xtask a_number_in_two_documents_is_the_one_that_was_counted
+--- find
+|| c == ','))
+--- replace
+|| c == ';'))
+--- end

@@ -1,9 +1,8 @@
-# What matters of a tile matters for no more than eight blocks on the way to it.
+# The way down to a tile has no more than eight blocks.
 file: crates/atlas_store/src/lib.rs
 killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
 --- find
-        while let Some(link) = next {
+[usize; MAX_LEVELS as usize]
 --- replace
-        for _ in 0..MAX_LEVELS / 2 {
-            let Some(link) = next else { break };
+[usize; MAX_LEVELS as usize / 2]
 --- end

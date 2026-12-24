@@ -1,8 +1,0 @@
-# Of areas only the faces are always there. One that goes round the picture is not drawn without its quarters.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_a_flight_takes_no_memory_and_shows_nothing_wrong
---- find
-(face.quarter(0), AREAS)
---- replace
-(face, AREAS)
---- end

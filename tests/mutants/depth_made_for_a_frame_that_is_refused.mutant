@@ -1,0 +1,13 @@
+# What a frame needs is made before it is known whether the frame can be drawn.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_a_frame_that_cannot_be_drawn_is_not_prepared
+--- find
+        let is_named = !frame.drawn_names().is_empty();
+        if is_named {
+--- replace
+        let is_named = !frame.drawn_names().is_empty();
+        if frame.deep {
+            self.make_deep_pass(frame)?;
+        }
+        if is_named {
+--- end

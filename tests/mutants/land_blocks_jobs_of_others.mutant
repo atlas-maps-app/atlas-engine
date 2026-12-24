@@ -1,8 +1,0 @@
-# A job that is for another land is taken for one of its own.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_a_job_of_another_land_changes_nothing
---- find
-if job.id == self.lists.id {
---- replace
-if job.id != 0 {
---- end

@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib every_dash_that_shows_is_drawn_in_a_tile_as_large_as_it_needs
 --- find
-with(tiles, here) + with(others, rest) <= MAX_TILES
+with(tiles, whole) + with(others, dashes) > MAX_TILES
 --- replace
-with(tiles, here) + with(others, rest) <= 2 * MAX_TILES
+with(tiles, whole) + with(others, dashes) > 2 * MAX_TILES
 --- end

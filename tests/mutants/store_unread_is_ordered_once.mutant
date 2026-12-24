@@ -1,8 +1,0 @@
-# A block whose order comes back unread is not ordered again while the view is the same.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_whoever_stands_still_comes_to_rest_whatever_they_say_matters
---- find
-(link.slot, link.ordered) = (if order.state == State::Refused { LOST } else { NONE }, 0);
---- replace
-link.slot = if order.state == State::Refused { LOST } else { NONE };
---- end

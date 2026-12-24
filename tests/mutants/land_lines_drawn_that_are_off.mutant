@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test lines_life e2e_rivers_or_borders_that_are_off_are_not_there
 --- find
-for line in Line::ALL.into_iter().filter(|line| on & line_bit(*line) != 0) {
+let is_meant = candidate.outline & parts & 1 << part != 0;
 --- replace
-for line in Line::ALL {
+let is_meant = parts & 1 << part != 0;
 --- end

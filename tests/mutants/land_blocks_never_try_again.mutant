@@ -1,9 +1,0 @@
-# What was refused is never asked for again.
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_a_block_that_cannot_be_drawn_is_left_out
---- find
-        self.store.try_again();
-
---- replace
-
---- end

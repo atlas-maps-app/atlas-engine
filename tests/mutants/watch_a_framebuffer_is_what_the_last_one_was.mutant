@@ -1,0 +1,12 @@
+# A new framebuffer has the handle of one that is gone, and is taken for that one.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_a_pass_draws_only_to_what_was_made_for_it
+--- find
+            w.framebuffer_for((*out).0, (*info).renderPass.0);
+
+--- replace
+            if w.part_of(("framebuffer", (*out).0)).alike.is_none() {
+                w.framebuffer_for((*out).0, (*info).renderPass.0);
+            }
+
+--- end

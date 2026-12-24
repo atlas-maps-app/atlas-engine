@@ -1,0 +1,8 @@
+# Slopes to the north are those on a ball: up to a third of a percent off.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes slopes_are_the_mean_of_the_cells
+--- find
+const WIDER: f64 = WGS84_A / WGS84_B;
+--- replace
+const WIDER: f64 = 1.0;
+--- end

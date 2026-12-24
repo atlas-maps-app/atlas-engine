@@ -1,0 +1,8 @@
+# The image has the roots of slopes. They are taken for the slopes themselves.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_slopes_are_drawn_as_steep_as_the_document_says
+--- find
+vec2 slope = root * abs(root) *
+--- replace
+vec2 slope = root *
+--- end

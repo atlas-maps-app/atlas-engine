@@ -50,8 +50,9 @@ fn fly_over(ground: &[(&str, PathBuf)], name: &str, size: &str, script: &str, an
     std::fs::write(&path, script).expect("write the script");
     let mut atlas = Command::new(e2e::program(env!("CARGO_BIN_EXE_atlas")));
     // (Names came later than all of this, and lie over it: they are what `names.rs` is about. Then stars came,
-    // which `stars.rs` is about.)
-    atlas.args(["--window", "--no-names", "--no-stars", "--size", size, "--tier", "1", "--time", &TIME.to_string()]);
+    // which `stars.rs` is about, and light and shadow on the ground, which `relief.rs` is about.)
+    atlas.args(["--window", "--no-names", "--no-stars", "--no-relief"]);
+    atlas.args(["--size", size, "--tier", "1", "--time", &TIME.to_string()]);
     atlas.args(["--lat", "45", "--lon", "5", "--alt", "4000000", "--pitch", "-60", "--script"]).arg(&path);
     for (option, file) in ground {
         atlas.arg(option);
