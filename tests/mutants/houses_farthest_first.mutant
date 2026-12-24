@@ -1,8 +1,0 @@
-# If there are too many tiles the nearest ones are left out.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p e2e --test street e2e_the_nearest_buildings_come_first
---- find
-partition_point(|(other, _)| *other <= far);
---- replace
-partition_point(|(other, _)| *other >= far);
---- end

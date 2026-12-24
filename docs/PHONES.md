@@ -38,7 +38,7 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 
 | when | what | before | now |
 |---|---|---|---|
-| 2026-12-24 | three [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, lines in sight without land | none |
+| 2026-12-24 | five [bugs of drivers](#driver-bugs-that-others-found-held-against-this-code) have nothing to strike at any more, and tests look for all of them | `x == 0` for an unsigned number in three places, five times `pow()`, twice `unpackUnorm4x8()`, lines in sight without land, a set with nothing in it | none |
 | 2026-12-24 | with northern lights the globe's program keeps 55 numbers at a time instead of 74, and all of them have room in registers | 148 cycles for a pixel on a Mali-G52, 186 on a G610 | 49 and 15 |
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
 | 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
@@ -153,7 +153,7 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 |---|---:|---:|---:|---:|---:|
 | `globe.frag` by day, tier 0 | 46.3; 1 | 14.0; 1 | 1,550; 16 | 1,538; 16 | 1,402; 16 |
 | the same without light and shadow on the ground | 41.2; 1 | 12.6; 1 | 1,391; 16 | 1,406; 16 | 1,233; 16 |
-| the same without the Moon | 31.1; 1 | 9.1; 1 | 1,162; 16 | 1,169; 16 | 1,018; 16 |
+| the same without the Moon | 31.2; 1 | 9.1; 1 | 1,157; 16 | 1,173; 16 | 1,035; 16 |
 | the same without Moon, planets and stars | 29.7; 1 | 8.7; 1 | 1,092; 12 | 1,132; 12 | 942; 12 |
 | `globe.frag` by day, tier 3 | 56.9; 1 | 17.7; 1 | 1,809; 19 | 1,791; 21 | 1,630; 19 |
 | `globe.frag` by day, without air | 32.0; 1 | 9.9; 1 | 1,108; 12 | 1,136; 12 | 1,006; 12 |
@@ -254,8 +254,6 @@ of them are, each from where it is made to where it is needed for the last time 
 | `name.frag` | 10 | 2, 2 | |
 | `name.turned.vert` | 17 | not tried | `name.vert` for a display that is turned, on Android |
 | `name.turned.frag` | 10 | not tried | `name.frag` for the same |
-| `house.vert` | @HV@ | not tried | |
-| `house.frag` | @HF@ | not tried | |
 
 **The limit is 20.** A program that keeps more is named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 Up to there every program that was tried has two threads. This line does not follow from anything. It was found by trying, with Mesa's compiler, 270 programs:
@@ -321,13 +319,16 @@ would break it:
 | Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too ([lines](parts/lines.md#budget-asserted-by-tests)) |
 | Adreno | `pow()` can crash the compiler (D) | None. The programs write `exp2(y * log2(x))`, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)). It costs the same: when it came, 24.46 cycles by day on a Mali-G52 instead of 24.50, and 2,018 instructions at night on an Adreno 618 instead of 2,017 |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | None. Three places in `land.vert` and `line.vert` ask for `x < 1u` now, and a test looks for others ([spirv](parts/spirv.md#tests)) |
+| Adreno 5xx | a descriptor set with nothing in it, between two others, crashes the driver (G) | None. There was one at every start, beside light and shadow on the ground, for programs without land or stars. A test looks at all that a start says to a driver ([drivers](DRIVERS.md#known-of-phones-drivers)) |
 | Adreno 5xx, or old | a colour mask of 0 is not always obeyed (P) | One, while land is counted. It stays (see below) |
 | Adreno | branches in loops, and large blocks, can crash the compiler (D) | Not known: `main` of `globe.frag`. Compile all tiers there early |
+| Mali | `unpackUnorm4x8()` and its relatives go wrong (D) | None. `globe.vert` does it by hand, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)) |
 | Mali, PowerVR | wrong conversions and branches; wrong `switch` (D) | Not known: `name.vert`, `land.vert`. No program for corners has a `switch` any more, not even one made of early returns, and a test looks for them ([spirv](parts/spirv.md#tests)) |
 
-D is [Dawn's list][dawn], P that of PPSSPP ([page][ppsspp-bugs], [source][ppsspp]). Dawn applies most to every version of a driver, so newer ones may be free
-of them. Not hit, and best kept so: two threads that compile at once (PowerVR), `discard` with the stencil on (Mali, Adreno), reading what the same part writes
-(Adreno, PowerVR), unsigned division (PowerVR), and dynamic rendering, which has faults on Mali before r52 and Adreno before 512.801 ([ANGLE][angle]).
+D is [Dawn's list][dawn], G [Godot's][godot], P that of PPSSPP ([page][ppsspp-bugs], [source][ppsspp]). Dawn and Godot apply most to every version of a
+driver, so newer ones may be free of them. Not hit, and best kept so: two threads that compile at once (PowerVR), `discard` with the stencil on (Mali,
+Adreno), reading what the same part writes (Adreno, PowerVR), unsigned division (PowerVR), and dynamic rendering, which has faults on Mali before r52 and
+Adreno before 512.801 ([ANGLE][angle]).
 
 **The colour mask of 0 stays** (`create_count_pipeline` in `layer.rs`). The bug was found where a [depth test
 fails](https://github.com/hrydgard/ppsspp/issues/10421). While land is counted no test can fail, and there is no program for pixels whose colour could be
@@ -360,6 +361,7 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 [dawn-times]: https://dawn.googlesource.com/dawn/+/14aabfca88e5956630dc96ce06ef0c8eefd4afe5
 [flutter]: https://github.com/flutter/flutter/tree/master/engine/src/flutter/impeller/renderer/backend/vulkan
 [fma]: https://community.arm.com/support-forums/f/graphics-gaming-and-vr-forum/55094/confusion-of-fp32-operations-per-cycle
+[godot]: https://raw.githubusercontent.com/godotengine/godot/master/drivers/vulkan/rendering_device_driver_vulkan.cpp
 [img]: https://docs.imgtec.com/performance-guides/graphics-recommendations/html/topics/introduction.html
 [khronos]: https://docs.vulkan.org/samples/latest/samples/performance/README.html
 [moc]: https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/accelerating-shader-programs-with-mali-offline-compiler-7

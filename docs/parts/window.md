@@ -121,7 +121,6 @@ are always the same.
 | V, B | rivers, borders on or off |
 | P | names of places on or off |
 | J | light and shadow on the ground on or off |
-| Y | buildings on or off, if `--buildings` says where some are |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |

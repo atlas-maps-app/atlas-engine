@@ -1,8 +1,0 @@
-# The Earth hides what is beyond the horizon as if that were at the viewer's feet.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p atlas_houses --lib the_earth_hides_what_no_ray_gets_to
---- find
-aside * (1.0 - 1.0 / far).max(0.0).sqrt()
---- replace
-aside * (1.0 - 1.0 / far).max(0.0)
---- end

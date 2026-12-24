@@ -94,7 +94,6 @@ fn frame_with(relief: u32, view: &View, features: Features, tier: u8, kp: f32, o
         sky: Sky { kp, seconds: 500.0 },
         land: Some(&World::with_lines().land),
         names: Some(&Named::shipped().chosen),
-        houses: None,
         moon: features.contains(Features::MOON).then(|| moon_ecef(NIGHT)),
         planets: if features.contains(Features::PLANETS) { &lights } else { &[] },
         stars: Some((sky::shipped(), to_ecef(NIGHT))),
@@ -201,8 +200,13 @@ fn e2e_nothing_changes_where_nothing_stands() {
                 assert_eq!(stats.pipelines_created > 0, first.pipelines_created > 0, "{what}");
             }
         }
-        // Of 260,000. (Halves show the last bit of it.)
-        let few = if output == OutputMode::LinearHdr { 2_600 } else { 100 };
+        // Of 260,000. (A step of 10 bits is a quarter of one of 8, so what is so little shows there four times as
+        // often. Halves show the last bit of it.)
+        let few = match output {
+            SDR => 100,
+            OutputMode::LinearHdr => 2_600,
+            _ => 400,
+        };
         if at_the_edge >= few {
             wrong.push(format!("{at_the_edge} pixels are different at the edges of lights on {output:?}"));
         }

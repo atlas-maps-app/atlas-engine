@@ -513,15 +513,14 @@ fn e2e_a_cube_is_made_for_what_is_done_with_it() {
     let layout = |bindings: &str| {
         format!("vkCreateDescriptorSetLayout(VkDevice#1, VkDescriptorSetLayoutCreateInfo {{ flags: 0, {bindings} }}, null, out)")
     };
+    // (There was one more, with nothing in it, for programs that have no land or no stars. Drivers of Adreno 5xx crash on
+    // such a one between two others: docs/DRIVERS.md.)
     same(
         "vkCreateDescriptorSetLayout",
-        &[
-            layout(&format!(
-                "bindingCount: 1, pBindings: [VkDescriptorSetLayoutBinding {{ binding: 0, descriptorType: {READ}, descriptorCount: 1, \
-                 stageFlags: {VK_SHADER_STAGE_FRAGMENT_BIT}, pImmutableSamplers: null }}]"
-            )),
-            layout("bindingCount: 0, pBindings: null"),
-        ],
+        &[layout(&format!(
+            "bindingCount: 1, pBindings: [VkDescriptorSetLayoutBinding {{ binding: 0, descriptorType: {READ}, descriptorCount: 1, \
+             stageFlags: {VK_SHADER_STAGE_FRAGMENT_BIT}, pImmutableSamplers: null }}]"
+        ))],
     );
     same(
         "vkCreateDescriptorPool",
@@ -542,8 +541,9 @@ fn e2e_a_cube_is_made_for_what_is_done_with_it() {
     let (filling, filled) = (VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     same("vkUpdateDescriptorSets", &[(1, filled), (2, filling), (3, filling)].map(write));
 
-    // A program has the cube as set 2. What is in the sets before it is somebody else's, or nothing at all.
-    for (others, [first, second]) in [([None; 2], [2, 2]), ([Some(&other), None], [3, 2]), ([None, Some(&other)], [2, 3])] {
+    // A program has the cube as set 2. What is in the sets before it is somebody else's. Where a program has nothing there could be
+    // a cube, too: its layout says so, for a driver has to hear something, and it takes no notice of a set that no program reads.
+    for (others, [first, second]) in [([None; 2], [1, 1]), ([Some(&other), None], [2, 1]), ([None, Some(&other)], [1, 2])] {
         // SAFETY: made above, and alive.
         let layout = unsafe { gpu.create_cube_layout(48, &cube, others) }.expect("a layout");
         let expected = format!(
@@ -681,8 +681,8 @@ fn e2e_a_cube_that_cannot_be_made_leaves_nothing_behind() {
         let made = gpu.create_cube(64, FORMAT, 4);
         assert_eq!(made.is_err(), failing.is_some(), "{failing:?}: {made:?}");
         if let Ok(cube) = made {
-            // The image, its view, four samplers, two layouts and a pool; and the texels of all mips.
-            assert_eq!((gpu.stats().live_objects, gpu.stats().live_allocations), (9, 1));
+            // The image, its view, four samplers, a layout and a pool; and the texels of all mips.
+            assert_eq!((gpu.stats().live_objects, gpu.stats().live_allocations), (8, 1));
             assert!(gpu.stats().live_bytes >= 6 * 2 * (64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1));
             assert!([0, 1, 2, 3].iter().all(|n| !cube.set(*n).is_null()) && [4, 7, 8, u32::MAX].iter().all(|n| cube.set(*n).is_null()));
             // SAFETY: made above, and nothing uses it.
@@ -692,6 +692,6 @@ fn e2e_a_cube_that_cannot_be_made_leaves_nothing_behind() {
         assert_eq!(gpu.stats(), GpuMemStats { peak_bytes: gpu.stats().peak_bytes, ..GpuMemStats::default() }, "{failing:?}");
         [before, during]
     });
-    // One about the image, eleven commands to load, four calls for the image, four samplers, two layouts, a pool, its sets.
-    assert_eq!(failed, 1 + 11 + 4 + 4 + 2 + 1 + 1);
+    // One about the image, eleven commands to load, four calls for the image, four samplers, a layout, a pool, its sets.
+    assert_eq!(failed, 1 + 11 + 4 + 4 + 1 + 1 + 1);
 }

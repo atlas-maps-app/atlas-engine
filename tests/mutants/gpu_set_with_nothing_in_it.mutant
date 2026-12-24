@@ -1,0 +1,12 @@
+# A program that reads the cube and has no land or no stars says to the driver that nothing is in those sets. Drivers of
+# Adreno 5xx crash on that (docs/DRIVERS.md), and with light and shadow on the ground it would be at every start.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it
+--- find
+        let [first, second] = others.map(|other| other.map_or(cube.set_layout, |other| other.set_layout));
+--- replace
+        let (l, mut nothing) = (self.l.expect("a cube was made with them"), VkDescriptorSetLayout::NULL);
+        // SAFETY: a valid device, and room for the handle. (It is never destroyed, which harms nobody here.)
+        unsafe { (l.vkCreateDescriptorSetLayout)(self.device, &VkDescriptorSetLayoutCreateInfo::new(), null(), &mut nothing) };
+        let [first, second] = others.map(|other| other.map_or(nothing, |other| other.set_layout));
+--- end

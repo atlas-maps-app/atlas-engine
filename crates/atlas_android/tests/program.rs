@@ -268,8 +268,7 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene =
-            Scene { sky, land: self.land, names: self.names, houses: None, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -851,6 +850,29 @@ fn e2e_on_android_stars_come_out_of_the_package() {
     activity.open(UPRIGHT);
     stage.shows(&activity, &picture(UPRIGHT, Features::ALL));
     assert_eq!(stage.said("no stars: stars.lights: the system cannot read it"), 1, "{:#?}", stage.phone.log());
+    stage.end(&activity);
+}
+
+/// Drivers of Adreno 5xx crash on a set with nothing in it between two others (docs/DRIVERS.md). So no driver ever hears of one
+/// from the whole program, whatever its parts have together. The land has three things in its set, and names, stars, and light
+/// and shadow have one each.
+#[test]
+fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
+    let _gpu = on_android();
+    let stage = Stage::with(STILL, shipped());
+    let journal = journal::record();
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    stage.rests();
+    let lines = journal.take();
+    drop(journal);
+    let things = |line: &String| -> u32 {
+        let (_, count) = line.split_once("bindingCount: ").expect("how many things are in it");
+        count.split(',').next().and_then(|count| count.parse().ok()).expect("a number")
+    };
+    let mut sets: Vec<u32> = lines.iter().filter(|line| line.starts_with("vkCreateDescriptorSetLayout(")).map(things).collect();
+    sets.sort_unstable();
+    assert_eq!(sets, [1, 1, 1, 3], "how many things are in each set, {:#?}", stage.phone.log());
     stage.end(&activity);
 }
 

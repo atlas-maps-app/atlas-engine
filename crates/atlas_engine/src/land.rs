@@ -298,9 +298,9 @@ impl LandLayer {
         }
         // (Only the same ones again and again are as many.) The other vertices of a frame
         // are three to cover land, three to cover ice, three for each packet or as many as it has stars,
-        // and those of names and of houses.
+        // and those of names.
         let packets: u64 = frame.packets().iter().map(|packet| u64::from(packet.vertex_count)).sum();
-        if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES + houses::MAX_VERTICES > u64::from(u32::MAX) {
+        if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
         if !self.has_ice && frame.draws_ice() {
@@ -328,26 +328,6 @@ impl LandLayer {
 
     pub fn framebuffer(&self, lines: bool, deep: bool, image: usize) -> VkFramebuffer {
         self.passes(deep)[lines as usize].framebuffers[image]
-    }
-
-    /// Lets the programs that are drawn from now on find the corners, the mask and the lines.
-    ///
-    /// # Safety
-    /// `cmd` is recording.
-    pub unsafe fn bind(&self, cmd: VkCommandBuffer) {
-        // SAFETY: per the contract above; the pointer references a live set, for which the layout was made.
-        unsafe {
-            (self.l.vkCmdBindDescriptorSets)(
-                cmd,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                self.bindings.layout,
-                0,
-                1,
-                &self.bindings.set,
-                0,
-                null(),
-            )
-        };
     }
 
     /// Records the making of the mask and the drawing of the lines, and goes on to the
@@ -385,7 +365,7 @@ impl LandLayer {
         // SAFETY: per the contract above; the pointers reference live objects; the
         // corners of a tile are inside the buffer.
         unsafe {
-            self.bind(cmd);
+            (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             // Lakes are counted together with the land, the other way round.
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
             let covering = if frame.draws_ice() { it.covering_first } else { it.covering };

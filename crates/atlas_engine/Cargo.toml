@@ -18,7 +18,6 @@ atlas_gpu.workspace = true
 atlas_frame.workspace = true
 atlas_geo.workspace = true
 atlas_globe.workspace = true
-atlas_houses.workspace = true
 atlas_land.workspace = true
 atlas_math.workspace = true
 atlas_measure.workspace = true

@@ -91,9 +91,9 @@ fn e2e_relief_costs_what_it_says() {
     // Drivers may round it up.
     assert!((image + buffer..image + buffer + 256 * 1024).contains(&bytes), "{bytes} bytes instead of {}", image + buffer);
     assert_eq!(with.live_allocations - bare.live_allocations, 2);
-    // The image and how it is seen, four samplers, of which kind the sets are that lead to it, and of which one that
-    // has nothing, and a pool of them; the buffer; and what programs find, without land and with it.
-    assert_eq!(with.live_objects - bare.live_objects, 2 + 4 + 2 + 1 + 1 + 2);
+    // The image and how it is seen, four samplers, of which kind the sets are that lead to it, and a pool of them; the
+    // buffer; and what programs find, without land and with it.
+    assert_eq!(with.live_objects - bare.live_objects, 2 + 4 + 1 + 1 + 1 + 2);
 
     let (mut frames, mut sent) = (0, 0);
     while eng.wanted_slopes().is_some() {
@@ -752,7 +752,9 @@ fn e2e_what_programs_with_relief_find_begins_as_without() {
             }
             came[part] = made();
         }
-        // With one set there is one each for the land and the stars by themselves, and with three there are those of relief.
+        // With one set there is one each for the land and the stars by themselves, and with three there are those of relief. Where one of
+        // these has no land or no stars, its own kind of set stands in their place. (That was one with nothing in it, and this test asked
+        // for it. Drivers of Adreno 5xx crash on such a one: docs/DRIVERS.md.)
         let only = |part: usize| {
             let alone: Vec<&String> = came[part].iter().filter(|(sets, _)| sets.len() == 1).map(|(sets, _)| &sets[0]).collect();
             let [one] = alone[..] else { panic!("{alone:?} instead of one layout with one set, in the order {order:?}") };
@@ -762,12 +764,12 @@ fn e2e_what_programs_with_relief_find_begins_as_without() {
         let all: Vec<&(Vec<String>, String)> = came.iter().flatten().collect();
         let mut ours: Vec<&[String]> = all.iter().filter(|(sets, _)| sets.len() == 3).map(|(sets, _)| &sets[..]).collect();
         let bare = ours.iter().find(|sets| sets[0] == sets[1]).unwrap_or_else(|| panic!("none without land and stars in {ours:?}"));
-        let (nothing, cube) = (&bare[0], &bare[2]);
-        let mut expected = [[nothing, nothing, cube], [land, nothing, cube], [nothing, stars, cube], [land, stars, cube]];
+        let cube = &bare[2];
+        let mut expected = [[cube, cube, cube], [land, cube, cube], [cube, stars, cube], [land, stars, cube]];
         ours.sort_unstable();
         expected.sort_unstable();
         assert!(ours.iter().zip(&expected).all(|(ours, expected)| ours.iter().eq(expected.iter().copied())), "{ours:?}, {expected:?}");
-        assert_eq!((ours.len(), BTreeSet::from([nothing, land, stars, cube]).len()), (4, 4), "in the order {order:?}");
+        assert_eq!((ours.len(), BTreeSet::from([land, stars, cube]).len()), (4, 3), "in the order {order:?}");
         assert!(all[0].1.contains("size: 128") && all.iter().all(|(_, constants)| *constants == all[0].1), "{all:?}");
         eng.set_land(None).unwrap();
         eng.set_stars(None).unwrap();

@@ -127,15 +127,6 @@ impl Gpu {
     /// A buffer with a copy of `words`, for shaders to read. In the
     /// GPU's own memory where the CPU can write to that.
     pub fn create_word_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
-        self.make_word_buffer(words, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
-    }
-
-    /// The same for words among which there are numbers of corners that triangles are made of.
-    pub fn create_mesh_buffer(&mut self, words: &[u32]) -> Result<HostBuffer, GpuError> {
-        self.make_word_buffer(words, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)
-    }
-
-    fn make_word_buffer(&mut self, words: &[u32], usage: u32) -> Result<HostBuffer, GpuError> {
         let size = size_of_val(words) as u64;
         if size == 0 {
             return Err(GpuError::InvalidArgument("a buffer must not be empty"));
@@ -143,7 +134,7 @@ impl Gpu {
         if size > self.info.max_storage_buffer as u64 {
             return Err(GpuError::InvalidArgument("a buffer larger than shaders can read"));
         }
-        let buffer = self.make_buffer(size, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)?;
+        let buffer = self.make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)?;
         // SAFETY: `mapped` points to `size` writable bytes that nobody else
         // knows of yet, aligned for any use; a submission makes what the host
         // wrote before it visible to the GPU.

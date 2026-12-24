@@ -1,12 +1,13 @@
-# A new framebuffer has the handle of one that is gone, and is taken for that one.
+# A new framebuffer has the number of one that is gone, and is taken for that one: so a pass seems to draw to what
+# was made for another.
 file: crates/atlas_vk/src/trace/order.rs
 killed-by: -p e2e --test order_stage e2e_a_pass_draws_only_to_what_was_made_for_it
 --- find
-            w.framebuffer_for((*out).0, (*info).renderPass.0);
-
+        self.set_part(("framebuffer", framebuffer), self.part_of(("render pass", pass)));
 --- replace
-            if w.part_of(("framebuffer", (*out).0)).alike.is_none() {
-                w.framebuffer_for((*out).0, (*info).renderPass.0);
-            }
-
+        let first = ("framebuffer of old", framebuffer);
+        if self.part_of(first).alike.is_none() {
+            self.set_part(first, self.part_of(("render pass", pass)));
+        }
+        self.set_part(("framebuffer", framebuffer), self.part_of(first));
 --- end

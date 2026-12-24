@@ -27,6 +27,7 @@ use atlas_vk::{
 };
 use e2e::land::World;
 use e2e::life::{SDR, above, calls, few_names, live, norway};
+use e2e::middle::pixels_by_their_middle;
 use e2e::names::Named;
 use e2e::reference::screen_ray;
 use e2e::relief::{Hills, Relief};
@@ -1043,6 +1044,7 @@ fn e2e_land_fits_a_size_that_is_learned_late() {
 #[test]
 fn e2e_depth_fits_a_size_that_is_learned_late() {
     let _gpu = on_android();
+    let _middle = pixels_by_their_middle();
     let (before, after) = ((96, 60), (120, 50));
     android::look(true);
     let mut off = engine(before.0, before.1, SDR);

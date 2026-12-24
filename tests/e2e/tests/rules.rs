@@ -8,7 +8,6 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
 use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
@@ -1773,10 +1772,11 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
 ///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
+/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`). Nor does one leave it to the
+/// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 15] = [
+    let programs: [(&str, &[u32], usize); 13] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1790,8 +1790,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("probe.frag", &PROBE_FRAG, 0),
         ("wall.vert", &WALL_VERT, 0),
         ("wall.frag", &WALL_FRAG, 0),
-        ("house.vert", &HOUSE_VERT, 0),
-        ("house.frag", &HOUSE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
@@ -1803,6 +1801,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
         assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
+        for packs in [glsl::PACK_SNORM_4X8, glsl::PACK_UNORM_4X8, glsl::UNPACK_SNORM_4X8, glsl::UNPACK_UNORM_4X8] {
+            assert_eq!(all.count_glsl(packs), 0, "{name} leaves four numbers in a word to the driver: GLSL.std.450 function {packs}");
+        }
     }
 }
 
@@ -1934,7 +1935,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1192,
         7,
     ),
-    (Features::PLANETS, 111, 0),
+    (Features::PLANETS, 114, 0),
     (
         Features::ALL
             .with(Features::AURORA)

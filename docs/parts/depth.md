@@ -154,7 +154,7 @@ themselves (`tests/e2e/src/middle.rs`).
 - **Without room for the images nothing stands**, until somebody says that there is room again. There is no smaller
   way to draw it, with one sample or half the size.
 - **The programs that a frame needs are twice as many** when frames with and without houses follow each other,
-  and they share the room for 34.
+  and they share the room for 32.
 
 [arm]: https://documentation-service.arm.com/documentation/101897/0304?lang=en&rev=0304-10
 [img]: https://docs.imgtec.com/performance-guides/graphics-recommendations/html/index.html

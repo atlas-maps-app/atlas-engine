@@ -174,8 +174,10 @@ void main() {
             // Nor behind the Earth. The Moon's sets as slowly as its lit part. (With air, too: what is said above of
             // a way through the ground lets a bright light shine for minutes after it has set.)
             comes *= clamp(0.5 - 0.5 * below / high, 0.0, 1.0);
-            // Eyes see no colour in what is faint.
-            vec3 color = mix(vec3(1.0), unpackUnorm4x8(look).xyz * 2.55, min(0.25 * most, 1.0)) / pc.cam_r.w;
+            // Eyes see no colour in what is faint. (There is a function for three of four such numbers. Some
+            // GPUs get it wrong: docs/DRIVERS.md.)
+            vec3 color = vec3(uvec3(look) >> uvec3(0, 8, 16) & 255u) / 100.0;
+            color = mix(vec3(1.0), color, min(0.25 * most, 1.0)) / pc.cam_r.w;
             float little = FAINTEST / most;
             float reach = -log(little); // the square of how far away there is no more than that
             // What is more than white. (Of a glare as faint as this nobody would see anything.)

@@ -64,10 +64,7 @@ read back and judged. Four kinds of judgement, in order of preference:
      distances measured in squares, and the lowest of slabs on walls and tracks.
    - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
      ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it.
-   - `street.rs`: what light comes from there, through the air of `atmosphere_reference.rs`, and so what
-     each of the four samples of a pixel may show, between a least and a most. The engine's pictures
-     are held against it.
+     against it, and the engine's pictures can be as soon as there are any.
    - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
      asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
@@ -233,7 +230,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 79 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+That is 78 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
 own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.

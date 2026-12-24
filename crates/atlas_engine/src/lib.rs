@@ -11,10 +11,10 @@
 //! Steady-state rendering performs no heap allocation, creates no Vulkan
 //! objects and uploads nothing but push constants; the tests assert it.
 //! The corners of the land's outlines are in the GPU's memory once and for all
-//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]), the stars
-//! ([`Engine::set_stars`]) and buildings ([`Engine::set_houses`]). The image that light and shadow on
-//! the ground come from is filled by the first frames ([`Engine::set_relief`]). The first frame in which
-//! something stands makes what that takes ([`Engine::set_depth`]), and [`Engine::prepare`] makes it before.
+//! ([`Engine::set_land`]), and so are the letters of names ([`Engine::set_names`]) and the stars
+//! ([`Engine::set_stars`]). The image that light and shadow on the ground come from is filled by the
+//! first frames ([`Engine::set_relief`]). The first frame in which something stands makes what that
+//! takes ([`Engine::set_depth`]), and [`Engine::prepare`] makes it before.
 //!
 //! # Safety boundary
 //!
@@ -38,7 +38,6 @@
 extern crate alloc;
 
 mod depth;
-mod houses;
 mod land;
 mod names;
 mod packed;
@@ -55,7 +54,6 @@ use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
-use atlas_houses::{Houses, Meshes};
 use atlas_land::{Corners, Land, with_pixels_around};
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
@@ -67,7 +65,6 @@ use core::ffi::c_void;
 use core::ptr::null;
 use core::time::Duration;
 use depth::DepthLayer;
-use houses::HouseLayer;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
 use relief::ReliefLayer;
@@ -82,18 +79,19 @@ pub use atlas_vk::trace as vulkan_trace;
 pub use atlas_vk::{Entry, in_bundle};
 pub use relief::{MAX_RELIEF_LEVELS, ReliefSize};
 
-/// Distinct pipelines kept alive: as many as one frame can need, one for each packet and two for
-/// houses, so that it never evicts one that it is itself using.
-pub const MAX_PIPELINES: usize = MAX_PACKETS + 2;
+/// Distinct pipelines kept alive. At least `MAX_PACKETS`, so one frame can
+/// never evict a pipeline it is itself using.
+pub const MAX_PIPELINES: usize = 32;
+const _: () = assert!(MAX_PIPELINES >= MAX_PACKETS);
 
 /// Surface targets: frames the CPU may hand over while the GPU still works
 /// on earlier ones. Offscreen frames are synchronous.
 pub const FRAMES_IN_FLIGHT: usize = 2;
 
 /// Evicted pipelines waiting for the frames that may still use them. One
-/// frame evicts at most `MAX_PIPELINES`, and every frame start releases the
+/// frame evicts at most `MAX_PACKETS`, and every frame start releases the
 /// ones from before, so this is never reached.
-const MAX_RETIRED: usize = MAX_PIPELINES * FRAMES_IN_FLIGHT;
+const MAX_RETIRED: usize = MAX_PACKETS * FRAMES_IN_FLIGHT;
 
 /// How long to wait for the GPU before reporting [`GpuError::Timeout`],
 /// unless [`Engine::set_frame_timeout`] says otherwise.
@@ -134,9 +132,6 @@ pub struct Scene<'a> {
     /// The names, if there are data. The engine has to have their letters
     /// ([`Engine::set_names`]).
     pub names: Option<&'a Names>,
-    /// Buildings, if there are data. The engine has to have their meshes
-    /// ([`Engine::set_houses`]).
-    pub houses: Option<&'a Houses>,
     /// Where the middle of the Moon is, in ECEF metres (`atlas_geo::moon`).
     pub moon: Option<DVec3>,
     /// The planets (`atlas_geo::planets`), or whatever else is a point of light.
@@ -207,10 +202,6 @@ pub fn build_frame_turned(frame: &mut Frame, view: &View, turn: Turn, scene: &Sc
     }
     if features.contains(Features::RELIEF) {
         frame.relief = scene.relief;
-    }
-    if let Some(houses) = scene.houses.filter(|_| features.contains(Features::BUILDINGS)) {
-        let moon = scene.moon.filter(|_| features.contains(Features::MOON)).map(|place| atlas_globe::moon::moonlight(view, place));
-        houses.emit(frame, image, moon, features, settings.output);
     }
     if scene.planets.is_empty() {
         features = features.without(Features::PLANETS);
@@ -322,9 +313,7 @@ pub struct SwapchainInfo {
 #[derive(Clone, Copy)]
 struct CachedPipeline {
     key: PipelineKey,
-    /// Which kind of pass it is for: the number of the part that draws what is seen, and whether something
-    /// stands there ([`LastPart`]).
-    subpass: u32,
+    /// It is for frames in which something stands.
     deep: bool,
     pipeline: VkPipeline,
     last_used: u64,
@@ -385,16 +374,6 @@ struct Timing {
 fn busy_ticks(begin: u64, end: u64, last_end: Option<u64>, mask: u64) -> u64 {
     let since = |t: u64| end.wrapping_sub(t) & mask;
     last_end.map_or(since(begin), |last| since(begin).min(since(last)))
-}
-
-/// The programs that a frame is drawn with: one for each packet, and those of its houses. Null where there is none.
-struct Resolved {
-    packets: [VkPipeline; MAX_PACKETS],
-    houses: houses::Programs,
-}
-
-impl Resolved {
-    const NONE: Self = Self { packets: [VkPipeline::NULL; MAX_PACKETS], houses: [VkPipeline::NULL; 2] };
 }
 
 /// What a swapchain has to be built anew for when it changes: width, height and
@@ -561,8 +540,6 @@ pub struct Engine {
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
     relief: Option<ReliefLayer>,
-    /// `None` while there are no houses, likewise.
-    houses: Option<HouseLayer>,
     /// `None` while no frame may have something that stands. Most of it waits for the first that does.
     depth: Option<DepthLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
@@ -602,7 +579,6 @@ impl Engine {
             names: None,
             stars: None,
             relief: None,
-            houses: None,
             depth: None,
             failed: false,
             gpu,
@@ -1155,8 +1131,7 @@ impl Engine {
             // (In its passes, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
         }
-        // (And those of all that draws in the passes of the land.)
-        self.forget_programs(|c| c.subpass > 0);
+        self.forget_programs(|c| atlas_globe::reads_land(&c.key));
         if let Some(stars) = &mut self.stars {
             stars.part(&mut self.gpu);
         }
@@ -1262,37 +1237,7 @@ impl Engine {
         stars.destroy(&mut self.gpu);
     }
 
-    /// Gives the engine houses (`atlas_houses::Maker`), of whose meshes it keeps a copy in the GPU's memory,
-    /// or takes them away. Only an engine that has houses renders frames with some of them, and it has to
-    /// have depth ([`set_depth`](Self::set_depth)). Without any (as an engine starts) nothing of them
-    /// exists: no buffer, no program.
-    ///
-    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from
-    /// then on there are none.
-    pub fn set_houses(&mut self, meshes: Option<&Meshes>) -> Result<(), GpuError> {
-        if self.failed {
-            return Err(GpuError::Failed);
-        }
-        if self.houses.is_some() {
-            self.start_clock();
-            self.wait_for_all(&mut 0)?;
-            self.destroy_retired(u64::MAX);
-            self.drop_houses();
-        }
-        if let Some(meshes) = meshes {
-            self.houses = Some(HouseLayer::new(&mut self.gpu, meshes)?);
-        }
-        Ok(())
-    }
-
-    /// Destroys the houses and their programs. No frame in flight uses any of that.
-    fn drop_houses(&mut self) {
-        let Some(mut houses) = self.houses.take() else { return };
-        self.forget_programs(|c| c.key.shader == atlas_houses::SHADER_ID);
-        houses.destroy(&mut self.gpu);
-    }
-
-    /// Destroys these programs. No frame in flight uses them.
+    /// Destroys these programs of the globe. No frame in flight uses them.
     fn forget_programs(&mut self, these: fn(&CachedPipeline) -> bool) {
         for slot in &mut self.pipelines {
             if let Some(c) = slot.take_if(|c| these(c)) {
@@ -1303,11 +1248,9 @@ impl Engine {
         }
     }
 
-    /// The layout that a program is made for, and drawn with. The engine has what the program reads.
+    /// The layout that the globe's program is made for, and drawn with. The engine has what the
+    /// program reads.
     fn layout_for(&self, key: &PipelineKey) -> VkPipelineLayout {
-        if let Some(houses) = self.houses.as_ref().filter(|_| key.shader == atlas_houses::SHADER_ID) {
-            return houses.bindings.layout;
-        }
         let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
         let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
         match (&self.relief, stars) {
@@ -1361,18 +1304,17 @@ impl Engine {
         self.depth.as_ref().filter(|_| deep).map_or(self.render_pass, |depth| depth.pass)
     }
 
-    /// Returns the pipeline for `key`, creating it on first use. `to`: where it draws.
+    /// Returns the pipeline for `key`, creating it on first use. `deep`: for a frame in
+    /// which something stands.
     ///
     /// The caller has checked the packet the key belongs to with its part's
-    /// `check_packet`, or the houses, so its settings are valid, and that there is land if it
-    /// draws with that, which is what `to` is for then, that there are stars, and light and
-    /// shadow on the ground.
-    fn pipeline_for(&mut self, key: &PipelineKey, to: LastPart, stats: &mut FrameStats) -> Result<VkPipeline, GpuError> {
+    /// `check_packet`, so its settings are valid, and that there is land if it
+    /// draws with that, that there are stars, light and shadow on the ground, and a pass with depth.
+    fn pipeline_for(&mut self, key: &PipelineKey, deep: bool) -> Result<(VkPipeline, bool), GpuError> {
         let now = self.frame_index;
-        let LastPart { pass, subpass, deep, .. } = to;
-        if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key && (c.subpass, c.deep) == (subpass, deep)) {
+        if let Some(c) = self.pipelines.iter_mut().flatten().find(|c| c.key == *key && c.deep == deep) {
             c.last_used = now;
-            return Ok(c.pipeline);
+            return Ok((c.pipeline, false));
         }
         let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
         let (vert, frag) = programs(key, &mut room)?;
@@ -1395,32 +1337,30 @@ impl Engine {
             }
         };
         let layout = self.layout_for(key);
+        let (render_pass, subpass) = match &self.land {
+            Some(land) if atlas_globe::reads_land(key) => {
+                land.pass(Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(key, line)), deep)
+            }
+            _ => (self.pass_without_land(deep), 0),
+        };
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
         // `main`, use only the push-constant block of that layout, and the mask,
         // the lines, the stars and the image of slopes if the key says so (then there
-        // are some, see above), or the meshes of houses, and write one colour. Cut in any
-        // way they are valid (`xtask shaders` asks `spirv-val`), and `check_packet`
-        // accepted the settings (see above).
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass: pass, subpass, deep };
-        let pipeline = unsafe {
-            if key.shader == atlas_houses::SHADER_ID {
-                self.gpu.create_standing_pipeline(&desc)
-            } else if atlas_globe::draws_points(key) {
-                self.gpu.create_brightest_pipeline(&desc)
-            } else {
-                self.gpu.create_screen_pipeline(&desc)
-            }
-        }?;
-        self.pipelines[slot] = Some(CachedPipeline { key: *key, subpass, deep, pipeline, last_used: now });
-        stats.pipelines_created += 1;
-        Ok(pipeline)
+        // are some, see above), and write one colour. Cut in any way they are valid
+        // (`xtask shaders` asks `spirv-val`), and `check_packet` accepted the settings
+        // (see above).
+        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass, deep };
+        let points = atlas_globe::draws_points(key);
+        let pipeline = unsafe { if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) } }?;
+        self.pipelines[slot] = Some(CachedPipeline { key: *key, deep, pipeline, last_used: now });
+        Ok((pipeline, true))
     }
 
-    /// Checks every packet of `frame` and finds its pipeline, and those of its houses. Nothing of a
+    /// Checks every packet of `frame` and finds its pipeline. Nothing of a
     /// frame reaches Vulkan before this has accepted all of it.
-    fn resolve_pipelines(&mut self, frame: &Frame, out: &mut Resolved, stats: &mut FrameStats) -> Result<(), GpuError> {
+    fn resolve_pipelines(&mut self, frame: &Frame, out: &mut [VkPipeline; MAX_PACKETS], stats: &mut FrameStats) -> Result<(), GpuError> {
         for packet in frame.packets() {
             match packet.key.shader {
                 atlas_globe::SHADER_ID => atlas_globe::check_packet(packet).map_err(GpuError::InvalidArgument)?,
@@ -1451,9 +1391,6 @@ impl Engine {
         if is_named {
             self.names.as_ref().ok_or(GpuError::FrameMismatch)?.check(frame)?;
         }
-        if !frame.drawn_houses().is_empty() {
-            self.houses.as_ref().ok_or(GpuError::FrameMismatch)?.check(frame)?;
-        }
         if frame.deep {
             stats.pipelines_created += self.make_deep_pass(frame)?;
         }
@@ -1462,15 +1399,10 @@ impl Engine {
             // SAFETY: the engine's own live pass, or one of the land's.
             stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
         }
-        for (slot, packet) in out.packets.iter_mut().zip(frame.packets()) {
-            *slot = self.pipeline_for(&packet.key, to, stats)?;
-        }
-        let houses = self.houses.as_ref().filter(|_| !frame.drawn_houses().is_empty());
-        let keys = houses.map_or([None; 2], |houses| houses.keys(frame));
-        for (slot, key) in out.houses.iter_mut().zip(keys) {
-            if let Some(key) = key {
-                *slot = self.pipeline_for(&key, to, stats)?;
-            }
+        for (slot, packet) in out.iter_mut().zip(frame.packets()) {
+            let (pipeline, created) = self.pipeline_for(&packet.key, frame.deep)?;
+            *slot = pipeline;
+            stats.pipelines_created += created as u32;
         }
         Ok(())
     }
@@ -1846,16 +1778,14 @@ impl Engine {
             return if is_offscreen { Err(GpuError::FrameMismatch) } else { Ok(0) };
         }
         let kept = self.pipelines.iter().flatten().filter(|c| c.last_used == self.frame_index).count();
-        let houses = if frame.drawn_houses().is_empty() { 0 } else { 2 };
-        if kept + frame.packets().len() + houses > MAX_PIPELINES {
+        if kept + frame.packets().len() > MAX_PIPELINES {
             return Ok(0);
         }
         self.start_clock();
         let mut stats = FrameStats::default();
         // (An offscreen frame that timed out may still use a program that makes room for another.)
         let waited = if is_offscreen { self.wait_slot(0, &mut 0) } else { Ok(()) };
-        let mut found = Resolved::NONE;
-        let made = waited.and_then(|()| self.resolve_pipelines(frame, &mut found, &mut stats));
+        let made = waited.and_then(|()| self.resolve_pipelines(frame, &mut [VkPipeline::NULL; MAX_PACKETS], &mut stats));
         self.settle(made)?;
         Ok(stats.pipelines_created)
     }
@@ -1877,7 +1807,7 @@ impl Engine {
         self.wait_slot(0, blocked_ns)?;
         self.frame_index += 1;
         self.let_depth_rest();
-        let mut resolved = Resolved::NONE;
+        let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
         if frame.deep {
             self.make_deep_images(frame)?;
@@ -1949,7 +1879,7 @@ impl Engine {
         let (w, swapchain, on_a_phone) = (p.w, p.swapchain, p.turns());
 
         // Everything that can fail on its own happens before an image is taken.
-        let mut resolved = Resolved::NONE;
+        let mut resolved = [VkPipeline::NULL; MAX_PACKETS];
         self.resolve_pipelines(frame, &mut resolved, stats)?;
         if frame.deep {
             self.make_deep_images(frame)?;
@@ -2138,13 +2068,20 @@ impl Engine {
         }
     }
 
-    /// Records the render pass with the land, the houses and every packet of `frame`.
+    /// Records the render pass with the land and every packet of `frame`.
     ///
     /// # Safety
     /// `cmd` is recording; the target has an image number `image`, with a
-    /// framebuffer; `resolve_pipelines` accepted `frame`, and `resolved` holds
-    /// the live pipelines that it found.
-    unsafe fn record_pass(&self, cmd: VkCommandBuffer, image: usize, frame: &Frame, resolved: &Resolved, stats: &mut FrameStats) {
+    /// framebuffer; `resolve_pipelines` accepted `frame` and `resolved[i]` is
+    /// the live pipeline it found for packet `i`.
+    unsafe fn record_pass(
+        &self,
+        cmd: VkCommandBuffer,
+        image: usize,
+        frame: &Frame,
+        resolved: &[VkPipeline; MAX_PACKETS],
+        stats: &mut FrameStats,
+    ) {
         let d = self.gpu.fns();
         let extent = VkExtent2D { width: self.width, height: self.height };
         // If nothing on the ground is drawn it is the pass without the land's images, and without
@@ -2206,16 +2143,9 @@ impl Engine {
             if let Some((land, (shared, _))) = &around {
                 land.record(d, cmd, frame, shared, || show(picture), stats);
             }
-            if let Some(houses) = self.houses.as_ref().filter(|_| !frame.drawn_houses().is_empty()) {
-                houses.record(d, cmd, &resolved.houses, frame, stats);
-                if let Some(land) = land {
-                    // The globe reads the mask, and the houses' meshes have taken its place.
-                    land.bind(cmd);
-                }
-            }
 
             let (mut bound, mut layout) = (VkPipeline::NULL, VkPipelineLayout::NULL);
-            for (packet, &pipeline) in frame.packets().iter().zip(&resolved.packets) {
+            for (packet, &pipeline) in frame.packets().iter().zip(resolved) {
                 if pipeline != bound {
                     (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
                     (bound, layout) = (pipeline, self.layout_for(&packet.key));
@@ -2437,7 +2367,6 @@ impl Drop for Engine {
         self.drop_land();
         self.drop_names();
         self.drop_stars();
-        self.drop_houses();
         // SAFETY: every handle is the engine's own, null or live, and is
         // destroyed exactly once here; the device is idle; users are
         // destroyed before what they use (pipelines before layout and pass;
@@ -2481,18 +2410,14 @@ impl Drop for Engine {
 /// gets the parts that are on and never hears of the others: a program that
 /// cannot be cut down to them is an error.
 fn programs<'r>(key: &PipelineKey, room: &'r mut [u32]) -> Result<(&'r [u32], &'r [u32]), GpuError> {
-    let settings = &key.spec[..key.spec_len as usize];
-    match key.shader {
-        atlas_globe::SHADER_ID => cut(&packed::whole(&packed::GLOBE_VERT)?, &packed::whole(&packed::GLOBE_FRAG)?, settings, room),
-        atlas_houses::SHADER_ID => cut(&packed::whole(&packed::HOUSE_VERT)?, &packed::whole(&packed::HOUSE_FRAG)?, settings, room),
-        _ => Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
-    }
-}
-
-fn cut<'r>(vert: &[u32], frag: &[u32], settings: &[u32], room: &'r mut [u32]) -> Result<(&'r [u32], &'r [u32]), GpuError> {
+    let (vert, frag) = match key.shader {
+        atlas_globe::SHADER_ID => (packed::whole(&packed::GLOBE_VERT)?, packed::whole(&packed::GLOBE_FRAG)?),
+        _ => return Err(GpuError::InvalidArgument("a packet names a program that does not exist")),
+    };
     let (for_vert, for_frag) = room.split_at_mut(vert.len());
-    let vert = atlas_spirv::cut(vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
-    let frag = atlas_spirv::cut(frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
+    let settings = &key.spec[..key.spec_len as usize];
+    let vert = atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 }
 

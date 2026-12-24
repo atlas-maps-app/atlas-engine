@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test depth e2e_depth_costs_what_it_says
 --- find
-find(|c| c.key == *key && (c.subpass, c.deep) == (subpass, deep))
+find(|c| c.key == *key && c.deep == deep)
 --- replace
-find(|c| c.key == *key && c.subpass == subpass)
+find(|c| c.key == *key)
 --- end

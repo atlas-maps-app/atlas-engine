@@ -1,8 +1,0 @@
-# A frame with houses that the engine does not have is drawn with those that it has.
-file: crates/atlas_engine/src/houses.rs
-killed-by: -p e2e --test houses_life e2e_a_frame_with_other_buildings_is_refused
---- find
-if frame.houses.id != self.id {
---- replace
-if frame.houses.id == 0 && self.id != 0 {
---- end

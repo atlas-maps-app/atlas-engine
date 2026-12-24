@@ -2310,7 +2310,17 @@ tests/e2e/tests/relief.rs::<helpers> @ e5d7d0e023206ed8
 tests/e2e/tests/relief_life.rs::<helpers> @ bc7995385fd2c8fd
 tests/e2e/tests/rules.rs::<helpers> @ 1e734f7253bb528d
 tests/e2e/tests/turned.rs::<helpers> @ 4c491cb04c6dd19c
+crates/atlas_app/src/relief.rs::the_first_picture_has_light_and_shadow @ 7810456ae76c56fa
 tests/e2e/tests/land.rs::e2e_a_coast_right_below_the_viewer_is_a_line @ 289d37a35b5d58e8
+crates/atlas_android/tests/program.rs::e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it @ 9f81406bbf275ba9
+crates/atlas_gpu/tests/cube.rs::e2e_a_cube_is_made_for_what_is_done_with_it @ 5aa9e7a464321e00
+crates/atlas_gpu/tests/cube.rs::e2e_a_cube_that_cannot_be_made_leaves_nothing_behind @ 2708ead829efd7f8
+tests/e2e/tests/order_stage.rs::e2e_a_pass_draws_only_to_what_was_made_for_it @ 388fc812d121a05f
+tests/e2e/tests/relief_life.rs::e2e_relief_costs_what_it_says @ a0c7cbeb2869ec3f
+tests/e2e/tests/relief_life.rs::e2e_what_programs_with_relief_find_begins_as_without @ 9c9addbe5bac7c43
+tests/e2e/tests/rules.rs::e2e_no_program_leaves_an_angle_to_the_driver @ 329971ac054dd2a3
+tests/e2e/tests/turned.rs::e2e_land_fits_a_size_that_is_learned_late @ 3642e8dd5a5c5b70
+tests/e2e/src/spirv.rs::<helpers> @ cfe1753c022440eb
 tests/e2e/src/registers.rs::each_half_of_a_program_for_corners_keeps_what_it_needs_itself @ 3526a8cf4427673b
 tests/e2e/src/registers.rs::what_is_handed_on_is_kept_from_where_it_is_no_constant @ c02ef67146ca3479
 tests/e2e/src/registers.rs::what_this_does_not_know_is_an_error @ 20a4d21f040d1c33
@@ -2333,7 +2343,7 @@ tests/e2e/src/sky.rs::<helpers> @ a1b6a8fd232fea5f
 tests/e2e/tests/glare.rs::<helpers> @ 4646b12b2e01aa8e
 tests/e2e/tests/planets.rs::<helpers> @ 56e7ac7eb5f1d4bb
 tests/e2e/tests/registers.rs::<helpers> @ 3d5a712bdb2f94f4
-tests/e2e/tests/rules.rs::<helpers> @ 78c348b27c3e11a6
+tests/e2e/tests/rules.rs::<helpers> @ ed02bc5377aae27f
 crates/atlas_geo/tests/sun.rs::sun_keeps_to_its_way_within_five_seconds_of_arc @ 07e68e1072a3035b
 crates/atlas_geo/tests/sun.rs::the_reference_stands_where_the_sun_is_published_to_stand @ 6ca98179446bf870
 tests/e2e/tests/moon.rs::e2e_an_eclipse_is_not_total_at_the_edge_of_where_it_was @ 1431d359ad5f69ce
@@ -2405,3 +2415,8 @@ tests/e2e/src/probe_gen.rs::<helpers> @ 378d3e2c0cec6094
 tests/e2e/src/reference.rs::<helpers> @ 4b28740a8d2aec30
 tests/e2e/tests/depth.rs::<helpers> @ 12f21538eba2da0b
 tests/e2e/tests/rules.rs::<helpers> @ d7df972c5ab22907
+tests/e2e/tests/depth.rs::e2e_nothing_changes_where_nothing_stands @ c5abb253a6b7eee0
+tests/e2e/tests/rules.rs::e2e_no_program_leaves_an_angle_to_the_driver @ 962e1c100c81626b
+tests/e2e/tests/turned.rs::e2e_depth_fits_a_size_that_is_learned_late @ 1109ab94f4d0e82a
+tests/e2e/tests/rules.rs::<helpers> @ efee198f8405578e
+tests/e2e/tests/turned.rs::<helpers> @ 5913640532387e1e
