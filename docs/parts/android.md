@@ -224,8 +224,11 @@ present with `VK_SUBOPTIMAL_KHR`, from Android 10 on. Then the engine asks the s
 a new swapchain before the next frame. One picture is turned by the system meanwhile.
 
 **The size that a surface says may be old** (above). After it has made a swapchain the engine
-asks once more, so that a program that only calls `resize` gets there as well, one picture later. On a
-Redmi 9A that does not help: [PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
+asks once more, so that a program that only calls `resize` gets there as well, one picture later. What
+the land needs for each pixel is made for that one picture, too: without it the picture would be refused,
+and the program would take the land away for good. (Here that takes a window that changes in the moment
+between its new surface and the first picture on it.) On a Redmi 9A it does not help to ask again:
+[PPSSPP](https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp)
 has found that its surface says at once how the display is turned, but keeps the size of before. Here
 another size is another surface, so nobody listens to the old one. A test plays such a phone.
 

@@ -823,6 +823,29 @@ fn e2e_on_android_stars_come_out_of_the_package() {
     stage.end(&activity);
 }
 
+/// Drivers of Adreno 5xx crash on a set with nothing in it between two others (docs/DRIVERS.md). So no driver ever hears of one
+/// from the whole program, whatever its parts have together. The land has three things in its set, and names, stars, and light
+/// and shadow have one each.
+#[test]
+fn e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it() {
+    let _gpu = on_android();
+    let stage = Stage::with(STILL, shipped());
+    let journal = journal::record();
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    stage.rests();
+    let lines = journal.take();
+    drop(journal);
+    let things = |line: &String| -> u32 {
+        let (_, count) = line.split_once("bindingCount: ").expect("how many things are in it");
+        count.split(',').next().and_then(|count| count.parse().ok()).expect("a number")
+    };
+    let mut sets: Vec<u32> = lines.iter().filter(|line| line.starts_with("vkCreateDescriptorSetLayout(")).map(things).collect();
+    sets.sort_unstable();
+    assert_eq!(sets, [1, 1, 1, 3], "how many things are in each set, {:#?}", stage.phone.log());
+    stage.end(&activity);
+}
+
 /// Android ends an activity and makes another one in its place: because of another wallpaper, because
 /// people want everything to be larger, or, while they look at something else, because it needs the
 /// memory, and then the whole process ends. They come back to where they were.

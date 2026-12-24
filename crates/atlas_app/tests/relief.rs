@@ -305,9 +305,9 @@ fn e2e_window_switches_the_relief() {
     // (In the end there are programs that draw the globe without land, besides.)
     assert_eq!(there[3][..2], without[..2], "{there:?}");
     // They are on show from the first picture on. So there is one program that draws the globe here, as without them, and
-    // what is more is the image and what belongs to it.
+    // what is more is the image and what belongs to it. (That was 11 objects as long as a layout with nothing in it was one.)
     let more: Vec<u64> = there[0].iter().zip(&without).map(|(with, without)| with - without).collect();
-    assert!((16_777_212..17 << 20).contains(&more[0]) && more[1..] == [1, 11], "{more:?} in {there:?}");
+    assert!((16_777_212..17 << 20).contains(&more[0]) && more[1..] == [1, 10], "{more:?} in {there:?}");
     // The key brings as much. (And there is a program for a globe without land.)
     assert_eq!(there[2], [there[0][0], there[0][1], there[0][2] + 1], "{there:?}");
 }

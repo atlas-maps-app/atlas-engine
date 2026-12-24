@@ -63,4 +63,5 @@ Every other workflow of this repository may only read. This one has to write, so
   unchangeable. That is a setting of the owner.)
 - The programs are made with the compiler that GitHub's machines have on that day, and the log says which. They are
   not the same byte for byte as those of another machine.
-- On Linux a program needs a system that is about as new as the one it was made on.
+- On Linux a program needs a system that is not much older than the one it was made on. The `README.txt` says which
+  version of glibc: made on Ubuntu 24.04 it is 2.35, which Ubuntu 22.04 and Debian 12 have.

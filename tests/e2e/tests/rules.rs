@@ -1896,7 +1896,8 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// The aurora's three arc cosines are left. They only say whether a ray comes near the oval at all, with
 /// half a degree to spare on either side.
 ///
-/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`).
+/// Nor has any program a `pow`: compilers of some Adreno GPUs crash on it (`docs/DRIVERS.md`). Nor does one leave it to the
+/// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
     let programs: [(&str, &[u32], usize); 11] = [
@@ -1922,6 +1923,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
             assert_eq!(all.count_glsl(angle), may, "{name} asks the driver for an angle: GLSL.std.450 function {angle}");
         }
         assert_eq!(all.count_glsl(glsl::POW), 0, "{name} has a pow(): GLSL.std.450 function {}", glsl::POW);
+        for packs in [glsl::PACK_SNORM_4X8, glsl::PACK_UNORM_4X8, glsl::UNPACK_SNORM_4X8, glsl::UNPACK_UNORM_4X8] {
+            assert_eq!(all.count_glsl(packs), 0, "{name} leaves four numbers in a word to the driver: GLSL.std.450 function {packs}");
+        }
     }
 }
 

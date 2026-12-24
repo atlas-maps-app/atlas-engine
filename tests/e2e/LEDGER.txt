@@ -2319,3 +2319,14 @@ xtask/src/release.rs::an_archive_has_everything_and_its_program_has_drawn @ 7cda
 xtask/src/release.rs::an_archive_that_is_not_right_is_refused @ 2ef7e0856807c483
 xtask/src/release.rs::options_that_nobody_knows_are_refused @ 2f12f4f7ccf36e71
 tests/e2e/tests/rules.rs::<helpers> @ daaa080227532bfc
+crates/atlas_android/tests/program.rs::e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it @ 9f81406bbf275ba9
+crates/atlas_app/tests/relief.rs::e2e_window_switches_the_relief @ f81b3ea04e448236
+crates/atlas_gpu/tests/cube.rs::e2e_a_cube_is_made_for_what_is_done_with_it @ 5aa9e7a464321e00
+crates/atlas_gpu/tests/cube.rs::e2e_a_cube_that_cannot_be_made_leaves_nothing_behind @ 2708ead829efd7f8
+tests/e2e/tests/order_stage.rs::e2e_a_pass_draws_only_to_what_was_made_for_it @ 388fc812d121a05f
+tests/e2e/tests/relief_life.rs::e2e_relief_costs_what_it_says @ a0c7cbeb2869ec3f
+tests/e2e/tests/relief_life.rs::e2e_what_programs_with_relief_find_begins_as_without @ 9c9addbe5bac7c43
+tests/e2e/tests/rules.rs::e2e_no_program_leaves_an_angle_to_the_driver @ 329971ac054dd2a3
+tests/e2e/tests/turned.rs::e2e_land_fits_a_size_that_is_learned_late @ 3642e8dd5a5c5b70
+xtask/src/release.rs::a_program_says_which_system_it_needs @ b938c817d6781468
+tests/e2e/src/spirv.rs::<helpers> @ cfe1753c022440eb

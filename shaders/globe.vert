@@ -98,8 +98,8 @@ void main() {
         v_glare = vec4(0.0);
         vec3 to = pc.point + 1e-18; // (so that it is a direction without a point, too)
         float most = length(pc.point);
-        vec4 look = unpackUnorm4x8(pc.look);
-        float fine = 255.0 / 15.0 * look.w; // so many pixels look like one of an ordinary screen
+        uint look = pc.look;
+        float fine = float(look >> 24) / 15.0; // so many pixels look like one of an ordinary screen
         if (F_STARS) {
             if (gl_VertexIndex > 2) {
                 uvec4 it = star[gl_VertexIndex / 3 - 1];
@@ -108,7 +108,7 @@ void main() {
                 to = uintBitsToFloat(it.xyz);
                 float light = length(to);
                 to += cross(turn.xyz, cross(turn.xyz, to) + turn.w * to) * (2.0 / fine);
-                look = unpackUnorm4x8(it.w);
+                look = it.w;
                 float pixel = fine * pc.cam_u.w;
                 // As atlas_globe::points does it for planets.
                 float z = dot(to, front) / light;
@@ -148,8 +148,10 @@ void main() {
         // (The fragment stage knows better what the air does to the light itself, and of which pixels
         // the Earth takes it. Here it is about glare, and about what certainly nobody sees.)
         if (most * comes.x > FAINTEST) {
-            // Eyes see no colour in what is faint.
-            vec3 color = mix(vec3(1.0), look.xyz * 2.55, min(0.25 * most, 1.0)) / pc.cam_r.w;
+            // Eyes see no colour in what is faint. (There is a function for three of four such numbers. Some
+            // GPUs get it wrong: docs/DRIVERS.md.)
+            vec3 color = vec3(uvec3(look) >> uvec3(0, 8, 16) & 255u) / 100.0;
+            color = mix(vec3(1.0), color, min(0.25 * most, 1.0)) / pc.cam_r.w;
             v_light = vec4(color * most, FAINTEST / most);
             float reach = -log(v_light.w); // the square of how far away there is as little
             // Behind the Earth, the sun and the Moon there is no light, and no glare. (With air, too: what

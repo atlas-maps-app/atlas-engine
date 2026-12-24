@@ -27,7 +27,8 @@
 //! The size of every image is noted as well, for nothing may be drawn beyond
 //! one, and no driver has to say so if something is. So is what each pass is made
 //! of: a program draws only in the part it was made for of a pass like the one it
-//! was made for. (Both are easy to mix up when there are several passes and one of
+//! was made for, and a pass draws only to a framebuffer that was made for one like
+//! it. (All of it is easy to mix up when there are several passes and one of
 //! them is made again. The picture is right all the same on many drivers.)
 //!
 //! Not watched: image layouts, memory barriers, query pools, anything on several
@@ -364,6 +365,11 @@ impl Watch {
         self.forget(whole);
     }
 
+    /// `framebuffer` was made for `pass`, and may be drawn to by all that are like that one.
+    pub fn framebuffer_for(&mut self, framebuffer: Handle, pass: Handle) {
+        self.set_part(("framebuffer", framebuffer), self.part_of(("render pass", pass)));
+    }
+
     /// `framebuffer` was made for `view`.
     pub fn framebuffer_of(&mut self, framebuffer: Handle, view: Handle) {
         self.need(("framebuffer", framebuffer), 0, ("image view", view));
@@ -425,10 +431,17 @@ impl Watch {
         self.set_part(("pipeline", pipeline), Part { index, ..self.part_of(("render pass", pass)) });
     }
 
-    /// `vkCmdBeginRenderPass`.
-    pub fn enter(&mut self, command: Handle, pass: Handle) {
+    /// `vkCmdBeginRenderPass`. (What nobody has told is not judged here either.)
+    pub fn enter(&mut self, command: Handle, pass: Handle, framebuffer: Handle) {
+        let [here, there] = [("render pass", pass), ("framebuffer", framebuffer)].map(|object| self.part_of(object));
+        if framebuffer == 0 {
+            self.broken("vkCmdBeginRenderPass without a framebuffer".into());
+        } else if here.alike.is_some() && there.alike.is_some() && here.alike != there.alike {
+            self.broken("vkCmdBeginRenderPass draws to a framebuffer that was made for a pass unlike this one".into());
+        }
         self.uses(command, "render pass", pass);
-        self.set_part(("command buffer", command), self.part_of(("render pass", pass)));
+        self.uses(command, "framebuffer", framebuffer);
+        self.set_part(("command buffer", command), here);
     }
 
     /// `vkCmdNextSubpass`.
@@ -1006,6 +1019,7 @@ unsafe extern "system" fn create_framebuffer(
             let size = [(*info).width, (*info).height];
             let mut w = watch();
             w.sized(("framebuffer", (*out).0), size);
+            w.framebuffer_for((*out).0, (*info).renderPass.0);
             for view in views.iter() {
                 w.framebuffer_of((*out).0, view);
                 w.fits("a framebuffer", size, ("image view", view));
@@ -1218,8 +1232,7 @@ unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *con
         let mut w = watch();
         let end = [far_end(area.offset.x, area.extent.width), far_end(area.offset.y, area.extent.height)];
         w.fits("a render area", end, ("framebuffer", framebuffer.0));
-        w.enter(command(cmd), pass.0);
-        w.uses(command(cmd), "framebuffer", framebuffer.0);
+        w.enter(command(cmd), pass.0, framebuffer.0);
         drop(w);
         (next().vkCmdBeginRenderPass)(cmd, info, contents);
     }

@@ -210,7 +210,7 @@ left is, the program for the corners has said, once for all pixels. The numbers 
 |---|---|
 | the image, four levels | 16,777,212 bytes; with three 4.2 MB, with five 67 MB |
 | the buffer, until the image is full | 174,768 bytes for four tiles that come with a frame, 262,152 for six, and 32,768 more for each beyond these; three times as much in a window, where two frames are under way while the next one is written |
-| Vulkan objects | 10, and two allocations: the image and its view, four samplers, two kinds of sets and a pool of them, and the buffer. And what programs find: one more without land and stars, two with one of them, and four with both. When the image is full the buffer goes, with its memory |
+| Vulkan objects | 9, and two allocations: the image and its view, four samplers, the layout of the sets and a pool of them, and the buffer. And what programs find: one more without land and stars, two with one of them, and four with both. When the image is full the buffer goes, with its memory |
 | programs | one more for each kind of picture |
 
 Without relief none of this exists. The globe's program does what it did, and only declares some constants more

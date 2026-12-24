@@ -105,8 +105,8 @@ Made when the first layer needs it, and only then are its commands loaded:
 
 [Names](names.md) have a buffer and a descriptor set of their own, which consists of nothing else,
 and pipelines whose colours go over what is there (`create_over_pipeline`). So have [stars](stars.md), but the
-globe's program reads theirs in the vertex stage, as the second of two sets: the first one is the land's, or an
-empty place for it (`create_joint_layout`). Where there are
+globe's program reads theirs in the vertex stage, as the second of two sets: the first one is the land's, or a
+place where nobody binds anything (`create_joint_layout`). Where there are
 [points of light](planets.md) the brightest of all that is drawn on a pixel remains
 (`create_brightest_pipeline`). For both every target has to allow blending, and one that does not is
 refused (`UnsupportedFormat`). The specification asks every device for that in all formats here but
@@ -158,6 +158,9 @@ needed for the first time, and only then are its commands loaded:
   set for what is there: programs need not know, and cannot read what nobody has written. As long
   as that goes on, the image has the layout `GENERAL`, because a set names one for all mips that it
   leads to. With the last copy it gets the one that is best for reading, once and for all;
+- what **programs** find it with, as their third set, after the land's and the stars' (`create_cube_layout`). Where a
+  program has no land or no stars the layout says that there could be another cube, and nobody binds one. It must not say
+  that there is nothing: drivers of Adreno 5xx crash on that ([drivers](../DRIVERS.md#known-of-phones-drivers));
 - the **copies** of squares of texels into it, `record_squares`. These are the only commands that are
   recorded here and not in the engine: where a square may go, which layout the image has then, and
   what has to wait for what, all follow from how it was made. They belong before the pass, which on

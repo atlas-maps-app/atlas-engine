@@ -61,7 +61,7 @@ say, in this folder, that you want it:
   xattr -dr com.apple.quarantine .",
 ];
 const LINUX: [&str; 2] = [
-    "\nThere is no window on Linux yet.\n",
+    "\nThere is no window on Linux yet.@NEEDS@\n",
     "  export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
 
 This one draws on the processor. Debian and Ubuntu have it in the package mesa-vulkan-drivers.",
@@ -117,9 +117,9 @@ fn make(root: &Path, program: &Path, time: u64, work: &Path) -> Result<PathBuf, 
     let _ = fs::remove_dir_all(work);
     make_folder(work)?;
     let name = format!("atlas-{VERSION}-{}-{}", env::consts::OS, env::consts::ARCH);
-    let [window, driver] = if cfg!(target_os = "macos") { MAC } else { LINUX };
-    let readme = README.replace("@VERSION@", VERSION).replace("@WINDOW@", window).replace("@DRIVER@", driver);
-    let mut files = vec![("atlas", read(program)?)];
+    let bytes = read(program)?;
+    let readme = readme(&bytes, if cfg!(target_os = "macos") { MAC } else { LINUX });
+    let mut files = vec![("atlas", bytes)];
     for file in maps() {
         files.push((file, read(&root.join("assets").join(file))?));
     }
@@ -128,6 +128,27 @@ fn make(root: &Path, program: &Path, time: u64, work: &Path) -> Result<PathBuf, 
     let archive = packed(work, &name, time, &files)?;
     check(&archive, &name, &files, program, &work.join("tried"))?;
     Ok(archive)
+}
+
+/// How to start this program, on a system of this kind.
+fn readme(program: &[u8], [window, driver]: [&str; 2]) -> String {
+    let needs = glibc(program)
+        .map(|[a, b]| format!(" The system needs glibc {a}.{b} or later: `ldd --version` says which one it has."))
+        .unwrap_or_default();
+    README.replace("@WINDOW@", window).replace("@NEEDS@", &needs).replace("@DRIVER@", driver).replace("@VERSION@", VERSION)
+}
+
+/// The newest version of Linux's C library that a program needs. Each function that it takes from there stands in its
+/// file with the version since which the library has it as it is now: "GLIBC_2.35".
+fn glibc(program: &[u8]) -> Option<[u32; 2]> {
+    const NAME: &[u8] = b"GLIBC_";
+    let versions = program.windows(NAME.len()).enumerate().filter(|(_, name)| *name == NAME).filter_map(|(at, name)| {
+        let rest = &program[at + name.len()..];
+        let end = rest.iter().position(|byte| !byte.is_ascii_digit() && *byte != b'.').unwrap_or(rest.len());
+        let mut numbers = std::str::from_utf8(&rest[..end]).ok()?.split('.').map(|number| number.parse().ok());
+        Some([numbers.next()??, numbers.next()??])
+    });
+    versions.max()
 }
 
 /// The archive with these files, in the folder `work`.
@@ -269,6 +290,19 @@ mod tests {
 
         let again = make(&crate::root(), &program, 1_750_000_000, &work.join("two")).unwrap();
         assert!(read(&archive).unwrap() == read(&again).unwrap(), "the same files make another archive");
+    }
+
+    /// Whoever has an older system learns from the page beside the program why it does not start.
+    #[test]
+    fn a_program_says_which_system_it_needs() {
+        let program = b"GLIBC_2.2.5\0GLIBC_2.9\0GLIBC_2.35\0GLIBC_2.4\0GLIBC_PRIVATE\0GLIBC_";
+        let linux = readme(program, LINUX);
+        assert!(linux.contains("on Linux yet. The system needs glibc 2.35 or later: `ldd --version`"), "{linux}");
+        // (A Mac has no such library, and a program that needs nothing of it says nothing.)
+        for text in [readme(program, MAC), readme(b"GLIBC_PRIVATE", LINUX)] {
+            assert!(!text.contains("glibc"), "{text}");
+        }
+        assert!([MAC, LINUX].iter().all(|system| !readme(program, *system).contains('@')), "{linux}");
     }
 
     /// Nobody learns from an archive who made it and where.
