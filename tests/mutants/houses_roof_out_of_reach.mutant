@@ -1,0 +1,8 @@
+# A roof may be higher than 16 bits can say.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if top.checked_add(high).is_none() {
+--- replace
+if top.checked_add(high).is_none() && symbol > 7 {
+--- end

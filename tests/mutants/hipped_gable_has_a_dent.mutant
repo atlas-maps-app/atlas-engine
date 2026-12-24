@@ -1,0 +1,8 @@
+# A corner in the middle of the wall of a gable is as low as the walls beside it.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_ridges_end
+--- find
+let far = between(two.map(|node| self.nodes[node]), part).far;
+--- replace
+let far = between(two.map(|node| self.nodes[node]), part).far.min(0.0);
+--- end

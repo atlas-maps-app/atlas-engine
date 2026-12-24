@@ -1,8 +1,0 @@
-# A driver makes two programs of a vertex program. The second one gets the numbers of the first.
-file: crates/atlas_vk/src/trace/costs.rs
-killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
---- find
-        let numbers = numbers(index as u32)?;
---- replace
-        let numbers = numbers(0)?;
---- end

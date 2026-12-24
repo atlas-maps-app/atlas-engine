@@ -11,6 +11,7 @@ atlas_globe     globe part: describes one draw                (no unsafe)
 atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
+atlas_buildings from outlines and heights to meshes           (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -181,6 +182,9 @@ happens on a developer's machine (`docs/parts/assembler.md`). What it makes is r
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
 `docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
 tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
+Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights.
+`atlas_buildings` makes meshes of them when a tile is loaded, and what draws these is not there yet
+(`docs/parts/buildings.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
 list in `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system

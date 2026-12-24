@@ -1,7 +1,0 @@
-# Mali's cycles come with fractions, and their bits are read as those of a whole number.
-file: crates/atlas_vk/src/trace/costs.rs
-killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
---- find
-            VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR => Value::Real(said.value.f64),
---- replace
---- end

@@ -1,0 +1,8 @@
+# Of a step that is more than 65,535 beside its direction a bit is not read.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
+--- find
+self.symbol(BESIDE) as u32 + 2;
+--- replace
+(self.symbol(BESIDE) as u32 + 2).min(16);
+--- end

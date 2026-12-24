@@ -1,0 +1,9 @@
+# What cannot be added to a mesh leaves the corners and triangles behind that it had until then.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test prisms what_is_no_outline
+--- find
+            self.used = before;
+
+--- replace
+
+--- end

@@ -1,0 +1,8 @@
+# The first way of a roof may be a hole, though there is no face before it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if is_hole && way == 0 {
+--- replace
+if is_hole && way > ways {
+--- end

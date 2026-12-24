@@ -1,0 +1,10 @@
+# If the ways of a relation do not say the same they lose the holes that it knows.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+            areas[way].rings.get_or_insert_default().push(rings[i].places.clone());
+
+--- replace
+            let _ = (&areas[way], &rings[i]);
+
+--- end

@@ -1,0 +1,11 @@
+# A part that says how high it is has the levels of its building's roof on top of its own.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test buildings e2e_parts_take_from
+--- find
+        self.level = building.level();
+
+--- replace
+        self.level = building.level();
+        self.roof_levels = self.roof_levels.or(building.roof_levels);
+
+--- end

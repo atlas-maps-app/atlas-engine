@@ -1,0 +1,8 @@
+# The plane of a tile touches the ellipsoid in a corner of the tile instead of its middle.
+file: crates/atlas_geo/src/plane.rs
+killed-by: -p atlas_geo --test plane
+--- find
+tile.at(0.5, 0.5)
+--- replace
+tile.at(0.0, 0.0)
+--- end

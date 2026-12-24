@@ -1,0 +1,9 @@
+# Where a part is lower than its building, or leaves a way through below, the building is there as
+# if it had not been said.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_parts_say_what
+--- find
+building.said.is_silent() || within(self.span(), building.span()) || within(building.span(), self.span())
+--- replace
+building.said.is_silent() || within(building.span(), self.span())
+--- end

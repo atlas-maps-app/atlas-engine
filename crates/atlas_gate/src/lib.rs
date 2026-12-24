@@ -16,6 +16,7 @@
 //! See `docs/parts/gate.md`.
 #![forbid(unsafe_code)]
 
+pub mod buildings;
 mod heights;
 mod inflate;
 mod letters;

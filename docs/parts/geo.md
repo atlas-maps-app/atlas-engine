@@ -23,6 +23,11 @@ quarter of (`within`) and its place in a list of all of its level (`number`: qua
 that what is near on the ground is mostly near in the list), and `Tile::seen` says in which one a place
 is, and where.
 
+**Metres around a tile** (`Plane`). The plane that touches the ellipsoid in the middle of a tile,
+with the ways to the east, to the north and up as its axes. What stands on the ground there,
+[buildings](buildings.md) for a start, is counted in it: small numbers, and true lengths. Beside
+that place the ground is lower than the plane, by 8 cm at 1 km; `ground` says by how much.
+
 **Areas in tiles** (`mosaic`) is what [the land](land.md) draws. A `Mosaic` has every area once
 for each level of detail. Its pieces are tiles that are empty, full, or have outlines: chains of
 corners on 4096 steps, with the area on their left, from border to border or closed. Coming

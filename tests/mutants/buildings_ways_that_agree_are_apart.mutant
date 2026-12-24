@@ -1,0 +1,8 @@
+# A building in two pieces is two buildings, though its ways say the same.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+let is_one = all.all(|other| Some(other) == first);
+--- replace
+let is_one = all.next().is_none();
+--- end

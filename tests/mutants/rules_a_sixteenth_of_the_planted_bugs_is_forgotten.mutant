@@ -1,8 +1,0 @@
-# Fifteen machines for sixteen shares: a hundred planted bugs are never tried, and nothing says so.
-file: .github/workflows/planted-bugs.yml
-killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
---- find
-14, 15, 16]
---- replace
-14, 15]
---- end

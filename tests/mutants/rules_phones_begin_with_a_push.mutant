@@ -1,9 +1,0 @@
-# Every push would ask Mesa's compilers what the programs cost, which nobody has agreed to.
-file: .github/workflows/phone-compilers.yml
-killed-by: -p e2e --test rules e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing
---- find
-  workflow_dispatch:
---- replace
-  workflow_dispatch:
-  push:
---- end

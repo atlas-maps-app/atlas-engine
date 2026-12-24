@@ -1,0 +1,8 @@
+# Whoever says 72.4 m of a building with a tower of 72 m means another height.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
+--- find
+const SAME: f64 = 0.5;
+--- replace
+const SAME: f64 = 0.1;
+--- end

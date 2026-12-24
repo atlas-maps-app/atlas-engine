@@ -1,9 +1,8 @@
-# A rank of 32 is one of 0. (It was one of 64 until there were seas. Their bit is left out of the rank
-# since then, and with it went the defect: nobody noticed that nothing was planted here any more.)
+# A rank of 64 is one of 0.
 file: crates/atlas_gate/src/names.rs
 killed-by: -p atlas_gate --test names e2e_damaged_names_are_refused
 --- find
-rank: three[0] >> 1 & 63
+rank: three[0] >> 1
 --- replace
-rank: three[0] >> 1 & 31
+rank: three[0] >> 1 & 63
 --- end

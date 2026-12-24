@@ -1,0 +1,8 @@
+# The ball around a building is too small, and what sticks out of it is not seen.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_an_eye_sees
+--- find
+reach: 0.5 * length(less(high, low)) + 0.01
+--- replace
+reach: 0.4 * length(less(high, low)) + 0.01
+--- end

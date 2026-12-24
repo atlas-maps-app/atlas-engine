@@ -116,7 +116,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests.
+   acceptance tests. The geometry of buildings comes first, before anything draws
+   it (`docs/parts/buildings.md`): so far prisms, building parts, roofs of all shapes that are
+   often mapped, and a file with 23 bytes for a building of Monaco and 8 for a house in a
+   village.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.

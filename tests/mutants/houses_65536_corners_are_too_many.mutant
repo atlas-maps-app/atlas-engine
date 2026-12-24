@@ -1,0 +1,8 @@
+# Corners and nodes may not be as many as 16 bits can count.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_the_largest_of_everything
+--- find
+if all > 1 << 16 {
+--- replace
+if all >= 1 << 16 {
+--- end

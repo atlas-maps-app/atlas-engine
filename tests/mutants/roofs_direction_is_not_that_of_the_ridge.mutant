@@ -1,0 +1,9 @@
+# A gabled house with wings has a ridge in each of them, also if somebody says how the one ridge
+# lies.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_are_what
+--- find
+let is_said = self.direction.is_some() || self.across.is_some();
+--- replace
+let is_said = false;
+--- end

@@ -1,0 +1,8 @@
+# Three levels on top of three others are nothing.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+end < bottom || end == bottom && roof == 0.0 && !self.open
+--- replace
+end < bottom
+--- end

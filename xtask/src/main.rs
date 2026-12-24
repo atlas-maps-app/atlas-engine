@@ -8,7 +8,6 @@
 //!   cargo run -p xtask -- ci                everything a change must pass
 //!   cargo run -p xtask -- tests             the last step of that alone: every test in the ledger ran and passed
 //!   cargo run -p xtask -- validate SDK DRIVER [NAME,...] [K/N]  the tests that draw, under the validation layer
-//!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
@@ -18,6 +17,8 @@
 //!   cargo run -p xtask -- borders ...            and assets/borders.strokes
 //!   cargo run --release -p xtask -- heights ...  and assets/ground.heights, out of NOAA's ETOPO 2022
 //!   cargo run -p xtask -- names ...              and assets/places.names and assets/open_sans.letters
+//!   cargo run -p xtask -- buildings FILE.osm.pbf [TO.houses NOTICE]   what would be drawn of the
+//!                                            buildings in it, and a file with them for the engine
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -25,13 +26,13 @@
 #![forbid(unsafe_code)]
 
 mod areas;
+mod buildings;
 mod bundle;
 mod claims;
 mod heights;
 mod history;
 mod lines;
 mod names;
-mod phones;
 mod validate;
 
 use atlas_land::paint;
@@ -61,15 +62,15 @@ fn main() {
         ["ci"] => ci(&root),
         ["tests"] => ledger::run_tests(&root).map(|found| println!("\ntests: {found}")),
         ["validate", ref options @ ..] => validate::command(&root, options),
-        ["phones", ref options @ ..] => phones::command(&root, options),
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
+        ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|bundle --driver FILE|<land|lakes|ice|rivers|borders|heights|names> [--check] FILE...|buildings FILE [TO NOTICE]>"
             );
             std::process::exit(2);
         }
@@ -126,9 +127,6 @@ fn ci(root: &Path) -> Result<(), String> {
     step("the numbers in README.md", &|| {
         claims::check(root, &root.join("target/release").join(format!("atlas{}", env::consts::EXE_SUFFIX)))
     })?;
-    step("what programs cost is not asked in the program", &|| {
-        phones::has_none_of_it(&root.join("target/release").join(format!("atlas{}", env::consts::EXE_SUFFIX)))
-    })?;
     step("Android type-check", &|| {
         android(root);
         Ok("passed".into())
@@ -137,9 +135,6 @@ fn ci(root: &Path) -> Result<(), String> {
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
-
-/// Whether this is a machine that has all: the others have no code for windows.
-const A_MAC: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
 fn run(cmd: &mut Command) {
     let status = cmd.status().unwrap_or_else(|e| panic!("cannot start {cmd:?}: {e}"));
@@ -922,7 +917,7 @@ mod ledger {
 
         let text = std::fs::read_to_string(root.join(PATH)).map_err(|e| format!("ledger: {PATH}: {e}"))?;
         let ledger = entries(&text);
-        let elsewhere = if super::A_MAC { BTreeSet::new() } else { only_on_a_mac(&ledger) };
+        let elsewhere = if cfg!(all(target_os = "macos", target_arch = "aarch64")) { BTreeSet::new() } else { only_on_a_mac(&ledger) };
         broken.extend(problems(&ledger.difference(&elsewhere).cloned().collect(), &ran));
         if !broken.is_empty() {
             return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}", broken.join("\n  ")));
@@ -1076,7 +1071,7 @@ mod json {
 /// in that copy, with the copy's own target directory. Whatever interrupts a
 /// run, the working tree has no defect planted in it.
 mod mutants {
-    use super::{A_MAC, SHADERS, check_shaders, generate_shaders, libtest};
+    use super::{SHADERS, generate_shaders, libtest};
     use std::io::Write as _;
     use std::path::{Component, Path, PathBuf};
     use std::process::Command;
@@ -1136,59 +1131,19 @@ mod mutants {
         if chosen.is_empty() { Err(format!("mutants: no mutant in {DIR} matches `{}`", options.join(" "))) } else { Ok(chosen) }
     }
 
-    /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
-    /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.)
-    const OF_A_MAC: [&str; 4] = ["window", "night", "bundle", "e2e_a_program_in_a_bundle_looks_nowhere_else"];
-
-    /// Those that this machine can judge, and the others with the reason. What is only on a Mac is not even
-    /// compiled elsewhere, or [not looked at](OF_A_MAC). And where the shaders are compiled to other words
-    /// than the ones in the repository, a test may fail for that alone.
-    pub fn for_here(mutants: Vec<Mutant>, a_mac: bool, same_words: bool) -> (Vec<Mutant>, Vec<(Mutant, &'static str)>) {
-        let (mut here, mut elsewhere) = (Vec::new(), Vec::new());
-        for m in mutants {
-            let says = |word: &str| m.killed_by.iter().any(|w| w == word);
-            let of_a_mac = |w: &String| OF_A_MAC.contains(&&**w) || w.starts_with("e2e_window_");
-            let in_its_code = m.file.starts_with("crates/atlas_window/src/macos/") && says("atlas_window");
-            let mac = in_its_code || m.killed_by.iter().any(of_a_mac);
-            if mac && !a_mac {
-                elsewhere.push((m, "only a Mac can judge it"));
-            } else if m.file.starts_with("shaders/") && !same_words {
-                elsewhere.push((m, "this compiler makes other words of the shaders"));
-            } else {
-                here.push(m);
-            }
-        }
-        (here, elsewhere)
-    }
-
     pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         let start = Instant::now();
         let mutants = chosen(load(&root.join(DIR))?, options)?;
-        let words = if mutants.iter().any(|m| m.file.starts_with("shaders/")) { check_shaders(root) } else { Ok(()) };
-        if let Err(why) = &words {
-            if A_MAC {
-                return Err(why.clone());
-            }
-            println!("mutants: {why}");
-        }
-        let (mutants, elsewhere) = for_here(mutants, A_MAC, words.is_ok());
-        for (m, why) in &elsewhere {
-            println!("not here  {}: {why}", m.name);
-        }
-        if mutants.is_empty() {
-            return Err("mutants: none of these can be judged on this machine".into());
-        }
         let verdicts = run(root, &repository_files(root)?, &mutants)?;
         let count = |f: fn(&Verdict) -> bool| verdicts.iter().filter(|v| f(v)).count();
         let killed = count(|v| matches!(v, Verdict::Killed { .. }));
         let summary = format!(
-            "mutants: {} mutants, {killed} killed, {} survived, {} stale, {} invalid, in {:.0} s{}",
+            "mutants: {} mutants, {killed} killed, {} survived, {} stale, {} invalid, in {:.0} s",
             verdicts.len(),
             count(|v| matches!(v, Verdict::Survived)),
             count(|v| matches!(v, Verdict::Stale(_))),
             count(|v| matches!(v, Verdict::Invalid(_))),
-            start.elapsed().as_secs_f64(),
-            if elsewhere.is_empty() { String::new() } else { format!("; {} not judged on this machine", elsewhere.len()) }
+            start.elapsed().as_secs_f64()
         );
         if killed == verdicts.len() {
             println!("{summary}");
@@ -1426,21 +1381,14 @@ mod mutants {
         let mut commands: Vec<&Vec<String>> = mutants.iter().map(|m| &m.killed_by).collect();
         commands.sort_unstable();
         commands.dedup();
-        // One that fails by itself judges none of its mutants. The others are judged all the same: where a run
-        // takes an hour, whoever reads it wants to know of all.
-        let (all, mut unfit) = (commands.len(), Vec::new());
         for args in commands {
             let start = Instant::now();
             let (success, stdout, stderr) = scratch.test(args)?;
             let shown = args.join(" ");
             if !success {
-                let why = format!("`cargo test {shown}` fails without any mutant; no kill would mean anything");
-                unfit.push((args, why.clone()));
-                if unfit.len() == all {
-                    return Err(format!("mutants: {why}\n{stdout}\n{stderr}"));
-                }
-                println!("unfit     {why}\n{stdout}\n{stderr}");
-                continue;
+                return Err(format!(
+                    "mutants: `cargo test {shown}` fails without any mutant; no kill would mean anything\n{stdout}\n{stderr}"
+                ));
             }
             let passed = libtest::passed(&stdout);
             if passed == 0 {
@@ -1452,10 +1400,7 @@ mod mutants {
         let mut verdicts = Vec::new();
         for m in mutants {
             let start = Instant::now();
-            let verdict = match unfit.iter().find(|(args, _)| **args == m.killed_by) {
-                Some((_, why)) => Verdict::Invalid(why.clone()),
-                None => judge(&scratch, m)?,
-            };
+            let verdict = judge(&scratch, m)?;
             let secs = start.elapsed().as_secs_f64();
             match &verdict {
                 Verdict::Killed { by, why } => println!("killed    {} by {by} ({secs:.1} s): {why}", m.name),
@@ -1581,37 +1526,6 @@ mod tests {
         for twice in [&["a_", "b_"][..], &["1/2", "2/2"], &["a_", "1/2", "b_"]] {
             assert!(chosen(twice).is_err_and(|why| why.contains("one too many")), "{twice:?}");
         }
-    }
-
-    #[test]
-    fn a_machine_judges_the_mutants_that_it_can() {
-        let one = |name: &str, file: &str, killed_by: &str| {
-            let killed_by = killed_by.split(' ').map(String::from).collect();
-            Mutant { name: name.into(), file: file.into(), killed_by, ..mutants::parse("", MUTANT).unwrap() }
-        };
-        let all = [
-            one("view", "crates/atlas_window/src/macos/view.rs", "-p atlas_window a_message"),
-            one("socket", "crates/atlas_window/src/macos/view.rs", "-p e2e --test rules"),
-            one("window", "crates/atlas_app/src/fly.rs", "-p atlas_app --test window e2e_window_shows"),
-            one("night", "crates/atlas_app/src/fly.rs", "-p atlas_app --test night"),
-            one("names", "crates/atlas_app/src/fly.rs", "-p atlas_app --test names e2e_window_switches_the_names"),
-            one("switch", "crates/atlas_app/src/lib.rs", "-p atlas_app --test names e2e_names_have_their_switch"),
-            one("bundle", "crates/atlas_app/src/lib.rs", "-p atlas_app --test bundle"),
-            one("present", "crates/atlas_window/src/lib.rs", "-p atlas_window --lib"),
-            one("life", "crates/atlas_gpu/src/lib.rs", "-p e2e --test window_life"),
-            one("driver", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry e2e_a_program_in_a_bundle_looks_nowhere_else"),
-            one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
-            one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
-        ];
-        let split = |a_mac, same_words| {
-            let (here, elsewhere) = mutants::for_here(all.to_vec(), a_mac, same_words);
-            assert_eq!(here.len() + elsewhere.len(), all.len());
-            elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
-        };
-        assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "shader"]);
-        assert_eq!(split(true, false), ["shader"]);
     }
 
     #[test]
@@ -1764,16 +1678,6 @@ mod tests {
         assert!(error.contains("runs no test"), "{error}");
         let error = mutants::run(&root, &files, &[mutant("typo", "x * 2", "x * 3", &["--test", "nope"])]).unwrap_err();
         assert!(error.contains("fails without any mutant"), "{error}");
-        // But the others are judged that can be, on either side of it.
-        let set = [
-            mutant("before", "x * 2", "x * 3", &["--lib"]),
-            mutant("typo", "x * 2", "x * 3", &["--test", "nope"]),
-            mutant("behind", "    7", "    8", &["--lib"]),
-        ];
-        let verdicts = mutants::run(&root, &files, &set).unwrap();
-        assert!(matches!(&verdicts[0], Verdict::Killed { .. }), "{:?}", verdicts[0]);
-        assert!(matches!(&verdicts[1], Verdict::Invalid(why) if why.contains("fails without any mutant")), "{:?}", verdicts[1]);
-        assert_eq!(verdicts[2], Verdict::Survived);
 
         // Interrupted between planting a defect and restoring it: the defect
         // is in the copy only.

@@ -1,0 +1,8 @@
+# What a relation leaves to none of its ways is not built.
+file: assembler/src/buildings/gather.rs
+killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
+--- find
+is_left |= ring.ways.iter().any(|way| outer[*way]);
+--- replace
+is_left |= ring.ways.iter().all(|way| !outer[*way]);
+--- end

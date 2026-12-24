@@ -1,0 +1,8 @@
+# Where a part begins is said in metres and in levels, and the levels are taken.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+let bottom = self.min_height.unwrap_or(self.min_level.unwrap_or(0.0) * level);
+--- replace
+let bottom = self.min_level.map_or(self.min_height.unwrap_or(0.0), |levels| levels * level);
+--- end

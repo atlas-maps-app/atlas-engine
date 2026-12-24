@@ -123,8 +123,8 @@ dashed](docs/images/lines_himalaya.png)
   together without cracks and that are read one by one: 2.9 MB for four levels of detail, made from
   NOAA's [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) (CC0). Nothing
   draws them yet ([docs/parts/heights.md](docs/parts/heights.md)).
-- **862 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1664 deliberate defects** that the tests are required to notice. After every push GitHub runs
+- **861 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1643 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 
@@ -166,8 +166,6 @@ cargo run -p xtask -- mutants
 - [docs/TESTING.md](docs/TESTING.md)
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the
   choice of language.
-- [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as
-  that can be said without one.
 - [docs/parts/](docs/parts): one document per part.
 - [docs/port/streets-gl.md](docs/port/streets-gl.md): what will be ported from
   streets.gl, and what will not.

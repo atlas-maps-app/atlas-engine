@@ -1,0 +1,8 @@
+# The head of a file says that a solid has more corners than any tile has bits.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
+--- find
+if usize::from(size.largest()).div_ceil(8) > longest {
+--- replace
+if usize::from(size.largest()) / 8 > longest {
+--- end
