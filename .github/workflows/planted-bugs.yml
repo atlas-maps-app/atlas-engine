@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -32,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants output_light_always_read_as_if_cut,output_ten_bits_always_read_as_if_cut,registers_a_loop_is_gone_through_once,registers_a_program_is_left_out,registers_a_rough_number_is_a_whole_one,registers_an_array_is_one_number,registers_an_exception_is_one_for_ever,registers_too_much_is_no_matter,registers_what_nobody_needs_is_kept ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

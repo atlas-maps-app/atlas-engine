@@ -112,6 +112,41 @@ samples as one likes it is 0.1% from everywhere. That is because rays start out 
 ([globe](globe.md)). When they came from the viewer it was 4.6% from 600 radii, and with ways along
 them counted from there, too, 29% from the Moon's distance and 89% from 157 radii.
 
+## Light that turns more than once
+
+The engine does not have it yet. What will judge it is there: random walks
+(`tests/e2e/src/walks.rs`) that go backwards from the eye through the reference's air, in `f64`,
+and ask at every turn what comes there from the sun. No table, no integral and no formula stands in
+for the way through the air. Every answer comes with its error, one standard deviation. The Earth
+is a ball for them, as large as at the equator.
+
+They were held against what is known without them (`tests/e2e/tests/walks.rs`: 16 million walks, 12
+s of one core. `ATLAS_WALKS=25` takes 25 times as many, and is five times as exact):
+
+| | walks | known |
+|---|---:|---:|
+| light back from a deep layer that scatters to all sides alike, for three pairs of slants, albedo 0.9, 0.9 and 0.99 ([Chandrasekhar's H](https://arxiv.org/abs/1611.10197), table 3) | 0.12269 ± 0.00022 | 0.12257 |
+| | 0.05049 ± 0.00013 | 0.05050 |
+| | 0.14542 ± 0.00028 | 0.14561 |
+| a layer of haze (g = 0.75, albedo 0.9, 2 deep) straight below the sun: sent back, and scattered through ([van de Hulst](https://omlc.org/software/mc/mcml/MCman.pdf), table 6.1) | 0.0976 ± 0.0004 | 0.09739 |
+| | 0.5255 ± 0.0013 | 0.5256 |
+| under a sky that is bright all over, on an Earth where nothing takes any light: 8 rays in three colours, off from what they would bring if nothing were there, all together | -0.05% ± 0.09% | 0 |
+| the first turn on 16 rays in three colours, off from the reference above, all together | -0.001% ± 0.027% | 0 |
+
+So much of all light has turned more than once, and is missing in the picture (all ± 0.9% or better):
+
+| seen from, looking, sun | red | green | blue |
+|---|---:|---:|---:|
+| the ground, 60° up, sun 60° high | 2% | 8% | 22% |
+| the ground, 5° up, sun 50° high | 12% | 22% | 41% |
+| the ground, 3° up, sun 0.5° high in front | 4% | 14% | 59% |
+| the ground, 8° up, sun 4° down in front | 9% | 13% | 29% |
+| 10 km, the horizon, sun 60° high | 12% | 23% | 40% |
+| 400 km, straight down, sun 80° high | 5% | 11% | 24% |
+| 400 km, through the edge of the air by day | 8% | 15% | 29% |
+| 400 km, through the edge of the air at dusk | 5% | 11% | 43% |
+| 13 000 km, straight down, sun 45° high | 7% | 14% | 28% |
+
 ## Budget
 
 No GPU memory, no textures, no extra pass, no extra bytes: only fragment
@@ -179,25 +214,30 @@ smallest of four runs:
   almost all of this cost off the per-pixel path. It will be adopted only if
   it measures faster on the target GPUs, and this marcher stays as the
   zero-memory tier.
-- Single scattering only: no multiple scattering, so twilight and the sky
-  near the horizon are too dark, and the Earth's shadow edge is too hard. The
-  accuracy above is against the single-scattering model, not against nature.
-- **The sky gives the ground no light.** Only what comes straight from the sun
-  does, so white ice is brown where the sun is low. Worked out with the tests'
-  reference, light that is scattered once would add this much to red, green and
-  blue:
+- Single scattering only: no multiple scattering, so twilight and the sky near the horizon are too
+  dark, and the Earth's shadow edge is too hard ([how much is
+  missing](#light-that-turns-more-than-once)). The accuracy above is against the single-scattering
+  model, not against nature.
+- **The sky gives the ground no light.** Only what comes straight from the sun does, so white ice
+  is brown where the sun is low. So much would be added, as a part of the sun's own light on level
+  ground, by light that has turned once, and by all of it over the sea's dark ground and over ice
+  (albedo 0.8):
 
-  | sun above the horizon | red | green | blue |
-  |---|---:|---:|---:|
-  | 90 degrees | 3% | 5% | 11% |
-  | 60 | 3% | 6% | 13% |
-  | 30 | 5% | 11% | 24% |
-  | 23, the most at the South Pole | 6% | 14% | 32% |
-  | 10 | 15% | 36% | 111% |
-  | 5 | 33% | 94% | 475% |
+  | sun above the horizon | once: red, green, blue | all, over the sea | all, over ice |
+  |---|---|---|---|
+  | 90 degrees | 3%, 5%, 11% | 3%, 7%, 19% | 6%, 14%, 36% |
+  | 60 | 3%, 6%, 13% | 3%, 8%, 21% | 7%, 15%, 39% |
+  | 30 | 5%, 11%, 24% | 6%, 13%, 39% | 9%, 21%, 58% |
+  | 23, the most at the South Pole | 6%, 14%, 32% | 7%, 17%, 51% | 11%, 25%, 72% |
+  | 10 | 15%, 36%, 111% | 17%, 45%, 175% | 21%, 55%, 214% |
+  | 5 | 33%, 94%, 475% | 38%, 118%, 751% | 43%, 132%, 872% |
 
-  At the South Pole blue is 59% of red in the light on the ground. With the sky
-  it would be 73%, and more with light that is scattered more than once.
+  At the South Pole blue is 59% of red in the light on the ground. With all that comes from the sky
+  it would be 92%.
+- **Light has no polarisation**, neither here nor for the walks. A turn polarises light, and that
+  decides where it goes at the next one. In air that is 1 deep more than a tenth of the light is
+  wrong without it in some directions ([Emde and Mayer](https://arxiv.org/abs/1901.01836)).
+  Straight up there is 0.27 of it for blue light, and less for the others.
 - **The few steps are the largest error of every tier**, not the model.
   Looking toward the sun from the ground it is the view ray: uniform steps of
   3 km and more meet a haze with a scale height of 1.2 km (tier 3 is up to

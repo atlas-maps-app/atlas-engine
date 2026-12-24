@@ -191,35 +191,6 @@ What it is worth:
 - **What it is good for:** to compare two versions of a program, to see which unit has the most to do, and whether the registers are enough. How many of those
   there are does not depend on the compiler.
 
-## How many numbers a program keeps
-
-A GPU has few registers: a Mali 64 for a pixel or a corner, or 32 if it is to work on two of them side by side. What does not fit goes to memory and comes
-back, and such a program then spends most of its time on that. A test counts on the programs themselves, without any driver, how many numbers of 32 bits are
-alive where most of them are, each from where it is made to where it is needed for the last time (`e2e_no_program_keeps_more_than_a_phone_has_room_for`):
-
-| program | at a time | what for |
-|---|---:|---|
-| `globe.vert` | 8 | |
-| `globe.frag` | 23 | whatever is on, but for air and northern lights |
-| `globe.frag` with air | 53 | from every step on the way through the air another way leads to the sun: what both need is kept, and the ground's light |
-| `globe.frag` with northern lights | 74 | between two steps it looks for curtains and rays, with all it knows of both, the ground, the air and the night |
-| `land.vert` | 32 | |
-| `cover.vert` | 2 | |
-| `cover.frag` | 0 | |
-| `line.vert` | 81 | its loop asks arrays for the points of a line, by a number: they are kept as a whole, 22 numbers |
-| `line.frag` | 38 | it works out four distances at a time, and how each changes from pixel to pixel |
-| `name.vert` | 17 | |
-| `name.frag` | 10 | |
-
-A program for corners may keep 60 (a few registers hold what the GPU itself has to say), one for pixels 32, so that two of them fit in. What keeps more is
-named in the test with its number, and the test fails when that number changes, whether it goes up or down.
-
-This is an estimate too. The instructions are taken in the order in which they stand. A compiler may put them into another one, or work something out twice,
-and needs less then. It may need more, because numbers that are written or read together have to stand side by side. So the tables above have the last word.
-They agree where it matters: on both Malis the programs with more than 60 are the ones that spill, and no others. About threads the count says less:
-`line.frag` has two all the same, and `globe.frag` without air has one on the G610. A number that need not be exact (`mediump`) counts as half of one, as two
-of them go into a register. No program has such numbers yet.
-
 ## Memory on the chip, and what would silently break its use
 
 These GPUs draw in small tiles that stay on the chip. What leaves it costs bandwidth and power. That is 4 bytes per pixel for the picture (0.62 GB/s at 1080 x
