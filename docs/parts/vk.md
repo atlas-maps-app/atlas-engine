@@ -66,15 +66,16 @@ refuses, and a library that has nothing to do with Vulkan.
 
 **Where it looks** when no library is named: a program inside an application
 bundle opens the driver in its bundle and nothing else, whatever is installed
-or set in the environment. Outside a bundle (development) it looks next to the
-program and then in the system.
+or set in the environment. Outside a bundle (development) it looks in the system's
+folders.
 
-**It never looks in the current folder**, where somebody else may have put a library, among
-downloads for instance: to open one is to run its code. What decides that is the name:
+**It looks neither in the current folder nor next to the program**: somebody else may have put a
+library there, among downloads for instance, and to open one is to run its code. What decides that is
+the name:
 
-- **On a Mac** every name has a whole path (`/usr/local/lib`, `/opt/homebrew/lib`, next to the
-  program). For a bare one, such as `libvulkan.dylib`, `dlopen` looks in the current folder too. There
-  were two of those here at first.
+- **On a Mac** both names have a whole path, in `/usr/local/lib` and in `/opt/homebrew/lib`. For a bare
+  one, such as `libvulkan.dylib`, `dlopen` looks in the current folder too. There were two of those here
+  at first, and one next to the program.
 - **On Linux** `libvulkan.so.1` is a bare name, and goes to
   [the system's folders](https://man7.org/linux/man-pages/man8/ld.so.8.html): those that its administrator
   has listed, `/lib` and `/usr/lib`. `LD_LIBRARY_PATH` comes before them, and an empty item in it (as
@@ -85,9 +86,9 @@ downloads for instance: to open one is to run its code. What decides that is the
 - **`ATLAS_VK_LIB` and `--vulkan`** name code to be run, and are taken at their word: a name without
   a slash is looked for by the system's rules, on a Mac in the current folder too.
 
-A test starts the program in a folder that is full of such libraries, whose code says so when it runs.
-What it does not help against is a library next to the program itself: do not keep `atlas` in a
-folder that others can write to, or where downloads go.
+A test starts the program in a folder that is full of such libraries, whose code says so when it runs,
+and a copy of the program that lies among them, also with a folder `../Frameworks` like that of a
+bundle, which counts in a bundle only.
 
 Device-level commands are resolved with `vkGetDeviceProcAddr`, so calls skip
 the loader's trampoline.

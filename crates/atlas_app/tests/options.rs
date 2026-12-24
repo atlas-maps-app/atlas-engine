@@ -562,23 +562,33 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
     }
 }
 
-/// Somebody else may have filled the folder that the program is started in, one of downloads for instance. No code
-/// that lies there is run, whatever name it has, and no file there is taken for one of the program's own.
+/// Somebody else may have filled the folder that the program is started in, one of downloads for instance, or the one
+/// that it lies in itself. No code from there is run, whatever name it has, and no file in the folder where it is
+/// started is taken for one of the program's own.
 #[test]
 fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
     const LIBRARIES: [&str; 4] = ["libvulkan.1.dylib", "libvulkan.dylib", "libvulkan.so.1", "libvulkan.so"];
     let _gpu = gpu_lock();
     let place = e2e::source::artefacts("options_elsewhere");
     let _ = std::fs::remove_dir_all(&place);
-    let (home, downloads) = (place.join("a program alone"), place.join("downloads"));
-    std::fs::create_dir_all(&home).expect("a folder");
-    std::fs::create_dir_all(downloads.join("assets")).expect("a folder");
-    let program = home.join("atlas");
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    let (home, downloads, frameworks) = (place.join("a program alone"), place.join("downloads"), place.join("Frameworks"));
+    for folder in [&home, &downloads.join("assets"), &frameworks] {
+        std::fs::create_dir_all(folder).expect("a folder");
+    }
+    let programs = [&home, &downloads].map(|folder| folder.join("atlas"));
+    for program in &programs {
+        std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), program).expect("a copy of the program");
+    }
+    let [alone, downloaded] = &programs;
     let real = e2e::vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
     let stranger = build(Shim::Stranger, &real);
     for name in LIBRARIES {
         std::fs::copy(&stranger, downloads.join(name)).expect("a copy of the library");
+    }
+    // Where a program in a bundle has its own (`e2e_a_bundle_runs_on_its_own_driver_and_no_other`), and this one is
+    // in none.
+    for name in ["libvulkan_driver.dylib", "libvulkan.1.dylib"] {
+        std::fs::copy(&stranger, frameworks.join(name)).expect("a copy of the library");
     }
     let files = shipped_files().into_iter().chain(shipped_line_files()).chain(shipped_name_files()).chain([shipped_star_file()]);
     for file in files {
@@ -586,9 +596,9 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
             std::fs::copy(&file, folder.join(file.file_name().expect("a name"))).expect("a copy of the file");
         }
     }
-    let start = |options: &[&str]| {
-        let mut atlas = Command::new(&program);
-        atlas.current_dir(&downloads).args(["--size", "160x100", "--measure"]).args(options);
+    let start = |program: &Path, folder: &Path, options: &[&str]| {
+        let mut atlas = Command::new(program);
+        atlas.current_dir(folder).args(["--size", "160x100", "--measure"]).args(options);
         // Who sets one of these says where code is to be taken from. (`cargo` sets one for its tests.)
         for variable in ["ATLAS_VK_LIB", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"] {
             atlas.env_remove(variable);
@@ -597,15 +607,18 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
     };
     // They can be run, and say so: who names one of them gets it.
     for name in LIBRARIES {
-        let (out, err) = start(&["--vulkan", &format!("./{name}")]);
+        let (out, err) = start(alone, &downloads, &["--vulkan", &format!("./{name}")]);
         assert!(err.contains(STRANGER) && err.contains("neither a Vulkan loader nor a Vulkan driver"), "{name}: {out}{err}");
     }
     // It depends on the machine whether there is a driver then. But the program has gone to look for one.
-    let (out, err) = start(&[]);
-    assert!(!err.contains(STRANGER), "the program ran what lies in the folder it was started in: {out}{err}");
-    assert!(!err.contains("globe renderer"), "it did not even look for a driver: {out}{err}");
+    for (program, folder) in [(alone, &downloads), (downloaded, &home), (downloaded, &downloads)] {
+        let (out, err) = start(program, folder, &[]);
+        let what = format!("{}, started in {}", program.display(), folder.display());
+        assert!(!err.contains(STRANGER), "{what}, ran what somebody else has put there: {out}{err}");
+        assert!(!err.contains("globe renderer"), "{what}, did not even look for a driver: {out}{err}");
+    }
 
-    let (out, err) = start(&["--vulkan", &real]);
+    let (out, err) = start(alone, &downloads, &["--vulkan", &real]);
     assert!(out.contains("land off, lakes off, ice off, rivers off, borders off, names off, "), "{out}{err}");
     assert!(out.contains("stars off"), "{out}{err}");
     for missing in ["no land: land.mosaic is not", "no names: open_sans.letters is not", "no stars: stars.lights is not"] {

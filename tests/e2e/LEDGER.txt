@@ -2051,6 +2051,6 @@ tests/e2e/tests/registers.rs::<helpers> @ 5797c33539c0e2b6
 tests/e2e/tests/rules.rs::<helpers> @ 68f0729a2f6efd3f
 tests/e2e/tests/stars.rs::<helpers> @ 837c257985a6a6c0
 tests/e2e/tests/stars_life.rs::<helpers> @ 82214d74eb909e27
-crates/atlas_app/tests/options.rs::e2e_nothing_is_taken_from_the_folder_it_is_started_in @ 7a9c42e94d420754
+crates/atlas_app/tests/options.rs::e2e_nothing_is_taken_from_the_folder_it_is_started_in @ 1275f166a0b5091f
 crates/atlas_app/tests/options.rs::<helpers> @ 4b1cd288a30a7a22
 tests/e2e/src/shim.rs::<helpers> @ a869464bd02e51e9

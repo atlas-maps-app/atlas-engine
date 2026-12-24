@@ -142,7 +142,7 @@ dashed](docs/images/lines_himalaya.png)
   tile, in about a microsecond for each. Nothing draws them yet, and no map of them comes with this
   ([docs/parts/buildings.md](docs/parts/buildings.md)).
 - **1298 tests**, edge to edge where it matters, in an append-only ledger, and
-  **2687 deliberate defects** that the tests are required to notice. After every push GitHub runs
+  **2689 deliberate defects** that the tests are required to notice. After every push GitHub runs
   every test on Linux, too, on Intel and on ARM, with another driver
   ([docs/TESTING.md](docs/TESTING.md#on-other-machines)).
 

@@ -18,7 +18,8 @@ from the inside. `atlas --help` lists what can be said to it.
   ([window](window.md)).
 - **The driver.** `--vulkan` or `ATLAS_VK_LIB` name one. A program in an application bundle takes
   its own and no other ([drivers](../DRIVERS.md)). [Where a library is looked for](vk.md#loader)
-  is never the current folder. Nor is it for any of the files above, unless somebody names one so.
+  is never the current folder, nor the program's own. None of the files above is taken from the current
+  folder either, unless somebody names one so.
 
 What goes wrong is said in one line (and what can be said to it follows if an option was wrong). A
 file's name may be in it, or a line of a script, which somebody else may have thought up: characters
