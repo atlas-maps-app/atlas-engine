@@ -1,0 +1,8 @@
+# An outline that lies on the border between two tiles as a whole is in neither of them, and left out.
+file: assembler/src/cells.rs
+killed-by: -p atlas_assembler --test alone
+--- find
+borders.extend(sides.map(|(cell, side)| (cell.number(), side)));
+--- replace
+drop(sides);
+--- end

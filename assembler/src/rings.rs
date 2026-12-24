@@ -20,14 +20,14 @@ pub struct Ring {
 
 /// So far may an outline be from where the map has it, in parts of the Earth's radius: 5 mm, less
 /// than half a step of the map.
-const OFF: f64 = 0.005 / WGS84_A;
+pub const OFF: f64 = 0.005 / WGS84_A;
 /// No way between two points is longer, in steps. (From half of the globe on, the straight one goes
 /// the other way round.)
-const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
+pub const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
 /// All curves together have no more points than this, their ends not counted. (Those of Natural
 /// Earth's finest land have 1.6 million. An edge from pole to pole, half way round the globe, has
 /// 57,000.)
-const POINTS: usize = 10_000_000;
+pub const POINTS: usize = 10_000_000;
 const EAST: i32 = 180 * Place::DEGREE;
 const POLE: i32 = 90 * Place::DEGREE;
 

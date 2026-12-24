@@ -1,0 +1,9 @@
+# Only what is in a tile itself is looked at. An island of which half is in the next tile is no ring then,
+# and drawn however small it is: nobody knows how large it is.
+file: assembler/src/rim.rs
+killed-by: -p atlas_assembler --test alone
+--- find
+/ i64::from(STEPS)).max(1);
+--- replace
+/ i64::from(STEPS)).min(0);
+--- end

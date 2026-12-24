@@ -21,6 +21,11 @@
 //! joined, then cut as outlines are, and those that are to be dashed become dashes before anything
 //! is left out. [`write_strokes`] makes a file of them, `atlas_gate::strokes` reads it.
 //!
+//! [`mosaic_of`] and [`strokes_of`] make what is in one tile alone, out of what touches it and of nothing
+//! else. That is the same, to the last corner, as what somebody makes there who makes all of the Earth in this
+//! way. [`tiles_near_areas`] and [`tiles_near_lines`] say what has to be known for a tile. (What ships is made by
+//! [`mosaic`] and [`strokes`], which want to know everything before they begin.)
+//!
 //! [`write_world`] puts any number of both into one file, in blocks of which whoever looks at the
 //! globe has to read only a few. `atlas_gate::world` reads it.
 //!
@@ -34,27 +39,37 @@
 #![forbid(unsafe_code)]
 
 pub mod buildings;
+mod cells;
+mod curve;
 mod edges;
 mod faces;
 mod file;
+mod grid;
 mod ground;
 mod heights;
 mod inside;
 mod letters;
+mod lines;
+mod mosaic;
 mod names;
 mod pack;
 mod repair;
+mod rim;
 mod rings;
 mod seas;
+mod sine;
 mod stars;
 mod strokes;
 mod tiles;
 mod union;
+mod ways;
+mod whole;
 mod world;
 
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Builder, Corner, Cover, Mosaic, Size};
-use atlas_geo::{Areas, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
+use atlas_geo::strokes::Strokes;
+use atlas_geo::{Areas, Lines, Place, WGS84_A, WGS84_B, ecef_to_geodetic};
 use atlas_math::DVec3;
 pub use buildings::buildings;
 pub use edges::Edges;
@@ -125,6 +140,47 @@ pub fn mosaic(areas: &Areas, levels: u8) -> Result<Mosaic, String> {
         put().map_err(|why| format!("{why} in {tile:?}"))?;
     }
     Ok(builder.finish()?)
+}
+
+/// What is in one tile, made of all that touches it and of nothing else: the same as somebody makes there
+/// who makes the whole Earth, `None`. The areas may overlap. Each has a number of its own, its id, which is
+/// the same for everybody, in whatever order he has them.
+///
+/// Whoever makes one tile has to know what [`tiles_near_areas`] says: all that comes closer to it than a
+/// 64th of its side, or than a tile of the last level if that is more, and what holds all of it.
+pub fn mosaic_of(tile: Option<Tile>, areas: &Areas, ids: &[u64], levels: u8) -> Result<Mosaic, String> {
+    mosaic::made(&union::each(areas, &in_order(ids, areas.len())?)?, tile, levels)
+}
+
+/// The same for lines ([`tiles_near_lines`]). Those that are to be dashed are drawn as a whole, and it is
+/// said in every tile which ones they are: dashes begin where a line begins, and that may be far away.
+pub fn strokes_of(tile: Option<Tile>, lines: &Lines, kinds: &[Option<Kind>], ids: &[u64], levels: u8) -> Result<Strokes, String> {
+    lines::made(lines, kinds, &in_order(ids, lines.len())?, tile, levels)
+}
+
+/// Which of so many things has the smallest id, and which ones come then.
+fn in_order(ids: &[u64], things: usize) -> Result<Vec<usize>, String> {
+    if ids.len() != things {
+        return Err(format!("{things} things, and ids for {}", ids.len()));
+    }
+    let mut order: Vec<usize> = (0..things).collect();
+    order.sort_unstable_by_key(|i| ids[*i]);
+    match order.windows(2).find(|two| ids[two[0]] == ids[two[1]]) {
+        Some(two) => Err(format!("two things with the id {}", ids[two[0]])),
+        None => Ok(order),
+    }
+}
+
+/// For each area the tiles of a level for which somebody has to know it, if they are made alone
+/// ([`mosaic_of`]) and have finer ones up to so many levels.
+pub fn tiles_near_areas(areas: &Areas, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>, String> {
+    mosaic::tiles_near(areas, level, levels)
+}
+
+/// For each line the tiles of a level for which somebody has to know it, if they are made alone
+/// ([`strokes_of`]) and have finer ones up to so many levels.
+pub fn tiles_near_lines(lines: &Lines, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>, String> {
+    lines::tiles_near(lines, level, levels)
 }
 
 /// Whether the areas hold a place on the unit sphere.
