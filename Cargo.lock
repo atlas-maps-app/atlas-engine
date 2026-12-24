@@ -176,6 +176,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pace"
+version = "0.1.0"
+dependencies = [
+ "atlas_camera",
+ "atlas_frame",
+ "atlas_geo",
+ "atlas_globe",
+ "atlas_math",
+]
+
+[[package]]
 name = "xtask"
 version = "0.1.0"
 dependencies = [
