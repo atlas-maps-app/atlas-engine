@@ -12,6 +12,7 @@
 //! must not run Vulkan code concurrently.
 
 pub mod answers;
+pub mod costs;
 pub mod journal;
 pub mod order;
 pub mod stage;

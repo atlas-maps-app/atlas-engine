@@ -1,8 +1,0 @@
-# A part that the rest touches along a hand counts as one that is beside it.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_what_parts_leave_is_not_as_high
---- find
-const BESIDE: f64 = 1.0;
---- replace
-const BESIDE: f64 = 0.1;
---- end

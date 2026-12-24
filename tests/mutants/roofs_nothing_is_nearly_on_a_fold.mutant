@@ -1,9 +1,0 @@
-# A corner that is a hair away from a ridge is not on it: the wall there gets another one in the
-# same place.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-(far(p) - fold).abs() < NEAR)
---- replace
-(far(p) - fold).abs() < 0.001 * NEAR)
---- end

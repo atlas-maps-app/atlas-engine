@@ -1,9 +1,0 @@
-# A table whose codes do not stand for everything that may come is let in, and what is left out
-# means the first symbol.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_codes_are_complete
---- find
-if given < table.len() || (0..symbols)
---- replace
-if (0..symbols)
---- end

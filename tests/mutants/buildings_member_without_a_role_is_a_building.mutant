@@ -1,9 +1,0 @@
-# Of what a relation names only that is a part which it calls one, though the others say that they
-# are.
-file: assembler/src/buildings/parts.rs
-killed-by: -p e2e --test buildings e2e_a_part_belongs
---- find
-Some((i, *is_part || !self.areas[i].said.building))
---- replace
-Some((i, *is_part))
---- end

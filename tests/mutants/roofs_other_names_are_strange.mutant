@@ -1,8 +1,0 @@
-# Two of the names for a roof with one slope are not known.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_lie_as_their_tags_say
---- find
-"skillion" | "lean_to" | "monopitch" | "shed" | "sloped" =>
---- replace
-"skillion" | "lean_to" | "monopitch" =>
---- end

@@ -1,8 +1,0 @@
-# A gabled roof on what has no end of a ridge is flat.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test slopes e2e_what_no_skeleton
---- find
-Kind::Gabled | Kind::Gambrel => [&faces[..], &itself].concat(),
---- replace
-Kind::Gabled | Kind::Gambrel => faces.to_vec(),
---- end

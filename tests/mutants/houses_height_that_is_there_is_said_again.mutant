@@ -1,8 +1,0 @@
-# From where to where a solid goes may be said in full although one before it has the same.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-let is_known = symbol > 8 && self.heights[..self.known].contains(&height);
---- replace
-let is_known = symbol > 8 && self.heights[..self.known - 1].contains(&height);
---- end

@@ -1,0 +1,8 @@
+# Adreno's driver says how large a program is in words of four bytes. The table says bytes, and a quarter.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --test phones e2e_costs_are_those_of_the_programs_that_frames_need
+--- find
+(4 * n).to_string()
+--- replace
+n.to_string()
+--- end

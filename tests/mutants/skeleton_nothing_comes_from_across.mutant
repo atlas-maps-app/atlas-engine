@@ -1,9 +1,0 @@
-# Only the ends of a piece of the wave come to each other. A corner that looks inwards goes
-# through the piece on the other side.
-file: assembler/src/buildings/skeleton.rs
-killed-by: -p e2e --test skeleton a_skeleton_of_right_angles
---- find
-if from - SAME <= x && x <= to + SAME {
---- replace
-if from - SAME <= x && x <= from + SAME {
---- end

@@ -1,8 +1,0 @@
-# An onion goes up straight before it gets narrower.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_roofs_are_what
---- find
-[1.0, 1.147, 1.176, 1.147, 1.0,
---- replace
-[1.0, 1.0, 1.0, 1.0, 1.0,
---- end

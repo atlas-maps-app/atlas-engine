@@ -4,8 +4,8 @@
 cargo test --workspace          # every test
 cargo run -p xtask -- ci        # ledger and mutants against git, SPIR-V,
                                 # format, warnings, every test, release
-                                # build, the README's numbers, Android
-                                # type-check
+                                # build, the README's numbers, nothing for
+                                # tests in the program, Android type-check
 cargo run -p xtask -- tests     # the last step of that alone: every test in
                                 # the ledger ran and passed
 cargo run -p xtask -- mutants   # every deliberate defect must be noticed
@@ -44,17 +44,6 @@ read back and judged. Four kinds of judgement, in order of preference:
      name's place says. And 256 places in every pixel, asked whether they are inside of the
      typeface's outlines. `names_chosen.rs` follows the rule by which names are chosen in another
      space, and needs no GPU.
-   - `buildings.rs`: where the corners of a building are on the ellipsoid, and how much lies inside
-     of its outlines, from the map alone. The mesh is asked in whole numbers whether it is closed,
-     what is in it and where it looks. What parts make of a building is asked at many places in it
-     and around it, at each height.
-   - `slopes.rs`: how high a roof with a face above every wall is, by two rules that know no faces:
-     distances measured in squares, and the lowest of slabs on walls and tracks.
-   - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
-     ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it, and the engine's pictures can be as soon as there are any.
-   - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
-     asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
      with the shader but three methods: the unit-sphere intersection (in
      `f64`), the pinhole ray model and the graticule's antialiasing formula.
@@ -164,8 +153,12 @@ these would be made today. The fourth, a line cut off a little on the side towar
 the Mac by a hair and on Intel not at all. Now a test is asked that looks through wider lenses, and is off by
 more than three times what it allows.
 
-A run may do nothing to the repository and is told no secrets. It takes nothing from others but the
-driver, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
+**What the programs cost on phones** can only be asked there, by hand too
+(`gh workflow run phone-compilers.yml`): Mesa's compilers for phones' GPUs start on Linux alone. It
+takes a minute. [PHONES.md](PHONES.md#what-compilers-say) says what comes of it, and what it is worth.
+
+A run may do nothing to the repository and is told no secrets. It takes nothing from others but
+Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
 `e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that.
@@ -301,7 +294,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   many tests and mutants there are, how much of the Vulkan interface was
   verified, how large the program is. A program over 600 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
-  the GPU's programs: a test holds `docs/parts/spirv.md` against them.
+  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
+  `docs/parts/pace.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
@@ -339,6 +333,7 @@ mapped) so a failure can be looked at.
 | GPU programs | what the driver gets, for every set of parts, with every output: the code that can run and no other (192 of the 288 sets, those with lines, with one of the four outputs each); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
+| What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
@@ -355,4 +350,5 @@ mapped) so a failure can be looked at.
 | Names and letters in files | the name of a country where there is most room for it, and from when on it fits; the same names in the same order, however they are given; every sample of a letter as far from its outline as it says |
 | Gate | the same verdict as zlib about 23,000 damaged streams; archives of four packers; random shapefiles, OpenStreetMap files, pictures of heights, typefaces, names, letters, areas and heights in tiles come out as they went in; every rule of each format broken once, and named; no memory because a number asks for it, and never more than the caller allows |
 | Controller | bounds on tier changes, reaction to overload, hiccups and recovery, on simulated loads; no quality lost on a machine that slows down with little to do |
+| Controller on a computed phone | what it promises, kept on real flights with chance, heat and a governor in between; the phone itself against physics, the published rule of Linux' governor and closed forms; the same numbers on every machine (`docs/parts/pace.md`) |
 | Repository | path dependencies only; `unsafe` fenced; files, system functions and classes in known places only; SPIR-V from its sources; disabled parts unreachable; ledger append-only; the mutant runner itself |

@@ -1,8 +1,0 @@
-# The second and all other faces of a roof are cut as if they began where the first one does.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test roofs a_pyramid_has_one_top
---- find
-let begin = if ways == 0 { 0 } else { roof.ends[ways - 1] };
---- replace
-let begin = if ways == 0 { 0 } else { roof.ends[0] };
---- end

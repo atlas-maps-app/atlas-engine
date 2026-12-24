@@ -1,0 +1,8 @@
+# A phone that was hot once stays slow for ever.
+file: tests/pace/src/phone.rs
+killed-by: -p pace --test phone a_full_load_makes_it_hot
+--- find
+} else if self.heat < 0.96 {
+--- replace
+} else if self.heat < 0.0 {
+--- end

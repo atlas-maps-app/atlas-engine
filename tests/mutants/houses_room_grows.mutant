@@ -1,8 +1,0 @@
-# What has more corners than its file says makes the room larger.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-if to.len() == to.capacity().min(u16::MAX.into()) {
---- replace
-if to.len() == usize::from(u16::MAX) {
---- end

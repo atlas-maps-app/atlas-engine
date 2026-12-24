@@ -1,8 +1,0 @@
-# Where a roof comes down to the floor, there are walls all the same: triangles without any area.
-file: crates/atlas_buildings/src/mesh.rs
-killed-by: -p atlas_buildings --test roofs a_gabled_house
---- find
-let [is_a, is_b] = [a, b].map(|i| self.vertices[usize::from(i + count)].at[2] > low);
---- replace
-let [is_a, is_b] = [a, b].map(|i| self.vertices[usize::from(i + count)].at[2] >= low);
---- end

@@ -1,8 +1,0 @@
-# A dome is no more than a part of a height, as if there had to be walls below it.
-file: assembler/src/buildings/heights.rs
-killed-by: -p e2e --test roofs e2e_roofs_begin
---- find
-![Kind::Dome, Kind::Onion].contains(&kind)
---- replace
-![Kind::Onion].contains(&kind)
---- end

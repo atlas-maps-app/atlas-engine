@@ -23,8 +23,6 @@ The first three are areas, which most of this is about. [Lines](#lines) go a sho
 [names](#names) and [letters](#letters) one of their own. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
 what they take, and what is refused.
-Buildings come out of OpenStreetMap, and are about something else as well:
-[they have their own document](buildings.md) too.
 
 ## Where they come from
 

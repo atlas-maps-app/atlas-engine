@@ -1,8 +1,0 @@
-# A height that is said again does not come to the front of those that can be named.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_solids_come_out
---- find
-self.heights[..=symbol.min(8)].rotate_right(1);
---- replace
-self.heights[..=if symbol > 8 { 8 } else { 0 }].rotate_right(1);
---- end

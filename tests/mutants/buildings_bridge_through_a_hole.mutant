@@ -1,9 +1,0 @@
-# A hole is joined to the end of the first edge to the west of it, whether there is something on the
-# way or not.
-file: crates/atlas_buildings/src/triangles.rs
-killed-by: -p atlas_buildings --test prisms
---- find
-if is_between && (turned > 0 || turned == 0 && (at[0] > to[0] || from.is_none())) && self.faces(i, hole) {
---- replace
-if is_between && at == to && self.faces(i, hole) {
---- end

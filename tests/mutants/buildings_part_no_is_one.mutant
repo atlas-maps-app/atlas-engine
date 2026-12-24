@@ -1,8 +1,0 @@
-# `building:part=no` makes a part.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-.map(|key| tag(key).filter(|what| *what != "no"));
---- replace
-.map(|key| tag(key).filter(|what| key != "building" || *what != "no"));
---- end

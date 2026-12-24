@@ -1,0 +1,9 @@
+# The engine records a picture without a wait for the one before last. The computed phone waits for it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p pace --test today the_program_still_does
+--- find
+        self.wait_slot(slot_index, blocked_ns)?;
+        self.frame_index = index;
+--- replace
+        self.frame_index = index;
+--- end

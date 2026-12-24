@@ -1,8 +1,0 @@
-# What ends where it begins is said to lie in the ground.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_nothing_is_left_out
---- find
-Not::Sheet => &mut self.sheet,
---- replace
-Not::Sheet => &mut self.under,
---- end
