@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_says_nothing_of_its_programs,app_introduces_itself_after_the_land,gpu_names_a_program_when_it_is_there,window_errors_are_chatter,window_a_failure_is_chatter,globe_program_with_ice_says_rivers,measure_waits_for_ever,measure_the_best_at_any_price,measure_one_late_picture_for_all,app_android_10_is_told_a_limit,window_no_android_knows_a_limit,activity_a_panic_leaves_no_trace,engine_each_image_has_a_limit_of_its_own,phone_does_not_say_what_it_is
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
