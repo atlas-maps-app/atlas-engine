@@ -36,6 +36,12 @@ pub fn norway(step: u32, size: (u32, u32)) -> View {
     above(58.0 + 0.1 * f64::from(step), 5.0 + 0.1 * f64::from(step), 400_000.0, -0.6, size)
 }
 
+/// What the journal says when a viewport is set.
+pub fn viewport(cmd: &str, [x, y]: [i32; 2], [width, height]: [u32; 2]) -> String {
+    let viewport = format!("VkViewport {{ x: {x}, y: {y}, width: {width}, height: {height}, minDepth: 0, maxDepth: 1 }}");
+    format!("vkCmdSetViewport({cmd}, 0, 1, [{viewport}])")
+}
+
 pub fn frame_of(view: &View, world: Option<&World>, features: Features) -> Frame {
     land_frame(view, world, Settings { features, tier: 1, output: SDR })
 }

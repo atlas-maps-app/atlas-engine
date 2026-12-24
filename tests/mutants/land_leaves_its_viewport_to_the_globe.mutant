@@ -1,0 +1,8 @@
+# Lines, the globe and names are drawn to twice the picture, as areas are: all of them are twice as large.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test land e2e_only_the_ground_changes_its_colour
+--- find
+            to_the_picture();
+--- replace
+            let _ = &to_the_picture;
+--- end

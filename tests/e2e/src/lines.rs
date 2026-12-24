@@ -5,7 +5,7 @@
 //! nothing else: no levels, no triangles, no GPU. It asks the ground that a pixel shows, at 64
 //! places, how far it is from there to the next line.
 
-use crate::land::{Pixels, World, land_frame, lit};
+use crate::land::{Pixels, World, exposure_of_its_own, land_frame, lit};
 use crate::light_of;
 use crate::reference::screen_ray;
 use crate::{Rng, Shot, source};
@@ -487,6 +487,8 @@ impl Apart {
 /// Pictures of lines, and what they have to show.
 #[derive(Default, Debug)]
 pub struct Found {
+    /// How many there are.
+    pictures: u32,
     /// Rivers and borders.
     pub apart: [Apart; 2],
     /// Pixels that have no line in them, nor any of those up to two away.
@@ -516,6 +518,11 @@ pub struct Limits {
 
 impl Found {
     /// Draws a picture and compares it, but for the places of `unsure`. `is_meant` may leave it out.
+    ///
+    /// Each has [an exposure of its own](exposure_of_its_own), whatever `view` says. With one for all a
+    /// border that covers all of a pixel seemed to cover 0.08 % less, and with a driver that cuts light off
+    /// instead of rounding it 0.05 % more. Added up over all pictures that was the most of what lines had
+    /// too much or too little.
     pub fn add(
         &mut self,
         engine: &mut Engine,
@@ -524,6 +531,8 @@ impl Found {
         unsure: Option<&[Courses; 2]>,
         is_meant: impl FnOnce(&Frame) -> bool,
     ) {
+        let view = &View { exposure: exposure_of_its_own(self.pictures as usize), ..*view };
+        self.pictures += 1;
         let (drawn, frame) = draw(engine, view, world, LINES);
         if !is_meant(&frame) {
             return;

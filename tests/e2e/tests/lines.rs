@@ -314,7 +314,11 @@ fn e2e_nothing_but_dashes_jumps_where_tiles_change() {
     let dashed = [(east, 1), (east, 2), (high, 1), (dry, 2)];
     // At most so much of the picture is another, so much of what lines cover, and so much of that is
     // farther than a pixel from where there was a line, or will be one, and in no pixel more than that.
-    let limits = [[0.01, 0.45, 0.035, 0.55], [0.01, 1.1, 0.7, 1.01]];
+    // (Dashes had 1.1 and 0.7, in all pictures in which lines covered more than a 2000th. There was one with
+    // few lines, 1300 km over the last place: 0.00074 of it is covered. That it kept to these limits was due to
+    // what light is rounded by, which was added to that, and with another driver it did not. For each of the
+    // pictures here these are as strict as the others were, or stricter.)
+    let limits = [[0.01, 0.45, 0.035, 0.55], [0.01, 1.0, 0.64, 1.01]];
     for (places, dashes, limits) in [(&whole[..], false, limits[0]), (&dashed[..], true, limits[1])] {
         let [rivers, borders] = strokes.map(|strokes| only(dashes, strokes));
         let world = all_land_with(Some(rivers), Some(borders));
@@ -359,6 +363,16 @@ fn changed(above: &[Option<[f64; 2]>], below: &[Option<[f64; 2]>], size: Pixels)
             if k == 0 && a[1].max(b[1]) > 0.1 {
                 continue;
             }
+            // (Nor is there a line where no more is seen than what light is rounded by. That is less than
+            // 0.001 of a pixel, but much the same in all of them: in the picture with the fewest lines it was a
+            // quarter of what these cover, all added up, and with another driver as much less than nothing.
+            // This hides nothing but lines of less than 0.004 of a pixel, which began less than 0.006 of a
+            // zoom level ago: one right across a picture is hidden if it goes or comes as a whole, that is
+            // 1.2 of 90,000 pixels. If every pixel of a picture had such a line, 0.004 of the picture could go
+            // unnoticed.)
+            if a[k].max(b[k]) < 0.004 {
+                continue;
+            }
             let change = (a[k] - b[k]).abs();
             (covered, other, most_other) = (covered + 0.5 * (a[k] + b[k]), other + change, most_other.max(change));
             if change > 0.004 {
@@ -368,9 +382,10 @@ fn changed(above: &[Option<[f64; 2]>], below: &[Option<[f64; 2]>], size: Pixels)
             }
         }
         let all = f64::from(size.0 * size.1);
-        // (Of next to nothing it says nothing.)
-        let share = |what: f64| if covered > 0.0005 * all { what / covered } else { 0.0 };
-        [other / all, share(other), share(beside), most, most_other]
+        // (Lines that cover less than a 1000th of the picture are taken for as much: of three dashes it is
+        // chance how many of them are where some were before.)
+        let of_lines = f64::max(covered, 0.001 * all);
+        [other / all, other / of_lines, beside / of_lines, most, most_other]
     })
 }
 

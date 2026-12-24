@@ -1,9 +1,0 @@
-# The last term of the angle's polynomial is a tenth less: angles are wrong by up to
-# 2e-4 radians, lines of the graticule by a kilometre.
-file: shaders/globe.frag
-killed-by: -p e2e --test geometry_strict e2e_graticule_lines_have_true_places_and_one_width
---- find
-z * 0.00405457569
---- replace
-z * 0.00365
---- end

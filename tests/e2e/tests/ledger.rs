@@ -22,7 +22,7 @@ const ALLOWED_CFGS: &[(&str, &str)] = &[
     // cannot be built without it. `xtask ci` checks that they ran.
     ("crates/atlas_vk/tests/abi.rs", "cfg(feature=\"abi-table\")"),
     // Cocoa exists on a Mac only, and so do the tests inside its module.
-    // `xtask ci` on another platform reports them as not run.
+    // `xtask tests` on another platform does not ask for them (`only_on_a_mac`).
     ("crates/atlas_window/src/lib.rs", "cfg(all(target_os=\"macos\",target_arch=\"aarch64\"))"),
 ];
 

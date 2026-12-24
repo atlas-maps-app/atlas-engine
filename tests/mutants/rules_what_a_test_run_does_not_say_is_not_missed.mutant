@@ -1,0 +1,9 @@
+# The check of the test run sees what is too much, but not what is missing: without `permissions: {}` GitHub
+# gives a run more than nothing.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_workflow_check_knows_what_is_foreign
+--- find
+            more.chain(less).collect()
+--- replace
+            more.chain(less.take(0)).collect()
+--- end

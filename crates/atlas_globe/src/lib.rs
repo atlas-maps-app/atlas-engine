@@ -222,11 +222,11 @@ const AHEAD: f64 = 2.0;
 /// ray/ellipsoid intersection stays within a metre from the surface up to 1000 km
 /// of altitude.
 ///
-/// Higher up what `f32` leaves out of the camera's place, and of a ray's direction, times the
-/// distance, is more and more: 7 m at 10 000 km, 49 m at 30 000 km. So from [`FAR`] on the block
-/// holds another place, the one straight ahead that is nearest to the Earth's centre, and how far
-/// ahead that is. Every ray starts out from there, and the globe is as exact as from close
-/// by, whatever the distance is (measured, `docs/parts/globe.md`).
+/// From higher up that puts the ground beside its place by more and more, 7 m at 10 000 km and 49 m at
+/// 30 000 km at worst: the distance is what is left of two large numbers then. So from [`FAR`] on the
+/// block holds another place, the one straight ahead that is nearest to the Earth's centre, and how
+/// far ahead that is. Every ray starts out from there, and the globe is as exact as from close by,
+/// whatever the distance is (measured, `docs/parts/globe.md`).
 pub fn pack_push(view: &View) -> [f32; PUSH_BYTES / 4] {
     let cam = &view.camera;
     let to_unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);

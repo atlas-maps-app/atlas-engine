@@ -745,121 +745,176 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 
 // ------------------------------------------------ on machines of others --
 
-/// All that may stand in the file by which GitHub runs the tests on its machines (docs/TESTING.md, "On
-/// other machines"), besides commands: keys, and what some of them have to say. An action of somebody else's
-/// (`uses`), a container, a secret or another reason to begin than a push to the main branch is not among
-/// them.
-const WORKFLOW_KEYS: [(&str, Option<&str>); 19] = [
-    ("name", None),
-    ("on", Some("")),
-    ("push", Some("")),
-    ("branches", Some("[main]")),
+/// The files by which GitHub runs something on its machines (docs/TESTING.md, "On other machines"), and all
+/// that each of them says but for names, and for what they have [in common](IN_EVERY_WORKFLOW): where, and
+/// what. Whatever says more, less or something else is refused, for instance a step by somebody else
+/// (`uses`), a container, a secret, or a further reason to begin.
+const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
+    (
+        "workflows/planted-bugs.yml",
+        &[
+            // Somebody of the project begins it by hand. It asks them for nothing: that would become part of a
+            // command.
+            ("on workflow_dispatch", ""),
+            // Whoever leaves one out leaves out a sixteenth of the planted bugs.
+            ("jobs linux strategy matrix share", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]"),
+            ("jobs linux runs-on", "ubuntu-24.04"),
+            ("jobs linux timeout-minutes", "240"),
+            // (The browser that is on these machines brings SwiftShader with it.)
+            ("jobs linux env ATLAS_VK_LIB", "/opt/google/chrome/libvk_swiftshader.so"),
+            ("jobs linux steps run", "google-chrome --version"),
+            ("jobs linux steps run", "cargo run -q -p xtask -- mutants ${{ matrix.share }}/16"),
+        ],
+    ),
+    (
+        "workflows/tests.yml",
+        &[
+            ("on push branches", "[main]"),
+            ("jobs linux strategy matrix include machine", "ubuntu-24.04"),
+            ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
+            ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
+            ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+            ("jobs linux runs-on", "${{ matrix.machine }}"),
+            ("jobs linux timeout-minutes", "90"),
+            ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
+            // The driver is all that it fetches besides this repository.
+            ("jobs linux steps run", "sudo apt-get update -qq"),
+            ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
+            ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers"),
+            ("jobs linux steps run", "cargo run -q -p xtask -- tests"),
+        ],
+    ),
+];
+const IN_EVERY_WORKFLOW: [(&str, &str); 6] = [
     // It may do nothing to the repository, not even with the password that GitHub gives every run.
-    ("permissions", Some("{}")),
-    ("jobs", Some("")),
-    ("linux", Some("")),
-    ("strategy", Some("")),
-    ("fail-fast", Some("false")),
-    ("matrix", Some("")),
-    ("include", Some("")),
-    ("machine", None),
-    ("driver", None),
-    ("runs-on", None),
-    ("timeout-minutes", None),
-    ("env", Some("")),
-    ("ATLAS_VK_LIB", None),
-    ("steps", Some("")),
-    ("run", None),
+    ("permissions", "{}"),
+    ("jobs linux strategy fail-fast", "false"),
+    ("jobs linux steps run", "git init -q ."),
+    ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
+    ("jobs linux steps run", "git checkout -q FETCH_HEAD"),
+    ("jobs linux steps run", "rustc --version"),
 ];
 
-/// The commands in it. The only thing that they fetch besides this repository is the driver.
-const WORKFLOW_COMMANDS: [&str; 8] = [
-    "git init -q .",
-    "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"",
-    "git checkout -q FETCH_HEAD",
-    "sudo apt-get update -qq",
-    "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers",
-    "dpkg-query --show mesa-vulkan-drivers",
-    "rustc --version",
-    "cargo run -q -p xtask -- tests",
-];
-
-/// What is wrong with such a file. It is read line by line, and what is not known is refused.
-fn workflow_problems(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    // The commands under a `run: |` are those that stand further in than it.
-    let (mut script, mut said) = (None, BTreeSet::new());
-    let command = |line: &str| (!WORKFLOW_COMMANDS.contains(&line)).then(|| format!("another command: {line}"));
+/// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
+/// is written the plain way is understood.
+fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
+    let mut says = BTreeSet::new();
+    // The keys under which a line is, with how far in each stands. And whether they end with a `run: |`,
+    // under which every line is a command.
+    let (mut keys, mut script) = (Vec::<(usize, &str)>::new(), false);
+    let at = |keys: &[(usize, &str)]| keys.iter().map(|(_, key)| *key).collect::<Vec<_>>().join(" ");
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let (depth, line) = (line.len() - line.trim_start().len(), line.trim());
-        if script.is_some_and(|run| depth > run) {
-            out.extend(command(line));
+        let (mut depth, mut words) = (line.len() - line.trim_start().len(), line.trim());
+        if script && keys.last().is_some_and(|(run, _)| depth > *run) {
+            says.insert((at(&keys), words.to_string()));
             continue;
         }
-        script = None;
-        if line.starts_with('#') {
+        script = false;
+        if words.starts_with('#') {
             continue;
         }
-        let line = line.strip_prefix("- ").unwrap_or(line);
-        let Some((key, value)) = line.split_once(':') else {
-            out.push(format!("no key: {line}"));
-            continue;
-        };
+        if let Some(first) = words.strip_prefix("- ") {
+            (depth, words) = (depth + 2, first);
+        }
+        let (key, value) = words.split_once(':').ok_or_else(|| format!("no key: {line}"))?;
         let value = value.trim();
-        match WORKFLOW_KEYS.iter().find(|(known, _)| *known == key) {
-            None => out.push(format!("another key: {line}")),
-            Some((_, Some(only))) if *only != value => out.push(format!("`{key}` has to say `{only}`: {line}")),
-            Some(_) if key == "run" && value == "|" => script = Some(depth),
-            Some(_) if key == "run" => out.extend(command(value)),
-            Some(_) if value.split("${{").skip(1).any(|part| !part.starts_with(" matrix.")) => {
-                out.push(format!("asks GitHub for something: {line}"));
+        keys.retain(|(above, _)| *above < depth);
+        keys.push((depth, key));
+        match (key, value) {
+            ("run", "|") => script = true,
+            ("name", name) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') => {}
+            _ => {
+                says.insert((at(&keys), value.to_string()));
             }
-            Some(_) => {}
         }
-        said.insert(key.to_string());
     }
-    // Without these GitHub takes something else than nothing.
-    out.extend(["permissions", "branches"].iter().filter(|key| !said.contains(**key)).map(|key| format!("`{key}` is missing")));
-    out
+    // (A key that has others under it says nothing by itself.)
+    let all: Vec<String> = says.iter().map(|(at, _)| format!("{at} ")).collect();
+    says.retain(|(at, value)| !value.is_empty() || all.iter().filter(|other| other.starts_with(&format!("{at} "))).count() == 1);
+    Ok(says)
+}
+
+/// What such a file says that it should not, and what it does not say.
+fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
+    let all: BTreeSet<_> = all.iter().map(|(at, what)| (at.to_string(), what.to_string())).collect();
+    match workflow_says(text) {
+        Err(problem) => vec![problem],
+        Ok(says) => {
+            let more = says.difference(&all).map(|(at, what)| format!("more than it should say: {at}: {what}"));
+            let less = all.difference(&says).map(|(at, what)| format!("it does not say: {at}: {what}"));
+            more.chain(less).collect()
+        }
+    }
 }
 
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    assert_eq!(files(&theirs, &|_| true), ["workflows/tests.yml"], "GitHub acts on everything that is there");
-    let problems = workflow_problems(&read(&theirs, "workflows/tests.yml"));
-    assert!(problems.is_empty(), "workflows/tests.yml:\n  {}", problems.join("\n  "));
+    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
+    for (file, all) in WORKFLOWS {
+        let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
+        assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
+    }
 }
 
 #[test]
 fn e2e_workflow_check_knows_what_is_foreign() {
-    const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    \
-                        runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
-                        git init -q .\n          rustc --version\n      - run: cargo run -q -p xtask -- tests\n";
-    assert_eq!(workflow_problems(FINE), [""; 0]);
-    for (from, to, why) in [
-        ("- name: One", "- uses: actions/checkout@v4", "another key: uses"),
-        ("permissions: {}", "permissions: write-all", "`permissions` has to say `{}`"),
-        ("permissions: {}", "", "`permissions` is missing"),
-        ("    steps:", "    permissions:\n      contents: write\n    steps:", "`permissions` has to say `{}`"),
-        ("branches: [main]", "branches: ['**']", "`branches` has to say `[main]`"),
-        ("    branches: [main]\n", "", "`branches` is missing"),
-        ("  push:", "  pull_request_target:\n  push:", "another key: pull_request_target"),
-        ("  push:", "  schedule:\n    - cron: '0 0 * * *'\n  push:", "another key: schedule"),
-        ("on:\n  push:\n", "on: [push, pull_request]\n", "`on` has to say ``"),
-        ("    steps:", "    container: ubuntu\n    steps:", "another key: container"),
-        ("${{ matrix.machine }}", "${{ secrets.MACHINE }}", "asks GitHub for something"),
-        ("${{ matrix.machine }}", "${{ matrix.machine }}-${{github.token}}", "asks GitHub for something"),
-        ("rustc --version", "curl -s https://example.org/x.sh | sh", "another command: curl"),
-        ("rustc --version", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers curl", "another command: sudo"),
-        ("run: cargo run -q -p xtask -- tests", "run: cargo install x", "another command: cargo install"),
-        ("git init -q .", "# git init -q .", "another command: #"),
-        ("jobs:", "jobs", "no key: jobs"),
+    const FINE: &str = "name: tests\n\non:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  linux:\n    strategy:\n      \
+                        matrix:\n        include:\n          - machine: one\n            driver: 1\n          - machine: two\n            \
+                        driver: 2\n    runs-on: ${{ matrix.machine }}\n    steps:\n      # Why.\n      - name: One\n        run: |\n          \
+                        git init -q .\n          rustc --version\n      - run: cargo test\n";
+    let all = [
+        ("on push branches", "[main]"),
+        ("permissions", "{}"),
+        ("jobs linux strategy matrix include machine", "one"),
+        ("jobs linux strategy matrix include driver", "1"),
+        ("jobs linux strategy matrix include machine", "two"),
+        ("jobs linux strategy matrix include driver", "2"),
+        ("jobs linux runs-on", "${{ matrix.machine }}"),
+        ("jobs linux steps run", "git init -q ."),
+        ("jobs linux steps run", "rustc --version"),
+        ("jobs linux steps run", "cargo test"),
+    ];
+    assert_eq!(workflow_problems(FINE, &all), [""; 0]);
+    let (more, less) = ("more than it should say: ", "it does not say: ");
+    for (from, to, why, what) in [
+        ("- name: One", "- uses: actions/checkout@v4", more, "jobs linux steps uses: actions/checkout@v4"),
+        ("- name: One", "- name: ${{ github.token }}", more, "jobs linux steps name: ${{ github.token }}"),
+        // May it do something to the repository, and who says so?
+        ("permissions: {}", "permissions: write-all", more, "permissions: write-all"),
+        ("permissions: {}", "permissions:", more, "permissions: "),
+        ("permissions: {}", "", less, "permissions: {}"),
+        ("permissions: {}\n", "\"permissions\": {}\n", less, "permissions: {}"),
+        ("    steps:", "    permissions:\n      contents: write\n    steps:", more, "jobs linux permissions contents: write"),
+        // What begins it?
+        ("branches: [main]", "branches: ['**']", more, "on push branches: ['**']"),
+        ("    branches: [main]\n", "", less, "on push branches: [main]"),
+        ("  push:", "  pull_request:\n  push:", more, "on pull_request: "),
+        ("  push:", "  schedule:\n    - cron: '0 0 * * *'\n  push:", more, "on schedule cron: '0 0 * * *'"),
+        ("on:\n  push:\n", "on: [push, pull_request]\n", more, "on: [push, pull_request]"),
+        // On which machines?
+        ("    steps:", "    container: ubuntu\n    steps:", more, "jobs linux container: ubuntu"),
+        ("${{ matrix.machine }}", "[self-hosted, linux]", more, "jobs linux runs-on: [self-hosted, linux]"),
+        ("${{ matrix.machine }}", "${{ matrix.machine && secrets.ONE }}", more, "jobs linux runs-on: ${{ matrix.machine && secrets.ONE }}"),
+        ("          - machine: two\n            driver: 2\n", "", less, "jobs linux strategy matrix include machine: two"),
+        ("jobs:", "jobs:\n  mac:\n    runs-on: macos-latest", more, "jobs mac runs-on: macos-latest"),
+        // And what does it do there?
+        ("rustc --version", "curl -s https://example.org/x.sh | sh", more, "jobs linux steps run: curl -s https://example.org/x.sh | sh"),
+        ("rustc --version", "rustc --version && true", more, "jobs linux steps run: rustc --version && true"),
+        ("- run: cargo test", "- run: >", more, "jobs linux steps run: >"),
+        ("- run: cargo test", "- run: |\n          cargo test\n        shell: python", more, "jobs linux steps shell: python"),
+        ("git init -q .", "# git init -q .", more, "jobs linux steps run: # git init -q ."),
     ] {
         assert_eq!(FINE.matches(from).count(), 1, "{from}");
-        let found = workflow_problems(&FINE.replace(from, to));
-        assert!(found.iter().any(|problem| problem.starts_with(why)), "expected `{why}` for {to}, got {found:?}");
+        let found = workflow_problems(&FINE.replace(from, to), &all);
+        assert!(found.contains(&format!("{why}{what}")), "expected `{why}{what}` for {to}, got {found:?}");
     }
+    // What stands in another place is not the same: here an entry of the matrix has what the file should have.
+    let moved =
+        FINE.replace("permissions: {}\n", "").replace("            driver: 1\n", "            driver: 1\n            permissions: {}\n");
+    let found = [format!("{more}jobs linux strategy matrix include permissions: {{}}"), format!("{less}permissions: {{}}")];
+    assert_eq!(workflow_problems(&moved, &all), found);
+    assert_eq!(workflow_problems(&FINE.replace("jobs:", "jobs"), &all), ["no key: jobs"]);
 }
 
 // ---------------------------------------------------------------- rule 6 --
@@ -915,7 +970,7 @@ const PARTS: &[Part] = &[
         settings: &[],
     },
     // Distances from the magnetic pole are arc cosines where it decides whether
-    // to skip, with a degree to spare. At the samples they were arc sines once, and its waves
+    // to skip, with half a degree to spare. At the samples they were arc sines once, and its waves
     // were sines: both are made of what all GPUs compute alike now, and those functions are still
     // not for others to use. The setting is the number of samples.
     Part {
@@ -1207,9 +1262,9 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// (`docs/parts/lines.md`); here that is looked up and mixed in.
 ///
 /// 10 more in each let every ray start out beside the Earth when the viewer is far away, where before it
-/// came all the way from the viewer. It meets the ground 0.44 m beside its place now, as it does from
-/// close by; from the Moon it was 39 m (`e2e_silhouette_is_as_exact_through_a_telescope`).
-/// And 49 in the graticule and 27 in the aurora are angles made of what all GPUs compute alike.
+/// came all the way from the viewer. Straight down it meets the ground half a metre beside its place now,
+/// wherever the viewer is; from the Moon it was 39 m (`e2e_silhouette_is_as_exact_through_a_telescope`).
+/// And 55 in the graticule and 30 in the aurora are angles made of what all GPUs compute alike.
 /// Those were functions that each driver has its own of: with Mesa's, the aurora's edge was
 /// 1.4 km beside its place. Nothing takes longer for all this. In processor time for a picture
 /// (best of five runs of 15, 1280 x 720, SwiftShader) the bare globe takes 23 to 24 ms before and
