@@ -241,10 +241,12 @@ repository in a temporary directory (the working tree is never written to),
 runs that test and fails if a defect survives, or if it kills only by not
 compiling. Several shares at the same time (`1/4`, `2/4`, ...), each in a copy of its
 own, do the work of one run. The ledger's own test is no kill unless the mutant names
-it: it fails for every edit of a test. See `tests/mutants/README.md`.
+it: it fails for every edit of a test. A test that fails without any defect judges none of its
+mutants; the run goes on with the others, and has failed. See `tests/mutants/README.md`.
 
 There is no time limit yet: a defect that makes a test loop for ever hangs the
-run. `ci` does not run the mutants.
+run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
+[sixteen machines](#on-other-machines) try all of them.
 
 ## Guard rails
 
