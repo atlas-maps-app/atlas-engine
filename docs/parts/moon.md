@@ -181,7 +181,8 @@ the sun is for the Moon: a picture at rest is drawn anew when the sun has gone o
 - Numbers that the program [keeps at a time](../PHONES.md#how-many-numbers-a-program-keeps): by night as many as
   without it (56), by day 53 instead of 49, without air 27 instead of 25.
 - Its glare takes no draw, no program and no byte more: 5 of the [37 instructions](planets.md#budget) that points of light
-  take. When there is none a pixel goes through one of them, as before there was one.
+  take. When there is none a pixel goes through one of them, as before there was one. Compilers for phones count 0.3 cycles
+  of 46.3 for it on a Mali-G52 by day, and 0.1 of 13.9 on a G610.
 - On the CPU 0.9 µs for its place, 0.1 µs for its bytes, and by night 1 µs for the eyes. If the part is off
   nobody works out where it is.
 - The program is 3,600 bytes larger than before there was a Moon: 1,812 are in the shader (packed), 471 of
