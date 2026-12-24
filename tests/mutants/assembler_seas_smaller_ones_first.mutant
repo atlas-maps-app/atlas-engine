@@ -1,0 +1,8 @@
+# Smaller seas choose their places before larger ones, and do not know what these will hide.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_makes_room_for_all_others
+--- find
+other.size.total_cmp(&one.size)
+--- replace
+one.size.total_cmp(&other.size)
+--- end

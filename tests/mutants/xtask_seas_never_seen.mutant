@@ -1,0 +1,10 @@
+# A sea of which nobody says when it is seen is seen from everywhere.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+(row.texts, row.numbers) else {
+            return Err(format!("names: {}: a sea that is never seen"
+--- replace
+(row.texts, row.numbers.map(|level| Some(level.unwrap_or(0.0)))) else {
+            return Err(format!("names: {}: a sea that is never seen"
+--- end

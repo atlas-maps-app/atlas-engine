@@ -2,7 +2,7 @@
 file: shaders/name.vert
 killed-by: -p e2e --test names e2e_a_piece_of_a_name_ends_in_the_middle_between_its_neighbours
 --- find
-across = 0.5 * (across + (next != NONE ? ends(next).x : b.z));
+0.5 * (at_right ? a.z + beyond.x : beyond.z + b.x)
 --- replace
-across = mix(across, next != NONE ? ends(next).x : b.z, 0.35);
+(at_right ? mix(a.z, beyond.x, 0.35) : 0.5 * (beyond.z + b.x))
 --- end

@@ -9,6 +9,8 @@ pub enum Kind {
     /// A country, or another part of the Earth with a name of its own. Its place is somewhere in the
     /// middle of it.
     Country,
+    /// An ocean, a sea, or a part of one with a name of its own. Its place is where there is most room.
+    Sea,
     /// A town, or whatever else is a single spot on a map.
     Town,
 }
@@ -27,6 +29,16 @@ pub struct Name<'a> {
 
 /// How many pixels wide the picture is that [`Name::fills`] is about.
 pub const PICTURE: f64 = 1024.0;
+
+/// How large the type is in which the name of a sea is written, in pixels, by the rank from which on it is
+/// seen: oceans are larger than bays. (Who chooses that rank has to know it, and so has who draws.)
+pub fn type_of_sea(rank: u8) -> f64 {
+    match rank {
+        0..=8 => 18.0,
+        9..=18 => 15.0,
+        _ => 13.0,
+    }
+}
 
 /// The longest name, in bytes.
 pub const LONGEST: usize = 63;

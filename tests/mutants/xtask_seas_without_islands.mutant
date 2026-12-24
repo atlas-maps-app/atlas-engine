@@ -1,0 +1,8 @@
+# Nobody looks at the map of land for the place of a name.
+file: xtask/src/names.rs
+killed-by: -p xtask waters_have_their_english_names_and_those_of_which_only_shreds_are_left_their_places
+--- find
+let land = Dry::new(land);
+--- replace
+let land = Dry::new(&Areas::new(land.places()[..0].to_vec(), vec![], vec![]).unwrap());
+--- end

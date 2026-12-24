@@ -1,0 +1,8 @@
+# Two pieces of a name that leans have other corners where they meet.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+up = above ? max(up, beyond.w) : min(up, beyond.y);
+--- replace
+up = above ? max(up, a.w) : min(up, a.y);
+--- end

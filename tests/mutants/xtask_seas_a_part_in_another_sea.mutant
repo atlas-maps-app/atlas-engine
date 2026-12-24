@@ -1,0 +1,8 @@
+# The part of its outline that counts for a gulf is the next gulf.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_said_of_seas_by_hand_is_in_the_map
+--- find
+("Gulf St Vincent", [[-35.7, 137.6], [-34.0, 138.8]])
+--- replace
+("Gulf St Vincent", [[-35.2, 136.0], [-33.6, 137.6]])
+--- end

@@ -10,6 +10,7 @@ layout(push_constant, std430) uniform Push {
     float size;
     vec4 ink;
     vec2 at;
+    float lean;
 } pc;
 
 layout(set = 0, binding = 0, std430) readonly buffer Words {
@@ -45,6 +46,8 @@ void main() {
     // From the first sample of both images. (Not by way of the corners of the piece: a GPU puts those on
     // a grid, which may be as coarse as a sixteenth of a pixel.)
     vec4 place = (gl_FragCoord.xyxy - v_first) * (vec4(STEPS, -STEPS, STEPS, -STEPS) / pc.size);
+    // (What leans is upright once every place is moved back to the left as far as it is up.)
+    place.xz -= pc.lean * place.yw;
     // Of two letters that is there which is nearer. In pixels, and above 0 inside.
     float far = max(deep(place.xy, v_image.x, v_image.y), deep(place.zw, v_image.z, v_image.w));
     far = (far - EDGE) * pc.size / UNITS;

@@ -1,0 +1,8 @@
+# The Strait of Gibraltar is four degrees farther north, in the middle of Spain.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_said_of_seas_by_hand_is_in_the_map
+--- find
+("Strait of Gibraltar", [35.93,
+--- replace
+("Strait of Gibraltar", [39.93,
+--- end

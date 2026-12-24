@@ -12,8 +12,8 @@ use atlas_geo::{Place, WGS84_A, WGS84_B, geodetic_to_ecef, surface_normal};
 use atlas_math::{DQuat, DVec3};
 use atlas_text::{EDGE, STEPS, UNITS};
 use e2e::Rng;
-use e2e::land::{Pixels, anywhere, lit, turned};
-use e2e::names::{Named, Seen, made_up, size_of};
+use e2e::land::{Pixels, World, anywhere, lit, turned};
+use e2e::names::{Named, Seen, lean_of, made_up, size_of};
 use e2e::reference::project;
 
 /// Pictures of any shape, and how dense a screen is.
@@ -139,8 +139,8 @@ fn ink_of(named: &Named, name: &Name) -> InUnits {
         let image = named.letters.at(letter);
         let wide = usize::from(image.size[0]);
         for (i, _) in image.samples.iter().enumerate().filter(|(_, sample)| **sample >= EDGE) {
-            let across = begins + (f64::from(image.from[0]) + (i % wide) as f64) * step;
             let down = -(f64::from(image.from[1]) + (i / wide) as f64) * step;
+            let across = begins + (f64::from(image.from[0]) + (i % wide) as f64) * step - lean_of(name) * down;
             ink = [ink[0].min(across), ink[1].min(down), ink[2].max(across), ink[3].max(down)];
         }
     }
@@ -169,9 +169,11 @@ fn ends(all: impl Iterator<Item = f64>) -> [f64; 2] {
     all.fold([f64::INFINITY, f64::NEG_INFINITY], |[least, most], n| [least.min(n), most.max(n)])
 }
 
-/// It takes the room of its type: 800 units above the line that it stands on and 240 below it.
+/// It takes the room of its type: 800 units above the line that it stands on and 240 below it, and what it
+/// leans.
 fn room_of(named: &Named, name: &Name) -> InUnits {
-    [0.0, -800.0, named.set(name).1, 240.0]
+    let lean = lean_of(name);
+    [-240.0 * lean, -800.0, named.set(name).1 + 800.0 * lean, 240.0]
 }
 
 /// Whoever reads a name can see its place, or could if it were not just beside the picture, and no two
@@ -224,6 +226,21 @@ fn e2e_names_that_are_shown_can_be_read() {
         (room[1] - ink[1]).max(ink[3] - room[3]) * size_of(&name) / f64::from(UNITS)
     };
     assert!((1.0..3.0).contains(&ends(named.names.iter().map(out))[1]), "{:?}", ends(named.names.iter().map(out)));
+}
+
+/// The name of a sea is where the map has no land, or where it has a lake.
+#[test]
+fn e2e_names_of_seas_stand_in_the_water() {
+    let (named, world) = (Named::shipped(), World::everything());
+    let (mut seas, mut dry) = (0, Vec::new());
+    for name in named.names.iter().filter(|name| name.kind == Kind::Sea) {
+        let [land, lake, _] = world.layers_at(geodetic_to_ecef(name.place.geodetic(0.0)));
+        seas += 1;
+        if land > 0.5 && lake < 0.5 {
+            dry.push(name.text);
+        }
+    }
+    assert!(seas == 294 && dry.is_empty(), "{seas}, {dry:?}");
 }
 
 /// Of a name, by its place alone.
@@ -366,6 +383,32 @@ fn e2e_a_country_has_its_name_until_it_fills_the_picture() {
     }
 }
 
+/// Whoever looks down on an ocean sees its name, from where the globe is a bit more than half as high as the
+/// picture down to where the picture shows two thousand kilometres from one end to the other. (Gone when an ocean
+/// is as wide as the picture it would hardly ever be there: no picture of a globe shows as much of it. From
+/// farther away names of countries are in the way of some: that of Brazil hides the one of the South Atlantic.)
+#[test]
+fn e2e_an_ocean_has_its_name_from_far_away_and_from_close_by() {
+    let named = Named::shipped();
+    let oceans: Vec<(usize, Name)> = named.names.iter().enumerate().filter(|(_, name)| name.text.ends_with(" Ocean")).collect();
+    assert_eq!(oceans.len(), 7);
+    let screens: [(Pixels, f32, f64); 2] = [((1280, 720), 1.0, 1.25e6), ((1080, 2400), 3.0, 2.2e6)];
+    for (which, name) in oceans {
+        assert_eq!(name.kind, Kind::Sea, "{}", name.text);
+        let [lat, lon] = [name.place.lat(), name.place.lon()].map(|n| f64::from(n) / f64::from(Place::DEGREE));
+        for (size, density, closest) in screens {
+            // By an eighth closer from one to the next, and a little beside it, as somebody would be.
+            for step in 0..24 {
+                let high = 1.9e7 * 0.875f64.powi(step);
+                let aside = [lat - 3.0 * high / 1.9e7, lon + 4.0 * high / 1.9e7];
+                let view = View { density, ..turned(aside[0], aside[1], high.max(closest), [0.0, -90.0, 0.0, 50.0], size) };
+                let clear = choose(&view, named).iter().find(|one| one.which == which).map_or(0.0, |one| one.clear);
+                assert!(clear == 1.0, "{} from {high} m in a picture of {size:?}: {clear} clear", name.text);
+            }
+        }
+    }
+}
+
 /// Countries with room for two names, and their capitals. (Where Natural Earth would have the names of these
 /// countries, ten of them hide the capital for one level to almost five.)
 const CAPITALS: [(&str, &str); 24] = [
@@ -480,6 +523,52 @@ const COUNTRIES: [(&str, [f64; 4]); 16] = [
     ("South Africa", [-34.9, -22.1, 16.4, 32.9]),
 ];
 
+/// Oceans, seas, and what is smaller, and where they are, from an atlas: degrees, and how many kilometres from
+/// there their names may be. (That of the Caspian Sea is in its southern part, where it is widest. Of the last eight
+/// the table has an outline that takes in more than what has the name, or an English name that is another one's.)
+const SEAS: [(&str, [f64; 2], f64); 40] = [
+    ("North Atlantic Ocean", [30.0, -45.0], 1500.0),
+    ("South Atlantic Ocean", [-30.0, -15.0], 1500.0),
+    ("North Pacific Ocean", [30.0, -170.0], 1500.0),
+    ("South Pacific Ocean", [-30.0, -125.0], 1500.0),
+    ("Indian Ocean", [-20.0, 80.0], 1500.0),
+    ("Arctic Ocean", [85.0, 180.0], 800.0),
+    ("Mediterranean Sea", [35.0, 18.0], 500.0),
+    ("Caribbean Sea", [15.0, -75.0], 700.0),
+    ("Gulf of Mexico", [25.0, -90.0], 400.0),
+    ("Hudson Bay", [60.0, -86.0], 400.0),
+    ("Labrador Sea", [58.0, -54.0], 500.0),
+    ("Norwegian Sea", [67.0, 2.0], 400.0),
+    ("Barents Sea", [74.0, 38.0], 500.0),
+    ("North Sea", [56.0, 3.0], 250.0),
+    ("Baltic Sea", [57.0, 19.0], 250.0),
+    ("Black Sea", [43.4, 34.3], 250.0),
+    ("Caspian Sea", [41.9, 50.7], 500.0),
+    ("Red Sea", [20.0, 38.5], 450.0),
+    ("Persian Gulf", [27.0, 51.0], 250.0),
+    ("Arabian Sea", [15.0, 65.0], 600.0),
+    ("Bay of Bengal", [15.0, 88.0], 500.0),
+    ("South China Sea", [14.0, 115.0], 650.0),
+    ("Sea of Japan", [40.0, 135.0], 350.0),
+    ("Sea of Okhotsk", [54.0, 149.0], 400.0),
+    ("Bering Sea", [58.0, -178.0], 600.0),
+    ("Coral Sea", [-18.0, 157.0], 600.0),
+    ("Tasman Sea", [-39.0, 160.0], 600.0),
+    ("Weddell Sea", [-73.0, -45.0], 500.0),
+    ("English Channel", [50.2, -1.5], 150.0),
+    ("Adriatic Sea", [42.7, 16.0], 220.0),
+    ("Strait of Gibraltar", [35.95, -5.5], 20.0),
+    ("Bosporus", [41.12, 29.08], 15.0),
+    ("Irish Sea", [53.7, -4.8], 90.0),
+    ("Bristol Channel", [51.35, -3.8], 60.0),
+    ("Gulf St Vincent", [-35.0, 138.0], 50.0),
+    ("White Sea", [65.5, 37.5], 90.0),
+    ("Øresund", [55.8, 12.75], 25.0),
+    ("Curonian Lagoon", [55.1, 21.0], 25.0),
+    ("Cook Inlet", [60.0, -152.2], 100.0),
+    ("Hangzhou Bay", [30.35, 121.3], 60.0),
+];
+
 /// The names that ship are those of what is there.
 #[test]
 fn e2e_names_stand_at_what_they_are_the_names_of() {
@@ -495,6 +584,10 @@ fn e2e_names_stand_at_what_they_are_the_names_of() {
     for (text, there) in TOWNS {
         let found = all(Kind::Town, text);
         assert!(found.len() == 1 && km(found[0], there) < 20.0, "{text}: at {found:?}, not once at {there:?}");
+    }
+    for (text, there, far) in SEAS {
+        let found = all(Kind::Sea, text);
+        assert!(found.len() == 1 && km(found[0], there) < far, "{text}: at {found:?}, not once at {there:?}");
     }
     for (text, [south, north, west, east]) in COUNTRIES {
         let found = all(Kind::Country, text);
@@ -659,6 +752,7 @@ fn e2e_names_depend_on_nothing_but_the_view() {
                 let (one, large) = (one.2[k] * factors[k], large.2[k]);
                 assert!((one - large).abs() < 1e-3, "view {n}, {times} times as large, number {k}: {one}, {large}");
             }
+            assert_eq!(one.2[7..], large.2[7..], "view {n}, {times} times as large leans as far");
         }
         // What is no density is the nearest that is one.
         if n < 300 {

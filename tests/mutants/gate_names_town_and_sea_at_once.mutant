@@ -1,0 +1,8 @@
+# What says that it is a town and a sea is a sea.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_every_broken_rule_of_names_is_named
+--- find
+_ => return refuse(at, Why::Malformed("a name of a kind that there is not")),
+--- replace
+_ => Kind::Sea,
+--- end

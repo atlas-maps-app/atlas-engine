@@ -2,7 +2,7 @@
 
 Makes the engine's world files out of map data. It is a developer's tool: what ships is what
 comes out of it. So far that is seven files: the land, the lakes, the ice, the rivers and the
-borders of the Earth, the names of its countries and towns, and the letters for those:
+borders of the Earth, the names of its countries, seas and towns, and the letters for those:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
@@ -12,7 +12,8 @@ cargo run -p xtask -- ice ne_10m_glaciated_areas.zip ne_10m_antarctic_ice_shelve
 cargo run -p xtask -- rivers ne_10m_rivers_lake_centerlines.zip       # assets/rivers.strokes
 cargo run -p xtask -- borders ne_10m_admin_0_boundary_lines_land.zip  # assets/borders.strokes
 cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_label_points.zip \
-    ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip OpenSans-Regular.ttf
+    ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
+    OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
 ```
 
@@ -35,6 +36,7 @@ License 1.1. None of these files is changed, and only the smallest is in this re
 | `ne_10m_admin_0_boundary_lines_land.zip`, version 5.1.0 | `assets/borders.strokes` | 1,036,202 | `16ead035f539c8b6c23650c5845d86ad3556553e7456bdf9b4730210f26aacbe` |
 | `ne_10m_populated_places_simple.zip`, version 5.1.2 | `assets/places.names` | 652,145 | `2963ee08f7743f13f37d5243acd77a2f7a510e26a36c7e04b920f1b381f2b251` |
 | `ne_10m_admin_0_label_points.zip`, version 5.1.0 | the same | 179,189 | `5b3fe5b5c31e69d44ce4c60026e85241e8c9a82619d8df620a1941d3819afac3` |
+| `ne_10m_geography_marine_polys.zip`, version 5.1.0 | the same | 940,563 | `a2d3395904c41e718e02c3ec5bc988712164c524c236fad32d95d282ca303b2a` |
 | `OpenSans-Regular.ttf`, version 3.003 | `assets/open_sans.letters` | 147,528 | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
 | `ne_110m_land.zip`, version 4.1.0 | the tests, in `assembler/tests/data/` | 69,700 | `1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de` |
 
@@ -199,8 +201,9 @@ most.
 
 ## Names
 
-Neither of the two files is a list of countries with a place for each name, and neither says how
-large a country is as one sees it. That is worked out (`xtask/src/names.rs`, `names.rs`):
+Neither of the first two files is a list of countries with a place for each name, and neither
+says how large a country is as one sees it. That is worked out (`xtask/src/names.rs`,
+`names.rs`):
 
 1. **Towns** are the 7,341 of the first file, each at its place, with the level from which on it
    is to be seen, one later than the file says, for the names of countries come in between. Two
@@ -236,16 +239,38 @@ large a country is as one sees it. That is worked out (`xtask/src/names.rs`, `na
 5. **Until when** follows from the same number: 3.6 times that is taken to be how wide the
    country is, and the rank on which it is as wide as 1024 pixels is written down, too. The
    names of towns stay.
+6. **Seas**, bays and straits are 306 areas of a file of their own, with the levels from which
+   on and until which each is to be seen, and its English name. The halves of the Atlantic and
+   of the Pacific have the same one there, so they are called what another column says. Eleven
+   have none and are left out. The name belongs where there is most room: to the place that is
+   farthest from the outline of the sea and from every coast in the map of land, for the outline
+   leaves many islands out (`seas.rs`). For that the six faces of the globe are quartered, the
+   one that may have the best place first, until none can have one with a hundredth more room
+   and a kilometre. From there [it moves aside](#where-it-hides-least) as the name of a country
+   does, inside of its sea and not over islands. A sea is as large as it has room there, or half
+   as large as a square of its area if that is more. It is seen when the file says so, or on the
+   first rank on which its name is no longer than 3.6 times that, in the type that it has on
+   this rank. And it is until it fills a picture, or until the file says so, if that is later.
+7. **What is said by hand** of seas, in `xtask/src/names.rs`. Of ten the file has nothing but
+   shreds along a coast, the Strait of Gibraltar and the Scotia Sea among them. Most room is at
+   one end of an ocean, of the Mediterranean in its east and of Prydz Bay under its ice. These
+   19 have their places and sizes there. Of 16 the outline takes in more than what has the name:
+   that of Bristol Channel reaches into the Celtic Sea, that of Gulf St Vincent into the next
+   gulf. For them it is said which part of it counts, between which degrees. And four are called
+   otherwise than in the file: Curonian Lagoon (there Kaliningrad), Cook Inlet, Hangzhou Bay and
+   Uummannaq Fjord. This has to fit the file, or nothing is made. Which ones needed it was found
+   by holding all places against the coordinates that Wikipedia has for 266 of the 294.
 
 All are written in the order in which they matter: from how far away they are seen, countries
-before towns, the larger first.
+before seas and those before towns, the larger first.
 
 | from level | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | countries | 2 | 4 | 29 | 40 | 48 | 137 | | | | | |
+| seas | | 7 | 9 | 11 | 32 | 57 | 60 | 99 | 19 | | |
 | towns | | | 11 | 19 | 64 | 171 | 923 | 4,370 | 1,371 | 171 | 241 |
 
-That is a file of 146,656 bytes, and 184,641 in memory until the engine has made its own list of
+That is a file of 153,751 bytes, and 193,206 in memory until the engine has made its own list of
 it.
 
 ### Where it hides least
@@ -265,8 +290,10 @@ where least is to be said against it, which is the sum of these:
   half as much again it were 35 for a level or more.)
 
 Towns are where they are. Of the countries the larger ones choose first, and the others go out
-of their way, too. From right above, a picture of 1280 x 720 has had this many of 200 capitals
-later than their rank says because the name of a country was there:
+of their way, too. Seas come after all countries, the larger ones first, for a sea has room
+beside them and a small country has none beside it. From right above, a picture of 1280 x 720
+has had this many of 200 capitals later than their rank says because the name of a country was
+there:
 
 | later by | 1 level or more | 2 | 3 | 4 | all together, levels |
 |---|---:|---:|---:|---:|---:|
@@ -278,6 +305,16 @@ now not at all. Those that are left are mostly in countries that are not much la
 capital: Vatican City, Malé, Hamilton, Monaco, Vaduz and San Marino are the six in the last
 column.
 
+Seas take next to nothing from the others. From right above each of the 7,895 names, on 65
+quarters of a level:
+
+| names of seas | none | where they have most room | where they hide least |
+|---|---:|---:|---:|
+| countries are seen on fewer quarters by, all together | | 9 | 4 |
+| towns | | 24 | 14 |
+| towns that are seen two quarters later or more | | 7 | 4 |
+| seas are hidden themselves on | | 103 of 4,110 | 56 of 4,110 |
+
 ## Letters
 
 [What draws names](names.md) wants to know of every place around a letter how far it is to the
@@ -286,8 +323,8 @@ cedilla do. So (`letters.rs`) curves become straight pieces, off by at most 0.05
 in the size of the type. Pieces are cut where they meet others, and of the parts only those stay
 that have ink on one side and none on the other. Then every 1/40 of the size in both directions
 a sample is taken: the distance to the nearest piece, a byte, 168 at the edge, more inside. Rows
-and columns that are far from all ink are left out. Only what names need is made, 145 letters
-with 211,054 samples, and one of them is the dot of the towns: 212,524 bytes.
+and columns that are far from all ink are left out. Only what names need is made, 146 letters
+with 212,986 samples, and one of them is the dot of the towns: 214,466 bytes.
 
 Names and letters together are made in 0.6 s on one core of an Apple M1 Pro, with 69 MB of
 memory at most. (To know how much room there is, coasts and borders are in boxes within boxes,
@@ -395,6 +432,17 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   countries with one to nine towns, some far away, are as large as their towns are apart, and
   fill a picture on the rank on which they should. The same names come out in the same order in
   whatever order they are given, and what cannot be a name is refused.
+- **Names of seas** (same file): 24 waters with a coast that goes in and out and three islands,
+  17 km to 1000 km wide, each once with the islands in its outline and once only in the map of
+  land; one across the end of the map, and one around each pole. How much room there is anywhere
+  is found on finer and finer grids: no place has more than the one that is chosen, to a
+  hundredth and a kilometre. The same for 36 of which only what is between two corners on the
+  map counts, and for two as large as oceans, the larger one around a corner of the cube on
+  which the search begins. 90 with towns, a country on an island and a larger sea: what is said
+  against each place is worked out once more, none that the name can come to is better by more
+  than 0.4 of a rank, and all other names are where they are without it. In a channel that has
+  no way out to the north or south the names of two stand side by side. Of those that ship none
+  stands on land, and 40 are where an atlas has them (`tests/e2e/tests/names_chosen.rs`).
 - **Names beside others** (same file): 315 countries with up to eleven towns around their
   middle, half of them beside a larger one. What is said against a place is worked out once
   more, on a flat map. No name has left its country, all have half of the room there is, and of

@@ -56,7 +56,7 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
    draws to a `Frame`. A packet is a pipeline key (shader id + the shader's
    settings), up to 128 bytes of push constants and a vertex count. A tile of land, lakes,
    ice or lines says which corners it has and, in 20 bytes, where it is. A name says which letters
-   it has and, in 28 bytes, where it is, how large, and how clear. No
+   it has and, in 32 bytes, where it is, how large, and how clear. No
    allocation, no Vulkan calls. What the frame will cost is known before
    anything is submitted. The frame records the size and output it was built
    for.

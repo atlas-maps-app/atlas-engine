@@ -1,0 +1,8 @@
+# The name of a sea is taken to be as wide as that of a country with as many letters.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+LETTER_OF_SEA * type_of_sea(seen) * long(text)
+--- replace
+LETTER * long(text)
+--- end

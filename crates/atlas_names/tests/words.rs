@@ -55,6 +55,10 @@ fn names_and_letters_become_these_words() {
     expected.extend([none, 1, 2 | 300 << 16, 1 | 800 << 16, none, 3, 2 | 692 << 16, none]);
     assert_eq!(words.words(), expected);
 
+    // The name of a sea is written as that of a country is.
+    let sea = self::names(&[(Kind::Sea, "ab a"), (Kind::Town, "b")]);
+    assert_eq!(Names::new(&sea, &letters).expect("names").1.words(), expected);
+
     // Other words have another number, the same words the same.
     let id = |given: &Given| Names::new(given, &letters).expect("names").1.id();
     assert_eq!(id(&given), words.id());

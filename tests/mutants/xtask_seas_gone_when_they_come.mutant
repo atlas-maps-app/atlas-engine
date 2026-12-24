@@ -1,0 +1,8 @@
+# Until when a sea is seen is read where it says from when.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+levels: [from, until], areas
+--- replace
+levels: [from, from.min(until)], areas
+--- end

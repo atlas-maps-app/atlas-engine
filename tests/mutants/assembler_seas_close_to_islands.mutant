@@ -1,0 +1,8 @@
+# How far it is to coasts that the outline of a sea leaves out counts nothing.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_where_the_sea_is_widest
+--- find
+edges.extend(near.flat_map(
+--- replace
+edges.extend(near.take(0).flat_map(
+--- end

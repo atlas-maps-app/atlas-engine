@@ -2,16 +2,16 @@
 //! letters that they are written with out of a typeface.
 
 use crate::areas::{ship, unpacked};
-use atlas_assembler::{Country, Edges, Town};
+use atlas_assembler::{Country, Dry, Edges, Sea, Town};
 use atlas_gate::Refused;
-use atlas_geo::Place;
 use atlas_geo::names::Kind;
+use atlas_geo::{Areas, Place};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Files, in this order.
 const USAGE: &str = "<ne_10m_populated_places_simple.zip> <ne_10m_admin_0_label_points.zip> <ne_10m_land.zip> \
-                     <ne_10m_admin_0_boundary_lines_land.zip> <OpenSans-Regular.ttf>";
+                     <ne_10m_admin_0_boundary_lines_land.zip> <ne_10m_geography_marine_polys.zip> <OpenSans-Regular.ttf>";
 
 /// The mark at the place of a town.
 const DOT: char = '•';
@@ -180,6 +180,103 @@ fn countries(spots: &[Spot], points: &[Point]) -> Vec<Country> {
     all
 }
 
+/// What the table of waters says of one: seas, bays, straits, and lagoons, estuaries and lakes at coasts.
+struct Water<'a> {
+    text: &'a str,
+    /// What it is called there where it is, more or less.
+    own: &'a str,
+    /// From which level on somebody wants it to be seen, and until which one.
+    levels: [f64; 2],
+    areas: Areas,
+}
+
+/// These are called otherwise in English: by their old names, or by that of a town.
+const RENAMED: [(&str, &str); 4] = [
+    ("Hangzhouwan", "Hangzhou Bay"),
+    ("Kaliningrad", "Curonian Lagoon"),
+    ("Tikahtnu Inlet", "Cook Inlet"),
+    ("Uummannaq fjord", "Uummannaq Fjord"),
+];
+
+/// Outlines of these take in more than what has the name, up to a whole sea beside it, and there would be
+/// most room for it. Only this part of them counts: degrees, the south and the west, the north and the east.
+const PARTS: [(&str, [[f64; 2]; 2]); 16] = [
+    ("Bransfield Strait", [[-64.2, -62.5], [-61.9, -56.5]]),
+    ("Bristol Channel", [[51.0, -4.7], [51.8, -2.5]]),
+    ("Buli Bay", [[0.4, 128.1], [1.1, 128.75]]),
+    ("Geographe Bay", [[-33.8, 114.9], [-33.2, 115.8]]),
+    ("Gulf St Vincent", [[-35.7, 137.6], [-34.0, 138.8]]),
+    ("Hamilton Inlet", [[53.9, -58.8], [54.7, -57.0]]),
+    ("Irish Sea", [[52.9, -6.6], [55.0, -2.5]]),
+    ("Kao Bay", [[0.7, 127.5], [1.5, 128.2]]),
+    ("Massachusetts Bay", [[42.1, -71.2], [42.7, -70.0]]),
+    ("McMurdo Sound", [[-78.0, 162.0], [-77.0, 167.0]]),
+    ("San Francisco Bay", [[37.3, -122.6], [37.9, -121.8]]),
+    ("Sea of the Hebrides", [[56.6, -7.6], [57.6, -5.9]]),
+    ("Trondheimsfjord", [[63.2, 9.7], [64.2, 11.6]]),
+    ("Uchiura Bay", [[41.9, 140.2], [42.7, 141.0]]),
+    ("White Sea", [[63.5, 31.5], [66.5, 40.0]]),
+    ("Øresund", [[55.6, 12.4], [56.1, 13.0]]),
+];
+
+/// Of these the table has only some shreds of an outline, along a coast. And where in an ocean there is most
+/// room is as far from any island as one can get, often at an end of it, where no map has its name. Where the
+/// names stand instead, degrees, and how large the waters are, kilometres: half as large as a square of their
+/// size, or so.
+const BY_HAND: [(&str, [f64; 2], f64); 19] = [
+    ("Arctic Ocean", [84.0, -170.0], 1870.0),
+    ("Bab-el-Mandeb", [12.65, 43.3], 15.0),
+    ("Drake Passage", [-58.6, -64.5], 400.0),
+    ("Indian Ocean", [-20.0, 78.0], 4200.0),
+    ("Kara Strait", [70.45, 58.1], 25.0),
+    ("La Pérouse Strait", [45.75, 142.0], 25.0),
+    ("Luzon Strait", [20.3, 121.1], 125.0),
+    ("Maputo Bay", [-25.95, 32.8], 16.0),
+    ("Mediterranean Sea", [35.0, 18.0], 626.0),
+    ("North Atlantic Ocean", [33.0, -43.0], 3220.0),
+    ("North Pacific Ocean", [31.0, -165.0], 4390.0),
+    ("Prydz Bay", [-68.4, 75.2], 90.0),
+    ("Scotia Sea", [-57.5, -40.0], 470.0),
+    ("South Atlantic Ocean", [-28.0, -17.0], 3170.0),
+    ("South Pacific Ocean", [-32.0, -122.0], 4600.0),
+    ("Southern Ocean", [-62.5, 95.0], 2340.0),
+    ("St. Helena Bay", [-32.6, 18.1], 22.0),
+    ("Strait of Gibraltar", [35.93, -5.6], 17.0),
+    ("Yucatán Channel", [21.65, -85.9], 105.0),
+];
+
+/// The English name of a water. Where two have the same, which are the halves of oceans, they are called what
+/// the table itself says.
+fn called(waters: &[Water], text: &str, own: &str) -> String {
+    let twice = waters.iter().filter(|other| other.text == text).count() > 1;
+    let text = cleaned(if twice { own } else { text });
+    RENAMED.iter().find(|(from, _)| *from == text).map_or(text, |(_, to)| to.to_string())
+}
+
+/// Every water that has a name and a place for it.
+fn seas(waters: &[Water], land: &Areas) -> Result<Vec<Sea>, String> {
+    let named = |water: &&Water| !cleaned(water.text).is_empty();
+    let land = Dry::new(land);
+    let mut all = Vec::new();
+    let place = |[lat, lon]: [f64; 2]| Place::from_degrees(lat, lon).ok_or("a place that is not on the globe");
+    for Water { text, own, levels, areas } in waters.iter().filter(named) {
+        let text = called(waters, text, own);
+        let sea = match BY_HAND.iter().find(|(name, ..)| *name == text) {
+            Some((_, at, km)) => Some(Sea { text: text.clone(), place: place(*at)?, size: 1000.0 * km, levels: *levels, outline: None }),
+            None => {
+                let within =
+                    PARTS.iter().find(|(name, _)| *name == text).map(|(_, [from, to])| Ok::<_, &str>([place(*from)?, place(*to)?]));
+                Sea::of(text.clone(), areas, within.transpose()?, &land, *levels).map_err(|why| format!("{text}: {why}"))?
+            }
+        };
+        if sea.is_none() {
+            println!("names: {text} has no place for its name");
+        }
+        all.extend(sea);
+    }
+    Ok(all)
+}
+
 /// Those names are abbreviated, others are not.
 fn in_full(text: &str) -> String {
     let word = |word: &str| match word {
@@ -199,7 +296,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
 fn make(root: &Path, options: &[&str], wrong: &Wrong) -> Result<(), String> {
     let check = options.first() == Some(&"--check");
     let files = &options[usize::from(check)..];
-    let [places, points, land, borders, typeface] = *files else {
+    let [places, points, land, borders, waters, typeface] = *files else {
         return Err(format!("usage: cargo run -p xtask -- names [--check] {USAGE}"));
     };
     let of = |archive: &str, ending: &str| unpacked("names", Path::new(archive), ending);
@@ -248,14 +345,44 @@ fn make(root: &Path, options: &[&str], wrong: &Wrong) -> Result<(), String> {
     let (name, shapes) = of(borders, "shp")?;
     let borders = atlas_gate::shapefile_lines(&shapes).map_err(refused(&name))?;
 
+    let (name, table) = of(waters, "dbf")?;
+    let rows = atlas_gate::table(&table, ["name_en", "name"], ["min_label", "max_label"]).map_err(refused(&name))?;
+    let (name, shapes) = of(waters, "shp")?;
+    let (areas, _) = atlas_gate::shapefile_areas_without_narrow(&shapes).map_err(refused(&name))?;
+    if areas.len() != rows.len() {
+        return Err(format!("names: {name}: {} areas, and rows for {}", areas.len(), rows.len()));
+    }
+    let mut waters = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let ([text, own], [Some(from), Some(until)]) = (row.texts, row.numbers) else {
+            return Err(format!("names: {}: a sea that is never seen", row.texts[0]));
+        };
+        let rings: Vec<&[Place]> = areas.rings_of(i).collect();
+        let ends = rings.iter().scan(0, |end, ring| {
+            *end += ring.len() as u32;
+            Some(*end)
+        });
+        let of_one = Areas::new(rings.concat(), ends.collect(), vec![rings.len() as u32]);
+        waters.push(Water { text, own, levels: [from, until], areas: of_one.ok_or("names: an area of no rings")? });
+    }
+    let names: Vec<String> = waters.iter().map(|water| called(&waters, water.text, water.own)).collect();
+    let by_hand = RENAMED.iter().map(|(_, to)| to).chain(PARTS.iter().map(|(text, _)| text)).chain(BY_HAND.iter().map(|(text, ..)| text));
+    if let Some(missing) = by_hand.into_iter().find(|text| names.iter().filter(|name| name == *text).count() != 1) {
+        return Err(format!("names: {name} has not one {missing}"));
+    }
+    let seas = seas(&waters, &land).map_err(|why| format!("names: {why}"))?;
+
     let mut countries = countries(&spots, &points);
     wrong.countries_put_right(&mut countries)?;
-    println!("names: {} towns, {} countries and other parts of the Earth", spots.len(), countries.len());
+    println!("names: {} towns, {} seas, {} countries and other parts of the Earth", spots.len(), seas.len(), countries.len());
 
     // What the typeface has. A name with something else is written without accents.
     let name = typeface;
     let typeface = std::fs::read(name).map_err(|e| format!("names: {name}: {e}"))?;
-    let texts = || countries.iter().map(|country| country.text.clone()).chain(spots.iter().map(|spot| cleaned(spot.text)));
+    let texts = || {
+        let areas = countries.iter().map(|country| country.text.clone()).chain(seas.iter().map(|sea| sea.text.clone()));
+        areas.chain(spots.iter().map(|spot| cleaned(spot.text)))
+    };
     let plain = || spots.iter().map(|spot| cleaned(spot.plain));
     let characters: BTreeSet<char> = texts().chain(plain()).flat_map(|text| text.chars().collect::<Vec<_>>()).collect();
     let characters: Vec<char> = characters.into_iter().chain([DOT]).collect();
@@ -271,7 +398,8 @@ fn make(root: &Path, options: &[&str], wrong: &Wrong) -> Result<(), String> {
         // Capitals first.
         towns.push(Town { text, place: *place, level: level + LATER, weight: if *capital { 1e12 } else { *people } });
     }
-    let names = atlas_assembler::names(&countries, &towns, &Edges::new(&land, &borders)).map_err(|why| format!("names: {why}"))?;
+    let names =
+        atlas_assembler::names_with_seas(&countries, &seas, &towns, &Edges::new(&land, &borders)).map_err(|why| format!("names: {why}"))?;
 
     let used: BTreeSet<char> = names.iter().flat_map(|name| name.text.chars()).chain([DOT]).collect();
     let used: Vec<char> = used.into_iter().collect();
@@ -313,7 +441,7 @@ mod tests {
     use super::*;
     use crate::areas::tests::{Folder, archive, shapefile as areas};
     use crate::lines::tests::shapefile as lines;
-    use atlas_geo::names::Names;
+    use atlas_geo::names::{Name, Names};
     use std::fs;
 
     fn place(lat: f64, lon: f64) -> Place {
@@ -414,6 +542,82 @@ mod tests {
         assert_eq!(made, [("Far Republic".to_string(), vec![2.0], vec![7.0]), all[2].clone()]);
     }
 
+    /// The outline of a square, longitude first, from its south-western corner, in degrees.
+    fn square(lat: f64, lon: f64, wide: f64) -> [[i32; 2]; 4] {
+        let corners = [[0.0, 0.0], [0.0, wide], [wide, wide], [wide, 0.0]];
+        corners.map(|[east, north]| [lon + east, lat + north].map(|degrees| (degrees * f64::from(Place::DEGREE)).round() as i32))
+    }
+
+    fn area(ring: [[i32; 2]; 4]) -> Areas {
+        Areas::new(ring.iter().map(|[lon, lat]| Place::new(*lat, *lon).unwrap()).collect(), vec![4], vec![1]).unwrap()
+    }
+
+    #[test]
+    fn waters_have_their_english_names_and_those_of_which_only_shreds_are_left_their_places() {
+        let water = |text, own, lat: f64| Water { text, own, levels: [5.0, 8.5], areas: area(square(lat, 30.0, 4.0)) };
+        // Half of a sea, and all of a lake.
+        let land = [area(square(9.0, 30.0, 2.0)), area(square(19.0, 29.0, 6.0))];
+        let land = Areas::new(land.iter().flat_map(|one| one.places()).copied().collect(), vec![4, 8], vec![1, 2]).unwrap();
+        let waters = [
+            water(" Mare \u{200e} Nostrum ", "Mittelmeer", 0.0),
+            water("", "Nobody knows", 5.0),
+            water("Halved Sea", "Whole Sea", 10.0),
+            water("Dry Lake", "Dry Lake", 20.0),
+            water("Ocean", "NORTH  Ocean", 5.0),
+            water("Ocean", "South Ocean", -9.0),
+            water("Drake Passage", "Drake", 60.0),
+            // Called like a town, and one with more than what has the name: from 50 to 58 degrees north.
+            water("Kaliningrad", "Kaliningrad", 5.0),
+            Water { text: "Irish Sea", own: "Irish Sea", levels: [5.0, 8.5], areas: area(square(50.0, -8.0, 8.0)) },
+        ];
+        let found = seas(&waters, &land).unwrap();
+        let texts: Vec<&str> = found.iter().map(|sea| sea.text.as_str()).collect();
+        assert_eq!(texts, ["Mare Nostrum", "Halved Sea", "NORTH Ocean", "South Ocean", "Drake Passage", "Curonian Lagoon", "Irish Sea"]);
+        let degrees = |place: Place| [place.lat(), place.lon()].map(|steps| f64::from(steps) / f64::from(Place::DEGREE));
+        // In the middle, to a kilometre or so, but for that of which the south is land, and that of which only a
+        // part counts.
+        let middles = [[2.0, 32.0], [12.5, 32.5], [7.0, 32.0], [-7.0, 32.0], [0.0; 2], [7.0, 32.0], [53.95, -4.55]];
+        for (sea, at) in found.iter().zip(middles).filter(|(sea, _)| sea.text != "Drake Passage") {
+            let [lat, lon] = degrees(sea.place);
+            assert!((lat - at[0]).abs() < 0.03 && (lon - at[1]).abs() < 0.6 && sea.levels == [5.0, 8.5], "{sea:?}");
+        }
+        // That one is in none of its shreds, and as large as the passage is.
+        let passage = &found[4];
+        assert_eq!((passage.place, passage.size, passage.levels), (place(-58.6, -64.5), 400_000.0, [5.0, 8.5]));
+        assert!(passage.outline.is_none() && found[6].outline.is_some());
+        // None is the southern or the western end of a part that is not one, or is said to be in two ways.
+        assert!(PARTS.iter().all(|(_, [from, to])| from[0] < to[0] && from[1] < to[1]));
+        let mut by_hand: Vec<&str> = PARTS.iter().map(|(text, _)| *text).chain(BY_HAND.iter().map(|(text, ..)| *text)).collect();
+        by_hand.sort_unstable();
+        assert!(by_hand.windows(2).all(|two| two[0] != two[1]), "{by_hand:?}");
+    }
+
+    /// What is said by hand is in the map that ships: names, places, and how large those are that have no
+    /// outline.
+    #[test]
+    fn what_is_said_of_seas_by_hand_is_in_the_map() {
+        let file = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/places.names")).unwrap();
+        let names = atlas_gate::names(&file, 1 << 24).unwrap();
+        let seas = |text: &str| names.iter().filter(|name| name.kind == Kind::Sea && name.text == text).collect::<Vec<_>>();
+        let of = |text: &str| <[Name; 1]>::try_from(seas(text)).unwrap_or_else(|seas| panic!("{text}: {seas:?}"))[0];
+        for (from, to) in RENAMED {
+            assert!(seas(from).is_empty() && !of(to).text.is_empty(), "{from}");
+        }
+        for (text, [from, to]) in PARTS {
+            let at = [of(text).place.lat(), of(text).place.lon()].map(|steps| f64::from(steps) / f64::from(Place::DEGREE));
+            assert!((0..2).all(|k| (from[k]..to[k]).contains(&at[k])), "{text}: {at:?}");
+        }
+        // The last levels that the table has for any of them, as ranks: until then they are seen at least.
+        let last = [6.5, 7.5, 8.5, 9.5, 10.0].map(|level| (4.0 * level) as u8);
+        for (text, [lat, lon], km) in BY_HAND {
+            let name = of(text);
+            assert_eq!(name.place, place(lat, lon), "{text}");
+            // Until it is as wide as a picture of 1024 pixels: 3.6 times as many kilometres.
+            let own = (4.0 * (156_543.03 * 1024.0 / (3600.0 * km)).log2()).round() as u8;
+            assert!(name.fills == own || (name.fills > own && last.contains(&name.fills)), "{text}: {name:?}, and {own}");
+        }
+    }
+
     #[test]
     fn places_of_a_kind_that_is_not_known_are_refused() {
         for (name, is) in [
@@ -432,15 +636,16 @@ mod tests {
     }
 
     /// A letter for each of these characters: a box, for the first one 100 of 1000 steps wide, for the next
-    /// one 110, and so on.
+    /// one 110, and so on. A space has none.
     fn typeface(characters: &str) -> Vec<u8> {
         let mut characters: Vec<char> = characters.chars().collect();
         characters.sort_unstable();
         let big = |numbers: &[i32]| numbers.iter().flat_map(|n| (*n as u16).to_be_bytes()).collect::<Vec<u8>>();
         let count = characters.len() as i32 + 1;
         let glyph = |wide: i32| [big(&[1, 0, 0, wide, 700, 3, 0]), vec![1; 4], big(&[0, 0, wide, 0]), big(&[0, 700, 0, -700])].concat();
-        let glyphs: Vec<Vec<u8>> = (0..count).map(|i| glyph(90 + 10 * i)).collect();
-        let size = glyphs[0].len() as i32;
+        let empty = characters.iter().position(|c| *c == ' ').map(|i| i as i32 + 1);
+        let glyphs: Vec<Vec<u8>> = (0..count).map(|i| if Some(i) == empty { vec![] } else { glyph(90 + 10 * i) }).collect();
+        let begins = |i: i32| glyphs[..i as usize].iter().map(|glyph| glyph.len() as i32).sum::<i32>();
         let (mut firsts, mut more) = (vec![], vec![]);
         for (i, character) in characters.iter().enumerate() {
             firsts.push(*character as i32);
@@ -455,7 +660,7 @@ mod tests {
             (b"head", big(&[&[1, 0, 1, 0, 0, 0, 0x5f0f, 0x3cf5, 0, 1000][..], &[0; 15], &[0, 0]].concat())),
             (b"hhea", big(&[&[1, 0][..], &[0; 15], &[count]].concat())),
             (b"hmtx", (0..count).flat_map(|i| big(&[150 + 10 * i, 0])).collect()),
-            (b"loca", big(&(0..=count).map(|i| i * size / 2).collect::<Vec<i32>>())),
+            (b"loca", big(&(0..=count).map(|i| begins(i) / 2).collect::<Vec<i32>>())),
             (b"maxp", big(&[&[1, 0, count][..], &[0; 13]].concat())),
         ];
         let mut out = [vec![0, 1, 0, 0], big(&[tables.len() as i32, 0, 0, 0])].concat();
@@ -515,8 +720,10 @@ mod tests {
     struct Files<'a> {
         towns: Vec<(Vec<&'a str>, [f64; 2])>,
         spots: Vec<(Vec<&'a str>, [f64; 2])>,
+        /// Each is a square with a corner there, latitude first.
+        waters: Vec<(Vec<&'a str>, [f64; 2])>,
         /// So many rows are missing at the end of each table.
-        missing: [usize; 2],
+        missing: [usize; 3],
         typeface: String,
     }
 
@@ -546,8 +753,13 @@ mod tests {
             let island = [[-20, -20], [-20, 20], [20, 20], [20, -20]].map(|corner: [i32; 2]| corner.map(|n| n * DEGREE));
             zipped("land", &areas(&[&island]), &[]);
             zipped("borders", &lines(&[(&[[0.0, -20.0], [0.0, 20.0]], "", "")]), &[]);
+            let (rows, corners): (Vec<_>, Vec<_>) = self.waters.iter().cloned().unzip();
+            let rows = &rows[..rows.len() - self.missing[2]];
+            let squares: Vec<_> = corners.iter().map(|[lat, lon]| square(*lat, *lon, 3.0)).collect();
+            let squares: Vec<&[[i32; 2]]> = squares.iter().map(|ring| &ring[..]).collect();
+            zipped("waters", &areas(&squares), &table(&["name_en", "name"], &["min_label", "max_label"], rows));
             fs::write(at("face.ttf"), typeface(&self.typeface)).unwrap();
-            let files = ["towns.zip", "spots.zip", "land.zip", "borders.zip", "face.ttf"].map(at);
+            let files = ["towns.zip", "spots.zip", "land.zip", "borders.zip", "waters.zip", "face.ttf"].map(at);
             let wrong = Wrong { towns: &[(3.0, "Kapital", "Capital")], countries: &[("Beeland", "Beland")] };
             super::make(&folder.0, &[options, &files.each_ref().map(String::as_str)].concat(), &wrong)?;
             let read = |name: &str| fs::read(folder.0.join("assets").join(name)).unwrap();
@@ -581,8 +793,16 @@ mod tests {
                 // It is farther to the coast from here than from the other place, but close to the border.
                 (vec!["Aland", "AAA", "AAA", "Admin-0 scale ranks", "0"], [-2.0, 1.0]),
             ],
-            missing: [0; 2],
-            typeface: ('A'..='Z').chain('a'..='z').chain(['\u{d6}', ' ', DOT]).collect(),
+            waters: BY_HAND
+                .iter()
+                .map(|(name, ..)| (vec![*name, "Shreds", "7.0", "9.0"], [30.0, 40.0]))
+                .chain(RENAMED.iter().map(|(name, _)| (vec![*name, "Harbour", "7.0", "15.0"], [40.0, 50.0])))
+                // (Nothing of them is where a part of them would count.)
+                .chain(PARTS.iter().map(|(name, _)| (vec![*name, "Too large", "7.0", "9.0"], [30.0, 80.0])))
+                .chain([(vec!["Sea", "Mare", "3.0", "9.0"], [30.0, 60.0]), (vec!["", "Mare", "3.0", "9.0"], [30.0, 70.0])])
+                .collect(),
+            missing: [0; 3],
+            typeface: ('A'..='Z').chain('a'..='z').chain(['\u{d6}', ' ', DOT, '-', '.', 'á', 'é']).collect(),
         };
         let folder = Folder::new();
         let (names, letters) = files.make(&folder, &[]).unwrap();
@@ -598,8 +818,19 @@ mod tests {
         assert!(names.iter().any(|name| name.text == "Beland" && name.place == place(1.0, 11.0)));
         // (It may have moved aside a little, for its towns are close.)
         assert!(names.iter().any(|name| name.text == "Aland" && name.place.lon() < -5 * Place::DEGREE));
+        // The seas are seen when the table says, if there is room by then: the largest one first.
+        let seas = of(&names, Kind::Sea);
+        assert_eq!((seas.len(), &seas[0]), (BY_HAND.len() + RENAMED.len() + 1, &("Sea".to_string(), 12)));
+        assert_eq!(
+            [&seas[1], &seas[2]],
+            [("South Pacific Ocean", 28), ("North Pacific Ocean", 28)].map(|(text, rank)| (text.to_string(), rank)).each_ref()
+        );
+        // And until the table says, if they do not fill a picture later.
+        let until = |text: &str| names.iter().find(|name| name.text == text).unwrap().fills;
+        assert_eq!([until("Sea"), until("South Pacific Ocean"), until("Curonian Lagoon")], [36, 36, 60]);
         // No letter that no name needs, as the O that Örby is written with elsewhere, and the mark of the towns.
-        let mut needed: Vec<char> = "AlandBelandPortZallaCapitalEarlyNowhere\u{d6}rby".chars().chain([DOT]).collect();
+        let mut needed: Vec<char> = "AlandBelandPortZallaCapitalEarlyNowhere\u{d6}rbySea".chars().chain([DOT]).collect();
+        needed.extend(BY_HAND.iter().flat_map(|(name, ..)| name.chars()).chain(RENAMED.iter().flat_map(|(_, name)| name.chars())));
         needed.sort_unstable();
         needed.dedup();
         assert_eq!(letters, needed);
@@ -619,12 +850,16 @@ mod tests {
         assert!(files.make(&folder, &["--check"]).is_ok(), "it has written letters that it only had to check");
 
         // A row for every place, and of kinds that are known; letters for every name, and the mark.
-        for (missing, said) in [([1, 0], "towns.shp: 6 places, and rows for 5"), ([0, 2], "spots.shp: 4 places, and rows for 2")] {
+        for (missing, said) in [
+            ([1, 0, 0], "towns.shp: 6 places, and rows for 5"),
+            ([0, 2, 0], "spots.shp: 4 places, and rows for 2"),
+            ([0, 0, 1], "waters.shp: 41 areas, and rows for 40"),
+        ] {
             files.missing = missing;
             let why = files.make(&folder, &[]).unwrap_err();
             assert!(why.ends_with(said), "{why}");
         }
-        files.missing = [0; 2];
+        files.missing = [0; 3];
         for (without, said) in [("Z", "has no 'Z'"), ("l", "has no 'l'"), ("\u{2022}", "has no '\u{2022}'")] {
             files.typeface = all.replace(without, "");
             let why = files.make(&folder, &[]).unwrap_err();
@@ -642,6 +877,29 @@ mod tests {
         }
         files.spots[1].0[3] = "Admin-0 parking lot";
         assert!(files.make(&folder, &[]).unwrap_err().ends_with("a place of a kind that is not known: \"Admin-0 parking lot\""));
+        files.spots[1].0[3] = "Admin-0 scale ranks";
+        // Every sea of which something is said by hand is in the table, and once.
+        let (renamed, parts) = (BY_HAND.len(), BY_HAND.len() + RENAMED.len());
+        let sea = parts + PARTS.len();
+        let [first, last] = [files.waters[0].0[0], files.waters[renamed - 1].0[0]];
+        for (i, other, missing) in [
+            (0, "Another", first),
+            (renamed - 1, "", last),
+            (sea, last, last),
+            (renamed, "Hangzhou", RENAMED[0].1),
+            (sea, RENAMED[3].1, RENAMED[3].1),
+            (parts, "Another", PARTS[0].0),
+        ] {
+            let before = std::mem::replace(&mut files.waters[i].0[0], other);
+            let why = files.make(&folder, &[]).unwrap_err();
+            assert!(why.ends_with(&format!("waters.shp has not one {missing}")), "{i}: {why}");
+            files.waters[i].0[0] = before;
+        }
+        for column in [2, 3] {
+            let before = std::mem::take(&mut files.waters[sea].0[column]);
+            assert!(files.make(&folder, &[]).unwrap_err().ends_with("Sea: a sea that is never seen"));
+            files.waters[sea].0[column] = before;
+        }
         assert!(command(&folder.0, &["--check", "one.zip"]).is_err_and(|why| why.starts_with("usage: ")));
     }
 }

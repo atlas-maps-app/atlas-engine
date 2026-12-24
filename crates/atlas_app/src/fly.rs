@@ -39,7 +39,7 @@ pub const KEYS: &str = "\
   1 2 3 4           fix the quality tier, 0 chooses by itself
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   K I V B           lakes, ice, rivers, borders on or off
-  P                 names of countries and towns on or off
+  P                 names of countries, seas and towns on or off
   home              back to the start
   escape            quit
 ";

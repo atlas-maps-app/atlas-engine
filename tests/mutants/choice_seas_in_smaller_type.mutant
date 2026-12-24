@@ -1,0 +1,8 @@
+# The largest seas have names no larger than others.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+(type_of_sea(spot.rank), of_all
+--- replace
+(type_of_sea(spot.rank).min(15.0), of_all
+--- end

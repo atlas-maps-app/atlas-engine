@@ -1,0 +1,8 @@
+# Both halves of an ocean have the same name.
+file: xtask/src/names.rs
+killed-by: -p xtask waters_have_their_english_names_and_those_of_which_only_shreds_are_left_their_places
+--- find
+cleaned(if twice { own } else { text })
+--- replace
+cleaned(if twice && text.is_empty() { own } else { text })
+--- end

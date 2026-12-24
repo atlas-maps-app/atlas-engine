@@ -1,0 +1,8 @@
+# A frame with a name that leans is refused.
+file: crates/atlas_engine/src/names.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+lean.abs() > 1.0
+--- replace
+lean.abs() > 0.1
+--- end

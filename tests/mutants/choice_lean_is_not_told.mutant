@@ -1,0 +1,8 @@
+# Nobody tells the GPU that a name leans.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+at[1] * density, lean]
+--- replace
+at[1] * density, 0.0 * lean]
+--- end

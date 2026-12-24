@@ -1,0 +1,8 @@
+# What is left of an outline that only touches the part of a sea that counts is an outline.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_in_the_part_of_it_that_somebody_says
+--- find
+if ring.len() > 2 {
+--- replace
+if !ring.is_empty() {
+--- end

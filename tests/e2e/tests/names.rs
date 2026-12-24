@@ -11,7 +11,7 @@ use atlas_land::Land;
 use atlas_text::{Curve, EDGE, Letters, STEPS, Typeface, UNITS};
 use e2e::land::{World, from, turned};
 use e2e::lines::LINES;
-use e2e::names::{Named, Seen, made_up, pixels_of, size_of};
+use e2e::names::{Named, Seen, lean_of, made_up, pixels_of, size_of};
 use e2e::reference::project;
 use e2e::{Rng, engine, gpu_lock};
 
@@ -53,8 +53,15 @@ fn views() -> Vec<(&'static str, View)> {
         ("Tokyo, very dense", on(3.0, from(35.0, 139.0, 6e4, [30.0, -30.0, 60.0], SIZE))),
         ("Lagos, askew", turned(6.0, 3.0, 2e5, [20.0, -40.0, 33.0, 70.0], SIZE)),
         ("Bogota, upside down", turned(4.0, -74.0, 1e6, [90.0, -60.0, 180.0, 40.0], SIZE)),
+        ("seas of Asia, askew", turned(2.0, 122.0, 3e6, [10.0, -80.0, 20.0, 60.0], SIZE)),
+        ("an ocean, askew", turned(-15.0, 75.0, 8e6, [20.0, -80.0, -30.0, 50.0], SIZE)),
         ("the horizon", from(51.0, 0.0, 3e4, [100.0, 0.0, 80.0], SIZE)),
     ]
+}
+
+/// How large the type of each name is that is one of a sea, in pixels of an ordinary screen.
+fn seas(named: &Named, seen: &[Seen]) -> Vec<f64> {
+    seen.iter().map(|one| named.at(one.which)).filter(|name| name.kind == Kind::Sea).map(|name| size_of(&name)).collect()
 }
 
 /// Where the letters are and what they look like, over the bare globe, over land, and over land with lines
@@ -68,7 +75,7 @@ fn e2e_names_look_as_their_letters_say() {
     let all = Features::ALL.with(LINES).with(Features::LAKES).with(Features::ICE);
     for features in [Features::NONE, Features::ALL.with(Features::LAND), all] {
         let land = World::given(&mut eng, features);
-        let (mut names, mut pixels) = (0, 0);
+        let (mut names, mut pixels, mut at_sea) = (0, 0, vec![]);
         for (what, view) in views() {
             let (off, count, changed) = compare(&mut eng, &view, land, named, features);
             // The dot of a town, and with it its name, is where the town is: that both sides find the
@@ -76,9 +83,15 @@ fn e2e_names_look_as_their_letters_say() {
             // that halves have eleven bits.
             assert!(off < 0.0055 * f64::from(view.density), "{what}, {features:?}: off by {off}");
             assert!(count > 1 && changed > 500, "{what}: {count} names, seen in {changed} pixels");
+            let mut frame = Frame::new();
+            named.chosen.emit(&mut frame, &view, OutputMode::LinearHdr);
+            at_sea.extend(seas(named, &named.seen(&frame)));
             (names, pixels) = (names + count, pixels + changed);
         }
         assert!(names > 80 && pixels > 80_000, "only {names} names in {pixels} pixels");
+        let of = |size: f64| at_sea.iter().filter(|&&one| one == size).count();
+        let sizes = [18.0, 15.0, 13.0].map(of);
+        assert!(at_sea.len() > 5 && !sizes.contains(&0), "so many are those of seas, in the three sizes: {sizes:?}");
     }
 }
 
@@ -104,7 +117,7 @@ fn e2e_names_have_their_colours_in_every_output() {
             assert!(count > 1, "{what}: {count} names");
         }
         // The middle of a stroke is all ink: white for a town, for a country `#ffe7b3`.
-        let (drawn, _) = draw(&mut eng, &views()[1].1, land, named, features.with(Features::NAMES));
+        let (drawn, seen) = draw(&mut eng, &views()[1].1, land, named, features.with(Features::NAMES));
         let most = |of: fn(&[f64; 4]) -> f64| drawn.iter().copied().max_by(|a, b| of(a).total_cmp(&of(b))).unwrap();
         let [white, yellow] = match output {
             OutputMode::LinearHdr => [[1.0; 3], [1.0, 0.7991, 0.4508]],
@@ -114,6 +127,18 @@ fn e2e_names_have_their_colours_in_every_output() {
         for (found, right) in [(most(|p| p[2]), white), (most(|p| p[0] - p[2]), yellow)] {
             assert!((0..3).all(|k| (found[k] - right[k]).abs() < step + 0.001), "{output:?}: {found:?}, not {right:?}");
         }
+        // And `#a9d3ff` for a sea: the pixel that is the closest one to that. (The sky, the sea itself and
+        // what is between white and a dark halo come nowhere near it.)
+        let blue = match output {
+            OutputMode::LinearHdr => [0.3968, 0.6514, 1.0],
+            OutputMode::SdrSrgb | OutputMode::SdrSrgb10 => [169.0, 211.0, 255.0].map(|n| n / 255.0),
+            OutputMode::Hdr10Pq => [0.5109, 0.5342, 0.5764],
+        };
+        let off = |pixel: &[f64; 4]| (0..3).map(|k| (pixel[k] - blue[k]).abs()).fold(0.0, f64::max);
+        let closest = drawn.iter().map(off).fold(f64::INFINITY, f64::min);
+        assert!(!seas(named, &seen).is_empty() && closest < step + 0.001, "{output:?}: {closest}");
+        let (bare, _) = draw(&mut eng, &views()[1].1, land, named, features.without(Features::NAMES));
+        assert!(bare.iter().map(off).fold(f64::INFINITY, f64::min) > 0.02, "{output:?}: it is there without the name, too");
     }
 }
 
@@ -164,24 +189,31 @@ fn e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it() {
         ('•', vec![ring(130.0, [350.0, 380.0])]),
     ];
     let text = "LOVILLIO";
-    let mut names = atlas_geo::names::Names::with_room(1, text.len());
     let place = Place::from_degrees(12.0, 34.0).unwrap();
-    names.push(Name { kind: Kind::Country, rank: 0, fills: u8::MAX, place, text }).unwrap();
-    let named = Named::new(names, letters_of(&outlines));
+    let of = |kind: Kind| {
+        let mut names = atlas_geo::names::Names::with_room(1, text.len());
+        names.push(Name { kind, rank: 0, fills: u8::MAX, place, text }).unwrap();
+        Named::new(names, letters_of(&outlines))
+    };
+    // Letters that stand, and those of a sea, which lean.
+    let both = [Kind::Country, Kind::Sea].map(of);
 
     // By night there is nothing to be seen but the name.
     let size = (400, 80);
     let mut eng = engine(size.0, size.1, OutputMode::LinearHdr);
-    eng.set_names(Some(&named.words)).unwrap();
     let mut rng = Rng(77);
     // Corners become rounder the larger the type is: its samples stay where they are.
-    for (density, corners) in [(1.0f32, 0.25), (1.3, 0.25), (2.0, 0.35), (3.0, 0.5)] {
+    let screens = [(1.0f32, 0.25), (1.3, 0.25), (2.0, 0.35), (3.0, 0.5)];
+    for ((density, corners), named) in both.iter().flat_map(|named| screens.map(|screen| (screen, named))) {
+        eng.set_names(Some(&named.words)).unwrap();
+        // The red of a country's name is 1, and the blue of a sea's.
+        let (color, lean) = if lean_of(&named.at(0)) == 0.0 { (0, 0.0) } else { (2, 0.2) };
         let (mut sum, mut squares, mut count, mut worst, mut ink) = (0.0, 0.0, 0.0f64, 0.0f64, 0.0);
         for _ in 0..6 {
             // Somewhere else between the pixels every time.
             let day = from(12.0 + rng.range(-0.2, 0.2), 34.0 + rng.range(-0.2, 0.2), 2e6, [0.0, -90.0, 50.0], size);
             let view = View { density, sun_dir: -day.sun_dir, ..day };
-            let (drawn, seen) = draw(&mut eng, &view, None, &named, Features::NAMES);
+            let (drawn, seen) = draw(&mut eng, &view, None, named, Features::NAMES);
             assert_eq!((seen.len(), seen[0].clear), (1, 1.0));
             let at = named.origin(&view, &named.at(0)).unwrap();
             let unit = size_of(&named.at(0)) * f64::from(density) / f64::from(UNITS);
@@ -189,7 +221,8 @@ fn e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it() {
                 let [x, y] = [i as u32 % size.0, i as u32 / size.0].map(f64::from);
                 let there = |k: u32| {
                     let [px, py] = [x + f64::from(k % 16) / 16.0 + 1.0 / 32.0, y + f64::from(k / 16) / 16.0 + 1.0 / 32.0];
-                    let [across, up] = [(px - at[0]) / unit, (at[1] - py) / unit];
+                    let up = (at[1] - py) / unit;
+                    let across = (px - at[0]) / unit - lean * up;
                     let letter = (across / f64::from(ADVANCE)).floor();
                     let shape = text.chars().nth(letter as usize).filter(|_| letter >= 0.0);
                     let rings = shape.map(|shape| &outlines.iter().find(|one| one.0 == shape).unwrap().1);
@@ -197,8 +230,8 @@ fn e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it() {
                 };
                 let right = f64::from((0..256).filter(|k| there(*k)).count() as u32) / 256.0;
                 // (The halo is so dark that it is no ink, to a 200th.)
-                let off = pixel[0] - right;
-                if right > 0.0 || pixel[0] > 0.01 {
+                let off = pixel[color] - right;
+                if right > 0.0 || pixel[color] > 0.01 {
                     (sum, squares, count, worst) = (sum + off, squares + off * off, count + 1.0, worst.max(off.abs()));
                 }
                 ink += right;
@@ -206,7 +239,11 @@ fn e2e_a_pixel_is_ink_as_far_as_the_outlines_go_through_it() {
         }
         let usual = (squares / count).sqrt();
         assert!(count > 2000.0 && ink > 0.5 * count, "{ink} of {count} pixels are ink");
-        assert!(usual < 0.03 && worst < corners && (sum / ink).abs() < 0.008, "density {density}: {usual}, {worst}, {}", sum / ink);
+        let what = format!("density {density}, leaning by {lean}");
+        // (In what leans something is up to 1.105 times as far away from its edge as its samples say, or that part
+        // of it, by which way the edge goes.)
+        let corners = if lean > 0.0 { 1.105 * corners } else { corners };
+        assert!(usual < 0.03 && worst < corners && (sum / ink).abs() < 0.008, "{what}: {usual}, {worst}, {}", sum / ink);
     }
 }
 
@@ -306,17 +343,18 @@ fn lost(named: &Named, name: &Name, part: f64) -> (usize, [f64; 2]) {
 #[test]
 fn e2e_two_letters_are_enough_for_a_piece_of_a_name() {
     let named = Named::shipped();
-    let (mut pieces, mut names, mut worst) = (0, Vec::new(), 0.0);
+    let (mut pieces, mut names, mut waters, mut worst) = (0, Vec::new(), Vec::new(), 0.0);
     for name in named.names.iter() {
         let (count, [ink, halo]) = lost(named, &name, 0.5);
         assert!(ink <= 0.0, "{}: {ink} of the ink is missing somewhere", name.text);
         if halo > 0.02 {
-            names.push(name.text);
+            if name.kind == Kind::Sea { &mut waters } else { &mut names }.push(name.text);
         }
         (pieces, worst) = (pieces + count, halo.max(worst));
     }
     // What the document says: another number is worth a look.
     assert!(pieces > 60_000 && names.len() == 103 && names.contains(&"Vijayawada") && worst < 0.76, "{names:?}, {worst}");
+    assert!(waters.len() == 6 && waters.contains(&"Storfjorden"), "{waters:?}");
 }
 
 /// The pieces that the shader makes are those: they end in the middle. Names of which much more would be

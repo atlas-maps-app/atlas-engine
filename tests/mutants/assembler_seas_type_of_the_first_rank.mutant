@@ -1,0 +1,8 @@
+# The names of seas are taken to be as wide as those of oceans.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+type_of_sea(seen) * long(text)
+--- replace
+type_of_sea(seen.min(1)) * long(text)
+--- end

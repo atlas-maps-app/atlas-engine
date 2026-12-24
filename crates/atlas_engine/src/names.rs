@@ -79,8 +79,8 @@ impl NameLayer {
             if !known || name.count == 0 || name.count > MAX_LETTERS {
                 return Err(GpuError::InvalidArgument("a name of letters that do not exist"));
             }
-            let [size, .., across, up] = name.push.map(f32::from_bits);
-            if !PIXELS.contains(&size) || across.abs().max(up.abs()) > *PIXELS.end() {
+            let [size, .., across, up, lean] = name.push.map(f32::from_bits);
+            if !PIXELS.contains(&size) || across.abs().max(up.abs()) > *PIXELS.end() || lean.abs() > 1.0 {
                 return Err(GpuError::InvalidArgument("a name that is not where a picture is"));
             }
         }

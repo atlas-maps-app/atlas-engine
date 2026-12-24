@@ -16,6 +16,7 @@ layout(push_constant, std430) uniform Push {
     float size;  // How large the type is, in pixels.
     vec4 ink;    // The colour of the letters, and how clearly all of it is to be seen.
     vec2 at;     // Where its first letter begins on the line that it stands on, in pixels.
+    float lean;  // How far it leans to the right, for as much up.
 } pc;
 
 layout(set = 0, binding = 0, std430) readonly buffer Words {
@@ -64,24 +65,20 @@ void main() {
     if (left == NONE) a = b.xyxw;
     if (right == NONE) b = a.zyzw;
 
-    float across;
-    if (at_right) {
-        across = a.z;
-        if (right != NONE) {
-            uint next = word[piece + 1];
-            across = 0.5 * (across + (next != NONE ? ends(next).x : b.z));
-        }
-    } else {
-        across = b.x;
-        if (left != NONE) {
-            uint before = word[piece - 2];
-            across = 0.5 * (across + (before != NONE ? ends(before).z : a.x));
-        }
-    }
+    // The letter beyond the end of the piece on this side, if there is one.
+    vec4 beyond = at_right ? b.zyzw : a.xyxw;
+    uint other = NONE;
+    if (at_right && right != NONE) other = word[piece + 1];
+    if (!at_right && left != NONE) other = word[piece - 2];
+    if (other != NONE) beyond = ends(other);
+    float across = 0.5 * (at_right ? a.z + beyond.x : beyond.z + b.x);
     float up = above ? max(a.w, b.w) : min(a.y, b.y);
 
-    // (Down in the picture is up in a letter.)
+    // (Down in the picture is up in a letter. One that leans is moved to the right as it goes up.)
     vec2 step = vec2(pc.size, -pc.size) / STEPS;
-    v_first = pc.at.xyxy + vec4(a.xy, b.xy) * step.xyxy;
-    gl_Position = vec4((pc.at + vec2(across, up) * step) * pc.pixel - 1.0, 0.0, 1.0);
+    // Two of its pieces have the same corners where they meet, or there would be pixels between them.
+    if (pc.lean != 0.0) up = above ? max(up, beyond.w) : min(up, beyond.y);
+    vec3 leans = pc.lean * vec3(a.y, b.y, up);
+    v_first = pc.at.xyxy + vec4(a.x + leans.x, a.y, b.x + leans.y, b.y) * step.xyxy;
+    gl_Position = vec4((pc.at + vec2(across + leans.z, up) * step) * pc.pixel - 1.0, 0.0, 1.0);
 }

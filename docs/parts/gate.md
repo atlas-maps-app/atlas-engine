@@ -93,10 +93,10 @@ asked for is not in it).
 - **Lines in tiles**, the same for rivers and borders: `Strokes`, described in
   `crates/atlas_gate/src/strokes.rs`. Corners are written as in a mosaic.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
-  a kind, the rank from which on it is seen, the one on which what has the name fills a picture, and
-  a text of 1 to 63 bytes each, and `Letters` with samples of how far it is to the edge of the ink. A
-  letter that nobody would see is refused, but for the space, which has to have nothing. They are
-  described in `names.rs` and `letters.rs` there.
+  a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
+  the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
+  it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
+  has to have nothing. They are described in `names.rs` and `letters.rs` there.
 
 ## Budget
 
@@ -119,7 +119,7 @@ asked for is not in it).
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
   seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
-- **The names that ship** (7,601, 147 KB) take 0.3 ms to read, and their letters (145, 213 KB) 0.4.
+- **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4.
 - **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to
   read, its borders (77,291 corners in 7,980 parts) 0.4 ms, and their tables (2.0 MB and 1.1 MB)
   0.09 and 0.04 ms.

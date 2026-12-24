@@ -1,0 +1,8 @@
+# That a sea is there twice whose name was placed by hand is not noticed.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+count() != 1)
+--- replace
+count() < 1)
+--- end

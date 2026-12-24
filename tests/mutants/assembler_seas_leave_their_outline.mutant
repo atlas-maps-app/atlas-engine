@@ -1,0 +1,8 @@
+# The name of a sea looks for a place in the sea beside it, too.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_makes_room_for_all_others
+--- find
+let edges = [edges, outline];
+--- replace
+let edges = [edges, edges, outline][..2].try_into().unwrap_or([edges, outline]);
+--- end

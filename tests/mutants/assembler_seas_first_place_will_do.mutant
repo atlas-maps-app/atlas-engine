@@ -1,0 +1,8 @@
+# The search stops as soon as no place has twice as much room.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_where_the_sea_is_widest
+--- find
+can < 1.01 * best
+--- replace
+can < 2.0 * best
+--- end

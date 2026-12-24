@@ -3,7 +3,7 @@
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers and
 borders](lines.md) (which corners, and 20 bytes that say where they are), and one of up to 128
-[names](names.md) (which letters, and 28 bytes). Parts add to it; `Engine::render` executes it.
+[names](names.md) (which letters, and 32 bytes). Parts add to it; `Engine::render` executes it.
 Building a frame performs no heap allocation and no Vulkan call, so its cost is known before
 submission.
 
@@ -51,7 +51,7 @@ trusted:
 
 200 consecutive frames with a moving camera: 0 heap allocations, 0 pipelines
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
-[land](land.md#budget-asserted-by-tests). With names 28 more, and 28 for each:
+[land](land.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
 [names](names.md#budget-asserted-by-tests).)
 
 ## Adaptive quality controller

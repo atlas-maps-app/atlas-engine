@@ -1,0 +1,8 @@
+# The name of a sea passes over islands that its outline leaves out.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_makes_room_for_all_others
+--- find
+let edges = [edges, outline];
+--- replace
+let edges = [outline, outline];
+--- end

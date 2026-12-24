@@ -4,16 +4,16 @@ A map engine built from scratch around an exact globe: pure Rust, native
 Vulkan, zero dependencies, designed for ARM mobile GPUs first.
 
 **Status: the foundation, and the first layers of a map.** It renders the WGS84 ellipsoid with the
-land of the Earth, its coasts, lakes, ice, rivers and borders, the names of countries and towns, a
-graticule, a physically based atmosphere, northern lights and the disc of the sun, in SDR, HDR10 or
-scene-linear float, and reports what each frame costs. On a Mac you can fly around it in a window.
-There are no roads yet and no 3D world, and it has not run on a real GPU: every picture and number
-here comes from a CPU implementation of Vulkan. What comes next is in
+land of the Earth, its coasts, lakes, ice, rivers and borders, the names of countries, seas and
+towns, a graticule, a physically based atmosphere, northern lights and the disc of the sun, in SDR,
+HDR10 or scene-linear float, and reports what each frame costs. On a Mac you can fly around it in a
+window. There are no roads yet and no 3D world, and it has not run on a real GPU: every picture and
+number here comes from a CPU implementation of Vulkan. What comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Globe at the terminator](docs/images/globe_terminator.png)
 
-![Names of countries and towns, Europe from 700 km](docs/images/names_europe.png)
+![Names of countries, seas and towns, Europe from 700 km](docs/images/names_europe.png)
 
 ![Rivers and borders of the same place](docs/images/lines_europe.png)
 
@@ -66,10 +66,10 @@ dashed](docs/images/lines_himalaya.png)
   to 100% of what they should, and a pixel is usually off by 0.075 or less. (Only an extreme lens
   can make a line wider than a picture shows. Then parts of it are missing.) Both cost 4 to
   5% of a frame, and nothing where none is in sight ([docs/parts/lines.md](docs/parts/lines.md)).
-- **Names of 7,341 towns and 260 countries**, from the whole globe down to the street. For every
-  frame those are chosen that there is room for, from the view alone, mostly in less than 10 µs:
-  none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views a
-  1024th of a pixel apart no name got clearer or fainter by a thousandth. Letters come out of a
+- **Names of 7,341 towns, 294 seas and 260 countries**, from the whole globe down to the street. For
+  every frame those are chosen that there is room for, from the view alone, mostly in less than 10
+  µs: none is in the way of another, and none appears or vanishes at once. In 60,000 pairs of views
+  a 1024th of a pixel apart no name got clearer or fainter by a thousandth. Letters come out of a
   typeface through the gate, and are stored as how far it is to the edge of their ink. So one set of
   them does for every size, and a name glides with its place while the globe turns. Images of
   letters, and the exact area, were built as well and measured against that. Names take 1% of a
@@ -95,7 +95,7 @@ dashed](docs/images/lines_himalaya.png)
   over 8 x 8 pixels, slow gradients are about ten times as exact as without it
   ([docs/parts/output.md](docs/parts/output.md)).
 - **A frame builder with contracts.** One draw, three vertices and 80 bytes per frame for the globe;
-  20 bytes and a draw for each tile of land, lakes, ice or lines, 28 for each name. A steady frame
+  20 bytes and a draw for each tile of land, lakes, ice or lines, 32 for each name. A steady frame
   allocates nothing and creates nothing, and that is counted at the driver, not only by the engine.
   The code of a part that is off is cut out of the GPU program before the driver sees it, and what
   is left is held to an instruction budget ([docs/parts/spirv.md](docs/parts/spirv.md)).
@@ -108,7 +108,7 @@ dashed](docs/images/lines_himalaya.png)
 - **A gate for data from outside**, the only way in: strict readers in safe
   Rust, with limits set by the caller. So far it reads OpenStreetMap's files
   (PBF), areas, lines and points out of zipped shapefiles with the tables beside them, the way
-  Natural Earth's land, rivers and towns come, and the outlines of letters out of typefaces.
+  Natural Earth's land, rivers, towns and seas come, and the outlines of letters out of typefaces.
   Its decompressor says the same as the original zlib about 23,000 damaged
   streams ([docs/parts/gate.md](docs/parts/gate.md)).
 - **An assembler** that makes the world's files. So far those are seven: land, lakes, ice,
@@ -117,8 +117,8 @@ dashed](docs/images/lines_himalaya.png)
   [Open Sans](https://github.com/googlefonts/opensans). The land's area agrees
   with published ones to 0.3%. Areas that touch or overlap in the files become one
   ([docs/parts/assembler.md](docs/parts/assembler.md)).
-- **787 tests**, edge to edge where it matters, in an append-only ledger, and
-  **1351 deliberate defects** that the tests are required to notice.
+- **797 tests**, edge to edge where it matters, in an append-only ledger, and
+  **1411 deliberate defects** that the tests are required to notice.
 
 Every part has a document with its budget, its measurements and a list of
 known flaws. They are worth reading before relying on anything.

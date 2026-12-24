@@ -1,0 +1,8 @@
+# The name of a sea is seen when somebody says, however small the sea is by then.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+[said, rank(WIDE * size, wide(*seen))].iter()
+--- replace
+[said, rank(WIDE * size, wide(*seen)).min(0.0)].iter()
+--- end

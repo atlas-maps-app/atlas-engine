@@ -1,0 +1,8 @@
+# A tile whose middle is on land may have no more room than the way straight through the ground allows.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_where_the_sea_is_widest
+--- find
+2.0 * ROUND * (0.5 * across / ROUND).asin()
+--- replace
+across
+--- end

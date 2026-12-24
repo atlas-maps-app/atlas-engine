@@ -1,7 +1,7 @@
 # Names (`atlas_names`, `shaders/name.*`)
 
-The names of countries and towns, over the picture, each at its place on the globe: from all of the
-Earth down to the street.
+The names of countries, seas and towns, over the picture, each at its place on the globe: from all
+of the Earth down to the street.
 
 | part | off with | key | drawn is | or other files |
 |---|---|---|---|---|
@@ -9,13 +9,14 @@ Earth down to the street.
 
 It is not one of `Features::ALL`. The program has it on. Names do not need [the land](land.md): they
 stand over the bare globe as well. The files are made by [the assembler](assembler.md#names) and let
-in by [the gate](gate.md). There are 7,341 towns and 260 countries and other parts of the Earth with
-a name of their own.
+in by [the gate](gate.md). There are 7,341 towns, 260 countries and other parts of the Earth with a
+name of their own, and 294 oceans, seas, bays and straits.
 
-A country's name is `#ffe7b3` and has its middle at its place. A town is a white dot with its name
-on the right. All stand upright in the picture, whatever is under them, and have a dark halo that
-hides 0.72 of what is behind it, so they can be read over anything. Light, air and night do nothing
-to them.
+A country's name is `#ffe7b3` and has its middle at its place. So has that of a sea, which is
+`#a9d3ff` and leans to the right, by a fifth of how high it is. A town is a white dot with its name
+on the right. All are level in the picture, whatever is under them, and have a dark halo that hides
+0.72 of what is behind it, so they can be read over anything. Light, air and night do nothing to
+them.
 
 ## From when on a name is seen
 
@@ -31,14 +32,19 @@ picture with the horizon in it the towns far away are only the large ones.
   it is as wide as it is taken to be. In a picture twice as wide that is four ranks later. Then
   nothing is in the picture but a part of the country. (How the assembler knows how wide it is:
   [there](assembler.md#names).)
+- **Seas**: from the level on that Natural Earth says, or later, if the name is longer by then than
+  the sea is wide. Until the sea fills the picture, as with countries, or until the level that
+  Natural Earth says, if that is later. For oceans it is: no picture of a globe shows one as wide as
+  it is, and without that they had no name in most views of them.
 
 At **the horizon** all names begin with nothing, whatever their rank. All of a name is there when
 the viewer stands a fifth as high above the ground at its place, if that went on straight, as above
 the ground right below.
 
 The type of a country is 17 pixels high, of towns that are seen on level 4 already 15, of all others
-13: pixels of an ordinary screen. `View::density` says how many of a screen's own look like one of
-those (1 to 8), and names have as many times more then.
+13, and of a sea 18 if it is seen on level 2 already (the oceans and the Coral Sea), 15 on level 4.5
+and 13 otherwise: pixels of an ordinary screen. `View::density` says how many of a screen's own look
+like one of those (1 to 8), and names have as many times more then.
 
 ## Which names a picture has room for (`choice.rs`)
 
@@ -49,9 +55,9 @@ once. A program that keeps a list of what was there, and lets names fade in and 
 gives the second one as well, but draws frames as long as something fades, and shows another picture
 depending on where one came from. Here a camera at rest is a picture at rest, and nothing is drawn.
 
-1. All names are in the order in which they matter: by rank, countries before towns, then by size.
-   So those that can be seen from here at all are the first so many, and the others are not looked
-   at.
+1. All names are in the order in which they matter: by rank, countries before seas and those before
+   towns, then by size. So those that can be seen from here at all are the first so many, and the
+   others are not looked at.
 2. Each one has a number between 0 and 1 that says **how much there is of it**. By its place alone
    it is 0 behind the horizon, before its rank and after its last one, and beside the picture less
    and less for 32 pixels. From nothing to all of it is half a rank.
@@ -75,7 +81,8 @@ going that can be 0.12 of it, for one that is there nothing.
 
 1. **One draw for each name**, a strip of pieces from left to right (`name.vert`). There are no
    vertex and no index buffers, no image and no sampler: letters and texts are in one buffer of
-   words, and 28 bytes say where a name is, how large, in which colour and how clear.
+   words, and 32 bytes say where a name is, how large, in which colour, how clear, and how far it
+   leans.
 2. **Each piece looks at two letters** and no more (`name.frag`): of what is in it only those two
    can have a part. It ends in the middle between the letter before its last one, and the one behind
    that. So ink and halo of a whole name come out of one draw: no halo lies over the ink of the
@@ -89,7 +96,10 @@ going that can be 0.12 of it, for one that is there nothing.
    letter's first sample, not from numbers at the corners of the piece: a GPU puts corners on a
    grid, which may be as coarse as a sixteenth of a pixel, and letters would stand beside their
    places by that.
-5. **Over what is there**, last in the pass: ink over halo, and both together over the picture, by
+5. **A name that leans** is made of the same images. The pieces lean, and a pixel looks into the
+   image as much further to the left as it is up. It is no italic, whose letters have other shapes,
+   but it needs no second set of letters.
+6. **Over what is there**, last in the pass: ink over halo, and both together over the picture, by
    the GPU's blending, in the values that the picture is stored in. There is a program for each kind
    of pass that names are drawn in: without land, with it, and with lines. Each is made when the
    first name is seen there.
@@ -100,14 +110,14 @@ going that can be 0.12 of it, for one that is there nothing.
 |-----------|------|------|
 | draws | n, at most 128 | 0 |
 | pipeline binds | 1 more | 0 |
-| push constants | 28 + 28 n bytes | 0 |
+| push constants | 28 + 32 n bytes | 0 |
 | vertices | 6 for every letter, and 6 more for each name | 0 |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
 | only while the engine has names | |
 |---|---|
-| letters and texts for the GPU | 514,208 bytes, one allocation |
-| the list of places, for the CPU | 304,040 bytes, 40 for each name |
+| letters and texts for the GPU | 531,200 bytes, one allocation |
+| the list of places, for the CPU | 315,800 bytes, 40 for each name |
 | Vulkan objects | 4: the buffer, the pool of the set that leads to it, and two layouts; and a program for each of the three kinds of passes, once it was needed |
 
 ## Measured
@@ -117,33 +127,33 @@ and all other parts off (the lowest of six medians of 15 frames each):
 
 | 1280 x 720 | without | names | letters | with |
 |---|---:|---:|---:|---:|
-| Africa from 16,000 km | 32.0 | 8 | 38 | 32.3 |
-| Europe from 3000 km | 43.3 | 46 | 331 | 43.4 |
-| the Great Lakes from 1500 km | 19.6 | 23 | 224 | 20.1 |
-| Japan from 700 km | 12.4 | 21 | 150 | 12.7 |
-| Italy from 400 km, towards the horizon | 22.1 | 23 | 179 | 22.8 |
-| Norway from 400 km, towards the horizon | 28.0 | 3 | 27 | 28.4 |
-| the Ruhr from 60 km | 8.7 | 5 | 45 | 8.8 |
-| the south of Finland from 20 km | 19.2 | 5 | 32 | 19.0 |
-| Antarctica from 8000 km | 19.4 | 2 | 15 | 19.5 |
-| together | 204.8 | 136 | | 207.1 |
+| Africa from 16,000 km | 28.1 | 10 | 67 | 28.0 |
+| Europe from 3000 km | 35.9 | 54 | 421 | 36.8 |
+| the Great Lakes from 1500 km | 15.4 | 23 | 224 | 15.8 |
+| Japan from 700 km | 9.7 | 22 | 163 | 9.9 |
+| Italy from 400 km, towards the horizon | 18.1 | 25 | 200 | 18.5 |
+| Norway from 400 km, towards the horizon | 25.4 | 4 | 39 | 25.4 |
+| the Ruhr from 60 km | 7.9 | 5 | 45 | 8.1 |
+| the south of Finland from 20 km | 17.8 | 5 | 32 | 17.8 |
+| Antarctica from 8000 km | 17.6 | 6 | 63 | 17.7 |
+| together | 176.0 | 154 | | 177.9 |
 
 | 1080 x 2400, three pixels for one | without | names | letters | with |
 |---|---:|---:|---:|---:|
-| Africa from 16,000 km | 58.7 | 9 | 43 | 58.6 |
-| Europe from 3000 km | 40.9 | 29 | 211 | 41.4 |
-| the Great Lakes from 1500 km | 27.8 | 12 | 125 | 28.4 |
-| Japan from 700 km | 24.7 | 11 | 81 | 25.3 |
-| Italy from 400 km, towards the horizon | 33.4 | 9 | 63 | 33.8 |
-| Norway from 400 km, towards the horizon | 37.7 | 3 | 27 | 37.6 |
-| the Ruhr from 60 km | 23.9 | 2 | 16 | 24.0 |
-| the south of Finland from 20 km | 27.5 | 2 | 11 | 27.6 |
-| Antarctica from 8000 km | 35.2 | 1 | 10 | 35.0 |
-| together | 309.8 | 78 | | 311.8 |
+| Africa from 16,000 km | 54.9 | 12 | 82 | 54.7 |
+| Europe from 3000 km | 37.5 | 33 | 255 | 38.3 |
+| the Great Lakes from 1500 km | 25.0 | 12 | 125 | 25.5 |
+| Japan from 700 km | 22.6 | 11 | 81 | 22.9 |
+| Italy from 400 km, towards the horizon | 30.6 | 10 | 74 | 31.0 |
+| Norway from 400 km, towards the horizon | 34.0 | 4 | 38 | 34.0 |
+| the Ruhr from 60 km | 21.9 | 2 | 16 | 22.0 |
+| the south of Finland from 20 km | 24.7 | 2 | 11 | 24.8 |
+| Antarctica from 8000 km | 31.5 | 4 | 45 | 31.9 |
+| together | 282.7 | 90 | | 285.0 |
 
-That is 1.1% and 0.6% more, all pictures together. One of these numbers alone changes by as much
-from one time to the next: Norway takes 0.4 ms more with its three names, and 0.1 ms less. Where no
-name is in sight the frame is the one without them.
+That is 1.1% and 0.8% more, all pictures together. One of these numbers alone changes by as much
+from one time to the next: Africa takes 0.1 and 0.2 ms less with its names. Where no name is in
+sight the frame is the one without them.
 
 **Choosing them**, on one core of an Apple M1 Pro: µs for 4,000 views from anywhere on Earth, from 2
 m up to 50,000 km, and for as many over the towns, from 300 m up to 20,000 km (the lowest of nine
@@ -151,18 +161,18 @@ times for each):
 
 | picture | anywhere: half of them | 99% | the longest | over towns: half | 99% | the longest | most names |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1280 x 720 | 7.6 | 13.9 | 28.7 | 8.0 | 17.4 | 32.9 | 52 |
-| 1080 x 2400, three pixels for one | 7.6 | 14.8 | 29.0 | 8.0 | 18.0 | 41.2 | 25 |
-| 2560 x 1440 | 7.6 | 20.0 | 47.8 | 8.3 | 25.7 | 44.8 | 120 |
-| 3840 x 2160 | 7.6 | 24.4 | 77.3 | 8.8 | 34.8 | 64.5 | 124 |
-| 7680 x 4320 | 7.7 | 36.0 | 100.7 | 9.4 | 46.3 | 92.1 | 124 |
+| 1280 x 720 | 7.8 | 15.0 | 23.7 | 8.3 | 18.4 | 27.9 | 62 |
+| 1080 x 2400, three pixels for one | 8.2 | 15.9 | 41.2 | 8.3 | 18.8 | 30.5 | 32 |
+| 2560 x 1440 | 8.1 | 21.6 | 46.2 | 8.8 | 25.8 | 35.3 | 121 |
+| 3840 x 2160 | 8.1 | 25.5 | 62.9 | 9.0 | 32.2 | 59.7 | 124 |
+| 7680 x 4320 | 8.1 | 37.7 | 89.4 | 9.8 | 43.9 | 74.9 | 124 |
 
-Close to the ground every one of the 7,601 is asked whether it is in sight: that is where most of
-the 7.6 µs go.
+Close to the ground every one of the 7,895 is asked whether it is in sight: that is where most of
+the 8 µs go.
 
 **At the start**: 0.04 ms to read both files, 0.3 and 0.4 ms in the gate, 1.2 ms for the list and
 the words, and 0.03 ms for the GPU's copy. The program that draws them is made with the first
-picture that has a name in it, which takes 47 ms longer than the next one on this driver.
+picture that has a name in it, which takes 43 ms longer than the next one on this driver.
 
 [**The application's size**](app.md#how-large-it-is) is limited, and with names it was 18,816 bytes
 too large. So what runs a few times in a frame is compiled to be small now. That costs no more than
@@ -202,13 +212,13 @@ land, lakes, ice and lines (the lowest of three medians of 15 frames, SwiftShade
   pixels, or for another size or screen, all of them have to be made anew, 0.3 to 2.2 KB for each
   letter, size and place.
 - **Distances** are one set of numbers for all sizes, screens and places, with a halo that comes
-  with them. At 40 samples they take 211 KB for the 145 letters that names need.
+  with them. At 40 samples they take 213 KB for the 146 letters that names need.
 
 ## Tried and rejected
 
 - **Pieces that end in the middle between two images.** A few letters reach over their neighbours,
   and lost ink there. Now a piece goes up to where a third letter could have a part, and none of the
-  7,601 names loses any (`e2e_two_letters_are_enough_for_a_piece_of_a_name`).
+  7,895 names loses any (`e2e_two_letters_are_enough_for_a_piece_of_a_name`).
 - **Places in the samples that come from the corners** of a piece, as is usual. A corner is put on a
   grid by the GPU, of 1/16 of a pixel here, so all letters stood beside their places by up to that,
   and it takes the same time.
@@ -233,25 +243,29 @@ land, lakes, ice and lines (the lowest of three medians of 15 frames, SwiftShade
   ended elsewhere than in the middle, over the bright side of the globe. In none is more of it
   missing than the letters say.
 - **Which names** (`names_chosen.rs`, no GPU needed). In 6000 views, half of them of towns, one in
-  eight of a place at the horizon and one in 64 as full as a picture can be, with 37,381 names: each
+  eight of a place at the horizon and one in 64 as full as a picture can be, with 40,537 names: each
   is in sight, on its ranks and in its order, and no two are closer to each other than the rule
-  says. In 1600 views it is asked of all 7,601 names whether they had room: 8,633 surely had, and
+  says. In 1600 views it is asked of all 7,895 names whether they had room: 9,347 surely had, and
   every one of them is there. And how much there is of each is what the rule says as it is written
-  above, followed by another program in another space: none of 9,582 is off by more than 0.003. That
-  is on the ball for which the engine takes the Earth. At 197,079 places in 1000 views the ball's
-  rank is 0.029 off at most.
+  above, followed by another program in another space: none of 10,428 is off by more than 0.006.
+  That is on the ball for which the engine takes the Earth. At 212,384 places in 1000 views the
+  ball's rank is 0.029 off at most.
 - **As long as a country is in the picture**: 14 of them, from Nauru to Brazil, whose widths are
   from atlases and not from the map, in pictures of six shapes. When the name goes, the picture
   shows from one end to the other 0.54 to 2.08 times as many kilometres as the country is wide.
-- **Whether they are the right ones**: 26 towns and 16 countries stand where an atlas has them, by
-  the names that it has. Among them are all that the files call something else (below).
+- **Whether they are the right ones**: 26 towns, 40 seas and 16 countries stand where an atlas has
+  them, by the names that it has. Among them are all that the files call something else (below).
+- **As long as an ocean is in the picture**: right above each of the seven, or a little beside, its
+  name is there from 19,000 km, where the globe is a bit more than half as high as the picture, down
+  to 1,250 km, and on a phone to 2,200. From farther away Brazil's name can hide that of the South
+  Atlantic.
 - **Countries beside their capitals**: right above 24 capitals of countries with room for two names,
   among them Madrid, Brussels and Tokyo, from a level after its rank on each one is seen, and with
   it the name of its country, until that fills the picture.
 - **Nothing jumps**: 48,000 times two views that are a pixel apart, in any direction and turned any
   way, and again a quarter of a pixel, a 16th, a 64th, a 256th and a 1024th. However small the step
   is, a name changes in proportion to how far it goes itself: by 0.29 for a pixel at most, and by
-  0.22 or less in all but one of 10,000 views. (A search that goes from view to view to where it is
+  0.21 or less in all but one of 10,000 views. (A search that goes from view to view to where it is
   worse has found 0.5.) So a 1024th of a pixel makes none clearer or fainter by a thousandth. The
   same along the equator over a crowd of 441 names where more are in the picture than there can be:
   0.006 for a quarter of a pixel.
@@ -286,11 +300,20 @@ noticed.
   dot.
 - **Names stand in the picture, not on the ground.** None goes along a river or fills a country. A
   country has its name in one place: who is close enough and does not have that place in the picture
-  does not see it. And there are no names of seas, rivers, mountains and islands (but for those that
-  are a part of the Earth of their own).
+  does not see it. And there are no names of rivers, mountains and islands (but for those that are a
+  part of the Earth of their own).
+- **The names of seas** are straight, short and in one place, where a printed map lets them go along
+  the sea in wide letters. A sea without a name in Natural Earth's file has none: the Celtic Sea,
+  Spencer Gulf, the Bering Strait, those of Dover, Hormuz and Sicily. A strait is narrower than its
+  name is long until one is close to it, so its name comes late, that of Gibraltar on level 8.5.
+  Four rivers are seas in the file and have a name at their mouths: Amazon, Yangtze, Columbia River
+  and Saint Lawrence River. George VI Sound and Peacock Sound are under shelves of ice, and their
+  names on it. And "Great Barrier Reef" stands at its southern end only.
+- **What leans has edges that are up to a tenth softer or harder** than they should be, by which way
+  they go: the images say how far it is to an edge that stands upright.
 - **Halves at rest.** A camera that stands still where a name is just coming sees a faint one for as
   long as it stands there.
-- **A few names lose a bit of their halo**: 103 of 7,601, where one letter reaches over a narrow one
+- **A few names lose a bit of their halo**: 109 of 7,895, where one letter reaches over a narrow one
   and another one under it, as in "Vijayawada", the worst of them (0.76 at one place). None loses
   any ink.
 - **Corners are round**, and the more so the larger the type is: see above.

@@ -1,0 +1,8 @@
+# The name of a sea does not mind if it is on that of a country.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_makes_room_for_all_others
+--- find
+reach, ranks, *size, &edges, &others)
+--- replace
+reach, ranks, *size, &edges, &others[..towns.len()])
+--- end

@@ -1,0 +1,8 @@
+# The letters of a name that leans stand upright.
+file: shaders/name.frag
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+place.xz -= pc.lean * place.yw;
+--- replace
+place.xz -= 0.0 * pc.lean * place.yw;
+--- end

@@ -50,7 +50,7 @@ atlas - globe renderer
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
   --rivers FILE          its rivers                          [rivers.strokes, likewise]
   --borders FILE         the borders between countries       [borders.strokes, likewise]
-  --names FILE           names of countries and towns        [places.names, which
+  --names FILE           names of countries, seas and towns  [places.names, which
                          comes with the program]
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
   --no-names             turn the names off

@@ -1,0 +1,8 @@
+# That a sea of which only a part counts is not in the table is no matter.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+.chain(PARTS.iter().map(|(text, _)| text)).chain(BY_HAND
+--- replace
+.chain(BY_HAND
+--- end

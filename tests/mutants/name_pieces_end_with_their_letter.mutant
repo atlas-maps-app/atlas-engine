@@ -2,7 +2,7 @@
 file: shaders/name.vert
 killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
 --- find
-            across = 0.5 * (across + (next != NONE ? ends(next).x : b.z));
+0.5 * (at_right ? a.z + beyond.x : beyond.z + b.x)
 --- replace
-            across = across + 0.0 * float(next & 1u);
+(at_right ? a.z : 0.5 * (beyond.z + b.x))
 --- end

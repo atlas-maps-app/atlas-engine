@@ -2,7 +2,9 @@
 file: crates/atlas_gate/src/names.rs
 killed-by: -p atlas_gate --test names e2e_names_come_out_as_they_went_in
 --- find
-if three[0] & 1 == 0 { Kind::Country } else { Kind::Town }
+            0 => Kind::Country,
+            1 => Kind::Town,
 --- replace
-if three[0] & 1 == 0 { Kind::Town } else { Kind::Country }
+            0 => Kind::Town,
+            1 => Kind::Country,
 --- end

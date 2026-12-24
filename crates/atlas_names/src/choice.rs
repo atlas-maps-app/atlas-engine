@@ -12,7 +12,7 @@
 
 use crate::{MIDDLE, Names, Spot};
 use atlas_frame::{Frame, MAX_NAMES, NAME_WORDS, NameDraw, NamesDraw, OutputMode, View};
-use atlas_geo::names::{Kind, PICTURE};
+use atlas_geo::names::{Kind, PICTURE, type_of_sea};
 use atlas_geo::strokes::FARTHEST;
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
@@ -27,6 +27,8 @@ const LARGE: f64 = 15.0;
 const TOWN: f64 = 13.0;
 /// The last rank of the towns whose names are larger: they are seen on level 4 already.
 const LARGE_UNTIL: u8 = 16;
+/// The names of oceans and seas lean to the right: so much for each unit up.
+const LEAN: f64 = 0.2;
 /// How far the halo goes.
 const HALO: f64 = 1.5;
 /// In so many ranks a name goes from nothing to all there is of it. (Four ranks are twice as close.)
@@ -51,17 +53,18 @@ const TAKEN: usize = 2 * MAX_NAMES;
 /// what is behind it.
 struct Colors {
     country: [f64; 3],
+    sea: [f64; 3],
     town: [f64; 3],
     halo: [f64; 3],
 }
 
 const HIDES: f64 = 0.72;
-/// `#ffe7b3`, `#ffffff` and `#0b1118`, by [`OutputMode::encoding`]. White is as bright as the brightest
+/// `#ffe7b3`, `#a9d3ff`, `#ffffff` and `#0b1118`, by [`OutputMode::encoding`]. White is as bright as the brightest
 /// paper: 203 candela per square metre where that can be said.
 const COLORS: [Colors; 3] = [
-    Colors { country: [1.0, 0.7991, 0.4508], town: [1.0; 3], halo: [0.00335, 0.00561, 0.00913] },
-    Colors { country: [1.0, 0.9059, 0.702], town: [1.0; 3], halo: [0.0431, 0.0667, 0.0941] },
-    Colors { country: [0.5709, 0.5587, 0.5076], town: [0.5807; 3], halo: [0.1436, 0.1555, 0.1811] },
+    Colors { country: [1.0, 0.7991, 0.4508], sea: [0.3968, 0.6514, 1.0], town: [1.0; 3], halo: [0.00335, 0.00561, 0.00913] },
+    Colors { country: [1.0, 0.9059, 0.702], sea: [0.6627, 0.8275, 1.0], town: [1.0; 3], halo: [0.0431, 0.0667, 0.0941] },
+    Colors { country: [0.5709, 0.5587, 0.5076], sea: [0.5109, 0.5342, 0.5764], town: [0.5807; 3], halo: [0.1436, 0.1555, 0.1811] },
 ];
 
 /// Left, above, right, below.
@@ -139,13 +142,16 @@ impl Names {
             }
             let place = [place[0] + 0.5 * width, place[1] + 0.5 * height];
             // Where its first letter begins, and the box around it.
-            let (size, middle) = match spot.kind {
-                Kind::Country => (COUNTRY, [0.5 * f64::from(spot.wide), MIDDLE]),
-                Kind::Town => (if spot.rank <= LARGE_UNTIL { LARGE } else { TOWN }, self.dot),
+            let of_all = [0.5 * f64::from(spot.wide), MIDDLE];
+            let (size, middle, lean, ink) = match spot.kind {
+                Kind::Country => (COUNTRY, of_all, 0.0, colors.country),
+                Kind::Sea => (type_of_sea(spot.rank), of_all, LEAN, colors.sea),
+                Kind::Town => (if spot.rank <= LARGE_UNTIL { LARGE } else { TOWN }, self.dot, 0.0, colors.town),
             };
             let unit = size / f64::from(UNITS);
-            let at = [place[0] - middle[0] * unit, place[1] + middle[1] * unit];
-            let around = [at[0], at[1] - ABOVE * unit, at[0] + f64::from(spot.wide) * unit, at[1] + BELOW * unit];
+            let at = [place[0] - (middle[0] + lean * middle[1]) * unit, place[1] + middle[1] * unit];
+            let wide = [-lean * BELOW, f64::from(spot.wide) + lean * ABOVE].map(|across| at[0] + across * unit);
+            let around = [wide[0], at[1] - ABOVE * unit, wide[1], at[1] + BELOW * unit];
             let beside = apart(&around, &[0.0, 0.0, width, height]);
             let mut own = own * (1.0 - beside / BESIDE).clamp(0.0, 1.0) * left.min(1.0);
             for other in &taken[..count] {
@@ -166,12 +172,11 @@ impl Names {
             let clear = 2.0 * own - 1.0;
             // (An accent on a capital and the halo reach out of the box: they may still be in the picture.)
             if clear > 0.0 && beside < NEAR {
-                let ink = if spot.kind == Kind::Country { colors.country } else { colors.town };
-                let push = [size * density, ink[0], ink[1], ink[2], clear, at[0] * density, at[1] * density];
+                let push = [size * density, ink[0], ink[1], ink[2], clear, at[0] * density, at[1] * density, lean];
                 let _ = frame.push_name(NameDraw { first: spot.first, count: u32::from(spot.count), push: words(push) });
             }
         }
-        const { assert!(NAME_WORDS == 7) };
+        const { assert!(NAME_WORDS == 8) };
         if frame.drawn_names().is_empty() {
             return false;
         }

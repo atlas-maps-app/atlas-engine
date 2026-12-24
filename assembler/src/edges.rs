@@ -11,6 +11,7 @@ const FEW: usize = 8;
 /// They are in a box, one half of them is in a box of its own, the others in another one, and so on until
 /// there are [`FEW`] in each. Whoever looks for the nearest one leaves out all boxes that are farther away
 /// than one that was found.
+#[derive(Clone, Debug)]
 pub struct Edges {
     all: Vec<[DVec3; 2]>,
     /// The corners of the boxes. The halves of box n are in box 2 n + 1 and in box 2 n + 2.
@@ -26,7 +27,10 @@ impl Edges {
         let coasts = areas.rings().flat_map(|ring| (0..ring.len()).map(|i| [ring[i], ring[(i + 1) % ring.len()]]));
         let borders = lines.courses().flat_map(|course| course.windows(2).map(|two| [two[0], two[1]]));
         let edges = coasts.filter(|coast| !is_end_of_map(coast)).chain(borders);
-        let mut all: Vec<_> = edges.map(|edge| edge.map(|place| geodetic_to_ecef(place.geodetic(0.0)))).collect();
+        Self::of(edges.map(|edge| edge.map(|place| geodetic_to_ecef(place.geodetic(0.0)))).collect())
+    }
+
+    pub(crate) fn of(mut all: Vec<[DVec3; 2]>) -> Self {
         let mut boxes = Vec::new();
         put(&mut all, 0, &mut boxes);
         Self { all, boxes }
@@ -43,9 +47,7 @@ impl Edges {
     fn look(&self, at: DVec3, n: usize, first: usize, end: usize, squared: &mut f64) {
         if end - first <= FEW {
             for [from, to] in &self.all[first..end] {
-                let (along, there) = (*to - *from, at - *from);
-                let t = (along.dot(there) / along.dot(along)).clamp(0.0, 1.0);
-                *squared = squared.min((there - along * t).length_squared());
+                *squared = squared.min(self::squared(at, &[*from, *to]));
             }
             return;
         }
@@ -67,6 +69,13 @@ impl Edges {
         let at = numbers(at);
         (0..3).map(|k| (low[k] - at[k]).max(at[k] - high[k]).max(0.0).powi(2)).sum()
     }
+}
+
+/// How far a point is from the nearest one of an edge, times itself.
+pub(crate) fn squared(at: DVec3, [from, to]: &[DVec3; 2]) -> f64 {
+    let (along, there) = (*to - *from, at - *from);
+    let t = (along.dot(there) / along.dot(along)).clamp(0.0, 1.0);
+    (there - along * t).length_squared()
 }
 
 /// Puts edges into box `n`, and each half of them into one of the next.

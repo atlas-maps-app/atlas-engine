@@ -1,0 +1,8 @@
+# The name of a sea that is as wide as a picture before somebody wants it to be seen is a mistake.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+.max(until).max(f64::from(seen) + 1.0)]
+--- replace
+.max(until)]
+--- end

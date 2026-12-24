@@ -1,0 +1,8 @@
+# A sea is written as a country.
+file: assembler/src/file.rs
+killed-by: -p atlas_assembler --test names e2e_names_are_read_as_they_were_written
+--- find
+Kind::Sea => 0x80
+--- replace
+Kind::Sea => 0
+--- end

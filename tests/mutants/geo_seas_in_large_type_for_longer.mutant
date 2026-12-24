@@ -1,0 +1,10 @@
+# Seas that are seen a quarter of a level later than the last ocean have names as large.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+0..=8 => 18.0,
+        9..=18
+--- replace
+0..=9 => 18.0,
+        10..=18
+--- end

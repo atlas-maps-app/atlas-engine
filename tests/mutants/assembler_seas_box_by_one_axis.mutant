@@ -1,0 +1,8 @@
+# Coasts are looked for where the latitudes of a sea are longitudes.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_where_the_sea_is_widest
+--- find
+meet(edge.lons(), lons)
+--- replace
+meet(edge.lons(), lats)
+--- end

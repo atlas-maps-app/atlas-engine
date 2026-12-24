@@ -1,0 +1,8 @@
+# The names of seas do not lean.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+of_all, LEAN, colors.sea
+--- replace
+of_all, 0.0 * LEAN, colors.sea
+--- end

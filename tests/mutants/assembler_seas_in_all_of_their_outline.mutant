@@ -1,0 +1,8 @@
+# What is beyond the part of a sea that counts has its name as well.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_in_the_part_of_it_that_somebody_says
+--- find
+Some(corners) => union::union(&[part(areas, corners)])?
+--- replace
+Some(_) => union::union(std::slice::from_ref(areas))?
+--- end

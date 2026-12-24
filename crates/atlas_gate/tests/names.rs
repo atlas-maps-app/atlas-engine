@@ -26,9 +26,9 @@ impl Random {
     }
 }
 
-/// North and east in 1e-7 degrees, whether it is a town, its rank, that on which it fills a picture, and its
-/// text.
-type One = (i32, i32, bool, [u8; 2], String);
+/// North and east in 1e-7 degrees, what it is the name of, its rank, that on which it fills a picture, and
+/// its text.
+type One = (i32, i32, Kind, [u8; 2], String);
 
 fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), |s, _| if s & 1 == 1 { s >> 1 ^ 0xedb8_8320 } else { s >> 1 }))
@@ -44,16 +44,21 @@ fn file(names: &[One]) -> Vec<u8> {
     let mut out = b"NAMES\0\0\x01".to_vec();
     let texts: usize = names.iter().map(|name| name.4.len()).sum();
     out.extend([names.len() as u32, texts as u32].map(u32::to_le_bytes).concat());
-    for (lat, lon, town, [rank, fills], text) in names {
+    for (lat, lon, kind, [rank, fills], text) in names {
         out.extend([*lat, *lon].map(i32::to_le_bytes).concat());
-        out.extend([2 * rank + u8::from(*town), *fills, text.len() as u8]);
+        let kind = match kind {
+            Kind::Country => 0,
+            Kind::Town => 1,
+            Kind::Sea => 128,
+        };
+        out.extend([2 * rank + kind, *fills, text.len() as u8]);
     }
     names.iter().for_each(|name| out.extend(name.4.as_bytes()));
     sealed(out)
 }
 
 fn all(names: &Names) -> Vec<One> {
-    names.iter().map(|n| (n.place.lat(), n.place.lon(), n.kind == Kind::Town, [n.rank, n.fills], n.text.to_string())).collect()
+    names.iter().map(|n| (n.place.lat(), n.place.lon(), n.kind, [n.rank, n.fills], n.text.to_string())).collect()
 }
 
 fn random_names(r: &mut Random, count: u64) -> Vec<One> {
@@ -69,7 +74,8 @@ fn random_names(r: &mut Random, count: u64) -> Vec<One> {
             1 => -end * Place::DEGREE,
             _ => (r.below(2 * end as u64 * Place::DEGREE as u64) as i64 - i64::from(end) * i64::from(Place::DEGREE)) as i32,
         });
-        (lat, lon, r.below(2) == 0, [rank, rank + 1 + r.below(u64::from(u8::MAX - rank)) as u8], text)
+        let kind = [Kind::Country, Kind::Sea, Kind::Town][r.below(3) as usize];
+        (lat, lon, kind, [rank, rank + 1 + r.below(u64::from(u8::MAX - rank)) as u8], text)
     };
     ranks.into_iter().map(&mut name).collect()
 }
@@ -92,9 +98,9 @@ fn example() -> Vec<One> {
     let [(a, b), (c, d), (e, f)] = [place(60, 100), place(-10, -55), place(34, 36)];
     let ranks = [[2, 19], [2, 3], [LAST_RANK, u8::MAX]];
     vec![
-        (a, b, false, ranks[0], "Russia".into()),
-        (c, d, false, ranks[1], "Côte d’Ivoire".into()),
-        (e, f, true, ranks[2], "St. John's".into()),
+        (a, b, Kind::Country, ranks[0], "Russia".into()),
+        (c, d, Kind::Country, ranks[1], "Côte d’Ivoire".into()),
+        (e, f, Kind::Town, ranks[2], "St. John's".into()),
     ]
 }
 
@@ -140,6 +146,8 @@ fn e2e_every_broken_rule_of_names_is_named() {
         ("another name", 0, (0, 1, b"G"), bad("something else than names")),
         ("another name's end", 0, (6, 1, &[1]), bad("something else than names")),
         ("another version", 7, (7, 1, &[2]), Why::Unsupported("another version than 1")),
+        // (Of rank 2, as it was.)
+        ("the name of a sea and of a town at once", second, (second + 8, 1, &[128 + 4 + 1]), bad("a name of a kind that there is not")),
         // (What is a name less is a text more, and the other way round.)
         ("a name less than announced", end + 4 - NAME, (8, 1, &[2]), bad("more after the end")),
         ("a name more than announced", good.len(), (8, 1, &[4]), Why::Truncated),
@@ -250,4 +258,10 @@ fn e2e_a_name_says_what_is_there_and_where() {
     let last = Name { kind: Kind::Town, rank: LAST_RANK, fills: u8::MAX, place, text: "St. John's" };
     assert_eq!(read.iter().last(), Some(last));
     assert_eq!(read.iter().map(|name| name.kind).collect::<Vec<_>>(), [Kind::Country, Kind::Country, Kind::Town]);
+    // The same places, the second one with the name of a sea of the last rank there is.
+    let mut names = example();
+    (names[1].2, names[1].3) = (Kind::Sea, [LAST_RANK, LAST_RANK + 1]);
+    let read = self::names(&file(&names), 1000).unwrap();
+    let kinds: Vec<_> = read.iter().map(|name| (name.kind, name.rank)).collect();
+    assert_eq!(kinds, [(Kind::Country, 2), (Kind::Sea, LAST_RANK), (Kind::Town, LAST_RANK)]);
 }

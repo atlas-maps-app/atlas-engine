@@ -1,0 +1,11 @@
+# A sea that is all of the globe, without any coast, is searched for one for ever.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_where_the_sea_is_widest
+--- find
+    if edges.is_empty() {
+        return None;
+    }
+
+--- replace
+
+--- end

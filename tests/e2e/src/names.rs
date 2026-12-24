@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 /// The mark at the place of a town, and how much further than it is wide its name begins, in units.
 const DOT: char = '•';
 const GAP: f64 = 192.0;
-/// Half as high as capitals are: a country's name has its middle there.
+/// Half as high as capitals are: the name of a country or a sea has its middle there.
 const HALF_HIGH: f64 = 366.0;
 /// How far the halo goes, in pixels of an ordinary screen, and how much it hides.
 const HALO: f64 = 1.5;
@@ -37,9 +37,17 @@ pub fn shipped_name_files() -> [PathBuf; 2] {
 pub fn size_of(name: &Name) -> f64 {
     match (name.kind, name.rank) {
         (Kind::Country, _) => 17.0,
+        (Kind::Sea, 0..=8) => 18.0,
+        (Kind::Sea, 9..=18) => 15.0,
+        (Kind::Sea, _) => 13.0,
         (Kind::Town, 0..=16) => 15.0,
         (Kind::Town, _) => 13.0,
     }
+}
+
+/// How far to the right a name leans, for as much up.
+pub fn lean_of(name: &Name) -> f64 {
+    if name.kind == Kind::Sea { 0.2 } else { 0.0 }
 }
 
 /// Names in all the forms they take on their way to the GPU.
@@ -145,6 +153,7 @@ impl Named {
         let unit = size_of(name) * f64::from(view.density) / f64::from(UNITS);
         let [across, up] = match name.kind {
             Kind::Country => [0.5 * self.set(name).1, HALF_HIGH],
+            Kind::Sea => [0.5 * self.set(name).1 + lean_of(name) * HALF_HIGH, HALF_HIGH],
             Kind::Town => self.dot,
         };
         Some([x - across * unit, y + up * unit])
@@ -157,7 +166,12 @@ impl Named {
         let halo = encoded(HALO_COLOR, output);
         for one in seen {
             let name = self.at(one.which);
-            let ink = encoded(if name.kind == Kind::Country { COUNTRY_COLOR } else { [1.0; 3] }, output);
+            let ink = match name.kind {
+                Kind::Country => COUNTRY_COLOR,
+                Kind::Sea => SEA_COLOR,
+                Kind::Town => [1.0; 3],
+            };
+            let ink = encoded(ink, output);
             let at = self.origin(view, &name).expect("a name in front of the viewer");
             let (letters, wide) = self.set(&name);
             let size = size_of(&name) * density;
@@ -167,7 +181,10 @@ impl Named {
             let within = |from: f64, to: f64, end: u32| (from.max(0.0) as u32)..(to.clamp(0.0, f64::from(end)) as u32);
             for y in within(above, below, view.height) {
                 for x in within(left, right, view.width) {
-                    let deep = self.deep(&letters, at, size, [f64::from(x) + 0.5, f64::from(y) + 0.5]);
+                    let place = [f64::from(x) + 0.5, f64::from(y) + 0.5];
+                    // What leans is upright once every place is moved back to the left as far as it is up.
+                    let upright = place[0] - lean_of(&name) * (at[1] - place[1]);
+                    let deep = self.deep(&letters, at, size, [upright, place[1]]);
                     let full = (deep + 0.5).clamp(0.0, 1.0);
                     let around = (deep + 0.5 + HALO * density).clamp(0.0, 1.0) * HIDES;
                     let pixel = &mut picture[(y * view.width + x) as usize];
@@ -202,8 +219,9 @@ impl Named {
     }
 }
 
-/// `#ffe7b3` and `#0b1118`, as light.
+/// `#ffe7b3`, `#a9d3ff` and `#0b1118`, as light.
 const COUNTRY_COLOR: [f64; 3] = [1.0, 0.7991, 0.4508];
+const SEA_COLOR: [f64; 3] = [0.3968, 0.6514, 1.0];
 const HALO_COLOR: [f64; 3] = [0.00335, 0.00561, 0.00913];
 
 /// What a colour is in the pixels of an output. White is as bright as the brightest paper: 203 candela

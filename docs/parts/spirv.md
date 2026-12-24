@@ -47,7 +47,7 @@ beginning as well, and one that was left out would still be in that list.
 
 ## Packed
 
-The nine programs have 85,456 bytes. In the application they take 28,176 (`pack.rs`). A word
+The nine programs have 86,156 bytes. In the application they take 28,389 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -59,10 +59,10 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
   fits into two or three of them.
 
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
-made. What comes out is what `xtask` made, word for word: tests look at each of the nine on
-its way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, and the one below for the globe's). Bytes that are no packed program are
-an error, as everything is here that cannot happen.
+made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
+way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
+`…_of_names_as_they_are`, and the one below for the globe's). Bytes that are no packed program
+are an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
 

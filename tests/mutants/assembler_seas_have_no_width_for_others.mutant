@@ -1,0 +1,10 @@
+# The name of a sea has no width for the names of smaller ones.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_two_seas_in_one_channel_have_their_names_side_by_side
+--- find
+ranks, reach: [reach; 2] });
+        let [rank, fills] = ranks
+--- replace
+ranks, reach: [0.0; 2] });
+        let [rank, fills] = ranks
+--- end

@@ -2,7 +2,7 @@
 file: assembler/src/names.rs
 killed-by: -p atlas_assembler --test names e2e_what_cannot_be_a_name_is_refused
 --- find
-(4.0 * level).round()
+let rank = (4.0 * level).round();
 --- replace
-(4.0 * level).floor()
+let rank = (4.0 * level).floor();
 --- end

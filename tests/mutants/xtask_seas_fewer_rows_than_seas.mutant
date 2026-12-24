@@ -1,0 +1,8 @@
+# That there are fewer rows than seas is not noticed.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_made_of_names_is_proved_to_be_made_of_them
+--- find
+if areas.len() != rows.len()
+--- replace
+if areas.len() < rows.len()
+--- end

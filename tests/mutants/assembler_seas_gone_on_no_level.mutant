@@ -1,0 +1,8 @@
+# The name of a sea may be seen until a level that there is not.
+file: assembler/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+[said, until].iter().all(|rank|
+--- replace
+[said].iter().all(|rank|
+--- end

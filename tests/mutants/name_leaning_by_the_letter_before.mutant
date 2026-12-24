@@ -1,0 +1,8 @@
+# Both letters of a piece are moved by what the first one is below the line.
+file: shaders/name.vert
+killed-by: -p e2e --test names e2e_names_look_as_their_letters_say
+--- find
+pc.lean * vec3(a.y, b.y, up)
+--- replace
+pc.lean * vec3(a.y, a.y, up)
+--- end

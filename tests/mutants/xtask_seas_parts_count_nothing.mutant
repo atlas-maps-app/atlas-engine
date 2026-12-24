@@ -1,0 +1,8 @@
+# All of an outline counts, whatever is said of a part of it.
+file: xtask/src/names.rs
+killed-by: -p xtask waters_have_their_english_names_and_those_of_which_only_shreds_are_left_their_places
+--- find
+PARTS.iter().find(|(name, _)| *name == text)
+--- replace
+PARTS.iter().find(|(name, _)| *name == text && text.is_empty())
+--- end

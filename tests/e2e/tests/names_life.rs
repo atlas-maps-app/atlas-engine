@@ -71,7 +71,7 @@ fn e2e_names_cost_what_they_say() {
     let with = live(&eng);
     // What the document says, and a user pays: another number is another decision.
     let bytes = 4 * named.words.words().len() as u64;
-    assert_eq!(bytes, 514_208);
+    assert_eq!(bytes, 531_200);
     // Drivers may round it up.
     let more = with.live_bytes - without.live_bytes;
     assert!((bytes..bytes + 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");
@@ -83,7 +83,7 @@ fn e2e_names_cost_what_they_say() {
     let held = HeldScope::begin();
     let (list, words) = atlas_names::Names::new(&named.names, &named.letters).unwrap();
     drop(words);
-    assert_eq!((list.len(), held.bytes()), (7_601, 304_040));
+    assert_eq!((list.len(), held.bytes()), (7_895, 315_800));
 
     let counts = |s: &FrameStats| [s.passes, s.draw_calls, s.pipeline_binds, s.push_constant_bytes, s.vertices, s.upload_bytes as u32];
     let mut frame = Frame::new();
@@ -234,14 +234,17 @@ fn e2e_a_frame_with_names_that_do_not_fit_is_refused() {
     ] {
         refused(&frame, &mut eng, what);
     }
-    for word in 0..NAME_WORDS {
-        for wrong in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+    for wrong in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for word in 0..NAME_WORDS {
             refused(&with_name(&|name| name.push[word] = wrong.to_bits()), &mut eng, "a name with what is no number");
+        }
+        // (A name has one number more than all of them share, since it says how far it leans.)
+        for word in 0..NAMES_WORDS {
             let shared = with(good.drawn_names(), &|frame| frame.names.push[word] = wrong.to_bits());
             refused(&shared, &mut eng, "names with what is no number");
         }
     }
-    // Numbers with which the programs would come to infinite ones: the first is the size, the last two are where
+    // Numbers with which the programs would come to infinite ones: the first is the size, the sixth and seventh are where
     // it is. (All others are colours.) A million pixels away is far enough for any picture.
     let far = 1_048_576.0f32;
     for (word, wrong) in [(0, 0.0), (0, -16.0), (0, 1e-30), (0, 1e30), (5, 1e30), (5, -1e30), (6, 1e30), (6, -1.1 * far)] {
@@ -249,6 +252,13 @@ fn e2e_a_frame_with_names_that_do_not_fit_is_refused() {
     }
     for (word, allowed) in [(0, 1.0 / 1024.0), (0, far), (5, far), (5, -far), (6, far), (6, -far), (1, 1e30), (4, -1e30)] {
         eng.render(&with_name(&|name| name.push[word] = allowed.to_bits())).unwrap();
+    }
+    // Behind them is how far it leans, for as much up: as far as that at the most.
+    for wrong in [1.01, -1.01, 1e30, -1e30] {
+        refused(&with_name(&|name| name.push[7] = f32::to_bits(wrong)), &mut eng, "a name that lies down");
+    }
+    for allowed in [1.0, -1.0, 0.2, -0.0] {
+        eng.render(&with_name(&|name| name.push[7] = f32::to_bits(allowed))).unwrap();
     }
     eng.render(good).unwrap();
     assert!(eng.pixels() == &right[..], "another picture after frames that were refused");
@@ -613,10 +623,11 @@ fn e2e_a_frame_with_names_is_these_commands_in_this_order() {
             push(0, 28),
         ];
         // "Here" has four letters, "There" five and a dot, and "O, too" five, a comma's among them, and
-        // a dot. Each begins behind a word that says so.
+        // a dot. Each begins behind a word that says so. (For each go 32 bytes to the GPU. They were 28 until
+        // there were names that lean: how far one does is a number of its own.)
         let begin = named.words.begin() + 1;
         for (first, letters) in [(begin, 4), (begin + 5, 6), (begin + 12, 6)] {
-            expected.extend([push(28, 28), format!("vkCmdDraw({cmd}, {}, 1, {}, 0)", 6 * (letters + 1), 6 * first)]);
+            expected.extend([push(28, 32), format!("vkCmdDraw({cmd}, {}, 1, {}, 0)", 6 * (letters + 1), 6 * first)]);
         }
         assert_eq!(ours, expected, "{what}");
     }
@@ -648,10 +659,11 @@ fn e2e_names_are_made_of_these_objects() {
             "vkCreateDescriptorPool(VkDevice#1, VkDescriptorPoolCreateInfo {{ flags: 0, maxSets: 1, poolSizeCount: 1, \
              pPoolSizes: [VkDescriptorPoolSize {{ type: {NUMBERS}, descriptorCount: 1 }}] }}, null, out)"
         ),
+        // (All that both programs are told: 60 bytes, and 56 until there were names that lean.)
         format!(
             "vkCreatePipelineLayout(VkDevice#1, VkPipelineLayoutCreateInfo {{ flags: 0, setLayoutCount: 1, pSetLayouts: \
              [VkDescriptorSetLayout#1], pushConstantRangeCount: 1, pPushConstantRanges: [VkPushConstantRange {{ stageFlags: {BOTH}, \
-             offset: 0, size: 56 }}] }}, null, out)"
+             offset: 0, size: 60 }}] }}, null, out)"
         ),
         format!(
             "vkCreateBuffer(VkDevice#1, VkBufferCreateInfo {{ flags: 0, size: {bytes}, usage: {VK_BUFFER_USAGE_STORAGE_BUFFER_BIT}, \

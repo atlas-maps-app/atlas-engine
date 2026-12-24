@@ -1,0 +1,9 @@
+# What is left of an outline may have one place twice, one after the other.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_in_the_part_of_it_that_somebody_says
+--- find
+        ring.dedup();
+
+--- replace
+
+--- end

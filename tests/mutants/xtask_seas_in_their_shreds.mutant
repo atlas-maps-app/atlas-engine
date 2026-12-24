@@ -1,0 +1,8 @@
+# Names that are placed by hand stand in the shreds that the file has of their seas.
+file: xtask/src/names.rs
+killed-by: -p xtask waters_have_their_english_names_and_those_of_which_only_shreds_are_left_their_places
+--- find
+find(|(name, ..)| *name == text)
+--- replace
+find(|(name, ..)| *name == text && text.is_empty())
+--- end

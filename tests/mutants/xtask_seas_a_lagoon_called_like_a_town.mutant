@@ -1,0 +1,8 @@
+# The Curonian Lagoon is called like the town beside it.
+file: xtask/src/names.rs
+killed-by: -p xtask what_is_said_of_seas_by_hand_is_in_the_map
+--- find
+("Kaliningrad", "Curonian Lagoon")
+--- replace
+("Kaliningrad", "Kaliningrad")
+--- end

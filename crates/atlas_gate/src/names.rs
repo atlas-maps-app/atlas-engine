@@ -7,7 +7,7 @@
 //!         the texts of all, one after the other, in UTF-8
 //!         CRC-32 of all bytes before        u32
 //! name    north, east                       2 i32: in the steps of a place
-//!         kind and rank                     1 byte: twice the rank, and one more for a town
+//!         kind and rank                     1 byte: twice the rank, and 1 more for a town, 128 for a sea
 //!         rank on which it fills a picture  1 byte
 //!         bytes of its text                 1 byte
 //! ```
@@ -59,8 +59,13 @@ pub fn names(file: &[u8], limit: usize) -> Result<Names, Refused> {
             return refuse(at, Why::Malformed("the text of a name that is not there"));
         };
         rest = others;
-        let kind = if three[0] & 1 == 0 { Kind::Country } else { Kind::Town };
-        all.push(Name { kind, rank: three[0] >> 1, fills: three[1], place, text }).map_err(malformed(at))?;
+        let kind = match three[0] & 0x81 {
+            0 => Kind::Country,
+            1 => Kind::Town,
+            0x80 => Kind::Sea,
+            _ => return refuse(at, Why::Malformed("a name of a kind that there is not")),
+        };
+        all.push(Name { kind, rank: three[0] >> 1 & 63, fills: three[1], place, text }).map_err(malformed(at))?;
     }
     if !rest.is_empty() {
         return refuse(end - rest.len(), Why::Malformed("a text of no name"));

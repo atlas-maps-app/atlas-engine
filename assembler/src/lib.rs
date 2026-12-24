@@ -30,6 +30,7 @@ mod letters;
 mod names;
 mod repair;
 mod rings;
+mod seas;
 mod strokes;
 mod tiles;
 mod union;
@@ -42,8 +43,9 @@ pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_strokes};
 use inside::Inside;
 pub use letters::letters;
-pub use names::{Country, Town, names};
+pub use names::{Country, Town, names, names_with_seas};
 pub use repair::{filled, holes, square_km, up_to_the_end};
+pub use seas::{Dry, Sea};
 pub use strokes::{Kind, strokes};
 pub use union::union;
 

@@ -1,0 +1,8 @@
+# What is east of the part of a sea that counts belongs to it.
+file: assembler/src/seas.rs
+killed-by: -p atlas_assembler --test names e2e_the_name_of_a_sea_stands_in_the_part_of_it_that_somebody_says
+--- find
+(0, to.lat(), 1.0), (1, to.lon(), 1.0)]
+--- replace
+(0, to.lat(), 1.0), (0, to.lat(), 1.0)]
+--- end

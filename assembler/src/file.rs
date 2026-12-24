@@ -50,7 +50,12 @@ pub fn write_names(names: &Names) -> Vec<u8> {
     counts(&mut out, [names.len(), names.texts()]);
     for name in names.iter() {
         out.extend([name.place.lat(), name.place.lon()].map(i32::to_le_bytes).concat());
-        out.extend([2 * name.rank + u8::from(name.kind == Kind::Town), name.fills, name.text.len() as u8]);
+        let kind = match name.kind {
+            Kind::Country => 0,
+            Kind::Town => 1,
+            Kind::Sea => 0x80,
+        };
+        out.extend([kind + 2 * name.rank, name.fills, name.text.len() as u8]);
     }
     names.iter().for_each(|name| out.extend(name.text.as_bytes()));
     sealed(out)

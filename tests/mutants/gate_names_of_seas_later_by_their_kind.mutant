@@ -1,0 +1,8 @@
+# What says that it is a sea is a part of its rank.
+file: crates/atlas_gate/src/names.rs
+killed-by: -p atlas_gate --test names e2e_names_come_out_as_they_went_in
+--- find
+three[0] >> 1 & 63
+--- replace
+three[0] >> 1
+--- end

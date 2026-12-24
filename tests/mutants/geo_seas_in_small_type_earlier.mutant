@@ -1,0 +1,8 @@
+# Seas that are seen on level four and a half have names as small as those of bays.
+file: crates/atlas_geo/src/names.rs
+killed-by: -p atlas_assembler --test names e2e_a_sea_is_seen_when_its_name_has_room
+--- find
+9..=18 => 15.0
+--- replace
+9..=17 => 15.0
+--- end

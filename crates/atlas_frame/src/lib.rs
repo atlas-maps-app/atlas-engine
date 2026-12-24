@@ -26,7 +26,7 @@ pub const MAX_NAMES: usize = 128;
 /// Push constants of the names, in words: first those that all names of a frame share,
 /// then those of the name.
 pub const NAMES_WORDS: usize = 7;
-pub const NAME_WORDS: usize = 7;
+pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
 pub const MAX_SPEC_WORDS: usize = 14;
 

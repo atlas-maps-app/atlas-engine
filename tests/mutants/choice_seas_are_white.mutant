@@ -1,0 +1,8 @@
+# The names of seas have the colour of those of towns.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names e2e_names_have_their_colours_in_every_output
+--- find
+of_all, LEAN, colors.sea)
+--- replace
+of_all, LEAN, if spot.wide == 0 { colors.sea } else { colors.town })
+--- end
