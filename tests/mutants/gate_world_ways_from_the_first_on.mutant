@@ -1,0 +1,9 @@
+# After every way that is left out, its chain is looked at again from its beginning.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_much_more_takes_much_longer_but_not_very_much
+--- find
+            let mut before = self.at > 0 &&
+--- replace
+            let _ = (1..self.at).filter(|i| turned(chain, self.turn, *i).is_some_and(|c| self.within(c))).count();
+            let mut before = self.at > 0 &&
+--- end

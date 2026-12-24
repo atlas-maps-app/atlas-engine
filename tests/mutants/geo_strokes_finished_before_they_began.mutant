@@ -1,0 +1,8 @@
+# Room for strokes are some that are finished: of no pieces, not even the faces.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib strokes::tests::nothing_is_left_of_the_strokes_before
+--- find
+size: Size { pieces: 1, strokes: 0, corners: 0 }, done: 0
+--- replace
+size: Size::default(), done: 0
+--- end

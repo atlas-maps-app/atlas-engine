@@ -1,0 +1,8 @@
+# The next view adds to what the one before wanted.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
+--- find
+self.view += 1;
+--- replace
+self.view += u64::from(self.view == 0);
+--- end

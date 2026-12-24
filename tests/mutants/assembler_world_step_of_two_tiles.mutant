@@ -1,0 +1,9 @@
+# A chain follows a way from the far side of the other quarter, and its first step is longer than
+# any that can be written.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_a_way_from_the_far_side_of_the_other_quarter
+--- find
+ && ring(first).0 < 1 << (SYMBOLS[SIZE] - 1)
+--- replace
+ && ring(first).0 <= 1 << (SYMBOLS[SIZE] - 1)
+--- end

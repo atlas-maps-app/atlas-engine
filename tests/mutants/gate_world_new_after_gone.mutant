@@ -1,0 +1,8 @@
+# Some corners are gone, and what comes next is a new one: another way to say what a step says.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+if gone && !known && what != GONE {
+--- replace
+if gone && what < GONE {
+--- end

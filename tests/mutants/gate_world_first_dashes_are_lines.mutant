@@ -1,0 +1,8 @@
+# A dash of the lowest rank is taken for a line of a rank that there is not.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+Out::Lines(out) if rank < DASH =>
+--- replace
+Out::Lines(out) if rank <= DASH =>
+--- end

@@ -1,0 +1,8 @@
+# A corner on the upper border of a quarter does not count as in it.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_the_world_comes_out_as_it_went_in
+--- find
+(c[1].wrapping_sub(self.quarter[1]) <= HALF)
+--- replace
+(c[1].wrapping_sub(self.quarter[1]) < HALF)
+--- end

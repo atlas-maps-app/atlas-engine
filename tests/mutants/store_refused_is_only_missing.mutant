@@ -1,0 +1,8 @@
+# What was refused is said to be only missing. Whoever waits for it waits for ever.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
+--- find
+LOST => Finer::Refused
+--- replace
+LOST => Finer::Missing
+--- end

@@ -201,6 +201,9 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
   of sorting numbers in place of four ways of sorting other things as many again. Lakes and ice
   are 12 KB of code, and the file is as large as before: the window's crate, built for size as
   well, is 6 KB smaller. A frame takes the same time to build as before.
+- What a tile has of the corners can be asked for by itself (`size::Words`): for each layer as much
+  as is really made (asserted). Whoever puts [the Earth into one file](store.md) goes by that, so that every
+  block of it fits into the same place in the GPU's memory.
 
 ## Measured
 

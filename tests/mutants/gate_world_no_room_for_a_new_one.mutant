@@ -1,0 +1,12 @@
+# Between two corners one step apart there is a new one.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+    if long < 2 {
+        return Err(NOTHING);
+    }
+
+--- replace
+    let long = long.max(2);
+
+--- end

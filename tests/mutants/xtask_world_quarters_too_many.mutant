@@ -1,0 +1,8 @@
+# A tile with quarters that nobody gave it is let through.
+file: xtask/src/world.rs
+killed-by: -p xtask what_comes_out_is_compared_with_what_went_in
+--- find
+(Some(_), None) => return Err(format!("{tile:?} has quarters that nobody gave it")),
+--- replace
+(Some(_), None) => whole.extend([k; 4]),
+--- end

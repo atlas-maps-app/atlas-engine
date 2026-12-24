@@ -1,0 +1,8 @@
+# More is kept for the blocks below than was announced, and the memory for it grows.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_block_keeps_what_it_has_announced
+--- find
+if first + own.len() > most {
+--- replace
+if first + own.len() > most && own.is_empty() {
+--- end
