@@ -1,0 +1,8 @@
+# A roof on posts that says where it is, but not how thick, is a level thick.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+let high = if self.open && !self.says_height() {
+--- replace
+let high = if self.open && self.says_height() {
+--- end

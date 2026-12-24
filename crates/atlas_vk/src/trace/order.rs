@@ -30,6 +30,12 @@
 //! was made for. (Both are easy to mix up when there are several passes and one of
 //! them is made again. The picture is right all the same on many drivers.)
 //!
+//! Vulkan does not hear of it when the CPU writes to memory that shaders read. The engine says
+//! so ([`written`]), and nobody may write what a frame in flight reads. Which words a draw reads only
+//! its shader knows: it is taken to read one for every three vertices, and the one behind them, as
+//! those do that draw what is on the ground (`shaders/land.vert`, `line.vert`). Other buffers are
+//! written once, before anybody knows of them.
+//!
 //! Not watched: image layouts, memory barriers, query pools, anything on several
 //! queues.
 
@@ -145,6 +151,11 @@ pub struct Watch {
     parts: Vec<(Object, Part)>,
     /// `(command buffer, part)`: what the program that was bound last was made for.
     bound: Vec<(Handle, Part)>,
+    /// `(command buffer, number, descriptor set)`: those that are bound.
+    sets: Vec<(Handle, u32, Handle)>,
+    /// `(command buffer, descriptor set, [first, end])`: the words that a draw reads from a buffer that
+    /// the set leads to.
+    reads: Vec<(Handle, Handle, [usize; 2])>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
     /// In submission order.
@@ -158,6 +169,7 @@ pub struct Watch {
     queues: Vec<(Handle, Handle)>,
     /// Bit `i`: swapchain image `i` was acquired.
     images_acquired: u32,
+    words_written: usize,
     violations: Vec<String>,
 }
 
@@ -174,12 +186,15 @@ impl Default for Watch {
             sizes: Vec::with_capacity(ROOM),
             parts: Vec::with_capacity(ROOM),
             bound: Vec::with_capacity(ROOM),
+            sets: Vec::with_capacity(ROOM),
+            reads: Vec::with_capacity(8 * ROOM),
             acquired_from: Vec::with_capacity(ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
             presented: Vec::with_capacity(ROOM),
             queues: Vec::with_capacity(ROOM),
             images_acquired: 0,
+            words_written: 0,
             violations: Vec::new(),
         }
     }
@@ -195,6 +210,11 @@ impl Watch {
     /// stands for image `i`.
     pub fn take_images_acquired(&mut self) -> u32 {
         core::mem::take(&mut self.images_acquired)
+    }
+
+    /// How many words the CPU has written since the last call to buffers that shaders read.
+    pub fn take_words_written(&mut self) -> usize {
+        core::mem::take(&mut self.words_written)
     }
 
     fn broken(&mut self, rule: String) {
@@ -288,6 +308,8 @@ impl Watch {
         self.one_time.retain(|c| *c != command);
         self.parts.retain(|(o, _)| *o != ("command buffer", command));
         self.bound.retain(|(c, _)| *c != command);
+        self.sets.retain(|(c, ..)| *c != command);
+        self.reads.retain(|(c, ..)| *c != command);
         self.set_recording(command, Recording::Open);
     }
 
@@ -459,6 +481,35 @@ impl Watch {
             format!("in part {} and not in part {}", here.index, bound.index)
         };
         self.broken(format!("vkCmdDraw draws {what} that its program was made for"));
+    }
+
+    /// `vkCmdBindDescriptorSets`: `set` is the one with this number from now on.
+    pub fn bind_set(&mut self, command: Handle, number: u32, set: Handle) {
+        self.uses(command, "descriptor set", set);
+        self.sets.retain(|(c, n, _)| (*c, *n) != (command, number));
+        self.sets.push((command, number, set));
+    }
+
+    /// `vkCmdDraw`, too: so many vertices behind `first` others read words of the sets that are bound (see the
+    /// module's documentation).
+    pub fn draw_reads(&mut self, command: Handle, first: u32, vertices: u32) {
+        let words = [first as usize / 3, (first as usize + vertices as usize) / 3 + 1];
+        for (_, _, set) in self.sets.iter().filter(|(c, ..)| *c == command) {
+            self.reads.push((command, *set, words));
+        }
+    }
+
+    /// Before the CPU writes so many words to `buffer`, behind `from` others.
+    pub fn written(&mut self, buffer: Handle, from: usize, count: usize) {
+        let leads_there = |set: Handle| {
+            let needed = |(user, _, needed): &(Object, u32, Object)| *user == ("descriptor set", set) && *needed == ("buffer", buffer);
+            self.needs.iter().any(needed)
+        };
+        self.words_written += count;
+        let mut read = self.reads.iter().filter(|(.., [first, end])| from.max(*first) < (from + count).min(*end));
+        if read.any(|(command, set, _)| self.is_in_flight(*command) && leads_there(*set)) {
+            self.broken("words of a buffer are written while a frame in flight reads them".into());
+        }
     }
 
     fn set_recording(&mut self, command: Handle, state: Recording) {
@@ -678,6 +729,8 @@ impl Watch {
         self.pools.retain(|(p, _)| *p != pool);
         self.commands.retain(|(c, _)| !gone.contains(c));
         self.needs.retain(|((kind, user), ..)| *kind != "command buffer" || !gone.contains(user));
+        self.sets.retain(|(c, ..)| !gone.contains(c));
+        self.reads.retain(|(c, ..)| !gone.contains(c));
     }
 
     /// Before `vkDestroySemaphore`.
@@ -728,6 +781,11 @@ fn watch() -> MutexGuard<'static, Watch> {
     WATCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Writes down that a rule was broken, for whoever else watches over some.
+pub(super) fn broken(rule: String) {
+    watch().broken(rule);
+}
+
 /// The rules broken since the last call, by any engine in the process.
 pub fn take_violations() -> Vec<String> {
     watch().take_violations()
@@ -738,9 +796,19 @@ pub fn device_destroyed(device: VkDevice) {
     watch().device_destroyed(device.0 as Handle);
 }
 
+/// See [`Watch::written`].
+pub fn written(buffer: VkBuffer, from: usize, count: usize) {
+    watch().written(buffer.0, from, count);
+}
+
 /// See [`Watch::take_images_acquired`].
 pub fn take_images_acquired() -> u32 {
     watch().take_images_acquired()
+}
+
+/// See [`Watch::take_words_written`].
+pub fn take_words_written() -> usize {
+    watch().take_words_written()
 }
 
 /// The display played by [`hold_shown_images`].
@@ -1197,7 +1265,10 @@ unsafe extern "system" fn cmd_next_subpass(cmd: VkCommandBuffer, contents: u32) 
 }
 
 unsafe extern "system" fn cmd_draw(cmd: VkCommandBuffer, vertices: u32, instances: u32, first: u32, first_instance: u32) {
-    watch().draw(command(cmd));
+    let mut w = watch();
+    w.draw(command(cmd));
+    w.draw_reads(command(cmd), first, vertices);
+    drop(w);
     // SAFETY: see above.
     unsafe { (next().vkCmdDraw)(cmd, vertices, instances, first, first_instance) }
 }
@@ -1259,8 +1330,8 @@ unsafe extern "system" fn cmd_bind_descriptor_sets(
 ) {
     // SAFETY: see above; `sets` points to `count` handles.
     let bound = unsafe { list(sets, count, |s| s.0) };
-    for set in bound.iter() {
-        watch().uses(command(cmd), "descriptor set", set);
+    for (number, set) in (first..).zip(bound.iter()) {
+        watch().bind_set(command(cmd), number, set);
     }
     // SAFETY: see above.
     unsafe { (next_layers().vkCmdBindDescriptorSets)(cmd, bind_point, layout, first, count, sets, offsets, offset) }

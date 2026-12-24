@@ -1,0 +1,8 @@
+# Whoever looks at an onion from below sees through its floor.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_a_mesh_is_where
+--- find
+if d[2] > 0.0 && inside(self.walls
+--- replace
+if d[2] > 1.0 && inside(self.walls
+--- end

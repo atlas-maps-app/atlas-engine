@@ -1,0 +1,8 @@
+# How long the steps of a file are is read, and nobody hears it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
+--- find
+f64::from(32 >> self.fine)
+--- replace
+f64::from(32 >> self.fine.max(5))
+--- end

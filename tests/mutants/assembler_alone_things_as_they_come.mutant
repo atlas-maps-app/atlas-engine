@@ -1,9 +1,0 @@
-# Which thing comes first is said by the order in which somebody has them, and not by their ids.
-file: assembler/src/lib.rs
-killed-by: -p atlas_assembler --test alone
---- find
-    order.sort_unstable_by_key(|i| ids[*i]);
-
---- replace
-
---- end

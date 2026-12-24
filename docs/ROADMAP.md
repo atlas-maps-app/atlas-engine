@@ -32,9 +32,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2d ▶ **On a real GPU.** KosmicKrisp from the bundle, first numbers from
      Apple silicon. Needs a physical Mac. (The validation layer watches the tests
      already, with the CPU driver behind it: `docs/TESTING.md`.)
-   - 2e ◻ **Android.** Activity without Gradle, `ANativeWindow`, touch,
-     pre-rotation, surface loss and return, frame pacing; first numbers from
-     Mali and Adreno; resolution as a second axis of the controller.
+   - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
+     window coming and going, the flight that goes on when it is made anew,
+     touch, pictures drawn turned, maps out of the package, the package itself
+     (`docs/parts/android.md`). Established against a stand-in for Android;
+     nothing of it has run on a phone. Next the first start on one and numbers
+     from Mali and Adreno, for which the program flies and measures by itself,
+     then frame pacing and resolution as a second axis of the controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
@@ -42,12 +46,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
      the marcher; multiple scattering; the light that the sky gives the ground.
      *Adoption rule:* it ships only on devices where it measures faster.
-   - 3c ▶ **Sun, stars and planets.** The disc of the sun is there
-     (`docs/parts/sun.md`). Next the Moon, the stars and the planets (port of the
-     stardroid catalogues and ephemerides). By night they are what gives a sense of
-     direction.
+   - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
+     with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
+     light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
+     (`docs/parts/stars.md`): by night they are what gives a sense of direction.
    - 3d ◻ **Pipelines compiled in the background**, so that the first aurora, or
-     the first use of a tier, is not a hitch.
+     the first use of a tier, is not a hitch. Planned and measured; it waits for a
+     phone's word that it hides something
+     (`docs/parts/gpu.md`, "Measured and not taken yet").
    - 3e ✅ **Dithering.** Slow gradients without bands in 8 and 10 bit
      (`docs/parts/output.md`).
 
@@ -63,7 +69,16 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d ◻ **Requests.** What may leave the program, built from an allow-list.
+   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one.
+     - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
+       that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
+       that somebody has fetched themselves is shown.
+     - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
+     - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
+       that are functions; nothing in the program uses it yet.
+     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
+       same machine.
+     - 4d5 ◻ **The first request**, if somebody switches it on.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.
@@ -74,8 +89,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
      give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
      of it at a time and in how much room is judged by flights that anybody can repeat.
-   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
-     the GPU, a coarser block shown until the finer one is there.
+   - 5c ✅ **Drawn from blocks.** Corners that come and go on the GPU, in slots of the same size,
+     and a coarser tile where the finer one is missing: the same picture as from the whole files, once
+     all of it is there.
+   - 5d ✅ **The program reads it** (`atlas --world`), on a thread of its own: a first picture that waits for
+     all that is in it, something coarser for whoever flies until a block is there, and a file that may go
+     bad and be good again.
+   - 5e ◻ **It ships** in place of the five files, and what will soon be in view is asked for before it is.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -84,8 +104,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      that the globe's program reads in the same pass, so each pixel is lit once. Measured
      against looking up in the globe's program itself on which side of the coast a pixel
      is, and to be measured again on the first GPU (`docs/parts/land.md`).
-   - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
-     and counted in the same stencil, each with a switch of its own; measured against two
+   - 6c ✅ **Lakes and ice on the land.** Three layers for which the same tiles are chosen
+     and that are counted in the same stencil, each with a switch of its own; measured against two
      other ways to draw several kinds of area (`docs/parts/land.md`).
    - 6d ✅ **Lines on the ellipsoid.** Rivers and borders, as wide as they should be on the
      screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle
@@ -125,7 +145,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests.
+   acceptance tests. The geometry of buildings comes first, before anything
+   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
+   roofs of all shapes that are often mapped, and a file with 23 bytes for a
+   building of Monaco and 8 for a house in a village. Drawing it comes next.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
@@ -140,15 +163,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 
 14. ◻ **Live layers.** Aircraft (ADS-B), ships (AIS), trains and buses
     (GTFS-realtime), storms; all through the gate; follow-a-vehicle camera.
-15. **World assembler.** The Earth split into independently buildable
+15. ◻ **World assembler.** The Earth split into independently buildable
     areas; each gathers all sources, reconciles them and writes container
     tiles; region-specific model sets (authored in Blender or procedural);
     surveyed photogrammetry/LiDAR cities where available and current.
-    - 15a ✅ **A tile is made of what touches it.** Areas and lines in one tile, and in all that are
-      finer there, are the same to the last corner whether they are made alone or with the whole Earth,
-      on any machine (`docs/parts/assembler.md`).
-    - 15b ◻ **The rest of it.** Things gathered by the tiles that need them, blocks for one tile in a
-      file of their own, dashes that the engine makes, areas made again when something there has changed.
 16. ◻ **Space.** Planets and moons around the same camera and precision
     scheme.
 
@@ -160,8 +178,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
   validation layer too, with the part of it that watches programs on the GPU.
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
-- Android packaging (APK without Gradle), macOS/iOS bundle with the Vulkan
-  loader and KosmicKrisp.
+- macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
 
 ## The 100 GB budget
 

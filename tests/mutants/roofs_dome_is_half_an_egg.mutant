@@ -1,0 +1,8 @@
+# If nobody says how high a dome is, it is as high as it is wide.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test roofs e2e_roofs_begin
+--- find
+Kind::Dome => 0.5 * short(),
+--- replace
+Kind::Dome => short(),
+--- end

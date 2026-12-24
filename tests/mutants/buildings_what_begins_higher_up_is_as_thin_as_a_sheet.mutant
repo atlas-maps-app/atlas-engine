@@ -1,0 +1,8 @@
+# Whoever says no more than that it begins at 3 m ends where others do, 2.6 m above that.
+file: assembler/src/buildings/heights.rs
+killed-by: -p atlas_assembler --lib buildings::heights
+--- find
+walls < bottom + level
+--- replace
+walls < bottom
+--- end

@@ -321,9 +321,20 @@ impl Stage {
     }
 
     pub fn bind_set(&self, command: u64, set: u64) {
-        let (command, set) = (VkCommandBuffer(self.pointer(command)), VkDescriptorSet(self.number(set)));
+        self.bind_sets(command, 0, &[set]);
+    }
+
+    /// The first of them gets this number.
+    pub fn bind_sets(&self, command: u64, first: u32, sets: &[u64]) {
+        let command = VkCommandBuffer(self.pointer(command));
+        let sets: Vec<_> = sets.iter().map(|set| VkDescriptorSet(self.number(*set))).collect();
         let (point, layout) = (VK_PIPELINE_BIND_POINT_GRAPHICS, VkPipelineLayout::NULL);
-        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, 0, 1, &set, 0, null()) }
+        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, first, sets.len() as u32, sets.as_ptr(), 0, null()) }
+    }
+
+    /// No call: the CPU writes so many words to a buffer, behind `from` others, and says so.
+    pub fn write(&self, buffer: u64, from: usize, count: usize) {
+        super::order::written(VkBuffer(self.number(buffer)), from, count);
     }
 
     pub fn begin(&self, command: u64, flags: VkFlags) -> VkResult {
@@ -360,7 +371,12 @@ impl Stage {
     }
 
     pub fn draw(&self, command: u64) {
-        unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), 3, 1, 0, 0) }
+        self.draw_from(command, 0, 3);
+    }
+
+    /// So many vertices, behind `first` others.
+    pub fn draw_from(&self, command: u64, first: u32, vertices: u32) {
+        unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), vertices, 1, first, 0) }
     }
 
     pub fn copy(&self, command: u64, image: u64, buffer: u64) {

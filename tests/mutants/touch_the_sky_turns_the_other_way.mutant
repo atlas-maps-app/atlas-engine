@@ -1,0 +1,8 @@
+# Two fingers that turn over the sky turn the view against their own way.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch two_fingers_turn_the_view_of_the_sky
+--- find
+camera.orient = DQuat::from_axis_angle(up, turn).mul(camera.orient).normalize();
+--- replace
+camera.orient = DQuat::from_axis_angle(up, -turn).mul(camera.orient).normalize();
+--- end

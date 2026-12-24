@@ -1,0 +1,8 @@
+# The first picture in a window waits until the disk answers, however long that takes.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib a_window_does_not_wait_for_a_disk_that_does_not_answer
+--- find
+if is_all { Duration::MAX } else { PATIENCE }
+--- replace
+Duration::MAX
+--- end

@@ -137,6 +137,12 @@ impl Tile {
         (Self { level, face, x: x.0, y: y.0 }, [x.1, y.1])
     }
 
+    /// The tile of a level that has this one in it. It is not finer than this one.
+    pub const fn above(self, level: u8) -> Self {
+        let finer = self.level - level;
+        Self { level, face: self.face, x: self.x >> finer, y: self.y >> finer }
+    }
+
     /// The tile of the same level on the other side of a side, and which of its own
     /// sides that is. Beyond the edge of a face the next face goes on.
     pub fn beside(self, side: u8) -> (Self, u8) {
@@ -236,6 +242,52 @@ mod tests {
             }
             // Ten metres across by now.
             assert!((tile.at(0.5, 0.5) - s).length() * WGS84_A < 20.0);
+        }
+    }
+
+    /// Above a tile are all those that it is a quarter of, or a quarter of a quarter, and so on.
+    #[test]
+    fn above_a_tile_is_what_has_it_in_it() {
+        for s in directions() {
+            let face = face_of(s);
+            let mut way = vec![Tile::whole(face)];
+            for level in 0..20 {
+                // Now one of its quarters and now another.
+                way.push(way[level].quarter((s.x.abs() * 4e9) as u32 >> level & 3));
+                let above: Vec<Tile> = (0..way.len()).map(|to| way[level + 1].above(to as u8)).collect();
+                assert_eq!(above, way);
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_is_in_one_tile_of_every_level() {
+        for s in directions() {
+            let mut tile = Tile::whole(face_of(s));
+            for level in 0..25 {
+                let holding = Tile::seen(s, level).0;
+                assert_eq!(holding, tile);
+                // In the same quarter of it as the next one is.
+                let next = Tile::seen(s, level + 1).0;
+                tile = [0, 1, 2, 3].map(|i| tile.quarter(i)).into_iter().find(|t| *t == next).expect("a quarter of the one before");
+                let q = to_face(tile.face, s);
+                let ([left, below], [right, above]) = (tile.on_face(0.0, 0.0), tile.on_face(1.0, 1.0));
+                assert!((left..right).contains(&(q.x / q.z)) && (below..above).contains(&(q.y / q.z)), "{s:?} in {tile:?}");
+            }
+        }
+        // Edges and corners of the cube belong to some tile as well, and so do the poles.
+        for x in [-1.0, 0.0, 1.0] {
+            for y in [-1.0, 0.0, 1.0] {
+                for z in [-1.0, 0.0, 1.0].into_iter().filter(|z| [x, y, *z] != [0.0; 3]) {
+                    let s = DVec3::new(x, y, z).normalize();
+                    for level in 0..25 {
+                        let tile = Tile::seen(s, level).0;
+                        assert!(tile.level == level && tile.face < FACES && tile.x >> level == 0 && tile.y >> level == 0);
+                        let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].map(|(x, y)| (tile.at(x, y) - s).length());
+                        assert!(corners.iter().any(|far| *far < 1e-15) || level == 0, "{s:?} is no corner of {tile:?}");
+                    }
+                }
+            }
         }
     }
 

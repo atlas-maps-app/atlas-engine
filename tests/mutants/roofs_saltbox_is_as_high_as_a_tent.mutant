@@ -1,0 +1,8 @@
+# The long side of a saltbox goes up as if it went only to the middle of the house.
+file: assembler/src/buildings/roofs.rs
+killed-by: -p e2e --test slopes e2e_sloped_roofs_are_as_high
+--- find
+Kind::Saltbox => slope(USUAL) * 0.7 * across(),
+--- replace
+Kind::Saltbox => slope(USUAL) * 0.5 * across(),
+--- end

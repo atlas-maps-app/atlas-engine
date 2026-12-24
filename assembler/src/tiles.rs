@@ -10,14 +10,14 @@ use std::collections::HashMap;
 /// drawn with 724 pixels at most (`PIXELS`), 5.7 steps each.
 const TOLERANCE: f64 = 4.0;
 /// Rings around less than this are left out, in square steps. That is 0.6 pixels.
-pub const SMALLEST: f64 = 19.2;
+const SMALLEST: f64 = 19.2;
 /// How far a place has to be from every real outline, in steps, to be inside of what is drawn if
 /// it is inside of what is real. An outline moves by [`TOLERANCE`] and half a step each way, and
 /// nothing in a ring around less than [`SMALLEST`] is farther than 2.5 from that ring.
 const CLEAR: f64 = 5.0;
 /// So many places of a tile are tried. (If half of it is close to outlines, one in 10^19 has none
 /// that is clear.)
-pub const PLACES: u32 = 64;
+const PLACES: u32 = 64;
 
 /// So often a chain is parted where it is farthest from what it becomes, then its parts, and theirs.
 /// After that they are halved. (Those of the Earth are done after 27 times at most. One that goes to
@@ -38,7 +38,7 @@ pub struct Outlines {
 
 /// Steps from the middle of a face to its edge.
 fn half(level: u8) -> f64 {
-    f64::from(u32::from(STEPS / 2) << level)
+    f64::from(STEPS) * 0.5 * f64::from(level).exp2()
 }
 
 /// How many borders of tiles all lines together pass on a level, give or take one for each: as many
@@ -154,7 +154,7 @@ pub fn line(tile: Tile, chain: &[Point]) -> Option<Vec<Corner>> {
 }
 
 /// A chain with fewer corners, on whole steps of its tile. `None` if nothing is left of it.
-pub fn simplified(tile: Tile, chain: &[Point]) -> Option<Vec<Corner>> {
+fn simplified(tile: Tile, chain: &[Point]) -> Option<Vec<Corner>> {
     let closed = chain.first() == chain.last();
     let mut tolerance = TOLERANCE;
     loop {
@@ -199,11 +199,8 @@ fn thinned(chain: &[Point], tolerance: f64) -> Vec<usize> {
     let mut open = vec![(0, last, 0)];
     if chain[0] == chain[last] {
         // It has no direction before it has a third corner.
-        let squared = |i: &usize| {
-            let [x, y] = [0, 1].map(|axis| chain[*i][axis] - chain[0][axis]);
-            x * x + y * y
-        };
-        let far = (0..last).max_by(|i, j| squared(i).total_cmp(&squared(j))).unwrap_or(0);
+        let distance = |i: &usize| (chain[*i][0] - chain[0][0]).hypot(chain[*i][1] - chain[0][1]);
+        let far = (0..last).max_by(|i, j| distance(i).total_cmp(&distance(j))).unwrap_or(0);
         keep[far] = true;
         open = vec![(0, far, 0), (far, last, 0)];
     }
@@ -227,7 +224,7 @@ fn thinned(chain: &[Point], tolerance: f64) -> Vec<usize> {
 }
 
 /// From a place to the nearest one between `a` and `b`.
-pub fn distance_squared(p: Point, a: Point, b: Point) -> f64 {
+fn distance_squared(p: Point, a: Point, b: Point) -> f64 {
     let (px, py) = (p[0] - a[0], p[1] - a[1]);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length = dx * dx + dy * dy;
@@ -239,7 +236,7 @@ pub fn distance_squared(p: Point, a: Point, b: Point) -> f64 {
 /// Places in a tile, as parts of its sides, that have nothing to do with each other: the first
 /// ones are spread over it as evenly as all of them (by powers of 1 / 1.3247, whose third is as
 /// much as one less the second).
-pub fn place(i: u32) -> Point {
+fn place(i: u32) -> Point {
     [(0.37, 0.754_877_666_246_692_8), (0.61, 0.569_840_290_998_053_3)].map(|(first, next)| (first + f64::from(i) * next).fract())
 }
 

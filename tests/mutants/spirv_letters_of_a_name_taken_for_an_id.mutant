@@ -1,0 +1,8 @@
+# The end of the name of a program is taken for the first thing in its list.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib an_input_goes_with_the_only_part_that_reads_it
+--- find
+*n < 3 + name || 
+--- replace
+*n < 3 || 
+--- end

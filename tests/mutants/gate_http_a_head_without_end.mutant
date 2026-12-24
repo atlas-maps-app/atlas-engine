@@ -1,0 +1,8 @@
+# The lines before the content may be as long as the server likes.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+let within = &received[..received.len().min(HTTP_HEAD)];
+--- replace
+let within = &received[..];
+--- end

@@ -3,9 +3,9 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test programs e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else
 --- find
-    let frag = atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 --- replace
-    atlas_spirv::cut(&frag, &key.spec[..key.spec_len as usize], room).map_err(GpuError::InvalidArgument)?;
+    atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
     Ok((vert, alloc::boxed::Box::leak(alloc::boxed::Box::new(frag))))
 --- end

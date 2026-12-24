@@ -1,0 +1,9 @@
+# The engine has images for a display on its side, and gets a frame for one that is
+# upright.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_globe_is_upright
+--- find
+view, engine.turn(), &Scene
+--- replace
+view, Default::default(), &Scene
+--- end

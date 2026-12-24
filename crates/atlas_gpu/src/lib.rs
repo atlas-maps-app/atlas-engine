@@ -137,6 +137,10 @@ pub struct DeviceInfo {
     /// Whether the library is a Vulkan loader or a driver by itself.
     pub entry: Entry,
     pub api_version: u32,
+    /// Who made the device, by the number that PCI has for them, and the version of its driver, which
+    /// each of them writes in its own way.
+    pub vendor: u32,
+    pub driver_version: u32,
     pub device_type: u32,
     pub max_image_dimension_2d: u32,
     /// Largest width or height of a render target: the smallest of the
@@ -221,6 +225,12 @@ impl SurfaceSource {
         }
     }
 
+    /// Whether such a surface says how far the display is turned, and leaves it to whoever draws
+    /// a picture to turn it. (If nobody does, the system does it for every picture.)
+    pub const fn turns(self) -> bool {
+        matches!(self.0, Native::Android(_))
+    }
+
     /// `VK_EXT_headless_surface`: the whole presentation path without a
     /// window (tests, servers).
     pub const HEADLESS: Self = Self(Native::Headless);
@@ -242,6 +252,15 @@ impl SurfaceSource {
     /// graphics API is connected to it.
     pub const unsafe fn android(window: *mut c_void) -> Self {
         Self(Native::Android(window as *mut ANativeWindow))
+    }
+
+    /// A window of the Android that `atlas_vk::trace::android` plays (tests only), which knows it
+    /// by this address.
+    #[cfg(feature = "trace")]
+    pub fn played(address: usize) -> Self {
+        // To a real one the address would be a pointer.
+        assert!(atlas_vk::trace::android::library().is_some(), "nobody plays Android");
+        Self(Native::Android(address as *mut ANativeWindow))
     }
 }
 
@@ -402,6 +421,8 @@ enum Paints {
     /// Its fragment shader writes two numbers. Of all that is written to a pixel the
     /// most remains, of each of the two.
     Most,
+    /// Its fragment shader writes their colour, and of that the most remains.
+    Brightest,
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
@@ -726,6 +747,8 @@ impl Gpu {
     /// is created and the device is chosen among those that can present to
     /// it. Without, none of that is loaded.
     pub fn new(library_path: Option<&str>, surface: Option<SurfaceSource>) -> Result<Self, GpuError> {
+        #[cfg(feature = "trace")]
+        let library_path = library_path.or(atlas_vk::trace::android::library());
         let lib = match library_path {
             Some(p) => {
                 let c = CString::new(p).map_err(|_| GpuError::BadLibraryPath)?;
@@ -742,6 +765,8 @@ impl Gpu {
             OpenError::Refused(r) => GpuError::DriverRefused(r),
         })?;
         let gipa = lib.get_instance_proc_addr;
+        #[cfg(feature = "trace")]
+        let gipa = atlas_vk::trace::android::entry(gipa);
         // SAFETY (all blocks below): arguments follow the Vulkan specification
         // for each command; pointers reference live locals for the call.
         let global = traced!(unsafe { GlobalFns::load(|n| gipa(VkInstance::NULL, n)) }.map_err(GpuError::MissingCommand)?);
@@ -887,6 +912,8 @@ impl Gpu {
             name,
             entry: lib.entry,
             api_version: props.apiVersion,
+            vendor: props.vendorID,
+            driver_version: props.driverVersion,
             device_type: props.deviceType,
             max_image_dimension_2d: props.limits.maxImageDimension2D,
             max_target_dimension: props
@@ -1417,6 +1444,15 @@ impl Gpu {
         unsafe { self.make_pipeline(desc, Paints::Color) }
     }
 
+    /// The same, but of all that it draws on a pixel the brightest remains, of each colour.
+    ///
+    /// # Safety
+    /// As for [`create_screen_pipeline`](Self::create_screen_pipeline).
+    pub unsafe fn create_brightest_pipeline(&mut self, desc: &ScreenPipelineDesc<'_>) -> Result<VkPipeline, GpuError> {
+        // SAFETY: per the contract above.
+        unsafe { self.make_pipeline(desc, Paints::Brightest) }
+    }
+
     /// # Safety
     /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), except
     /// that where nothing is shaded there is no fragment shader: `frag` is
@@ -1474,7 +1510,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1498,7 +1534,7 @@ impl Gpu {
         };
         let blend_attachment = match paints {
             // (The factors are of no meaning then.)
-            Paints::Most => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
+            Paints::Most | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
             Paints::Color | Paints::Counts | Paints::Counted { .. } => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
@@ -1645,6 +1681,9 @@ impl Gpu {
                 let t = traced!(
                     unsafe { TimingFns::load(|n| (self.i.vkGetDeviceProcAddr)(self.device, n)) }.map_err(GpuError::MissingCommand)?
                 );
+                #[cfg(feature = "trace")]
+                // SAFETY: the driver's own commands, just loaded.
+                let t = unsafe { atlas_vk::trace::answers::timing(t) };
                 *self.t.insert(t)
             }
         };
@@ -1750,8 +1789,8 @@ impl Gpu {
         let mut count = out.len() as u32;
         // SAFETY: `out` has room for `count` entries.
         let r = unsafe { get(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
-        if r != VK_SUCCESS && r != VK_INCOMPLETE {
-            return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfaceFormatsKHR", result: r });
+        if r != VK_INCOMPLETE {
+            check("vkGetPhysicalDeviceSurfaceFormatsKHR", r)?;
         }
         Ok(count as usize)
     }
@@ -1762,8 +1801,8 @@ impl Gpu {
         let mut count = out.len() as u32;
         // SAFETY: `out` has room for `count` entries.
         let r = unsafe { get(self.physical, self.surface, &mut count, out.as_mut_ptr()) };
-        if r != VK_SUCCESS && r != VK_INCOMPLETE {
-            return Err(GpuError::Vk { call: "vkGetPhysicalDeviceSurfacePresentModesKHR", result: r });
+        if r != VK_INCOMPLETE {
+            check("vkGetPhysicalDeviceSurfacePresentModesKHR", r)?;
         }
         Ok(count as usize)
     }

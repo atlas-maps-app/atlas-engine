@@ -1,0 +1,8 @@
+# The Moon takes the glare of what is up to a quarter of its radius beside it.
+file: shaders/globe.vert
+killed-by: -p e2e --test planets e2e_lights_go_behind_sun_and_moon
+--- find
+step(length(pc.moon.xyz), distance(
+--- replace
+step(1.25 * length(pc.moon.xyz), distance(
+--- end

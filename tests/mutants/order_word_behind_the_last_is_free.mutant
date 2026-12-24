@@ -1,0 +1,8 @@
+# The last corner of a tile may be written while it is drawn: only those are read that an edge begins at.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nobody_writes_what_a_frame_in_flight_reads
+--- find
+(first as usize + vertices as usize) / 3 + 1];
+--- replace
+(first as usize + vertices as usize) / 3];
+--- end

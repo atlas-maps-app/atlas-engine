@@ -1,0 +1,8 @@
+# The tests that ran with what ships stand for the ones in the ledger as well.
+file: xtask/src/main.rs
+killed-by: -p xtask a_suite_is_judged_by_what_ran_beside_others_or_alone
+--- find
+            } else if !file.name.ends_with(super::AS_IT_SHIPS) {
+--- replace
+            } else {
+--- end

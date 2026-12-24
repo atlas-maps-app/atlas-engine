@@ -5,7 +5,7 @@ use crate::tiles::{self, Point};
 use crate::{BORDERS, faces};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::{Corner, PIXELS};
-use atlas_geo::strokes::{Builder, FARTHEST, LAST_RANK, Size, Strokes};
+use atlas_geo::strokes::{Builder, LAST_RANK, Size, Strokes, seen_from};
 use atlas_geo::{Lines, Place, WGS84_A};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -23,11 +23,11 @@ pub struct Kind {
 /// side: that is 4 to 8 pixels for the one, and 5 to 10 for the other, of which the ends of the dashes
 /// take the width of the line. (If it is a square. Towards the edges of a face it is not, and its steps
 /// are shorter on one side than on the other: there a dash has 3 to 10.)
-pub const DASH: f64 = 48.0;
-pub const GAP: f64 = 56.0;
+const DASH: f64 = 48.0;
+const GAP: f64 = 56.0;
 /// All lines together have no more dashes than this. (Those of Natural Earth's borders have 3,224
 /// on their last level.)
-pub const DASHES: f64 = 500_000.0;
+const DASHES: f64 = 500_000.0;
 
 /// A line on the globe: how it is drawn, and its parts on the faces of the cube.
 type OnGlobe = (Kind, Vec<(u8, Vec<Point>)>);
@@ -131,16 +131,9 @@ fn on_level(ways: &[OnGlobe], level: u8, is_last: bool) -> HashMap<Tile, Drawn> 
     drawn
 }
 
-/// [`atlas_geo::strokes::seen_from`], out of nothing that is worked out by a system's library, for not all
-/// of these agree about the last digit: four ranks on it is half as much.
-pub fn seen_from(rank: u8) -> f64 {
-    let next = 0.5f64.sqrt().sqrt();
-    (0..rank % 4).fold(FARTHEST, |metres, _| metres * next) / f64::from(1u32 << (rank / 4))
-}
-
 /// The least that a pixel shows in a tile, in metres: when the tile is as large as it is ever drawn
 /// while there are finer ones. (By a hundredth less, for the Earth is not quite a ball.)
-pub fn least(tile: Tile) -> f64 {
+fn least(tile: Tile) -> f64 {
     let across = |[a, b]: [[f64; 2]; 2]| (tile.at(a[0], a[1]) - tile.at(b[0], b[1])).length();
     let size = across([[0.0, 0.0], [1.0, 1.0]]).max(across([[1.0, 0.0], [0.0, 1.0]])) * std::f64::consts::FRAC_1_SQRT_2;
     0.99 * size * WGS84_A / PIXELS
@@ -211,17 +204,4 @@ fn dashes(points: &[Point], phase: &mut f64) -> Vec<Vec<Point>> {
         }
     }
     dashes
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_rank_is_seen_from_as_far_as_the_program_says() {
-        for rank in 0..=LAST_RANK {
-            let far = [seen_from(rank), atlas_geo::strokes::seen_from(rank)];
-            assert!((far[0] / far[1] - 1.0).abs() < 2e-15, "{rank}: {far:?}");
-        }
-    }
 }

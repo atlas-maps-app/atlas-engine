@@ -1,8 +1,0 @@
-# Of a tile that is made alone nobody hears which of its strokes are to be dashed.
-file: assembler/src/lines.rs
-killed-by: -p atlas_assembler --test alone
---- find
-if kind.dashed { builder.end_dash(kind.rank)? } else { builder.end_stroke(kind.rank)? }
---- replace
-builder.end_stroke(kind.rank)?
---- end

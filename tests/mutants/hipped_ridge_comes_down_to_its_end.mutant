@@ -1,0 +1,9 @@
+# The ridge comes to its end as high as the face there would have gone. That is so only between
+# walls that are parallel.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_ridges_end
+--- find
+then_some(End { wall, far: long / still })
+--- replace
+then_some(End { wall, far: long / up })
+--- end

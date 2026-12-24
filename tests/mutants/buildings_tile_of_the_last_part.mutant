@@ -1,0 +1,8 @@
+# A building goes to the tile in which one of its parts is.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_a_building_is_in_one
+--- find
+let middle = middle(rings.first()?);
+--- replace
+let middle = middle(rings.last()?);
+--- end

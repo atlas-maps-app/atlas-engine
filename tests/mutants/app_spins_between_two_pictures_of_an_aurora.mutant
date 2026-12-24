@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night e2e_window_hurries
 --- find
-(old.sky + SKY_INTERVAL - app.sky).clamp(0.001, SKY_INTERVAL)
+Some(until) => until.clamp(0.001, SKY_INTERVAL)
 --- replace
-(old.sky - app.sky).clamp(0.0, SKY_INTERVAL)
+Some(until) => (until - SKY_INTERVAL).clamp(0.0, SKY_INTERVAL)
 --- end

@@ -1,0 +1,8 @@
+# Of those that are not too old the oldest is shown: it is six hours behind.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp
+--- find
+.contains(&moment.saturating_sub(kp.begins))).last()
+--- replace
+.contains(&moment.saturating_sub(kp.begins))).next()
+--- end

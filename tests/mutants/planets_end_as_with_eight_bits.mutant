@@ -1,0 +1,9 @@
+# On every output a point ends where a screen of 8 bits shows nothing any more: in HDR it loses light that is
+# there to see.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test planets e2e_every_output_shows_a_light_as_bright_as_it_is
+--- find
+(look::unseen(output) as f32)
+--- replace
+(look::unseen(OutputMode::SdrSrgb) as f32)
+--- end

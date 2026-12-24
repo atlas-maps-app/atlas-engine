@@ -1,0 +1,8 @@
+# A wall is the end of a ridge also if something from the side comes to its face halfway up.
+file: assembler/src/buildings/hipped.rs
+killed-by: -p e2e --test slopes e2e_sloped_roofs_on_right_angles
+--- find
+const WHOLE: f64 = 0.9;
+--- replace
+const WHOLE: f64 = 0.5;
+--- end

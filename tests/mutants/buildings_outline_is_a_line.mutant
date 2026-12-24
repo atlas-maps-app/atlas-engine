@@ -1,0 +1,9 @@
+# Three corners in a line are taken for an outline: a building with a hole that has no inside, out
+# of which no mesh can be made.
+file: assembler/src/buildings/outline.rs
+killed-by: -p atlas_assembler --lib buildings::outline
+--- find
+matches!(ring[..], [a, b, c] if side(a, b, c) != 0)
+--- replace
+ring.len() == 3
+--- end

@@ -1,0 +1,8 @@
+# Where a block was refused nothing is drawn, though something coarser is there.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_in_place_of_what_is_missing_the_finest_is_drawn_that_is_there
+--- find
+matches!(found.finer, Finer::Missing | Finer::Refused)
+--- replace
+matches!(found.finer, Finer::Missing)
+--- end

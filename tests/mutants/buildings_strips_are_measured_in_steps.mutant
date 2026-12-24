@@ -1,0 +1,8 @@
+# By how much a part is out of its house is counted in steps, and not in metres.
+file: assembler/src/buildings/parts.rs
+killed-by: -p e2e --test buildings e2e_a_part_that_is_a_little_outside
+--- find
+.sum::<f64>() / steps;
+--- replace
+.sum::<f64>();
+--- end

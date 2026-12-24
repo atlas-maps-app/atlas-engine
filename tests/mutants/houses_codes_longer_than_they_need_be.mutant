@@ -1,0 +1,10 @@
+# One of the shortest ways to give codes is missed.
+file: assembler/src/buildings/file.rs
+killed-by: -p atlas_assembler --lib codes_are_as_short
+--- find
+    for _ in 0..LONGEST {
+        let pairs
+--- replace
+    for _ in 1..LONGEST {
+        let pairs
+--- end

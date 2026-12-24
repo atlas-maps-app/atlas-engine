@@ -2,8 +2,8 @@
 file: shaders/line.vert
 killed-by: -p e2e --test lines e2e_lines_cover_as_much_as_they_have_to
 --- find
-vec2 front_a = vec2(pa.z - before, h - 0.5 * (1.0 + h) * (dot(a, a) - 0.5 * deep));
-    vec2 front_b = vec2(pb.z - before, h - 0.5 * (1.0 + h) * (dot(b, b) - 0.5 * deep));
+vec2 front_a = vec2(pa.z - before, h - 0.5 * (1.0 + h) * (dot(a.xyz, a.xyz) - 0.5 * deep));
+    vec2 front_b = vec2(pb.z - before, h - 0.5 * (1.0 + h) * (dot(b.xyz, b.xyz) - 0.5 * deep));
 --- replace
 vec2 front_a = vec2(pa.z - before, 1.0);
     vec2 front_b = vec2(pb.z - before, 1.0);

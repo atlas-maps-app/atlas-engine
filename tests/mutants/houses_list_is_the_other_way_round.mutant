@@ -1,0 +1,8 @@
+# The list of what stands where in a tile begins with the last one.
+file: assembler/src/buildings/file.rs
+killed-by: -p e2e --test houses e2e_a_file_with_anything_else
+--- find
+here.iter().map(|building| building.id)
+--- replace
+here.iter().rev().map(|building| building.id)
+--- end

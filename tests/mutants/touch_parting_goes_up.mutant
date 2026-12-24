@@ -1,0 +1,8 @@
+# Fingers that part go up instead of down.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch two_fingers_divide_the_height
+--- find
+(self.height * self.spread / spread)
+--- replace
+(self.height * spread / self.spread)
+--- end

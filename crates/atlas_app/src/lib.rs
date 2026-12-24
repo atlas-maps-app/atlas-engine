@@ -1,23 +1,33 @@
 //! `atlas`: renders the globe, into a PNG or into a window to fly in, and
-//! prints exactly what a frame cost. ([`main`] is the program for a terminal.)
+//! prints exactly what a frame cost. ([`main`] is the program for a terminal,
+//! `activity` the one for Android.)
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
 mod fly;
+mod kp;
 mod land;
 mod names;
 mod numbers;
+mod requests;
+mod stars;
+mod world;
 
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
-use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource, build_frame_with};
+use atlas_engine::{Engine, EngineConfig, Entry, PixelLayout, Scene, Settings, SurfaceSource};
 use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
-use atlas_geo::{Geodetic, sun::sun_direction_ecef};
+use atlas_geo::planets::{Light, planets};
+use atlas_geo::stars::{Stars, to_ecef};
+use atlas_geo::{Geodetic, moon::moon_ecef, sun::sun_direction_ecef};
+use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, println};
+use core::fmt::Arguments;
+use core::time::Duration;
 
 const USAGE: &str = "\
 atlas - globe renderer
@@ -36,11 +46,13 @@ atlas - globe renderer
   --pitch DEG            up from the horizon, -90 = down     [-90]
   --roll DEG             bank clockwise                      [0]
   --fov DEG              vertical field of view              [45]
-  --time UNIX_SECONDS    moment (sun position)               [now]
+  --time UNIX_SECONDS    moment (of sun, Moon and all else in the sky) [now]
   --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
+  --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
+                         fetched yourself (--requests says from where)
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
@@ -49,10 +61,13 @@ atlas - globe renderer
   --ice FILE             its glaciers, ice sheets and shelves [ice.mosaic, likewise]
   --rivers FILE          its rivers                          [rivers.strokes, likewise]
   --borders FILE         the borders between countries       [borders.strokes, likewise]
+  --world FILE           all of that in one file, of which only what is in view
+                         is read; not with one of the five above
   --names FILE           names of countries, seas and towns  [places.names, which
                          comes with the program]
   --letters FILE         the letters they are written with   [open_sans.letters, likewise]
   --no-names             turn the names off
+  --stars FILE           the stars                           [stars.lights, likewise]
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -61,6 +76,9 @@ atlas - globe renderer
   --no-atmosphere        turn the atmosphere part off
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
+  --no-moon              turn the Moon off
+  --no-planets           turn the planets off
+  --no-stars             turn the stars off
   --no-dither            turn off the fine pattern that hides the steps of
                          8 and 10 bit colours
   --frames N             frames to render                    [1]
@@ -69,6 +87,8 @@ atlas - globe renderer
                          instead of rendering offscreen; the surface sets the size
   --high-density         window: draw every pixel of a high-density display
   --script FILE          window: take the input from a file (for tests)
+  --requests             print every request that the program could ever send to
+                         somebody. So far it sends none
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
                          system's; inside an app bundle always the bundle's)
 ";
@@ -96,10 +116,16 @@ struct Args {
     features: Features,
     /// Geomagnetic activity, for the aurora.
     kp: f32,
+    /// The file that has it, if it was not given as a number.
+    kp_file: Option<String>,
+    /// Who measured it, and when.
+    kp_from: Option<String>,
     frames: u32,
     measure: bool,
     present: bool,
     window: bool,
+    /// Nothing is drawn. The program says what it could ask for.
+    requests: bool,
     high_density: bool,
     script: Option<String>,
     vulkan: Option<String>,
@@ -110,9 +136,12 @@ struct Args {
     ice: Option<String>,
     rivers: Option<String>,
     borders: Option<String>,
+    world: Option<String>,
     /// And those with the names, and the letters for them.
     names: Option<String>,
     letters: Option<String>,
+    /// And the one with the stars.
+    stars: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
     program: Option<Path>,
     bundled: bool,
@@ -133,7 +162,11 @@ impl Args {
 
 /// Unix time now, seconds.
 fn now() -> f64 {
-    atlas_sys::unix_time()
+    let now = atlas_sys::unix_time();
+    // (A phone that is only played can sleep all the same.)
+    #[cfg(feature = "stand-in")]
+    let now = now + atlas_window::android::stand_in::slept();
+    now
 }
 
 fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_time: f64, exposure: f32) -> View {
@@ -147,6 +180,21 @@ fn view_from(camera: Camera, (width, height): (u32, u32), density: f32, unix_tim
         sun_illuminance: core::f32::consts::PI,
         exposure,
     }
+}
+
+/// Where the Moon is at this time. What is off is not worked out.
+fn moon_at(features: Features, unix_time: f64) -> Option<DVec3> {
+    features.contains(Features::MOON).then(|| moon_ecef(unix_time))
+}
+
+/// The same for the planets: one set of them, or none.
+fn planets_at(features: Features, unix_time: f64) -> Option<[Light; 5]> {
+    features.contains(Features::PLANETS).then(|| planets(unix_time))
+}
+
+/// The same for the stars, and how the sky is turned.
+fn stars_at(features: Features, stars: Option<&Stars>, unix_time: f64) -> Option<(&Stars, DQuat)> {
+    stars.filter(|_| features.contains(Features::STARS)).map(|stars| (stars, to_ecef(unix_time)))
 }
 
 /// `alone`: nobody gave any options.
@@ -180,14 +228,20 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             Features::RIVERS,
             Features::BORDERS,
             Features::NAMES,
+            Features::MOON,
+            Features::PLANETS,
+            Features::STARS,
         ]
         .into_iter()
         .fold(Features::ALL, Features::with),
         kp: Sky::default().kp,
+        kp_file: None,
+        kp_from: None,
         frames: 1,
         measure: false,
         present: false,
         window: false,
+        requests: false,
         high_density: false,
         script: None,
         // Inside an application bundle the bundle's own driver is the only
@@ -198,8 +252,10 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         ice: None,
         rivers: None,
         borders: None,
+        world: None,
         names: None,
         letters: None,
+        stars: None,
         program,
         bundled,
     };
@@ -252,16 +308,19 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
-            "--aurora" => (a.kp, a.features) = (real(0.0, 9.0)? as f32, a.features.with(Features::AURORA)),
+            "--aurora" => (a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA)),
+            "--kp" => (a.kp_file, a.features) = (Some(value("--kp")?), a.features.with(Features::AURORA)),
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
             "--ice" => a.ice = Some(value("--ice")?),
             "--rivers" => a.rivers = Some(value("--rivers")?),
             "--borders" => a.borders = Some(value("--borders")?),
+            "--world" => a.world = Some(value("--world")?),
             "--names" => a.names = Some(value("--names")?),
             "--letters" => a.letters = Some(value("--letters")?),
             "--no-names" => a.features = a.features.without(Features::NAMES),
+            "--stars" => a.stars = Some(value("--stars")?),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -270,8 +329,12 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
+            "--no-moon" => a.features = a.features.without(Features::MOON),
+            "--no-planets" => a.features = a.features.without(Features::PLANETS),
+            "--no-stars" => a.features = a.features.without(Features::STARS),
             "--no-dither" => a.features = a.features.without(Features::DITHER),
             "--measure" => a.measure = true,
+            "--requests" => a.requests = true,
             "--present" => a.present = true,
             "--window" => a.window = true,
             "--high-density" => a.high_density = true,
@@ -290,6 +353,9 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     }
     if a.window && (a.out.is_some() || a.present || a.measure) {
         return Err("--window does not go with --out, --present or --measure".into());
+    }
+    if a.world.is_some() && [&a.land, &a.lakes, &a.ice, &a.rivers, &a.borders].iter().any(|file| file.is_some()) {
+        return Err("--world does not go with --land, --lakes, --ice, --rivers or --borders".into());
     }
     if a.script.is_some() && !a.window {
         return Err("--script needs --window".into());
@@ -338,6 +404,28 @@ fn median(values: &mut [u64]) -> u64 {
     values[values.len() / 2]
 }
 
+/// The programs that had to be made for the GPU on the way, and what people saw of that.
+#[derive(Clone, Copy, Default)]
+struct Made {
+    programs: u32,
+    /// How long that took, in nanoseconds.
+    time: u64,
+    /// How long the longest picture was there, in nanoseconds.
+    longest: u64,
+}
+
+impl Made {
+    /// One more picture, and how long it took to come. If programs had to be made for it, that is most of
+    /// what the processor did in the engine.
+    fn count(&mut self, stats: &FrameStats, took: Duration) {
+        if stats.pipelines_created > 0 {
+            self.programs += stats.pipelines_created;
+            self.time += stats.cpu_record_ns;
+        }
+        self.longest = self.longest.max(took.as_nanos() as u64);
+    }
+}
+
 fn run(a: &Args) -> Result<(), String> {
     let config = EngineConfig {
         surface: a.present.then_some(SurfaceSource::HEADLESS),
@@ -350,13 +438,19 @@ fn run(a: &Args) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err("the surface has no area".into());
     }
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), a.time.unwrap_or_else(now), a.exposure);
-    let sky = Sky { kp: a.kp, seconds: a.time.unwrap_or_else(now) };
-    let land = land::give(a, a.features, &mut engine)?;
+    let time = a.time.unwrap_or_else(now);
+    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
+    let sky = Sky { kp: a.kp, seconds: time };
+    let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
-    let features = land::present(a.features, land.as_ref());
+    let stars = stars::give(a, a.features, &mut engine)?;
+    let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
-    let scene = Scene { sky, land: land.as_ref(), names: names.as_ref() };
+    let features = if stars.is_some() { features } else { features.without(Features::STARS) };
+    let (moon, planets) = (moon_at(features, time), planets_at(features, time));
+    let (names, planets, stars) = (names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
+    // (Its land is `earth`.)
+    let scene = Scene { sky, land: None, names, moon, planets, stars };
     let settings = Settings { features, tier: a.tier.min(atlas_globe::MAX_TIER), output };
 
     let mut frame = Frame::new();
@@ -368,13 +462,15 @@ fn run(a: &Args) -> Result<(), String> {
     let mut steady_allocs = 0u64;
     let mut presents = 0u32;
     let mut interval_ns = Vec::with_capacity(a.frames as usize);
+    let mut made = Made::default();
     for i in 0..a.frames {
         if a.out.is_some() && i + 1 == a.frames && !engine.capture_next_frame() {
             return Err("this surface cannot be read back, so --out has nothing to store".into());
         }
         let scope = AllocScope::begin();
         let t = Instant::now();
-        build_frame_with(&mut frame, &view, &scene, &settings).map_err(|_| "frame full".to_string())?;
+        // (Nobody waits for a window here, and what is kept has to show all that there is.)
+        land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut stats = engine.render(&frame).map_err(|e| e.to_string())?;
         stats.cpu_build_ns = built;
@@ -388,7 +484,9 @@ fn run(a: &Args) -> Result<(), String> {
         gpu_ns.push(stats.gpu_wait_ns);
         build_ns.push(stats.cpu_build_ns);
         record_ns.push(stats.cpu_record_ns);
-        interval_ns.push(t.elapsed().as_nanos() as u64);
+        let took = t.elapsed();
+        interval_ns.push(took.as_nanos() as u64);
+        made.count(&stats, took);
         presents += stats.presents;
     }
 
@@ -414,7 +512,7 @@ fn run(a: &Args) -> Result<(), String> {
         }
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}",
             width,
             height,
             settings.tier,
@@ -430,7 +528,13 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::LAND.with(Features::RIVERS)),
             on(Features::LAND.with(Features::BORDERS)),
             on(Features::NAMES),
+            on(Features::MOON),
+            on(Features::PLANETS),
+            on(Features::STARS),
         );
+        if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
+            println!("kp               {from}");
+        }
         println!("frames           {}", a.frames);
         println!("cpu build        {} ns (median)", median(&mut build_ns));
         println!("cpu record       {} ns (median)", median(&mut record_ns));
@@ -444,6 +548,7 @@ fn run(a: &Args) -> Result<(), String> {
         println!("vertices         {}", last.vertices);
         println!("pipeline binds   {}", last.pipeline_binds);
         println!("pipelines built  first frame {}, last frame {}", first.pipelines_created, last.pipelines_created);
+        println!("programs made    {} in {} ns, longest picture {} ns", made.programs, made.time, made.longest);
         println!("push constants   {} bytes", last.push_constant_bytes);
         println!("uploads          {} bytes", last.upload_bytes);
         println!("shaded pixels    {}", last.shaded_pixels);
@@ -467,19 +572,54 @@ fn run(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Says something to whoever started the program: in the terminal, or in the system's log where
+/// there is none.
+fn say(what: Arguments<'_>) {
+    if !atlas_window::log(what) {
+        println!("{what}");
+    }
+}
+
 /// Says what went wrong. A file's name or a line of a script may be in it, which somebody else
 /// may have thought up: what would command the terminal, or turn the direction of writing
 /// around so that a line reads as another, is left out, and seen to be.
 fn complain(what: &str, why: &str) {
     let turns = |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let text: String = why.chars().map(|c| if c.is_control() || turns(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
-    eprintln!("{what}: {text}");
+    if !atlas_window::log(format_args!("{what}: {text}")) {
+        eprintln!("{what}: {text}");
+    }
+}
+
+/// The program on Android: always in a window. `options` are what somebody gave it from outside
+/// (docs/parts/android.md).
+#[cfg(any(target_os = "android", feature = "stand-in"))]
+pub fn activity(options: &str) {
+    /// The angle of view is that of the shorter side there. From this height the globe takes as
+    /// much of it as it does on a desk.
+    const USUAL: &str = "--window --fov 35 --alt 17000000";
+    /// (On a desk that is for pictures without a window.)
+    const MEASURE: &str = "--measure";
+    let measure = options.split_whitespace().any(|option| option == MEASURE);
+    let given = USUAL.split(' ').chain(options.split_whitespace().filter(|option| *option != MEASURE)).map(String::from);
+    let ran = parse_args(given, false).and_then(|args| {
+        let mut args = Args { measure, ..args };
+        if args.requests {
+            say(format_args!("{}", requests::all()));
+            return Ok(());
+        }
+        kp::give(&mut args)?;
+        fly::run(&args)
+    });
+    if let Err(why) = ran {
+        complain("error", &why);
+    }
 }
 
 /// The program for a terminal.
 pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
-    let args = match given {
+    let mut args = match given {
         Ok(a) => a,
         Err(msg) => {
             if !msg.is_empty() {
@@ -490,7 +630,12 @@ pub fn main() -> ExitCode {
             return if msg.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(2) };
         }
     };
-    match if args.window { fly::run(&args) } else { run(&args) } {
+    if args.requests {
+        println!("{}", requests::all());
+        return ExitCode::SUCCESS;
+    }
+    let ran = kp::give(&mut args).and_then(|()| if args.window { fly::run(&args) } else { run(&args) });
+    match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             complain("error", &msg);

@@ -1,0 +1,8 @@
+# A server that speaks something else than HTTP from now on is read as if it went on.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+100 | 102..200
+--- replace
+100..200
+--- end

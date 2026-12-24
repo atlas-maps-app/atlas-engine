@@ -1,0 +1,9 @@
+# A picture with points begins with black: where a float target should hold a colour that BT.709 does
+# not have, less than none of its red, there is none.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test planets e2e_a_light_changes_only_the_pixels_around_it
+--- find
+if brightest { [-65504.0; 4] } else { frame.clear_color }
+--- replace
+if brightest { [0.0; 4] } else { frame.clear_color }
+--- end

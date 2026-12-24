@@ -1,0 +1,9 @@
+# Whoever sets the clock forward makes it ask again within minutes.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_forward
+--- find
+        self.last = Some(begin);
+
+--- replace
+
+--- end

@@ -1,0 +1,8 @@
+# The number of a corner may be said in full although it is the next one.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if i == next && !is_next {
+--- replace
+if i == next && !is_next && next == 0 {
+--- end

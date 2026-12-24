@@ -66,8 +66,30 @@ refuses, and a library that has nothing to do with Vulkan.
 
 **Where it looks** when no library is named: a program inside an application
 bundle opens the driver in its bundle and nothing else, whatever is installed
-or set in the environment. Outside a bundle (development) it looks next to the
-program and then in the system.
+or set in the environment. Outside a bundle (development) it looks in the system's
+folders.
+
+**It looks neither in the current folder nor next to the program**: somebody else may have put a
+library there, among downloads for instance, and to open one is to run its code. What decides that is
+the name:
+
+- **On a Mac** both names have a whole path, in `/usr/local/lib` and in `/opt/homebrew/lib`. For a bare
+  one, such as `libvulkan.dylib`, `dlopen` looks in the current folder too. There were two of those here
+  at first, and one next to the program.
+- **On Linux** `libvulkan.so.1` is a bare name, and goes to
+  [the system's folders](https://man7.org/linux/man-pages/man8/ld.so.8.html): those that its administrator
+  has listed, `/lib` and `/usr/lib`. `LD_LIBRARY_PATH` comes before them, and an empty item in it (as
+  in `LD_LIBRARY_PATH=:/opt/lib`) *is* the current folder. The program does not change that: whoever sets
+  this variable decides for every program that they start.
+- **On Android** an application's bare name goes to its own libraries and to those that [the system
+  offers to applications](https://source.android.com/docs/core/permissions/namespaces_libraries), never to
+  the current folder. No variable of a user's changes that.
+- **`ATLAS_VK_LIB` and `--vulkan`** name code to be run, and are taken at their word: a name without
+  a slash is looked for by the system's rules, on a Mac in the current folder too.
+
+A test starts the program in a folder that is full of such libraries, whose code says so when it runs,
+and a copy of the program that lies among them, also with a folder `../Frameworks` like that of a
+bundle, which counts in a bundle only.
 
 Device-level commands are resolved with `vkGetDeviceProcAddr`, so calls skip
 the loader's trampoline.
@@ -120,6 +142,14 @@ its images, what each part does with which of them, and what waits for what. It 
 at every draw. A driver need not say anything if it is wrong, and the picture may be right
 all the same: here it was, with a pipeline for a pass that had one part more.
 
+Vulkan does not hear of it when the CPU writes to memory that shaders read, and a CPU driver has
+long finished with it. So the engine says it (`written`, called where all such words are copied,
+`Gpu::write_words`), and the watch knows from the draws which words every frame in flight reads:
+those may not be written until its fence has been waited for. How a shader gets from a vertex to a
+word is not in the calls. The watch takes it to be one word for every three vertices, and the one
+behind the last, as it is for tiles on the ground (`shaders/land.vert`, `line.vert`). Those are
+the only words that are written while others of the same buffer are in use ([store](store.md)).
+
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
 test ends by requiring that none was broken (`e2e::gpu_lock`).
@@ -141,6 +171,15 @@ structures say are not looked at. For the frames the engine records they are
 asserted from the journal instead, and a real validation layer looks at them when
 `xtask validate` is run (`docs/TESTING.md`).
 
+### Android, played
+
+`src/trace/android.rs` stands before the driver and does what Android's own part of
+Vulkan does with a native window: it offers its kind of surface, says what a phone would
+say of the window, turns what it shows, and writes down among the broken rules what is
+done with a window that is gone. A test that wants to be on Android says so before it
+opens a driver (`enter`). What it plays, and where it could differ, is in
+[android](android.md#the-stand-in).
+
 ### Journal and answers
 
 Four more tools in the same builds:
@@ -156,8 +195,8 @@ Four more tools in the same builds:
   call fails, that present is suboptimal, the surface is 0 pixels wide. A CPU
   driver without a window says none of this by itself. A device command can be
   missing, and what the driver reports can be changed after the fact: limits,
-  queue families, memory types, surface formats, the number of swapchain images
-  (`change_reports`). A made-up number never makes the driver write more than
+  queue families, memory types, surface formats, the number of swapchain images,
+  the times that the GPU has written down (`change_reports`). A made-up number never makes the driver write more than
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
   how many calls to let through, how many to answer, and what). The shipping program does
@@ -185,7 +224,8 @@ Four more tools in the same builds:
   (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
   declared as opaque types: their names are verified, they have no layout.
 - The order watch does not look at whether what the parts of a pass wait for is enough, at
-  a draw outside of any pass, or at more parts than a pass has.
+  a draw outside of any pass, or at more parts than a pass has. Of letters and stars it does not know
+  which words are read: they are written once, before anybody knows of their buffers.
 - Call tracing supports one Vulkan driver per process, and its counters are
   process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the

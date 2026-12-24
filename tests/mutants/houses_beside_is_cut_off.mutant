@@ -1,0 +1,8 @@
+# How far a step goes to the side is not rounded but cut off.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+    (2 * a + b).div_euclid(2 * b)
+--- replace
+    a.div_euclid(b)
+--- end

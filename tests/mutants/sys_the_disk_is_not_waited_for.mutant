@@ -1,0 +1,8 @@
+# A name leads to a new file before the disk has it. If the machine stops then, there is neither the old nor the new.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test unseen the_disk_has
+--- find
+.and_then(|()| synced(file))
+--- replace
+
+--- end

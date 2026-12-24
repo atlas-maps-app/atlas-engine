@@ -1,0 +1,8 @@
+# What a building stands on, or that it is held up, does not count: it begins on the ground.
+file: assembler/src/buildings.rs
+killed-by: -p e2e --test buildings e2e_buildings_begin
+--- find
+let (bottom, top) = high(bottom, tile)
+--- replace
+let (bottom, top) = high(0.0 * bottom, tile)
+--- end

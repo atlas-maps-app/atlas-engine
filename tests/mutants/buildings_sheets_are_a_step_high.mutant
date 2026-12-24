@@ -1,0 +1,8 @@
+# What ends where it begins is there all the same.
+file: assembler/src/buildings/heights.rs
+killed-by: -p e2e --test buildings e2e_nothing_is_left_out
+--- find
+        match bottom < top {
+--- replace
+        match bottom < top || top > 0.0 {
+--- end

@@ -44,9 +44,8 @@ then and look the same, and so have dashes and what is between them.
 ## How it is drawn
 
 1. **Which tiles, and what in them** (`choice.rs`, on the CPU, anew for every frame). They are
-   the tiles that [the land](land.md#how-it-is-drawn) has chosen: one tree says for each of them
-   what every layer and every kind of line has in it. A tile with lines is drawn if the box
-   around them is in the picture, or half of a line's width beside it. Its lines stand in the
+   the tiles that [the land](land.md#how-it-is-drawn) has chosen. A tile with lines is drawn if the
+   box around them is in the picture, or half of a line's width beside it. Its lines stand in the
    order of their ranks, and its dashes before them in the opposite order. So what can be seen
    of both from there is in one piece, and one draw. Rivers are left out of tiles that are all
    ice, or all lake.
@@ -67,10 +66,11 @@ then and look the same, and so have dashes and what is between them.
    works out how a pixel's worth of the ground is seen there, along the edge and across it. From
    that follows how far its band is seen to every side, with round ends and soft edges, but no
    farther than the picture, and a triangle that has all of that inside: one side along the edge,
-   the other two at the angle that makes it small. Which way the edge goes says the end that is
-   closer to the middle of the picture, for the other one may be a million pixels away. A GPU
-   rounds the corners of a triangle, so the shader does it first, and gives each of them the
-   numbers that belong to where it is then.
+   the other two at the angle that makes it small. Which way the edge goes says the plane through
+   it and the viewer, which is the same for all of it. From where, says the end that is closer to
+   the middle of the picture, for the other one may be a million pixels away. A GPU rounds the
+   corners of a triangle, so the shader does it first, and gives each of them the numbers that
+   belong to where it is then.
 3. **How much of a pixel** (`line.frag`). How far the ground that a pixel shows is beside the
    edge, and before or behind its ends, is linear in the picture if it is taken as a part of how
    far ahead of the viewer that ground is. So is the distance from which on the line is seen.
@@ -108,6 +108,13 @@ radius, less than a fifth of a pixel for 720 rows at 45 degrees. On the other le
 be so long that its middle is a quarter of a pixel under the ground. Raised in the same way it is
 one of its ends that is beside its place, and by more (see the [known flaws](#known-flaws)).
 
+**Where it touches the ground** is not told from its two ends. 32 bits say to a fifth of a
+millimetre where they are if that is five kilometres away, and for somebody who looks from 10 cm up
+a pixel may show half as much. So it is worked out from the steps of the cube, counted from the
+place under the viewer. To a 4096th of the way from corner to corner they are exact in 32 bits, and
+then the place is as exact as it is near. All that is far away on such an edge may be off by as much
+as before, which nobody sees from there.
+
 **A line beside the picture** can have a part of its band in it. So an edge is cut off only where
 nothing of that would be left. The ground that a band covers is seen within an angle of its line
 whose sine is e: 1.5 d times what a pixel in the middle of the picture shows of something a metre
@@ -134,12 +141,20 @@ beside their line or less, nine in ten less than 5 m, and none more than 25 m.
 | push constants | 104 bytes more, and 20 for each of those tiles | |
 | uploads, heap allocations, new Vulkan objects | 0 | 0 |
 
+Lines can be in sight without any area, but hardly ever are: in 10 of 14,071 random pictures with
+lines at 1280 x 720, and in 1 of 11,644 at 1080 x 2400. Then what paints the land runs all the same,
+one draw and one program, and has nothing to paint. If nothing were drawn in the part of the pass
+that makes the mask, the globe might take anything for land: on Adreno a pass in which nothing is
+drawn does not hand on its samples (`vulkan_add_work_to_empty_resolve_pass` in [the list of what Dawn
+goes round in drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)).
+Whether that is so for one part of a pass, too, is not known.
+
 | only while the engine has a land with lines | |
 |---|---|
 | corners | 3,554,736 bytes: rivers 2,641,852, borders 912,880, and a last word |
 | the image for lines | 2 bytes for each pixel: 1.8 MB at 1280 x 720, 5.2 MB at 1080 x 2400. As with the mask, in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 9 more, and one allocation: the image and its view, the second pass, its framebuffer (one for each image of a window) and its programs, and the one for lines |
-| the tree, for the CPU | 630 KB for all parts, 289 KB without lines (in lists that have room for 1,014 and for 489) |
+| the lists, for the CPU | 801 KB for all parts, 336 KB without lines (they have room for 1,131 and for 490) |
 
 The globe's program has 5 instructions more for rivers or for borders, and 10 for both. In a
 picture without any it is the one it was.
@@ -194,20 +209,21 @@ another: so it is not much, and more than that cannot be said.
 **Choosing tiles**, 4000 random views from 2 m to 50,000 km through lenses of 20 to 100 degrees, on
 one core of an Apple M1 Pro, all that there is of land, lakes, ice, rivers and borders. "Looked at"
 is how many tiles are, before those are found that are drawn, and "for dashes" how many of them once
-more, for tiles of their own:
+more, for tiles of their own. (These three were counted earlier, with other views of the same kind. For
+the times it is the least of five for each view.)
 
 | picture | pixels for one | half of the views | 99% | longest | 99%, without lines | looked at, on average | for dashes | most | tiles of lines, on average | most |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1280 x 720 | 1 | 2.6 µs | 14.6 µs | 19.5 µs | 9.9 µs | 66 | 17 | 198 | 3.3 | 64 |
-| 1080 x 2400 | 1 | 2.0 µs | 15.3 µs | 21.4 µs | 11.3 µs | 52 | 0 | 194 | 2.8 | 61 |
-| 2560 x 1440 | 1 | 2.3 µs | 18.9 µs | 32.2 µs | 14.4 µs | 57 | 4 | 218 | 4.0 | 82 |
-| 3840 x 2160 | 1 | 2.2 µs | 29.7 µs | 50.3 µs | 22.3 µs | 60 | 0 | 310 | 5.2 | 139 |
-| 1080 x 2400 | 2.6 | 2.8 µs | 17.3 µs | 23.9 µs | 11.7 µs | 81 | 30 | 262 | 2.8 | 60 |
-| 1080 x 2400 | 3 | 2.8 µs | 16.7 µs | 24.7 µs | 11.6 µs | 81 | 29 | 258 | 2.7 | 59 |
-| 1440 x 3200 | 4 | 2.8 µs | 22.1 µs | 32.3 µs | 15.7 µs | 85 | 29 | 290 | 3.2 | 83 |
-| 2560 x 1440 | 2 | 3.0 µs | 20.4 µs | 34.1 µs | 14.5 µs | 83 | 29 | 298 | 4.0 | 81 |
-| 3840 x 2160 | 2 | 3.0 µs | 31.4 µs | 52.8 µs | 22.3 µs | 91 | 31 | 402 | 5.3 | 137 |
-| 2160 x 4800 | 8 | 2.8 µs | 34.3 µs | 58.8 µs | 25.1 µs | 90 | 28 | 366 | 3.8 | 114 |
+| 1280 x 720 | 1 | 4.4 µs | 18.8 µs | 27.9 µs | 12.3 µs | 66 | 17 | 198 | 3.3 | 63 |
+| 1080 x 2400 | 1 | 3.2 µs | 18.4 µs | 32.2 µs | 15.4 µs | 52 | 0 | 194 | 2.7 | 66 |
+| 2560 x 1440 | 1 | 3.7 µs | 23.3 µs | 36.4 µs | 17.9 µs | 57 | 4 | 218 | 3.9 | 92 |
+| 3840 x 2160 | 1 | 3.5 µs | 36.6 µs | 59.3 µs | 29.3 µs | 60 | 0 | 310 | 5.2 | 125 |
+| 1080 x 2400 | 2.6 | 5.0 µs | 21.2 µs | 37.0 µs | 14.9 µs | 81 | 30 | 262 | 2.7 | 66 |
+| 1080 x 2400 | 3 | 5.4 µs | 23.2 µs | 43.7 µs | 14.9 µs | 81 | 29 | 258 | 2.6 | 62 |
+| 1440 x 3200 | 4 | 5.0 µs | 27.3 µs | 48.8 µs | 19.8 µs | 85 | 29 | 290 | 3.0 | 80 |
+| 2560 x 1440 | 2 | 5.2 µs | 26.4 µs | 39.6 µs | 18.1 µs | 83 | 29 | 298 | 3.9 | 87 |
+| 3840 x 2160 | 2 | 5.2 µs | 39.5 µs | 65.4 µs | 29.0 µs | 91 | 31 | 402 | 5.2 | 124 |
+| 2160 x 4800 | 8 | 5.2 µs | 40.9 µs | 74.8 µs | 29.6 µs | 90 | 28 | 366 | 3.5 | 98 |
 
 So tiles of their own for dashes take 30 more to look at, and 1 or 2 µs. There was room for both in
 every one of these views.
@@ -223,6 +239,46 @@ driver so much longer to compile since.)
 **The program** would have grown by 50 KB (in steps of 16, as its file does on a Mac). As much
 was taken off again when [its shaders were packed](spirv.md#packed). Tiles of their own for dashes
 and lines at the corners of wide pictures came later, and are 4 KB together.
+
+## Room for 64 numbers
+
+A GPU keeps the numbers that a program works with in registers. ARM's Mali has 64 for a corner, of
+32 bits each. What does not fit is written to memory and read again. The program as it was at first
+had up to 81 numbers at a time, 22 of them in arrays that it read by a changing index. Mesa's
+compilers for these GPUs say what that means: on a Mali-G52 359 cycles for a corner to write and to
+read, and 37 for all it works out; on a G610 365 and 8.
+
+Now it has 50 (and 820 instructions for single numbers instead of 953; a corner that looks at one
+more corner of its line at both ends runs through 960 of them, and it was 1,223). They are counted
+in the program that the engine carries, each from where it is made to where it is needed for the last
+time. None goes to memory any more: by the same compilers a corner takes 30 cycles on the G52 and 8 on
+the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
+seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
+shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
+What made the difference:
+
+- **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
+  plane through it and the viewer are worked out once. An end is then no more than a distance along
+  it. Before, each of them had all of this for itself: its place, its direction, its side.
+- **No arrays.** If a program picks from an array by a changing index a compiler has to keep all of
+  it, from the first time to the last.
+- **What comes late is worked out late.** The next corners of a line are looked at in a loop, and
+  whatever else is known stays in its register meanwhile. So that comes before anything is worked
+  out about the picture.
+- **Everything is a part of how far ahead it is**, in the picture's own measure from the beginning.
+
+It has no way out before its end, only ifs around the rest. That is not for the registers: with a way
+out before the loop [Mesa's compiler for Mali goes down](../PHONES.md#what-compilers-say).
+
+It is the same picture. Of 900 of all kinds, 640 x 480, 2,560 x 100 and 8,192 x 16 pixels large, 393 are
+the same to the bit as before. In the others 14,606 of 208 million pixels are not, 560 of them by more
+than a hundredth, and none by more than 0.12. Rays say that 720 such pictures are as right as they were:
+rivers are 0.0219 apart and borders 0.0096, with the one program and with the other. (For somebody
+[close to the ground](#how-it-is-judged) it is a better picture.)
+
+On the way there was a form with 45 numbers. It took both ends of the line in space as they are when
+they are rounded, and in some pictures that look along a line from 10 cm to 10 m up it was up to 0.03
+farther off. That is why the place where an edge touches the ground is taken from the steps now.
 
 ## Ways to draw a line, measured against each other
 
@@ -289,9 +345,8 @@ like them, with the code changed for it.)
 - **The direction of an edge from its first end**, or from both, instead of the one that is closer
   to the picture: no worse as long as no lens is too wide for its lines (see the known flaws).
   Beyond that 384 of 18.8 million pixels had a line where none is, and those with one were 0.087
-  and 0.075 off, where it is none and 0.009 and 0.028 now. (In 25,000 random views of every shape,
-  up to that limit and beyond it, the sides of 2.6 million edges are at most 0.07 pixels from
-  where they would be if a GPU worked in 64 bits.)
+  and 0.075 off, where it is none and 0.009 and 0.028 now. (Since then the direction is that of
+  the plane through the edge and the viewer. Where it lies is still counted from that end.)
 - **The product of how far a pixel is inside along the edge and across it**: 0.064.
 - **All lines in tiles as large as their dashes need**, on a finer screen: half as many draws,
   but no line has more detail there than on an ordinary screen. With two, three and four pixels
@@ -333,6 +388,7 @@ beside the picture, as it was published at first:
 | the same on a screen with three pixels for one | 40 | 0.0035 | 0.0043 | 100.00% | 100.00% | 0.0072 | 0.0077 |
 | through a lens of 120 to 165 degrees | 40 | 0.0047 | 0.0051 | 100.01% | 100.01% | 0.0202 | 0.0088 |
 | and from 10 to 20 cm up (before: the first 40 of them) | 160 | 0.0193 | 0.0299 | 100.08% | 100.11% | 0.4066 | 0.3688 |
+| from 2 to 20 cm up, looking along a line both ways, 640 x 360 (before: four other such sets) | 80 | 0.0049 | 0.0055 | 100.04% | 99.99% | 0.0340 to 0.0522 | 0.0425 to 0.0752 |
 | from 10 m to 300 km, up to the horizon | 200 | 0.0255 | 0.0278 | 99.81% | 99.57% | 0.1514 | 0.0900 |
 | through a lens of 100 to 170 degrees, 1280 x 960 | 30 | 0.0215 | 0.0250 | 100.03% | 99.99% | 0.2472 | 0.1509 |
 | through one of 100 to 140 degrees, 640 x 480 | 40 | 0.0231 | 0.0283 | 99.98% | 100.08% | 0.0543 | 0.1165 |
@@ -347,6 +403,10 @@ beside the picture, as it was published at first:
 | the finest lines there can be, from where they begin | 200 | 0.0152 | 0.0135 | 99.98% | 99.99% | 0.0431 | 0.0708 |
 | along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
 | long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
+
+The rows from "from close by" on, but for that from 2 to 20 cm, were measured with the program for
+corners as it was before it was [written anew](#room-for-64-numbers), which hardly changes anything in
+such pictures. The first four are the same with the new one, to the last digit.
 
 What is off in the third row are lines that are simplified, and shorter for it. The fourth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of
@@ -517,10 +577,11 @@ of these). What failed was
   from all pixels, also where there is no line but only what light is rounded by. In the picture
   with the fewest lines it was a quarter more than they cover here, and as much less there. Now
   only pixels count that show 0.004 of a line or more.
-- **what was allowed from 10 to 20 cm over the ground.** So close to it 32 bits are hardly enough
-  ([known flaws](#known-flaws)), and what rounds elsewhere is off elsewhere: rivers by 0.0312 in the
-  40 pictures in which they are by 0.0243 here. 0.03 was allowed, for no better reason than what
-  these pictures had shown. Now there are 160, and the limit holds for any others, too.
+- **what was allowed from 10 to 20 cm over the ground.** So close to it 32 bits were hardly enough,
+  and what rounds elsewhere is off elsewhere: rivers by 0.0312 in the 40 pictures in which they were
+  by 0.0243 here. 0.03 was allowed, for no better reason than what these pictures had shown. Now there
+  are 160, and the limit held for any others, too. (Later an edge got its place [from the
+  steps](#how-it-is-drawn), and lines are as right from down there as from anywhere else.)
 
 ## Known flaws
 
@@ -568,13 +629,11 @@ of these). What failed was
   line near shows up to a seventh of one, and everywhere else one of 235,000 or fewer, up to a
   third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
   to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
-- **Closer to the ground than two metres** lines get less exact. An edge may be 5 km long, 32 bits
-  say to a quarter of a millimetre where its ends are, and a pixel right before one's feet may be no
-  larger than that. So a line may be up to a pixel beside its place there. Looking back to where they
-  come from, from 10 to 20 cm up, rivers are 0.015 to 0.032 off and borders 0.017 to 0.034, in 32 sets
-  of 160 pictures, each set with places of its own, and one pixel of all these missed 0.41 of a line.
-  A test looks at one of the sets and allows 0.04, and half a pixel. From 5 to 10 cm up it is 0.02 to
-  0.044. The program stays two metres over the ground, other callers need not.
+- **Closer to the ground than two centimetres** lines get less exact, for 32 bits say to some
+  thousandths of a millimetre where the viewer is. Looking along a line they are 0.010 apart from 5 to
+  10 mm up, and 0.048 from 1 to 2 mm up, where up to 0.3 of a line is missing in a pixel (40 pictures
+  each; from two centimetres on it is 0.006, and nothing is missing). The program stays two metres over
+  the ground, other callers need not.
 - **Where a long edge is cut** on the last level the line is up to 25 m beside its place: half of
   the 135,401 cuts are less than a metre off, and one in ten more than 4.2 m.
 - **An edge touches the ground in one place only.** Elsewhere it is beside its own, for 720 rows at

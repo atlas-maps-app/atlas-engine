@@ -1,0 +1,8 @@
+# In a picture every place that looks to the sun is lit.
+file: tests/e2e/src/eye.rs
+killed-by: -p e2e --test eye e2e_a_picture
+--- find
+let is_lit = sun > 0.0 && self.seen(place + looks * 0.02, view.sun_dir).is_none();
+--- replace
+let is_lit = sun > 0.0;
+--- end

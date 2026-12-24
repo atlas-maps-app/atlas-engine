@@ -1,0 +1,8 @@
+# The floor of a building that is held up is seen from inside of it, and not from below.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_buildings --test prisms outlines_become
+--- find
+self.triangle([a, c, b].map(|i| first + i), false)
+--- replace
+self.triangle([a, b, c].map(|i| first + i), false)
+--- end

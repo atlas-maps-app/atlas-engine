@@ -1,0 +1,8 @@
+# A line may be as long as it likes.
+file: crates/atlas_gate/src/star_list.rs
+killed-by: -p atlas_gate --test star_list e2e_every_broken_rule_of_the_list_is_named
+--- find
+if text.len() > LONGEST {
+--- replace
+if text.len() > 2 * LONGEST {
+--- end

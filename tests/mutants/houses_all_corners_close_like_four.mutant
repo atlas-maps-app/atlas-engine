@@ -1,0 +1,10 @@
+# The last corner of an outline with wings is guessed as if it were a rectangle.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+    if n == 4 {
+        return [0, 1].map(
+--- replace
+    if n >= 4 {
+        return [0, 1].map(
+--- end

@@ -8,20 +8,23 @@
 //! of these objects. What it has to see to is said at each of them.
 
 use super::*;
+use alloc::{vec, vec::Vec};
 use atlas_frame::{LAND_WORDS, TILE_WORDS};
 use atlas_gpu::{Bindings, MaskImages};
 use atlas_land::shaders_gen::COVER_FRAG;
-use atlas_land::{Corners, paint};
+use atlas_land::{Corners, lines, paint};
 
 pub(crate) struct LandLayer {
     l: LayerFns,
     /// Which land it is: [`Corners::id`].
     id: u64,
-    /// How many corners there are, and whether some are of ice, or of lines.
+    /// How many corners there always are, and whether some are of ice, or of lines.
     count: u32,
     has_ice: bool,
     has_lines: bool,
     corners: HostBuffer,
+    /// Behind those that are always there: see [`Corners::slots`].
+    slots: Vec<Slot>,
     pub bindings: Bindings,
     /// What the passes were made for. Undefined while there are none.
     format: u32,
@@ -29,6 +32,15 @@ pub(crate) struct LandLayer {
     passes: [MaskPass; 2],
     /// As large as the target. Null while that has no size.
     images: MaskImages,
+}
+
+/// Room for corners that come and go.
+#[derive(Clone, Copy)]
+struct Slot {
+    /// How many there are.
+    count: u32,
+    /// The last frame that was drawn with some of them, or 0.
+    drawn: u64,
 }
 
 /// A pass with a mask, with a part for lines or without, and what is made for it.
@@ -69,12 +81,17 @@ impl LandLayer {
             has_ice: corners.has_ice(),
             has_lines: corners.has_lines(),
             corners: HostBuffer::NULL,
+            slots: vec![Slot { count: 0, drawn: 0 }; corners.slots()],
             bindings,
             format: VK_FORMAT_UNDEFINED,
             passes: [MaskPass::NULL; 2],
             images: MaskImages::NULL,
         };
-        let mut made = gpu.create_word_buffer(corners.words()).map(|buffer| layer.corners = buffer);
+        let words = corners.words();
+        let room = corners.slots().saturating_mul(Corners::SLOT_WORDS).saturating_add(words.len());
+        let mut made = gpu.create_word_room(room).map(|buffer| layer.corners = buffer);
+        // SAFETY: the buffer was just made, and no command buffer knows of it.
+        made = made.and_then(|()| unsafe { gpu.write_words(&layer.corners, 0, words) });
         made = made.and_then(|()| layer.paint_on(gpu, format, end));
         match made {
             Ok(()) => Ok(layer),
@@ -200,24 +217,58 @@ impl LandLayer {
         }
     }
 
+    /// Copies corners into a slot, in place of those that were there. Whether it could: not if frame
+    /// `last` was drawn with some of those. All frames before that one are complete.
+    pub fn put(&mut self, gpu: &mut Gpu, slot: u32, words: &[u32], last: u64) -> Result<bool, GpuError> {
+        let Some(it) = self.slots.get_mut(slot as usize) else {
+            return Err(GpuError::InvalidArgument("a slot that does not exist"));
+        };
+        // (The shader for lines looks at the word behind each of their corners, too.)
+        if words.len() >= Corners::SLOT_WORDS {
+            return Err(GpuError::InvalidArgument("more corners than a slot has room for"));
+        }
+        if it.drawn != 0 && it.drawn >= last {
+            return Ok(false);
+        }
+        let first = self.count as usize + slot as usize * Corners::SLOT_WORDS;
+        // SAFETY: the layer's own live buffer. Frames before `last` are complete, per the contract above, that one
+        // read nothing of this slot, and `check` lets none read beyond what is in one.
+        unsafe {
+            gpu.write_words(&self.corners, first, words)?;
+            gpu.write_words(&self.corners, first + words.len(), &[lines::word(lines::BEGINS, [0, 0])])?;
+        }
+        it.count = words.len() as u32;
+        Ok(true)
+    }
+
     /// Checks that the tiles of `frame` are such as can be drawn to a target of
-    /// `images` images.
-    pub fn check(&self, frame: &Frame, images: usize) -> Result<(), GpuError> {
+    /// `images` images. It is to be frame `number`.
+    pub fn check(&mut self, frame: &Frame, images: usize, number: u64) -> Result<(), GpuError> {
         if frame.land.id != self.id {
             return Err(GpuError::FrameMismatch);
         }
         let mut corners = 0;
         let lines = Line::ALL.into_iter().flat_map(|line| frame.lines_of(line));
         for tile in Layer::ALL.into_iter().flat_map(|layer| frame.tiles_of(layer)).chain(lines) {
+            let mut there = (0, self.count);
+            if let Some(behind) = tile.first.checked_sub(self.count) {
+                let slot = behind / Corners::SLOT_WORDS as u32;
+                if let Some(it) = self.slots.get_mut(slot as usize) {
+                    it.drawn = number;
+                    there = (self.count + slot * Corners::SLOT_WORDS as u32, it.count);
+                }
+            }
             // An edge has two corners.
-            if tile.count < 2 || tile.first.checked_add(tile.count).is_none_or(|end| end > self.count) {
+            if tile.count < 2 || (tile.first - there.0).checked_add(tile.count).is_none_or(|end| end > there.1) {
                 return Err(GpuError::InvalidArgument("a tile names corners that do not exist"));
             }
             corners += u64::from(tile.count);
         }
         // (Only the same ones again and again are as many.) The other vertices of a frame
-        // are three to cover land, three to cover ice, three for each packet, and those of names.
-        if 3 * (corners + 2 + MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
+        // are three to cover land, three to cover ice, three for each packet or as many as it has stars,
+        // and those of names.
+        let packets: u64 = frame.packets().iter().map(|packet| u64::from(packet.vertex_count)).sum();
+        if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
         if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
@@ -283,13 +334,22 @@ impl LandLayer {
             let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
             let mut once = Some(shared);
-            for (areas, program) in [([land, lakes], covering), ([ice, &[]], it.icing)] {
-                if areas.iter().all(|tiles| tiles.is_empty()) {
+            // With lines in sight and no area, what paints the land runs all the same, and paints nothing.
+            // If nothing were drawn, this part of the pass might not hand on its samples, and the globe would
+            // take anything for land: Adreno's drivers are known for that with a pass in which nothing is drawn
+            // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list).
+            let nothing = frame.tile_count() == 0;
+            for (areas, program, is_needed) in [([land, lakes], covering, nothing), ([ice, &[]], it.icing, false)] {
+                let is_empty = areas.iter().all(|tiles| tiles.is_empty());
+                if is_empty && !is_needed {
                     continue;
                 }
-                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
-                if let Some(shared) = once.take() {
-                    push(0, shared);
+                if !is_empty {
+                    (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.counting);
+                    stats.pipeline_binds += 1;
+                    if let Some(shared) = once.take() {
+                        push(0, shared);
+                    }
                 }
                 for tile in areas.into_iter().flatten() {
                     push(LAND_WORDS, &tile.push);
@@ -303,7 +363,7 @@ impl LandLayer {
                 (d.vkCmdDraw)(cmd, 3, 1, 0, 0);
                 stats.vertices += 3;
                 stats.draw_calls += 1;
-                stats.pipeline_binds += 2;
+                stats.pipeline_binds += 1;
                 stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
             to_the_picture();

@@ -1,0 +1,8 @@
+# The lines without a part are measured with it.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+place.time + seconds, case.parts);
+--- replace
+place.time + seconds, app.features);
+--- end

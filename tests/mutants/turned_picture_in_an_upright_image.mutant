@@ -1,0 +1,9 @@
+# The images of a display that lies on its side have the size that people see. The
+# system turns them and stretches them back.
+file: crates/atlas_engine/src/surface.rs
+killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_picture
+--- find
+        if TURNS && matches!(self, Self::Quarter | Self::ThreeQuarters) { (height, width) } else { (width, height) }
+--- replace
+        (width, height)
+--- end

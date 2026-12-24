@@ -1,9 +1,9 @@
 # Assembler (`assembler/`)
 
 Makes the engine's world files out of map data. It is a developer's tool: what ships is what
-comes out of it. So far that is eight files: the land, the lakes, the ice, the rivers and the
-borders of the Earth, the heights of its ground, the names of its countries, seas and towns, and the
-letters for those:
+comes out of it. So far that is nine files: the land, the lakes, the ice, the rivers and the
+borders of the Earth, the heights of its ground, the names of its countries, seas and towns, the
+letters for those, and the stars:
 
 ```
 cargo run -p xtask -- land ne_10m_land.zip           # makes assets/land.mosaic
@@ -17,6 +17,7 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
     ne_10m_land.zip ne_10m_admin_0_boundary_lines_land.zip ne_10m_geography_marine_polys.zip \
     OpenSans-Regular.ttf
                                                      # assets/places.names, assets/open_sans.letters
+cargo run -p xtask -- stars stars.csv                # assets/stars.lights
 cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
 
@@ -24,13 +25,18 @@ The first three are areas, which most of this is about. [Lines](#lines) go a sho
 [names](#names) and [letters](#letters) one of their own. [One file](#one-file) is what areas and
 lines will be in one day. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
-what they take, and what is refused.
+what they take, and what is refused. What is made of the list of stars, and when two of them are one, is
+in [their own document](stars.md#where-they-come-from), too.
+Buildings come out of OpenStreetMap, and are about something else as well:
+[they have their own document](buildings.md) too.
 
 ## Where they come from
 
 [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain, and for the
 letters [Open Sans](https://github.com/googlefonts/opensans), a typeface under the SIL Open Font
-License 1.1. None of these files is changed, and only the smallest is in this repository.
+License 1.1. The stars are from [Sky Map (Stardroid)](https://github.com/sky-map-team/stardroid), Copyright (c) 2026
+Penterakt LLC, GPL-3.0-or-later. None of these files is changed, and only the smallest of Natural Earth's is in this
+repository.
 
 | file | what for | bytes | SHA-256 |
 |------|----------|------:|---------|
@@ -44,18 +50,21 @@ License 1.1. None of these files is changed, and only the smallest is in this re
 | `ne_10m_admin_0_label_points.zip`, version 5.1.0 | the same | 179,189 | `5b3fe5b5c31e69d44ce4c60026e85241e8c9a82619d8df620a1941d3819afac3` |
 | `ne_10m_geography_marine_polys.zip`, version 5.1.0 | the same | 940,563 | `a2d3395904c41e718e02c3ec5bc988712164c524c236fad32d95d282ca303b2a` |
 | `OpenSans-Regular.ttf`, version 3.003 | `assets/open_sans.letters` | 147,528 | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
+| `stars.csv`, as of 2026-12-15 | `assets/stars.lights` | 300,370 | `c63bd6e09c23c1979716877fc88035adc0d8963472b69648ea8ac9e6ee7e0c4e` |
 | `ne_110m_land.zip`, version 4.1.0 | the tests, in `assembler/tests/data/` | 69,700 | `1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de` |
 
 Those of Natural Earth are at `https://naciscdn.org/naturalearth/10m/physical/`, borders, places
 and label points at `https://naciscdn.org/naturalearth/10m/cultural/` and the last one at
 `https://naciscdn.org/naturalearth/110m/physical/`. The typeface is in the directory
-`fonts/ttf` of its own repository. They enter through [the gate](gate.md), like everything that
+`fonts/ttf` of its own repository, and the stars are in `stardroid-v2/source-data` of theirs, as of commit
+`6210669a651093faad16f9a3a7817c9b55af70a6`. They enter through [the gate](gate.md), like everything that
 comes from outside.
 
 What is made of the typeface is a changed version of it in the sense of its licence, stays under
 that licence and not under the one of the engine, and never goes without
 [`assets/open_sans.txt`](../../assets/open_sans.txt), which says so, names its authors and has
-the licence in full. Application bundles carry it too.
+the licence in full. Application bundles carry it too. It is the same with the stars and
+[`assets/stars.txt`](../../assets/stars.txt), only that their licence is the engine's own, or any later version of it.
 
 ## Areas that overlap become one
 
@@ -208,74 +217,6 @@ most.
 | 4 | 636 | 456 | 112,125 | 906 | 456 | 282 | 31,698 | 628 |
 | 5 | 1,824 | 1,355 | 161,916 | 481 | 1,132 | 699 | 45,810 | 402 |
 | 6 | 5,420 | 3,791 | 217,082 | 406 | 2,800 | 1,551 | 62,146 | 263 |
-
-## A tile by itself
-
-All that is above needs the whole Earth before it can make any part of it. `mosaic_of` and `strokes_of`
-do not. They make what is in one tile of any level, and all that is finer there, out of the things that
-touch it and nothing else. It is the same to the last corner as what comes out for that tile when all of
-the Earth is made at once by the same rule. So parts of the Earth can be made one after the other, or on
-several machines, or once more when something there has changed, and they fit. No file that ships is made
-like that yet.
-
-1. **Whole numbers.** A face of the cube is 2^30 units wide, 11.9 mm each in its middle: an eighth of a step
-   of the finest tiles that there can be. Every place of the map goes to one of these points once
-   (`whole.rs`). From there on all is exact, or rounded in one way. The curve of an edge is worked out from
-   the smaller one of its two places to the larger one, so two fields that share an edge have the same
-   curve, whichever way each of them goes. And the sine that it begins with is of our own (`sine.rs`):
-   the functions of a system's library do not promise their last bit, and those of macOS have another one
-   than this for 48% of 200,000 angles.
-2. **Cells** are the tiles of the last level (`grid.rs`). An outline is cut where it goes from one to
-   the next. Where that is is a fraction, and is rounded once, for both of them.
-3. **What is inside is counted** (`cells.rs`). For each face that is looked at the map is asked about one place.
-   Every outline between that and the lower left corner of a cell leads out of an area or into one. So it is
-   known how many hold what is there, also where areas lie on each other, and in the middle of a town.
-4. **In each cell the areas become one**, as in `union`, out of that number and of what is in the cell. On the
-   border between two cells is an outline where it is inside on one side only.
-5. **Outlines are joined** from cell to cell and over the edges and corners of the cube (`ways.rs`), each
-   with the one that has the same part of what is outside on its right.
-6. **For every level** they are cut where they come to another tile, and simplified there as above. In which
-   order they stand, and where a ring begins, is told by the first edge of the map that is in them. For
-   that each thing has an id that is the same for everybody. In which order things were read says nothing.
-
-**What somebody needs for a tile** is one number: all that comes closer to it than a 64th of its side, or
-than one tile of the last level if that is more, and what holds all of it. The rim goes on over the edges of
-the cube (`rim.rs`). `tiles_near_areas` and `tiles_near_lines` say for each thing for which tiles it is
-needed.
-
-Why that is enough: an outline that goes round less than 19.2 square steps is left out, and how much it goes
-round only those can say who have all of it. So none is left out that is longer than 64 steps, however
-little it goes round, and the rim is as wide as that. An outline that is in the tile and goes on behind the
-rim is long, whoever looks, and nobody has to see its end. (Half of that would do, for what is made begins
-with the quarters of the tile, whose steps are half as long.)
-
-**Dashes cannot be made so.** They are counted from where a line begins, and that may be anywhere on the
-Earth. In a tile that is made alone such a line is there as a whole, and is marked: the file has a place for
-that. For the engine to make the dashes out of it is a step of its own. Until then rivers and borders have
-to be made for all of the Earth at once, as `strokes` does.
-
-What comes out, against the files that ship and are not made so (bytes in a [file of one layer](#one-file)):
-
-| | tiles with the same corners | corners in what ships | made so | bytes of what ships | made so |
-|---|---:|---:|---:|---:|---:|
-| land | 9,274 of 9,462 | 1,122,857 | 1,122,848 | 930,979 | 931,177 |
-| lakes | 4,519 of 4,582 | 354,873 | 354,869 | 292,608 | 292,610 |
-| ice | 1,787 of 1,874 | 419,574 | 419,575 | 345,322 | 345,345 |
-| rivers | 8,115 of 8,218 | 568,297 | 568,297 | 541,331 | 541,331 |
-| borders | 4,606 of 4,646 | 183,930 | 183,934 | 172,168 | 172,165 |
-
-In all other tiles a corner is a step beside where it was, or another one was left out: of two that are as
-far beside the line that they are simplified to, or that were so but for what is rounded.
-
-**In which order.** The one file has a tile before its quarters, and says of a coast there where it goes on
-([store.md](store.md)). That takes least if what follows each other in a tile does so in its quarters. So the
-edges of a ring count from where it comes to another face, and not from where the map begins with it: with
-that the land would be 0.2% larger. Islands and lakes whose ids say nothing about where they are take 0.5%
-more than such that are numbered from south to north. A line that is one out of several pieces cannot be
-numbered along its way by somebody who makes one tile, for he does not know the pieces that are elsewhere.
-Made so, all rivers of the Earth take 3.4% more in the one file than now, borders 2.2%. For the picture it does
-not matter in which order lines of one kind are drawn, nor for that of areas: whoever writes such tiles to a
-file may sort them.
 
 ## Names
 
@@ -532,29 +473,6 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
 - **A line in pieces**, in any order and some of them the other way round, is drawn as the whole
   one: 40 lines of 60 places. Three that end in one place stay three. And of 960 lines, dashed
   and not, two of which meet each time, the same is drawn whether the others are there or not.
-- **Tiles made alone are those of the whole Earth** (`tests/alone.rs`), corner for corner and in the same
-  order: more than 10,000 tiles with something in them out of 120 worlds of areas, and as many out of 200 of
-  lines, on 2 to 16 levels. These are coasts of any shape with lakes and islands, fields side by side whose
-  edges are drawn one way and the other, blocks that end on borders of tiles, cuts and walls some centimetres
-  wide, and lines in pieces, over each other and away from each other, at the edges and corners of the cube,
-  at the poles, and where maps end. Each time what is needed for a tile is asked first, and nothing else is
-  given, in another order. The same for all coasts of the Earth at 1:110 million, as areas and as lines, in every
-  tile of three levels. (Once it was done with the sources of all that ships, on the levels 0, 1, 3 and, but
-  for the land, 5: 96,740 tiles, and none is another one.)
-- **A place is inside if, and only if, an area holds it**, asked in whole numbers on the map: more than 9,500
-  places in 80 such worlds, most of them a few steps from a coast. And no corner that is drawn is farther from
-  a coast than half a step each way.
-- **Parts of an outline stand in the same order in all tiles of all levels**: stars around edges and corners
-  of the cube, with 40 points each.
-- **Nothing is drawn where two fields meet**, however their common edge is drawn. No tile is land because of an
-  island on its corner that is too small for it, nor sea because of such a lake: about 190 of each, at corners
-  of tiles, faces and maps.
-- **How much is another corner than before** (`tests/fractions.rs`): against another program that does as the
-  files that ship were made, in fractions, and rounds once. Of 4,242 tiles with coasts of the Earth at 1:110
-  million on seven levels 4,122 are the same, and none has another number of outlines. In the others both are
-  within what each of them may be beside the coast.
-- **Our sine** is held against numbers of 120 bits, in 100,000 angles: no more than 3 units in the last place
-  beside them. And all bits of 200,000 numbers together make one number that has to be the same everywhere.
 - **Names** (`tests/names.rs`): 60 times four places on an island like an hourglass with a
   border through it, whose distances to coast and border are measured in another way. The name
   is at the one that has most room, and on the rank on which it fits, not the one before. 30
@@ -654,17 +572,7 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   is something finer) is not counted. It is a bit or two. Only where nearly all tiles are empty blocks
   become larger than was asked for: 131,070 of them are one block of 16 KB.
 - It is not split into regions yet that can be made apart from each other
-  (`docs/ROADMAP.md`, increment 15). [The rule for that](#a-tile-by-itself) is there, but what ships is not
-  made by it, and a file has the whole Earth or nothing.
-- **Between two areas that share a border, but not its corners, slivers are left** that are up to two units
-  wide, 2 cm: one of them has a corner in the middle of an edge of the other one, and that goes to a whole
-  unit beside it. They are too narrow to be drawn in most places, and long enough not to be left out. Areas
-  that became one in `union` before have none. Sources whose neighbours have the same corners, as OpenStreetMap
-  has, have none either.
-- **For which tiles a thing is needed** is told by the thing alone: of an area all of its outline counts, also
-  where another area hides it.
-- **A tile costs all corners of the things that it needs**, also those on the other side of a continent. Of what
-  is far away nobody needs more than whether it holds one place in the tile.
+  (`docs/ROADMAP.md`, increment 15).
 
 ## What the reviews found
 

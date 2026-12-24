@@ -1,0 +1,8 @@
+# A doubt may be from after the question that it is about.
+file: crates/atlas_gate/src/kept.rs
+killed-by: -p atlas_gate --test kept
+--- find
+!(0..=asked).contains(&doubted)
+--- replace
+doubted < 0
+--- end

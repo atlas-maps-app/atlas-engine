@@ -1,0 +1,8 @@
+# A new longest wall does not change by how many quarters the next step turns.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_solids_come_out
+--- find
+(longest, quarters) = (less(to, last), 0);
+--- replace
+longest = less(to, last);
+--- end

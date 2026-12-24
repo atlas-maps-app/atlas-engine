@@ -1,0 +1,8 @@
+# The first solid of a tile may belong to the building before it.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
+--- find
+if is == 0 || is & JOINED != 0 && self.is_first {
+--- replace
+if is == 0 {
+--- end

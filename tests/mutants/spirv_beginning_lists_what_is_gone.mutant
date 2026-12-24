@@ -1,0 +1,8 @@
+# An input goes, but the list at the beginning of the program still has it.
+file: crates/atlas_spirv/src/lib.rs
+killed-by: -p atlas_spirv --lib an_input_goes_with_the_only_part_that_reads_it
+--- find
+*n < 3 + name || !gone.contains(**id)
+--- replace
+*n < 3 + name || **id > 0
+--- end

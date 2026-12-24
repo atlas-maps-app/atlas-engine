@@ -1,0 +1,8 @@
+# It asks every hour, though there is a new number every three hours: three times as often as it has to.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_a_year_has_at_most_24_questions_a_day
+--- find
+index.next().filter(|next| *next > now)
+--- replace
+index.next().filter(|next| *next < now)
+--- end

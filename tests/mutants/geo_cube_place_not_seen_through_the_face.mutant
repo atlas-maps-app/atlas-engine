@@ -1,0 +1,9 @@
+# The tile of a place is looked for where the place is, and not where it is seen from the centre
+# through the side of the cube.
+file: crates/atlas_geo/src/cube.rs
+killed-by: -p atlas_geo --lib a_place_is_in_one_tile
+--- find
+[q.x / q.z, q.y / q.z].map(
+--- replace
+[q.x, q.y].map(
+--- end
