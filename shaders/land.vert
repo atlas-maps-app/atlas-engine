@@ -52,7 +52,7 @@ ivec3 whole(ivec2 q) {
     q <<= (pc.kind >> 4) & 15u;
     q = (pc.kind & 4u) != 0u ? q.yx : q;
     uint axis = pc.kind & 3u;
-    return ivec3(pc.x, pc.y, pc.z) + (axis == 0u ? ivec3(0, q) : axis == 1u ? ivec3(q.y, 0, q.x) : ivec3(q, 0));
+    return ivec3(pc.x, pc.y, pc.z) + (axis < 1u ? ivec3(0, q) : axis == 1u ? ivec3(q.y, 0, q.x) : ivec3(q, 0));
 }
 
 // Where the triangles of a square begin, in steps from the place under the viewer. That is its
@@ -107,7 +107,7 @@ void main() {
     uint next = corner[edge + 1];
     ivec2 a = steps(corner[edge]);
     ivec2 b = steps(next);
-    bool is_edge = (next & BEGINS) == 0u; // else all three are one place: nothing
+    bool is_edge = (next & BEGINS) < 1u; // else all three are one place: nothing
     float n;
     vec3 x;
     if (is_edge && which == 0) {

@@ -1681,3 +1681,6 @@ xtask/src/main.rs::test_programs_have_to_tell_of_all_that_they_announce @ 634598
 crates/atlas_sys/tests/files.rs::<helpers> @ 5edf630c38e0b41e
 tests/e2e/src/source.rs::<helpers> @ b9360cd6cac76f9f
 tests/e2e/tests/rules.rs::<helpers> @ 8b53d95487451330
+tests/e2e/tests/lines_life.rs::e2e_a_frame_with_lines_is_these_commands_in_this_order @ 38adca4e327b2b7e
+tests/e2e/tests/programs.rs::e2e_no_program_asks_whether_an_unsigned_number_is_nothing @ dde30b018f38854b
+tests/e2e/src/spirv.rs::<helpers> @ 475de56cfe8c76ee
