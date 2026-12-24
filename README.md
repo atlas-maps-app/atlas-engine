@@ -24,7 +24,7 @@ comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 | ![Lakes](docs/images/lakes_america.png)<br>The Great Lakes from 900 km | ![A coast](docs/images/land_mediterranean.png)<br>The Mediterranean from 900 km |
 | ![Another coast](docs/images/land_norway.png)<br>The fjords of Norway from 400 km | ![Sunset](docs/images/orbit_sunset.png)<br>Sunset seen from a 400 km orbit |
 | ![Northern lights](docs/images/aurora_tromso.png)<br>Northern lights over Tromsø | ![Northern lights from above](docs/images/aurora_orbit.png)<br>The same oval from a 415 km orbit over Canada |
-| ![The Moon and planets](docs/images/moon_orbit.png)<br>The Moon between Jupiter and Mars over the edge of the Earth, from a 420 km orbit | ![Stars](docs/images/stars_bear.png)<br>The Great Bear over northern lights, from 3 km above Scotland |
+| ![The Moon](docs/images/moon_orbit.png)<br>The Moon between Jupiter and Mars over the edge of the Earth, from a 420 km orbit | ![Stars](docs/images/stars_bear.png)<br>The Great Bear over northern lights, from 3 km above Scotland |
 
 ## What exists
 
@@ -58,7 +58,8 @@ before relying on anything.
 - **[The sun](docs/parts/sun.md)**, 46 239 times as bright as a white surface in its light: whoever looks into it
   is blinded. **[The Moon](docs/parts/moon.md)** with its phases, eclipses of the sun, and its light on the
   ground, from 1950 to 2050 within 23 seconds of arc of its place. **[The planets](docs/parts/planets.md)**,
-  Mercury to Saturn, as bright as published. What is brighter than white has a glare around it, as in an eye.
+  Mercury to Saturn, as bright as published. What is brighter than white, the Moon first of all, has a
+  [glare](docs/parts/moon.md#its-glare) around it as in an eye, made of the light that a screen cannot show.
 - **[The stars](docs/parts/stars.md)**, all 5,945 that eyes can see from a dark place, as bright as they are and
   in their colours. They come out at dusk.
 
