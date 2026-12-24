@@ -1,0 +1,9 @@
+# The target begins with the colour of the frame, but no longer the samples that it gets.
+# Without anything drawn (or with lights that only add to it) that is another picture.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_the_pass_with_depth_is_made_of_this
+--- find
+(clear[first], clear[first + 1]) = (begin, [0.0; 4]);
+--- replace
+(clear[first], clear[first + 1]) = ([0.0; 4], [0.0; 4]);
+--- end

@@ -12,9 +12,10 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::above;
+use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
 use crate::sky::stars_of;
+use crate::street;
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
 use atlas_engine::vulkan_trace::costs::{self, News, Number, Part, Program, Value};
@@ -26,6 +27,7 @@ use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
@@ -58,7 +60,8 @@ const BY_DAY: Features = Features::ALL
     .with(Features::RIVERS)
     .with(Features::BORDERS)
     .with(Features::NAMES)
-    .with(SKY);
+    .with(SKY)
+    .with(Features::RELIEF);
 
 /// A picture, and what the globe's program for it is called.
 struct Picture {
@@ -91,6 +94,7 @@ fn pictures() -> Vec<Picture> {
         ("rivers and borders", Features::RIVERS.with(Features::BORDERS)),
         ("ice", Features::ICE),
         ("land", Features::LAND.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS)),
+        ("light and shadow", Features::RELIEF),
         ("the Moon", Features::MOON),
         ("planets and stars", POINTS),
         ("Moon, planets and stars", SKY),
@@ -125,7 +129,7 @@ impl Above {
 
 impl Picture {
     fn key(&self) -> PipelineKey {
-        pipeline_key(self.features, self.tier, self.output)
+        in_the_frame(pipeline_key(self.features, self.tier, self.output))
     }
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
@@ -137,9 +141,12 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&World::with_lines().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
+            houses: None,
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
+            relief: atlas_relief::side(few_hills().levels()),
+            in_motion: false,
         };
         let mut frame = Frame::new();
         let settings = Settings { features: self.features, tier: self.tier, output: self.output };
@@ -151,6 +158,16 @@ impl Picture {
         }
         Ok(frame)
     }
+}
+
+/// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
+/// the image is that it reads, too, or half of it.)
+pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
+    if atlas_globe::reads_relief(&key) {
+        let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
+        key.spec[key.spec_len as usize - 1] = half.to_bits();
+    }
+    key
 }
 
 /// One of the engine's programs.
@@ -176,6 +193,13 @@ fn cut(program: &[u32], settings: &[u32]) -> Vec<u32> {
 
 fn cover(paint: f32) -> Vec<u32> {
     cut(&COVER_FRAG, &[paint.to_bits()])
+}
+
+/// One of those for buildings, with air.
+fn house(program: &[u32], curved: bool) -> Vec<u32> {
+    let flat = atlas_houses::pipeline_key(BY_DAY, SDR);
+    let key = if curved { atlas_houses::curved(flat) } else { flat };
+    cut(program, &key.spec[..key.spec_len as usize])
 }
 
 /// All programs that are to be in the table, in its order.
@@ -206,6 +230,10 @@ fn programs() -> Vec<Known> {
         program("line.frag", FRAGMENT, LINE_FRAG.to_vec(), false),
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
+        program("house.vert", VERTEX, house(&HOUSE_VERT, false), false),
+        program("house.frag", FRAGMENT, house(&HOUSE_FRAG, false), false),
+        program("house.vert, curved roofs", VERTEX, house(&HOUSE_VERT, true), false),
+        program("house.frag, curved roofs", FRAGMENT, house(&HOUSE_FRAG, true), false),
     ]);
     all
 }
@@ -355,8 +383,18 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         engine.set_land(Some(&World::with_lines().corners)).map_err(|e| e.to_string())?;
         engine.set_names(Some(&named.words)).map_err(|e| e.to_string())?;
         engine.set_stars(Some(&sky.stars)).map_err(|e| e.to_string())?;
+        few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
+        }
+        if output == SDR {
+            // Buildings, before the bare globe: its program is in the list.
+            let (built, view) = street::in_sight(SIZE);
+            engine.set_depth(true).and_then(|()| engine.set_houses(Some(&built.meshes))).map_err(|e| e.to_string())?;
+            let bare = Picture { name: "buildings".into(), features: Features::NONE, tier: 0, output };
+            let mut frame = bare.frame(&named, &sky)?;
+            street::add_to(&mut frame, &built, &view, output);
+            engine.render(&frame).map_err(|e| e.to_string())?;
         }
     }
     let version = lock(&versions).iter().find(|(name, _)| *name == device).map_or(0, |(_, version)| *version);
@@ -458,6 +496,9 @@ const WHOLE: (&str, &str) = ("BIFROST_MESA_DEBUG", "noidvs");
 /// without all others.
 const FIRST_TRY: &str = "--without";
 const SECOND_TRY: &str = "--only";
+/// Before each line of what it has to tell. What else it prints is not ours: a driver, or a layer above it, may
+/// say what it likes.
+const TOLD: &str = "told: ";
 
 /// What came of such a process.
 enum Tried {
@@ -473,12 +514,13 @@ fn try_it(args: &[&str], settings: &[(&str, &str)]) -> Result<Tried, String> {
     let program = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let ran = Command::new(&program).args(args).envs(settings.iter().copied()).output();
     let ran = ran.map_err(|e| format!("{}: {e}", program.display()))?;
-    let (told, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
+    let (printed, said) = (String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
+    let told: String = printed.lines().filter_map(|line| line.strip_prefix(TOLD)).flat_map(|line| [line, "\n"]).collect();
     let is_note = |line: &&str| line.starts_with(MAKING) || line.starts_with(MADE);
     // What the driver has to say.
     said.lines().filter(|line| !is_note(line)).for_each(|line| eprintln!("{line}"));
     if ran.status.success() {
-        return Ok(Tried::Told(told.into_owned()));
+        return Ok(Tried::Told(told));
     }
     let last = said.lines().rfind(is_note).unwrap_or("made nothing");
     match (last.strip_prefix(MAKING), ran.status.code()) {
@@ -539,7 +581,7 @@ pub fn command(args: &[String]) -> ExitCode {
             Ok(table) => (table, ExitCode::SUCCESS),
             Err(why) => (why, ExitCode::FAILURE),
         };
-        println!("{}", told.trim_end());
+        told.trim_end().lines().for_each(|line| println!("{TOLD}{line}"));
         return code;
     }
     let done = match args[..] {

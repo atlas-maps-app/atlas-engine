@@ -1,0 +1,8 @@
+# From close by the first of the smaller copies is read instead of the image itself.
+file: shaders/globe.frag
+killed-by: -p e2e --test relief e2e_relief_gets_finer_level_after_level
+--- find
+textureLod(u_relief, a, 0.0).xy
+--- replace
+textureLod(u_relief, a, 1.0).xy
+--- end

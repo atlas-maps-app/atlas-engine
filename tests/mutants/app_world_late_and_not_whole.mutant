@@ -1,8 +1,0 @@
-# After a GPU that was late for it the first picture with land shows what happens to be there.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
---- find
-        let is_all = self.is_new || is_all;
---- replace
-        let is_all = core::mem::take(&mut self.is_new) || is_all;
---- end

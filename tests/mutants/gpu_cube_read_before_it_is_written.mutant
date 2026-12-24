@@ -1,0 +1,9 @@
+# Nothing says that what was copied has to be there before it is read. A CPU driver shows nothing of
+# that.
+file: crates/atlas_gpu/src/cube.rs
+killed-by: -p atlas_gpu --test cube e2e_copies_into_a_cube_are_ordered
+--- find
+[VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT]
+--- replace
+[0, 0]
+--- end

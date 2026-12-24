@@ -16,7 +16,7 @@ use atlas_globe::MAX_TIER;
 use atlas_window::Window;
 
 /// The parts that there are, a bit each, up to the newest one.
-const PARTS: u32 = 2 * Features::STARS.0 - 1;
+const PARTS: u32 = 2 * Features::BUILDINGS.0 - 1;
 
 /// Where the flight begins, and with which camera: where the options say, or where it was when the
 /// system ended the program.
@@ -68,7 +68,9 @@ mod tests {
     /// A part that is newer than what this file knows would make every flight begin anew.
     #[test]
     fn knows_every_part() {
-        let all = parse_args(["--window", "--aurora", "3"].map(String::from).into_iter(), false).expect("they are right").features.0;
+        // (Buildings are on as soon as somebody says where some are.)
+        let words = ["--window", "--aurora", "3", "--buildings", "FILE"];
+        let all = parse_args(words.map(String::from).into_iter(), false).expect("they are right").features.0;
         assert_eq!(all, PARTS, "all of them are on at first, and the newest is the last");
     }
 }

@@ -1,8 +1,0 @@
-# The same words of another buffer are taken to be read as well.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_nobody_writes_what_a_frame_in_flight_reads
---- find
-*user == ("descriptor set", set) && *needed == ("buffer", buffer);
---- replace
-*user == ("descriptor set", set) && needed.0 == "buffer" && buffer != 0;
---- end

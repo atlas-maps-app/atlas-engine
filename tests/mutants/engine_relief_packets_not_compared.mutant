@@ -1,0 +1,8 @@
+# Nobody looks whether a program reads the image that the frame speaks of.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test relief_life e2e_a_frame_with_relief_that_does_not_fit_is_refused
+--- find
+if !atlas_globe::has_relief_of(&packet.key, frame.relief) {
+--- replace
+if packet.push_len == 0 && !atlas_globe::has_relief_of(&packet.key, frame.relief) {
+--- end

@@ -1,0 +1,9 @@
+# A tier that there is not is taken for the best one, without a word.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_numbers_that_make_no_sense_are_refused
+--- find
+                if a.tier > MAX_TIER {
+--- replace
+                a.tier = a.tier.min(MAX_TIER);
+                if a.tier > MAX_TIER {
+--- end

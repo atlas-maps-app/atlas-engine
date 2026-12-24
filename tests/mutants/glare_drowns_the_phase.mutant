@@ -1,0 +1,9 @@
+# What is ten times as strong still looks ten times as bright: with eyes that are used to the night the dark side of the
+# Moon is as bright as a cloud by day.
+file: shaders/globe.vert
+killed-by: -p e2e --test glare e2e_the_moon_keeps_its_phase_and_outshines_every_planet
+--- find
+const float DAZZLES = 0.01;
+--- replace
+const float DAZZLES = 0.1;
+--- end

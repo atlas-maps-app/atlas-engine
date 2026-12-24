@@ -1,0 +1,8 @@
+# The pictures that light and shadow come with do not count as a flight: the program does not learn from them how
+# quick the GPU is, and the first flight begins with the lowest quality.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is
+--- find
+        let flying = flying || app.relief.is_some();
+--- replace
+--- end

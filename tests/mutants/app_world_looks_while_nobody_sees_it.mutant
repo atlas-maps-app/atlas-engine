@@ -1,8 +1,0 @@
-# A window that was hidden while a block was on its way looks 500 times a second whether more has come.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_app --lib nobody_looks_for_what_waits_for_a_picture
---- find
-_ if self.out > 0 => (self.since
---- replace
-_ if self.is_reading() => (self.since
---- end

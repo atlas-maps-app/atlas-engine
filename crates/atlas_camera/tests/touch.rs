@@ -621,22 +621,25 @@ fn e2e_touch_what_ends_a_gesture_ends_its_motion() {
     };
     // The system takes the finger away: that is no way to throw.
     let (mut hand, mut camera) = (Hand::default(), start);
+    assert!(!hand.holds());
     drag(&mut hand, &mut camera, 0);
     let there = camera;
+    assert!(hand.holds());
     hand.release();
-    assert!(hand.is_still());
+    assert!(hand.is_still() && !hand.holds());
     hand.step(&mut camera, UPRIGHT, 1.0);
     assert_eq!(camera, there);
     // Another finger stops the Earth where it is.
     drag(&mut hand, &mut camera, 0);
     hand.up(&mut camera, UPRIGHT, finger(0, (300.0, 100.0), 0.105));
-    assert!(!hand.is_still());
+    assert!(!hand.is_still() && !hand.holds(), "it goes on by itself");
     hand.step(&mut camera, UPRIGHT, TICK);
     let there = camera;
     hand.down(&mut camera, UPRIGHT, finger(1, (50.0, 600.0), 0.2));
     hand.step(&mut camera, UPRIGHT, TICK);
     assert_eq!(camera, there);
     assert!(hand.is_still(), "a finger that rests is no motion");
+    assert!(hand.holds(), "but it is there");
     hand.up(&mut camera, UPRIGHT, finger(1, (50.0, 600.0), 0.3));
     assert!(hand.is_still());
     // Of two fingers one is always the last. It does not throw what both have put there.

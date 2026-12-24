@@ -1,0 +1,8 @@
+# README has a number from another document, and nobody sees that it was counted anew there.
+file: xtask/src/claims.rs
+killed-by: -p xtask a_number_in_two_documents_is_the_one_that_was_counted
+--- find
+            (Some(said), Some(counted)) if said == counted => {}
+--- replace
+            (Some(said), Some(counted)) if said.min(counted) > 0 => {}
+--- end

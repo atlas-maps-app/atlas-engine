@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_land_that_fails_anywhere_leaves_nothing_behind
 --- find
-joined.and_then(|()| self.fit_land()).inspect_err(|_| self.drop_land())
+self.fit_land() }).inspect_err(|_| self.drop_land())
 --- replace
-joined.and_then(|()| self.fit_land())
+self.fit_land() })
 --- end

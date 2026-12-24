@@ -1,0 +1,8 @@
+# The slope to the north is where that to the east belongs, and the other way round.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
+--- find
+*slope = [east, north];
+--- replace
+*slope = [north, east];
+--- end

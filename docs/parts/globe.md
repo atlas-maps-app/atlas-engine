@@ -4,7 +4,8 @@ Renders the WGS84 ellipsoid exactly, per pixel, by ray casting in the
 fragment shader of one screen-covering triangle. No vertex buffers, no
 textures, no descriptor sets. (With [land](land.md) in the picture there is one, for the
 image that says how much of each pixel is land, and how much ice, and for the one that says how
-much of it [rivers and borders](lines.md) cover.)
+much of it [rivers and borders](lines.md) cover. And there is one for how steep the ground is, the
+only image that is read through a sampler, with [light and shadow on it](relief.md).)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -76,13 +77,18 @@ much of it [rivers and borders](lines.md) cover.)
   proportion, to 1 px at 1.4°.
 - **Surface.** One colour for the sea and lakes, one for land and one for ice, mixed by how
   much of the pixel each has. Without the land part all of it is sea. Rivers have the colour of
-  the sea and go over the land, but not over the ice. Borders come last, over the graticule, too.
+  the sea and go over the land, but not over the ice. Relief makes all of this lighter or darker. Then
+  the graticule goes over it, and borders come last.
+  The colours are numbers at the top of `shaders/globe.frag`, where they are drawn from, and the same are in
+  `crates/atlas_globe/src/lib.rs`, for the tests and for whoever is not a shader; the sea is in the tests'
+  model of the air once more (`tests/e2e/src/atmosphere_reference.rs`). Who changes one of them changes all
+  and compiles the shader anew. `e2e_colours_are_the_same_in_the_shader_and_in_the_engine` says which differ.
 - **Optional parts** in the same program, each with its own document:
-  [land and ice](land.md), [rivers and borders](lines.md), [atmosphere](atmosphere.md),
-  [aurora](aurora.md), [sun](sun.md), [Moon](moon.md), [planets](planets.md), [stars](stars.md) and
-  [dithering](output.md#dithering). Eighteen specialization constants switch them,
-  set their sample counts and choose the output. The driver gets the program without
-  the parts that are off ([spirv](spirv.md)).
+  [land and ice](land.md), [rivers and borders](lines.md), [relief](relief.md),
+  [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md), [Moon](moon.md),
+  [planets](planets.md), [stars](stars.md) and [dithering](output.md#dithering). Twenty
+  specialization constants switch them, set their sample counts, say how large an image is and choose
+  the output. The driver gets the program without the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
   the view is (`brightest`: at most 96 rays, 5 to 11 µs at dusk and by night, 0.1
   to 4 µs by day), whether the sun blinds in it
@@ -95,7 +101,8 @@ much of it [rivers and borders](lines.md) cover.)
 
 ## Budget (asserted by tests)
 
-Without land, whose budget is in [its own document](land.md#budget-asserted-by-tests):
+Without land and relief, whose budgets are in their own documents ([land](land.md#budget-asserted-by-tests),
+[relief](relief.md#budget-asserted-by-tests)):
 
 | per frame | value |
 |-----------|-------|

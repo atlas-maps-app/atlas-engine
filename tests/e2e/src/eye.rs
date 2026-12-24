@@ -25,6 +25,7 @@ pub struct Seen {
     /// goes from corner to corner.
     pub looks: DVec3,
     pub what: What,
+    pub kind: Kind,
     /// Which solid it is, in the order in which they were added.
     pub solid: usize,
 }
@@ -34,6 +35,16 @@ pub enum What {
     Wall,
     Roof,
     Floor,
+}
+
+/// What sort of face it is. A mesh knows less well which way a slope looks than it knows that of a wall, and even less
+/// which way a curved roof does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A wall, a floor or a flat roof.
+    Plain,
+    Slope,
+    Curved,
 }
 
 /// A face of a roof.
@@ -59,6 +70,8 @@ struct House {
     faces: Vec<Face>,
     /// Whether there is a face that does not look up.
     hangs_over: bool,
+    /// Of its roof.
+    kind: Kind,
 }
 
 /// Buildings on the Earth.
@@ -179,6 +192,16 @@ impl House {
         let faces: Vec<Face> = if faces.is_empty() { vec![Face::new(outline.clone(), vec![])] } else { each(faces).map(face).collect() };
         let area = |face: &Face| pairs(&face.ways[0]).map(|[a, b]| a[0] * b[1] - a[1] * b[0]).sum::<f64>();
         let hangs_over = faces.iter().any(|face| area(face) <= 0.0);
+        let kind = match (faces.iter().any(|face| !face.looks.is_empty()), faces.len() > 1 || !rises.is_empty()) {
+            (true, _) => Kind::Curved,
+            (false, is_sloped) => {
+                if is_sloped {
+                    Kind::Slope
+                } else {
+                    Kind::Plain
+                }
+            }
+        };
 
         let bottom = ground + f64::from(solid.bottom) / steps;
         let all = || faces.iter().flat_map(|face| face.ways.iter().flatten()).chain(outline.iter().flatten());
@@ -187,7 +210,7 @@ impl House {
         let low = [x, y, bottom];
         let middle = plane.to_world(DVec3::new(low[0] + high[0], low[1] + high[1], low[2] + high[2]) * 0.5);
         let walls = outline.iter().flat_map(|way| pairs(way)).collect();
-        Self { plane, middle, reach: 0.5 * length(less(high, low)) + 0.01, walls, bottom, faces, hangs_over }
+        Self { plane, middle, reach: 0.5 * length(less(high, low)) + 0.01, walls, bottom, faces, hangs_over, kind }
     }
 
     /// What of it a ray meets first, from `o` on in the direction `d`.
@@ -331,7 +354,8 @@ impl Town {
             let met = if house.hangs_over { house.meet_any(o, d) } else { house.meet(o, d) };
             if let Some((far, [x, y, z], what)) = met.filter(|met| first.is_none_or(|first| met.0 < first.far)) {
                 let looks = (plane.east * x + plane.north * y + plane.up * z).normalize();
-                first = Some(Seen { far, looks, what, solid });
+                let kind = if what == What::Roof { house.kind } else { Kind::Plain };
+                first = Some(Seen { far, looks, what, kind, solid });
             }
         }
         first

@@ -3,8 +3,8 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p atlas_engine a_program_that_cannot_be_cut_is_an_error
 --- find
-let vert = atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+let vert = atlas_spirv::cut(vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
 --- replace
-atlas_spirv::cut(&vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
-    let vert: &'r [u32] = alloc::boxed::Box::leak(alloc::boxed::Box::new(vert));
+atlas_spirv::cut(vert, settings, for_vert).map_err(GpuError::InvalidArgument)?;
+    let vert: &'r [u32] = Vec::leak(vert.to_vec());
 --- end

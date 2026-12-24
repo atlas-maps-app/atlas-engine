@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test names e2e_window_at_rest_shows_names_that_come_late
 --- find
-starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref())
+starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref())
 --- replace
-starry(land::present(wanted, earth.as_ref()), stars.as_ref())
+starry(land::present(wanted, land.as_ref()), stars.as_ref())
 --- end

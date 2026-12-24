@@ -37,7 +37,7 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 13] = [
+const EXPECTED: [(&str, &str, &str, &str); 14] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
@@ -45,6 +45,7 @@ const EXPECTED: [(&str, &str, &str, &str); 13] = [
     ("tests/e2e/tests/lines_life.rs", "e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_without_land_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/relief_life.rs", "e2e_relief_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/stars_life.rs", "e2e_stars_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/commands.rs", "e2e_a_surface_gets_the_colour_space_it_was_chosen_for", OTHER_FORMAT, OFFERED),
     (
@@ -300,7 +301,10 @@ fn on_small_devices(root: &Path, profiles: &Path, own: &Path, watch: &Watch) -> 
         let mut atlas = Command::new(&program);
         atlas.current_dir(root).args(options.split_whitespace());
         let in_light = options.ends_with(IN_LIGHT);
-        if !in_light {
+        if in_light {
+            // (Somebody has to want something of the program. It does not draw for nobody.)
+            atlas.arg("--measure");
+        } else {
             atlas.arg("--out").arg(&picture);
         }
         let (out, said) = watch.run(&mut atlas, layers, settings)?;

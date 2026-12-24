@@ -89,13 +89,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
      give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
      of it at a time and in how much room is judged by flights that anybody can repeat.
-   - 5c ✅ **Drawn from blocks.** Corners that come and go on the GPU, in slots of the same size,
-     and a coarser tile where the finer one is missing: the same picture as from the whole files, once
-     all of it is there.
-   - 5d ✅ **The program reads it** (`atlas --world`), on a thread of its own: a first picture that waits for
-     all that is in it, something coarser for whoever flies until a block is there, and a file that may go
-     bad and be good again.
-   - 5e ◻ **It ships** in place of the five files, and what will soon be in view is asked for before it is.
+   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
+     the GPU, a coarser block shown until the finer one is there.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -104,8 +99,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      that the globe's program reads in the same pass, so each pixel is lit once. Measured
      against looking up in the globe's program itself on which side of the coast a pixel
      is, and to be measured again on the first GPU (`docs/parts/land.md`).
-   - 6c ✅ **Lakes and ice on the land.** Three layers for which the same tiles are chosen
-     and that are counted in the same stencil, each with a switch of its own; measured against two
+   - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
+     and counted in the same stencil, each with a switch of its own; measured against two
      other ways to draw several kinds of area (`docs/parts/land.md`).
    - 6d ✅ **Lines on the ellipsoid.** Rivers and borders, as wide as they should be on the
      screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle
@@ -131,24 +126,32 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 8a ✅ **Heights in tiles.** The ground of the whole Earth with the floor of the sea, out of
      NOAA's ETOPO 2022: on the tiles of 6a without cracks, every level an average of the next finer
      one, each height within a promised error, read tile by tile (`docs/parts/heights.md`).
-   - 8b ◻ **Relief.** Light and shadow on the map as it is, out of one image of slopes: from the
-     upper left, as maps have it, and weaker on the floor of the sea than on land.
+   - 8b ✅ **Relief.** Light and shadow on the map as it is, out of one image of slopes on the faces of
+     a cube, which a pixel reads once, or four times from close by: from the upper left, as maps have it,
+     and weaker on the floor of the sea than on land. To be measured on the first GPU
+     (`docs/parts/relief.md`).
    - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
      to level, borders between levels that are closed exactly, the map on top of it, and depth, which
      buildings need as well. Of several ways to do that a phone has to say which is the quickest.
    - 8d ◻ **Over the ellipsoid.** The geoid EGM2008, of which up to 106 m are missing.
    - 8e ◻ **Finer ones.** Copernicus GLO-30, national LiDAR where licensed, in the world container.
-9. ◻ **Buildings and roads (the streets.gl port).** Assessed in
+9. ▶ **Buildings and roads (the streets.gl port).** Assessed in
    `docs/port/streets-gl.md`: a partial port. Its OSM tag rules and geometry
    builders (roofs, walls, road intersections, power lines) are rewritten in
    Rust on the globe; its flat Mercator world, desktop deferred renderer,
    elevation service, skeleton library and assets are not taken. Nine
    sub-increments from footprint prisms to far levels of detail, with its
    known problems (buildings on slopes, bridges, tunnels, building parts) as
-   acceptance tests. The geometry of buildings comes first, before anything
-   draws it (`docs/parts/buildings.md`), and is there: prisms, building parts,
-   roofs of all shapes that are often mapped, and a file with 23 bytes for a
-   building of Monaco and 8 for a house in a village. Drawing it comes next.
+   acceptance tests.
+   - 9a ✅ **The geometry of buildings** (`docs/parts/buildings.md`): prisms, building parts,
+     roofs of all shapes that are often mapped, and a file with 23 bytes for a
+     building of Monaco and 8 for a house in a village.
+   - 9b ✅ **Buildings that stand on the globe** (`docs/parts/houses.md`): those of one file, up to 5 km
+     away, in the light of sun, Moon and sky, behind each other by a depth buffer that is there only
+     while there is one in the picture (`docs/parts/depth.md`).
+   - 9c ◻ **From afar and from close by.** Levels of detail, tiles that come and go with the viewer,
+     what a phone says to all this, colours from the map, windows, shadows.
+   - 9d ◻ **On the ground**, once that has a surface (8c), and roads.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
@@ -179,6 +182,29 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
 - A pure-Rust SPIR-V emitter to replace the GLSL + `glslc` dev step, so
   shader permutations are generated in-process.
 - macOS/iOS bundle with the Vulkan loader and KosmicKrisp.
+
+## Not planned yet
+
+What a map is used for besides looking at it, and what a program owes the people who use it. None of this
+has a step above. It is here so that nobody takes it for forgotten, or for promised.
+
+- **Marking a place**, and coming back to it. A mark could be drawn as a name is, out of the same image of
+  letters. Where it is kept, and that it never leaves the device unasked, has to be thought about first.
+- **What is under a finger.** Which place on the Earth a pixel shows can be calculated exactly
+  (`atlas_geo::ray_ellipsoid`). What is there cannot be said yet: the tiles hold shapes without names. It
+  belongs after the layers of 6f, which have to bring them.
+- **One's own data on the map**: a track, a list of places, an area. It would come through the gate as all
+  else does, with limits. Lines and areas are cut into tiles by the assembler, which does not ship; for
+  something small the program could do without.
+- **Memory that the system wants back.** A phone asks for it all the time, and ends programs that give none. Some
+  parts can be given up whole today (`Engine::set_land(None)`), and what is in view will be read into a
+  fixed amount of memory (5c). To answer when the system asks belongs to 2e.
+- **Text for people who see badly**: letters as large as somebody has set them for the whole system, more
+  contrast, colours that can be told apart by those who see fewer of them, and a voice that reads what is in
+  view. Letters can be drawn in every size; what a picture has room for is chosen from their size as it is.
+  It belongs to 6f, where the map gets styles, and to 7b.
+- **Finding a place by its name, and a way from here to there.** The first could be done with the names
+  that are there. The second needs roads, and is a program of its own.
 
 ## The 100 GB budget
 

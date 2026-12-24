@@ -1,0 +1,7 @@
+# The programs that read the image stay when it goes.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test relief_life e2e_relief_and_land_come_and_go_in_any_order
+--- find
+        self.forget_programs(|c| atlas_globe::reads_relief(&c.key));
+--- replace
+--- end

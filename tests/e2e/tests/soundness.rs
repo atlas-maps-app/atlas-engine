@@ -571,10 +571,11 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         refused(what, packet);
     }
     // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without.
-    let samples_and_the_output = [2, 3, 4, 6, 9, 16];
-    assert_eq!(base.key.spec_len, 18, "is the new constant a switch?");
-    for word in (0..18).filter(|word| !samples_and_the_output.contains(word)) {
+    // packet says: with as many words as any program reads, and with points of light or without. (The last one says how wide
+    // the image of the ground's slopes is. An engine takes none but that of its own: `relief_life.rs`.)
+    let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19];
+    assert_eq!(base.key.spec_len, 20, "is the new constant a switch?");
+    for word in (0..20).filter(|word| !samples_and_the_output.contains(word)) {
         for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
             for value in [2, u32::MAX] {
                 let mut packet = base;
@@ -643,12 +644,17 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
                 for lines in [false, true] {
                     let pass = gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
                     assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines}");
+                    let pass = gpu.create_deep_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
+                    assert!(pass.is_err(), "a pass with depth, of format {not_a_format}, lines: {lines}");
                 }
+                assert!(gpu.create_deep_render_pass(not_a_format, PassEnd::CopySource).is_err(), "one of format {not_a_format}");
+                assert!(gpu.create_depth_images(16, 16, not_a_format).is_err(), "samples of format {not_a_format}");
             }
             for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
                 for lines in [false, true] {
                     assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines}");
                 }
+                assert!(gpu.create_depth_images(w, h, rgba).is_err(), "samples of {w}x{h}");
             }
             for bytes in [0, 3, 81, max_push + 4] {
                 for lines in [false, true] {
@@ -672,9 +678,12 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
+            assert!(gpu.create_deep_render_pass(rgba, PassEnd::Present).is_err(), "one with depth");
             for lines in [false, true] {
                 let pass = gpu.create_masked_render_pass(rgba, PassEnd::Present, lines);
                 assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines}");
+                let pass = gpu.create_deep_masked_render_pass(rgba, PassEnd::Present, lines);
+                assert!(pass.is_err(), "one with depth, lines: {lines}");
             }
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");
@@ -815,7 +824,7 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
         }
         carriers.extend(more);
     }
-    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc", "MaskImages", "Bindings"] {
+    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc", "MaskImages", "DepthImages", "Bindings"] {
         assert!(carriers.iter().any(|c| c == expected), "structure discovery is broken: {expected} is not seen as carrying handles");
     }
 
@@ -843,6 +852,12 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
     assert!(!fns.iter().any(|f| f.params.contains("spirv")), "a second way for SPIR-V into the driver");
     for name in TRUSTS_ITS_DATA.iter().chain(&["bind", "destroy_bindings", "destroy_mask_images", "create_masked_framebuffer"]) {
         assert!(fns.iter().any(|f| f.name == *name && f.is_unsafe), "{name} should be found, and unsafe");
+    }
+    for name in ["destroy_depth_images", "create_deep_framebuffer", "create_standing_pipeline"] {
+        assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
+    }
+    for name in ["check_depth", "create_depth_images", "create_deep_render_pass", "create_deep_masked_render_pass"] {
+        assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");
     }
     for name in ["create_screen_pipeline", "create_swapchain", "swapchain_images", "metal", "android"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");

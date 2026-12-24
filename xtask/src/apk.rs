@@ -7,6 +7,7 @@
 //!   assets/land.mosaic                      the land of the Earth,
 //!   assets/lakes.mosaic, ice.mosaic         and what is on it
 //!   assets/rivers.strokes, borders.strokes
+//!   assets/ground.heights                   how high it is, for light and shadow on it,
 //!   assets/places.names                     the names of countries, seas and towns,
 //!   assets/open_sans.letters, .txt          and the letters, with their licence
 //!   assets/stars.lights, .txt               the stars, and whose list they are from
@@ -412,6 +413,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
             "assets/ice.mosaic",
             "assets/rivers.strokes",
             "assets/borders.strokes",
+            "assets/ground.heights",
             "assets/places.names",
             "assets/open_sans.letters",
             "assets/open_sans.txt",

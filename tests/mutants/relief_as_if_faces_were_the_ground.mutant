@@ -1,0 +1,8 @@
+# A slope is worked out as if the face of the cube were the ground, which it is in its middle only.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
+--- find
+ - outward * (u * rise_across + v * rise_up);
+--- replace
+;
+--- end

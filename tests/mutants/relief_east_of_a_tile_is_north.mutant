@@ -1,0 +1,8 @@
+# Tiles come in an order in which the one that each is a quarter of is another one.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes tiles_come_from_the_coarse_ones_on
+--- find
+out.x |= (n >> (2 * digit) & 1) << digit;
+--- replace
+out.x |= (n >> (2 * digit) & 1) << (level - 1 - digit);
+--- end

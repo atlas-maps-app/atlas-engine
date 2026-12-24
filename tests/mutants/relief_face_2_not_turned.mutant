@@ -1,0 +1,8 @@
+# The third face is in the image as others are, but there Vulkan goes across where we go up.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes layers_are_the_faces_in_another_order
+--- find
+        2 => [y, x],
+--- replace
+        2 => [x, y],
+--- end

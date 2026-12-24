@@ -1,0 +1,8 @@
+# The houses go, and what they were drawn with stays.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test houses_life e2e_buildings_cost_what_they_say
+--- find
+self.forget_programs(|c| c.key.shader == atlas_houses::SHADER_ID);
+--- replace
+self.forget_programs(|c| c.key.shader == atlas_houses::SHADER_ID && c.last_used == 0);
+--- end

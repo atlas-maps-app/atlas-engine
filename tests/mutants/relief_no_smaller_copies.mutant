@@ -1,0 +1,8 @@
+# Nothing is smaller than the coarsest level. What is far away reads texels that nobody has written.
+file: crates/atlas_relief/src/lib.rs
+killed-by: -p atlas_relief --test slopes a_texel_says_how_steep_the_ground_is_there
+--- find
+if tile.level == 0 { CELLS.ilog2() + 1 } else { 1 }
+--- replace
+if tile.level == 0 { CELLS.ilog2() } else { 1 }
+--- end
