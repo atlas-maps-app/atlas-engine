@@ -2,7 +2,10 @@
 file: crates/atlas_app/src/lib.rs
 killed-by: -p atlas_app --test options e2e_numbers
 --- find
-if (least..=most).contains(&x) {
+    let (text, sign) = match text.strip_prefix('-') {
 --- replace
-if !(x < least || x > most) {
+    if let Some(none) = text.parse::<f64>().ok().filter(|number| !number.is_finite()) {
+        return Some(none);
+    }
+    let (text, sign) = match text.strip_prefix('-') {
 --- end

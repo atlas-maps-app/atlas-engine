@@ -1,0 +1,9 @@
+# Where the compiler makes other words of the shaders, planted bugs in them are judged all the same: a test
+# that fails for the other words counts as one that noticed the defect.
+file: xtask/src/main.rs
+killed-by: -p xtask a_machine_judges_the_mutants_that_it_can
+--- find
+m.file.starts_with("shaders/") && !same_words
+--- replace
+m.file.starts_with("shaders/") && !same_words && a_mac
+--- end
