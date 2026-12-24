@@ -1,8 +1,0 @@
-# When a wall begins to move, its corners go on along it as if it stood still.
-file: assembler/src/buildings/skeleton.rs
-killed-by: -p e2e --test skeleton walls_that_stand_still
---- find
-if nodes[c].is_none() && !begins && same.len()
---- replace
-if nodes[c].is_none() && same.len()
---- end

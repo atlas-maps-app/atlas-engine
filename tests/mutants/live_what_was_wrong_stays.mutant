@@ -1,0 +1,8 @@
+# Nobody was there once, and the program says so for as long as another copy of it brings the answers.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_two_copies_of_the_program_share_what_they_know
+--- find
+(Some(index), known.answered, None);
+--- replace
+(Some(index), known.answered, self.told.wrong.take());
+--- end

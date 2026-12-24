@@ -1,8 +1,0 @@
-# A wall that only begins at another one goes along it.
-file: assembler/src/buildings/outline.rs
-killed-by: -p atlas_assembler walls_that_go_along
---- find
-if is_near(begin) && is_near(end) {
---- replace
-if is_near(begin) || is_near(end) {
---- end

@@ -1,8 +1,0 @@
-# A yard is taken from the smallest building of the relation, wherever it is.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
---- find
-.filter(|(_, other)| other.holds(ring));
---- replace
-.filter(|(_, other)| other.holds(ring) || other.size() > 0.0);
---- end

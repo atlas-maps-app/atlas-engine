@@ -1,0 +1,9 @@
+# The program ended once while it wrote a file. What is left of that keeps it from ever writing it again.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_is_replaced
+--- find
+    gone(&beside)?;
+    let file
+--- replace
+    let file
+--- end

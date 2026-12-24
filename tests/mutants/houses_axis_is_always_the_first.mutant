@@ -1,8 +1,0 @@
-# A step is counted to the east, however steeply its direction goes up.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_solids_come_out
---- find
-let axis = usize::from(way[1].abs() > way[0].abs());
---- replace
-let axis = usize::from(way[0] == 0);
---- end

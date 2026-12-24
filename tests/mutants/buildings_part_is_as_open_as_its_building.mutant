@@ -1,8 +1,0 @@
-# A part with walls has none because it says as well that the building is a roof.
-file: assembler/src/buildings/heights.rs
-killed-by: -p atlas_assembler --lib buildings::heights
---- find
-contains(&part.or(building)?);
---- replace
-contains(&building.or(part)?);
---- end

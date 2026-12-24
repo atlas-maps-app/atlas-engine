@@ -1,0 +1,8 @@
+# A server says until when it has no time, and that counts as no time at all.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+.unwrap_or(u32::MAX)
+--- replace
+.unwrap_or(0)
+--- end

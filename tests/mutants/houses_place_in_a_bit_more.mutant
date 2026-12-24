@@ -1,8 +1,0 @@
-# A place that is the one before may be said in two bits more than it takes.
-file: crates/atlas_gate/src/buildings.rs
-killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_solids
---- find
-if bits > 0 && to.iter()
---- replace
-if bits > 1 && to.iter()
---- end

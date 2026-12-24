@@ -1,9 +1,0 @@
-# The walls of a building in pieces are as high as the roof on the first one wants it, and not the
-# highest.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test roofs e2e_a_building_in_pieces
---- find
-pieces.iter().map(rise).fold(0.0, f64::max);
---- replace
-pieces.first().map_or(0.0, rise);
---- end

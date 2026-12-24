@@ -1,8 +1,0 @@
-# A ridge goes on where there is no building below it.
-file: assembler/src/buildings/roofs.rs
-killed-by: -p e2e --test roofs e2e_any_outline
---- find
-if !is_wall && walks.iter().filter(|walk| holds(walk, middle)).count() % 2 == 1 {
---- replace
-if !is_wall {
---- end

@@ -1,9 +1,0 @@
-# A roof that goes down on the other side of its top as steeply as it went up has a ridge as well,
-# and the tower a gable.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_what_no_skeleton
---- find
-const RIDGE: [f64; 2] = [0.1, 0.3];
---- replace
-const RIDGE: [f64; 2] = [0.1, 1.3];
---- end

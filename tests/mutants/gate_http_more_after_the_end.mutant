@@ -1,0 +1,8 @@
+# What follows the content is passed over: the next answer, say, that somebody has slipped in.
+file: crates/atlas_gate/src/http.rs
+killed-by: -p atlas_gate --test http
+--- find
+    if there > length {
+--- replace
+    if there > length + HTTP_HEAD {
+--- end

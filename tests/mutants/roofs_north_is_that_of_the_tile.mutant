@@ -1,8 +1,0 @@
-# Near the poles a roof looks where the tile has its north, and not the building.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test roofs e2e_roofs_are_what
---- find
-*angle += north(tile, place);
---- replace
-*angle += north(tile, place).min(0.01);
---- end

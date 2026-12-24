@@ -1,8 +1,0 @@
-# Where two walls with a corner in common could be the end of a ridge, both of them are.
-file: assembler/src/buildings/hipped.rs
-killed-by: -p e2e --test slopes e2e_ridges_end
---- find
-ends.iter().filter(is_widest).copied().collect()
---- replace
-ends.iter().filter(|end| is_widest(end) || end.far > 0.0).copied().collect()
---- end

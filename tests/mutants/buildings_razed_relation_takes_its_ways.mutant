@@ -1,8 +1,0 @@
-# What is not there any more takes the building that stands in its place with it.
-file: assembler/src/buildings/gather.rs
-killed-by: -p e2e --test buildings e2e_a_relation_and_its_ways
---- find
-rings.filter(|_| !said.gone)
---- replace
-rings
---- end

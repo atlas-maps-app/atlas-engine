@@ -1,8 +1,0 @@
-# The tower of one outline of a relation takes from the other one what it says about itself.
-file: assembler/src/buildings.rs
-killed-by: -p e2e --test buildings e2e_a_part_takes_from_the_outline
---- find
-.filter(|(home, _)| *home == i)
---- replace
-.filter(|_| i < usize::MAX)
---- end
