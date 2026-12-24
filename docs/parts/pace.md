@@ -111,7 +111,7 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 | noise | up to 10 % more or less for each picture | guess |
 | something else comes in between | for 6 of 1,000 pictures, for 3 to 12 ms | guess |
 | the CPU | 0.5 ms to build a picture, 1 ms to record it | guess |
-| making a program for the GPU | 150 ms, the first time that a tier is drawn, with an aurora and without | guess. A reviewer reckons with 50 to 300 |
+| making a program for the GPU | 150 ms, the first time that a tier is drawn, with an aurora and without | guess. A reviewer reckons with 50 to 300. That a phone makes no others, in motion or at rest, is so in the engine ([gpu](gpu.md#one-program-for-a-whole-flight)) |
 | images | 3 | engine: so many on a phone, unless its display wants more. That none does is a guess |
 | the program goes on after a picture | when the GPU is done with the one before | source: [Android's way][ndk], unless it is told otherwise |
 | the display | takes one finished picture at a refresh, shows it from the next one on, and only then the image before it is free again | reckoned |
@@ -179,23 +179,6 @@ the crate together take 3 s of processor time. In the program: nothing.
 - **Rest at tier 3.** On the weak phone such a picture takes 0.4 s. It is in the way of a movement that
   begins meanwhile, and on a table the GPU works for a seventh of the time.
 
-## What a tier still says
-
-With the air out of [a table](atmosphere.md#the-table) all four tiers are the same program and the same picture, but for
-northern lights: a tier says how many samples these get. So
-
-- by day, and in every night without an oval in sight, the controller has nothing left to choose. It goes on, and it does
-  no harm: a pixel has no other price at another tier, and nobody sees one come or go. But it does no good either. A
-  picture that comes late at tier 3 comes as late at tier 0;
-- at rest the picture is the one in motion. Tier 3 no longer means a second at full load every three seconds, but where
-  northern lights are in sight;
-- under northern lights all is as it was.
-
-The phones above are reckoned with the march, for that is what a tier is about. With the table a pixel computes 218
-numbers for its air at every tier, instead of 1,231 to 7,147, and reads three texels. What the controller should choose
-next is how many pixels there are: the next step of the [frame builder](frame.md), and of this crate. Until then it stays
-as it is.
-
 ## Known flaws
 
 - It is a model. The GPU's clocks, the heat and the hiccups are guesses, and a real GPU has caches, tiles
@@ -206,5 +189,5 @@ as it is.
   0.1 s, so there the flight itself slows down.
 - An aurora over a camera at rest, which has a controller of its own, is not in it. Nor is the time that
   Android itself needs to bring a picture to the glass.
-- What the program does is said twice, in `fly.rs` and here. The test that compares them knows eleven lines
+- What the program does is said twice, in `fly.rs` and here. The test that compares them knows thirteen lines
   and an order, not what they mean.

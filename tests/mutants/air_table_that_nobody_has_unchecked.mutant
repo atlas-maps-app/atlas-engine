@@ -1,8 +1,0 @@
-# A program that reads a table is drawn with in a frame that has none, and the other way round.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
---- find
-if atlas_globe::reads_air_table(&packet.key) != frame.air.is_some() {
---- replace
-if false {
---- end

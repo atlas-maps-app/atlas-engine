@@ -218,6 +218,8 @@ fn the_program_still_does_what_the_model_does() {
         }
     };
     let share = format!("const GPU_SHARE: (f64, f64) = ({GPU_SHARE},");
+    // (Until 2026-12-24 the best picture came as soon as nothing moved: `if moving` stood where `if left > 0.0`
+    // stands now. A phone made programs for what was in sight, too, of which these phones knew nothing.)
     let moment = format!("const MOMENT: f64 = {MOMENT};");
     let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
     has(
@@ -230,6 +232,8 @@ fn the_program_still_does_what_the_model_does() {
             &first,
             "Adaptive::new(first, MAX_TIER)",
             "if left > 0.0 { quality[pace].tier() } else { MAX_TIER }",
+            "_ if better_follows => left,",
+            "in_motion: scene.in_motion || self.window.is_handheld(),",
             "quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));",
             "let work = stats.gpu_ns?.max(stats.cpu_build_ns + stats.cpu_record_ns);",
             "(stats.pipelines_created == 0).then_some((timed_tier?, work))",

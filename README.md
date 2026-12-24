@@ -77,8 +77,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
-  518 field types, 95 function signatures. The release binary has about 385 KB on a Mac (`ci` refuses one over
-  386 KB).
+  518 field types, 95 function signatures. The release binary has about 436 KB on a Mac (`ci` refuses one over
+  437 KB).
 
 **The data**
 
@@ -90,17 +90,23 @@ before relying on anything.
   [Open Sans](https://github.com/googlefonts/opensans), the stars of
   [Sky Map](https://github.com/sky-map-team/stardroid) and NOAA's
   [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
+- **[The Earth in one file](docs/parts/store.md)**: the five maps of the ground, 6.2 MB, as one of 2.3 MB that is read,
+  checked and unpacked in blocks of 16 KB. `atlas --world` has only those in memory that are in view. (What ships are
+  the five so far.)
 - **Not drawn yet**: [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1532 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3243 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1519 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3220 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
 
-It takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
+Programs for Macs with Apple silicon, for Linux and for Android phones come with every
+[release](https://github.com/atlas-maps-app/atlas-engine/releases) ([how they are made](docs/RELEASES.md)).
+
+To build it takes [Rust](https://rustup.rs) and a Vulkan driver, but no GPU.
 
 **On a Mac** every application that is made of Chromium has such a driver inside: Chrome and Edge, and many
 that are no browsers. This takes the first that it finds:
@@ -160,6 +166,7 @@ All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which n
 - [docs/DATA.md](docs/DATA.md): which open data the Earth is and will be made of, under which licences, and
   what of it fits into 100 GB.
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the choice of language.
+- [docs/RELEASES.md](docs/RELEASES.md): how programs are made for others, and what that may do.
 - [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine, as far as that can be said
   without one.
 - [docs/parts/](docs/parts): one document per part.

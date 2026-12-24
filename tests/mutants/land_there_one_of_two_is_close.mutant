@@ -1,0 +1,8 @@
+# A tile is drawn as coarse as the one beside it though they meet far away from the viewer.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_beside_the_viewer_no_two_levels_meet
+--- find
+is_close(*tile) && is_close(tiles[other].tile)
+--- replace
+(is_close(*tile) || is_close(tiles[other].tile))
+--- end

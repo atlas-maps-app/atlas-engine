@@ -24,7 +24,7 @@ use atlas_geo::names::Kind;
 use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
-use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
@@ -76,7 +76,6 @@ struct Picture {
 /// - By day at tier 0, which is for the cheapest phones, without one part after the other. The
 ///   difference is what that part costs.
 /// - At night, when a program has the most to do, without what else is in the sky.
-/// - By day and at night with the air out of a table, where a tier has no say in it but for northern lights.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 fn pictures() -> Vec<Picture> {
     let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
@@ -104,10 +103,6 @@ fn pictures() -> Vec<Picture> {
     for (what, parts) in [("the Moon", Features::MOON), ("planets and stars", POINTS), ("Moon, planets and stars", SKY)] {
         all.push(picture(format!("at night, tier 0, without {what}"), BY_DAY.with(Features::AURORA).without(parts), 0, SDR));
     }
-    let table = BY_DAY.with(Features::AIR_TABLE);
-    all.push(picture("by day, air from a table".into(), table, 0, SDR));
-    all.push(picture("by day, air from a table, without the Moon".into(), table.without(Features::MOON), 0, SDR));
-    all.push(picture("at night, tier 0, air from a table".into(), table.with(Features::AURORA), 0, SDR));
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
     all
@@ -167,7 +162,7 @@ impl Picture {
 pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
     if atlas_globe::reads_relief(&key) {
         let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[atlas_globe::RELIEF_HALF_WORD] = half.to_bits();
+        key.spec[key.spec_len as usize - 1] = half.to_bits();
     }
     key
 }
@@ -211,18 +206,11 @@ fn programs() -> Vec<Known> {
         let words = globe(&GLOBE_VERT, picture.key());
         match all.iter_mut().find(|known| known.words == words) {
             Some(known) => known.shared = true,
-            None => all.push(program(
-                &picture.name.replace(".frag", ".vert").replace(", tier 0", "").replace(", by day", ""),
-                VERTEX,
-                words,
-                false,
-            )),
+            None => all.push(program(&picture.name.replace(".frag", ".vert").replace(", by day, tier 0", ""), VERTEX, words, false)),
         }
     }
     all.extend(pictures().iter().map(|picture| program(&picture.name, FRAGMENT, globe(&GLOBE_FRAG, picture.key()), false)));
     all.extend([
-        program("air_table.vert", VERTEX, AIR_TABLE_VERT.to_vec(), false),
-        program("air_table.frag", FRAGMENT, AIR_TABLE_FRAG.to_vec(), false),
         program("land.vert", VERTEX, LAND_VERT.to_vec(), false),
         program("cover.vert", VERTEX, COVER_VERT.to_vec(), true),
         program("cover.frag, land alone", FRAGMENT, cover(paint::LAND_ALONE), false),

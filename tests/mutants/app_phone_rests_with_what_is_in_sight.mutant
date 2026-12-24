@@ -1,0 +1,9 @@
+# On a phone a rest has a program for what is in sight there, and nothing else. It is made when a finger has just
+# left, wherever something new has come into sight, and the next stroke waits for it.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_rest_makes_no_program
+--- find
+in_motion: scene.in_motion || self.window.is_handheld(),
+--- replace
+in_motion: scene.in_motion,
+--- end

@@ -1,0 +1,8 @@
+# A file that is longer than it says is taken.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --test world e2e_a_world_that_cannot_be_used_is_an_error
+--- find
+if world.bytes != bytes {
+--- replace
+if world.bytes > bytes {
+--- end

@@ -1,0 +1,8 @@
+# A layer of a version that nobody knows is taken for one that can be drawn.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
+--- find
+layer.name() == name && layer.is_known()
+--- replace
+layer.name() == name
+--- end

@@ -1,0 +1,14 @@
+# What one picture wanted is wanted in all that come.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_is_off_or_out_of_sight_is_not_read
+--- find
+        if self.last.replace(last) == Some(last) {
+            self.store.again()
+        } else {
+            self.store.begin()
+        }
+
+--- replace
+        self.last = Some(last);
+
+--- end

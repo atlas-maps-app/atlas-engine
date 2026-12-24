@@ -22,7 +22,7 @@ pub struct Cube {
     /// One for each set.
     samplers: [VkSampler; MAX_CUBE_SETS],
     pool: VkDescriptorPool,
-    pub(super) set_layout: VkDescriptorSetLayout,
+    set_layout: VkDescriptorSetLayout,
 }
 
 impl Cube {
@@ -109,7 +109,7 @@ impl Square {
 
 impl Gpu {
     /// The commands that only images with a sampler need, loaded when the first one is made.
-    pub(super) fn sampler_fns(&mut self) -> Result<SamplerFns, GpuError> {
+    fn sampler_fns(&mut self) -> Result<SamplerFns, GpuError> {
         if let Some(r) = self.r {
             return Ok(r);
         }

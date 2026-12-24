@@ -1,8 +1,0 @@
-# Where the sun stands straight above some place in the picture the columns end before that place.
-file: shaders/air.glsl
-killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
---- find
-sine >= near ? 1.0 : middle + swing, middle - swing
---- replace
-middle + swing, middle - swing
---- end

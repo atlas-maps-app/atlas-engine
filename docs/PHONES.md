@@ -25,9 +25,8 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | 3 | 14,931 | 275 to 467 | 375 to 640 | 167 to 283 |
 
 Since then a formula says how deep the air is on the way to the sun, where every step along the ray went there in 2 to 8 steps of its own
-([atmosphere](parts/atmosphere.md#the-way-to-the-sun)). Of the numbers in the table the air had 1,402, 2,674, 4,868 and 15,236 when it came, and 1,231,
-1,927, 2,971 and 7,147 with the formula. Now a pixel finds its air in [a small table](parts/atmosphere.md#the-table) that is filled before the picture: 218
-numbers and three reads, in every tier. So the table says 589 now, 11 to 18 cycles in the example (r).
+([atmosphere](parts/atmosphere.md#the-way-to-the-sun)). Of the numbers in the table the air had 1,402, 2,674, 4,868 and 15,236 when it came, and has 1,231,
+1,927, 2,971 and 7,147 now.
 
 ## In short
 
@@ -48,7 +47,6 @@ numbers and three reads, in every tier. So the table says 589 now, 11 to 18 cycl
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
 | 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
 | 2026-12-24 | a formula in place of the steps towards the sun ([atmosphere](parts/atmosphere.md#the-way-to-the-sun)), and a better picture in every tier | tier 0: 1,848 numbers worked out for a pixel by day, without the Moon; tier 3: 15,682 | 1,677; 7,593 |
-| 2026-12-24 | the air of a picture out of [a small table](parts/atmosphere.md#the-table), and a better picture than in any tier | tier 0: 1,677 numbers; tier 3: 7,593 | 664 and three reads, in every tier; and 13.5 million for the table when somebody moves, as much as 13,300 pixels save at tier 0 |
 
 ## Findings, the most important first
 
@@ -65,16 +63,14 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Measure:** `gpu_ns` at each tier, from 10 km up towards the horizon, in Android's [fixed performance
      mode](https://developer.android.com/games/optimize/adpf/fixed-performance-mode). Without a phone Arm's [offline compiler][moc] tells the cycles, and
      so do [Mesa's compilers](#what-compilers-say).
-   - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
-     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left.
+   - **Since:** nothing steps towards the sun any more. A formula, and no table, says how deep the air is there. The steps along the ray are what is left.
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
    - **Remedy:** the best tier that by the controller's times takes less than, say, 100 ms. A new picture only when a pixel would change by a step: 0.01
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
-   - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that no stroke has to wait for it, and the first picture is a cheap one.
-     How often it is drawn at rest, and what that costs, is as it was. ([window](parts/window.md))
-     With the air out of a table tier 3 costs what tier 0 does, but where northern lights are in sight.
+   - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that fewer strokes have to wait for it, and the first picture is a cheap
+     one. How often it is drawn at rest, and what that costs, is as it was, but that nothing is drawn for the sun under a finger. ([window](parts/window.md))
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -269,10 +265,6 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 43 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 39 |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
-| `globe.frag` with air out of a table | 31 | @@T2@@ | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 27, where a ray's place in the table is worked out |
-| `globe.vert` with air out of a table | 31 | @@T1@@ | 12 numbers that say which ray is where in the table, and 8 more for that of the Moon's light |
-| `air_table.vert` | 21 | @@T3@@ | 16 numbers that say which texel is for which ray |
-| `air_table.frag` | 48 | @@T4@@ | at every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning, and what came together so far |
 | `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
@@ -309,8 +301,6 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | program | the half that says where a corner is | the other one | threads of the two on a G52, a G610 |
 |---|---:|---:|---:|
 | `globe.vert` | 25 | 23 | 2 + 2, 2 + 2 |
-| `globe.vert` with air out of a table | 25 | 43 | @@T5@@ |
-| `air_table.vert` | 8 | 21 | @@T6@@ |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
@@ -343,7 +333,7 @@ These GPUs draw in small tiles that stay on the chip. What leaves it costs bandw
 | GPU, driver | bug | here |
 |---|---|---|
 | PowerVR before 1.386.1368 | garbage if the swapchain's width is no multiple of 32 (P) | 720 and 1080 are none. Since: rounded down, the height with it ([drivers](DRIVERS.md#known-of-phones-drivers)) |
-| Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too ([lines](parts/lines.md#budget-asserted-by-tests)) |
+| Adreno | a pass in which nothing is drawn does not resolve (D) | None. Lines in sight without land were such a case. What paints the land runs then, too. And in a flight without lines in sight their part of the pass has a draw that covers nothing ([lines](parts/lines.md#budget-asserted-by-tests)) |
 | Adreno | `pow()` can crash the compiler (D) | None. The programs write `exp2(y * log2(x))`, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)). It costs the same: when it came, 24.46 cycles by day on a Mali-G52 instead of 24.50, and 2,018 instructions at night on an Adreno 618 instead of 2,017 |
 | Samsung Xclipse before 25 | `x == 0` on unsigned numbers goes wrong beside bit operations (D) | None. Three places in `land.vert` and `line.vert` ask for `x < 1u` now, and a test looks for others ([spirv](parts/spirv.md#tests)) |
 | Adreno 5xx | a descriptor set with nothing in it, between two others, crashes the driver (G) | None. There was one at every start, beside light and shadow on the ground, for programs without land or stars. A test looks at all that a start says to a driver ([drivers](DRIVERS.md#known-of-phones-drivers)) |

@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_frame::{Features, OutputMode};
-use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -191,6 +191,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
+    // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
+    ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
@@ -861,20 +863,22 @@ fn e2e_no_two_tests_have_cargo_run_the_same_program() {
 }
 
 /// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
-/// the build output. What it puts where every program of the machine may put something has the number of its process in
-/// its name.
+/// the build output, and so have the tests beside the code of a part. What it puts where every program of the machine may
+/// put something has the number of its process in its name.
 #[test]
 fn e2e_no_two_test_files_write_to_the_same_place() {
     let root = root();
     let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
     let mut numbered = 0;
-    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
+    let is_test = |file: &str| file.starts_with("tests/") || file.contains("/tests/");
+    for file in files(&root, &|f| f.ends_with(".rs") && (is_test(f) || f.contains("/src/"))) {
         let text = read(&root, &file);
         let tokens = lex(&text).unwrap();
         for i in 1..tokens.len().saturating_sub(2) {
             let kind = match tokens[i].text {
                 _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
                 "artefacts" => "a folder",
+                _ if !is_test(&file) => continue,
                 "save" => "a picture",
                 "temp_dir" => "a folder for everybody",
                 _ => continue,
@@ -1413,11 +1417,135 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    assert_eq!(files(&theirs, &|_| true), WORKFLOWS.map(|(file, _)| file), "GitHub acts on everything that is there");
+    // (What makes a release is held to other things, below. It stands here between the others.)
+    let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
+    all.insert(2, RELEASE.0);
+    assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
+}
+
+/// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
+/// whether there may be a release, and two make the files, on four machines: none of them may do anything to the
+/// repository. The fourth may add a release. So it is the one that takes nothing out of this repository but a number
+/// and a text, and starts nothing that comes with it or out of it.
+const RELEASE: (&str, &[(&str, &str)]) = (
+    "workflows/release.yml",
+    &[
+        // Somebody of the project begins it by hand, and it asks them for nothing.
+        ("on workflow_dispatch", ""),
+        ("permissions", "{}"),
+        // Whatever fails here, there is no release.
+        ("jobs ready runs-on", "ubuntu-24.04"),
+        ("jobs ready timeout-minutes", "5"),
+        ("jobs ready steps run", "git init -q ."),
+        ("jobs ready steps run", FETCH),
+        ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
+        ("jobs ready steps run", VERSION),
+        ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
+        ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
+        ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
+        (
+            "jobs ready steps run",
+            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
+             --json databaseId --jq length)\"",
+        ),
+        ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
+        ("jobs programs needs", "ready"),
+        ("jobs programs strategy matrix include machine", "macos-26"),
+        // (The browser that is on these machines brings SwiftShader with it.)
+        (
+            "jobs programs strategy matrix include driver",
+            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Libraries/\
+             libvk_swiftshader.dylib",
+        ),
+        ("jobs programs strategy matrix include machine", "ubuntu-24.04"),
+        ("jobs programs strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs programs strategy matrix include machine", "ubuntu-24.04-arm"),
+        ("jobs programs strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+        ("jobs programs runs-on", "${{ matrix.machine }}"),
+        ("jobs programs timeout-minutes", "30"),
+        ("jobs programs env ATLAS_VK_LIB", "${{ matrix.driver }}"),
+        ("jobs programs steps run", "git init -q ."),
+        ("jobs programs steps run", FETCH),
+        ("jobs programs steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs programs steps run", "rustc --version"),
+        ("jobs programs steps if", "runner.os == 'Linux'"),
+        ("jobs programs steps run", "sudo apt-get update -qq"),
+        ("jobs programs steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
+        ("jobs programs steps run", "dpkg-query --show mesa-vulkan-drivers"),
+        ("jobs programs steps run", "cargo run -q -p xtask -- release --out files"),
+        ("jobs programs steps uses", KEEP),
+        ("jobs programs steps with name", "${{ matrix.machine }}"),
+        ("jobs programs steps with path", "files"),
+        ("jobs programs steps with if-no-files-found", "error"),
+        ("jobs phone needs", "ready"),
+        ("jobs phone runs-on", "ubuntu-24.04"),
+        ("jobs phone timeout-minutes", "30"),
+        ("jobs phone steps run", "git init -q ."),
+        ("jobs phone steps run", FETCH),
+        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs phone steps run", "rustc --version"),
+        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
+        ("jobs phone steps run", "cargo run -q -p xtask -- release --phone --out files"),
+        ("jobs phone steps uses", KEEP),
+        ("jobs phone steps with path", "files"),
+        ("jobs phone steps with if-no-files-found", "error"),
+        ("jobs publish needs", "[programs, phone]"),
+        ("jobs publish runs-on", "ubuntu-24.04"),
+        ("jobs publish timeout-minutes", "10"),
+        // Here, and nowhere else.
+        ("jobs publish permissions contents", "write"),
+        ("jobs publish steps run", "git init -q ."),
+        ("jobs publish steps run", FETCH),
+        ("jobs publish steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs publish steps uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"),
+        ("jobs publish steps with path", "files"),
+        ("jobs publish steps with merge-multiple", "true"),
+        ("jobs publish steps env GH_TOKEN", "${{ github.token }}"),
+        ("jobs publish steps run", VERSION),
+        ("jobs publish steps run", "sha256sum files/*"),
+        ("jobs publish steps run", "test \"$(ls files | grep -c \"^atlas-$version-\")\" -eq 4 || { echo \"not four files\"; exit 1; }"),
+        (
+            "jobs publish steps run",
+            "gh release create \"v$version\" files/* --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
+             --title \"Atlas $version\" --notes-file \"docs/releases/$version.md\"",
+        ),
+    ],
+);
+const FETCH: &str = "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"";
+const VERSION: &str = r#"version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)""#;
+/// A step of GitHub's own: there is no other way for a file from one of its machines to the next. It is named by the
+/// hash of what it was when it was looked at, so nobody can put something else in its place.
+const KEEP: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
+
+/// Nobody but the last job of a release may write anything, and nothing happens there or before that is not listed.
+#[test]
+fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
+    let (file, all) = RELEASE;
+    let text = read(&root().join(".github"), file);
+    let problems = workflow_problems(&text, all);
+    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
+    // (The list above is as good as whoever changes it. This does not depend on it.)
+    let last = text.find("\n  publish:\n").expect("the last job");
+    assert_eq!(text.matches("write").count(), 1, "{file}: something else may write");
+    assert!(text.find("contents: write").is_some_and(|at| at > last), "{file}: another job may write");
+    let words: Vec<_> = text[last..].split_whitespace().collect();
+    let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
+    assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
+    let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
+    assert_eq!(foreign.len(), 3);
+    for step in foreign {
+        let (name, hash) = step.split_once('@').expect("a name and a hash");
+        assert!(name.starts_with("actions/") && hash.split(' ').next().is_some_and(|hash| hash.len() == 40), "{step}");
+    }
+    // What is published says what it is, and what is wrong with it.
+    let version = env!("CARGO_PKG_VERSION");
+    let notes = read(&root(), &format!("docs/releases/{version}.md"));
+    assert!(notes.contains("known"), "docs/releases/{version}.md does not say what is known to be wrong");
 }
 
 #[test]
@@ -1652,26 +1780,10 @@ const PARTS: &[Part] = &[
         certain: &[glsl::LOG2],
         settings: &[19],
     },
-    // It looks up what the atmosphere works out otherwise ([`INSTEAD`]). (That the images are not even named
-    // without it: `e2e_no_program_asks_for_an_image_that_it_does_not_look_at`.)
-    Part {
-        name: "table of the air",
-        feature: Features::AIR_TABLE,
-        switch: 20,
-        within: Some(0),
-        output: OutputMode::LinearHdr,
-        calls: &[],
-        certain: &[],
-        settings: &[],
-    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
 const TOGETHER: &[(u32, u32)] = &[(0, 14)];
-/// A part that does in its own way what the part does that it is within, by their switches: with it on, that
-/// one's way is gone, and nobody reads the setting that comes third. (That is how many steps there are along a ray. How
-/// many there are to the sun is still asked, for the light on the ground.)
-const INSTEAD: &[(u32, u32, u32)] = &[(20, 0, 2)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1711,13 +1823,6 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             ((one, other), shared)
         })
         .collect();
-    // What a part takes the place of, whatever else is on.
-    let replaced = |switch: u32| -> BTreeSet<_> {
-        let with = |on: u32| switches.iter().map(|other| (*other, if *other == switch { on } else { 1 })).collect::<Vec<_>>();
-        reachable(&with(0)).blocks().difference(reachable(&with(1)).blocks()).copied().collect()
-    };
-    let instead: Vec<((u32, u32), BTreeSet<_>)> = INSTEAD.iter().map(|&(one, other, _)| ((one, other), replaced(one))).collect();
-    assert!(instead.iter().all(|(_, blocks)| !blocks.is_empty()), "a part that is to take the place of something");
     for part in PARTS {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
@@ -1733,14 +1838,13 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
                 others.chain([(part.switch, on)]).collect()
             };
             let (off, on) = (reachable(&with(0)), reachable(&with(1)));
-            let is_on = |switch: u32| with(0).contains(&(switch, 1));
             for &setting in part.settings {
-                let own_way = !INSTEAD.iter().any(|(one, other, its)| (*other, *its) == (part.switch, setting) && is_on(*one));
                 assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
-                assert_eq!(on.reads_constant(setting), own_way, "{}: setting {setting} is read with the part on", part.name);
+                assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
             }
             let vanishing: BTreeSet<_> = on.blocks().difference(off.blocks()).copied().collect();
-            let mut expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
+            let is_on = |switch: u32| with(0).contains(&(switch, 1));
+            let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
                 let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
                 let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
@@ -1748,17 +1852,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             } else {
                 BTreeSet::new()
             };
-            for ((one, within), blocks) in &instead {
-                if is_on(*one) && (is_on(*within) || part.switch == *within) {
-                    expected.retain(|block| !blocks.contains(block));
-                }
-            }
             assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {:?}", part.name, with(1));
-            // And what is there only without it.
-            let back: BTreeSet<_> = off.blocks().difference(on.blocks()).copied().collect();
-            let replaced = instead.iter().find(|((one, within), _)| *one == part.switch && is_on(*within));
-            let replaced = replaced.map(|(_, blocks)| off.blocks().intersection(blocks).copied().collect()).unwrap_or_default();
-            assert_eq!(back, replaced, "{}: what is there in its place: {:?}", part.name, with(0));
         }
 
         // Its calls, with every other part off but the one it is a part of.
@@ -1810,11 +1904,9 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 13] = [
+    let programs: [(&str, &[u32], usize); 11] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
-        ("air_table.vert", &AIR_TABLE_VERT, 0),
-        ("air_table.frag", &AIR_TABLE_FRAG, 0),
         ("land.vert", &LAND_VERT, 0),
         ("cover.vert", &COVER_VERT, 0),
         ("cover.frag", &COVER_FRAG, 0),
@@ -1825,9 +1917,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
     ];
-    // (A .glsl is a part of some of them.)
-    let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
-    let sources = files.filter(|file| file.extension().is_none_or(|kind| kind != "glsl")).count();
+    let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");
     for (name, words, arc_cosines) in programs {
         let module = Module::parse(words).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1937,19 +2027,13 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
 /// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
-///
-/// Out of a table (`docs/parts/atmosphere.md`, "The table") the same air takes 76 less and no loop, in every tier. With the
-/// Moon it is 45 less: its light in the air is in a table of its own, and they are for the nights on which one sees that.
-const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
     (Features::ATMOSPHERE, 335, 1),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 259, 0),
     (Features::ALL, 429, 1),
-    (Features::ALL.with(Features::AIR_TABLE), 353, 0),
     (Features::AURORA, 637, 2),
     (Features::ALL.with(Features::AURORA), 989, 3),
-    (Features::ALL.with(Features::AURORA).with(Features::AIR_TABLE), 913, 2),
     (Features::SUN, 120, 0),
     (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
     (Features::LAND, 91, 0),
@@ -1971,7 +2055,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
     ),
     (Features::MOON, 217, 2),
     (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
-    (Features::ATMOSPHERE.with(Features::MOON).with(Features::AIR_TABLE), 460, 2),
     (Features::RELIEF, 186, 0),
     (
         Features::ALL
@@ -2013,36 +2096,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 28] = [
         1382,
         5,
     ),
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::AURORA)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        1324,
-        4,
-    ),
-    // By day.
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        764,
-        2,
-    ),
 ];
 
 /// Instructions and loops of the shipped program that can run with these parts
@@ -2066,7 +2119,6 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
         (18, on(Features::RELIEF)),
-        (20, on(Features::AIR_TABLE)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

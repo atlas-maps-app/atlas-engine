@@ -20,7 +20,7 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, of what shows here. There is no land but where a test
 /// says so.
-const BARE: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 const NAMES: Features = BARE.with(Features::NAMES);
 
 /// The program over Europe, without the land that comes with it.

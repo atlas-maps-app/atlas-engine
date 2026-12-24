@@ -1,0 +1,9 @@
+# What a command buffer read before it was recorded anew is taken to be read by it still.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_nobody_writes_what_a_frame_in_flight_reads
+--- find
+        self.sets.retain(|(c, ..)| *c != command);
+        self.reads.retain(|(c, ..)| *c != command);
+--- replace
+        self.sets.retain(|(c, ..)| *c != command);
+--- end

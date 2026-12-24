@@ -62,9 +62,15 @@ engine may outlive the window.
   A time counts only if its frame was drawn with the present tier. The GPU's program draws all that
   is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier. Until then it is the tier
-  that motion has, and so it is for the very first picture. A picture at the best tier takes a GPU many
-  times as long: who begins to move, or strokes again, does not have to wait for one that nobody would have
-  looked at. A finger that lies on the screen holds it back as well, until 0.3 s after it has left.
+  that motion has, and so it is for the very first picture and whenever the system wants another one. A
+  picture at the best tier takes a GPU many times as long: who begins to move, or strokes again, does not
+  have to wait for one that nobody would have looked at. A finger that lies on the screen holds it back as
+  well, until 0.3 s after it has left, however long that takes. If it comes when the best picture is on
+  show already, that stays, and as long as the finger lies there no other is drawn only because the sun has
+  moved. (The title says the tier of the flight for up to a second longer.)
+- **Over northern lights there is no such rest**, for they move. As long as they are in sight a still camera
+  has the tier that their own controller finds, and [the program of a
+  flight](gpu.md#one-program-for-a-whole-flight).
 - **After a pause** (asleep, or the window being dragged) the flight and the eyes
   go on from where they were: a round never counts for more than 0.1 s.
 
@@ -203,6 +209,13 @@ The tests need somebody logged in at the screen, but the screen may be locked.
   evenings, watched from the ground up to 12 km, by up to 3.4 times within 12
   seconds, in nine out of ten by less than 1.21 times. The eyes follow within a
   second or two.
+- **A sunset seen from orbit goes back and forth between the best tier and that of a flight.** The light goes
+  by up to 4 % in a second there, the eyes let 2 % pass, and while they follow the picture counts as moving.
+  Calculated for a still camera 400 km up, in the ten minutes around it: 33 times, 27 s in all. From 1,000 km
+  8 times and 36 s, from 11 km never. It would end on a quick GPU if the second counted for the eyes that the
+  program sleeps between two looks. But then the light would go in steps of 4 % each second, from 1,000 km of
+  7 %, and on the weak one of the [computed phones](pace.md) 7 of 35 times would be left. Nobody has watched
+  either.
 - The exposure is made for the sun's light. The aurora, the brightest thing in
   the night, does not lower it, so a great storm (Kp 9) is overexposed.
 - No gamepad, no key bindings to change, no menu bar. Command-Q and Command-W

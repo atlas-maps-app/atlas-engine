@@ -27,7 +27,7 @@ const HAS_WINDOWS: bool = cfg!(all(target_os = "macos", target_arch = "aarch64")
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, but for the aurora, which does
 /// not show by day.
-const PARTS: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
 
 /// How the program flies, as documented: 0.8 altitudes per second, following
 /// the ground.
@@ -156,8 +156,9 @@ fn e2e_window_shows_the_flight_that_was_flown() {
     }
 }
 
-/// At rest the program draws one frame, at the best tier, and then sleeps. In
-/// motion it draws, and when the keys are let go it comes to rest again.
+/// At rest the program draws one frame as in flight, a moment later one at the best tier, and then it
+/// sleeps. (Here the tier is given. So both would be the same, and there is one.) In motion it draws, and
+/// when the keys are let go it comes to rest again.
 #[test]
 fn e2e_window_draws_only_when_something_changes() {
     let _gpu = gpu_lock();
