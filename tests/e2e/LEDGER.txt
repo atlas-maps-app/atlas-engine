@@ -1681,3 +1681,4 @@ tests/e2e/src/lib.rs::<helpers> @ 3a58bdbbd4a6c893
 tests/e2e/src/registers.rs::<helpers> @ 320d13e5a7915562
 tests/e2e/tests/registers.rs::<helpers> @ 9ec3b49c3fcce2eb
 tests/e2e/tests/rules.rs::<helpers> @ fbf928590686555e
+tests/e2e/tests/aurora.rs::e2e_aurora_is_as_tall_from_far_away @ 7134e1506fc950d4
