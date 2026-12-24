@@ -1,0 +1,8 @@
+# What the last start has brought is on the disk, and is not shown.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_what_was_kept_is_shown_without_asking
+--- find
+if known.answered > self.told.answered || self.told.answered > now {
+--- replace
+if self.told.answered > now {
+--- end

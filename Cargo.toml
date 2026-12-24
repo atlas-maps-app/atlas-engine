@@ -59,6 +59,10 @@ strip = "symbols"
 opt-level = "z"
 strip = "symbols"
 
+# What is asked of others, once an hour.
+[profile.release.package.atlas_live]
+opt-level = "z"
+
 # The window, which is asked once a frame what has happened.
 [profile.release.package.atlas_window]
 opt-level = "z"

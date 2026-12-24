@@ -1,0 +1,8 @@
+# A file can say that nobody is to be asked before the year 3000.
+file: crates/atlas_gate/src/kept.rs
+killed-by: -p atlas_gate --test kept
+--- find
+!(0..=LONGEST).contains(&again.saturating_sub(asked))
+--- replace
+again < asked
+--- end
