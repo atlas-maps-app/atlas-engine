@@ -160,11 +160,12 @@ impl Stage {
         assert_eq!(want.differs_from(activity), "", "what people see at rest");
     }
 
-    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others.)
+    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others. In many
+    /// steps: if all of this has to stand still for a while then only one of them is over.)
     fn rests(&self) {
         for _ in 0..100 {
             let before = counts();
-            std::thread::sleep(6 * A_MOMENT);
+            (0..60).for_each(|_| std::thread::sleep(A_MOMENT / 10));
             if calls(&before, "vkQueuePresentKHR") == 0 {
                 return;
             }
@@ -1201,11 +1202,13 @@ fn e2e_on_android_the_log_has_every_request_if_somebody_asks() {
 fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
     const MADE: &str = "vkCreateGraphicsPipelines";
     let _gpu = on_android();
-    let stage = Stage::with(STILL, shipped());
+    // (Somewhere where there are names in the picture.)
+    let stage = Stage::with(&format!("{STILL} --lat 46 --lon 8 --alt 8e5"), shipped());
     let activity = stage.launch();
     let before = counts();
     activity.open(UPRIGHT);
     within("the first picture", || stage.said("the first picture is on its way") > 0);
+    within("names", || stage.said("makes a program: what draws names") > 0);
     stage.rests();
     let (log, made) = (stage.phone.log(), calls(&before, MADE) as usize);
     assert!(log[0].starts_with("on a Nobody Stand-in (paper) with Android 14"), "{log:#?}");
@@ -2088,7 +2091,7 @@ fn e2e_on_android_measuring_ends_if_no_picture_comes() {
 
 /// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
 /// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
-/// measured with the best ones that are left.
+/// measured with the best ones that are left. One picture alone that something has held up is no reason for that.
 #[test]
 fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     let _gpu = on_android();
@@ -2104,6 +2107,10 @@ fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
         images.more(1);
     }
     within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
+    // Of the next line, over Europe, the first of the two that count. Together they take more than half a second for each.
+    images.more(3);
+    within("the next line", || calls(&before, "vkQueuePresentKHR") == 13 && vulkan::somebody_waits());
+    std::thread::sleep(Duration::from_millis(1300));
     drop(images);
     within("it ends by itself", || activity.life().finishing);
     let rows = table(&stage.phone.log());

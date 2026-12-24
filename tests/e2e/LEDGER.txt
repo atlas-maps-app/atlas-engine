@@ -2556,3 +2556,6 @@ crates/atlas_globe/src/lib.rs::a_program_says_what_it_draws @ d98025d9c781e6fe
 crates/atlas_window/tests/android.rs::e2e_activity_ends_when_the_program_does @ c1df4c9d146c0d6a
 crates/atlas_android/tests/program.rs::<helpers> @ 16159f0a3ac44086
 crates/atlas_gpu/tests/cube.rs::<helpers> @ ee82fa3fbc5eab6a
+crates/atlas_android/tests/program.rs::e2e_on_android_the_log_names_every_program_before_it_is_made @ 90d22d1cbaf43b9c
+crates/atlas_android/tests/program.rs::e2e_on_android_what_takes_too_long_is_not_measured_better @ 60d3ccd38866cf97
+crates/atlas_android/tests/program.rs::<helpers> @ 64ab2e860cef8cab
