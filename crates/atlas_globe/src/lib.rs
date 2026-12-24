@@ -28,8 +28,8 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 20 in globe.frag, 0, 8 and 14 to 18 in globe.vert).
-pub const SPEC_WORDS: usize = 21;
+/// Number of specialization constants (`constant_id` 0 to 15, 18 and 19 in globe.frag, 0, 8 and 14 to 18 in globe.vert).
+pub const SPEC_WORDS: usize = 20;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
@@ -39,8 +39,6 @@ pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
 pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];
 pub const BORDER_COLOR: [f64; 3] = [0.900, 0.350, 0.100];
-pub const ROAD_COLOR: [f64; 3] = [0.420, 0.400, 0.360];
-pub const MOTORWAY_COLOR: [f64; 3] = [0.800, 0.560, 0.200];
 pub const GRATICULE_COLOR: [f64; 3] = [0.90, 0.90, 0.90];
 pub const GRATICULE_OPACITY: f64 = 0.6;
 pub const GRATICULE_STEP_DEG: f64 = 10.0;
@@ -95,9 +93,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     spec[8] = features.contains(Features::SUN) as u32;
     spec[9] = if dither { output.steps() } else { 1 };
     spec[LAND_WORD] = features.contains(Features::LAND) as u32;
-    for (word, part) in
-        [(ICE_WORD, Features::ICE), (RIVERS_WORD, Features::RIVERS), (BORDERS_WORD, Features::BORDERS), (ROADS_WORD, Features::ROADS)]
-    {
+    for (word, part) in [(ICE_WORD, Features::ICE), (RIVERS_WORD, Features::RIVERS), (BORDERS_WORD, Features::BORDERS)] {
         spec[word] = features.contains(Features::LAND.with(part)) as u32;
     }
     spec[MOON_WORD] = features.contains(Features::MOON) as u32;
@@ -133,11 +129,11 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twenty-one specialization constants");
+        return Err("the globe program takes twenty specialization constants");
     }
     let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
-    let [others @ .., faintest, stars, relief, _, roads] = others;
-    if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads].iter().chain(&others).any(|switch| *switch > 1) {
+    let [others @ .., faintest, stars, relief, _] = others;
+    if [atmosphere, graticule, aurora, dither, sun, stars, relief].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
@@ -187,8 +183,6 @@ const STARS_WORD: usize = 17;
 /// that they come from, as an `f32`.
 const RELIEF_WORD: usize = 18;
 const RELIEF_HALF_WORD: usize = 19;
-/// And the switch for roads.
-const ROADS_WORD: usize = 20;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
@@ -219,7 +213,6 @@ pub fn reads_lines(key: &PipelineKey, line: Line) -> bool {
     let word = match line {
         Line::Rivers => RIVERS_WORD,
         Line::Borders => BORDERS_WORD,
-        Line::Roads => ROADS_WORD,
     };
     key.shader == SHADER_ID && key.spec[word] == 1
 }
@@ -249,7 +242,7 @@ const AHEAD: f64 = 2.0;
 ///
 /// This is the single place where the globe narrows `f64` to `f32` (but for the
 /// Moon, `moon::Moon::pack` and `moon::pack_moonlight`, and for points of light,
-/// `points::pack`). The camera is expressed
+/// `points::emit`). The camera is expressed
 /// in "unit space" (ECEF scaled so the ellipsoid is the unit sphere) and the
 /// cancellation-prone term `|o|² − 1` is computed here in `f64`, so the shader's
 /// ray/ellipsoid intersection stays within a metre from the surface up to 1000 km
@@ -353,10 +346,7 @@ pub fn emit_with(
         packet.add_push_f32(&pack_moonlight(view, place, output));
     }
     if draws_points(&packet.key) {
-        // This one is the whole picture: it has no light, or that of the Moon, for its glare.
-        let glare = moon.and_then(|(moon, _)| points::pack(view, &packet, &moon.light, true));
-        packet.push_len = POINTS_BYTES as u8 - 16;
-        packet.add_push_f32(&glare.unwrap_or_default());
+        packet.push_len = POINTS_BYTES as u8; // zeros: this one is the whole picture
     }
     frame.push(packet)
 }
@@ -499,7 +489,7 @@ mod tests {
     fn rivers_and_borders_have_switches_too() {
         let key = |features| pipeline_key(features, 2, OutputMode::SdrSrgb);
         for features in [Features::NONE, Features::ALL.with(Features::SUN)] {
-            for (line, word) in [(Line::Rivers, 12), (Line::Borders, 13), (Line::Roads, 20)] {
+            for (line, word) in [(Line::Rivers, 12), (Line::Borders, 13)] {
                 let with = |features: Features| key(features.with(line.feature()));
                 assert_eq!(with(features), key(features), "{line:?} on nothing");
                 for ground in [features.with(Features::LAND), features.with(Features::LAND).with(Features::ICE)] {
@@ -509,17 +499,17 @@ mod tests {
                     other.spec[word] = 0;
                     assert_eq!(other, without, "{line:?} changes something of the others");
                     let read = |key: &PipelineKey| Line::ALL.map(|other| reads_lines(key, other));
-                    assert_eq!((read(&without), read(&with)), ([false; 3], Line::ALL.map(|other| other == line)));
-                    assert_eq!(read(&PipelineKey { shader: SHADER_ID + 1, ..with }), [false; 3], "constants of another program");
+                    assert_eq!((read(&without), read(&with)), ([false; 2], Line::ALL.map(|other| other == line)));
+                    assert_eq!(read(&PipelineKey { shader: SHADER_ID + 1, ..with }), [false; 2], "constants of another program");
                 }
             }
         }
         let mut frame = Frame::new();
-        let all = Features::ALL.with(Features::LAND).with(Features::RIVERS).with(Features::BORDERS).with(Features::ROADS);
+        let all = Features::ALL.with(Features::LAND).with(Features::RIVERS).with(Features::BORDERS);
         emit(&mut frame, &view(), all, 2, OutputMode::SdrSrgb).unwrap();
         let packet = frame.packets()[0];
         assert_eq!((packet.key.spec[10..14].to_vec(), check_packet(&packet)), (vec![1, 0, 1, 1], Ok(())));
-        for word in [12, 13, 20] {
+        for word in [12, 13] {
             for neither in [2, u32::MAX] {
                 let mut packet = packet;
                 packet.key.spec[word] = neither;
@@ -538,14 +528,13 @@ mod tests {
                 frame.packets()[0]
             };
             let without = packet(0, features);
-            // (After these two there is only the switch for roads.)
-            assert_eq!(without.key.spec[RELIEF_WORD..], [0, 0, 0]);
+            assert_eq!(without.key.spec[RELIEF_WORD..], [0, 0]);
             // Off, or without an image, it leaves nothing behind.
             assert_eq!([packet(1024, features), packet(0, features.with(Features::RELIEF))], [without; 2]);
             assert!(!reads_relief(&without.key) && has_relief_of(&without.key, 0) && !has_relief_of(&without.key, 128));
             for (cells, half) in [(128, 64.0f32), (1024, 512.0), (4096, 2048.0)] {
                 let with = packet(cells, features.with(Features::RELIEF));
-                assert_eq!(with.key.spec[RELIEF_WORD..], [1, half.to_bits(), 0]);
+                assert_eq!(with.key.spec[RELIEF_WORD..], [1, half.to_bits()]);
                 let others = |packet: &DrawPacket| (packet.key.spec[..RELIEF_WORD].to_vec(), packet.push);
                 assert_eq!(others(&with), others(&without), "it changes nothing of the others");
                 assert!(reads_relief(&with.key) && has_relief_of(&with.key, cells) && check_packet(&with) == Ok(()));

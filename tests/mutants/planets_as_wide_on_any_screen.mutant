@@ -3,7 +3,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_a_point_of_light_stands_in_its_place_with_all_its_light
 --- find
-float fine = float(pc.look >> 24 & 127u) / 15.0;
+float fine = float(look >> 24) / 15.0;
 --- replace
 float fine = 1.0;
 --- end

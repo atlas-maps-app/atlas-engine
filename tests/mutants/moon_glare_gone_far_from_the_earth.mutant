@@ -1,9 +1,0 @@
-# How high the lit part of the Moon reaches is worked out for where it sets. From far away the way from the Earth's middle to the
-# line of sight is several times as long, that comes out as less than nothing, and the Moon has no glare high in the sky.
-file: shaders/globe.vert
-killed-by: -p e2e --test glare e2e_the_glare_of_the_moon_sets_with_it
---- find
-                    high = max(sine - abs(along), high);
---- replace
-                    high = sine - abs(along);
---- end

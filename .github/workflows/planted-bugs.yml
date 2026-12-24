@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_borders_left_out,app_names_left_out,app_roads_have_the_key_of_the_borders,app_roads_left_out,assembler_roads_are_seen_like_rivers,dither_switch_may_be_anything,engine_ice_stays_in_the_old_format,engine_in_motion_roads_are_not_expected,engine_lines_not_cut,engine_lines_of_a_land_without_any,engine_roads_in_an_image_of_two,engine_roads_of_a_land_without_any,globe_borders_end_at_the_coast,globe_borders_gone_in_hdr10,globe_borders_half_seen_in_sdr,globe_borders_half_seen_through_the_air,globe_borders_under_the_graticule,globe_motorways_under_roads,globe_roads_over_borders,globe_roads_switch_unchecked,gpu_lines_add_up,gpu_lines_borders_not_written,gpu_lines_image_not_asked_for,gpu_lines_kept_in_memory,gpu_lines_of_the_frame_before,gpu_lines_roads_not_written,gpu_mask_kept_after_nothing,land_borders_drawn_as_rivers,land_dashes_looked_for_everywhere,land_roads_chosen_like_rivers,land_roads_drawn_as_rivers,land_roads_may_be_dashes,line_ends_at_every_corner,line_motorways_are_roads,line_roads_are_seen_like_rivers,line_roads_as_wide_as_motorways,line_with_roads_every_line_is_one,phone_a_flight_with_relief_begins_anew,phone_a_flight_with_roads_begins_anew,registers_a_program_is_left_out,roads_begin_a_quarter_too_early,roads_ferries_are_roads,roads_from_levels_that_no_file_has,roads_motorways_look_like_others,stars_switch_unchecked,strokes_no_road_is_a_motorway,sun_switch_unchecked
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

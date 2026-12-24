@@ -1,8 +1,0 @@
-# Other roads are drawn over motorways.
-file: shaders/globe.frag
-killed-by: -p e2e --test roads e2e_what_is_over_what_where_lines_cross
---- find
-mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z)
---- replace
-mix(mix(albedo, MOTORWAY_COLOR, lines.z), ROAD_COLOR, lines.w)
---- end

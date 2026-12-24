@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test planets e2e_the_glare_of_a_light_comes_through_the_air_as_well
 --- find
-float over = most * (comes.x - enough);
+v_glare = vec4(color * comes * over,
 --- replace
-float over = most * (step(1e-9, comes.x) - enough);
+v_glare = vec4(color * over,
 --- end

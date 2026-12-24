@@ -1,8 +1,0 @@
-# The programs that draw lines keep what is for roads on a land that has none.
-file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test programs e2e_the_driver_gets_the_programs_of_the_land_as_they_are
---- find
-atlas_spirv::cut(&line_frag, &[has_roads as u32], &mut other)
---- replace
-atlas_spirv::cut(&line_frag, &[1], &mut other)
---- end

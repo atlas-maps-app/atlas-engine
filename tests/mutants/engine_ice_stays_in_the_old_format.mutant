@@ -8,8 +8,10 @@ killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_anoth
         let land_vert = packed::whole(&packed::LAND_VERT)?;
         let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
         let mut room = [0; COVER_FRAG.len()];
-        let (has_lines, has_roads) = (self.lines != LineImage::None, self.lines == LineImage::Four);
-        for (it, lines) in self.passes.iter_mut().zip([LineImage::None, self.lines]).take(1 + has_lines as usize) {
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
+            if lines && !self.has_lines {
+                break;
+            }
             it.pass = gpu.create_masked_render_pass(format, end, lines)?;
             let pass = it.pass;
             // SAFETY: the pass was just made, the layout is this layer's own. The
@@ -17,8 +19,7 @@ killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_anoth
             // Vulkan 1.1, and the device is no older; with any paint they are valid
             // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
             // use of the layout the push constants and the buffer at binding 0. What
-            // covers writes one number, and what draws lines four, in a pass with lines,
-            // whose image has the first two or all of them.
+            // covers writes one number, and what draws lines two, in a pass with lines.
             unsafe {
                 it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
                 let mut cover = |paint: f32, again| {
@@ -37,8 +38,10 @@ killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_anoth
         let land_vert = packed::whole(&packed::LAND_VERT)?;
         let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
         let mut room = [0; COVER_FRAG.len()];
-        let (has_lines, has_roads) = (self.lines != LineImage::None, self.lines == LineImage::Four);
-        for (it, lines) in self.passes.iter_mut().zip([LineImage::None, self.lines]).take(1 + has_lines as usize) {
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
+            if lines && !self.has_lines {
+                break;
+            }
             it.pass = gpu.create_masked_render_pass(format, end, lines)?;
             let pass = it.pass;
             // SAFETY: the pass was just made, the layout is this layer's own. The
@@ -46,8 +49,7 @@ killed-by: -p e2e --test land_life e2e_land_with_ice_moves_to_a_surface_of_anoth
             // Vulkan 1.1, and the device is no older; with any paint they are valid
             // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
             // use of the layout the push constants and the buffer at binding 0. What
-            // covers writes one number, and what draws lines four, in a pass with lines,
-            // whose image has the first two or all of them.
+            // covers writes one number, and what draws lines two, in a pass with lines.
             unsafe {
                 it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
                 let mut cover = |paint: f32, again| {

@@ -16,26 +16,15 @@ killed-by: -p e2e --test lines_anywhere e2e_lines_have_the_light_of_the_ground_o
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
         }
         if (F_LAND) {
-            if (F_ROADS ? true : F_BORDERS) { // over all that is drawn on the ground
-                vec4 lines = subpassLoad(u_lines);
-                if (F_ROADS) {
-                    albedo = mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z);
-                }
-                if (F_BORDERS) {
-                    albedo = mix(albedo, BORDER_COLOR, lines.y);
-                }
+            if (F_BORDERS) { // over all that is drawn on the ground
+                albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
             }
         }
+
 --- replace
         if (F_LAND) {
-            if (F_ROADS ? true : F_BORDERS) { // over all that is drawn on the ground
-                vec4 lines = subpassLoad(u_lines);
-                if (F_ROADS) {
-                    albedo = mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z);
-                }
-                if (F_BORDERS) {
-                    albedo = mix(albedo, BORDER_COLOR, lines.y);
-                }
+            if (F_BORDERS) { // over all that is drawn on the ground
+                albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
             }
         }
         if (F_GRATICULE) {
@@ -51,4 +40,5 @@ killed-by: -p e2e --test lines_anywhere e2e_lines_have_the_light_of_the_ground_o
             float line = clamp(1.5 - dist / w, 0.0, 1.0);
             albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
         }
+
 --- end

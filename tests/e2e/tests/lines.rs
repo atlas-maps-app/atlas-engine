@@ -6,15 +6,14 @@
 //! every level of tiles.
 #![forbid(unsafe_code)]
 
-use atlas_camera::Camera;
 use atlas_engine::Settings;
 use atlas_frame::{Features, Frame, Line, OutputMode, View};
 use atlas_geo::ray_ellipsoid;
 use atlas_globe::{ALBEDO, BORDER_COLOR, ICE_ALBEDO, LAND_ALBEDO};
 use e2e::land::{Pixels, World, engine_with, from, land_frame, made_up, shares_in, shoot_land};
 use e2e::lines::{
-    Apart, Courses, Found, LINES, Limits, all_land_with, draw, drawn_by_nobody, of_the_shipped, only, shipped_on_all_land, straight,
-    tile_of, toward, woven,
+    Apart, Courses, Found, LINES, Limits, all_land_with, draw, drawn_by_nobody, of_the_shipped, only, shipped_on_all_land, tile_of, toward,
+    woven,
 };
 use e2e::reference::screen_ray;
 use e2e::{Rng, gpu_lock};
@@ -102,33 +101,6 @@ fn e2e_lines_are_where_the_map_has_them() {
         }
     }
     found.within(Limits { stray: 100_000, usual: 0.07, share: 0.01, beside: 0.002, lost: (0.006, 0.8) }, 200_000);
-}
-
-/// The longest edges there are on each level, seen from anywhere, in a picture that is so high that a
-/// tile gets as large in it as in any. An edge is straight in space: its middle is under the ground, on
-/// the first level by 4.4 km, and seen from the side it is beside its place. So the shader raises it, at
-/// both ends as far over the ground as its middle is under it. (When it was raised for somebody far away as
-/// for one close by, rivers were 0.029 apart here and borders 0.037, 95 and 159 of their pixels showed
-/// nothing, and one was wrong by 0.50.)
-#[test]
-fn e2e_an_edge_is_in_its_place_on_every_level() {
-    let _gpu = gpu_lock();
-    let straight = straight();
-    let (mut rng, mut found, mut levels) = (Rng(0x1e7e1), Found::default(), 0);
-    let size = (480, 720);
-    let mut eng = engine_with(&straight.0, size);
-    for n in 0..120 {
-        let (place, height) = (straight.1[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(5.0, 7.3)));
-        let view = toward(&mut rng, place, height, size);
-        found.add(&mut eng, &view, straight, None, |frame| {
-            // (A tile says how many levels there are below its own.)
-            Line::ALL.iter().flat_map(|line| frame.lines_of(*line)).for_each(|tile| levels |= 1 << (tile.push[3] >> 4 & 15));
-            true
-        });
-    }
-    assert!(levels == (1 << 7) - 1, "tiles of every level: {levels:b}");
-    found.within(Limits { stray: 1_000_000, usual: 0.025, share: 0.001, beside: 0.0002, lost: (0.0006, 0.1) }, 30_000);
-    assert!(found.apart.iter().all(|apart| apart.worst < 0.36), "{:?}", found.apart);
 }
 
 /// What everybody can look up on another map: a river or a border goes through these places. The files
@@ -274,22 +246,15 @@ fn e2e_lines_come_and_grow_without_a_jump() {
 }
 
 /// Two views straight down to a place from as good as the same height, right above and right below every
-/// one at which a frame says something else about lines ([`changes_seen`]).
+/// one at which a frame says something else about lines in whole numbers: other tiles in the place of
+/// some (`true`), or only that one comes into the picture or leaves it, or has more lines or fewer.
 fn changes(world: &World, (lat, lon): (f64, f64), size: Pixels, density: f32) -> Vec<([View; 2], bool)> {
-    // (Through a lens that makes a tile as large as on a real screen: larger than the picture.)
+    // (Through a lens that makes a tile as large as on a real screen: larger than the picture. And in one
+    // that is larger on all sides, with pixels as large: what leaves the picture is still there.)
     let view = |height: f64, times: u32| {
         let lens = 2.0 * (f64::from(times) * 5.5f64.to_radians().tan()).atan().to_degrees();
         View { density, ..from(lat, lon, height, [0.0, -90.0, lens], (size.0 * times, size.1 * times)) }
     };
-    changes_seen(world, view, [100_000_000.0, 2.0])
-}
-
-/// Two views from as good as the same height, right above and right below every one between two at which a
-/// frame says something else about lines in whole numbers: other tiles in the place of some (`true`), or
-/// only that one comes into the picture or leaves it, or has more lines or fewer. `view` says what is seen
-/// from a height, or in a picture that is so many times larger on all sides, with pixels as large: what
-/// leaves the picture is still there.
-fn changes_seen(world: &World, view: impl Fn(f64, u32) -> View, [highest, lowest]: [f64; 2]) -> Vec<([View; 2], bool)> {
     let tiles = |view: View| {
         let frame = land_frame(&view, Some(world), Settings { features: LINES, tier: 0, output: OutputMode::LinearHdr });
         let of = |line: Line| frame.lines_of(line).iter().map(move |draw| (line as u32, draw));
@@ -303,8 +268,8 @@ fn changes_seen(world: &World, view: impl Fn(f64, u32) -> View, [highest, lowest
     };
     let look = |height: f64| (height, tiles(view(height, 1)));
     let mut found = Vec::new();
-    let mut above = look(highest);
-    while above.0 > lowest {
+    let mut above = look(100_000_000.0);
+    while above.0 > 2.0 {
         let mut below = look(0.95 * above.0);
         if above.1 == below.1 {
             above = below;
@@ -377,41 +342,6 @@ fn e2e_nothing_but_dashes_jumps_where_tiles_change() {
         assert!(replaced > 20 && unseen < 0.01, "{replaced} replaced, and {unseen} where none is");
         assert!(worst.iter().zip(limits).all(|(most, limit)| *most < limit), "{worst:?} of {limits:?}, dashes: {dashes}");
     }
-}
-
-/// A line that is straight is the same on every level: a coarser one has nothing to leave out. So what
-/// changes of it where tiles are replaced by their quarters is only how far its edges are beside their
-/// place, for an edge is straight in space and the ground is not. That is seen from the side, so these
-/// look at it aslant. No pixel changes by more than a quarter of what it shows of a line that covers it.
-/// (By 0.70 when an edge was raised for somebody far away as for one close by. And by 0.42 as long as its
-/// ends were not seen where the corners are: the middle of a pixel between a fine tile and a coarse one
-/// belonged to neither of them.)
-#[test]
-fn e2e_a_straight_line_stays_where_it_is_when_tiles_change() {
-    let _gpu = gpu_lock();
-    let (world, courses) = straight();
-    let size = (480, 720);
-    let mut eng = engine_with(world, size);
-    let (mut rng, mut most, mut replaced) = (Rng(0x57a1), [0.0f64; 2], 0);
-    for n in 0..8 {
-        let place = courses[n % 2].somewhere(&mut rng);
-        let view = |height: f64, times: u32| {
-            // From the same side at every height.
-            let view = toward(&mut Rng(0x57a2 + n as u64), place, height, (size.0 * times, size.1 * times));
-            let lens = 2.0 * (f64::from(times) * 22.5f64.to_radians().tan()).atan();
-            View { camera: Camera { fov_y: lens, ..view.camera }, ..view }
-        };
-        for (two, is_replaced) in changes_seen(world, view, [20_000_000.0, 20_000.0]) {
-            let [above, below] = two.map(|view| draw(&mut eng, &view, world, LINES).0);
-            let of_a_kind = changed(&above, &below, size);
-            if is_replaced {
-                replaced += 1;
-                most = [0, 1].map(|k| most[k].max(of_a_kind[k][4]));
-            }
-        }
-    }
-    println!("{replaced} replaced, at most {most:.4?} in a pixel");
-    assert!(replaced > 90 && most.iter().all(|most| *most < 0.26), "{replaced} replaced, {most:?} in a pixel");
 }
 
 /// Of rivers and of borders: how much two pictures differ, as a part of the picture and of what lines cover

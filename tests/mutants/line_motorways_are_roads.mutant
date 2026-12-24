@@ -1,8 +1,0 @@
-# A motorway is drawn into the number of the other roads, as wide as it should be.
-file: shaders/line.frag
-killed-by: -p e2e --test roads e2e_roads_cover_as_much_as_they_have_to
---- find
-o_covered = o_covered.zwxy;
---- replace
-o_covered = vec4(0.0, 0.0, 0.0, covered);
---- end

@@ -1,11 +1,11 @@
-//! The land that comes with the program, and what is on it, that is lakes, ice, rivers, borders
-//! and roads: where their files are, and the way in, which leads through the gate (`atlas_gate`).
+//! The land that comes with the program, and what is on it, that is lakes, ice, rivers and
+//! borders: where their files are, and the way in, which leads through the gate (`atlas_gate`).
 
 use crate::Args;
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_engine::Engine;
-use atlas_frame::Features;
+use atlas_frame::{Features, Layer, Line};
 use atlas_gate::Refused;
 use atlas_land::{Corners, Ground, Land, Lines, Unfit};
 use atlas_sys::Path;
@@ -17,12 +17,11 @@ use atlas_window::Shipped;
 pub const LARGEST: usize = 64 << 20;
 
 /// What there can be on the land: what it is called, and the file that comes with the program.
-const ON_THE_LAND: [(Features, &str, &str); 5] = [
+const ON_THE_LAND: [(Features, &str, &str); 4] = [
     (Features::LAKES, "lakes", "lakes.mosaic"),
     (Features::ICE, "ice", "ice.mosaic"),
     (Features::RIVERS, "rivers", "rivers.strokes"),
     (Features::BORDERS, "borders", "borders.strokes"),
-    (Features::ROADS, "roads", "roads.strokes"),
 ];
 
 /// What a part on the land is called. None: it is the land, or not on the ground.
@@ -40,7 +39,6 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
         (Features::ICE, &args.ice),
         (Features::RIVERS, &args.rivers),
         (Features::BORDERS, &args.borders),
-        (Features::ROADS, &args.roads),
     ];
     let is_named = files.iter().any(|(part, file)| features.contains(*part) && file.is_some());
     let given = load(args, features, Asked::ToStart).and_then(|loaded| {
@@ -59,7 +57,10 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
 
 /// The parts that are on, less those of the ground that are not there after all.
 pub fn present(features: Features, land: Option<&Land>) -> Features {
-    land.map_or(features.without(Features::LAND), |land| land.less_what_is_missing(features))
+    let Some(land) = land else { return features.without(Features::LAND) };
+    let areas = Layer::ALL.into_iter().filter(|layer| !land.has(*layer)).map(Layer::feature);
+    let lines = Line::ALL.into_iter().filter(|line| !land.has_line(*line)).map(Line::feature);
+    areas.chain(lines).fold(features, Features::without)
 }
 
 /// Why the files are read.
@@ -87,11 +88,9 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
     let mut ice = on_it.load(Features::ICE, atlas_gate::mosaic)?;
     let mut rivers = on_it.load(Features::RIVERS, atlas_gate::strokes)?;
     let mut borders = on_it.load(Features::BORDERS, atlas_gate::strokes)?;
-    let mut roads = on_it.load(Features::ROADS, atlas_gate::strokes)?;
     loop {
         let ground = Ground { land: &land, lakes: lakes.as_ref(), ice: ice.as_ref() };
-        let lines = Lines { rivers: rivers.as_ref(), borders: borders.as_ref(), roads: roads.as_ref() };
-        let Unfit { part, why } = match Land::with(ground, lines) {
+        let Unfit { part, why } = match Land::with(ground, Lines { rivers: rivers.as_ref(), borders: borders.as_ref() }) {
             Ok(all) => return Ok(Some(all)),
             Err(unfit) => unfit,
         };
@@ -101,7 +100,6 @@ pub fn load(args: &Args, features: Features, asked: Asked) -> Result<Option<(Lan
             Features::ICE => ice = None,
             Features::RIVERS => rivers = None,
             Features::BORDERS => borders = None,
-            Features::ROADS => roads = None,
             _ => return Err(format!("{path}: {why}")),
         }
         let file = on_it.path(part).unwrap_or_default();
@@ -123,8 +121,7 @@ impl OnTheLand<'_> {
             Features::LAKES => &self.args.lakes,
             Features::ICE => &self.args.ice,
             Features::RIVERS => &self.args.rivers,
-            Features::BORDERS => &self.args.borders,
-            _ => &self.args.roads,
+            _ => &self.args.borders,
         };
         (named, ON_THE_LAND.iter().find(|(on_it, ..)| *on_it == part).map_or("", |(.., own)| own))
     }

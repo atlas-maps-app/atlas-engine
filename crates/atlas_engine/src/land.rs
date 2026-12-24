@@ -9,20 +9,18 @@
 
 use super::*;
 use atlas_frame::{LAND_WORDS, TILE_WORDS};
-use atlas_gpu::{Bindings, LineImage, MaskImages};
-use atlas_land::shaders_gen::{COVER_FRAG, LINE_FRAG, LINE_VERT};
+use atlas_gpu::{Bindings, MaskImages};
+use atlas_land::shaders_gen::COVER_FRAG;
 use atlas_land::{Corners, paint};
 
 pub(crate) struct LandLayer {
     l: LayerFns,
     /// Which land it is: [`Corners::id`].
     id: u64,
-    /// How many corners there are, and whether some are of ice.
+    /// How many corners there are, and whether some are of ice, or of lines.
     count: u32,
     has_ice: bool,
-    /// What the image for lines has for every pixel, if some are of lines: how much of it rivers and borders
-    /// cover, and with roads how much motorways and others do.
-    lines: LineImage,
+    has_lines: bool,
     corners: HostBuffer,
     pub bindings: Bindings,
     /// What the passes were made for. Undefined while there are none.
@@ -63,18 +61,13 @@ impl MaskPass {
 impl LandLayer {
     /// Everything but what depends on the target's size ([`fit`](Self::fit)).
     pub fn new(gpu: &mut Gpu, corners: &Corners, format: u32, end: PassEnd) -> Result<Self, GpuError> {
-        let lines = match corners.has_lines() {
-            true if corners.has_line(Line::Roads) => LineImage::Four,
-            true => LineImage::Two,
-            false => LineImage::None,
-        };
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, corners.has_lines())?;
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: corners.id(),
             count: corners.words().len() as u32,
             has_ice: corners.has_ice(),
-            lines,
+            has_lines: corners.has_lines(),
             corners: HostBuffer::NULL,
             bindings,
             format: VK_FORMAT_UNDEFINED,
@@ -104,8 +97,10 @@ impl LandLayer {
         let land_vert = packed::whole(&packed::LAND_VERT)?;
         let (cover_vert, cover_frag) = (packed::whole(&packed::COVER_VERT)?, packed::whole(&packed::COVER_FRAG)?);
         let mut room = [0; COVER_FRAG.len()];
-        let (has_lines, has_roads) = (self.lines != LineImage::None, self.lines == LineImage::Four);
-        for (it, lines) in self.passes.iter_mut().zip([LineImage::None, self.lines]).take(1 + has_lines as usize) {
+        for (it, lines) in self.passes.iter_mut().zip([false, true]) {
+            if lines && !self.has_lines {
+                break;
+            }
             it.pass = gpu.create_masked_render_pass(format, end, lines)?;
             let pass = it.pass;
             // SAFETY: the pass was just made, the layout is this layer's own. The
@@ -113,8 +108,7 @@ impl LandLayer {
             // Vulkan 1.1, and the device is no older; with any paint they are valid
             // (`xtask shaders` asks `spirv-val`). They have an entry point `main` and
             // use of the layout the push constants and the buffer at binding 0. What
-            // covers writes one number, and what draws lines four, in a pass with lines,
-            // whose image has the first two or all of them.
+            // covers writes one number, and what draws lines two, in a pass with lines.
             unsafe {
                 it.counting = gpu.create_count_pipeline(&land_vert, layout, pass)?;
                 let mut cover = |paint: f32, again| {
@@ -126,12 +120,9 @@ impl LandLayer {
                     it.covering_first = cover(paint::LAND, true)?;
                     it.icing = cover(paint::ICE, false)?;
                 }
-                if lines != LineImage::None {
+                if lines {
                     let (line_vert, line_frag) = (packed::whole(&packed::LINE_VERT)?, packed::whole(&packed::LINE_FRAG)?);
-                    let (mut one, mut other) = ([0; LINE_VERT.len()], [0; LINE_FRAG.len()]);
-                    let vert = atlas_spirv::cut(&line_vert, &[has_roads as u32], &mut one).map_err(GpuError::InvalidArgument)?;
-                    let frag = atlas_spirv::cut(&line_frag, &[has_roads as u32], &mut other).map_err(GpuError::InvalidArgument)?;
-                    it.lining = gpu.create_line_pipeline(vert, frag, layout, pass, lines)?;
+                    it.lining = gpu.create_line_pipeline(&line_vert, &line_frag, layout, pass)?;
                 }
             }
         }
@@ -152,10 +143,10 @@ impl LandLayer {
     }
 
     fn make_images(&mut self, gpu: &mut Gpu, views: &[VkImageView], width: u32, height: u32) -> Result<(), GpuError> {
-        self.images = gpu.create_mask_images(width, height, self.lines)?;
+        self.images = gpu.create_mask_images(width, height, self.has_lines)?;
         // The pass without lines never hears of their image.
         let without = MaskImages { lines: atlas_gpu::Image::NULL, ..self.images };
-        for (it, images) in self.passes.iter_mut().zip([&without, &self.images]).take(1 + (self.lines != LineImage::None) as usize) {
+        for (it, images) in self.passes.iter_mut().zip([&without, &self.images]).take(1 + self.has_lines as usize) {
             for (framebuffer, view) in it.framebuffers.iter_mut().zip(views) {
                 // SAFETY: the layer's own pass, a view as the contract above says, and
                 // the images just made for this size.
@@ -231,12 +222,11 @@ impl LandLayer {
         if 3 * (corners + 2) + packets.max(3 * MAX_PACKETS as u64) + names::MAX_VERTICES > u64::from(u32::MAX) {
             return Err(GpuError::InvalidArgument("tiles with more corners than can be counted"));
         }
-        if !self.has_ice && frame.draws_ice() {
-            return Err(GpuError::InvalidArgument("ice, of a land without any"));
+        if !self.has_ice && !frame.tiles_of(Layer::Ice).is_empty() {
+            return Err(GpuError::InvalidArgument("tiles of ice, of a land without any"));
         }
-        let has_roads = frame.draws_lines_of(Line::Roads);
-        if self.lines == LineImage::None && frame.draws_lines() || self.lines != LineImage::Four && has_roads {
-            return Err(GpuError::InvalidArgument("lines, of a land without any"));
+        if !self.has_lines && frame.line_count() > 0 {
+            return Err(GpuError::InvalidArgument("tiles with lines, of a land without any"));
         }
         if self.passes[0].framebuffers[..images].iter().any(|framebuffer| framebuffer.is_null()) {
             return Err(GpuError::NoTarget);
@@ -273,8 +263,8 @@ impl LandLayer {
         stats: &mut FrameStats,
     ) {
         let layout = self.bindings.layout;
-        let draws_lines = frame.draws_lines();
-        let it = &self.passes[draws_lines as usize];
+        let has_lines = frame.line_count() > 0;
+        let it = &self.passes[has_lines as usize];
         let mut push = |from: usize, words: &[u32]| {
             let (from, bytes) = (4 * from as u32, size_of_val(words) as u32);
             stats.push_constant_bytes += bytes;
@@ -292,10 +282,10 @@ impl LandLayer {
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             // Lakes are counted together with the land, the other way round.
             let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-            let covering = if frame.draws_ice() { it.covering_first } else { it.covering };
+            let covering = if ice.is_empty() { it.covering } else { it.covering_first };
             // Once, after the first program: all of them have the same layout.
             let mut once = Some(shared);
-            // With no area in sight, what paints the land runs all the same, and paints nothing.
+            // With lines in sight and no area, what paints the land runs all the same, and paints nothing.
             // If nothing were drawn, this part of the pass might not hand on its samples, and the globe would
             // take anything for land: Adreno's drivers are known for that with a pass in which nothing is drawn
             // (`vulkan_add_work_to_empty_resolve_pass` in Dawn's list).
@@ -329,7 +319,7 @@ impl LandLayer {
             }
             to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
-            if frame.line_count() > 0 {
+            if has_lines {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, it.lining);
                 // (What `line.vert` draws of an edge depends on how large the picture is. Its triangles end
                 // close behind the picture's sides: where they are cut off there they are off by nothing.)
@@ -342,8 +332,6 @@ impl LandLayer {
                     stats.vertices += vertices;
                     stats.draw_calls += 1;
                 }
-            }
-            if draws_lines {
                 (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
             }
         }

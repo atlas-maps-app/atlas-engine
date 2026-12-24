@@ -1,8 +1,0 @@
-# The Earth goes round the sun as if there were no other planets, and no Moon: up to 30 seconds of arc off.
-file: crates/atlas_geo/src/sun.rs
-killed-by: -p atlas_geo --test sun sun_keeps_to_its_way_within_five_seconds_of_arc
---- find
-1.0e-8 * waves
---- replace
-0.0 * waves
---- end

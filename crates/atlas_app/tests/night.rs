@@ -250,11 +250,7 @@ fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     // nothing else to do drew 75 in this time and failed.)
     assert!(adapting.first_tier < 3, "a still picture's quality while everything changes:\n{out}");
     assert!(adapting.tier < 3 || adapting.frames > 30, "better all at once while everything changes:\n{out}");
-    // Then nothing moves any more: there is a picture as in flight, and a moment later the best one. (Until
-    // 2026-12-24 that was the only one. It takes a GPU many times as long, and whoever moves the camera
-    // meanwhile has to wait for it.)
-    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 2, "{out}");
-    assert_eq!((rested.first_tier, rested.tier), (2, 3), "{out}");
+    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 1 && rested.tier == 3, "{out}");
     assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
     // It wakes by itself once a second, unless there is always something else.
     assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");

@@ -3,7 +3,7 @@
 file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test lines_life e2e_the_image_of_the_lines_lives_inside_of_a_pass
 --- find
-            dependencyCount: if lines.is_there() { dependencies.len() } else { without_lines } as u32,
+            dependencyCount: if lines { dependencies.len() } else { without_lines } as u32,
 --- replace
-            dependencyCount: if lines.is_there() { dependencies.len() - 1 } else { without_lines } as u32,
+            dependencyCount: if lines { dependencies.len() - 1 } else { without_lines } as u32,
 --- end

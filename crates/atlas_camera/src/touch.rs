@@ -225,11 +225,6 @@ impl Hand {
         !self.moved && self.glide.is_none()
     }
 
-    /// At least one finger is on the picture, moving or not.
-    pub fn holds(&self) -> bool {
-        self.count > 0
-    }
-
     /// Moves `camera` to where the fingers want it, or lets `dt` seconds pass after the last one
     /// has let go.
     pub fn step(&mut self, camera: &mut Camera, view: View, dt: f64) {

@@ -160,11 +160,11 @@ impl Stage {
         assert_eq!(want.differs_from(activity), "", "what people see at rest");
     }
 
-    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others.)
+    /// Waits until nothing is drawn any more.
     fn rests(&self) {
         for _ in 0..100 {
             let before = counts();
-            std::thread::sleep(6 * A_MOMENT);
+            std::thread::sleep(3 * A_MOMENT);
             if calls(&before, "vkQueuePresentKHR") == 0 {
                 return;
             }
@@ -268,7 +268,7 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -782,36 +782,6 @@ fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
     stage.end(&activity);
 }
 
-/// They come with 85 pictures, or with more, and these are drawn as in flight. So by then the program knows how quick the
-/// GPU is: whoever puts a finger on the screen does not see the lowest quality.
-#[test]
-fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
-    let _gpu = on_android();
-    // (Its clock says that pictures take it no time to speak of. One tier more takes 30 of them.)
-    let _clock = change_reports(|report| {
-        if let Report::Device(device) = report {
-            device.limits.timestampPeriod *= 1.0e-3;
-        }
-    });
-    let mut files = shipped().split_off(5);
-    files.truncate(1);
-    let stage = Stage::with("--time 1.75e9 --exposure 1 --no-aurora --no-dither", files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
-    stage.rests();
-
-    let mut alone = Alone::new(UPRIGHT);
-    activity.inputs(vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)])]);
-    let (parts, view) = (Features::ALL.with(Features::RELIEF), seen_from(alone.camera, UPRIGHT, TIME));
-    let mut beside = Beside::with(parts);
-    let [lowest, better @ ..] = [0, 2, 3].map(|tier| beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), tier));
-    within("a better quality", || better.iter().any(|picture| picture.differs_from(&activity).is_empty()));
-    assert_ne!(lowest.differs_from(&activity), "", "one cannot be told from the other");
-    activity.input(alone.after(1.0).up(0, 6.0, 8.0));
-    stage.end(&activity);
-}
-
 /// And so do the stars. (What else shines at night needs no file.) If theirs cannot be read there are none,
 /// and the log says why.
 #[test]
@@ -1209,99 +1179,6 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
     }
 }
 
-/// The first picture is one as in flight. The best one takes the GPU many times as long, and its program has
-/// to be made first: so it comes when nothing has moved for a moment. A finger that lies on the screen may
-/// move at any time, so it waits until that has left. When the finger does move, nothing has to be made.
-#[test]
-fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
-    const MOMENT: Duration = Duration::from_millis(300);
-    let _gpu = on_android();
-    let mut beside = Beside::new();
-    let mut from =
-        |camera| [0, 3].map(|tier| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), tier));
-    let mut alone = Alone::new(UPRIGHT);
-    let [quick, best] = from(alone.camera);
-
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
-    let (activity, images) = (stage.launch(), vulkan::ration(0));
-    activity.open(UPRIGHT);
-    let first = |quick: &Picture, best: &Picture| {
-        let window = activity.life().window.expect("a window");
-        within("the first picture", || vulkan::shown(window).is_some());
-        assert_eq!(quick.differs_from(&activity), "", "the first picture\n{:#?}", stage.phone.log());
-        assert_ne!(best.differs_from(&activity), "", "one cannot be told from the other");
-    };
-    // It takes longer than such a moment. That is no rest: nobody has seen anything yet.
-    within("it is being drawn", vulkan::somebody_waits);
-    std::thread::sleep(MOMENT);
-    let begin = Instant::now();
-    images.more(1);
-    first(&quick, &best);
-    within("the next one is being drawn", vulkan::somebody_waits);
-    assert!(begin.elapsed() >= MOMENT, "the next one after {:?}", begin.elapsed());
-    images.more(1);
-    stage.shows(&activity, &best);
-    drop(images);
-
-    // The finger takes the ground along, and lies still.
-    let (down, moved) = (alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]));
-    let [quick_there, _] = from(alone.camera);
-    let before = counts();
-    activity.inputs(vec![down, moved]);
-    stage.shows(&activity, &quick_there);
-    stage.rests_with(&activity, &quick_there);
-    // It goes on, lies still again, and leaves. It may be back at once, and so the best one waits for a whole
-    // moment from then on.
-    let moved = alone.after(1.0).moved(&[(0, 2.0, 3.0)]);
-    let [quick_there, best_there] = from(alone.camera);
-    let images = vulkan::ration(1);
-    activity.input(moved);
-    stage.shows(&activity, &quick_there);
-    std::thread::sleep(MOMENT / 3);
-    let begin = Instant::now();
-    activity.input(alone.after(1.0).up(0, 2.0, 3.0));
-    within("the best one is being drawn", vulkan::somebody_waits);
-    assert!(begin.elapsed() >= MOMENT, "the best one after {:?}", begin.elapsed());
-    drop(images);
-    stage.shows(&activity, &best_there);
-    assert_eq!(calls(&before, "vkCreateGraphicsPipelines"), 0, "all of them were there");
-
-    // Whoever comes back from something else sees one soon as well.
-    activity.leave();
-    let images = vulkan::ration(1);
-    activity.come_back(UPRIGHT);
-    first(&quick_there, &best_there);
-    drop(images);
-    stage.rests_with(&activity, &best_there);
-    stage.end(&activity);
-}
-
-/// In flight one program of the GPU draws the ground, whatever comes into sight: the first picture has the program for all
-/// of it. Here somebody flies west from the sea between Iceland and Greenland, whose ice comes next, then the sea again,
-/// and then land with rivers and borders.
-#[test]
-fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
-    const MADE: &str = "vkCreateGraphicsPipelines";
-    let _gpu = on_android();
-    let options = "--time 1.75e9 --exposure 1 --tier 1 --no-aurora --lat 62 --lon -30 --pitch -50 --alt 3e5";
-    let mut ground = shipped();
-    ground.truncate(6);
-    let stage = Stage::with(options, ground);
-    let activity = stage.launch();
-    let begun = counts();
-    activity.open(UPRIGHT);
-    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
-    let first = counts();
-    assert!(calls(&begun, MADE) > 0);
-    let down = |key| Input::Key { code: code_from_key(key), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false };
-    activity.inputs(vec![down(Key::A), down(Key::Shift)]);
-    for pictures in [200, 400, 600] {
-        within("a flight", || calls(&first, "vkQueuePresentKHR") > pictures);
-    }
-    assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
-    stage.end(&activity);
-}
-
 /// A phone changes how often its display shows a picture, to save power or for a game, and what a picture
 /// may take changes with that. Of those that take the GPU 10 milliseconds there may be sixty in a second,
 /// and no better ones. If there are thirty there is time for the best, and if there are 120 not even for the
@@ -1569,7 +1446,7 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let settings = Settings { features: case.3, tier: case.2, output: OutputMode::SdrSrgb };
         build_frame_with(&mut frame, &view, &Scene { sky, land: Some(land), names, ..Scene::default() }, &settings).expect("a frame");
         let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-        let [rivers, borders] = [Line::Rivers, Line::Borders].map(|line| frame.lines_of(line));
+        let [rivers, borders] = Line::ALL.map(|line| frame.lines_of(line));
         let corners = [land, lakes, ice, rivers, borders].map(|tiles| tiles.iter().map(|tile| tile.count).sum());
         (corners, frame.drawn_names().len())
     };

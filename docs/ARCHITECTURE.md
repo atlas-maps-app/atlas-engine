@@ -9,7 +9,7 @@ atlas_geo       WGS84, sun, Moon, planets, stars, tiles       (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
 atlas_frame     frame vocabulary: packets, features, tiers    (no unsafe)
 atlas_globe     globe part: one draw, and one for each planet (no unsafe)
-atlas_land      land, lakes, ice, rivers, borders, roads      (no unsafe)
+atlas_land      land, lakes, ice, rivers, borders: tiles      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
@@ -36,7 +36,7 @@ tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later roads,
 terrain, buildings, ...) never see Vulkan: they turn a `View` into what a `Frame` holds, and say
 what their programs can execute. The engine executes it. It knows the four parts by name, and they
 have little in common. The globe is one draw whose program depends on the settings, and the same
@@ -45,11 +45,11 @@ stars. The land is many draws with up to five programs that never change, before
 of the pass of its own. Names are many draws with one program, after the globe, over what it has
 drawn. Relief draws nothing by itself: it is an image that the globe's program reads, and that the
 first frames fill. Lakes and ice came as more tiles of the same kind (`Layer`), rivers and borders as
-tiles of another kind (`Line`) that are chosen with them, and roads as more of those. A table of parts
-was meant to replace the names when the second one arrived, and then when a third one did. With four
-of them there is still nothing that such a table would say more shortly than the engine does with one
-file for each of the three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the
-memory of the stars (`stars.rs`).
+tiles of another kind (`Line`) that are chosen with them. A table of parts was meant to replace the
+names when the second one arrived, and then when a third one did. With four of them there is still
+nothing that such a table would say more shortly than the engine does with one file for each of the
+three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the memory of the stars
+(`stars.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of seven does not. The program has one file
@@ -131,10 +131,7 @@ Four levels, all in use:
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
 without land in the picture a frame is the one it always was, as one without ice, lines, names or relief
-is that of a world without any. While something moves, what is on the ground is an exception: what is out
-of sight may be in sight in the next picture, and to make another program for that takes a phone longer
-than many pictures. So one program draws all of it that is on, and the picture is the same
-([gpu](parts/gpu.md#one-program-for-a-whole-flight)).
+is that of a world without any.
 
 A build that leaves a part out entirely is not possible yet. A part that is a crate of
 its own, as the land is, could have a cargo feature in `atlas_engine` for that.

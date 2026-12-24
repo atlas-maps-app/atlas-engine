@@ -108,11 +108,10 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      be measured again on the first GPU (`docs/parts/lines.md`).
    - 6e ✅ **Names of countries and towns**, chosen anew for every frame from the view alone: none
      in the way of another, and none that comes or goes at once (`docs/parts/names.md`).
-   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`),
-     and roads as plain lines, out of a file that does not ship yet (`docs/parts/roads.md`). To
-     come: roads with edges, ferries, more kinds of area, names of rivers and mountains, styling, a
-     switch for each layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested
-     offline through the gate.
+   - 6f ▶ **Many layers.** Done: names of oceans, seas, bays and straits (`docs/parts/names.md`). To
+     come: roads, more kinds of area, names of rivers and mountains, styling, a switch for each
+     layer. Base data: OpenStreetMap via Overture / Overpass extracts, ingested offline through the
+     gate.
 7. **Text**, in steps.
    - 7a ✅ **Latin letters.** Outlines out of a TrueType file, through the gate; from them images of
      how far it is to the edge of the ink, for every size and every place between two pixels;

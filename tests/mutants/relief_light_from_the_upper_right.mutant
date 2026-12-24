@@ -2,7 +2,7 @@
 file: shaders/globe.vert
 killed-by: -p e2e --test relief e2e_the_ground_is_as_light_as_its_slope_says
 --- find
-(u * (up / wide.y) + r * (
+(above * (up / half_a_screen.y) + right * (
 --- replace
-(u * (up / wide.y) - r * (
+(above * (up / half_a_screen.y) - right * (
 --- end

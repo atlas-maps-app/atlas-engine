@@ -1,8 +1,0 @@
-# What is for cars alone gets the rank of any other road.
-file: xtask/src/roads.rs
-killed-by: -p xtask --bin xtask a_road_begins_on_the_level_that_the_table_says
---- find
-road_rank(self.quarters(), self.class == Class::Motorway)
---- replace
-road_rank(self.quarters(), self.class != Class::Motorway && self.class != Class::Road)
---- end
