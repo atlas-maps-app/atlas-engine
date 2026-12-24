@@ -1,8 +1,0 @@
-# Of several pauses the first one counts, however short.
-file: crates/atlas_gate/src/http.rs
-killed-by: -p atlas_gate --test http
---- find
-pause = pause.max(number(value, 10).map(|seconds| u32::try_from(seconds).unwrap_or(u32::MAX)));
---- replace
-pause = pause.or(number(value, 10).map(|seconds| u32::try_from(seconds).unwrap_or(u32::MAX)));
---- end

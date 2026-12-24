@@ -1,0 +1,15 @@
+# A way that no chain follows is passed over without a word if another chain comes behind it.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
+--- find
+                out.push(Item::Symbol(CHAIN, LEFT_OUT));
+                ways.at += 1;
+                coming = ways.next();
+            }
+            if let Some
+--- replace
+                ways.at += 1;
+                coming = ways.next();
+            }
+            if let Some
+--- end

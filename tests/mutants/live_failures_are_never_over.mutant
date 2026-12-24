@@ -1,8 +1,0 @@
-# After an answer the failures before it still count: the next one costs six hours.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_day_has_a_limit_of_its_own
---- find
-answered: now, failures: 0, answer: &answer, ..known });
---- replace
-answered: now, answer: &answer, ..known });
---- end

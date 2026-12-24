@@ -1,9 +1,0 @@
-# A guard goes to another thread, which gives back a lock that it never had. On some systems nothing
-# says so.
-file: crates/atlas_sys/src/thread.rs
-killed-by: -p atlas_sys --test thread a_guard_stays_on_its_thread
---- find
-    _on_one_thread: PhantomData<*const ()>,
---- replace
-    _on_one_thread: PhantomData<()>,
---- end

@@ -1,0 +1,8 @@
+# What the numbers of a block mean is taken to be the same in every kind of layer.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_layer_of_another_kind_keeps_nobody_from_the_others
+--- find
+&& (!self.is_known() || u64::from(extent.words)
+--- replace
+&& (u64::from(extent.words)
+--- end

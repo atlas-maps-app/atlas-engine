@@ -1,0 +1,8 @@
+# What was below a block that has gone is still wanted, and is ordered without it.
+file: crates/atlas_store/src/lib.rs
+killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
+--- find
+let link = held.as_ref().filter(|held| held.order == HERE)?.link;
+--- replace
+let link = held.as_ref()?.link;
+--- end

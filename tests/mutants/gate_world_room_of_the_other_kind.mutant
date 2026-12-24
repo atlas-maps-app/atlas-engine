@@ -1,0 +1,9 @@
+# A room lets in what is no larger than the largest block of either kind: with one for areas alone
+# a block of lines takes memory.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_room_is_for_what_it_was_made_for
+--- find
+let largest = [areas, lines];
+--- replace
+let largest = [both; 2];
+--- end

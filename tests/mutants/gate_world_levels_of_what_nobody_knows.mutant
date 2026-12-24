@@ -1,0 +1,9 @@
+# A layer of a kind that this program does not know may have no more levels than areas have: with
+# more, or without any, nobody can open the file.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_a_layer_of_another_kind_keeps_nobody_from_the_others
+--- find
+if layer.is_known() && !(1..
+--- replace
+if !(1..
+--- end

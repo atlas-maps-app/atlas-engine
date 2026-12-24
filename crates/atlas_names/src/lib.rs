@@ -6,15 +6,11 @@
 //!
 //! How they are chosen: `choice.rs`. How they are drawn: `shaders/name.vert`, `shaders/name.frag` and
 //! `docs/parts/names.md`.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
-
-extern crate alloc;
 
 mod choice;
 pub mod shaders_gen;
 
-use alloc::vec::Vec;
 use atlas_geo::names::{Kind, LONGEST};
 use atlas_geo::{WGS84_A, WGS84_B, geodetic_to_ecef};
 use atlas_math::DVec3;

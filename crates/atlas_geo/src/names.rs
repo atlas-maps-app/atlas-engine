@@ -2,7 +2,6 @@
 
 use crate::Place;
 use crate::strokes::LAST_RANK;
-use alloc::{string::String, vec::Vec};
 
 /// What has the name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

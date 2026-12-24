@@ -1,8 +1,0 @@
-# That something was written is enough. Where all that is written gets lost, every start asks.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_without_a_disk_nobody_is_asked
---- find
-let there = write_file(&self.file, &bytes).and_then(|()| read_file(&self.file, bytes.len()));
---- replace
-let there = write_file(&self.file, &bytes).map(|()| bytes.clone());
---- end

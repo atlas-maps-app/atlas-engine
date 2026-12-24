@@ -1,0 +1,8 @@
+# A line follows one of another rank, and gets that.
+file: assembler/src/world.rs
+killed-by: -p atlas_assembler --test world e2e_whatever_is_in_the_tiles_comes_out_as_it_went_in
+--- find
+above[*way].rank == chains[chain].rank && 
+--- replace
+above[*way].rank <= chains[chain].rank && 
+--- end

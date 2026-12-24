@@ -1,8 +1,0 @@
-# What another copy of the program has written down is not looked at: both ask.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_two_copies_of_the_program_share_what_they_know
---- find
-let mut known = kept(&file, about.name).unwrap_or_default();
---- replace
-let mut known = if self.quiet.end > 0 { Kept::default() } else { kept(&file, about.name).unwrap_or_default() };
---- end

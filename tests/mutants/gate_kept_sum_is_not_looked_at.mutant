@@ -1,8 +1,0 @@
-# Half a file is let in, with zeros where the rest should be.
-file: crates/atlas_gate/src/kept.rs
-killed-by: -p atlas_gate --test kept
---- find
-    if crc32(all) != u32::from_le_bytes(*sum) {
---- replace
-    if crc32(all) == 0 {
---- end

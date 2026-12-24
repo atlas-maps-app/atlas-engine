@@ -1,8 +1,0 @@
-# Whoever sets the clock back by a minute asks at once.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_back_counts_as_just_asked
---- find
-known = Kept { asked: now, again: now + later(about.period, chance), answered: known.answered.min(now), ..known };
---- replace
-known = Kept { asked: now, again: now, answered: known.answered.min(now), ..known };
---- end

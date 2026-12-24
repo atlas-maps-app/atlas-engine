@@ -1,8 +1,0 @@
-# All copies of the program that were started by the same news ask at the same time, hour by hour.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_year_has_at_most_24_questions_a_day
---- find
-    i64::from(seconds) + ((u64::from(seconds) / 5 * u64::from(chance)) >> 32) as i64
---- replace
-    i64::from(seconds) + i64::from(seconds.min(chance) / 10)
---- end

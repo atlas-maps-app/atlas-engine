@@ -14,16 +14,10 @@
 //!   needs. A valid file that uses more is refused as [`Why::Unsupported`].
 //!
 //! See `docs/parts/gate.md`.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-extern crate alloc;
-
 mod heights;
-mod http;
 mod inflate;
-mod kept;
-mod kp;
 mod letters;
 mod mosaic;
 mod names;
@@ -35,14 +29,12 @@ mod sums;
 mod table;
 pub mod tiff;
 mod typeface;
+mod world;
 mod zip;
 
 pub use heights::{Heights, Unpacked, Way};
-pub use http::{Answer, HTTP_HEAD, http};
 use inflate::DENSEST;
 pub use inflate::{Inflated, inflate, zlib};
-pub use kept::{KEPT, Kept, kept};
-pub use kp::{Kp, KpIndex, kp_index};
 pub use letters::letters;
 pub use mosaic::mosaic;
 pub use names::names;
@@ -50,6 +42,7 @@ pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_l
 pub use strokes::strokes;
 pub use table::{Row, table, table_without_breaks};
 pub use typeface::typeface;
+pub use world::{Below, Block, Content, Extent, Layer, Place, Room, World, world};
 pub use zip::unzip;
 
 /// Input that is not let in.

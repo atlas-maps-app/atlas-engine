@@ -1,0 +1,8 @@
+# What comes out of the file is looked at, but not whether it is what went in.
+file: xtask/src/world.rs
+killed-by: -p xtask what_comes_out_is_compared_with_what_went_in
+--- find
+        if !same(&read, i, all, k) {
+--- replace
+        if !same(&read, i, all, k) && file.is_empty() {
+--- end

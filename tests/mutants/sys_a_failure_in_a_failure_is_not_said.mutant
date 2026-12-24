@@ -1,8 +1,0 @@
-# The program fails while it says why it fails, and says nothing at all.
-file: crates/atlas_sys/src/start.rs
-killed-by: ships -p ends e2e_a_failure_says_what_and_where
---- find
-    if FAILED.fetch_add(1, Relaxed) < 2 {
---- replace
-    if FAILED.fetch_add(1, Relaxed) < 1 {
---- end

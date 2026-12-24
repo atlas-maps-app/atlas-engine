@@ -1,0 +1,8 @@
+# A block that has not been read to its end is called damaged.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_memory_for_a_block_is_bounded_by_the_caller
+--- find
+} else if bytes.len() != e.bytes as usize || bits > 8 * u64::from(e.bytes) {
+--- replace
+} else if bits > 8 * u64::from(e.bytes) {
+--- end

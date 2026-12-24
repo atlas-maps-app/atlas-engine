@@ -45,10 +45,6 @@ impl<'a> Reader<'a> {
         self.array().map(i16::from_be_bytes)
     }
 
-    pub fn i64(&mut self) -> Result<i64, Refused> {
-        self.array().map(i64::from_le_bytes)
-    }
-
     pub fn f64(&mut self) -> Result<f64, Refused> {
         self.array().map(f64::from_le_bytes)
     }

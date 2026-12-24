@@ -3,7 +3,6 @@
 ## Shape
 
 ```
-atlas_sys       asks the system: files, time, memory, threads, output, numbers
 atlas_math      f64 vectors, quaternions                      (no unsafe)
 atlas_geo       WGS84 ellipsoid, sun, places, areas, tiles    (no unsafe)
 atlas_camera    6-DoF free-fly camera in ECEF                 (no unsafe)
@@ -19,10 +18,9 @@ atlas_gpu       the only creator/destroyer of Vulkan objects
 atlas_engine    builds frames from parts, executes them, reports cost
 atlas_window    opens a window, reports input (macOS)
 atlas_gate      strict readers for data from outside          (no unsafe)
-atlas_ask       every request that may ever leave             (no unsafe)
-atlas_live      when one is made, and what is kept of it      (no unsafe)
+atlas_store     which blocks of the Earth are in memory       (no unsafe)
 atlas_png       screenshot writer                             (no unsafe)
-atlas_app       `atlas`: pictures, measurements, flying       (unsafe: `main` alone)
+atlas_app       `atlas`: pictures, measurements, flying       (no unsafe)
 assembler       makes the world's files; does not ship        (no unsafe)
 assets          what it made: land, lakes, ice, rivers, borders, heights, names, letters
 tests/e2e       edge-to-edge tests + f64 references          (no unsafe)
@@ -43,13 +41,7 @@ did. With three of them there is still nothing that such a table would say more 
 engine does with one file for each of the two that came later (`land.rs`, `names.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
-`e2e_unsafe_is_fenced` fails when a crate outside the list of six does not. The program has one file
-besides, `atlas_app/src/bin/atlas.rs`, where the system starts it: a `main` with C's types, and two
-functions that nothing calls, but that Rust's other libraries ask for.
-
-What ships does without Rust's standard library: every crate from `atlas_sys` to `atlas_app` is
-`no_std`, and what it needs of the system it has from `atlas_sys` (`docs/parts/sys.md` says why, and
-what that library did silently). Tests, the assembler and `xtask` have it.
+`e2e_unsafe_is_fenced` fails when a crate outside the list of five does not.
 
 ## One frame
 
@@ -179,8 +171,8 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers,
 limits set by the caller, a strict grammar per format, conversion to engine
 types. It works on bytes in memory and opens nothing. So far it takes files out
 of ZIP archives, areas, lines and points out of shapefiles, columns out of the tables beside them,
-nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF,
-outlines of letters out of typefaces, and the Kp index out of what GFZ Potsdam answers
+nodes, ways and relations out of OpenStreetMap's files, heights of the ground out of GeoTIFF, and
+outlines of letters out of typefaces
 (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the
@@ -188,7 +180,10 @@ assembler, which cuts them into tiles and simplifies them for each level of deta
 file of the engine's own, in `assets` → the gate again, in the program. The first half
 happens on a developer's machine (`docs/parts/assembler.md`). What it makes is read as
 strictly as anything else, and `atlas_land` and `atlas_names` draw it (`docs/parts/land.md`,
-`docs/parts/lines.md`, `docs/parts/names.md`). The heights of the ground go the same way, but tile by
+`docs/parts/lines.md`, `docs/parts/names.md`). These files are read whole. One that has all layers of
+areas and lines, and of which only what is in view has to be read, exists as well, and so does what says
+for every picture which of its blocks to read and which to forget (`atlas_store`). The program uses
+neither yet (`docs/parts/store.md`). The heights of the ground go the same way, but tile by
 tile: the file may be larger than memory, and nothing draws them yet (`docs/parts/heights.md`).
 
 Which files of the program reach outside at all, for what and how often, is a
@@ -199,8 +194,5 @@ becomes part of the program or a program that runs while it is built. That keeps
 habit and convenience from making a second way in. It is a check of the text, not
 a wall: it does not see which functions are looked up by name at run time (today
 only Vulkan's), what a listed class can do, or what a macro was made to hide.
-Nothing in the program opens a connection. What it may ask for once it does is in
-`atlas_ask`, as a type that cannot say anything else: a test writes out every request there
-can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When it asks, and on which thread,
-is in `atlas_live`, which the program does not use yet. See `docs/ROADMAP.md`,
-increment 4.
+Nothing in the program opens a connection. When something does, it will be the
+gate, from an allow-list. See `docs/ROADMAP.md`, increment 4.

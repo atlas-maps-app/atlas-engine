@@ -4,7 +4,6 @@
 //! This crate only *describes* the draw (one packet, 80 bytes of push
 //! constants, three vertices, no buffers, no textures). It never touches the
 //! GPU; `atlas_engine` executes the packet.
-#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod look;
@@ -13,8 +12,6 @@ pub mod shaders_gen;
 use atlas_frame::{DrawPacket, Features, Frame, FrameFull, Line, MAX_SPEC_WORDS, OutputMode, PipelineKey, Sky, View};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
-#[cfg(not(test))] // std has its own
-use atlas_math::Float as _;
 
 /// Shader identity used in [`PipelineKey::shader`].
 pub const SHADER_ID: u16 = 1;
@@ -239,7 +236,7 @@ pub fn pack_sky(sky: &Sky) -> f32 {
     let kp = if sky.kp.is_finite() { sky.kp.clamp(0.0, 9.0) } else { 0.0 };
     let seconds = if sky.seconds.is_finite() { sky.seconds.rem_euclid(1024.0) } else { 0.0 };
     // Rounded down to the resolution, so that 1023.999 does not become 1024.
-    (f64::from(kp * 10.0).round() * 1024.0 + (seconds * 128.0).floor() / 128.0) as f32
+    ((kp * 10.0).round() as f64 * 1024.0 + (seconds * 128.0).floor() / 128.0) as f32
 }
 
 /// Appends the globe to the frame: exactly one packet.

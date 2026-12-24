@@ -1,0 +1,8 @@
+# A store is refused in which the largest block just has room.
+file: crates/atlas_store/src/parts.rs
+killed-by: -p atlas_store --test flights e2e_a_store_takes_what_it_says_or_nothing
+--- find
+Self::of(list) <= Self::within(words)
+--- replace
+Self::of(list) < Self::within(words)
+--- end

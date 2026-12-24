@@ -13,10 +13,8 @@
 
 use crate::{DriverFns, GetInstanceProcAddr, LoaderFns, NegotiateFns, VK_SUCCESS, VkInstance, VkResult};
 use core::ffi::{CStr, c_char, c_int, c_void};
+use std::path::Path;
 
-// (A Mac has them where it has everything. Elsewhere they are in a library of their own, which nobody else
-// here asks for.)
-#[cfg_attr(not(target_vendor = "apple"), link(name = "dl"))]
 unsafe extern "C" {
     fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -117,13 +115,12 @@ impl Library {
     }
 }
 
-/// Whether the program at `executable`, which is a path, is part of an application bundle.
-pub fn in_bundle(executable: &[u8]) -> bool {
-    let names = executable.split(|c| *c == b'/').rev().filter(|name| !name.is_empty() && *name != b".");
-    let mut folders = names.skip(1).filter(|name| *name != b"..");
-    folders.next().is_some_and(|name| name == b"MacOS")
-        && folders.next().is_some_and(|name| name == b"Contents")
-        && folders.next().is_some_and(|name| name.len() > 4 && name.ends_with(b".app"))
+/// Whether the program at `executable` is part of an application bundle.
+pub fn in_bundle(executable: &Path) -> bool {
+    let mut up = executable.ancestors().skip(1).filter_map(|p| p.file_name());
+    up.next().is_some_and(|d| d == "MacOS")
+        && up.next().is_some_and(|d| d == "Contents")
+        && up.next().is_some_and(|d| Path::new(d).extension().is_some_and(|e| e == "app"))
 }
 
 /// Libraries inside the application bundle: the driver (`xtask bundle` puts

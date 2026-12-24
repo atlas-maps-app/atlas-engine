@@ -1,0 +1,8 @@
+# The chains end before all ways have been spoken of: a second way to leave them out.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+(3, None) if all > 0 => return Ok(all),
+--- replace
+(3, _) if all > 0 => return Ok(all),
+--- end

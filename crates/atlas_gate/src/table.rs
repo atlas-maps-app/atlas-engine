@@ -3,7 +3,6 @@
 
 use crate::reader::Reader;
 use crate::{Refused, Why};
-use alloc::vec::Vec;
 
 /// What a row has in the columns that were asked for, in the order in which they were.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,0 +1,12 @@
+# A step is taken from a part of its square where there is none.
+file: crates/atlas_gate/src/world.rs
+killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_a_block_is_named
+--- find
+    if n == 0 {
+        return Err(NOTHING);
+    }
+
+--- replace
+    let n = n.max(1);
+
+--- end
