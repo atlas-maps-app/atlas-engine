@@ -799,7 +799,7 @@ impl Gpu {
         let i = traced!(unsafe { InstanceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
         #[cfg(feature = "trace")]
         // SAFETY: the driver's own commands, just loaded.
-        let i = unsafe { atlas_vk::trace::answers::instance(i) };
+        let i = unsafe { atlas_vk::trace::answers::instance(atlas_vk::trace::costs::instance(i)) };
 
         // --- surface ---
         let mut s = None;
@@ -860,7 +860,10 @@ impl Gpu {
         let d = traced!(unsafe { DeviceFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);
         #[cfg(feature = "trace")]
         // SAFETY: the driver's own commands, just loaded.
-        let d = unsafe { atlas_vk::trace::order::device(atlas_vk::trace::answers::device(d)) };
+        let d = unsafe {
+            use atlas_vk::trace::{answers, costs, order};
+            order::device(answers::device(costs::device(d)))
+        };
         let w = match surface {
             Some(_) => {
                 let w = traced!(unsafe { SwapchainFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.map_err(GpuError::MissingCommand)?);

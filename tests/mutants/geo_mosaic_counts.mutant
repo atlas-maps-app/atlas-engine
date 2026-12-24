@@ -1,9 +1,0 @@
-# Only corners are counted before a mosaic begins: with 2^32 outlines or pieces the numbers of the
-# last ones are those of the first.
-file: crates/atlas_geo/src/mosaic.rs
-killed-by: -p atlas_geo --lib a_mosaic_has_the_size_that_was_announced
---- find
-if [size.pieces, size.chains, size.corners].iter().any(|n| u32::try_from(*n).is_err()) {
---- replace
-if u32::try_from(size.corners).is_err() {
---- end

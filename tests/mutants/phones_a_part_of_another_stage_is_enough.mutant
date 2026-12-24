@@ -1,0 +1,8 @@
+# The driver only says something of its own program beside this one, and the table takes that for enough.
+file: tests/e2e/src/phones.rs
+killed-by: -p e2e --lib e2e_a_table_of_costs_is_whole_or_there_is_none
+--- find
+        let said = |known: &Known| known.parts.iter().any(|part| part.stages & known.stage != 0);
+--- replace
+        let said = |known: &Known| !known.parts.is_empty();
+--- end

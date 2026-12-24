@@ -1,0 +1,8 @@
+# The rays go through a square, not through the picture of a phone.
+file: tests/pace/src/flights.rs
+killed-by: -p pace --test phone what_is_in_a_picture
+--- find
+let tan_x = tan_y * f64::from(view.width) / f64::from(view.height);
+--- replace
+let tan_x = tan_y;
+--- end

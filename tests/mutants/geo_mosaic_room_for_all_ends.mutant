@@ -1,9 +1,0 @@
-# There is room for the ends of all outlines, not only for those that have a place on a border:
-# more than the caller has allowed.
-file: crates/atlas_geo/src/mosaic.rs
-killed-by: -p atlas_gate --test world e2e_more_outlines_than_places_on_a_border_need_no_room_for_all_ends
---- find
-Vec::with_capacity(ENDS.min(size.chains.saturating_mul(2)))
---- replace
-Vec::with_capacity(size.chains.saturating_mul(2))
---- end

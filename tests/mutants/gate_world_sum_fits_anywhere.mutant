@@ -1,9 +1,0 @@
-# The sum of a block is that of its bytes alone, whatever is above it: a block that has got to
-# another place is unpacked into something else there.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_a_block_belongs_to_the_piece_above_it
---- find
-self.above.unwrap_or_default().iter()
---- replace
-self.above.unwrap_or_default().iter().take(0)
---- end

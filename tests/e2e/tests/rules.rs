@@ -207,6 +207,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
     // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
     ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
+    ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
@@ -568,7 +569,9 @@ fn e2e_what_ships_can_be_tested() {
     let (mut starts, mut starting, mut answered) = (0, BTreeSet::new(), BTreeSet::new());
     for file in files(&root, &|f| f.ends_with(".rs")) {
         let text = read(&root, &file);
-        let by_name = lex(&text).unwrap().iter().filter(|t| t.text.starts_with("\"CARGO_BIN_EXE_")).count();
+        // (`phones` is a tool of the tests' and never ships.)
+        let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && name != "\"CARGO_BIN_EXE_phones\"";
+        let by_name = lex(&text).unwrap().iter().filter(|t| ships(t.text)).count();
         // (A test of the other program has no engine at hand, nor what comes with it. So it has that function itself.)
         let asked = if file == "tests/ends/tests/ends.rs" {
             text.matches("(\"ATLAS_PROGRAMS\").map_or(").count()
@@ -970,7 +973,20 @@ fn e2e_manifest_check_knows_every_form_of_a_dependency() {
 /// that each of them says but for names, and for what they have [in common](IN_EVERY_WORKFLOW): where, and
 /// what. Whatever says more, less or something else is refused, for instance a step by somebody else
 /// (`uses`), a container, a secret, or a further reason to begin.
-const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
+const WORKFLOWS: [(&str, &[(&str, &str)]); 3] = [
+    (
+        "workflows/phone-compilers.yml",
+        &[
+            ("on workflow_dispatch", ""),
+            ("jobs linux runs-on", "ubuntu-24.04-arm"),
+            ("jobs linux timeout-minutes", "30"),
+            // Mesa's drivers, and what plays a phone's GPU to them.
+            ("jobs linux steps run", "sudo apt-get update -qq"),
+            ("jobs linux steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers mesa-drm-shim"),
+            ("jobs linux steps run", "dpkg-query --show mesa-vulkan-drivers mesa-drm-shim"),
+            ("jobs linux steps run", "cargo run -q -p xtask -- phones"),
+        ],
+    ),
     (
         "workflows/planted-bugs.yml",
         &[
@@ -979,6 +995,7 @@ const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
             ("on workflow_dispatch", ""),
             // Whoever leaves one out leaves out a sixteenth of the planted bugs.
             ("jobs linux strategy matrix share", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]"),
+            ("jobs linux strategy fail-fast", "false"),
             ("jobs linux runs-on", "ubuntu-24.04"),
             ("jobs linux timeout-minutes", "240"),
             // (The browser that is on these machines brings SwiftShader with it.)
@@ -995,6 +1012,7 @@ const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
             ("jobs linux strategy matrix include driver", "/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so"),
             ("jobs linux strategy matrix include machine", "ubuntu-24.04-arm"),
             ("jobs linux strategy matrix include driver", "/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so"),
+            ("jobs linux strategy fail-fast", "false"),
             ("jobs linux runs-on", "${{ matrix.machine }}"),
             ("jobs linux timeout-minutes", "90"),
             ("jobs linux env ATLAS_VK_LIB", "${{ matrix.driver }}"),
@@ -1006,10 +1024,9 @@ const WORKFLOWS: [(&str, &[(&str, &str)]); 2] = [
         ],
     ),
 ];
-const IN_EVERY_WORKFLOW: [(&str, &str); 6] = [
+const IN_EVERY_WORKFLOW: [(&str, &str); 5] = [
     // It may do nothing to the repository, not even with the password that GitHub gives every run.
     ("permissions", "{}"),
-    ("jobs linux strategy fail-fast", "false"),
     ("jobs linux steps run", "git init -q ."),
     ("jobs linux steps run", "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\""),
     ("jobs linux steps run", "git checkout -q FETCH_HEAD"),

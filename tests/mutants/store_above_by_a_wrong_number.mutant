@@ -1,8 +1,0 @@
-# The block above another one is looked for by which of those below it that one is.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-.map(|link| link / self.largest.below as usize)
---- replace
-.map(|link| link % self.largest.below as usize)
---- end

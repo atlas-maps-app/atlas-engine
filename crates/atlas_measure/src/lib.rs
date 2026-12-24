@@ -199,9 +199,9 @@ pub struct FrameStats {
     pub upload_bytes: u64,
     // --- GPU ---
     /// Time this thread was blocked on the GPU or the display. Offscreen: from
-    /// submit until the frame finished. Surface: waiting for the frame slot
-    /// (the frame two back), for the next swapchain image, and in the
-    /// present call.
+    /// when the frame was handed over (some drivers are at work by then) until
+    /// it finished. Surface: waiting for the frame slot (the frame two back),
+    /// for the next swapchain image, and in the present call.
     pub gpu_wait_ns: u64,
     /// Time the GPU worked on the newest frame known to be finished, from its
     /// own timestamps. Offscreen that is this frame, on a surface the one two

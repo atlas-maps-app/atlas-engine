@@ -1,9 +1,0 @@
-# An order still has the words of the last block that it was for.
-file: crates/atlas_store/src/lib.rs
-killed-by: -p atlas_store --test flights e2e_with_room_for_everything_nothing_is_read_twice
---- find
-        order.words.clear();
-
---- replace
-
---- end

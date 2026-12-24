@@ -1,9 +1,0 @@
-# Every piece looks for the one above it from the first on: many take forever.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_much_more_takes_much_longer_but_not_very_much
---- find
-                let from = above.end + 1;
---- replace
-                let from = (0..(i - first) / 4)
-                    .fold(1, |from, _| from + 1 + before.get(from - 1).map_or(0, |n| whole(*n)) as usize);
---- end

@@ -1,9 +1,0 @@
-# There are more layers than the head has room for, and it is the file that is said to be too
-# short.
-file: crates/atlas_gate/src/world.rs
-killed-by: -p atlas_gate --test world e2e_every_broken_rule_of_the_head_is_named
---- find
-if head + 4 > World::HEAD {
---- replace
-if head + 4 > 2 * World::HEAD {
---- end

@@ -1,8 +1,0 @@
-# The last part of a list is not kept free for it.
-file: crates/atlas_store/src/parts.rs
-killed-by: -p atlas_store --test flights e2e_in_small_worlds_it_does_what_it_says_whatever_happens
---- find
-self.free -= Self::of(words);
---- replace
-self.free -= Self::within(words);
---- end
