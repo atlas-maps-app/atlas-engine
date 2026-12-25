@@ -102,8 +102,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**1973 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3954 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2059 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4074 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -159,6 +159,7 @@ in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing
 | see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt and clippy | half an hour |
 | see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver, and those tools | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
 | see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | two phones have shown it yet |
+| find out [what goes wrong on a phone](docs/parts/debug.md) | the phone, and nothing else | a second package, with a panel over the map and a log that it hands on. No phone has run it yet |
 
 (The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
 command, until it is told `setopt interactive_comments`.)

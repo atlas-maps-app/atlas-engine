@@ -1,8 +1,8 @@
-# Whoever was given a package with finer ground in it needs a cable to see any of that.
+# Whoever was given a package with finer ground in it and switches the surface on sees none of that. It takes a cable to name it.
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
 --- find
-        options.extend(["--finer", FILE]);
+    let finer = &finer.clone().or_else(of_the_package);
 --- replace
-        options.extend(["--ground"]);
+    let finer = &finer.clone().or(None::<String>);
 --- end

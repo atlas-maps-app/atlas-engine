@@ -24,8 +24,8 @@ use std::{env, fmt};
 pub const LARGEST_LIBRARY: usize = 656_000;
 pub const LARGEST_PACKAGE: usize = 10_262_000;
 
-/// The debug package's. In its library there is a log as well, with all that belongs to it, which takes 36,640 so far, and the names
-/// of its functions, which take 211,992. The rest is for the panel.
+/// The debug package's. In its library there are a log and a panel as well, with all that belongs to them, which take 104,829 so far, and
+/// the names of its functions, which take 248,147. The rest is for a page after a start that has failed.
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 
@@ -36,9 +36,16 @@ const MANIFEST: &str = include_str!("manifest.txt");
 const DEBUG_MANIFEST: &str = include_str!("manifest_debug.txt");
 
 /// Some words that the library of the debug package has in it: functions that it calls, programs that it starts, and what it says. In
-/// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log.
-const ONLY_FOR_DEBUG: [&str; 5] =
-    ["sigaction", "posix_spawn", "/system/bin/logcat", "The program has crashed", "getHistoricalProcessExitReasons"];
+/// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log, or no
+/// panel.
+const ONLY_FOR_DEBUG: [&str; 6] = [
+    "sigaction",
+    "posix_spawn",
+    "/system/bin/logcat",
+    "The program has crashed",
+    "getHistoricalProcessExitReasons",
+    "MARK THIS MOMENT IN THE LOG",
+];
 
 /// The largest pages of memory that there are on phones. A library is mapped part by part, and
 /// each has to begin where such a page can.

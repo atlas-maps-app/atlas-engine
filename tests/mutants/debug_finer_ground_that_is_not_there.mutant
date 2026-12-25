@@ -1,8 +1,8 @@
-# A package without any would not start: it says that its file is not there.
+# In a package without any there would be no surface at all: it says that its file is not there.
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
 --- find
- && atlas_window::Shipped::open(&Path::from(FILE)).is_some() {
+    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
 --- replace
- {
+    Some(FILE.into())
 --- end

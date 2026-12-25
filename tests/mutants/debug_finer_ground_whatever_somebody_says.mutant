@@ -1,8 +1,8 @@
-# There is no way to have this package show anything else: what an option says of the ground is not heard.
+# Somebody names a file with finer ground, and sees that of the package.
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
 --- find
-    if !given().any(|option| SAY_SOMETHING.contains(&option)) &&
+    let finer = &finer.clone().or_else(of_the_package);
 --- replace
-    if
+    let finer = &of_the_package().or(finer.clone());
 --- end

@@ -936,10 +936,14 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// These tests, which `cargo test --workspace` leaves out.
+/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
+fn debug_tests() -> Vec<&'static str> {
+    [&DEBUG[..], &["--test", "debug*"]].concat()
+}
+
 fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for file in ledger::built(root, &[&DEBUG[..], &["--test", "debug*"]].concat())? {
+    for file in ledger::built(root, &debug_tests())? {
         runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)
