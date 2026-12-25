@@ -170,11 +170,18 @@ fn walk<'a>(
 /// Tells one tile after the other.
 #[derive(Default)]
 pub struct Teller {
+    keeps_shores: bool,
     room: Room,
     numbers: Vec<Number>,
 }
 
 impl Teller {
+    /// One with which land stays land, and what is not higher than 0 stays so. Where the nearest step says otherwise the next one is taken,
+    /// and that is off by less than a whole step.
+    pub fn that_keeps_shores() -> Self {
+        Self { keeps_shores: true, ..Self::default() }
+    }
+
     /// The numbers that tell the heights of a tile, for whoever has the one that it is a quarter of, and what he gets to know then.
     /// `quarter` is [`Tile::within`]'s.
     pub fn tell(
@@ -186,12 +193,16 @@ impl Teller {
         own: &mut Grid,
     ) -> Result<&[Number], String> {
         self.numbers.clear();
-        let step = i32::from(step);
-        let mut told = Told { heights, step: step * FINER, numbers: &mut self.numbers };
+        let (step, keeps_shores) = (i32::from(step), self.keeps_shores);
+        let mut told = Told { heights, step: step * FINER, keeps_shores, numbers: &mut self.numbers };
         finer(above.map(|above| above.0), above.map_or(0, |above| above.1), step, &mut told, &mut self.room, own);
         // This is what is promised. (It fails where a number is too large to be told.)
-        let off = own.rows().iter().flatten().zip(heights).map(|(own, height)| (own * FINER - height).abs());
-        if off.max().is_some_and(|off| 2 * off > step * FINER) {
+        let is_right = |(own, height): (&i32, &i32)| {
+            let (off, step) = ((own * FINER - height).abs(), step * FINER);
+            let on_a_shore = 2 * height.abs() <= step && off < step;
+            if keeps_shores { (2 * off <= step || on_a_shore) && (*own > 0) == (*height > 0) } else { 2 * off <= step }
+        };
+        if !own.rows().iter().flatten().zip(heights).all(is_right) {
             return Err(format!("{tile:?} has a height that is too many steps away from the others"));
         }
         Ok(&self.numbers)
@@ -203,6 +214,7 @@ struct Told<'a> {
     heights: &'a [i32],
     /// In the unit of the heights.
     step: i32,
+    keeps_shores: bool,
     numbers: &'a mut Vec<Number>,
 }
 
@@ -210,8 +222,14 @@ impl Steps for Told<'_> {
     fn row(&mut self, [column, row]: [usize; 2], expected: &[i32], doubts: &[u8], steps: &mut [i32]) {
         let heights = self.heights[row * SIDE + column..].iter().step_by(2);
         for (i, (((height, expected), doubt), steps)) in heights.zip(expected).zip(doubts).zip(steps).enumerate() {
-            // The nearest whole number of them. 32767 is the largest that there is a kind for.
-            *steps = (2 * (height - expected * FINER) + self.step).div_euclid(2 * self.step).clamp(-32767, 32767);
+            // The nearest whole number of them.
+            let mut nearest = (2 * (height - expected * FINER) + self.step).div_euclid(2 * self.step);
+            if self.keeps_shores {
+                let told = expected * FINER + nearest * self.step;
+                nearest += i32::from(*height > 0 && told <= 0) - i32::from(*height <= 0 && told > 0);
+            }
+            // 32767 is the largest that there is a kind for.
+            *steps = nearest.clamp(-32767, 32767);
             self.numbers.push(Number { steps: *steps as i16, doubt: *doubt, state: (i % 4) as u8 });
         }
     }

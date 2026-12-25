@@ -4,5 +4,5 @@ killed-by: -p atlas_assembler --test part e2e_heights_of_a_part_are_those_of_its
 --- find
 finer.average(column, row)
 --- replace
-take(level, column, row)?
+take(level, column, row)?.0
 --- end

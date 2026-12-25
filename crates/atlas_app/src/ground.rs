@@ -16,6 +16,9 @@ use core::ops::RangeInclusive;
 /// The finest level that is taken of the whole globe: 6 MB for the GPU, with cells of 12.5 km. (It is the last one of the file that
 /// ships. One more would be four times as much, for all of the globe at once.)
 const LEVEL: u8 = 3;
+/// More tiles of finer ground than this are refused before any is read. A tile of flat ground is some 50 bytes of a file, and here it becomes
+/// 16 pieces with 35 KB. So many are 143 MB, and no GPU has to take more than 128 MB at once. (A degree with cells of 30 m has some 600.)
+const MOST: usize = 4096;
 
 /// What frames need of it, and what has to be said to whoever sees something of it.
 pub struct Given {
@@ -43,7 +46,12 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
         // (Only a part of the Earth has a notice.)
         notice = finer.notice().filter(|_| finer.first_level() == level + 1).map(ToString::to_string);
         let said = notice.as_ref().ok_or_else(|| wrong(&path, &"not the heights of a part of the Earth from the next level on"))?;
-        add(&mut maker, &path, &file, &finer, level + 1..=finer.levels() - 1)?;
+        let levels = level + 1..=finer.levels() - 1;
+        let tiles: usize = levels.clone().map(|level| finer.tiles(level).count()).sum();
+        if tiles > MOST {
+            return Err(wrong(&path, &format_args!("{tiles} tiles, and no more than {MOST} are taken")));
+        }
+        add(&mut maker, &path, &file, &finer, levels)?;
         crate::say(format_args!("ground: {said}"));
     }
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;

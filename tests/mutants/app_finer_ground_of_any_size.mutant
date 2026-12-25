@@ -1,0 +1,8 @@
+# A small file with very many flat tiles takes all memory that there is.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --test ground e2e_no_file_of_finer_ground_takes_all_memory
+--- find
+if tiles > MOST {
+--- replace
+if tiles > MOST * 1000 {
+--- end
