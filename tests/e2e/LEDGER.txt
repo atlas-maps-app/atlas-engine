@@ -2999,3 +2999,9 @@ tests/e2e/tests/programs.rs::<helpers> @ 896e2f5ccdf9ef12
 tests/e2e/tests/registers.rs::<helpers> @ 6746fdccca8209d5
 tests/e2e/tests/rules.rs::<helpers> @ fd67fcc7748510ba
 tests/pace/tests/phone.rs::no_picture_is_recorded_without_an_image @ 063ab01b6d01fc60
+crates/atlas_gate/tests/kp.rs::e2e_a_newer_number_is_there_when_an_interval_is_over @ 1eb07d236943febf
+crates/atlas_gate/tests/kp.rs::e2e_an_answer_as_the_server_gives_it_is_read @ cba5589d56f15c0b
+crates/atlas_live/tests/rounds.rs::e2e_a_number_that_is_early_is_asked_for_again_when_its_hours_are_over @ 5f272499625dad6e
+crates/atlas_gate/tests/kp.rs::<helpers> @ ee440f683de3f558
+crates/atlas_live/tests/common/mod.rs::<helpers> @ 0cc9363eb2a7e872
+crates/atlas_live/tests/rounds.rs::<helpers> @ 6e7946d9b23b2e92
