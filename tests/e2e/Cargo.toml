@@ -20,6 +20,8 @@ atlas_text.workspace = true
 atlas_gate.workspace = true
 # The clock that the engine goes by.
 atlas_sys.workspace = true
+# The connection by which the program asks somebody, for servers on this machine (`near.rs`).
+atlas_live.workspace = true
 # Makes tiles of the map that the pictures are held against.
 atlas_assembler.workspace = true
 atlas_buildings.workspace = true

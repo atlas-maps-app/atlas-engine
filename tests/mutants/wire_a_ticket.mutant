@@ -1,0 +1,8 @@
+# It asks for a ticket, by which the server knows somebody again who has asked before.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_no_question_knows_of_the_one_before
+--- find
+c::sec_protocol_options_set_tls_tickets_enabled(options, false);
+--- replace
+c::sec_protocol_options_set_tls_tickets_enabled(options, true);
+--- end

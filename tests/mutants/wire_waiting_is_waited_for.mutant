@@ -1,0 +1,8 @@
+# That there is no connection is no reason to end: it waits for one until the time is up.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_where_nobody_is_that_is_said_at_once
+--- find
+c::nw_connection_state_waiting | c::nw_connection_state_failed =>
+--- replace
+c::nw_connection_state_failed =>
+--- end

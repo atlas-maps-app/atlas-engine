@@ -86,7 +86,8 @@ pub(super) fn state(paints: Paints) -> VkPipelineDepthStencilStateCreateInfo {
     let is_behind = paints != Paints::Over;
     let hides = matches!(paints, Paints::Stands | Paints::Depth);
     if paints == Paints::CountsBehind {
-        // What is as close as the ground, or closer, leaves the count alone.
+        // What is closer than the ground leaves the count alone. What is as close as it counts: so the ground's own triangles do in
+        // each pixel when they are drawn once more, and that is as much as counting can cost there.
         let counts = |op| VkStencilOpState {
             failOp: VK_STENCIL_OP_KEEP,
             passOp: VK_STENCIL_OP_KEEP,

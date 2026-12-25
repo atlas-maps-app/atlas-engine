@@ -1,0 +1,8 @@
+# Whoever the certificate names is asked for one that is missing, and learns who wants to talk to the server.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_a_server_that_is_not_who_it_should_be_hears_nothing
+--- find
+c::SecTrustSetNetworkFetchAllowed(trust, 0) == 0;
+--- replace
+c::SecTrustSetNetworkFetchAllowed(trust, 1) == 0;
+--- end

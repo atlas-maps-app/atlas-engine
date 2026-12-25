@@ -27,6 +27,7 @@ atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
+atlas_live = { path = "crates/atlas_live" }
 atlas_store = { path = "crates/atlas_store" }
 atlas_app = { path = "crates/atlas_app" }
 atlas_buildings = { path = "crates/atlas_buildings" }

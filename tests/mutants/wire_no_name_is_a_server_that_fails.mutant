@@ -1,0 +1,8 @@
+# Nobody was reached, and the server is blamed for it, as if it had the question and did not answer.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_where_nobody_is_that_is_said_at_once
+--- find
+        return Err(Unsent(happened.why()));
+--- replace
+        return Err(Unanswered(happened.why()));
+--- end

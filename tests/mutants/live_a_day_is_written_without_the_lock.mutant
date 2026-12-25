@@ -1,0 +1,14 @@
+# That a day has to go by is written at the first look, while another copy may be writing.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_finds_it_gone_looks_once_more
+--- find
+        let found = self.look(around, now);
+
+--- replace
+        let found = self.look(around, now);
+        if found == Found::Nothing && !self.kept.is_empty() {
+            let tomorrow = now + i64::from(DAY);
+            self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, ..Kept::default() });
+        }
+
+--- end

@@ -1,0 +1,8 @@
+# Not even the one who makes the file that is locked is told so.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test alone
+--- find
+made => (made?, true),
+--- replace
+made => (made?, false),
+--- end

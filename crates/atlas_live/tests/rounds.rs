@@ -6,15 +6,15 @@ mod common;
 use atlas_gate::ask::{Ask, Source};
 use atlas_gate::{Kept, kept};
 use atlas_live::{Around, Nothing, Rounds, Told, Wire};
-use common::{CHRISTMAS, DAY, Folder, HOUR, Random, Server, answer, first_thirds, gfz, gfz_early, gfz_late, thirds};
+use common::{CHRISTMAS, DAY, Folder, HOUR, Random, Server, answer, first_thirds, gfz, gfz_early, gfz_late, most_in_24_hours, thirds};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
 
 const KP: Source = Source::Kp;
 const MINUTE: i64 = 60;
-const NOBODY: Nothing = Nothing::Broken("nobody answers");
-const OFFLINE: Nothing = Nothing::Offline("there is no connection");
+const NOBODY: Nothing = Nothing::Unanswered("nobody answers");
+const OFFLINE: Nothing = Nothing::Unsent("there is no connection");
 
 /// Clocks, a list of all times at which the server was asked, and one of those at which somebody tried to.
 #[derive(Clone, Default)]
@@ -79,7 +79,7 @@ impl World {
             let now = world.now();
             world.tried.lock().unwrap().push(now);
             let reply = server(ask, now);
-            if !matches!(reply, Err(Nothing::Offline(_))) {
+            if !matches!(reply, Err(Nothing::Unsent(_))) {
                 world.asked.lock().unwrap().push(now);
             }
             reply
@@ -106,12 +106,6 @@ fn by_day(asked: &[i64]) -> BTreeMap<i64, usize> {
         *days.entry(time.div_euclid(DAY)).or_default() += 1;
         days
     })
-}
-
-/// How often it was asked within 24 hours, whenever they begin.
-fn most_in_24_hours(asked: &[i64]) -> usize {
-    let after = |from: &i64| asked.partition_point(|time| *time < from + DAY);
-    asked.iter().enumerate().map(|(n, from)| after(from) - n).max().unwrap_or(0)
 }
 
 fn gaps(asked: &[i64]) -> Vec<i64> {
@@ -150,7 +144,7 @@ fn e2e_a_year_has_at_most_24_questions_a_day() {
     assert!(late.iter().all(|n| *n > 30), "{late:?}");
     let told = rounds.told();
     let all = asked.len() as u32;
-    assert_eq!((told.asked, told.answers, told.failed, told.refused, told.offline), (all, all, 0, 0, 0));
+    assert_eq!((told.asked, told.answers, told.failed, told.refused, told.unsent), (all, all, 0, 0, 0));
     assert_eq!((told.sent, &told.wrong), (u64::from(told.asked) * 151, &None));
 }
 
@@ -253,7 +247,7 @@ fn e2e_starting_again_and_again_asks_nobody_again() {
         ("all is well", well, true, &[0, 75]),
         ("it ends while it asks", well, false, &[0, 15, 45, 105]),
         ("nobody is there", |_, _| Err(NOBODY), true, &[0, 15, 45, 105]),
-        ("there is no connection", |_, _| Err(OFFLINE), true, &[0, 15, 30, 45, 60, 75, 90, 105]),
+        ("there is no connection", |_, _| Err(OFFLINE), true, &[0, 60]),
         ("nothing that can be read", |_, _| Ok(answer(200, "<html>")), true, &[0]),
         ("nothing at all", |_, _| Ok(vec![]), true, &[0, 15, 45, 105]),
     ];
@@ -287,15 +281,15 @@ fn e2e_what_was_kept_is_shown_without_asking() {
         let told = world.told.lock().unwrap().clone();
         let line = rounds.told().line(KP, world.now());
         if minutes == 30 {
-            assert_eq!(line, "asked 0, answered 0, failed 0, refused 0, offline 0, 0 bytes out, 0 in; the last answer is of 0:30 h ago");
+            assert_eq!(line, "asked 0, answered 0, failed 0, refused 0, not sent 0, 0 bytes out, 0 in; the last answer is of 0:30 h ago");
             assert_eq!((world.asked().len(), told.len()), (1, 0));
         } else {
             assert_eq!(told.len(), 1);
             assert_eq!(told[0].kp(world.now()).map(|kp| kp.begins), right);
-            let begin = "asked 1, answered 0, failed 0, refused 0, offline 0, 0 bytes out, 0 in; the last answer is of ";
+            let begin = "asked 1, answered 0, failed 0, refused 0, not sent 0, 0 bytes out, 0 in; the last answer is of ";
             let hours = format!("{}:{:02} h ago", minutes / 60, minutes % 60);
             assert_eq!(told[0].line(KP, world.now()), format!("{begin}{hours}; kp.gfz.de: it has not answered yet"));
-            let begin = "asked 1, answered 0, failed 1, refused 0, offline 0, 151 bytes out, 0 in; the last answer is of ";
+            let begin = "asked 1, answered 0, failed 1, refused 0, not sent 0, 151 bytes out, 0 in; the last answer is of ";
             assert_eq!(line, format!("{begin}{hours}; kp.gfz.de: nobody answers"));
         }
     }
@@ -419,8 +413,12 @@ fn e2e_an_answer_takes_time_and_not_too_much() {
     }
 }
 
-/// Without a connection it tries again after a quarter of an hour, not later and later: the server knows
-/// nothing of it. And nothing of it is counted as if it had been asked.
+/// Without a connection it tries again after an hour, not later and later: the server knows nothing of it, and it is not counted as if
+/// the server had failed. But each time counts for the day, as if somebody had been asked.
+///
+/// (This once demanded that nothing of it counts, and that it is tried every quarter of an hour. That was a promise which did not hold: a
+/// connection said that nobody was reached when the server had the question, and then there was no end to how often it was asked. And
+/// whoever tries looks up the server's name each time.)
 #[test]
 fn e2e_a_machine_without_a_connection_is_no_server_that_fails() {
     let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
@@ -436,10 +434,15 @@ fn e2e_a_machine_without_a_connection_is_no_server_that_fails() {
     while world.now() < CHRISTMAS + 3 * DAY {
         world.pass(i64::from(rounds.round(&world).unwrap()));
     }
-    assert!(gaps(&world.tried()).iter().all(|gap| *gap == 15 * MINUTE) && world.asked().is_empty());
-    let told = rounds.told();
-    assert_eq!((told.offline, told.asked, told.failed, told.sent), (3 * 96, 3 * 96, 0, 0));
+    // Every hour for 22 hours. Then the day is used up, and what comes back of it is enough for once every two hours.
+    let tried = world.tried();
+    let between = gaps(&tried);
+    assert!(between[..22].iter().all(|gap| *gap == HOUR) && between[22..].iter().all(|gap| *gap == 2 * HOUR), "{between:?}");
+    assert!(most_in_24_hours(&tried) == 23 && world.asked().is_empty(), "{}", most_in_24_hours(&tried));
+    let (told, times) = (rounds.told(), tried.len() as u32);
+    assert_eq!((told.unsent, told.asked, told.failed, told.sent), (times, times, 0, 0));
     assert_eq!(told.wrong.as_deref(), Some("there is no connection"));
+    world.pass(CHRISTMAS + 5 * DAY - world.now());
     // The first time that the server fails is the first one, however often there was no connection before.
     on.store(1, Ordering::Relaxed);
     assert_eq!(rounds.round(&world), Some(900));
@@ -521,11 +524,163 @@ fn e2e_whatever_happens_nobody_is_asked_too_often() {
     }
     let asked = world.asked();
     let most = most_in_24_hours(&asked);
-    assert!(most <= 24, "{most} in 24 hours");
+    assert!(most <= 24 && most_in_24_hours(&world.tried()) <= 24, "{most} in 24 hours");
     let tried = gaps(&world.tried());
     assert!(tried.iter().all(|gap| *gap >= 15 * MINUTE), "{:?}", tried.iter().min());
     println!("{} questions in 100 days, {most} in 24 hours at most, and {shown} times there was a number to show", asked.len());
     assert!(asked.len() > 700 && shown > 30_000, "{} {shown}", asked.len());
+}
+
+/// What a server says to one question after the other, again and again: L is an answer that is too old, so that it is asked again after
+/// an hour, B none, R that this is not the place, and with O nobody was reached.
+fn in_turn(what: &'static str) -> impl FnMut(Ask, i64) -> Reply + Send + 'static {
+    let mut next = what.bytes().cycle();
+    move |ask, now| match next.next() {
+        Some(b'L') => Ok(gfz(ask, now.div_euclid(DAY) * DAY)),
+        Some(b'B') => Err(NOBODY),
+        Some(b'R') => Ok(answer(404, "")),
+        _ => Err(OFFLINE),
+    }
+}
+
+/// Whatever is said of an attempt, it counts: also that nobody was reached. Whoever says so can be wrong, and it makes no difference.
+#[test]
+fn e2e_nobody_tries_more_than_24_times_a_day() {
+    // (With the third one an attempt that did not count would make it 32: there are 15 minutes after B, and an hour after the others.)
+    for what in ["O", "LOO", "LBO", "OOOOOOOOOOOOOOOOOOOOLLLLLLLLLLLLLLLLLLLL"] {
+        let (folder, world, mut r) = (Folder::new(), World::at(CHRISTMAS), Random(9));
+        let mut rounds = world.start(&folder, in_turn(what));
+        while world.now() < CHRISTMAS + 20 * DAY {
+            // (Late by a minute at most, or it would be fewer because of that.)
+            world.chance_is(r.next() >> 38);
+            world.pass(i64::from(rounds.round(&world).unwrap()));
+        }
+        let most = most_in_24_hours(&world.tried());
+        assert!((23..=24).contains(&most), "{what}: {most} times in 24 hours");
+        assert_eq!(rounds.told().sent, world.asked().len() as u64 * 151, "{what}");
+    }
+}
+
+/// Each attempt takes two hours of the day, whatever comes of it: this is what all limits rest on.
+#[test]
+fn e2e_whatever_comes_of_it_an_attempt_takes_its_part_of_the_day() {
+    for what in ["L", "B", "R", "O"] {
+        let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+        let mut rounds = world.start(&folder, in_turn(what));
+        for times in 1..4 {
+            while world.tried().len() < times {
+                world.pass(i64::from(rounds.round(&world).unwrap()));
+            }
+            let file = std::fs::read(folder.file()).unwrap();
+            let there = kept(&file, "kp").unwrap();
+            // (What comes back as time goes by is less than what was taken, or all of it.)
+            let asked = world.tried();
+            let used = asked.iter().fold(0, |used: i64, time| used.max(*time) + 2 * HOUR);
+            assert_eq!((there.asked, there.used), (asked[times - 1], used), "{what}, {times}");
+        }
+    }
+}
+
+/// A connection that comes and goes does not make a server that fails a new one: it is asked as seldom as without the gaps.
+#[test]
+fn e2e_a_gap_in_the_connection_is_no_good_answer() {
+    let on_the_fifth_day = |what: &'static str| {
+        let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+        let mut rounds = world.start(&folder, in_turn(what));
+        while world.now() < CHRISTMAS + 5 * DAY {
+            world.pass(i64::from(rounds.round(&world).unwrap()));
+        }
+        by_day(&world.asked())[&((CHRISTMAS + 4 * DAY) / DAY)]
+    };
+    assert_eq!(on_the_fifth_day("B"), 4);
+    assert!(on_the_fifth_day("BO") <= 4, "{}", on_the_fifth_day("BO"));
+}
+
+/// While somebody is asked, another copy of the program looks, and by then the clock was set forward by an hour. By what is written down it
+/// could ask now. But one at a time does.
+#[test]
+fn e2e_one_at_a_time_asks_also_if_the_clock_is_set_meanwhile() {
+    let (folder, world, later) = (Folder::new(), World::at(CHRISTMAS), World::at(CHRISTMAS + HOUR));
+    let mut other = later.start(&folder, |_, _| Err(NOBODY));
+    let theirs = later.clone();
+    let waits = Arc::new(Mutex::new(None));
+    let mut one = world.start(&folder, {
+        let waits = waits.clone();
+        move |_, _| {
+            *waits.lock().unwrap() = Some(other.round(&theirs));
+            Err(NOBODY)
+        }
+    });
+    one.round(&world);
+    // The other one looks again in five minutes.
+    assert_eq!((world.asked().len(), later.asked().len(), *waits.lock().unwrap()), (1, 0, Some(Some(300))));
+}
+
+/// Every second time the program ends while it asks, and is started again. What was asked then counts for the day as well, so it has to be
+/// written down before: nobody is there to do it after.
+#[test]
+fn e2e_who_ends_while_it_asks_has_used_up_a_part_of_the_day() {
+    let (folder, world, times) = (Folder::new(), World::at(CHRISTMAS), Arc::new(AtomicU32::new(0)));
+    let server = {
+        let (world, times) = (world.clone(), times.clone());
+        move |ask, now: i64| {
+            world.unwanted.store(times.fetch_add(1, Ordering::Relaxed) % 2 == 0, Ordering::Relaxed);
+            // (The other one hears what is too old, and asks again after an hour.)
+            Ok(gfz(ask, now.div_euclid(DAY) * DAY))
+        }
+    };
+    let mut rounds = world.start(&folder, server.clone());
+    let mut ended = 0;
+    while world.now() < CHRISTMAS + 5 * DAY {
+        if let Some(wait) = rounds.round(&world) {
+            world.pass(i64::from(wait));
+        } else {
+            ended += 1;
+            world.unwanted.store(false, Ordering::Relaxed);
+            rounds = world.start(&folder, server.clone());
+        }
+    }
+    let most = most_in_24_hours(&world.asked());
+    assert!((23..=24).contains(&most) && ended > 30, "{most} in 24 hours, and it ended {ended} times");
+}
+
+/// Somebody takes away what is on the disk, or spoils it, or puts an old one back, after each time that it was looked at. A program that
+/// runs sees it. Then a day has to go by without a question, for others may have asked since.
+///
+/// (This once demanded that what the program remembers is put back, and that it goes on by that. But if two copies run, one of them
+/// may remember less than the other one had written down, and so a question was forgotten: `copies.rs`.)
+#[test]
+fn e2e_what_happens_to_the_file_brings_no_more_questions() {
+    type Spoil = fn(&std::path::Path, &[u8]);
+    let spoil: [(&str, Spoil); 4] = [
+        ("it is gone", |file, _| std::fs::remove_file(file).unwrap()),
+        ("half of it", |file, old| std::fs::write(file, &old[..old.len() / 2]).unwrap()),
+        ("much too much", |file, _| std::fs::write(file, [0; 9000]).unwrap()),
+        ("an old one", |file, old| std::fs::write(file, old).unwrap()),
+    ];
+    for (name, spoil) in spoil {
+        let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+        let mut rounds = world.start(&folder, |ask, now: i64| Ok(gfz(ask, now.div_euclid(DAY) * DAY)));
+        rounds.round(&world);
+        let old = std::fs::read(folder.file()).unwrap();
+        // The thread looks every five minutes.
+        while world.now() < CHRISTMAS + 3 * DAY {
+            spoil(&folder.file(), &old);
+            world.pass(300);
+            rounds.round(&world);
+        }
+        // (The old one is no old one until somebody was asked again.)
+        let times = if name == "an old one" { 2 } else { 1 };
+        let wrong = Some("the disk does not keep when somebody was asked");
+        assert_eq!((world.asked().len(), rounds.told().wrong.as_deref()), (times, wrong), "{name}");
+        // Once it is left alone it goes on, a day later.
+        world.pass(DAY - 300);
+        rounds.round(&world);
+        assert_eq!(world.asked().len(), times, "{name}");
+        world.pass(300);
+        rounds.round(&world);
+        assert_eq!((world.asked().len(), &rounds.told().wrong), (times + 1, &None), "{name}");
+    }
 }
 
 /// If every second answer fails, nothing else would keep it from asking every quarter of an hour. Midnight
@@ -679,12 +834,16 @@ fn e2e_two_copies_of_the_program_share_what_they_know() {
 }
 
 /// Many copies, at the same moment: one of them asks, and the others do not wait for it.
+///
+/// (Somebody was asked before. That was not so once. But if all of them start for the first time, one may make the file that is locked
+/// and another one lock it, and to that one it looks as if what was kept were gone: that is in the test after this one.)
 #[test]
 fn e2e_of_copies_that_look_at_once_one_asks() {
     let (at_once, most_at_once) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
     let mut looked_again = 0;
     for round in 0..100 {
         let (folder, world) = (Folder::new(), World::at(CHRISTMAS + 5 * HOUR));
+        world.pass(i64::from(world.start(&folder, well).round(&world).unwrap()));
         let start = Barrier::new(6);
         let waits: Vec<Option<u32>> = std::thread::scope(|scope| {
             let all: Vec<_> = (0..6)
@@ -705,14 +864,42 @@ fn e2e_of_copies_that_look_at_once_one_asks() {
                 .collect();
             all.into_iter().map(|thread| thread.join().unwrap()).collect()
         });
-        assert_eq!(world.asked().len(), 1, "round {round}");
+        assert_eq!(world.asked().len(), 2, "round {round}");
         // Whoever came while it was asked looks again soon, or has read that it was asked just now, and
         // whoever came later knows the answer already.
-        assert!(waits.iter().all(|wait| [Some(300), Some(900), Some(3600 + 900)].contains(wait)), "{waits:?}");
+        assert!(waits.iter().all(|wait| [Some(300), Some(900), Some(3 * 3600)].contains(wait)), "{waits:?}");
         looked_again += waits.iter().filter(|wait| **wait == Some(300)).count();
     }
     assert_eq!(most_at_once.load(Ordering::SeqCst), 1);
     assert!(looked_again > 0, "never did two look at once");
+}
+
+/// The first two starts of all, at the same moment: one of them asks, or none does, and then a day goes by. Never both.
+#[test]
+fn e2e_of_two_first_starts_at_once_at_most_one_asks() {
+    for round in 0..100 {
+        let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+        let start = Barrier::new(2);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                let mut rounds = world.start(&folder, |_, _| Err(NOBODY));
+                let (start, world) = (&start, &world);
+                scope.spawn(move || {
+                    start.wait();
+                    rounds.round(world)
+                });
+            }
+        });
+        let asked = world.asked().len();
+        assert!(asked <= 1, "round {round}");
+        let again = if asked == 1 { 15 * MINUTE } else { DAY };
+        world.pass(again - 1);
+        world.start(&folder, well).round(&world);
+        assert_eq!(world.asked().len(), asked, "round {round}");
+        world.pass(1);
+        world.start(&folder, well).round(&world);
+        assert_eq!(world.asked().len(), asked + 1, "round {round}");
+    }
 }
 
 /// The world, in which something happens while a copy of the program is about to ask: after it has looked at
@@ -761,6 +948,105 @@ fn e2e_who_comes_just_after_another_one_does_not_ask() {
     assert_eq!((wait, slow.told().answered, slow.told().kp(now)), (quick.round(&world), now, quick.told().kp(now)));
 }
 
+/// What is kept is gone when it looks, and there again when it has the lock. (Another copy may just have written it.) So all is well, and
+/// nobody writes that a day has to go by.
+#[test]
+fn e2e_who_finds_it_gone_looks_once_more() {
+    let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+    let mut rounds = world.start(&folder, well);
+    let wait = rounds.round(&world);
+    let file = std::fs::read(folder.file()).unwrap();
+    std::fs::remove_file(folder.file()).unwrap();
+    let comes_back = || {
+        assert!(!folder.file().exists(), "somebody has written without having the lock");
+        std::fs::write(folder.file(), &file).unwrap();
+    };
+    let meanwhile = Meanwhile(&world, Mutex::new(Some(Box::new(comes_back))));
+    assert_eq!((rounds.round(&meanwhile), &rounds.told().wrong), (wait, &None));
+    assert_eq!(std::fs::read(folder.file()).unwrap(), file);
+}
+
+/// The same world, but the machine sleeps for so many seconds whenever something was written down. (Only the clock on the wall goes on
+/// then.)
+struct Sleeps<'a>(&'a World, i64);
+
+impl Around for Sleeps<'_> {
+    fn now(&self) -> i64 {
+        self.0.now()
+    }
+    fn steady(&self) -> u64 {
+        self.0.steady()
+    }
+    fn chance(&self) -> u32 {
+        self.0.chance()
+    }
+    fn wanted(&self) -> bool {
+        self.0.wanted()
+    }
+    fn tell(&self, told: &Told) {
+        self.0.tell(told);
+    }
+    fn replace(&self, file: &atlas_sys::Path, bytes: &[u8]) -> Result<(), atlas_sys::Error> {
+        atlas_sys::replace_file(file, bytes)?;
+        self.0.set(self.0.now() + self.1);
+        Ok(())
+    }
+}
+
+/// It is written down that somebody is asked, and then the machine sleeps, before the server is looked for or while it is. Hours later the
+/// question does not go out: what is written down is of a time long ago, and the next one would come too early after it. The same if
+/// somebody sets the clock meanwhile.
+#[test]
+fn e2e_who_slept_before_the_question_does_not_ask() {
+    for (before, inside, goes_out) in [
+        (0, 0, true),
+        (30, 0, true),
+        (0, 30, true),
+        (10, 20, true),
+        (31, 0, false),
+        (0, 31, false),
+        (10, 21, false),
+        (5 * HOUR, 0, false),
+        (0, 5 * HOUR, false),
+        (0, -HOUR, false),
+    ] {
+        let name = format!("{before} s before, {inside} s inside");
+        let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+        let (there, mut sleeps) = (world.clone(), inside);
+        let mut rounds = Rounds::new(
+            KP,
+            &folder.path(),
+            Server(move |ask, wanted: &dyn Fn() -> bool| {
+                there.set(there.now() + std::mem::take(&mut sleeps));
+                // As the connection does it, right before it sends.
+                if !wanted() {
+                    return Err(Nothing::Unsent("nobody wants to know any more"));
+                }
+                there.asked.lock().unwrap().push(there.now());
+                well(ask, there.now())
+            }),
+        );
+        let wait = rounds.round(&Sleeps(&world, before));
+        assert!(wait.is_some(), "{name}: it never asks again");
+        let told = rounds.told();
+        assert_eq!((world.asked().len() as u32, told.asked, told.answers, told.unsent), if goes_out { (1, 1, 1, 0) } else { (0, 1, 0, 1) });
+        if goes_out {
+            continue;
+        }
+        assert_eq!((told.sent, told.wrong.as_deref()), (0, Some("there was no whole answer in time")), "{name}");
+        // It has used up its part of the day all the same.
+        let file = std::fs::read(folder.file()).unwrap();
+        let there = kept(&file, "kp").unwrap();
+        assert_eq!((there.asked, there.used, there.failures), (CHRISTMAS, CHRISTMAS + 2 * HOUR, 0), "{name}");
+        // And once it is awake it asks again soon.
+        if before + inside > HOUR {
+            world.pass(15 * MINUTE);
+            rounds.round(&world);
+            assert_eq!(world.asked(), [world.now()], "{name}");
+        }
+    }
+}
+
 /// If it cannot be written down that somebody was asked, nobody is.
 #[test]
 fn e2e_without_a_disk_nobody_is_asked() {
@@ -790,12 +1076,16 @@ fn e2e_without_a_disk_nobody_is_asked() {
     world.pass(i64::from(wait));
     rounds.round(&world);
     assert_eq!((world.asked().len(), &rounds.told().wrong), (1, &None));
-    // Somebody has put something there that leads elsewhere, or that waits for a reader. It is replaced.
+    // Somebody has put something there that leads elsewhere, or that waits for a reader. It is replaced. (And nobody knows what was
+    // there before, so nobody is asked for a day. This once demanded that somebody is asked at once.)
     let hole = Folder::new();
     std::os::unix::fs::symlink("/dev/null", hole.file()).unwrap();
     let world = World::at(CHRISTMAS);
+    assert_eq!(world.start(&hole, well).round(&world), Some(900));
+    assert!(std::fs::symlink_metadata(hole.file()).unwrap().is_file() && world.asked().is_empty());
+    world.pass(DAY);
     world.start(&hole, well).round(&world);
-    assert!(std::fs::symlink_metadata(hole.file()).unwrap().is_file() && world.asked().len() == 1);
+    assert_eq!(world.asked().len(), 1);
 }
 
 /// The answer cannot be kept. It is shown all the same, and it is no reason to ask again at once: that
@@ -823,8 +1113,11 @@ fn e2e_what_cannot_be_kept_is_shown_and_not_asked_for_again() {
     assert!(rounds.told().kp(world.now()).is_some());
 }
 
-/// Half a file, one with a wrong bit, one of somebody else: as good as none. Somebody is asked once, and
-/// then there is a good one.
+/// Half a file, one with a wrong bit, one of somebody else: what is in it is as good as nothing. But it says that somebody was asked, and
+/// not when. So a day has to go by, which is written down, and then it goes on.
+///
+/// (This once demanded that such a file is as good as none at all, and that somebody is asked at once. Whoever damaged it each time had it
+/// ask as often as they liked.)
 #[test]
 fn e2e_a_file_that_is_damaged_is_as_good_as_none() {
     let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
@@ -839,16 +1132,25 @@ fn e2e_a_file_that_is_damaged_is_as_good_as_none() {
     for (n, file) in files.iter().enumerate() {
         std::fs::write(folder.file(), file).unwrap();
         let before = world.asked().len();
-        for minutes in [1, 2] {
-            world.set(CHRISTMAS + minutes * MINUTE);
-            let mut rounds = world.start(&folder, well);
-            rounds.round(&world);
-            assert!(rounds.told().kp(world.now()).is_some());
-            assert_eq!(world.asked().len(), before + 1, "file {n} after {minutes}");
+        let damaged = world.now();
+        let mut rounds = world.start(&folder, well);
+        assert_eq!((rounds.round(&world), rounds.told().kp(world.now())), (Some(900), None), "file {n}");
+        assert_eq!(rounds.told().wrong.as_deref(), Some("the disk does not keep when somebody was asked"));
+        // Whoever is started again and again waits no longer because of it.
+        for hours in 1..24 {
+            world.set(damaged + hours * HOUR);
+            assert_eq!(world.start(&folder, well).round(&world), Some(((24 - hours) * HOUR) as u32), "file {n} after {hours}");
         }
+        assert_eq!(world.asked().len(), before);
+        world.set(damaged + DAY);
+        let mut rounds = world.start(&folder, well);
+        rounds.round(&world);
+        assert!(rounds.told().kp(world.now()).is_some());
+        assert_eq!(world.asked().len(), before + 1, "file {n}");
     }
     // A good file with an answer that cannot be read any more, say from an older version: nothing to show,
     // and nobody is asked earlier because of it.
+    world.set(CHRISTMAS);
     let (asked, again) = (CHRISTMAS, CHRISTMAS + HOUR);
     let kept = Kept { asked, again, answered: asked, used: asked, answer: b"old", ..Kept::default() };
     std::fs::write(folder.file(), kept.bytes("kp")).unwrap();

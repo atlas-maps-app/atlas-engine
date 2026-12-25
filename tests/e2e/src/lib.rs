@@ -17,6 +17,7 @@ pub mod life;
 pub mod lines;
 pub mod middle;
 pub mod names;
+pub mod near;
 pub mod northern_lights;
 pub mod osm;
 pub mod phones;

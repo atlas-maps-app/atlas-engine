@@ -29,6 +29,11 @@ fn only_one_has_it_and_the_system_takes_it_back() {
     let at = |name: &str| Path::from(folder.join(name).to_str().expect("a path of letters"));
     let (std_path, path) = (folder.join("lock"), at("lock"));
     let free = || Alone::at(&path).expect("a file").is_some();
+    // Whoever made the file is told that nobody had it before, and nobody else is.
+    let is_first = || Alone::at(&path).expect("a file").expect("nobody else has it").is_first();
+    assert!(is_first() && !is_first());
+    fs::remove_file(&std_path).expect("remove it");
+    assert!(is_first() && !is_first());
     assert!(free() && free(), "it was not given back");
     assert_eq!(fs::metadata(&std_path).expect("a file").permissions().mode() & 0o777, 0o600);
     for _ in 0..200 {

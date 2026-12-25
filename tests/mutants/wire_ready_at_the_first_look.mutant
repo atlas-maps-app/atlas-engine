@@ -1,0 +1,23 @@
+# Whether the question is still wanted is asked only by somebody who has to wait. If the machine slept while the server was looked for,
+# it may be there at the first look, and the question goes out hours later.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_what_is_not_wanted_any_more_is_not_sent
+--- find
+            if !wanted() {
+                return Err("nobody wants to know any more");
+            }
+            let mut happened = exchange.happened.lock();
+            if happened.over || so(&happened) {
+                return Ok(happened);
+            }
+
+--- replace
+            let mut happened = exchange.happened.lock();
+            if happened.over || so(&happened) {
+                return Ok(happened);
+            }
+            if !wanted() {
+                return Err("nobody wants to know any more");
+            }
+
+--- end
