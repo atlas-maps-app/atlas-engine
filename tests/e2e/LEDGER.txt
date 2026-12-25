@@ -3067,3 +3067,8 @@ tests/e2e/src/ground.rs::<helpers> @ 462edd96b43d6221
 tests/e2e/src/lib.rs::<helpers> @ 564c09dff834bbf5
 tests/e2e/tests/ground.rs::<helpers> @ 0a0f2ed9e0547564
 tests/e2e/tests/rules.rs::<helpers> @ fb9d4d4f4e7cfa2c
+crates/atlas_android/tests/program.rs::e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was @ 9691b93920a993fc
+crates/atlas_android/tests/program.rs::e2e_on_android_quality_begins_low_and_climbs @ 881e1033eda6162f
+crates/atlas_android/tests/program.rs::e2e_on_android_quality_follows_the_display @ 035c925b8428fb25
+xtask/src/validate.rs::whoever_plays_another_format_is_expected_to_be_heard @ cade9e0846add412
+crates/atlas_android/tests/program.rs::<helpers> @ 7147d4ea1e5c7ffc
