@@ -1817,7 +1817,8 @@ impl Engine {
     /// is begun ([`Queue`]). `refresh` is how long the display shows each at the least. If nobody knows, or if there is no
     /// display that this holds for (only phones have one), it is no time.
     ///
-    /// `input` is when the caller looked at the finger that the last frame shows ([`seen_after`](Self::seen_after)).
+    /// `input` is when the finger was where the last frame shows it, as far as the caller knows
+    /// ([`seen_after`](Self::seen_after)).
     ///
     /// `ahead` is the time that the caller needs from here until the next frame is with the GPU: so long before the
     /// last one should be done this returns, and the GPU goes on without a gap. How long a frame takes it is said by

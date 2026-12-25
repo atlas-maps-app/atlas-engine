@@ -55,6 +55,19 @@ fn thrown() -> Vec<Input> {
     vec![alone.down(0, -20.0, 0.0), alone.after(0.02).moved(&[(0, 0.0, 0.0)]), alone.after(0.02).up(0, 20.0, 0.0)]
 }
 
+/// The globe turns until this is so, however slow the machine is. (Thrown once it is at rest after two and a half seconds.)
+fn turns_until(activity: &Activity<'_>, what: &str, done: impl Fn() -> bool) {
+    let mut looks = 0;
+    while !done() {
+        if looks % 500 == 0 {
+            activity.inputs(thrown());
+        }
+        looks += 1;
+        assert!(looks < LOOKS, "it does not come to this: {what}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// This process is on Android from now on, as far as Vulkan is concerned. Every test begins with
 /// this, and holds what it returns until all else is gone.
 fn on_android() -> GpuLock {
@@ -1732,7 +1745,8 @@ fn e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was() {
 }
 
 /// Before a picture the program waits for a quarter of a second at the most. The best one takes a weak phone longer. That
-/// is no GPU that hangs, and whoever leaves just then gets all of its memory back.
+/// is no GPU that hangs, and whoever leaves just then gets all of its memory back. Here somebody has pressed the key for
+/// that before the program begins to wait, so nothing comes between this wait and its end.
 #[test]
 fn e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs() {
     let _gpu = on_android();
@@ -1744,11 +1758,15 @@ fn e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs() {
     stage.shows(&activity, &beside.picture(alone.camera, UPRIGHT));
     stage.rests();
     activity.input(alone.down(0, -5.0, -4.0));
-    let (before, journal) = (counts(), journal::record());
-    let takes_long = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 1, result: VK_TIMEOUT, done: false }]);
+    let (before, journal, images) = (counts(), journal::record(), vulkan::ration(0));
     activity.input(alone.after(0.1).moved(&[(0, 6.0, 8.0)]));
-    within("it has waited in vain", || takes_long.given() == 1);
-    assert_eq!(calls(&before, "vkQueuePresentKHR"), 1, "the wait is one after a picture");
+    within("it is in the middle of a picture", vulkan::somebody_waits);
+    let takes_long = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 1, result: VK_TIMEOUT, done: false }]);
+    let code = code_from_key(Key::Escape);
+    activity.input(Input::Key { code, action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
+    images.more(1);
+    within("it wants to end", || activity.life().finishing);
+    assert_eq!((takes_long.given(), calls(&before, "vkQueuePresentKHR")), (1, 1), "the wait is one after a picture");
     drop(takes_long);
     stage.end(&activity);
     assert!(journal.take().iter().any(|line| line.starts_with("vkDestroyDevice(")), "all of it stays behind");
@@ -1772,10 +1790,8 @@ fn e2e_on_android_pictures_do_not_queue_up_for_the_display() {
         activity.open(UPRIGHT);
         within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
         stage.rests();
-        // The globe is thrown, and glides on for some seconds.
-        activity.inputs(thrown());
         let before = display.given().len();
-        within("it glides on", || {
+        turns_until(&activity, "many pictures", || {
             // (There is always news from the system. The program looks at it when it is time to.)
             stage.phone.set_refresh_rate(30.0);
             display.given().len() > before + 40
@@ -1804,13 +1820,15 @@ fn e2e_on_android_the_log_says_how_late_a_picture_is_seen() {
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
     stage.rests();
+    // The display tells of a picture when four have come after it. So after some of them it is about one of a globe that turns.
+    let first = display.given().len();
+    turns_until(&activity, "some pictures", || display.given().len() > first + 9);
     let before = stage.phone.log().len();
-    activity.inputs(thrown());
     let said = || -> Vec<f64> {
         let after = |line: &String| line.split_once("  seen after ")?.1.strip_suffix(" ms")?.parse().ok();
         stage.phone.log()[before..].iter().filter_map(after).collect()
     };
-    within("it says so a few times", || said().len() > 3);
+    turns_until(&activity, "it says so a few times", || said().len() > 3);
     // Each time it speaks of a picture that the display has shown. The input is newer than the picture before that one, and
     // the processor had yet to do all of its work.
     let given = display.given();
@@ -1822,6 +1840,64 @@ fn e2e_on_android_the_log_says_how_late_a_picture_is_seen() {
         assert!(given.windows(2).any(|pair| of(pair).contains(&time)), "{time} ms, of {given:?}");
     }
     drop((slow, display));
+    stage.end(&activity);
+}
+
+/// The system keeps what a finger does for a while before the program gets it. A picture is as much older then, and the log
+/// says so, for with each event comes when it was. But some times cannot be right: one that has not come yet, none at all, and one
+/// so long ago that nobody can have waited since. Then the log counts from when the program looked.
+#[test]
+fn e2e_on_android_the_log_counts_from_when_the_finger_was_there() {
+    const SECOND: i64 = 1_000_000_000;
+    const KEPT: i64 = 7 * SECOND / 10;
+    /// What the system says of an event that comes now.
+    type Says = fn(i64) -> i64;
+    let _gpu = on_android();
+    let stage = Stage { phone: Phone::new(&Model { refresh_rate: 50.0, options: STILL.into(), ..Model::default() }) };
+    let display = vulkan::refreshing(Duration::from_millis(20), steady_clock);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
+    let mut fingers = Fingers::default();
+    activity.input(fingers.down(0, 45.0, 80.0));
+    // And how much older a picture is than the program's look then.
+    let cases: [(i64, Says); 4] = [(KEPT, |now| now - KEPT), (0, |now| now + 10 * SECOND), (0, |_| 0), (0, |now| now - 10 * SECOND)];
+    for (case, (older, says)) in cases.iter().enumerate() {
+        let (first, mut before, mut longest) = (display.given().len(), steady_clock() as i64, 0);
+        let (mut from, mut said) = (None, Vec::new());
+        for look in 0..LOOKS {
+            // The finger goes round and round.
+            let (x, y) = (0.1 * look as f32).sin_cos();
+            let (mut event, now) = (fingers.moved(&[(0, 45.0 + 20.0 * x, 80.0 + 20.0 * y)]), steady_clock() as i64);
+            let Input::Motion { time, .. } = &mut event else { unreachable!() };
+            *time = says(now);
+            activity.input(event);
+            (before, longest) = (now, longest.max(now - before));
+            std::thread::sleep(Duration::from_millis(4));
+            // The display tells of a picture when four have come after it. So after some of them it is about these events.
+            let log = stage.phone.log();
+            if from.is_none() && display.given().len() > first + 9 {
+                from = Some(log.len());
+            }
+            let after = |line: &String| line.split_once("  seen after ")?.1.strip_suffix(" ms")?.parse::<f64>().ok();
+            said = log[from.unwrap_or(log.len())..].iter().filter_map(after).collect();
+            if said.len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(said.len(), 2, "case {case}");
+        // The program has looked after the picture before was given to the display, and before this one was. Then the last event was
+        // no older than what lies between three of them.
+        let given = display.given();
+        let of = |pair: &[vulkan::Given]| {
+            let ms = |from: u64, more: i64| (pair[1].seen as i64 - from as i64 + more) as f64 * 1.0e-6;
+            ms(pair[1].done, *older) - 0.5..=ms(pair[0].done, older + if *older > 0 { 2 * longest } else { 0 }) + 0.5
+        };
+        for time in said {
+            assert!(given[first..].windows(2).any(|pair| of(pair).contains(&time)), "case {case}: {time} ms, of {given:?}");
+        }
+    }
+    drop(display);
     stage.end(&activity);
 }
 

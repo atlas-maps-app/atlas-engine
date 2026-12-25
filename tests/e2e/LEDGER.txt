@@ -2792,3 +2792,9 @@ tests/pace/src/phone.rs::<helpers> @ 13043e11952d6f10
 tests/pace/src/today.rs::<helpers> @ 4d5816d556219c02
 tests/pace/tests/phone.rs::<helpers> @ 9902bea958af7117
 tests/pace/tests/today.rs::<helpers> @ dc60d032ef2553d9
+crates/atlas_android/tests/program.rs::e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs @ 78d1cbe083d03ed0
+crates/atlas_android/tests/program.rs::e2e_on_android_pictures_do_not_queue_up_for_the_display @ 28d8780c29461776
+crates/atlas_android/tests/program.rs::e2e_on_android_the_log_counts_from_when_the_finger_was_there @ 82ca1900653c5c77
+crates/atlas_android/tests/program.rs::e2e_on_android_the_log_says_how_late_a_picture_is_seen @ 11c0ac9a6e6d7300
+tests/pace/tests/today.rs::the_program_still_does_what_the_model_does @ 6cb7ba48a4bc9fb4
+crates/atlas_android/tests/program.rs::<helpers> @ f2a20cfd4df76365

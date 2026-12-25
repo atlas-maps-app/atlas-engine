@@ -123,6 +123,8 @@ processor is said to need 3 ms for each, which is a guess. How old the input is,
 This counts on Android to hold a program up until the picture before is done (below). If it did not, the first line
 would have 46, 71 and 161 ms, and the others the same as here.
 
+How old a finger's place is already when the program reads it is in none of these numbers ([android](android.md#known-flaws)).
+
 A GPU that says no times gets the first half of this only: the program waits for the one before last. That is no more than
 what Android does anyway.
 

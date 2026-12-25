@@ -295,10 +295,11 @@ that 256 events are waiting, they are all forgotten, and nothing counts as held.
 first, until the GPU is nearly done, and then looks where the finger is
 ([pace](pace.md#how-old-the-input-is)). Until 2026-12-24 it was the other way round, and the first log of a real phone
 came with the words that dragging lags. By the model a picture that takes 20 ms was seen 53 ms after the
-finger was there, and is seen after 38 now. If the GPU is quick the program waits for the display, too: it begins a picture
-when no more than one finished one waits. And it asks the display when it has shown each. `seen after 38 ms` in the log
-means that so much time went by, by the phone's own clock, from when the program looked where the finger is until a
-picture of that was on the display.
+program had looked, and is seen after 38 now. If the GPU is quick the program waits for the display, too: it begins a picture
+when no more than one finished one waits. And it asks the display when it has shown each. `seen after 47 ms` in the log
+means that so much time went by, by the phone's own clock, from when the finger was there until a picture of that was on
+the display. With each event Android says when it was. Without a new one, when the Earth goes on by itself, this counts from when the
+program looked. It does so, too, if what Android says has not come yet or was more than two seconds ago, for that cannot be right.
 
 **A finger that lies still may go on at any time.** As long as one does nothing better is drawn, and nothing at all if
 nothing changes: the best picture comes 0.3 s after it has left. In that log the finger lay still for a moment 150 times in
@@ -394,14 +395,14 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 509,448 |
-| gaps, the directory, the signature | 12,593 |
+| `lib/arm64-v8a/libatlas_android.so` | 509,592 |
+| gaps, the directory, the signature | 12,449 |
 | all of it (budget: 10,120,000, of which the library 520,000) | 10,101,684 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
 table](atmosphere.md#the-table), which takes 20,648 here, and 19,365 on a Mac. What [the first phone's
-log](../PHONES.md#what-the-first-phone-said) asked for takes 5,560, and nothing on a Mac. That left 552 bytes of 510,000, and
+log](../PHONES.md#what-the-first-phone-said) asked for takes 5,704, and nothing on a Mac. That left 408 bytes of 510,000, and
 all of it was over its 10,100,000. So both budgets are larger now, with room for what comes next.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
@@ -606,6 +607,14 @@ files passed as well (once, in December 2026).
   From Android 15 on it is all of the screen.
 - Only the ground goes on when a finger lets go in motion. Pinching, turning and raising stop at
   once.
+- **Where a finger is the program learns 5 ms late, and up to one refresh more.** Android keeps moves until the next refresh, and
+  then says where the finger was 5 ms before that. So the place is 5 to 13 ms old at 120 Hz when the program looks, and 5 to 22 at 60 Hz.
+  (Both were read in a public copy of Android 14:
+  [ViewRootImpl](https://github.com/LineageOS/android_frameworks_base/blob/lineage-21.0/core/java/android/view/ViewRootImpl.java),
+  through which the events of an activity without Java go as well, and
+  [InputTransport](https://github.com/LineageOS/android_frameworks_native/blob/lineage-21.0/libs/input/InputTransport.cpp).) The log counts it,
+  the model of a phone does not. What the touch screen itself needs neither has. Since Android 11 a view can ask for moves as they come
+  (`requestUnbufferedDispatch`). Here nobody asks, for that is a call into Java, and no log has shown yet what it would be worth.
 - A picture shows where the fingers were when it was begun, not where they will be when it is seen. That is as long as it
   takes the GPU, and one or two refreshes of the display more. With a GPU that is quick it is three refreshes, for one finished picture
   always waits, so that none is missing if the next takes longer ([pace](pace.md#how-old-the-input-is)).

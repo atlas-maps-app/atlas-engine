@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: activity_the_refresh_rate_stays_the_first,app_a_finger_is_looked_at_first,app_counts_from_when_a_picture_was_drawn,app_forgets_what_it_needs_itself,app_goes_on_before_the_display_has_taken_one,app_looks_at_the_finger_during_the_best_picture,engine_a_long_picture_is_a_gpu_that_hangs,engine_does_not_ask_how_many_pictures_a_display_knows,engine_forgets_when_the_gpu_was_given_a_picture,engine_leaves_all_behind_after_a_long_picture,engine_pictures_have_no_numbers,engine_the_next_surface_wants_the_same,engine_the_picture_is_narrow_and_not_its_image,engine_waits_before_a_picture_as_long_as_for_one,engine_waits_for_one_picture_only,engine_waits_until_the_gpu_has_nothing_to_do,frame_a_display_takes_pictures_as_they_come,frame_a_display_tells_of_one_picture_only,frame_a_display_tells_of_pictures_that_are_forgotten,frame_a_gpu_is_not_done_when_it_is,frame_a_gpu_never_waits_for_its_image,frame_a_picture_that_took_long_is_forgotten,frame_a_picture_waited_only_for_what_is_left,gpu_a_picture_a_little_too_low,gpu_nobody_asks_a_display,gpu_the_longer_side_of_a_picture_counts,headless_like_a_phone,pace_best_picture_at_once,pace_the_input_is_read_at_once,pace_the_input_is_read_when_the_gpu_is_done,phone_a_pause_ends_with_the_next_news,phone_every_pixel_whatever_is_asked_for,phone_guesses_the_refresh,phone_lines_as_wide_as_on_all_pixels,phone_says_the_size_of_the_window
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
