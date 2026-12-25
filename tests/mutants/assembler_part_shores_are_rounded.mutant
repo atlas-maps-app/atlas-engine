@@ -1,8 +1,8 @@
 # Land that is closer to 0 than half a step is told as water.
-file: assembler/src/part.rs
+file: assembler/src/heights.rs
 killed-by: -p atlas_assembler --test part e2e_on_every_level_of_a_part_land_is_land_and_water_is_water
 --- find
-Teller::that_keeps_shores()
+nearest += i32::from(*height > 0 && told <= 0) - i32::from(*height <= 0 && told > 0);
 --- replace
-Teller::default()
+nearest -= i32::from(*height <= 0 && told > 0);
 --- end

@@ -3100,3 +3100,6 @@ xtask/src/cover.rs::the_tile_at_a_corner_is_the_one_that_is_seen_there @ 8cb3f64
 xtask/src/cover.rs::tiles_are_made_of_sheets_and_judged_by_them @ d5f99e90db34b068
 xtask/src/cover.rs::what_is_asked_for_is_understood_or_said_to_be_wrong @ 8970e3545e43c725
 assembler/tests/cover.rs::<helpers> @ 48366fdf1cc76f41
+assembler/tests/heights.rs::e2e_heights_are_the_averages_of_the_ground_on_every_level @ f33e19c7d5444f83
+assembler/tests/heights.rs::e2e_low_land_that_ships_is_land @ 46fcf1a0cdebc3a6
+tests/e2e/tests/ground.rs::<helpers> @ adc6f1b143e4f39b

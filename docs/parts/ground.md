@@ -164,8 +164,6 @@ cells of 30 m has 624.
   from very close by it can be seen that they are triangles. Both go when a corner knows how steep the ground is there.
 - **Where a part of the Earth ends** there is a wall, as high as the ground that ships differs from it: some 2 km around Mount Everest.
   And on the levels before its finest one heights are steps of up to 16 m, for the coarser ones are never seen from close by.
-- **Low coasts of the file that ships**: its steps are 20 m long on level 3, and it was made without regard to where 0 is. So land below 10 m can
-  be water in it. A file about a part of the Earth [does not do that](heights.md#a-part-of-the-earth).
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
 - **The camera** keeps 2 m from the ellipsoid, not from the ground. Whoever flies low flies into a mountain, and then sees through it
   from below, as its lower side is not drawn.

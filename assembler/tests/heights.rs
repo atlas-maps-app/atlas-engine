@@ -254,18 +254,27 @@ fn e2e_heights_are_the_averages_of_the_ground_on_every_level() {
             // Twice as long on every level before the last.
             let step = metres * f64::from(1 << (levels - 1 - level));
             assert_eq!(made.heights.error(level), Ok(0.5 * step));
-            let (mut off, mut extent) = (0f64, [f64::MAX, f64::MIN]);
+            let (mut off, mut extent, mut shores) = (0f64, [f64::MAX, f64::MIN], 0);
             for tile in tiles(level) {
                 let grid = way.to(tile).unwrap();
                 for (y, row) in grid.rows().iter().enumerate() {
                     for (x, height) in row.iter().enumerate() {
                         let height = f64::from(*height) / 64.0;
                         let at = [tile.x as usize * CELLS + x, tile.y as usize * CELLS + y];
-                        off = off.max((height - reference.average(tile.face, at, CELLS << level)).abs());
                         extent = [extent[0].min(height), extent[1].max(height)];
+                        let average = reference.average(tile.face, at, CELLS << level);
+                        if average.abs() > 0.5 * step + 0.001 {
+                            off = off.max((height - average).abs());
+                            continue;
+                        }
+                        // Here the nearest step can be on the other side of 0. Land stays land, and water stays water.
+                        assert!((height - average).abs() < step + 0.001, "level {level}: {height} m instead of {average} m");
+                        assert!((height > 0.0) == (average > 0.0) || average.abs() < 0.001, "level {level}: {height} m, not {average} m");
+                        shores += 1;
                     }
                 }
             }
+            assert!(shores > 0, "nothing is close to 0 on level {level}");
             // A millimetre for the rounding to whole numbers in between.
             assert!(off <= 0.5 * step + 0.001 && off > 0.499 * step, "{per} to a degree, level {level}: {off} m, a step is {step} m");
             let of_level = made.levels[usize::from(level)];
@@ -547,6 +556,26 @@ fn e2e_the_ground_that_ships_is_that_of_the_earth() {
         let (tile, [x, y]) = Tile::seen(to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat, lon, 0.0))), 3);
         let height = way.to(tile).unwrap().height(x, y);
         assert!(near(height, published, 17.0), "{place}: {height} m instead of {published} m");
+    }
+}
+
+/// Towns in deltas and on low coasts, some metres above the sea: with steps of 20 m such land is water if nobody takes care.
+#[test]
+fn e2e_low_land_that_ships_is_land() {
+    let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/ground.heights")).unwrap();
+    let heights = Heights::new(&file, file.len() as u64, 4 << 20).unwrap();
+    let mut way = heights.way(&file);
+    for (place, lat, lon) in [
+        ("Dhaka", 23.8, 90.4),
+        ("Khulna", 22.8, 89.5),
+        ("Ho Chi Minh City", 10.6, 106.6),
+        ("Shanghai", 31.2, 121.5),
+        ("Tanta in the delta of the Nile", 30.8, 31.0),
+        ("the plain behind Venice", 45.6, 12.4),
+    ] {
+        let (tile, [x, y]) = Tile::seen(to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat, lon, 0.0))), 3);
+        let height = way.to(tile).unwrap().height(x, y);
+        assert!((0.0..30.0).contains(&height), "{place}: {height} m");
     }
 }
 

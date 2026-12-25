@@ -30,7 +30,7 @@ minute, which are 1.9 km at the equator. The picture is not in this repository.
 | file | bytes | SHA-256 |
 |---|---:|---|
 | `ETOPO_2022_v1_60s_N90W180_surface.tif` | 465,969,062 | `9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e` |
-| `assets/ground.heights`, made of it | 2,882,630 | `f9a301b9f79e2a1f306c64192a544e4d23d0f788fedd7a5f5d43b0d94a8ab19d` |
+| `assets/ground.heights`, made of it | 2,889,614 | `b8964c52618751956736268dc5ca8f0b1ebeeb5ae192e38cee6b89187c3944b9` |
 
 (A test compares the second one with the file.)
 
@@ -124,9 +124,11 @@ share.
 3. **Then the others**, each in the middle of eight that are known by now.
 4. **What is told is a number of steps**, by which the height is off. What comes out of it, not the
    true height, is what the next ones are expected from. So nothing adds up, and there is **a
-   promise: no height is farther from the average it stands for than half a step.** The assembler
-   checks that for every height of every tile. (Averages are whole 4096ths of a metre. That adds less
-   than a millimetre.) On each coarser level a step is twice as long, up to 256 m. The height itself
+   promise: no height is farther from the average it stands for than half a step, and land stays land and
+   water stays water.** What is higher than 0 is told as something higher than 0, and nothing else is, for a coast
+   is what people look for first. Where the nearest step would say otherwise the next one is taken. So a height
+   that is less than half a step from 0 can be off by up to a whole step. The assembler checks all that for every
+   height of every tile. (Averages are whole 4096ths of a metre. That adds less than a millimetre.) On each coarser level a step is twice as long, up to 256 m. The height itself
    is not rounded to steps: where the ground is smooth it stays smooth.
 5. **How large the number will be is known before**, more or less: by how far those around the place
    were off, and by how much the ground bends there. That is the doubt, one of 13, and each has its
@@ -148,7 +150,7 @@ Heights::beginning(file, limit) -> Result<usize, Refused>           // how much 
 Heights::new(beginning, size, limit) -> Result<Heights, Refused>
 heights.bounds(tile) -> Result<Bounds, Refused>                     // lowest and highest, in metres
 heights.off(tile)    -> Result<f64, Refused>                        // how far the ground is from it
-heights.error(level) -> Result<f64, Refused>                        // half a step
+heights.error(level) -> Result<f64, Refused>                        // half a step (and a whole one close to 0)
 heights.parts(tile)  -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>  // what has to be read
 heights.read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&Grid, Refused>
 heights.way(file).to(tile) -> Result<&Grid, Refused>                // if the file is in memory
@@ -190,9 +192,6 @@ cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights
   than 1 m on the finest level. A tile of the first level is as wide as a whole country, and it is what is drawn from far above.
   With steps up to 256 m, as this was at first, a tile around Mount Everest had a lake of 26,000 km2 in the plain of the
   Ganges. That costs 20 KB of the 2.76 MB below. (No longer than 8 m would be 45 KB, 4 m 111 and 2 m 331.)
-- **Land stays land and water stays water**, on every level: what is higher than 0 is told as something higher than 0, and nothing else
-  is. Where the nearest step would say otherwise the next one is taken. So a height that is less than half a step from 0 can be off by
-  up to a whole step, and all others by half a step at most. Whoever makes a file checks that for all its heights.
 - **The file** is that of the whole Earth with a little more at its beginning: which tiles there are, and a notice, which has to be
   shown to whoever sees something of it. A tile is told in the same way. On the first level there is nothing above, and it is told as
   a whole face is. So the file can be read without the other one.
@@ -293,7 +292,7 @@ with long ones, and neither is the better one everywhere (measured [as below](#w
 
 | levels, steps on the last | bytes | cells | land: rms | within 10 m | within 100 m | sea: rms | within 10 m | within 100 m |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **4, 20 m** | 2,882,630 | 12.5 km | 94 m | 46% | 89% | 106 m | 29% | 84% |
+| **4, 20 m** | 2,889,614 | 12.5 km | 94 m | 46% | 89% | 106 m | 29% | 84% |
 | 4, 40 m | 2,150,592 | 12.5 km | 94 m | 38% | 89% | 106 m | 25% | 84% |
 | 5, 128 m | 3,617,914 | 6.2 km | 70 m | 19% | 92% | 60 m | 19% | 94% |
 | 5, 192 m | 2,938,688 | 6.2 km | 76 m | 14% | 91% | 67 m | 14% | 92% |
@@ -308,16 +307,21 @@ hundred. So it is four levels and 20 m. Once these heights are drawn both should
 
 ## What comes out
 
-`assets/ground.heights`, 2,882,630 bytes. ("Average" is how far a height may be from the average it stands
+`assets/ground.heights`, 2,889,614 bytes. ("Average" is how far a height may be from the average it stands
 for, half a step. "Ground" is what the tiles say about how far the ground is from them, `off`: half of the
 tiles say less than the first number, and none more than the second.)
 
 | level | widest cell | tiles | bytes | bits for a cell | average | ground | lowest | highest |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 0 | 99.7 km | 6 | 40,238 | 3.27 | 80 m | 4,945, 6,186.5 m | -8,215.6 m | 5,600.0 m |
-| 1 | 49.8 km | 24 | 101,764 | 2.07 | 40 m | 4,078, 5,780 m | -8,908.3 m | 5,828.9 m |
-| 2 | 24.9 km | 96 | 494,582 | 2.52 | 20 m | 2,703, 4,379 m | -9,587.6 m | 6,111.5 m |
-| 3 | 12.5 km | 384 | 2,238,266 | 2.85 | 10 m | 1,467, 3,491 m | -10,174.6 m | 6,333.8 m |
+| 0 | 99.7 km | 6 | 40,694 | 3.31 | 80 m | 4,945, 6,186.5 m | -8,215.6 m | 5,600.0 m |
+| 1 | 49.8 km | 24 | 102,860 | 2.09 | 40 m | 4,078, 5,780 m | -8,908.3 m | 5,828.9 m |
+| 2 | 24.9 km | 96 | 496,244 | 2.52 | 20 m | 2,703, 4,379 m | -9,587.6 m | 6,111.5 m |
+| 3 | 12.5 km | 384 | 2,242,036 | 2.85 | 10 m | 1,467, 3,489 m | -10,174.6 m | 6,333.8 m |
+
+**Low land.** Until 25 December 2026 a height near 0 was told to the nearest step like all others, and of the 6,291,456 places of level 3 there
+were 7,384 of land told as water and 5,759 of water told as land. Now there are none, for 6,984 bytes. On level 0 it had been 1,456 and 503 of 98,304. (The other tables on this page are of the file before that, and of others
+made in the same way.) Nothing in [light and shadow](relief.md) changes by more than 1 part of 255, seen from 400 km above the
+Netherlands and the Alps and 500 km above Bangladesh.
 
 With all that is in the picture (`--levels 7 --step 4`), 123,170,206 bytes:
 
@@ -532,7 +536,7 @@ ellipsoid can never be taken for these.
   Earth with 1 to 5 cells to a degree, and send them through the gate, the assembler, the file and the
   reader. Every height that comes out on every level is compared with an average that is worked out in
   another way, in `f64` and in one formula from the finest level: half a step is the limit, also on all
-  edges and corners of the cube and at the poles. All levels have the same mean height, to 0.2 mm. Places
+  edges and corners of the cube and at the poles. Closer to 0 than that it is a whole step, and land has to be land. All levels have the same mean height, to 0.2 mm. Places
   that are asked for by their latitude and longitude have the height of the hills that the picture was
   made of. Bounds have to hold every cell of the picture, and 200 single peaks and holes, also beside a
   border. How far a tile is from the ground is worked out in a second way, for both ways to cut its cells.
@@ -602,7 +606,7 @@ while it turns (a tile has 32,768).
   that is right everywhere else.
 - The coast in these heights is not that of [the land](land.md), which comes from other maps. On the whole
   they are at the same place ([above](#how-it-is-judged)), but not everywhere: with cells of 12.5 km there
-  is land below 0 and sea above it. Lakes are what they are in ETOPO: the Caspian Sea and Lake Superior
+  is land below 0 and sea above it. A quarter of the Netherlands is really lower than the sea behind its dikes. Lakes are what they are in ETOPO: the Caspian Sea and Lake Superior
   have their floor, Lake Victoria and Lake Titicaca their surface.
 - **Neither this file nor what makes it is for 30 m.** What the file says about each tile has to be in
   memory as a whole, 18 bytes for each: 0.6 MB up to level 6, 604 MB up to level 11. There [the world's
