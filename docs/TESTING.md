@@ -282,9 +282,10 @@ SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one calle
 test file that draws, but the one that compares times, through the SDK's loader and
 the layer, its check for missing synchronisation switched on, and fails if a test
 fails or if the layer says anything that is not in a short list with a reason
-(`EXPECTED` in `xtask/src/validate.rs`). In that list are nine tests that tell the
+(`EXPECTED` in `xtask/src/validate.rs`). In that list are thirteen tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
-them runs by itself, and its messages have to come. So has the one message that the two files
+them runs by itself, and its messages have to come. (A test of `xtask` finds whoever does the first
+and is not on the list.) So has the one message that the two files
 bring whose tests play Android: it has the formats of phones, which the driver's surface has
 not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
 test starts the program and keeps what that prints. And it says of every engine that it is
@@ -313,6 +314,8 @@ was then, and found one mistake: in a pass with lines, the second part keeps the
 the first one has made, and nothing said that it comes after it. SwiftShader does not mind.
 Nothing was missing on the three devices. (A reviewer undid the mistake's repair in a copy:
 the command did not notice it in the tests of the program, whose output it did not hear then.)
+On 2026-12-25 it ran over what had come since: air out of a table, northern lights, buildings, depth,
+the ground, and land from blocks. Nothing was wrong there.
 
 It does not see what a program does on the GPU: that part of the layer wants to know where
 buffers are, which Vulkan 1.1 cannot say, and the engine asks for no later one. (With 1.3 it

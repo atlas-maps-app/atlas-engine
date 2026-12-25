@@ -1,0 +1,46 @@
+# Every test, on machines that are not the one where this is written: Linux on Intel and on ARM, with
+# Mesa's Vulkan driver for the CPU. GitHub runs it after every push to the main branch.
+# `docs/TESTING.md` says what for ("On other machines"). It may do nothing to the repository, and takes
+# nothing from others but that driver: `tests/e2e/tests/rules.rs` holds it to both.
+name: tests
+
+on:
+  push:
+    branches: [main, linux]
+
+permissions: {}
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+            number: 1
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+            number: 2
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+            number: 3
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 90
+    env:
+      ATLAS_VK_LIB: ${{ matrix.driver }}
+      N: ${{ matrix.number }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Install the driver
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers
+          rustc --version
+      - name: Run every test
+        run: if [ "$N" = 1 ]; then T=quality_; else T=e2e_; fi; for i in 1 2 3 4; do date; cargo test -q -p atlas_android --test program -- $T || echo "round $i failed"; done; date

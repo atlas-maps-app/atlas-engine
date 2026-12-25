@@ -90,15 +90,16 @@ struct Stage {
 }
 
 fn within(what: &str, done: impl Fn() -> bool) {
-    within_looks(LOOKS, what, done);
+    within_looks(LOOKS, || what.into(), done);
 }
 
-/// The same with another number of looks, for what takes long wherever it happens.
-fn within_looks(most: u32, what: &str, done: impl Fn() -> bool) {
+/// The same with another number of looks, for what takes long wherever it happens. What it should come to is
+/// asked for only if it does not, and may say how far it has come.
+fn within_looks(most: u32, what: impl Fn() -> String, done: impl Fn() -> bool) {
     let mut looks = 0;
     while !done() {
         looks += 1;
-        assert!(looks < most, "it does not come to this: {what}");
+        assert!(looks < most, "it does not come to this: {}", what());
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -169,6 +170,11 @@ impl Stage {
     fn tiers(&self) -> Vec<u32> {
         let of = |line: &String| line.split_once("  tier ")?.1.split_once(' ')?.0.parse().ok();
         self.phone.log().iter().filter(|line| line.contains(" fps")).filter_map(of).collect()
+    }
+
+    /// What it has done since then, for a test that waits for more of it.
+    fn pictures_and_lines(&self, before: &[(&'static str, u64)]) -> String {
+        format!("pictures, and lines about them, after {:?} and {:#?}", since(before), self.phone.log())
     }
 
     /// Waits until people see this.
@@ -1539,7 +1545,7 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
         let before = counts();
         stage.lets_time_fly(&activity);
         // (One tier more takes 30 pictures. If this machine stands still it takes more.)
-        within_looks(FOR_600_PICTURES, "pictures, and lines about them", || {
+        within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
             let pictures = calls(&before, "vkQueuePresentKHR");
             stage.tiers().len() > 2 && (pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last)))
         });
@@ -2115,7 +2121,7 @@ fn e2e_on_android_quality_follows_the_display() {
     for (rate, tier) in [(60.0, 1), (30.0, 4), (120.0, 1)] {
         stage.phone.set_refresh_rate(rate);
         let (before, lines) = (counts(), stage.tiers().len());
-        within_looks(FOR_600_PICTURES, "pictures, and lines about them", || {
+        within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
             let pictures = calls(&before, "vkQueuePresentKHR");
             stage.tiers().len() > lines + 2 && (pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier)))
         });
