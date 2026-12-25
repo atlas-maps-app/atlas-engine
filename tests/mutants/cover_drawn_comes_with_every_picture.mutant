@@ -1,7 +1,0 @@
-# What a frame has brought along comes with the next one again.
-file: crates/atlas_engine/src/cover.rs
-killed-by: -p e2e --test cover_life e2e_cover_costs_what_it_says
---- find
-            self.waiting.clear();
---- replace
---- end

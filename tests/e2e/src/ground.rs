@@ -7,7 +7,7 @@ use atlas_assembler::{Cutout, heights_of_a_part};
 use atlas_frame::View;
 use atlas_gate::Heights;
 use atlas_geo::cube::{Tile, to_unit};
-use atlas_geo::heights::{CELLS, Grid};
+use atlas_geo::heights::{CELLS, Grid, METRE, Room, Steps, finer};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, geodetic_to_ecef, ray_ellipsoid, surface_normal};
 use atlas_globe::{ALBEDO, LAND_ALBEDO};
 use atlas_ground::STEP;
@@ -28,7 +28,34 @@ const WHOLE_LEVEL: u8 = 3;
 /// high, and all of them are 5,000 m high, or 1,500 more or less.
 pub fn rough_degree(first: [f64; 2]) -> Vec<u8> {
     let height = |i: usize| 5000.0 + 1500.0 * ((i * 7919 % 1009) as f32 / 504.0 - 1.0);
-    let cutout = Cutout { first, per_degree: [40, 40], columns: 41, heights: (0..41 * 41).map(height).collect() };
+    degree(Cutout { first, per_degree: [40, 40], columns: 41, heights: (0..41 * 41).map(height).collect() }, 5)
+}
+
+/// The same with the levels 4 to 8, down to cells of 300 m, and mountains as they are: small ones on large ones, steep here and gentle there. So
+/// a picture has pieces of many levels beside each other.
+pub fn degree_of_mountains(first: [f64; 2]) -> Vec<u8> {
+    const WIDE: usize = 401;
+    // A number from -1 to 1 for each crossing of a grid, and evenly from one to the other.
+    let noise = |x: f64, y: f64, grid: u64| {
+        let at = |x: f64, y: f64| {
+            let mixed = ((x as u64 * 73_856_093) ^ (y as u64 * 19_349_663) ^ (grid * 83_492_791)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            (mixed >> 40) as f64 / f64::from(1 << 23) - 1.0
+        };
+        let (i, j, u, v) = (x.floor(), y.floor(), x.fract(), y.fract());
+        let row = |j: f64| at(i, j) * (1.0 - u) + at(i + 1.0, j) * u;
+        row(j) * (1.0 - v) + row(j + 1.0) * v
+    };
+    let height = |i: usize| {
+        let [x, y] = [i % WIDE, i / WIDE].map(|at| at as f64);
+        let steep = 0.5 + 0.5 * noise(x / 60.0, y / 60.0, 0);
+        let hills = |wide: u64| 12.0 * wide as f64 * noise(x / wide as f64, y / wide as f64, wide);
+        (5000.0 + hills(100) + steep * steep * (hills(50) + hills(25) + hills(12) + hills(6) + hills(3))) as f32
+    };
+    degree(Cutout { first, per_degree: [400, 400], columns: WIDE, heights: (0..WIDE * WIDE).map(height).collect() }, 8)
+}
+
+/// The levels from 4 to this one of what a picture has, in the ground that ships.
+fn degree(cutout: Cutout, last: u8) -> Vec<u8> {
     let ship = whole_globe();
     let whole = Heights::new(&ship, ship.len() as u64, 1 << 20).expect("a file with nothing wrong in it");
     let mut way = whole.way(&ship);
@@ -36,7 +63,24 @@ pub fn rough_degree(first: [f64; 2]) -> Vec<u8> {
         let (tile, [x, y]) = Tile::seen(s, WHOLE_LEVEL);
         way.to(tile).map(|grid| grid.ground(x, y)).map_err(|refused| refused.to_string())
     };
-    heights_of_a_part(&cutout, &mut around, [4, 5], 1.0, NOTICE).expect("a part").0
+    heights_of_a_part(&cutout, &mut around, [4, last], 1.0, NOTICE).expect("a part").0
+}
+
+/// A tile that is so many metres high at its corners: the so manyth from the left, and from below.
+pub fn tile_of(height: impl Fn(usize, usize) -> f64) -> Grid {
+    // (There is no other way to make one than out of steps from what is expected.)
+    struct Told<F>(F);
+    impl<F: Fn(usize, usize) -> f64> Steps for Told<F> {
+        fn row(&mut self, [x, y]: [usize; 2], expected: &[i32], _: &[u8], steps: &mut [i32]) {
+            let apart = if steps.len() == expected.len() { 2 } else { 1 };
+            for (i, (step, expected)) in steps.iter_mut().zip(expected).enumerate() {
+                *step = (self.0(x + apart * i, y) * f64::from(METRE)).round() as i32 - expected;
+            }
+        }
+    }
+    let mut grid = Grid::flat();
+    finer(None, 0, 1, &mut Told(height), &mut Room::default(), &mut grid);
+    grid
 }
 
 /// The heights of tiles: those of one level for the whole globe, and finer ones for parts of it.
@@ -70,8 +114,17 @@ pub struct Look {
 struct Under {
     height: f64,
     which: (Tile, usize, usize, bool),
-    /// Its three corners in metres from the centre of the Earth.
-    corners: [DVec3; 3],
+    /// Its three corners, and how much each of them has to say there.
+    corners: [([i32; 2], f64); 3],
+}
+
+/// How high the ground of a level is drawn at a corner, in metres: in steps to the nearest one. Land is at least as high as the middle of
+/// the longest side of a triangle is below a round Earth where cells are widest, in whole steps, and water at least 4 m deep.
+fn drawn(level: u8, height: i32) -> f64 {
+    let side = 2.0 * core::f64::consts::SQRT_2 * WGS84_A / f64::from((CELLS as u32) << level);
+    let least = (side * side / (8.0 * WGS84_A) / STEP).ceil() * STEP;
+    let nearest = (f64::from(height) / 64.0 / STEP + 0.5).floor() * STEP;
+    if height > 0 { nearest.max(least) } else { nearest.clamp(-1024.0, -4.0) }
 }
 
 impl Globe {
@@ -85,8 +138,12 @@ impl Globe {
 
     /// The finest triangle over or under a place.
     fn triangle(&self, at: Geodetic) -> Under {
-        let s = to_unit(geodetic_to_ecef(Geodetic { height: 0.0, ..at }));
-        let there = self.levels.iter().find_map(|level| {
+        self.triangle_of(to_unit(geodetic_to_ecef(Geodetic { height: 0.0, ..at })), u8::MAX)
+    }
+
+    /// The same, of no finer level than this one.
+    fn triangle_of(&self, s: DVec3, finest: u8) -> Under {
+        let there = self.levels.iter().filter(|level| **level <= finest).find_map(|level| {
             let (tile, place) = Tile::seen(s, *level);
             Some((tile, place, self.grids.get(&(*level, tile.face, tile.y, tile.x))?))
         });
@@ -94,25 +151,56 @@ impl Globe {
         let rows = grid.rows();
         let [i, j] = [x, y].map(|at| ((at * CELLS as f64) as usize).min(CELLS - 1));
         let [x, y] = [x * CELLS as f64 - i as f64, y * CELLS as f64 - j as f64];
-        // Land is at least as high as the middle of the longest side of a triangle is below a round Earth where cells are widest,
-        // in whole steps, and water at least 4 m deep.
-        let side = 2.0 * core::f64::consts::SQRT_2 * WGS84_A / f64::from((CELLS as u32) << tile.level);
-        let least = (side * side / (8.0 * WGS84_A) / STEP).ceil() * STEP;
-        let corner = |i: usize, j: usize| {
-            let nearest = (f64::from(rows[j][i]) / 64.0 / STEP + 0.5).floor() * STEP;
-            if rows[j][i] > 0 { nearest.max(least) } else { nearest.clamp(-1024.0, -4.0) }
-        };
+        let corner = |i: usize, j: usize| drawn(tile.level, rows[j][i]);
         // A cell is cut from its lower left corner to its upper right one.
         let is_right = x > y;
         let third = if is_right { (i + 1, j) } else { (i, j + 1) };
         let at = [(i, j), third, (i + 1, j + 1)];
         let [first, middle, last] = at.map(|(i, j)| corner(i, j));
         let (long, short) = if is_right { (x, y) } else { (y, x) };
-        let corners = at.map(|(i, j)| {
-            let on_it = ecef_to_geodetic(from_unit(tile.at(i as f64 / CELLS as f64, j as f64 / CELLS as f64)));
-            geodetic_to_ecef(Geodetic { height: corner(i, j), ..on_it })
-        });
+        let [a, b, c] = at.map(|(i, j)| [i as i32, j as i32]);
+        let corners = [(a, 1.0 - long), (b, long - short), (c, short)];
         Under { height: first + (middle - first) * long + (last - middle) * short, which: (tile, i, j, is_right), corners }
+    }
+
+    /// Where a corner of a tile's grid is, in metres from the centre of the Earth, or where it would be if the grid went on beyond the
+    /// tile. How high it is there says the tile that is beside it. Where there is none on its level, or only on another
+    /// face, it is as much higher than the border of the tile as what is there is higher than itself at that border.
+    fn corner(&self, tile: Tile, [i, j]: [i32; 2]) -> DVec3 {
+        let cells = CELLS as i32;
+        let (whole, [x, y]) = ((cells) << tile.level, [(tile.x as i32) * cells + i, (tile.y as i32) * cells + j]);
+        let own = |[i, j]: [i32; 2], tile: Tile| {
+            let grid = self.grids.get(&(tile.level, tile.face, tile.y, tile.x))?;
+            Some(drawn(tile.level, grid.rows()[j as usize][i as usize]))
+        };
+        let at = |[i, j]: [i32; 2]| tile.at(f64::from(i) / f64::from(cells), f64::from(j) / f64::from(cells));
+        let there = [i, j];
+        let is_on_the_face = (0..=whole).contains(&x) && (0..=whole).contains(&y);
+        let border = [i.clamp(0, cells), j.clamp(0, cells)];
+        let beside = if border == there {
+            own(there, tile)
+        } else if is_on_the_face {
+            let [column, row] = [x / cells, y / cells];
+            own([x % cells, y % cells], Tile { x: column as u32, y: row as u32, ..tile })
+        } else {
+            None
+        };
+        let height = beside.unwrap_or_else(|| {
+            let [out, edge] = [there, border].map(|of| self.triangle_of(at(of), tile.level).height);
+            own(border, tile).expect("a tile that is there") + out - edge
+        });
+        geodetic_to_ecef(Geodetic { height, ..ecef_to_geodetic(from_unit(at(there))) })
+    }
+
+    /// Which way is away from the ground at a place on a triangle. At each corner it is across the way from the corner on its left to that
+    /// on its right, and across the one from below to above, and between the three it goes evenly from one to the other.
+    fn away(&self, under: &Under) -> DVec3 {
+        let tile = under.which.0;
+        let at = |[i, j]: [i32; 2]| {
+            let along = self.corner(tile, [i + 1, j]) - self.corner(tile, [i - 1, j]);
+            along.cross(self.corner(tile, [i, j + 1]) - self.corner(tile, [i, j - 1]))
+        };
+        under.corners.iter().fold(DVec3::new(0.0, 0.0, 0.0), |sum, (corner, part)| sum + at(*corner) * *part).normalize()
     }
 
     /// How high the surface is under a place, in metres over the ellipsoid.
@@ -169,7 +257,7 @@ impl Globe {
         match (land, sea) {
             (Some(t), _) => {
                 let under = self.triangle(ecef_to_geodetic(eye + way * t));
-                let falls = falls(view, (way, t), flat(t), under.corners);
+                let falls = falls(view, (way, t), flat(t), self.away(&under));
                 Look { seen: Seen::Land, light: lit(LAND_ALBEDO, falls), far: t, triangle: Some(under.which) }
             }
             (None, Some(t)) => Look { seen: Seen::Sea, light: lit(ALBEDO, flat(t).dot(view.sun_dir).max(0.0)), far: t, triangle: None },
@@ -178,19 +266,17 @@ impl Globe {
     }
 }
 
-/// How much of the sun's light a triangle of the ground gets, at the end of a way that is so long: as its own slope does as long as a pixel is no
+/// How much of the sun's light the ground gets at the end of a way that is so long: as its own slope does as long as a pixel is no
 /// wider than 200 m there, as flat ground does from 800 m on, and between the two something of both. 15% of the light comes from all of
-/// the sky, and falls as on flat ground. What is steeper than some 85 degrees is taken for flat, for it is a wall.
-fn falls(view: &View, (way, far): (DVec3, f64), flat: DVec3, [a, b, c]: [DVec3; 3]) -> f64 {
+/// the sky, and falls as on flat ground.
+fn falls(view: &View, (way, far): (DVec3, f64), flat: DVec3, own: DVec3) -> f64 {
     let smooth = |from: f64, to: f64, at: f64| {
         let t = ((at - from) / (to - from)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
-    let own = (b - a).cross(c - a).normalize();
-    let own = if own.dot(flat) < 0.0 { own * -1.0 } else { own };
     // (Towards the sides of a picture pixels are smaller, by the cosine.)
     let wide = far * 2.0 * (0.5 * view.camera.fov_y).tan() / f64::from(view.height) * way.dot(view.camera.forward());
-    let real = (1.0 - smooth(200.0, 800.0, wide)) * smooth(0.05, 0.15, own.dot(flat));
+    let real = 1.0 - smooth(200.0, 800.0, wide);
     let up = (flat * (1.0 - real) + own * real).normalize();
     let [flat, slope] = [flat, up].map(|up| up.dot(view.sun_dir).max(0.0));
     let as_flat = (1.0 - real).max(0.15);

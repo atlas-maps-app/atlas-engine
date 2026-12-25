@@ -19,7 +19,7 @@ of its own beside the heights. No package or picture of a release has any of it.
 The ground is a grid on each face of a cube, as all tiles are (`atlas_geo::cube`), with a height at each crossing. A
 **piece** is a square of 32 x 32 cells. All pieces consist of the same 2,048 triangles, and each cell is cut from its
 lower left corner to its upper right one, which is where `Grid::ground` has the ground. So there is one list of corners for
-all of them, and of each piece nothing is kept but its 33 x 33 heights, 2,180 bytes.
+all of them, and of each piece nothing is kept but its 33 x 33 heights and [one more on each side](#how-steep-it-is), 2,452 bytes.
 
 - **Levels of detail.** `atlas_ground::Maker` takes the tiles of one level for the whole globe. With the heights that come with the
   program that is level 3, with cells of 12.5 km, and Everest is 5,970 m high. Finer tiles take the place of a piece of the level
@@ -40,12 +40,20 @@ all of them, and of each piece nothing is kept but its 33 x 33 heights, 2,180 by
   with a radius of 1, and there it is exact.
 - **Which level** a place is drawn with is chosen from the coarsest one on: a piece stands for all that is in it if it is off by no more
   than one pixel, seen from where the closest of it can be. If that makes more than the 1,024 pieces that a frame has room for, it is
-  1.25 pixels for all of the picture, and so on.
+  1.25 pixels for all of the picture, and so on. Over the degree around Mount Everest 8 to 19 % of all views want more, 2,413 at most
+  for 1600 x 900 and 2,993 for 1080 x 2400, and are 1.25 to 3.8 pixels off then (6 for 3840 x 2160). When a level changes in a flight 5 km up nothing that is seen moves by
+  more than 1.96 pixels (1,800 pictures), and the skyline by 0.62 at most.
 - **Walls.** Beside a coarser piece there would be gaps, as wide as the two are apart: up to some ten metres. So round each piece whose
-  neighbour may be of another level there are walls that go straight down from its border, as deep as the ground there differs between
-  any two levels that could meet, and as the ground that ships differs from that of the part. They are drawn only for these pieces,
-  add 256 triangles to the 2,048, and get the light of flat ground. That there is no gap is tested in `f64`, for all pairs of
-  levels.
+  neighbour may be of another level there are walls that go down from its border, as deep as the ground there differs between
+  any two levels that could meet, and as the ground that ships differs from that of the part. They are drawn only for these pieces
+  (with the degree around Mount Everest all 9,984 finer ones and 280 of the 2,439 others), add 256 triangles to the 2,048, and have the light of the ground at their top, so that nobody sees them. That there is no gap is
+  tested in `f64`, for all pairs of levels.
+- **Their feet stand outside**, by a tenth of a cell, and under the ground beside them, however steeply that goes down there and whatever level it is
+  of. Walls that went straight down were a line for whoever looked along them from above, and a GPU puts corners on a grid, SwiftShader on
+  one of 1/16 of a pixel. So there were holes beside such lines, one pixel large, in which the sea could be seen: 21 in 60 pictures.
+  Under a corner of a piece the feet of both walls stand in the same place, outside both ways, for otherwise there is a gap between the two.
+- **Pieces on the edge of a face** have walls, too. The corners there are the same for both faces, but each counts them from a place of
+  its own, and in 32 bits they are up to 0.0003 pixels apart. That was a blue pixel in one of some 50 pictures with such an edge in sight.
 - **From above 2,000 km there are none.** Up to there no more than 950 are in sight though all of the globe were land, and a frame
   has room for 1,024.
 
@@ -69,20 +77,52 @@ Held against `f64` (`a_corner_stays_in_its_place_in_32_bits`), in pixels of a pi
 | 200 m, the same | 24 m | 0.018 px |
 | 3 km to 1,900 km | 400 m to 12.5 km | 0.002 px |
 
+## How steep it is
+
+At each corner the program for corners works out which way is away from the ground: across the way from the corner on its left to that on
+its right, and across the one from below to above. Between corners that goes evenly from one to the other, and so does the light. For
+the corners on the border of a piece the heights one cell beyond it are kept with the piece:
+
+- What is beside it on the same face and level has that very height. So both say the same where they touch, and nobody sees where a
+  piece ends.
+- Beyond the edge of a face, and where only something coarser is beside it, the ground there is asked how much higher it is at that place
+  than at the border. So the light goes on as well as it can, but not exactly: a coarse piece and the finer ones beside it have
+  other slopes at the same place, because they have other heights around it.
+
+Two ways were weighed for a phone, for the 12,423 pieces of the ground that ships and the degree around Mount Everest, and a million triangles in
+a picture (some 530,000 corners, each worked out once if the GPU remembers it):
+
+| | bytes of a piece | of all pieces | words read for a corner | read for a million triangles |
+|---|---|---|---|---|
+| heights alone, as before | 2,180 | 27 MB | 1 | 2 MB |
+| **heights and one more on each side** | 2,452 | 30 MB | 4 | 9 MB |
+| heights, and two bytes for each corner that say how steep it is | 4,360 | 54 MB | 1 | 2 MB |
+
+What is read is worked out and not measured, and what the GPU keeps close by is left out of it. The second was taken: memory is what a phone has
+least of when more of the Earth is to be there, all four words are within 140 bytes, and one byte for each of two directions is steps of a
+hundredth, which can be seen as rings on a gentle slope.
+
 ## The picture
 
 **A pass of its own**, for pictures with mountains in sight and no others. It has two parts:
 
-1. The ground, and nothing of it but how far away it is: a program for corners (`shaders/ground.vert`), none for pixels, one sample
-   for each pixel. Of a triangle only the side is seen from which its corners go against the clock, the upper one.
-2. The picture as ever: the globe's program for every pixel, then names. With its switch `F_GROUND` on, the globe's program reads how
-   far away the ground is, for the pixel that it is at and no other (an input attachment, in the place that the mask of the land
-   has in other pictures). What a pixel shows is on the ellipsoid or on the surface, whichever is closer. Air and light then go to
+1. The ground, and nothing of it but how far away it is and which way is away from it: a program for corners (`shaders/ground.vert`), one
+   for pixels that writes two numbers of 16 bits (`shaders/ground.frag`), one sample for each pixel. Of a triangle only the side is
+   seen from which its corners go against the clock, the upper one.
+2. The picture as ever: the globe's program for every pixel, then names. With its switch `F_GROUND` on, the globe's program reads both,
+   for the pixel that it is at and no other (input attachments, in the places that the mask of the land and its lines
+   have in other pictures). What a pixel shows is on the ellipsoid or on the surface, whichever is closer. Air and light then go to
    that place.
 
-So the dear program runs once for a pixel, however many triangles there are, and a GPU that draws in tiles need not write the depth to
-memory: it is cleared in the pass, read in the pass and forgotten after it. Whether a phone's driver does join the two parts is not
-known yet.
+So the dear program runs once for a pixel, however many triangles there are, and a GPU that draws in tiles need not write either image to
+memory: they are cleared or empty at the begin of the pass, read in it and forgotten after it. Whether a phone's driver does join the two
+parts is not known yet.
+
+**Which way is away from the ground** is two numbers of half precision (`R16G16_SFLOAT`): the ball of all directions as an octahedron, unfolded to a square whose
+middle looks at the viewer. That is off by 0.06 degrees at most, and for whoever looks along a plain one step is 0.03. Three numbers of 10 bits have as many bytes, but
+their steps are 0.11 degrees there, and with the sun 3 degrees high each was 3 to 4 % of the light: a plain had rings. Every device has to be able to draw to that format
+([Vulkan, required format support](https://docs.vulkan.org/spec/latest/chapters/formats.html), 16-bit components), and what can be drawn to can be read in the same
+pass.
 
 **Depth** is as it is for [what stands](depth.md): `D32_SFLOAT`, reversed, `NEAR` divided by how far ahead something is, 0 for the sky.
 
@@ -92,31 +132,30 @@ engine has none, or the viewer is above 2,000 km (`e2e_a_ground_that_is_off_is_a
 
 **Slopes as they are.** Light on a map comes from the upper left, wherever the sun is, and out of an image whose texels are kilometres wide
 ([relief](relief.md)). From close by that is no light for a mountain. So where a pixel is narrower than 200 m at the ground, the sun and
-the Moon shine on the triangle that is there, as steep as it is, and where it is wider than 800 m all is as on a map; between the two it
-is a part of each. How a triangle lies is what the places of three pixels beside each other say (`dFdxFine`, `dFdyFine`): no
-corner needs a number more for it. 15 % of the light falls as on flat ground whatever the slope is, for the light that comes from all of the sky.
-That is a guess, the same for all slopes, until [the sky lights the ground](../ROADMAP.md). What is steeper than 81 degrees gets the light
-of flat ground, more and more from there to 87: a wall between two pieces is no part of the Earth.
+the Moon shine on the ground that is there, [as steep as it is](#how-steep-it-is), and where it is wider than 800 m all is as on a map; between
+the two it is a part of each. 15 % of the light falls as on flat ground whatever the slope is, for the light that comes from all of the sky.
+That is a guess, the same for all slopes, until [the sky lights the ground](../ROADMAP.md).
 
 ## What exists when
 
 | | |
 |---|---|
 | an engine as it starts | nothing |
-| `Engine::set_ground(Some(&surface))` | the heights of all pieces and the list of corners, in one buffer; the pass, the program for corners; the image of depth, and a framebuffer for each image of the target. A device that cannot draw to such an image refuses |
+| `Engine::set_ground(Some(&surface))` | the heights of all pieces and the list of corners, in one buffer; the pass, the two programs for the ground; the image of depth and that of slopes, and a framebuffer for each image of the target. A device that cannot draw to such an image refuses |
 | the first frame with pieces | the globe's program once more, for this pass |
 | the target gets another size or format | what depends on that, anew |
 | `Engine::set_ground(None)` | nothing |
 
-A frame costs a draw for each piece, 12 bytes of push constants for it, and 88 for each face of the cube whose pieces come one after
+A frame costs a draw for each piece, 16 bytes of push constants for it, and 88 for each face of the cube whose pieces come one after
 the other.
 
-With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image of depth has 4 bytes for each pixel, so 5.8 MB for
-1600 x 900, and there is one for all pictures. `atlas` is 33 KB larger, which is two [steps](app.md#how-large-it-is) of its file.
+With the heights that ship there are 2,439 pieces, which are 6.0 MB. The image of depth and that of slopes have 4 bytes for each pixel, so 5.8 MB
+each for 1600 x 900, and there is one of both for all pictures. `atlas` is 33 KB larger, which is two [steps](app.md#how-large-it-is) of its file.
 
-A file with finer ground may have 4,096 tiles, and one with more is refused before any of them is read. Each takes 35 KB here, however
-few bytes it has in the file, and a tile of flat ground has some 50. So 4,096 of them are 143 MB, out of a file of 0.2 MB. A degree with
-cells of 30 m has 624.
+A file with finer ground may have 4,096 tiles, and one with more is refused before any of them is read. Each takes 39 KB here, however
+few bytes it has in the file, and a tile of flat ground has some 50. So 4,096 of them are 161 MB, out of a file of 0.2 MB. A degree with
+cells of 30 m has 624. A GPU need not take more than 128 MB in one buffer, and one that does not refuses what is more: the program ends with
+"a buffer larger than shaders can read".
 
 ## What a phone is asked
 
@@ -140,8 +179,8 @@ in October.
 | (nothing), each quality | what people get, and below it how many pieces and triangles that was |
 | `no ground` | the same view of a flat Earth, with its air out of a table |
 | `no air table` | the same, and the air of each pixel worked out by itself, as with the ground |
-| `2k triangles` | one piece: beside `no air table` it says what the pass with depth costs. A driver that joins its two parts needs next to nothing for that; one that does not writes depth to memory and reads it, 8 bytes for each pixel |
-| `100k triangles`, `1M triangles`, `2M triangles` | 49, 489 and 977 pieces, those in sight or the same ones again: beside the line before, what so many small triangles cost with depth only |
+| `2k triangles` | one piece: beside `no air table` it says what the pass with depth costs. A driver that joins its two parts needs next to nothing for that; one that does not writes depth and slopes to memory and reads them, 16 bytes for each pixel |
+| `100k triangles`, `1M triangles`, `2M triangles` | 49, 489 and 977 pieces, those in sight or the same ones again: beside the line before, what so many small triangles cost, with depth and a slope and nothing else. The most are nearly as many as a frame has room for |
 | `2k counted`, `100k counted`, `1M counted` | the same, and all pieces drawn once more to count in each pixel what is behind the ground: twice as many triangles, and a depth buffer with a count in it (`D32_SFLOAT_S8_UINT`) |
 | `again` | the first once more. If it is slower the phone has got warm |
 
@@ -150,6 +189,9 @@ Before all that the log says whether there is such a buffer. If not the lines wi
 **Counting** is how land, lakes and ice are to come onto the ground: as walls around them, of which it is counted how many are behind the ground.
 `Engine::count_behind_ground` draws the pieces a second time in place of these, with a test for depth and a count that goes up for one side of a triangle
 and down for the other. Nobody reads the count, so no picture changes. It is there to be measured, and nothing of it exists until somebody measures.
+Vulkan promises no image with depth in 32 bits and a count: of the Androids in a
+[public list](https://vulkan.gpuinfo.org/listoptimaltilingformats.php?platform=android) 92.08 % had `D32_SFLOAT_S8_UINT` on 24 December 2026. The others
+have no lines with a count.
 
 ## Beside other parts
 
@@ -173,10 +215,15 @@ and down for the other. Nobody reads the count, so no picture changes. It is the
 - `e2e_the_ground_is_where_64_bits_see_it`: six views of the Himalaya, Tibet, the Alps, the Andes and Sicily, from 2 m above the ground to
   300 km. An eye in `f64` walks along the ray of every pixel until it is under the ground, which it asks of the file's heights
   (`Grid::ground`): it knows no pieces, no triangles on a screen and no depth. Every pixel has to show sky, sea or land as that eye
-  does, and be as light as the place that it sees, on the slope of its triangle, so that it is that place. Left out are pixels where one
-  ends and another begins. (Off by 0.08 % of full sunlight at most.)
+  does, and be as light as the place that it sees, so that it is that place: the eye works out for itself how steep the ground is at the corners, from
+  where they are in space. Left out are pixels where one of the three ends and another begins. (Off by 0.09 % of full sunlight at most.)
 - `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from four places around and in a made-up degree of Tibet
-  that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.3 % at most.)
+  that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.16 % at most within a triangle. Where triangles, pieces
+  or a ridge and what is behind it meet, 5 of 44,000 pixels are lighter or darker than all around them, by 3.6 % at most.)
+- `e2e_a_gentle_slope_has_no_rings`: hills up to 1.4 degrees steep, with the sun 3 degrees high. From pixel to pixel light changes as for the eye in
+  `f64`, and by less than one step of a picture with 8 bits besides.
+- `e2e_no_hole_is_between_two_pieces`: over an edge of the cube, from straight above a made-up degree with mountains on five levels, and before the four corners
+  of a high plain nobody sees the sea between two pieces.
 - `e2e_counting_behind_the_ground_changes_no_picture`: nor does it leave anything behind, and a device without such a buffer refuses. That the count
   is right is not tested, because nobody can read it.
 - `e2e_on_android_the_ground_says_what_triangles_cost`: all lines of the table, on a phone's window that is made up.
@@ -184,20 +231,27 @@ and down for the other. Nobody reads the count, so no picture changes. It is the
   they say.
 - That each place in a picture is drawn once, by a piece that is off by no more than a pixel, and that walls close every gap between two
   levels, is held against `f64` in `crates/atlas_ground/src/tests.rs`.
+- That a piece has the heights of its neighbours one cell beyond its borders, and what else there is where it has none, and that every corner
+  says in 32 bits which way is away from it (off by 0.00006 at most, and by 0.0002 at the foot of a wall, which stands outside): `a_piece_knows_how_high_it_is_beyond_its_borders`,
+  `a_corner_knows_how_steep_the_ground_is`.
 - Which pieces are in sight is held against rays in `f64` that meet the ellipsoid or do not (`crates/atlas_ground/src/tests.rs`), and so
   is every corner.
 
 ## Known flaws
 
-- **What is below the ellipsoid is drawn as sea**: the shore of the Dead Sea, polders, the Caspian. Heights are over the geoid, which
-  is up to 106 m away from the ellipsoid, and nobody takes that into account.
+- **What is not above 0 is drawn as sea, and at 0 m**: the shore of the Dead Sea, 430 m too high, polders, the Caspian. Heights are over the
+  geoid, which is up to 106 m away from the ellipsoid, and nobody takes that into account.
+- **Narrow water goes on coarser levels.** An average with any land in it is above 0, and a level is chosen by how far heights are off, not by how
+  far a shore is aside. A river 400 m wide and at 0 m, in a plain of 3 to 10 m, is gone from 30 km up: 12,537 of 518,400 pixels are land where the
+  finest level has water, and 589 from 300 km. That ends when land, lakes and rivers come out of the map, as they do without mountains.
 - **Low plains are up to 6 m too high**, see above, and from far away a plain at the horizon can still be under water by a line of
   pixels: a GPU puts corners on a grid of a 16th to a 256th of a pixel, and at 170 km the first of these is 40 m.
 - **Everything above 0 is land**, lakes too, and nothing says where the sea ends but the heights.
 - **With what ships cells are 12.5 km wide**, and mountains are soft hills. Everest is 5,970 m high.
-- **Dots along ridges and seams.** Where pixels beside each other show different pieces, or what is before a ridge and what is behind it,
-  what they say together of a slope is wrong, and such a pixel is too light or too dark. Slopes also have one light for each triangle, so
-  from very close by it can be seen that they are triangles. Both go when a corner knows how steep the ground is there.
+- **Light at the seams.** Where a coarse piece and a finer one meet, or two faces of the cube, both do not have quite the same slope
+  ([why](#how-steep-it-is)), and with the sun low that can be a faint line. At the foot of a wall there is the light of its top.
+- **Ridges are round.** The light goes evenly from corner to corner, 24 m and more apart, so a sharp edge is as soft as that. And from very
+  close by the outline of a hill still shows that it consists of triangles.
 - **Where a part of the Earth ends** there is a wall, as high as the ground that ships differs from it: some 2 km around Mount Everest.
   And on the levels before its finest one heights are steps of up to 16 m, for the coarser ones are never seen from close by.
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
@@ -208,7 +262,8 @@ and down for the other. Nobody reads the count, so no picture changes. It is the
 ## Where to look
 
 - `crates/atlas_ground/src/lib.rs`: `Maker`, `Surface` (for the GPU's memory), `Ground::emit`, `check`.
-- `shaders/ground.vert`: where a corner is. `shaders/globe.frag`, `F_GROUND`: what is there.
-- `crates/atlas_gpu/src/ground.rs`: the pass, the image of depth, the program. `crates/atlas_engine/src/ground.rs`: what the engine keeps,
+- `shaders/ground.vert`: where a corner is, and how steep. `shaders/ground.frag`: that, for a pixel. `shaders/globe.frag`, `F_GROUND`: what
+  is there.
+- `crates/atlas_gpu/src/ground.rs`: the pass, its two images, the programs. `crates/atlas_engine/src/ground.rs`: what the engine keeps,
   and how a frame is recorded.
 - `crates/atlas_app/src/ground.rs`: from the file to the engine.

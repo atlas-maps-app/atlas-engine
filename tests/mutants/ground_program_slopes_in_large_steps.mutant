@@ -1,0 +1,9 @@
+# Slopes come in steps of a tenth of a degree, and a plain with a low sun has rings.
+file: shaders/ground.frag
+killed-by: -p e2e --test ground e2e_a_gentle_slope_has_no_rings
+--- find
+    o_away = n.z <= 0.0 ? n.xy :
+--- replace
+    n = floor(n * 511.5) / 511.5;
+    o_away = n.z <= 0.0 ? n.xy :
+--- end

@@ -1,0 +1,9 @@
+# A stack that is used up is one of the things that end a program. The handler asks for the other one that each thread has. On
+# the full one it would crash itself, and nothing would be said at all.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_is_written_down_before_android_ends_the_program
+--- find
+let flags = SA_SIGINFO | SA_ONSTACK;
+--- replace
+let flags = SA_SIGINFO;
+--- end

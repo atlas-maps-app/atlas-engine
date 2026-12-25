@@ -1,0 +1,8 @@
+# Seen from straight above a wall is a line, and beside it there are holes.
+file: shaders/ground.vert
+killed-by: -p e2e --test ground e2e_no_hole_is_between_two_pieces
+--- find
+const float OUT = 0.1;
+--- replace
+const float OUT = 0.0;
+--- end
