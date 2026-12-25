@@ -1,9 +1,0 @@
-# The image of the aurora ends where the Earth does. A pixel right above the edge reads between texels of which some
-# have no light.
-file: shaders/globe.frag
-killed-by: -p e2e --test aurora_image e2e_the_edge_of_the_earth_is_neither_lit_from_behind_nor_dark
---- find
-float beside = 1.5 * pc.cam_u.w;
---- replace
-float beside = 0.0;
---- end

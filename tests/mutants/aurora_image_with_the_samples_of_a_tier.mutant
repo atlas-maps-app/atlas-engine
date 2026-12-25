@@ -1,8 +1,0 @@
-# The image gets as few samples as the lowest tier gives a pixel.
-file: shaders/globe.frag
-killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_is_what_many_rays_see
---- find
-float samples = max(len * pc.cam_r.w, 6.0);
---- replace
-float samples = 4.0;
---- end

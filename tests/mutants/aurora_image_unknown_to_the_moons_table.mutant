@@ -1,9 +1,0 @@
-# The Moon's table comes when there is an image of the aurora already, and the set for both leads nowhere.
-file: crates/atlas_gpu/src/table.rs
-killed-by: -p e2e --test aurora_life e2e_a_frame_with_an_image_of_the_aurora_is_these_commands_in_this_order
---- find
-        if !tables.beside.view.is_null() {
-            self.lead(l, tables, MOST + n);
-        }
---- replace
---- end

@@ -1,8 +1,0 @@
-# A frame has an image filled that none of its packets reads.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
---- find
-if atlas_globe::reads_aurora(&packet.key) != frame.aurora.is_some() {
---- replace
-if atlas_globe::reads_aurora(&packet.key) && frame.aurora.is_none() {
---- end

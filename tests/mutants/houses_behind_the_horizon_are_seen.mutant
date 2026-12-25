@@ -1,0 +1,8 @@
+# The globe is drawn behind all houses, and nobody takes away what the Earth hides.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_what_stands_behind_the_horizon_is_hidden
+--- find
+if from.dot(to) >= to.length() {
+--- replace
+if from.dot(to) >= -to.length() {
+--- end

@@ -28,6 +28,7 @@ use e2e::land::World;
 use e2e::names::Named;
 use e2e::relief::Relief;
 use e2e::sky::shipped as shipped_stars;
+use e2e::street::{file_of, village};
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, vulkan_library};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -287,7 +288,8 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene =
+            Scene { sky, land: self.land, names: self.names, houses: None, moon, planets: &planets, stars, relief, in_motion: false };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -1877,6 +1879,43 @@ fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     }
     assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
     stage.end(&activity);
+}
+
+/// Nor for the first building in sight, though it takes other programs than a picture without one: they are there before
+/// the first picture, for a flight as a phone begins it and for a rest. Here somebody flies north from 5.7 km away, and
+/// buildings are drawn from 5 km on. With the air out of a table, as the program begins, a flight and a rest have the same
+/// program. Without one they have two.
+#[test]
+fn e2e_on_android_no_program_is_made_for_the_first_building() {
+    const DRAWN: &str = "vkCmdDrawIndexed";
+    let _gpu = on_android();
+    // (A GPU that does not say how long it takes: so no other quality is tried in flight.)
+    let _clock = change_reports(|report| {
+        if let Report::Device(device) = report {
+            device.limits.timestampPeriod = 0.0;
+        }
+    });
+    let map = village(atlas_geo::Place::from_degrees(47.0, 8.0).expect("a place"), 3);
+    let file: Arc<[u8]> = file_of(&map).into();
+    for air in ["", " --no-air-table"] {
+        // (A phone takes 91 characters of them.)
+        let options = format!("--time 1.75e9 --buildings village --lat 46.9487 --lon 8 --alt 300 --pitch -5{air}");
+        let stage = Stage::with(&options, vec![Packed { name: "village", bytes: file.clone(), breaks_after: None }]);
+        let (begun, activity) = (counts(), stage.launch());
+        activity.open(UPRIGHT);
+        within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
+        stage.rests();
+        assert_eq!(calls(&begun, DRAWN), 0, "they are in sight already");
+        let far = counts();
+        let keys =
+            |action| [Key::W, Key::Shift].map(|key| Input::Key { code: code_from_key(key), action, repeats: 0, keyboard_first: false });
+        activity.inputs(keys(ndk::AKEY_EVENT_ACTION_DOWN).into());
+        within("the first building", || calls(&far, DRAWN) > 0);
+        activity.inputs(keys(ndk::AKEY_EVENT_ACTION_UP).into());
+        stage.rests();
+        assert_eq!(calls(&far, "vkCreateGraphicsPipelines"), 0, "programs were made for it{air}: {:#?}", stage.phone.log());
+        stage.end(&activity);
+    }
 }
 
 /// Nor is one made when a finger has brought something new into sight and leaves: the next stroke would have to wait for it.

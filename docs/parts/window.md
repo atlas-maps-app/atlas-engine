@@ -63,7 +63,7 @@ engine may outlive the window.
   A time counts only if its frame was drawn with the present tier. The GPU's program draws all that
   is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier, if that is another picture. (With the air
-  out of [a table](atmosphere.md#the-table) it is none, though with northern lights on it is drawn all the same.) Until then it is the tier
+  out of [a table](atmosphere.md#the-table) it is one only with northern lights.) Until then it is the tier
   that motion has, and so it is for the very first picture and whenever the system wants another one. A
   picture at the best tier takes a GPU several times as long: who begins to move, or strokes again, does not
   have to wait for one that nobody would have looked at. A finger that lies on the screen holds it back as
@@ -130,6 +130,7 @@ are always the same.
 | V, B, Y | rivers, borders, roads on or off |
 | P | names of places on or off |
 | J | light and shadow on the ground on or off |
+| Z | buildings on or off, if `--buildings` says where some are |
 | minus, equals | darker, brighter |
 | X | the exposure follows the light, or stays |
 | home, escape | back to the start, quit |
@@ -196,8 +197,7 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to
   itself meanwhile.
-- A weak GPU may be kept busy by a still aurora for up to 57 of every 67 ms, where every pixel [works out its
-  own](aurora.md#out-of-an-image): that a
+- A weak GPU may be kept busy by a still aurora for up to 57 of every 67 ms: that a
   picture takes long because the clock is low, or because it is hard work, looks the
   same from here.
 - The interactive loop is tested through scripts only: the choice of tier, the

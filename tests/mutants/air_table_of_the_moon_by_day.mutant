@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test air_life e2e_a_table_costs_what_it_says
 --- find
-if frame.moon_air.is_some() {
+self.air.as_mut().filter(|_| frame.moon_air.is_some())
 --- replace
-if frame.air.is_some() {
+self.air.as_mut()
 --- end

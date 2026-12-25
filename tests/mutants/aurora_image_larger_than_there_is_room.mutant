@@ -1,8 +1,0 @@
-# A frame may ask for more texels than the image has, and draws beside it.
-file: crates/atlas_globe/src/aurora.rs
-killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
---- find
-across == 0 || down == 0 || across > most_across || down > most_down
---- replace
-across == 0 || down == 0
---- end

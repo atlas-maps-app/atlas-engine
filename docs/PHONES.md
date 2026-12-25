@@ -61,7 +61,6 @@ the least.
 | It drew tier 3 as soon as a finger lay still, 150 times in 318 seconds. Whoever dragged on waited for that | It does so when no finger has been there for 0.3 seconds ([pace](parts/pace.md#how-long-to-wait-at-rest)) | nobody waits for it in the middle of a drag |
 | It looked where the finger is, and then waited for the GPU | It waits first ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 20 ms it is seen 38 ms after the finger was there, and not 53 |
 | It drew each of 4.5 million pixels, and worked out the air anew for each | At most 1080 across, and the display enlarges them ([android](parts/android.md#vulkan-on-android)). The air is read from [a small table](parts/atmosphere.md#the-table) | 44 % fewer pixels, and by day 672 numbers for each instead of 1,677 |
-| Under northern lights every pixel followed its ray through them, with 4 samples on each side of the lowest point in motion and 18 at rest | They come [out of an image](parts/aurora.md#out-of-an-image) that a picture fills first, with fewer texels and more samples | if they filled the screen, 150 to 1,140 numbers for a pixel, and not 1,500 to 3,100 in motion and 5,100 to 10,300 at rest |
 | It began a picture as soon as one of the five images was free. With less to draw all of them would have been full | It begins one when no more than one finished picture waits. The display tells when it has taken them ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 5 ms it is seen after 25 ms, and not 45 |
 
 Its log now also says how long after the finger was there a picture was seen.
@@ -94,8 +93,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      so do [Mesa's compilers](#what-compilers-say).
    - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
      table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left. And of the second a part: a phone
-     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)). And the fourth: with the table there is
-     [an image for northern lights](parts/aurora.md#out-of-an-image).
+     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)).
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
@@ -103,8 +101,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
    - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that fewer strokes have to wait for it, and the first picture is a cheap
      one. How often it is drawn at rest, and what that costs, is as it was, but that nothing is drawn for the sun under a finger. ([window](parts/window.md))
-     With the air out of a table tier 3 is the picture of tier 0, and is not drawn at all. Under northern lights it still is, though it is the same picture, too,
-     now that they come [out of an image](parts/aurora.md#out-of-an-image).
+     With the air out of a table tier 3 is the picture of tier 0, and is not drawn at all, but where northern lights are in sight.
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -126,8 +123,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
    - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). In motion one
-     program per tier draws all that is on the ground, in sight or not, and one more with northern lights ([gpu](parts/gpu.md)). With tables and images it is the
-     same one for all tiers.
+     program per tier draws all that is on the ground, in sight or not, and one more with northern lights ([gpu](parts/gpu.md)).
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -215,6 +211,10 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | `globe.frag` by day, with [roads](parts/roads.md) in the picture as well | 46.0; 1 | 14.2; 1 | 1,474; 19 | 1,475; 21 | 1,351; 16 |
 | `line.vert` for a land with roads | 32.1 + 34.3; 1 | 8.6 + 9 (8.9); 1 | 905 + 1,467; 13 | 901 + 1,436; 16 | 806 + 1,248; 13 |
 | `line.frag` for one | 7.4; 2 | 2.4; 2 | 252; 12 | 258; 10 | 239; 12 |
+| `house.vert` for [buildings](parts/houses.md) | 3 (1.3) + 8 (6.6); 2 | 3 (0.3) + 5 (1.9); 2 | 53 + 170; 12 | 42 + 168; 8 | 34 + 153; 12 |
+| `house.vert` for curved roofs | 3 (1.3) + 10 (6.9); 2 | 3 (0.3) + 6 (1.9); 2 | 53 + 166; 12 | 42 + 169; 8 | 34 + 152; 12 |
+| `house.frag` | 2.4; 2 | 1.1; 2 | 107; 6 | 104; 4 | 100; 6 |
+| `house.frag` for curved roofs | 2.6; 2 | 1.6; 2 | 110; 6 | 107; 4 | 107; 6 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
@@ -319,9 +319,6 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 43 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 39 |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
-| `globe.frag` that fills the image of northern lights | 54 | not tried | the same way, and nothing of a picture |
-| `globe.frag` with northern lights out of an image | 34 | not tried | as with the air out of a table, and where in the picture the pixel is: the image is read last |
-| `globe.vert` that fills the image of northern lights | 6 | not tried | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
 | `globe.vert` with air out of a table | 31 | 1, 1 | 12 numbers that say which ray is where in the table, and 8 more for that of the Moon's light |
 | `air_table.vert` | 21 | 2, 2 | 16 numbers that say which texel is for which ray |
@@ -335,6 +332,8 @@ of them are, each from where it is made to where it is needed for the last time 
 | `name.frag` | 10 | 2, 2 | |
 | `name.turned.vert` | 17 | not tried | `name.vert` for a display that is turned, on Android |
 | `name.turned.frag` | 10 | not tried | `name.frag` for the same |
+| `house.vert` | 14 | 2, 2 | |
+| `house.frag` | 9 | 2, 2 | |
 
 **The limit is 20.** A program that keeps more is named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 Up to there every program that was tried has two threads. This line does not follow from anything. It was found by trying, with Mesa's compiler, 270 programs:
@@ -364,13 +363,13 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 |---|---:|---:|---:|
 | `globe.vert` | 25 | 23 | 2 + 2, 2 + 2 |
 | `globe.vert` with air out of a table | 25 | 43 | 2 + 1, 2 + 1 |
-| `globe.vert` that fills the image of northern lights | 2 | 4 | not tried |
 | `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
 | `name.turned.vert` | 16 | 17 | not tried |
+| `house.vert` | 5 | 20 | 2 + 2, 2 + 2 |
 
 When the Moon's glare and light and shadow on the ground had met in `globe.vert`, its second half kept 32 and had one thread on a G52, and it runs for each corner
 of up to 5,945 stars. The first had 28, and two. Now the program works out last what it hands on, and keeps three numbers of a direction where it kept nine of the
@@ -386,10 +385,14 @@ reads from its image is one so far.
 These GPUs draw in small tiles that stay on the chip. What leaves it costs bandwidth and power. That is 4 bytes per pixel for the picture (0.62 GB/s at 1080 x
 2400 and 60 a second), and where parts are not merged 6 more: 1 for the mask and 2 for lines, each out and in (0.93 GB/s, some 90 mW (r) by [Khronos'][khronos]
 "MSAA"). The four samples and the stencil never leave it. A part takes 8 bytes of a pixel at most, within the 128 bits for colour of older Mali ([Arm][arm],
-"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). No picture would show it, but this would break it:
+"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). Only where something stands in the picture the last part takes all of
+these 16, and 16 of depth; what that means for each GPU is reckoned in [depth](parts/depth.md#in-the-tiles-of-a-phones-gpu). No picture would show it, but this
+would break it:
 
 - a dependency between parts without `BY_REGION`, or with a stage outside of the framebuffer's: Mesa's driver for Adreno then leaves the chip's memory unused;
-- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list);
+- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list).
+  Pictures in which something stands have such a second one, the picture itself, in another part than the mask ([depth](parts/depth.md)). Whether Mali's fault
+  is about parts or about passes a phone has to say;
 - `RGBA16F` for the picture: 8 bytes, compressed on Mali from G710 on only; a swapchain of mutable format, not compressed on Adreno and older Mali;
 - `robustBufferAccess`, which slows every read of a buffer ([Arm][arm], "Robust buffer access").
 
@@ -423,7 +426,8 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 - **Limits:** the engine asks for no more than [every device must have](https://docs.vulkan.org/spec/latest/chapters/limits.html): 128 bytes of push constants,
   2 of 4 input attachments, 1 of 4 storage buffers, 4 samples. The [Android profile of 2021][profile], which 95.5% of devices with Vulkan fulfil, has the same
   numbers. Memory at 1080 x 2400 (r): 16 MB of data, 31 to 42 MB of swapchain, 8 MB for the mask's images, or 29 MB where no memory is lazily allocated.
-- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`, no depth.
+- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`,
+  and depth only while something stands in the picture ([depth](parts/depth.md)).
 - **Side by side:** corners never wait for pixels, so the next picture's run beside this one's pixels ([Arm][arm], "Vulkan pipeline synchronization").
 - **Land** is counted without a fragment program, from places alone, as Mali likes it ([Arm][arm], "Attribute layout"), in a fan for each small square.
 - **The rest:** `FIFO`, a swapchain used for colour only, one copy into memory that CPU and GPU share, push constants for what changes, specialization

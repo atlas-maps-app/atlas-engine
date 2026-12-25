@@ -1,0 +1,9 @@
+# Where nothing stands the samples say that something does, right before the viewer: nothing is
+# drawn behind it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test depth e2e_nothing_changes_where_nothing_stands
+--- find
+(clear[first], clear[first + 1]) = (begin, [0.0; 4]);
+--- replace
+(clear[first], clear[first + 1]) = (begin, [1.0; 4]);
+--- end

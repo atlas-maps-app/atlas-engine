@@ -1,0 +1,8 @@
+# What is far away is as clear as what is near.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+v_clear = exp(-lost * far);
+--- replace
+v_clear = exp(-lost * min(far, 100.0));
+--- end

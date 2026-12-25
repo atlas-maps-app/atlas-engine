@@ -132,8 +132,7 @@ without air, nothing of it is there, and with air every pixel marches.
   other errors: the engine says that it was the table (`Engine::lacks_table`), and the program draws the same picture without. Every
   pixel goes through the air itself then, until the key that switches the air asks for a table anew.
 
-**What a tier says then:** how many samples northern lights get where they do not come [out of an
-image](aurora.md#out-of-an-image), which is far away, and nothing else. All four are the same program and the
+**What a tier says then:** how many samples northern lights get, and nothing else. All four are the same program and the
 same picture of the air. So nobody sees any more that the tier changes ([below](#known-flaws)), and when the picture comes
 to rest it does not have to get better, and is [not drawn again](window.md). The [controller](frame.md#adaptive-quality-controller) goes on choosing. Where no northern
 lights are in sight that costs nothing, and saves nothing: what it could choose then is how many pixels there are

@@ -1,9 +1,0 @@
-# A program that reads the image still says how many samples its tier takes: every tier has another one, and all are the
-# same.
-file: crates/atlas_globe/src/aurora.rs
-killed-by: -p e2e --test aurora_life e2e_every_tier_has_the_same_northern_lights
---- find
-(key.spec[5], key.spec[6], key.spec[IMAGE_WORD]) = (0, 1, READS);
---- replace
-(key.spec[5], key.spec[IMAGE_WORD]) = (0, READS);
---- end

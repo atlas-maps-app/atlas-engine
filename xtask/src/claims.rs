@@ -7,8 +7,10 @@ use std::path::Path;
 
 /// The largest the shipped program may be, in KB of 1000 bytes. A budget like
 /// any other, and no more than what is there needs: whatever comes and needs more
-/// raises it, and says what for in `docs/parts/app.md`.
-const PROGRAM_KB: u64 = 453;
+/// raises it, and says what for in `docs/parts/app.md`. (It was 453 before there were
+/// buildings. They take 64, more than half of that to read their file and to make their
+/// meshes, and the file grows in steps of 16.)
+const PROGRAM_KB: u64 = 519;
 
 /// Numbers that a document has from another one: the words after the number, and then the document that says how
 /// it was counted, and the words after it there. All of these words are in their file once.

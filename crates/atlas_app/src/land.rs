@@ -94,12 +94,27 @@ pub fn build(
     settings: &Settings,
     is_all: bool,
 ) -> Result<Result<(), GpuError>, String> {
+    if let Some(Earth::World(world)) = earth {
+        return world.build(engine, frame, view, &scene, settings, is_all);
+    }
+    sketch(earth, engine, frame, view, scene, settings).map(Ok)
+}
+
+/// The same for a frame that nobody draws, to see which programs it takes ([`Engine::prepare`]): nothing is read for it.
+pub fn sketch(
+    earth: Option<&mut Earth>,
+    engine: &Engine,
+    frame: &mut Frame,
+    view: &View,
+    scene: Scene<'_>,
+    settings: &Settings,
+) -> Result<(), String> {
     let land = match earth {
-        Some(Earth::World(world)) => return world.build(engine, frame, view, &scene, settings, is_all),
+        Some(Earth::World(world)) => return world.sketch(engine, frame, view, &scene, settings),
         Some(Earth::Whole(land)) => Some(&*land),
         None => None,
     };
-    build_frame_turned(frame, view, engine.turn(), &Scene { land, ..scene }, settings).map(Ok).map_err(|_| "frame full".to_string())
+    build_frame_turned(frame, view, engine.turn(), &Scene { land, ..scene }, settings).map_err(|_| "frame full".to_string())
 }
 
 /// Why the files are read.

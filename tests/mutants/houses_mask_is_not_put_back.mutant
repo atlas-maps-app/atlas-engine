@@ -1,0 +1,10 @@
+# After the houses the globe reads their corners where the mask of the land should be.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test houses_life e2e_buildings_are_drawn_before_all_else
+--- find
+                    land.bind(cmd);
+
+--- replace
+                    let _ = land;
+
+--- end

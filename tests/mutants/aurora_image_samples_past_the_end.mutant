@@ -1,8 +1,0 @@
-# What fills the image goes on past the end of a ray, where the 21st of 20.3 samples would be.
-file: shaders/globe.frag
-killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_is_what_many_rays_see
---- find
-s = min(float(i) / samples, 1.0);
---- replace
-s = float(i) / samples;
---- end

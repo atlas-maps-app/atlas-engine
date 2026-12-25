@@ -1,8 +1,0 @@
-# What fills the image of the aurora stays in a frame that is used again.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_is_what_many_rays_see
---- find
-(self.air, self.moon_air, self.aurora) = (None, None, None);
---- replace
-(self.air, self.moon_air) = (None, None);
---- end

@@ -4,9 +4,8 @@
 //! A table is filled again in the same place, by whatever frame needs that. All that has to be waited for is
 //! said by the pass itself: filling begins when every frame before has read, and reading when it is filled.
 //!
-//! There can be two of them, for programs that read both at once. The second may come later, while
-//! frames that read the first are in flight. And so may one more image, of another size, that is
-//! filled and read likewise.
+//! There can be two of them, for programs that read both at once. The second may come later, while frames
+//! that read the first are in flight.
 
 use super::*;
 
@@ -16,9 +15,6 @@ pub const PAGES: usize = 3;
 const MOST: usize = 2;
 /// What a descriptor set leads to.
 const ROOM: usize = MOST * PAGES;
-/// Where one of them has the image beside the tables. Of the second table the last image is not for
-/// programs that look at both: this is in its place.
-const BESIDE: usize = ROOM - 1;
 
 /// Four half floats a texel. Vulkan promises that they can be drawn to, and read between texels.
 const TEXEL: ImageKind = ImageKind {
@@ -34,16 +30,10 @@ pub struct Tables {
     pub pass: VkRenderPass,
     /// Where each is filled. Null if it is not there.
     pub framebuffers: [VkFramebuffer; MOST],
-    /// Descriptor set 3 of programs that read them: at bindings 0 to 2 the images of the first
-    /// table, and at 3 and 4 the first two of the second. The first of these sets is for programs
-    /// that do not look at a second one: it leads to the first in both places. The next is of no
-    /// use before there is a second one. And two more are the same with the image beside the tables
-    /// at binding 5, and of no use before there is one.
-    pub sets: [VkDescriptorSet; 2 * MOST],
-    /// In it that image is filled, and there. Null until the first one is made.
-    pub beside_pass: VkRenderPass,
-    pub beside_framebuffer: VkFramebuffer,
-    beside: Image,
+    /// Descriptor set 3 of programs that read them: at bindings 0 to 2 the images of the first table, and at
+    /// 3 to 5 those of the second. The first of these sets is for programs that do not look at a second one:
+    /// it leads to the first in both places. The other is of no use before there is a second one.
+    pub sets: [VkDescriptorSet; MOST],
     pages: [[Image; PAGES]; MOST],
     size: [u32; 2],
     set_layout: VkDescriptorSetLayout,
@@ -59,10 +49,7 @@ impl Tables {
     pub const NULL: Self = Self {
         pass: VkRenderPass::NULL,
         framebuffers: [VkFramebuffer::NULL; MOST],
-        sets: [VkDescriptorSet::NULL; 2 * MOST],
-        beside_pass: VkRenderPass::NULL,
-        beside_framebuffer: VkFramebuffer::NULL,
-        beside: Image::NULL,
+        sets: [VkDescriptorSet::NULL; MOST],
         pages: [[Image::NULL; PAGES]; MOST],
         size: [0; 2],
         set_layout: VkDescriptorSetLayout::NULL,
@@ -82,7 +69,7 @@ impl Gpu {
         let r = self.sampler_fns()?;
         let mut out = Tables { size: [width, height], ..Tables::NULL };
         let made = (|| {
-            out.pass = self.create_table_pass(PAGES)?;
+            out.pass = self.create_table_pass()?;
             let ci = VkSamplerCreateInfo {
                 magFilter: VK_FILTER_LINEAR,
                 minFilter: VK_FILTER_LINEAR,
@@ -111,20 +98,19 @@ impl Gpu {
                 check("vkCreateDescriptorSetLayout", unsafe { (l.vkCreateDescriptorSetLayout)(self.device, &ci, null(), layout) })?;
                 self.stats.live_objects += 1;
             }
-            let count = out.sets.len();
-            let room = VkDescriptorPoolSize { r#type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: (count * ROOM) as u32 };
+            let room = VkDescriptorPoolSize { r#type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: (MOST * ROOM) as u32 };
             let ci = VkDescriptorPoolCreateInfo {
-                maxSets: count as u32,
+                maxSets: MOST as u32,
                 poolSizeCount: 1,
                 pPoolSizes: &room,
                 ..VkDescriptorPoolCreateInfo::new()
             };
             check("vkCreateDescriptorPool", unsafe { (l.vkCreateDescriptorPool)(self.device, &ci, null(), &mut out.pool) })?;
             self.stats.live_objects += 1;
-            let layouts = [out.set_layout; 2 * MOST];
+            let layouts = [out.set_layout; MOST];
             let ai = VkDescriptorSetAllocateInfo {
                 descriptorPool: out.pool,
-                descriptorSetCount: count as u32,
+                descriptorSetCount: MOST as u32,
                 pSetLayouts: layouts.as_ptr(),
                 ..VkDescriptorSetAllocateInfo::new()
             };
@@ -165,23 +151,13 @@ impl Gpu {
             *page = self.make_image(width, height, &TEXEL, &[VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT])?;
         }
         let views = tables.pages[n].map(|page| page.view);
-        // SAFETY: valid device. The views were just made, of the pass's format, and as large as is
-        // said here.
+        // SAFETY (both blocks): valid device; pointers reference live locals, as many as stated. The views were just
+        // made, of the pass's format, and as large as is said here. The set is allocated, and nobody has bound it.
         tables.framebuffers[n] = unsafe { self.make_framebuffer(tables.pass, &views, width, height)? };
-        self.lead(l, tables, n);
-        if !tables.beside.view.is_null() {
-            self.lead(l, tables, MOST + n);
-        }
-        Ok(())
-    }
-
-    /// Writes down what set number `n` leads to. No frame in flight uses it.
-    fn lead(&self, l: &LayerFns, tables: &Tables, n: usize) {
-        let (table, is_beside) = (n % MOST, n >= MOST);
-        // (The first table is found in both places by the sets for one.)
+        // (The first table is found in both places by the first set.)
         let images: [_; ROOM] = core::array::from_fn(|k| VkDescriptorImageInfo {
             sampler: tables.sampler,
-            imageView: if is_beside && k == BESIDE { tables.beside.view } else { tables.pages[table * (k / PAGES)][k % PAGES].view },
+            imageView: tables.pages[n * (k / PAGES)][k % PAGES].view,
             imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         });
         let writes: [_; ROOM] = core::array::from_fn(|k| VkWriteDescriptorSet {
@@ -192,55 +168,11 @@ impl Gpu {
             pImageInfo: &images[k],
             ..VkWriteDescriptorSet::new()
         });
-        // SAFETY: valid device; pointers reference live locals, as many as stated. The set is
-        // allocated, and the images are live.
         unsafe { (l.vkUpdateDescriptorSets)(self.device, ROOM as u32, writes.as_ptr(), 0, null()) };
-    }
-
-    /// Makes the image beside `tables`, with nothing in it either, if there is none. After an error
-    /// there is none.
-    ///
-    /// # Safety
-    /// They came from [`create_tables`](Self::create_tables) of this `Gpu`, and have not
-    /// been destroyed. If there has been such an image before, no frame in flight reads it.
-    pub unsafe fn add_beside(&mut self, tables: &mut Tables, width: u32, height: u32) -> Result<(), GpuError> {
-        if !tables.beside_framebuffer.is_null() {
-            return Ok(());
-        }
-        self.check_combination(width, height, &TEXEL)?;
-        let l = self.layer_fns()?;
-        if tables.beside_pass.is_null() {
-            tables.beside_pass = self.create_table_pass(1)?;
-        }
-        tables.beside = self.make_image(width, height, &TEXEL, &[VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT])?;
-        // SAFETY (both blocks): the pass and the view were just made for each other, and the view
-        // is as large as is said here.
-        match unsafe { self.make_framebuffer(tables.beside_pass, &[tables.beside.view], width, height) } {
-            Ok(framebuffer) => tables.beside_framebuffer = framebuffer,
-            Err(e) => {
-                unsafe { self.drop_beside(tables) };
-                return Err(e);
-            }
-        }
-        for n in (0..MOST).filter(|n| !tables.framebuffers[*n].is_null()) {
-            self.lead(&l, tables, MOST + n);
-        }
         Ok(())
     }
 
-    /// Destroys the image beside `tables`, if there is one.
-    ///
-    /// # Safety
-    /// As for [`add_beside`](Self::add_beside).
-    pub unsafe fn drop_beside(&mut self, tables: &mut Tables) {
-        // SAFETY: per the contract above; both are replaced by null.
-        unsafe {
-            self.destroy_framebuffer(core::mem::replace(&mut tables.beside_framebuffer, VkFramebuffer::NULL));
-            self.destroy_image(core::mem::replace(&mut tables.beside, Image::NULL));
-        }
-    }
-
-    fn create_table_pass(&mut self, count: usize) -> Result<VkRenderPass, GpuError> {
+    fn create_table_pass(&mut self) -> Result<VkRenderPass, GpuError> {
         let page = VkAttachmentDescription {
             flags: 0,
             format: TEXEL.format,
@@ -257,7 +189,7 @@ impl Gpu {
             core::array::from_fn(|k| VkAttachmentReference { attachment: k as u32, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL });
         let subpass = VkSubpassDescription {
             pipelineBindPoint: VK_PIPELINE_BIND_POINT_GRAPHICS,
-            colorAttachmentCount: count as u32,
+            colorAttachmentCount: PAGES as u32,
             pColorAttachments: drawn.as_ptr(),
             ..VkSubpassDescription::zeroed()
         };
@@ -285,7 +217,7 @@ impl Gpu {
             },
         ];
         let ci = VkRenderPassCreateInfo {
-            attachmentCount: count as u32,
+            attachmentCount: PAGES as u32,
             pAttachments: pages.as_ptr(),
             subpassCount: 1,
             pSubpasses: &subpass,
@@ -297,8 +229,7 @@ impl Gpu {
         unsafe { self.make_render_pass(&ci) }
     }
 
-    /// Fills a table: `frag` writes four numbers to each of its images. (What fills the one beside
-    /// them is an ordinary program, for [`Tables::beside_pass`].)
+    /// Fills a table: `frag` writes four numbers to each of its images.
     ///
     /// # Safety
     /// As for [`create_screen_pipeline`](Self::create_screen_pipeline), with the pass of [`Tables`].
@@ -328,16 +259,13 @@ impl Gpu {
     /// # Safety
     /// `tables` came from [`create_tables`](Self::create_tables) of this `Gpu` (or are [`Tables::NULL`]), have not
     /// been destroyed, and no pending command buffer, pipeline or layout uses any of them.
-    pub unsafe fn destroy_tables(&mut self, mut tables: Tables) {
+    pub unsafe fn destroy_tables(&mut self, tables: Tables) {
         // SAFETY: per the contract above. What leads to something goes before it; the sets go with their pool.
         unsafe {
-            self.drop_beside(&mut tables);
             for framebuffer in tables.framebuffers {
                 self.destroy_framebuffer(framebuffer);
             }
-            for pass in [tables.pass, tables.beside_pass] {
-                self.destroy_render_pass(pass);
-            }
+            self.destroy_render_pass(tables.pass);
             if let Some(l) = self.l {
                 if !tables.pool.is_null() {
                     (l.vkDestroyDescriptorPool)(self.device, tables.pool, null());

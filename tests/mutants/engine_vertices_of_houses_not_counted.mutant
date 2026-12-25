@@ -1,0 +1,8 @@
+# With buildings a frame may have more vertices than can be counted.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test houses_life e2e_buildings_count_with_the_corners_of_the_land
+--- find
+ + names::MAX_VERTICES + houses > 
+--- replace
+ + names::MAX_VERTICES > 
+--- end
