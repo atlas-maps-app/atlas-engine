@@ -135,11 +135,11 @@ fn e2e_finer_ground_comes_out_of_a_file_that_somebody_names() {
     assert!(seen == Some(atlas_png::with_copyright(with, notice)), "another picture");
 
     for (options, why) in [
-        (["--ground", "--heights", named], "a part.heights: heights of a part of the Earth: --finer takes them"),
-        (["--no-names", "--finer", ships], "ground.heights: not the heights of a part of the Earth"),
-        (["--no-names", "--finer", "/no/such/file"], "/no/such/file"),
+        (&["--ground", "--heights", named][..], "a part.heights: heights of a part of the Earth: --finer takes them"),
+        (&["--heights", ships, "--finer", ships], "ground.heights: not the heights of a part of the Earth"),
+        (&["--heights", ships, "--finer", "/no/such/file"], "/no/such/file"),
     ] {
-        let (ended_well, seen, [_, complaint]) = draw(&home, &options);
+        let (ended_well, seen, [_, complaint]) = draw(&home, options);
         assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
     }
     std::fs::remove_dir_all(&home).expect("clean up");

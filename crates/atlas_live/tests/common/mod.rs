@@ -95,6 +95,25 @@ pub fn gfz(ask: Ask, now: i64) -> Vec<u8> {
 
 /// What it answers if it has them so many seconds later than that.
 pub fn gfz_late(ask: Ask, now: i64, late: i64) -> Vec<u8> {
+    gfz_with(ask, now, |begins| (begins + 3 * HOUR + 600 + late <= now).then(|| thirds(begins)))
+}
+
+/// What a server answers that has a first number so many seconds after its interval has begun, and another one, the last,
+/// ten minutes after it is over.
+pub fn gfz_early(ask: Ask, now: i64, after: i64) -> Vec<u8> {
+    gfz_with(ask, now, |begins| {
+        let last = begins + 3 * HOUR + 600 <= now;
+        (begins + after <= now).then(|| if last { thirds(begins) } else { first_thirds(begins) })
+    })
+}
+
+/// What was said of an interval first. It is never what is said in the end.
+pub fn first_thirds(begins: i64) -> u8 {
+    (thirds(begins) + 1) % 28
+}
+
+/// The two days up to now, with the numbers that there are.
+fn gfz_with(ask: Ask, now: i64, number: impl Fn(i64) -> Option<u8>) -> Vec<u8> {
     let text = ask.text();
     let day = now.div_euclid(DAY);
     let asked = format!("start={}T00:00:00Z&end={}T23:59:59Z", date(day - 1), date(day));
@@ -102,8 +121,7 @@ pub fn gfz_late(ask: Ask, now: i64, late: i64) -> Vec<u8> {
     let (mut times, mut numbers) = (Vec::new(), Vec::new());
     for begins in (0..16).map(|n| (day - 1) * DAY + n * 3 * HOUR).filter(|begins| *begins <= now) {
         times.push(format!("\"{}T{:02}:00:00Z\"", date(begins.div_euclid(DAY)), begins % DAY / HOUR));
-        let number = f64::from(thirds(begins)) / 3.0;
-        numbers.push(if begins + 3 * HOUR + 600 + late <= now { format!("{number:.3}") } else { "-1".to_string() });
+        numbers.push(number(begins).map_or("-1".to_string(), |thirds| format!("{:.3}", f64::from(thirds) / 3.0)));
     }
     let content = format!(r#"{{"meta":{{"source":"a test"}},"datetime":[{}],"Kp":[{}]}}"#, times.join(","), numbers.join(","));
     answer(200, &content)

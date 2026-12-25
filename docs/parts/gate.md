@@ -36,9 +36,14 @@ mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
 strokes(file, limit)        -> Result<atlas_geo::strokes::Strokes, Refused>
 tiff::Picture::new(head, size, limit)      -> Result<tiff::Picture, Refused>
 tiff::Picture::read(tile, bytes, &mut room) -> Result<tiff::Cells, Refused>
+tiff::Classes::new(head, size, limit)      -> Result<tiff::Classes, Refused>
+tiff::Classes::read(tile, bytes, &mut room) -> Result<&[u8], Refused>
 Heights::new(beginning, size, limit)        -> Result<Heights, Refused>
 Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
+Cover::new(first, last, size)               -> Result<Cover, Refused>
+Cover::ground(tile, above)                  -> Result<Ground::{All(class), Block(place)}, Refused>
+Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<(), Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
 flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, tier }, Refused>
@@ -132,6 +137,16 @@ asked for is not in it).
   it. A file about a part of the Earth begins with a finer level than the first, and says which tiles it has: a rectangle of them
   on one face of the cube, on each level no more than what the one before is cut into, and all inside of it. It has a notice, of one
   line and up to 1,000 bytes of text, that has to be shown with what is made of it.
+- **What covers the ground out of a GeoTIFF**, as ESA writes WorldCover: the same kind of picture with one byte in each
+  cell, which has to be one of its eleven classes or nothing. Other numbers are refused, and not taken for ground that
+  nobody knows. The table of colours that such a file has is passed over. Read as heights such a file is refused, and
+  heights read as classes are as well.
+- **What covers the ground in tiles**, the engine's own format ([cover.md](cover.md)), described in
+  `crates/atlas_gate/src/cover.rs`. First its beginning and its end are read, then block by block what somebody asks
+  for. As with heights, the tile above is handed in and has to be the right one of the same file. The blocks of quarters
+  stand before the one that names them, so nothing leads round in a circle. Every block has its checksum, its answers
+  have to be as many as there are questions, and each tile can be written in one way only for the numbers in the file. Whether
+  the hem of a tile is what its neighbour has is not looked at here.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
   a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
@@ -394,7 +409,7 @@ asked for is not in it).
 
 ## Known flaws
 
-- It has seen eleven real files of map data, and one of stars. Others may use something that is refused here.
+- It has seen twelve real files of map data, and one of stars. Others may use something that is refused here.
 - An OpenStreetMap file has to be in memory as a whole, although one block is
   looked at after the other. That will do for a city or a small country, not for
   the planet's 80 GB.
@@ -452,6 +467,8 @@ asked for is not in it).
   there is only where zlib has one, in each tile: a wrong bit in what is said about the picture can move
   it. Tiles may be in the same place of the file. A cell with -9,999, which some use for "nothing", is a
   height if the file does not name it as its mark.
+- Of classes only those of WorldCover 2021 are known, in the one order in which ESA numbers them, and only its files of 3 x 3
+  degrees were read: one of them, N42E006.
 - The heights of a picture are over the geoid. If a file says over what they are, that is asked for, not
   changed ([heights.md](heights.md)). ETOPO says it, the Copernicus DEM does not.
 - **Of typefaces** only TrueType's outlines are read: no OpenType with curves of the other kind, no

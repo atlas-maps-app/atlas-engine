@@ -1,6 +1,6 @@
 # What is finer in the place of a piece can be higher than it, and is left out with it.
 file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib every_place_is_drawn_once_and_as_fine
+killed-by: -p atlas_ground --lib a_ball_has_all_that_is_in_the_place_of_a_piece
 --- find
 own.reach = own.reach.max((finer.middle - own.middle).length() + finer.reach);
 --- replace

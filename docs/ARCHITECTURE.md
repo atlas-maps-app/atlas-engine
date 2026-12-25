@@ -242,7 +242,7 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers, lim
 caller, a strict grammar per format, conversion to engine types. It works on bytes in memory and
 opens nothing. So far it takes files out of ZIP archives, areas, lines and points out of shapefiles,
 columns out of the tables beside them, nodes, ways and relations out of OpenStreetMap's files,
-heights of the ground out of GeoTIFF, outlines of letters out of typefaces, stars out of a list, and
+heights of the ground and what covers it out of GeoTIFF, outlines of letters out of typefaces, stars out of a list, and
 the Kp index out of what GFZ Potsdam answers (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the assembler, which
@@ -256,7 +256,8 @@ read and which to forget (`atlas_store`). `atlas_land` and the engine draw what 
 `atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
 the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
 `atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`), and
-`atlas_ground` pieces of a surface (`docs/parts/ground.md`).
+`atlas_ground` pieces of a surface (`docs/parts/ground.md`). What covers the ground has a file with
+tiles, too, which nothing draws yet (`docs/parts/cover.md`).
 Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights. `atlas_buildings`
 makes meshes of them when a tile is loaded (`docs/parts/buildings.md`), and `atlas_houses` draws them,
 those of one file and all of them at once so far (`docs/parts/houses.md`).

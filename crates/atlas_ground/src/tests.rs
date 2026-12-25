@@ -219,6 +219,12 @@ fn a_surface_has_the_heights_that_it_was_given() {
             assert!(off.abs() <= 0.5 * STEP + 0.5 / f64::from(METRE), "{off} m off");
         }
     }
+    // Nothing is finer than the finest level: from there on numbers of 32 bits do not tell one corner from the next.
+    let fine = Tile { level: FINEST, face: 4, x: 1000, y: 2000 };
+    let mut maker = Maker::new(FINEST);
+    maker.add(fine, &grid(|_, _| 100.0));
+    maker.add(Tile { level: FINEST + 1, x: 2000, y: 4000, ..fine }, &grid(|x, y| 100.0 + ((x + y) % 2) as f64 * 50.0));
+    assert_eq!(maker.finish().unwrap().0.pieces(), 16);
     // Others are others, and the same somewhere else are, too.
     let id = |tile: Tile, height: f64| {
         let mut maker = Maker::new(3);
@@ -484,6 +490,49 @@ fn every_place_is_drawn_once_and_as_fine_as_it_is_seen() {
     }
     println!("{seen} places in sight, on the levels {on_level:?}, {most} pieces at most, {worst} pixels off at most");
     assert!(most < MAX_PIECES && seen > 2000 && on_level[5..].iter().all(|count| *count > 20), "{seen} {on_level:?} {most}");
+}
+
+/// All that is drawn in the place of a piece is in its ball, also what is finer there: what is beside the ball is in no picture. And
+/// what of the ball is closest to the viewer says how fine it has to be, not its middle.
+#[test]
+fn a_ball_has_all_that_is_in_the_place_of_a_piece() {
+    // Low land, on which only a finer level knows of peaks.
+    let mut maker = Maker::new(3);
+    let land = Tile { level: 3, face: 1, x: 3, y: 4 };
+    maker.add(land, &grid(|_, _| 100.0));
+    maker.add(Tile { level: 4, x: 6, y: 8, ..land }, &grid(|x, y| if (x % 32, y % 32) == (0, 0) { 8000.0 } else { 100.0 }));
+    let peaks = maker.finish().unwrap();
+    let mut some = always_the_same(53);
+    for (ground, surface) in [mountains(), peaks] {
+        let mut seen = 0;
+        for (i, place) in ground.places.iter().enumerate().filter(|(_, place)| place.level > 5) {
+            let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
+            // It, and all that it is in the place of.
+            let above: Vec<&Place> = (5..=place.level)
+                .map(|up| (up, place.at.map(|at| at >> (place.level - up))))
+                .map(|(up, at)| ground.places.iter().find(|one| (one.level, one.face, one.at) == (up, place.face, at)).unwrap())
+                .collect();
+            for number in 0..SIDE * SIDE {
+                let [x, y] = [number % SIDE, number / SIDE].map(|at| at as f64 / CELLS as f64);
+                let height = surface_at(surface.words(), i, [x, y]);
+                let s = tile.at(x, y);
+                let corner = metres(s, height);
+                for one in &above {
+                    assert!((corner - one.middle).length() <= one.reach && height <= one.highest, "{height} m, above level {}", one.level);
+                }
+                if number % 97 == 0 {
+                    let eye = corner + metres(s, 0.0).normalize() * 10f64.powf(2.0 + 3.0 * some());
+                    let lens = Lens::of(&looking(eye, eye * -1.0, 1.0)).unwrap();
+                    for one in &above {
+                        let least = lens.pixels * one.off / (corner - eye).length();
+                        assert!(lens.off(one) >= least * (1.0 - 1e-9), "{} pixels off, not {least}", lens.off(one));
+                        seen += u32::from(one.off > 0.0);
+                    }
+                }
+            }
+        }
+        assert!(seen >= 16 * 12, "{seen}");
+    }
 }
 
 /// Where two pieces meet that do not have the same heights a wall reaches from the higher one to the lower one, whichever of them is

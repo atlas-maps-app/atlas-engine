@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_heights_come_out_as_they_went_in
 --- find
-let (columns, rows) = ((self.columns - column).min(self.side), (self.rows - row).min(self.side));
+(at, [(self.columns - at[0]).min(self.side), (self.rows - at[1]).min(self.side)])
 --- replace
-let (columns, rows) = (self.side, (self.rows - row).min(self.side));
+(at, [self.side, (self.rows - at[1]).min(self.side)])
 --- end

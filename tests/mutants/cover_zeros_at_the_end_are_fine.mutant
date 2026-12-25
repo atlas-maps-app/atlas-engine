@@ -1,0 +1,8 @@
+# Zeros at the end of a block are left out. With them a tile could be written in many ways.
+file: crates/atlas_gate/src/cover.rs
+killed-by: -p atlas_gate --test cover
+--- find
+if answers.last() == Some(&0) {
+--- replace
+if answers.is_empty() && long == 0 {
+--- end

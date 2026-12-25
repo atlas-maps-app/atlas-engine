@@ -1,0 +1,9 @@
+# A number that comes before its three hours are over counts as all that there is to say of them: the next question is asked
+# three hours later than it could be, and what was said first stays on show.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_live --test rounds e2e_a_number_that_is_early_is_asked_for_again_when_its_hours_are_over
+--- find
+Some(if end > moment { running } else { end + INTERVAL })
+--- replace
+Some(end + INTERVAL)
+--- end

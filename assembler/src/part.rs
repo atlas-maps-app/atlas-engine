@@ -137,7 +137,7 @@ pub fn heights_of_a_part(
         // The ground is what all finer levels have in its place.
         for finer in &grounds[level + 1..] {
             let up = finer.level - tile.level;
-            let places = |at: u32| (at as usize * CELLS) << up..((at as usize + 1) * CELLS << up) + 1;
+            let places = |at: u32| (at as usize * CELLS) << up..(((at as usize + 1) * CELLS) << up) + 1;
             let within = |own: Range<usize>, other: &Range<usize>| own.start.max(other.start)..own.end.min(other.end);
             let [columns, rows] = [within(places(tile.x), &finer.window.columns), within(places(tile.y), &finer.window.rows)];
             if columns.is_empty() || rows.is_empty() {

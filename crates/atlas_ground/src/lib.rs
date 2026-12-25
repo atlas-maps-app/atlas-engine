@@ -315,7 +315,7 @@ fn measure(pieces: &mut Vec<Raw>, coarsest: u8) {
 /// any coarser level has there what the piece of that level has in which it lies, if both end there. From this border to that
 /// one a wall has to reach, whichever is the higher one. (And the coarser one is below the round Earth between its corners.)
 ///
-/// Both have one: whoever stands on the lower ground sees the one of the higher.
+/// Both have one, this piece and the one beside it: whoever stands on the lower ground sees the one of the higher.
 fn build_walls(pieces: &mut [Raw], coarsest: u8) {
     for i in 0..pieces.len() {
         let (level, face, y, x) = pieces[i].which;
@@ -336,7 +336,7 @@ fn build_walls(pieces: &mut [Raw], coarsest: u8) {
                 }
                 let walls = (apart + sag(above) + 1.0).ceil().min(f64::from(u16::MAX)) as u16;
                 let (beside, _) = Tile { level: above, face, x: x >> up, y: y >> up }.beside(SIDES[side]);
-                for one in [Some(i), Some(coarse), find(pieces, (above, beside.face, beside.y, beside.x))].into_iter().flatten() {
+                for one in [Some(i), find(pieces, (above, beside.face, beside.y, beside.x))].into_iter().flatten() {
                     pieces[one].walls = pieces[one].walls.max(walls);
                 }
             }

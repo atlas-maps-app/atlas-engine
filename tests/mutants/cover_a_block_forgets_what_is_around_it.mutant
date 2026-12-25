@@ -1,0 +1,8 @@
+# A whole block is asked for only if the coarser cells around it are of its class too.
+file: crates/atlas_geo/src/cover.rs
+killed-by: -p atlas_gate --test cover
+--- find
+let alike = room.differ[under(j)].iter().all(|row| row[under(i)].iter().all(|differ| *differ == 0));
+--- replace
+let alike = room.differ[under(j)].iter().all(|row| row[under(i)].iter().all(|differ| *differ & 3 == 0));
+--- end

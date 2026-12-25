@@ -1,0 +1,8 @@
+# A number for hours that have not begun makes it wait until those are over, though there is a better one before.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_gate --test kp e2e_a_newer_number_is_there_when_an_interval_is_over
+--- find
+Some(if end > moment { running } else { end + INTERVAL })
+--- replace
+Some(if end > moment { end } else { end + INTERVAL })
+--- end

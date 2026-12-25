@@ -197,6 +197,10 @@ pub struct Heights {
     chances: Vec<Chances>,
 }
 
+/// How long the beginning of a file is, how many tiles there are, and if it is about a part of the Earth which one that is, but for its
+/// notice, and where that is.
+type Beginning = (usize, usize, Option<(Part, Range<usize>)>);
+
 /// How many tiles there are before this level.
 fn before(level: u8) -> u64 {
     2 * ((1 << (2 * level)) - 1)
@@ -212,9 +216,8 @@ impl Heights {
     /// So many bytes say how long the beginning is, whatever is in the file.
     pub const ENOUGH: usize = HEAD + PART + AREA * MAX_LEVELS as usize;
 
-    /// The same, how many tiles there are, and if it is about a part of the Earth which one that is, but for its notice, and where
-    /// that is.
-    fn first(file: &[u8], limit: usize) -> Result<(usize, usize, Option<(Part, Range<usize>)>), Refused> {
+    /// All that these say.
+    fn first(file: &[u8], limit: usize) -> Result<Beginning, Refused> {
         let refuse = |at: usize, why: Why| Err(Refused { at, why });
         let mut r = Reader { input: file, at: 0, short: Why::Truncated };
         if r.bytes(7)? != b"HEIGHTS" {
