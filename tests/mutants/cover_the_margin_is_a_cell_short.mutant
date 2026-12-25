@@ -1,0 +1,15 @@
+# There is ground on which a cell hangs on another one that is as far away as the margin is wide. With one cell less its two
+# neighbours could make it of two classes.
+file: assembler/src/cover/merge.rs
+killed-by: -p atlas_assembler --lib cover
+--- find
+        i += 1;
+    }
+    reach
+};
+--- replace
+        i += 1;
+    }
+    reach - 1
+};
+--- end

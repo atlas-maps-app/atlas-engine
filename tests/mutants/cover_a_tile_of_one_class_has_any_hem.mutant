@@ -1,0 +1,12 @@
+# A tile has no block if its hem is of its class as well. Else the border beside it is drawn as if there were none.
+file: assembler/src/cover/pack.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+            let cells = hemmed(level, *tile);
+--- replace
+            let mut cells = hemmed(level, *tile);
+            let inner: Vec<u8> = cells.rows()[1..=CELLS].iter().flat_map(|row| &row[1..=CELLS]).copied().collect();
+            if inner.iter().all(|class| *class == inner[0]) {
+                cells = atlas_geo::cover::Cells::all(inner[0]);
+            }
+--- end

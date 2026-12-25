@@ -1,0 +1,21 @@
+# The blocks of the quarters of four tiles stand side by side, right before those. Each with all that is finer in between it is one more
+# read, and one more time to wait, for every level.
+file: assembler/src/cover/pack.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+        for quarter in quarters.iter().flat_map(|(_, quarters)| quarters) {
+            if let Some(finer) = self.finer(*quarter) {
+                let list = self.piece(&finer)?;
+                self.lists.insert(*quarter, list);
+            }
+        }
+        for (tile, quarters) in &quarters {
+--- replace
+        for (tile, quarters) in &quarters {
+            for quarter in quarters {
+                if let Some(finer) = self.finer(*quarter) {
+                    let list = self.piece(&finer)?;
+                    self.lists.insert(*quarter, list);
+                }
+            }
+--- end

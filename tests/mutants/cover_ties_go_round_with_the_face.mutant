@@ -1,0 +1,9 @@
+# Over an edge of the cube a cell is made as its own face does it. Made as the tile counts that sees it there, another class
+# wins when two weigh the same, and it comes to another patch than its neighbour.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+        out.push(heaviest(if face == tile.face {
+--- replace
+        out.push(heaviest(if face < 6 {
+--- end

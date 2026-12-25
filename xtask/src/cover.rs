@@ -11,8 +11,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// With cells of 20 m on the last level, in the middle of a face.
@@ -34,17 +33,21 @@ struct Options<'a> {
     levels: u8,
     /// A file is made, or one that is there is judged.
     make: bool,
+    /// What there is where no sheet is.
+    beyond: u8,
     file: &'a str,
     pictures: Vec<&'a str>,
 }
 
 /// What is asked for, or `None` if that cannot be made out.
 fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
-    let mut options = Options { levels: LEVELS, make: true, file: "", pictures: Vec::new() };
+    let mut options = Options { levels: LEVELS, make: true, beyond: UNKNOWN, file: "", pictures: Vec::new() };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match *arg {
             "--levels" => options.levels = args.next()?.parse().ok()?,
+            // ESA has no sheet where there is only sea. Whoever has all the others can say so.
+            "--sea" => options.beyond = WATER,
             "--to" | "--of" if options.file.is_empty() => (options.make, options.file) = (*arg == "--to", args.next()?),
             picture if !picture.starts_with("--") => options.pictures.push(picture),
             _ => return None,
@@ -55,10 +58,10 @@ fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
 
 pub fn command(args: &[&str]) -> Result<(), String> {
     let options = options(args).ok_or(
-        "usage: cargo run --release -p xtask -- cover [--levels N] <--to|--of> FILE <ESA_WorldCover_10m_2021_v200_N42E006_Map.tif>...",
+        "usage: cargo run --release -p xtask -- cover [--levels N] [--sea] <--to|--of> FILE <ESA_WorldCover_10m_2021_v200_N42E006_Map.tif>...",
     )?;
     let name = |why: String| format!("cover: {why}");
-    let sheets = options.pictures.iter().map(|path| Opened::new(Path::new(path))).collect::<Result<Vec<_>, _>>().map_err(name)?;
+    let sheets = options.pictures.iter().map(|path| Known::new(Path::new(path))).collect::<Result<Vec<_>, _>>().map_err(name)?;
     let map = Map::new(sheets).map_err(name)?;
     println!("cover: {} sheets of {} x {} cells, {} to a degree", map.sheets.len(), map.cells, map.cells, map.per_degree);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -67,7 +70,7 @@ pub fn command(args: &[&str]) -> Result<(), String> {
         let start = Instant::now();
         let part = |sheet: usize, part: usize| map.sheets[sheet].part(part);
         let Map { per_degree, cells, side, .. } = map;
-        let of = ClassMap { per_degree, cells, side, sheets: &map.places, part: &part, threads };
+        let of = ClassMap { per_degree, cells, side, sheets: &map.places, beyond: options.beyond, part: &part, threads };
         let (made, levels) = cover(&of, options.levels, NOTICE).map_err(name)?;
         for (number, level) in levels.iter().enumerate() {
             println!("cover: level {number}: {}", said(level));
@@ -116,36 +119,43 @@ fn read(file: &mut File, range: Range<u64>) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// A file of WorldCover.
-struct Opened {
-    name: String,
-    file: Mutex<File>,
+/// A file of WorldCover. It is open only while something is read from it: the Earth has 2,651, and a program may have no more than 256
+/// open at once on some systems.
+struct Known {
+    path: PathBuf,
     classes: Classes,
 }
 
-impl Opened {
+fn name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn opened(path: &Path) -> Result<File, String> {
+    File::open(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl Known {
     fn new(path: &Path) -> Result<Self, String> {
-        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let mut file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut file = opened(path)?;
         let size = file.metadata().map_err(|e| e.to_string())?.len();
         let head = read(&mut file, 0..size.min(HEAD))?;
-        let classes = Classes::new(&head, size, LIMIT).map_err(|refused| format!("{name}: {refused}"))?;
-        Ok(Self { name, file: Mutex::new(file), classes })
+        let classes = Classes::new(&head, size, LIMIT).map_err(|refused| format!("{}: {refused}", name(path)))?;
+        Ok(Self { path: path.into(), classes })
     }
 
     /// The classes of a part. Inside of a file nothing is known only on the open sea, where WorldCover does not look.
     fn part(&self, part: usize) -> Result<Vec<u8>, String> {
         let range = self.classes.picture().range(part);
-        let bytes = read(&mut *self.file.lock().map_err(|e| e.to_string())?, range)?;
+        let bytes = read(&mut opened(&self.path)?, range)?;
         let mut room = Vec::new();
-        let classes = self.classes.read(part, &bytes, &mut room).map_err(|refused| format!("{}: {refused}", self.name))?;
+        let classes = self.classes.read(part, &bytes, &mut room).map_err(|refused| format!("{}: {refused}", name(&self.path)))?;
         Ok(classes.iter().map(|class| if *class == UNKNOWN { WATER } else { *class }).collect())
     }
 }
 
 /// Files of WorldCover that lie side by side.
 struct Map {
-    sheets: Vec<Opened>,
+    sheets: Vec<Known>,
     places: Vec<Sheet>,
     per_degree: u32,
     cells: u32,
@@ -153,7 +163,7 @@ struct Map {
 }
 
 impl Map {
-    fn new(sheets: Vec<Opened>) -> Result<Self, String> {
+    fn new(sheets: Vec<Known>) -> Result<Self, String> {
         let first = sheets[0].classes.picture();
         let (per_degree, cells, side) = (first.per_degree[0], first.columns, first.side);
         let mut places = Vec::with_capacity(sheets.len());
@@ -167,7 +177,7 @@ impl Map {
             ];
             let odd = picture.first.iter().all(|half| half % 2 != 0);
             if !alike || !odd || before.iter().any(|before| *before < 0 || before % i64::from(cells) != 0) {
-                return Err(format!("{}: a sheet that does not lie beside the others", sheet.name));
+                return Err(format!("{}: a sheet that does not lie beside the others", name(&sheet.path)));
             }
             places.push(Sheet { place: before.map(|before| (before / i64::from(cells)) as u32) });
         }
@@ -186,42 +196,77 @@ struct Proof {
     most: f64,
 }
 
-/// What a tile has on its four sides: its hem, and its own cells beside that.
-type Sides = [[Vec<u8>; 2]; 4];
-
-fn sides(cells: &Cells) -> Sides {
-    let rows = cells.rows();
-    let column = |x: usize| -> Vec<u8> { rows[1..=CELLS].iter().map(|row| row[x]).collect() };
-    let row = |y: usize| rows[y][1..=CELLS].to_vec();
-    [RIGHT, LEFT, ABOVE, BELOW].map(|side| match side {
-        RIGHT => [column(CELLS + 1), column(CELLS)],
-        LEFT => [column(0), column(1)],
-        ABOVE => [row(CELLS + 1), row(CELLS)],
-        _ => [row(0), row(1)],
-    })
+/// What a tile has around it and next to that: on each side its hem and its own cells beside that, and at each corner the cell of the hem
+/// and its own. Corner 0 is the lower left one, 1 the one to the right of it, 2 and 3 are above.
+#[derive(Clone)]
+struct Around {
+    sides: [[Vec<u8>; 2]; 4],
+    corners: [[u8; 2]; 4],
 }
 
-/// How many borders the tiles of a level have, if both neighbours have the same cells there on each. `plain` has all tiles of one class,
-/// of coarser levels too.
-fn fitting(all: &HashMap<Tile, Sides>, plain: &HashMap<Tile, u8>) -> Result<usize, String> {
-    for (tile, sides) in all {
+impl Around {
+    fn of(cells: &Cells) -> Self {
+        let rows = cells.rows();
+        let column = |x: usize| -> Vec<u8> { rows[1..=CELLS].iter().map(|row| row[x]).collect() };
+        let row = |y: usize| rows[y][1..=CELLS].to_vec();
+        let sides = [RIGHT, LEFT, ABOVE, BELOW].map(|side| match side {
+            RIGHT => [column(CELLS + 1), column(CELLS)],
+            LEFT => [column(0), column(1)],
+            ABOVE => [row(CELLS + 1), row(CELLS)],
+            _ => [row(0), row(1)],
+        });
+        let [hem, own] = [[0, CELLS + 1], [1, CELLS]];
+        Self { sides, corners: [0, 1, 2, 3].map(|i| [rows[hem[i / 2]][hem[i % 2]], rows[own[i / 2]][own[i % 2]]]) }
+    }
+}
+
+/// The tile that touches this one at a corner, and at which of its own corners. There is none at a corner of the cube.
+fn at_corner(tile: Tile, corner: usize) -> Option<(Tile, usize)> {
+    let ways = [[LEFT, RIGHT][corner % 2], [BELOW, ABOVE][corner / 2]];
+    // First over the edge of the face, if there is one: from there on it is straight.
+    let first = usize::from(tile.beside(ways[0]).0.face == tile.face);
+    let (beside, back) = tile.beside(ways[first]);
+    // Along an edge both faces count the same way.
+    let on = [corner % 2, corner / 2][1 - first];
+    let along = if back < ABOVE { [BELOW, ABOVE][on] } else { [LEFT, RIGHT][on] };
+    let (other, _) = beside.beside(along);
+    let across = usize::from(matches!(back, RIGHT | ABOVE));
+    let its = if back < ABOVE { across + 2 * (1 - on) } else { 2 * across + (1 - on) };
+    (other.face == beside.face).then_some((other, its))
+}
+
+/// How many borders the tiles of a level have, if both neighbours have the same cells there on each, and those that touch at a corner
+/// have too. `plain` has all tiles of one class, of coarser levels too.
+fn fitting(all: &HashMap<Tile, Around>, plain: &HashMap<Tile, u8>) -> Result<usize, String> {
+    // The class of all of a tile that has no cells.
+    let one = |tile: Tile| (0..=tile.level).rev().find_map(|level| plain.get(&tile.above(level))).copied();
+    for (tile, around) in all {
         for side in [RIGHT, LEFT, ABOVE, BELOW] {
             let (other, back) = tile.beside(side);
-            let [hem, own] = &sides[usize::from(side)];
+            let [hem, own] = &around.sides[usize::from(side)];
             let right = match all.get(&other) {
                 Some(other) => {
-                    let [their_hem, theirs] = &other[usize::from(back)];
+                    let [their_hem, theirs] = &other.sides[usize::from(back)];
                     hem == theirs && own == their_hem
                 }
                 // It is of one class, or in one that is. That is so with its own hem, but where nothing is known.
-                None => match (0..=other.level).rev().find_map(|level| plain.get(&other.above(level))) {
-                    Some(&UNKNOWN) => hem.iter().all(|cell| *cell == UNKNOWN),
-                    Some(class) => hem.iter().chain(own).all(|cell| cell == class),
+                None => match one(other) {
+                    Some(UNKNOWN) => hem.iter().all(|cell| *cell == UNKNOWN),
+                    Some(class) => hem.iter().chain(own).all(|cell| *cell == class),
                     None => false,
                 },
             };
             if !right {
                 return Err(format!("{tile:?} and {other:?} do not have the same cells on their border"));
+            }
+        }
+        for (corner, [hem, own]) in around.corners.into_iter().enumerate() {
+            let theirs = match at_corner(*tile, corner) {
+                Some((other, its)) => all.get(&other).map(|other| other.corners[its][1]).or_else(|| one(other)),
+                None => Some(own),
+            };
+            if theirs != Some(hem) {
+                return Err(format!("{tile:?} has another cell beyond its corner {corner} than there is"));
             }
         }
     }
@@ -249,7 +294,7 @@ fn proved(file: &[u8]) -> Result<Proof, String> {
             match way.to(tile).map_err(refused)? {
                 Covered::Cells(cells) => {
                     took.push(start.elapsed().as_secs_f64() * 1e6);
-                    all.insert(tile, sides(cells));
+                    all.insert(tile, Around::of(cells));
                     next.extend([0, 1, 2, 3].map(|i| tile.quarter(i)));
                 }
                 Covered::All(class) => {
@@ -463,9 +508,8 @@ mod tests {
         assert_eq!([at(9.0, 44.0).0, at(9.0, 44.97).0], [0, 4], "both faces");
 
         // It is judged by the same sheets, and by others.
-        let map = |sheets: &[Vec<u8>]| {
-            Map::new(folder.sheets(sheets).iter().map(|path| Opened::new(Path::new(path)).unwrap()).collect()).unwrap()
-        };
+        let map =
+            |sheets: &[Vec<u8>]| Map::new(folder.sheets(sheets).iter().map(|path| Known::new(Path::new(path)).unwrap()).collect()).unwrap();
         let same = |lines: &[String]| -> f64 { lines[1].split(' ').nth(6).unwrap().parse().unwrap() };
         let right = judged(&map(&two), &file).unwrap();
         assert!(right[1].starts_with("level 4: the same class at ") && same(&right) > 98.0, "{right:?}");
@@ -481,10 +525,67 @@ mod tests {
         assert_eq!(seen, [UNKNOWN, TREES, CROPS, WATER].into());
     }
 
+    /// Where no sheet is nothing is known, or there is sea, if whoever has all sheets says so.
+    #[test]
+    fn beyond_the_sheets_is_sea_if_that_is_said() {
+        let folder = Folder::new();
+        let paths = folder.sheets(&[sheet([6, 45], slanting)]);
+        let to = folder.0.join("made.cover");
+        for (options, beyond) in [(&["--levels", "2"][..], UNKNOWN), (&["--levels", "2", "--sea"], WATER)] {
+            command(&[options, &["--to", to.to_str().unwrap(), &paths[0]]].concat()).unwrap();
+            let file = fs::read(&to).unwrap();
+            let mut way = CoverWay::new(Cover::whole(&file).unwrap(), &file);
+            assert_eq!(way.to(Tile::whole(1)).unwrap(), Covered::All(beyond));
+            let mut seen = std::collections::BTreeSet::new();
+            for tile in (0..4).map(|i| Tile::whole(0).quarter(i)) {
+                match way.to(tile).unwrap() {
+                    Covered::All(class) => _ = seen.insert(class),
+                    Covered::Cells(cells) => seen.extend(cells.as_bytes()),
+                    Covered::Coarser(level) => panic!("only level {level}"),
+                }
+            }
+            assert_eq!(seen, [beyond, TREES, CROPS].into());
+        }
+    }
+
+    /// The whole Earth has more sheets than a program may have open.
+    #[test]
+    fn a_sheet_is_open_only_while_it_is_read() {
+        let folder = Folder::new();
+        let path = &folder.sheets(&[sheet([6, 45], slanting)])[0];
+        let known = Known::new(Path::new(path)).unwrap();
+        assert_eq!(known.part(3).unwrap().len(), 56 * 56);
+        fs::remove_file(path).unwrap();
+        assert!(known.part(3).unwrap_err().starts_with(path));
+    }
+
+    /// Whoever goes round a corner of a tile comes to the one that touches it there, wherever faces meet.
+    #[test]
+    fn the_tile_at_a_corner_is_the_one_that_is_seen_there() {
+        let mut none = 0;
+        for tile in (0..FACES).flat_map(|face| (0..16).map(move |i| Tile { level: 2, face, x: i % 4, y: i / 4 })) {
+            for corner in 0..4 {
+                let [x, y] = [corner % 2, corner / 2].map(|on| on as f64);
+                let here = tile.at(x, y);
+                let Some((other, its)) = at_corner(tile, corner) else {
+                    // At a corner of the cube all three axes are as far away.
+                    assert!((here.x.abs() - here.y.abs()).abs() < 1e-9 && (here.x.abs() - here.z.abs()).abs() < 1e-9);
+                    none += 1;
+                    continue;
+                };
+                let there = other.at((its % 2) as f64, (its / 2) as f64);
+                assert!((there - here).length() < 1e-9, "{tile:?} {corner} {other:?} {its}");
+                assert!(other != tile && (0..4).all(|side| tile.beside(side).0 != other), "{tile:?} {corner} {other:?}");
+            }
+        }
+        assert_eq!(none, 24);
+    }
+
     #[test]
     fn what_is_asked_for_is_understood_or_said_to_be_wrong() {
         let made = options(&["--to", "x.cover", "a.tif", "b.tif"]).unwrap();
         assert_eq!((made.levels, made.make, made.file, made.pictures), (12, true, "x.cover", vec!["a.tif", "b.tif"]));
+        assert_eq!([made.beyond, options(&["--sea", "--to", "x.cover", "a.tif"]).unwrap().beyond], [UNKNOWN, WATER]);
         let judged = options(&["a.tif", "--levels", "9", "--of", "x.cover"]).unwrap();
         assert_eq!((judged.levels, judged.make, judged.file, judged.pictures), (9, false, "x.cover", vec!["a.tif"]));
         for wrong in [
@@ -522,13 +623,19 @@ mod tests {
         let level: Vec<Tile> = (0..FACES).flat_map(|face| [0, 1, 2, 3].map(|i| Tile::whole(face).quarter(i))).collect();
         // Woods everywhere. Of one class are a tile and, a level above, the last face.
         let mut plain = HashMap::from([(level[2], TREES), (Tile::whole(5), TREES)]);
-        let woods: HashMap<Tile, Sides> =
-            level.iter().filter(|tile| tile.face < 5 && **tile != level[2]).map(|tile| (*tile, sides(&Cells::all(TREES)))).collect();
+        let woods: HashMap<Tile, Around> =
+            level.iter().filter(|tile| tile.face < 5 && **tile != level[2]).map(|tile| (*tile, Around::of(&Cells::all(TREES)))).collect();
         assert_eq!(fitting(&woods, &plain), Ok(4 * 19));
         for (tile, side, which) in woods.keys().flat_map(|tile| (0..4).flat_map(move |side| [0, 1].map(|which| (*tile, side, which)))) {
             let mut wrong = woods.clone();
-            wrong.get_mut(&tile).unwrap()[side][which][100] = CROPS;
+            wrong.get_mut(&tile).unwrap().sides[side][which][100] = CROPS;
             assert!(fitting(&wrong, &plain).is_err(), "{tile:?} {side} {which}");
+        }
+        // At a corner that tiles share, and at one of the cube, where the hem has the tile's own cell.
+        for (tile, corner) in woods.keys().flat_map(|tile| (0..4).map(move |corner| (*tile, corner))) {
+            let mut wrong = woods.clone();
+            wrong.get_mut(&tile).unwrap().corners[corner][0] = CROPS;
+            assert!(fitting(&wrong, &plain).is_err(), "{tile:?} {corner}");
         }
         // Beside unknown ground the hem has to be unknown, and nothing is known of the other's.
         plain.insert(level[2], UNKNOWN);
@@ -536,7 +643,11 @@ mod tests {
         let mut beside = woods.clone();
         for side in [RIGHT, LEFT, ABOVE, BELOW] {
             let (other, back) = level[2].beside(side);
-            beside.get_mut(&other).unwrap()[usize::from(back)][0].fill(UNKNOWN);
+            beside.get_mut(&other).unwrap().sides[usize::from(back)][0].fill(UNKNOWN);
+        }
+        assert!(fitting(&beside, &plain).is_err());
+        for (other, its) in (0..4).filter_map(|corner| at_corner(level[2], corner)) {
+            beside.get_mut(&other).unwrap().corners[its][0] = UNKNOWN;
         }
         assert_eq!(fitting(&beside, &plain), Ok(4 * 19));
         // A neighbour that is missing altogether fits nothing.
