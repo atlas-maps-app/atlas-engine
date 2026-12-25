@@ -3,10 +3,12 @@ file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test moon e2e_a_moon_that_is_off_or_nowhere_is_not_there
 --- find
     if let Some((moon, place)) = moon {
+        let light = pack_moonlight(view, place, output);
         packet.add_push_f32(&moon.pack());
-        packet.add_push_f32(&pack_moonlight(view, place, output));
-    }
+        packet.add_push_f32(&light);
 --- replace
     packet.add_push_f32(&moon.map_or([0.0; 4], |(moon, _)| moon.pack()));
     packet.add_push_f32(&moon.map_or([0.0; 4], |(_, place)| pack_moonlight(view, place, output)));
+    if let Some((_, place)) = moon {
+        let light = pack_moonlight(view, place, output);
 --- end

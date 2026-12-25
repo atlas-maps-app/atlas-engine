@@ -876,6 +876,120 @@ fn e2e_nothing_is_made_from_what_is_gone() {
     }
 }
 
+const PAGE: u64 = 30;
+const PAGE_VIEW: u64 = 31;
+const PAGE_FRAMEBUFFER: u64 = 32;
+const BY_LOOKING: u64 = 33;
+
+/// Memory that nobody has written may well hold a picture that looks right: the one that was
+/// drawn there before, in another program. So what programs sample has to have been drawn to or copied
+/// to, by commands that come before.
+#[test]
+fn e2e_what_programs_sample_has_been_written_before() {
+    let _gpu = gpu_lock();
+    let page = |s: &Stage| {
+        s.create_image(PAGE, [64, 48]);
+        s.create_image_view(PAGE_VIEW, PAGE);
+        s.create_framebuffer_of(PAGE_FRAMEBUFFER, &[PAGE_VIEW], [64, 48]);
+        s.create_descriptor_pool(DESCRIPTORS);
+        s.allocate_set(DESCRIPTORS, SET);
+        s.describe_with_a_sampler(SET, PAGE_VIEW, BY_LOOKING);
+    };
+    let record = |s: &Stage, draws: bool, reads: bool| {
+        s.begin(COMMANDS, ONCE);
+        if draws {
+            s.begin_render_pass(COMMANDS, PASS, PAGE_FRAMEBUFFER);
+        }
+        if reads {
+            s.bind_set(COMMANDS, SET);
+        }
+        s.end(COMMANDS);
+    };
+    let submit_and_wait = |s: &Stage| {
+        submit(s);
+        s.wait(&[FENCE], true);
+        s.reset(FENCE);
+    };
+    const EMPTY: &str = "vkCmdBindDescriptorSets leads to an image that programs sample and nobody has written to";
+    // By nobody; by the same commands; by those of a frame before, whether it is over or not.
+    let nobody = said(|s| {
+        page(s);
+        record(s, false, true);
+        submit(s);
+    });
+    assert_eq!(nobody, [EMPTY]);
+    let same = said(|s| {
+        page(s);
+        record(s, true, true);
+        submit(s);
+    });
+    assert_eq!(same, NOTHING);
+    let before = said(|s| {
+        page(s);
+        record(s, true, false);
+        submit_and_wait(s);
+        for _ in 0..3 {
+            record(s, false, true);
+            submit_and_wait(s);
+        }
+    });
+    assert_eq!(before, NOTHING);
+    // Recorded, and then never handed to a queue, or not taken by it: nothing was drawn.
+    let recorded = said(|s| {
+        page(s);
+        record(s, true, false);
+        record(s, false, true);
+        submit(s);
+    });
+    assert_eq!(recorded, [EMPTY]);
+    let refused = said(|s| {
+        page(s);
+        record(s, true, false);
+        let answer = answer(&[driver_says("vkQueueSubmit", VK_ERROR_OUT_OF_DEVICE_MEMORY)]);
+        assert_eq!(s.submit(COMMANDS, None, None, FENCE), VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        drop(answer);
+        record(s, false, true);
+        submit(s);
+    });
+    assert_eq!(refused, [EMPTY]);
+    // Another image is empty, even if it has the handle of one that was drawn to.
+    let another = said(|s| {
+        page(s);
+        record(s, true, false);
+        submit_and_wait(s);
+        s.destroy_framebuffer(PAGE_FRAMEBUFFER);
+        s.destroy_descriptor_pool(DESCRIPTORS);
+        s.destroy_image_view(PAGE_VIEW);
+        s.destroy_image(PAGE);
+        page(s);
+        record(s, false, true);
+        submit(s);
+    });
+    assert_eq!(another, [EMPTY]);
+    // What comes from the CPU is copied.
+    let copied = said(|s| {
+        page(s);
+        s.create_buffer(BUFFER);
+        s.begin(COMMANDS, ONCE);
+        s.copy_to_image(COMMANDS, BUFFER, PAGE, &[(0, [0, 0], [64, 48])]);
+        s.bind_set(COMMANDS, SET);
+        s.end(COMMANDS);
+        submit(s);
+    });
+    assert_eq!(copied, NOTHING);
+    // What a pass reads of itself, without a sampler, it has drawn to in the part before.
+    let of_the_pass = said(|s| {
+        page(s);
+        s.describe(SET + 100, READ_BUFFER, READ_VIEW);
+        s.create_image_view(READ_VIEW, PAGE);
+        s.begin(COMMANDS, ONCE);
+        s.bind_set(COMMANDS, SET + 100);
+        s.end(COMMANDS);
+        submit(s);
+    });
+    assert_eq!(of_the_pass, NOTHING);
+}
+
 /// The images of a swapchain are gone with it, whoever has views of them. (That a frame
 /// draws to one is known from its framebuffer, and from the semaphore it waits for: here
 /// there is none.)
@@ -1321,6 +1435,14 @@ fn e2e_a_sampler_is_watched_like_the_image_that_it_reads() {
         s.create_descriptor_pool(DESCRIPTORS);
         s.allocate_set(DESCRIPTORS, SET);
         s.describe_with_a_sampler(SET, READ_VIEW, SAMPLER);
+        // (There has to be something in it. That came in a frame of its own, which is over.)
+        s.create_buffer(BUFFER);
+        s.begin(COMMANDS, ONCE);
+        s.copy_to_image(COMMANDS, BUFFER, READ_IMAGE, &[(0, [0, 0], [64, 64])]);
+        s.end(COMMANDS);
+        submit(s);
+        s.wait(&[FENCE], true);
+        s.reset(FENCE);
     };
     let record = |s: &Stage| {
         s.begin(COMMANDS, ONCE);

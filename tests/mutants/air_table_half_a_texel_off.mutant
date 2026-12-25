@@ -1,0 +1,8 @@
+# Columns of the sky are read from the edges of texels, not from their middles.
+file: shaders/air.glsl
+killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
+--- find
+0.5 / COLUMNS - ends.z * across.y
+--- replace
+-ends.z * across.y
+--- end

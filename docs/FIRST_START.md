@@ -38,7 +38,7 @@ prepare a few things, and if it is called away meanwhile it may ask whether to c
 **3. What should come, in this order:**
 
 - for a moment an empty screen, then the Earth with Africa in the middle, lit as it is right now, with a few names on it;
-- within a few seconds light and shadow on its mountains, and when nothing moves the picture gets a little better once more;
+- within a few seconds light and shadow on its mountains (in release 0.1.0 the picture also gets a little better when nothing moves);
 - one finger pulls the globe along, and it turns on for a while when let go; two fingers part and it comes closer, down to coasts,
   rivers and towns; two fingers going around each other turn it, going up together they tilt it;
 - hold the phone sideways: the picture stands upright at once, and nothing is stretched;

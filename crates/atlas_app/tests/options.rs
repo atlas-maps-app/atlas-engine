@@ -127,11 +127,18 @@ fn e2e_measuring_says_what_programs_cost() {
 #[test]
 fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL
+        .with(Features::AIR_TABLE)
+        .with(Features::SUN)
+        .with(Features::MOON)
+        .with(Features::PLANETS)
+        .with(Features::DITHER)
+        .with(Features::LAND);
     let lit = usual.with(Features::AURORA);
-    let cases: [(&Place, &[&str], Features, f32); 10] = [
+    let cases: [(&Place, &[&str], Features, f32); 11] = [
         (&DAY, &[], usual, 3.0),
         (&DAY, &["--no-atmosphere"], usual.without(Features::ATMOSPHERE), 3.0),
+        (&DAY, &["--no-air-table"], usual.without(Features::AIR_TABLE), 3.0),
         (&DAY, &["--no-graticule"], usual.without(Features::GRATICULE), 3.0),
         (&DAY, &["--no-dither"], usual.without(Features::DITHER), 3.0),
         (&DAY, &["--no-land"], usual.without(Features::LAND), 3.0),
@@ -156,6 +163,9 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
             state("land", Features::LAND),
         ];
         assert!(said.contains(&parts.join(", ")), "{options:?}: {parts:?} expected in\n{said}");
+        // (Without air there is no table of it.)
+        let table = state("air table", Features::ATMOSPHERE.with(Features::AIR_TABLE));
+        assert!(said.contains(&table), "{options:?}: {table} expected in\n{said}");
         assert!(!pictures.contains(&written), "{options:?} changes nothing: a case that proves nothing");
         pictures.push(written);
     }
@@ -166,8 +176,13 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
 #[test]
 fn e2e_ten_bits_are_written_as_sixteen() {
     let _gpu = gpu_lock();
-    let features =
-        Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let features = Features::ALL
+        .with(Features::AIR_TABLE)
+        .with(Features::SUN)
+        .with(Features::MOON)
+        .with(Features::PLANETS)
+        .with(Features::DITHER)
+        .with(Features::LAND);
     for (option, output) in [("sdr10", OutputMode::SdrSrgb10), ("hdr10", OutputMode::Hdr10Pq)] {
         let (written, said) = run(&DAY, &["--output", option]);
         assert!(said.contains(&format!("160x100 {option}, tier 2")), "{said}");
@@ -196,7 +211,13 @@ fn e2e_ten_bits_are_written_as_sixteen() {
 #[test]
 fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _gpu = gpu_lock();
-    let usual = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+    let usual = Features::ALL
+        .with(Features::AIR_TABLE)
+        .with(Features::SUN)
+        .with(Features::MOON)
+        .with(Features::PLANETS)
+        .with(Features::DITHER)
+        .with(Features::LAND);
     // A place of its own, where nothing else is.
     let home = e2e::source::artefacts("options_land").join("a program alone");
     let _ = std::fs::remove_dir_all(&home);
@@ -320,7 +341,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
         let run = start(&program, &NORTH, options, &out);
         (run.status.success(), std::fs::read(&out).ok(), said(&run))
     };
-    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
     let only_land = bare.with(Features::LAND);
     let (with_lakes, with_ice) = (only_land.with(Features::LAKES), only_land.with(Features::ICE));
     let all = with_lakes.with(Features::ICE);
@@ -399,7 +420,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
         let run = start(&program, &EUROPE, options, &out);
         (run.status.success(), std::fs::read(&out).ok(), said(&run))
     };
-    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
     let only_land = bare.with(Features::LAND);
     let ground = only_land.with(Features::LAKES).with(Features::ICE);
     let (with_rivers, with_borders) = (ground.with(Features::RIVERS), ground.with(Features::BORDERS));
@@ -527,7 +548,7 @@ fn e2e_roads_have_their_switch_and_their_file() {
         let run = start(&program, &ALPS, options, &out);
         (run.status.success(), std::fs::read(&out).ok(), said(&run))
     };
-    let all = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let all = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let all = all.with(Features::LAKES).with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS);
     let pictures = [all, all.with(Features::ROADS)].map(|features| picture(&ALPS, features, 3.0));
     assert!(pictures[0] != pictures[1], "roads that nobody sees");
@@ -567,7 +588,7 @@ fn e2e_roads_have_their_switch_and_their_file() {
 fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
     let _gpu = gpu_lock();
     let files = shipped_line_files().map(|file| file.to_str().expect("a path of letters").to_string());
-    let ground = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::LAND);
+    let ground = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let lines = ground.with(Features::RIVERS).with(Features::BORDERS);
     let mut pictures = Vec::new();
     for (density, option) in [(1.0, None), (1.0, Some("1")), (2.6, Some("2.6")), (8.0, Some("8"))] {
@@ -606,9 +627,29 @@ fn e2e_no_memory_for_the_land_is_said() {
     assert!(!ended_well && seen.is_none() && complaint.contains("vkAllocateMemory"), "{said}{complaint}");
     let (ended_well, seen, (said, complaint)) = look(&[]);
     assert!(ended_well && said.contains("land off") && complaint.contains("no land: vkAllocateMemory"), "{said}{complaint}");
-    let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let bare = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
     assert!(seen == Some(picture(&DAY, bare, 3.0)), "not the picture without land");
     std::fs::remove_dir_all(&home).expect("clean up");
+}
+
+/// Nor has it any for the table that the air comes out of, or its driver cannot make some other thing that such a table
+/// takes. Every pixel goes through the air itself then, and the program says why.
+#[test]
+fn e2e_a_table_of_the_air_that_cannot_be_made_is_said() {
+    let _gpu = gpu_lock();
+    let (program, out) = (e2e::program(env!("CARGO_BIN_EXE_atlas")), e2e::source::artefacts("options_air").join("picture.png"));
+    let marched = Features::ALL.with(Features::SUN).with(Features::DITHER);
+    let right = picture(&DAY, marched, 3.0);
+    // Memory is asked for twice before that: for the picture, and to read it. And there is the pass that the picture has.
+    for answer in ["vkAllocateMemory 2 1 -2", "vkCreateRenderPass 1 1 -13"] {
+        let _ = std::fs::remove_file(&out);
+        let run = command(&program, &DAY, &["--no-land"], &out).env("ATLAS_ANSWERS", answer).output().expect("start");
+        let (said, complaint) = said(&run);
+        assert!(run.status.success() && said.contains("air table off"), "{said}{complaint}");
+        let words: Vec<&str> = answer.split(' ').collect();
+        assert_eq!(complaint, format!("no table of the air: {} failed with VkResult {}\n", words[0], words[3]));
+        assert!(std::fs::read(&out).ok().as_ref() == Some(&right), "not the picture without a table");
+    }
 }
 
 /// Numbers that are none, and numbers that make no sense: the program says so

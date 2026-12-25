@@ -47,9 +47,10 @@ const DAY: Features = Features::ATMOSPHERE
     .with(SKY)
     .with(Features::RELIEF);
 const NIGHT: Features = DAY.with(Features::AURORA);
+const TABLE: Features = Features::AIR_TABLE;
 
 /// The programs of the globe in the table, and what is in the pictures that need them.
-const GLOBE: [(&str, Features, u8, OutputMode); 28] = [
+const GLOBE: [(&str, Features, u8, OutputMode); 31] = [
     ("globe.frag, by day, tier 0", DAY, 0, SDR),
     ("globe.frag, by day, tier 1", DAY, 1, SDR),
     ("globe.frag, by day, tier 2", DAY, 2, SDR),
@@ -75,13 +76,16 @@ const GLOBE: [(&str, Features, u8, OutputMode); 28] = [
     ("globe.frag, at night, tier 0, without the Moon", NIGHT.without(Features::MOON), 0, SDR),
     ("globe.frag, at night, tier 0, without planets and stars", NIGHT.without(POINTS), 0, SDR),
     ("globe.frag, at night, tier 0, without Moon, planets and stars", NIGHT.without(SKY), 0, SDR),
+    ("globe.frag, by day, air from a table", DAY.with(TABLE), 0, SDR),
+    ("globe.frag, by day, air from a table, without the Moon", DAY.with(TABLE).without(Features::MOON), 0, SDR),
+    ("globe.frag, at night, tier 0, air from a table", NIGHT.with(TABLE), 0, SDR),
     ("globe.frag, nothing on it", Features::NONE, 0, SDR),
     ("globe.frag, by day, tier 0, HDR10", DAY, 0, HDR),
     ("globe.frag, by day, tier 0, with roads", DAY.with(Features::ROADS), 0, SDR),
 ];
 /// The programs for corners that go with these, in the order of the table. (One of them says where the light on the
-/// ground comes from. There were nine until then.)
-const CORNERS: [&str; 10] = [
+/// ground comes from. There were nine until then. And two say where in its tables the air is.)
+const CORNERS: [&str; 12] = [
     "globe.vert",
     "globe.vert, without air",
     "globe.vert, without the sun",
@@ -90,6 +94,8 @@ const CORNERS: [&str; 10] = [
     "globe.vert, without planets and stars",
     "globe.vert, without Moon, planets and stars",
     "globe.vert, without air, Moon, planets and stars",
+    "globe.vert, air from a table",
+    "globe.vert, air from a table, without the Moon",
     "globe.vert, nothing on it",
     "globe.vert, HDR10",
 ];
@@ -97,7 +103,9 @@ const CORNERS: [&str; 10] = [
 fn corners(features: Features, output: OutputMode) -> &'static str {
     let parts = [Features::ATMOSPHERE, Features::SUN, Features::RELIEF, Features::MOON, POINTS];
     CORNERS[match parts.map(|part| features.contains(part)) {
-        [true, true, true, true, true] if output == HDR => 9,
+        [true, true, true, true, true] if features.contains(TABLE) => 8,
+        [true, true, true, false, true] if features.contains(TABLE) => 9,
+        [true, true, true, true, true] if output == HDR => 11,
         [true, true, true, true, true] => 0,
         [false, true, true, true, true] => 1,
         [true, false, true, true, true] => 2,
@@ -106,7 +114,7 @@ fn corners(features: Features, output: OutputMode) -> &'static str {
         [true, true, true, true, false] => 5,
         [true, true, true, false, false] => 6,
         [false, true, true, false, false] => 7,
-        _ => 8,
+        _ => 10,
     }]
 }
 /// The programs that draw land, in the order in which the engine hands them to the driver, twice (with lines
@@ -117,11 +125,13 @@ const LINE: [&str; 2] = ["line.vert", "line.frag"];
 /// Those for lines on a land that has roads.
 const LINE_WITH_ROADS: [&str; 2] = ["line.vert, with roads", "line.frag, with roads"];
 const NAME: [&str; 2] = ["name.vert", "name.frag"];
+/// Those that fill the tables of the air. An engine makes them when it draws the first picture that has one.
+const AIR: [&str; 2] = ["air_table.vert", "air_table.frag"];
 
 /// The order of the table.
 fn order() -> Vec<&'static str> {
     let land = ["land.vert", "cover.vert", "cover.frag, land alone", "cover.frag, land", "cover.frag, ice"];
-    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &land, &LINE, &LINE_WITH_ROADS, &NAME].concat()
+    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &AIR, &land, &LINE, &LINE_WITH_ROADS, &NAME].concat()
 }
 
 /// A country in Alaska, where there is all else that can be on the ground.
@@ -199,6 +209,7 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
             few_hills().given_to(&mut engine);
             // The parts of passes for which there is a program for names, made when one is drawn there.
             let mut with_names = BTreeSet::new();
+            let mut has_tables = false;
             for (name, features, tier, _) in GLOBE.into_iter().filter(|picture| picture.3 == output) {
                 // (The one with roads comes last. With its land all passes are new.)
                 if features.contains(Features::ROADS) {
@@ -209,7 +220,9 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
                 engine.render(&frame(&names, features, tier, output)).unwrap();
                 let part = [Features::LAND, Features::RIVERS, Features::BORDERS].map(|one| features.contains(one));
                 let first = features.contains(Features::NAMES) && with_names.insert((part[0], part[1] || part[2]));
-                handed_over(&[if first { &NAME[..] } else { &[] }, &[corners(features, output), name]].concat());
+                let fills = features.contains(TABLE) && !std::mem::replace(&mut has_tables, true);
+                let before = [if first { &NAME[..] } else { &[] }, if fills { &AIR } else { &[] }];
+                handed_over(&[&before.concat()[..], &[corners(features, output), name]].concat());
             }
         }
         all

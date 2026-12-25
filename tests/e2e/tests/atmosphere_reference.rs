@@ -22,8 +22,10 @@ use atlas_camera::Camera;
 use atlas_engine::Engine;
 use atlas_frame::{Features, OutputMode, View};
 use atlas_geo::{Geodetic, WGS84_A, WGS84_E2, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
+use atlas_globe::look::{exposure_for, light_in_view};
 use atlas_math::DVec3;
 use e2e::atmosphere_reference::{self as truth, EARTH, Quadrature, Ray};
+use e2e::reference::{srgb_oetf, tonemap_aces};
 use e2e::{Rng, SUN, engine, globe_frame, gpu_lock, light_of, shoot};
 use std::sync::OnceLock;
 
@@ -42,10 +44,19 @@ const MARGIN: f64 = 1.1;
 /// below this height can tell.
 const TOP_REGION: f64 = 80_000.0;
 
+/// The air out of a table, which a pass before that of the picture fills.
+const TABLE: Features = Features::ATMOSPHERE.with(Features::AIR_TABLE);
+
 type Rgba = [f32; 4];
 
 fn error(gpu: Rgba, r: &Ray) -> f64 {
     (0..3).map(|c| (gpu[c] as f64 - r.rgb[c]).abs() / r.rgb[c].max(FLOOR)).fold(0.0, f64::max)
+}
+
+/// The same in steps of an ordinary display, of which there are 255.
+fn steps(gpu: Rgba, r: &Ray) -> f64 {
+    let step = |light: f64| 255.0 * srgb_oetf(tonemap_aces(light));
+    (0..3).map(|c| (step(gpu[c] as f64) - step(r.rgb[c])).abs()).fold(0.0, f64::max)
 }
 
 // ---------------------------------------------------------------- scenes
@@ -372,8 +383,9 @@ fn e2e_atmosphere_has_no_edge_where_light_is_level() {
             let camera = Camera::look_at(eye, eye + ahead * WGS84_A, eye, 1.5f64.to_radians());
             let aside = ahead.cross(eye).normalize();
             let sun = DVec3::new(aside.x, aside.y, aside.z * (1.0 - WGS84_E2)).normalize();
-            for tier in [0, atlas_globe::MAX_TIER] {
-                let shot = shoot(&mut eng, &view(camera, sun), Features::ATMOSPHERE, tier);
+            // (The table is filled by the same formula, in every tier alike.)
+            for (features, tier) in [(Features::ATMOSPHERE, 0), (Features::ATMOSPHERE, atlas_globe::MAX_TIER), (TABLE, 0)] {
+                let shot = shoot(&mut eng, &view(camera, sun), features, tier);
                 for (c, colour) in ["red", "green", "blue"].into_iter().enumerate() {
                     // From a column to the next, over all rows: that is finer than a half float.
                     let grows = |x: u32| {
@@ -383,7 +395,8 @@ fn e2e_atmosphere_has_no_edge_where_light_is_level() {
                     let line = W / 2 - 1;
                     let beside = (1..=6).map(|n| grows(line - n) + grows(line + n)).sum::<f64>() / 12.0;
                     let edge = 100.0 * (grows(line) - beside);
-                    let place = format!("{lat} degrees north, {height} m, {pitch} degrees up, tier {tier}, {colour}");
+                    let how = if features == TABLE { "table".to_string() } else { format!("tier {tier}") };
+                    let place = format!("{lat} degrees north, {height} m, {pitch} degrees up, {how}, {colour}");
                     println!("level light  {place}: {edge:+.3}% across the line, {:+.3}% beside it", 100.0 * beside);
                     if edge.abs() > max.0 {
                         max = (edge.abs(), place);
@@ -468,6 +481,157 @@ fn e2e_atmosphere_every_tier_is_measured_against_the_truth() {
         }
     }
     assert!(failures.is_empty(), "tiers against the truth:\n  {}", failures.join("\n  "));
+}
+
+/// The air out of a table (docs/parts/atmosphere.md, "The table"). No tier has a say in it. It takes the place of tier 0, which
+/// phones begin with, and in every regime it is at least so many times as near to the truth as that, at its worst pixel and on
+/// average. (That it would be nearer than tier 3 everywhere was a wish while it was built, and no promise. By day it is as near
+/// or nearer, and from an aircraft at dusk. From space under a low sun, and from the ground in twilight, tier 3 is nearer, which
+/// goes along every ray in 40 steps.)
+#[test]
+fn e2e_atmosphere_out_of_a_table_matches_the_f64_reference() {
+    const NEARER: f64 = 8.0;
+    // Measured (largest, mean) error, percent.
+    let measured = |r: Regime| match r {
+        Regime::SpaceDay => (1.18, 0.15),
+        Regime::SpaceLowSun => (4.20, 0.66),
+        Regime::Aircraft => (0.41, 0.19),
+        Regime::AircraftTwilight => (4.77, 0.38),
+        Regime::GroundAwayFromSun => (0.59, 0.13),
+        Regime::GroundTowardSun => (0.63, 0.21),
+        Regime::GroundTwilight => (3.29, 1.75),
+    };
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    // Of the table, of tier 0 and of tier 3.
+    let mut errors: Vec<[Vec<f64>; 3]> = REGIMES.iter().map(|_| Default::default()).collect();
+    // How many pixels there are with light in them. (The darkest of them are not judged: see `FLOOR`.)
+    let mut lit = [0; REGIMES.len()];
+    for (scene, samples) in samples() {
+        let shots = [(TABLE, 0), (Features::ATMOSPHERE, 0), (Features::ATMOSPHERE, 3)]
+            .map(|(features, tier)| shoot(&mut eng, &scene.view, features, tier));
+        assert_eq!(shots.each_ref().map(|shot| shot.stats.passes), [2, 1, 1], "{}", scene.name);
+        let mut of_scene = Vec::new();
+        for s in samples.iter().filter(|s| s.truth.rgb.iter().any(|&c| c > 0.0)) {
+            let regime = REGIMES.iter().position(|&r| r == s.regime).unwrap();
+            lit[regime] += 1;
+            if s.truth.rgb.iter().all(|&c| c < FLOOR) {
+                continue;
+            }
+            for (errors, shot) in errors[regime].iter_mut().zip(&shots) {
+                errors.push(error(shot.at(s.x, s.y), &s.truth));
+            }
+            of_scene.push(error(shots[0].at(s.x, s.y), &s.truth));
+        }
+        let (max, mean) = most_and_mean(&of_scene);
+        println!("table  {:26} {:4} px  max {max:.2}%  mean {mean:.2}%", scene.name, of_scene.len());
+    }
+    let mut failures = Vec::new();
+    for ((regime, errors), lit) in REGIMES.iter().zip(&errors).zip(lit) {
+        let [table, tier0, tier3] = errors.each_ref().map(|errors| most_and_mean(errors));
+        let numbers = [table, tier0, tier3].map(|(max, mean)| format!("{max:.2} {mean:.2}")).join(" | ");
+        let judged = format!("{} of {lit}", errors[0].len());
+        println!("table, tier 0, tier 3, max and mean %  {:18} {judged:12} px  {numbers}", format!("{regime:?}"));
+        let (max_then, mean_then) = measured(*regime);
+        if table.0 > max_then * MARGIN || table.1 > mean_then * MARGIN {
+            failures.push(format!("{regime:?}: max {:.2}% mean {:.2}%, it was {max_then}% and {mean_then}%", table.0, table.1));
+        }
+        if NEARER * table.0 > tier0.0 || NEARER * table.1 > tier0.1 {
+            failures.push(format!("{regime:?}: no more than {NEARER} times as near to the truth as tier 0: {numbers}"));
+        }
+    }
+    assert!(failures.is_empty(), "the table left the truth:\n  {}", failures.join("\n  "));
+}
+
+/// The largest of these errors, and their mean, in percent.
+fn most_and_mean(errors: &[f64]) -> (f64, f64) {
+    let mean = errors.iter().sum::<f64>() / errors.len().max(1) as f64;
+    (100.0 * errors.iter().copied().fold(0.0, f64::max), 100.0 * mean)
+}
+
+/// The same from every height and under every sun, to every side, through wide lenses and long ones. The table has the same rows and
+/// columns for all of that, so there could be a place where they are too far apart. It is held against tiers 0 and 3 in the
+/// same pictures.
+///
+/// Every view has the exposure of eyes that are used to it, so what is too dark to be judged (`FLOOR`) is too dark to be
+/// seen. (With the exposure of a day in every view nothing of dusk is judged but its brightest parts. The table is 0.46% off on
+/// average then and 11% at most, which is true of little else than day.)
+///
+/// So there are pixels here with next to no light, and what is far off as a part of that need not be seen. The farthest looks
+/// through the air 35 km over a place where the sun is 17 degrees below the horizon. There the table has seven times the blue
+/// that is right, and with that 0.4 of a step of a display. Hence the largest error is judged in such steps, and in percent the
+/// mean, and what 99 of 100 pixels are within.
+#[test]
+fn e2e_atmosphere_out_of_a_table_holds_everywhere() {
+    // Measured: percent, percent, and steps of a display.
+    const MEAN: f64 = 0.96;
+    const OF_99_IN_100: f64 = 4.29;
+    const LARGEST: f64 = 2.08;
+    // How many times as near to the truth as tier 0 it is at least, on average.
+    const NEARER: f64 = 15.0;
+    const HEIGHTS: [f64; 13] = [2.0, 300.0, 3.0e3, 1.0e4, 3.0e4, 9.9e4, 1.01e5, 4.0e5, 2.0e6, 6.4e6, 5.7e7, 3.8e8, 2.9e10];
+    // How high the sun stands where the viewer is, in degrees: around the horizon near the ground, and anywhere from space.
+    const NEAR: [f64; 10] = [85.0, 45.0, 20.0, 8.0, 3.0, 0.5, -1.0, -3.0, -6.0, -12.0];
+    const FAR: [f64; 7] = [80.0, 45.0, 15.0, -10.0, -35.0, -60.0, -80.0];
+    let _gpu = gpu_lock();
+    let mut eng = engine(W, H, OutputMode::LinearHdr);
+    let mut rng = Rng(0x0074_6162_6c65);
+    // As a part of the light, in steps, and where it is.
+    type Off = (f64, f64, String);
+    // Of the table, of tier 0 and of tier 3.
+    let (mut errors, mut views): ([Vec<Off>; 3], _) = (Default::default(), 0);
+    for height in HEIGHTS {
+        for sun in if height < 5.0e6 { &NEAR[..] } else { &FAR } {
+            let (lat, lon, azimuth) = (rng.range(-89.0, 89.0), rng.range(-180.0, 180.0), rng.range(0.0, 360.0));
+            // How large the Earth looks from there: so far around straight down it reaches.
+            let earth = (1.0 / (1.0 + height / WGS84_A)).asin().to_degrees();
+            // Towards the sun, wide; away from it or to a side, through any lens. The horizon is in all of them. (A pixel is no
+            // smaller than 3.3e-6 radians, as in the test below.)
+            let lens = [1.0, 0.3, 0.03, 0.001][views / 2 % 4] * earth;
+            for (heading, lens) in [(rng.range(-20.0, 20.0), 70.0f64.min(2.3 * earth)), (rng.range(60.0, 300.0), lens.max(0.0091))] {
+                let pitch = earth - 90.0 + rng.range(-0.3, 0.3) * lens;
+                let v = at(lat, lon, height, azimuth + heading, pitch, lens, sun_at(lat, lon, *sun, azimuth));
+                let v = View { exposure: exposure_for(light_in_view(&v, Features::ATMOSPHERE)), ..v };
+                let shots = [(TABLE, 0), (Features::ATMOSPHERE, 0), (Features::ATMOSPHERE, 3)]
+                    .map(|(features, tier)| shoot(&mut eng, &v, features, tier));
+                let at: Vec<(u32, u32)> = judged_pixels(&v).into_iter().skip(views % 16).step_by(16).collect();
+                for (&(x, y), r) in at.iter().zip(truth::pixels(&EARTH, &v, &at, Quadrature::DEFAULT)) {
+                    if r.length > 0.0 && r.lowest_height <= TOP_REGION && r.rgb.iter().any(|&c| c >= FLOOR) {
+                        for (errors, shot) in errors.iter_mut().zip(&shots) {
+                            let place = format!("({x}, {y}) from {height} m, sun {sun} degrees high, lens {lens:.2}, lat {lat:.1}");
+                            errors.push((error(shot.at(x, y), &r), steps(shot.at(x, y), &r), place));
+                        }
+                    }
+                }
+                views += 1;
+            }
+        }
+    }
+    let n = errors[0].len();
+    let [table, tier0, tier3] = errors.each_mut().map(|errors| {
+        errors.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (max, mean) = most_and_mean(&errors.iter().map(|(error, ..)| *error).collect::<Vec<_>>());
+        let most = 100.0 * errors[n / 100].0;
+        println!("largest, in percent: {:.2?}", &errors[..3]);
+        errors.sort_by(|a, b| b.1.total_cmp(&a.1));
+        println!("largest, in steps of a display: {:.4?}", &errors[..3]);
+        (max, mean, most, errors[0].1)
+    });
+    for (what, (max, mean, most, steps)) in [("table", table), ("tier 0", tier0), ("tier 3", tier3)] {
+        println!(
+            "{what:7} {n} px in {views} views from everywhere: mean {mean:.2}%, 99 of 100 within {most:.2}%, max {max:.2}%, {steps:.2} steps of a display"
+        );
+    }
+    assert!(n > 2_500 && views == 2 * (9 * 10 + 4 * 7), "only {n} pixels in {views} views");
+    assert!(
+        table.1 < MEAN * MARGIN && table.2 < OF_99_IN_100 * MARGIN && table.3 < LARGEST * MARGIN,
+        "off by {:.2}% on average, 99 of 100 within {:.2}%, and {:.2} steps of a display at {}",
+        table.1,
+        table.2,
+        table.3,
+        errors[0][0].2
+    );
+    assert!(NEARER * table.1 < tier0.1, "{:.2}% on average, and tier 0 {:.2}%", table.1, tier0.1);
 }
 
 /// The air at the globe's edge from farther and farther away, through longer and longer lenses.

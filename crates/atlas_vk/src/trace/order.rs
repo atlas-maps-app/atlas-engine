@@ -31,6 +31,9 @@
 //! it. (All of it is easy to mix up when there are several passes and one of
 //! them is made again. The picture is right all the same on many drivers.)
 //!
+//! And an image that programs sample has to have been drawn to, or copied to, by commands that came before.
+//! (Memory that nobody has written may well hold a picture that looks right.)
+//!
 //! Vulkan does not hear of it when the CPU writes to memory that shaders read. The engine says
 //! so ([`written`]), and nobody may write what a frame in flight reads. Which words a draw reads only
 //! its shader knows: it is taken to read one for every three vertices, and the one behind them, as
@@ -152,6 +155,10 @@ pub struct Watch {
     parts: Vec<(Object, Part)>,
     /// `(command buffer, part)`: what the program that was bound last was made for.
     bound: Vec<(Handle, Part)>,
+    /// `(command buffer, image)`: what is drawn to, or copied to, by commands that no queue has seen yet.
+    draws: Vec<(Handle, Handle)>,
+    /// The images that were written to by any that one has.
+    drawn: Vec<Handle>,
     /// `(command buffer, number, descriptor set)`: those that are bound.
     sets: Vec<(Handle, u32, Handle)>,
     /// `(command buffer, descriptor set, [first, end])`: the words that a draw reads from a buffer that
@@ -187,6 +194,8 @@ impl Default for Watch {
             sizes: Vec::with_capacity(ROOM),
             parts: Vec::with_capacity(ROOM),
             bound: Vec::with_capacity(ROOM),
+            draws: Vec::with_capacity(ROOM),
+            drawn: Vec::with_capacity(ROOM),
             sets: Vec::with_capacity(ROOM),
             reads: Vec::with_capacity(8 * ROOM),
             acquired_from: Vec::with_capacity(ROOM),
@@ -309,6 +318,7 @@ impl Watch {
         self.one_time.retain(|c| *c != command);
         self.parts.retain(|(o, _)| *o != ("command buffer", command));
         self.bound.retain(|(c, _)| *c != command);
+        self.draws.retain(|(c, _)| *c != command);
         self.sets.retain(|(c, ..)| *c != command);
         self.reads.retain(|(c, ..)| *c != command);
         self.set_recording(command, Recording::Open);
@@ -372,6 +382,10 @@ impl Watch {
         }
         self.sizes.retain(|(o, _)| *o != object);
         self.parts.retain(|(o, _)| *o != object);
+        if object.0 == "image" {
+            self.draws.retain(|(_, image)| *image != object.1);
+            self.drawn.retain(|image| *image != object.1);
+        }
         // (Nothing happens when a null handle is destroyed.)
         if object.1 != 0 && !self.gone.contains(&object) {
             self.gone.push(object);
@@ -466,6 +480,42 @@ impl Watch {
         self.set_part(("command buffer", command), here);
     }
 
+    /// The image that `view` is one of.
+    fn image_of(&self, view: Handle) -> Option<Handle> {
+        self.needs.iter().find(|(user, _, needed)| *user == ("image view", view) && needed.0 == "image").map(|(.., image)| image.1)
+    }
+
+    /// These commands write to `image`.
+    fn writes_to(&mut self, command: Handle, image: Handle) {
+        if !self.draws.contains(&(command, image)) {
+            self.draws.push((command, image));
+        }
+    }
+
+    /// The pass that begins now draws to all images of `framebuffer`.
+    pub fn draws_to(&mut self, command: Handle, framebuffer: Handle) {
+        for k in 0..self.needs.len() {
+            let (user, _, (kind, view)) = self.needs[k];
+            if user == ("framebuffer", framebuffer) && kind == "image view" {
+                if let Some(image) = self.image_of(view) {
+                    self.writes_to(command, image);
+                }
+            }
+        }
+    }
+
+    /// The programs from here on sample the images that `set` leads to. (An image without a sampler is one of the pass
+    /// itself, which draws to it first.)
+    fn samples(&mut self, command: Handle, set: Handle) {
+        let of_set = |(user, place, needed): &(Object, u32, Object)| (*user == ("descriptor set", set)).then_some((*place, *needed));
+        let empty = |image: Handle| !self.drawn.contains(&image) && !self.draws.contains(&(command, image));
+        let of_kind = |kind| self.needs.iter().filter_map(of_set).filter(move |(_, needed): &(u32, Object)| needed.0 == kind);
+        let sampled = |place: u32| of_kind("sampler").any(|(at, _)| at == place);
+        if of_kind("image view").any(|(place, (_, view))| sampled(place) && self.image_of(view).is_some_and(empty)) {
+            self.broken("vkCmdBindDescriptorSets leads to an image that programs sample and nobody has written to".into());
+        }
+    }
+
     /// `vkCmdNextSubpass`.
     pub fn next_part(&mut self, command: Handle) {
         let Part { alike, index } = self.part_of(("command buffer", command));
@@ -499,6 +549,7 @@ impl Watch {
     /// `vkCmdBindDescriptorSets`: `set` is the one with this number from now on.
     pub fn bind_set(&mut self, command: Handle, number: u32, set: Handle) {
         self.uses(command, "descriptor set", set);
+        self.samples(command, set);
         self.sets.retain(|(c, n, _)| (*c, *n) != (command, number));
         self.sets.push((command, number, set));
     }
@@ -618,6 +669,12 @@ impl Watch {
         for &c in commands {
             if self.one_time.contains(&c) {
                 self.set_recording(c, Recording::Spent);
+            }
+            for k in 0..self.draws.len() {
+                let (command, image) = self.draws[k];
+                if command == c && !self.drawn.contains(&image) {
+                    self.drawn.push(image);
+                }
             }
         }
         self.in_flight.push(Submission {
@@ -1296,6 +1353,7 @@ unsafe extern "system" fn cmd_begin_render_pass(cmd: VkCommandBuffer, info: *con
         let end = [far_end(area.offset.x, area.extent.width), far_end(area.offset.y, area.extent.height)];
         w.fits("a render area", end, ("framebuffer", framebuffer.0));
         w.enter(command(cmd), pass.0, framebuffer.0);
+        w.draws_to(command(cmd), framebuffer.0);
         drop(w);
         (next().vkCmdBeginRenderPass)(cmd, info, contents);
     }
@@ -1433,6 +1491,7 @@ unsafe extern "system" fn cmd_copy_buffer_to_image(
         let (from, size) = (region.imageOffset, region.imageExtent);
         w.copy_to(image.0, region.imageSubresource.mipLevel, [far_end(from.x, size.width), far_end(from.y, size.height)]);
     }
+    w.writes_to(command(cmd), image.0);
     drop(w);
     // SAFETY: see above.
     unsafe { (next_samplers().vkCmdCopyBufferToImage)(cmd, buffer, image, layout, count, regions) }
