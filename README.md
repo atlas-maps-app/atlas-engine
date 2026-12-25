@@ -83,8 +83,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 927 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 519 KB on a Mac (`ci` refuses one over
-  519 KB).
+  529 field types, 98 function signatures. The release binary has about 535 KB on a Mac (`ci` refuses one over
+  536 KB).
 
 **The data**
 

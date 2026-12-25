@@ -1,0 +1,8 @@
+# The Earth is 21 km shorter from its centre to the poles.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_corner_stays
+--- find
+DVec3::new(1.0, 1.0, WGS84_B / WGS84_A)
+--- replace
+DVec3::new(1.0, 1.0, 1.0)
+--- end

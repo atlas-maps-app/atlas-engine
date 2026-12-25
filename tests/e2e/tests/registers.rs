@@ -7,6 +7,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, aurora, pipeline_key};
+use atlas_ground::shaders_gen::GROUND_VERT;
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
@@ -20,6 +21,7 @@ const WITH_AIR: &str = "globe.frag with air";
 const WITH_TABLE: &str = "globe.frag with air out of a table";
 const WITH_LIGHTS: &str = "globe.frag with northern lights";
 const OUT_OF_AN_IMAGE: &str = "globe.frag with northern lights out of an image";
+const ON_A_SURFACE: &str = "globe.frag on a surface of the ground";
 const FILLS_IMAGE: &str = "globe.frag that fills the image of northern lights";
 const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
 const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern lights";
@@ -27,7 +29,7 @@ const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern ligh
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 13] = [
+const EXCEPTIONS: [(&str, usize); 14] = [
     // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
     // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
     ("globe.vert", 27),
@@ -48,6 +50,8 @@ const EXCEPTIONS: [(&str, usize); 13] = [
     // Where it looks for curtains and rays between two steps on the way through the lights. (When these came last, and
     // the ground and the air had to be kept for them, it was 74.)
     (WITH_LIGHTS, 56),
+    // On the same way: how far away the ground is, and that it is a surface.
+    (ON_A_SURFACE, 58),
     // The same way through the lights, with nothing to keep for a picture.
     (FILLS_IMAGE, 54),
     // As with a table of the air alone, and where in the picture the pixel is: the image is read last.
@@ -70,7 +74,7 @@ const EXCEPTIONS: [(&str, usize); 13] = [
 /// What each half of a program for corners keeps where that is most: the one that says where a corner is, and the one
 /// that says the rest. Compilers for Arm's GPUs make two programs of every one, and each has to find room by itself. As
 /// above, one that gets better is to be written down as that.
-const HALVES: [(&str, [usize; 2]); 10] = [
+const HALVES: [(&str, [usize; 2]); 11] = [
     // It hands on sixteen numbers that are the same for all of a table: it has three corners.
     ("air_table.vert", [8, 21]),
     ("cover.vert", [2, 0]),
@@ -82,6 +86,8 @@ const HALVES: [(&str, [usize; 2]); 10] = [
     // Where in both tables of the air which ray is. (So a G52 has one thread for it, and a G610 as well: that counts for
     // stars. Without them there are three corners.)
     (CORNERS_WITH_TABLE, [25, 43]),
+    // Where a corner is and nothing else.
+    ("ground.vert", [14, 0]),
     ("house.vert", [5, 20]),
     // It hands nothing on.
     ("land.vert", [32, 0]),
@@ -108,10 +114,11 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 6] = [
+    let whole: [(&'static str, &[u32]); 7] = [
         ("air_table.vert", &AIR_TABLE_VERT),
         ("air_table.frag", &AIR_TABLE_FRAG),
         ("land.vert", &LAND_VERT),
+        ("ground.vert", &GROUND_VERT),
         ("cover.vert", &COVER_VERT),
         ("name.vert", &NAME_VERT),
         ("name.frag", &NAME_FRAG),
@@ -144,8 +151,14 @@ fn count_all() -> Vec<(&'static str, usize)> {
 
     // The globe's, with every set of parts that makes others of them.
     let mut keys = BTreeSet::new();
-    let sets: Vec<Features> =
-        (0..1 << 17).map(Features).filter(|features| keys.insert(pipeline_key(*features, 0, OutputMode::SdrSrgb).spec)).collect();
+    // (On a surface of the ground there is no land yet, and no table of the air.)
+    let on_a_surface = |features: &Features| !features.contains(Features::LAND) && !features.contains(Features::AIR_TABLE);
+    let surfaces = (0..1 << 17).map(Features).filter(on_a_surface).map(|features| features.with(Features::GROUND));
+    let sets: Vec<Features> = (0..1 << 17)
+        .map(Features)
+        .chain(surfaces)
+        .filter(|features| keys.insert(pipeline_key(*features, 0, OutputMode::SdrSrgb).spec))
+        .collect();
     for switch in [&GLOBE_VERT[..], &GLOBE_FRAG].iter().flat_map(|program| Module::parse(program).unwrap().switches()) {
         let values: BTreeSet<u32> = keys.iter().map(|key| key[switch as usize]).collect();
         assert_eq!(values, [0, 1].into(), "setting {switch} is never on, or never off, in all these programs");
@@ -194,6 +207,7 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
         }
         if !features.contains(Features::STARS) {
             let name = match features {
+                _ if features.contains(Features::GROUND) => ON_A_SURFACE,
                 _ if features.contains(Features::AURORA) => WITH_LIGHTS,
                 _ if table => WITH_TABLE,
                 _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
@@ -222,8 +236,13 @@ fn halves() -> BTreeMap<&'static str, [usize; 2]> {
         let most = most.entry(name).or_insert(keeps);
         *most = [0, 1].map(|half| keeps[half].max(most[half]));
     };
-    let whole: [(&'static str, &[u32]); 4] =
-        [("air_table.vert", &AIR_TABLE_VERT), ("land.vert", &LAND_VERT), ("cover.vert", &COVER_VERT), ("name.vert", &NAME_VERT)];
+    let whole: [(&'static str, &[u32]); 5] = [
+        ("air_table.vert", &AIR_TABLE_VERT),
+        ("land.vert", &LAND_VERT),
+        ("cover.vert", &COVER_VERT),
+        ("name.vert", &NAME_VERT),
+        ("ground.vert", &GROUND_VERT),
+    ];
     whole.into_iter().for_each(|(name, program)| count(name, program));
     let mut room = vec![0; GLOBE_VERT.len().max(NAME_TURNED_VERT.len()).max(LINE_VERT.len())];
     // For a land without roads, and for one with some.

@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
 --- find
-cullMode: if paints == Paints::Stands { VK_CULL_MODE_BACK_BIT }
+cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { VK_CULL_MODE_BACK_BIT }
 --- replace
-cullMode: if paints == Paints::Stands { 0x1 }
+cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { 0x1 }
 --- end

@@ -308,8 +308,18 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene =
-            Scene { sky, land: self.land, names: self.names, houses: None, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene = Scene {
+            sky,
+            land: self.land,
+            names: self.names,
+            houses: None,
+            moon,
+            planets: &planets,
+            stars,
+            relief,
+            ground: None,
+            in_motion: false,
+        };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }

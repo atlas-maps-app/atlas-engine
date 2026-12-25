@@ -32,6 +32,7 @@ dependencies = [
  "atlas_gate",
  "atlas_geo",
  "atlas_globe",
+ "atlas_ground",
  "atlas_houses",
  "atlas_land",
  "atlas_math",
@@ -80,6 +81,7 @@ dependencies = [
  "atlas_geo",
  "atlas_globe",
  "atlas_gpu",
+ "atlas_ground",
  "atlas_houses",
  "atlas_land",
  "atlas_math",
@@ -137,6 +139,16 @@ dependencies = [
  "atlas_sys",
  "atlas_vk",
  "e2e",
+]
+
+[[package]]
+name = "atlas_ground"
+version = "0.1.0"
+dependencies = [
+ "atlas_camera",
+ "atlas_frame",
+ "atlas_geo",
+ "atlas_math",
 ]
 
 [[package]]
@@ -266,6 +278,7 @@ dependencies = [
  "atlas_geo",
  "atlas_globe",
  "atlas_gpu",
+ "atlas_ground",
  "atlas_houses",
  "atlas_land",
  "atlas_math",

@@ -1,0 +1,8 @@
+# The bottom of the sea beside a coast is drawn in place of the water.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_the_ground_is_where_64_bits_see_it
+--- find
+is_raised = !hit || to < t_surface;
+--- replace
+is_raised = true;
+--- end

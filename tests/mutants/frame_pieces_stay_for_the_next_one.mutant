@@ -1,0 +1,8 @@
+# What a frame has is what was put into it since it was begun.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib pieces_of_the_ground
+--- find
+(self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);
+--- replace
+self.ground = GroundDraw::EMPTY;
+--- end

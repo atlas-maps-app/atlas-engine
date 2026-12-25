@@ -14,6 +14,7 @@ use crate::{SUN, decode_rgb8, engine, gpu_lock, surface_engine};
 use atlas_assembler::Kind;
 use atlas_camera::Camera;
 use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface_capabilities};
+use atlas_engine::vulkan_trace::journal;
 use atlas_engine::{Engine, GpuError, GpuMemStats, Scene, Settings, SurfaceSource, build_frame_with, vulkan_trace};
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, View};
 use atlas_geo::planets::Light;
@@ -248,6 +249,17 @@ pub fn calls(f: impl FnOnce()) -> Vec<(&'static str, u64)> {
     let before = vulkan_trace::counts();
     f();
     vulkan_trace::since(&before)
+}
+
+/// All that the driver is told about a frame, word for word, but for how much time is left to wait.
+pub fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
+    let journal = journal::record();
+    eng.render(frame).unwrap();
+    let without_time = |line: String| match command(&line) {
+        "vkWaitForFences" => line.rsplit_once(", ").expect("a time").0.to_string(),
+        _ => line,
+    };
+    journal.take().into_iter().map(without_time).collect()
 }
 
 /// What is there, whatever there has been before.

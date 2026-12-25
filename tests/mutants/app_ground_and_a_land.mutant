@@ -1,0 +1,8 @@
+# The land is loaded as well, and the engine refuses it.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test ground e2e_the_ground_has_a_surface_if_somebody_asks_for_it
+--- find
+a.features.with(Features::GROUND).without(Features::LAND)
+--- replace
+a.features.with(Features::GROUND)
+--- end

@@ -113,7 +113,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
         reference: NOTHING,
     };
     let (front, back) = match paints {
-        Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Pages => return None,
+        Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Depth | Paints::Pages => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -512,20 +512,24 @@ impl Gpu {
     /// buffer uses the set. They outlive its use. The bindings have room for a mask, or for
     /// lines, if the images have some.
     pub unsafe fn bind(&self, bindings: &Bindings, words: &HostBuffer, images: &MaskImages) {
+        // SAFETY: per the contract above.
+        unsafe { self.bind_images(bindings, words, [images.mask.view, images.lines.view], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) };
+    }
+
+    /// # Safety
+    /// As for [`bind`](Self::bind), with images that are in `layout` when they are read. The first one that is null, and what
+    /// comes after it, is not there.
+    pub(super) unsafe fn bind_images(&self, bindings: &Bindings, words: &HostBuffer, images: [VkImageView; 2], layout: u32) {
         let Some(l) = &self.l else { return };
         let buffer = VkDescriptorBufferInfo { buffer: words.buffer, offset: 0, range: VK_WHOLE_SIZE };
-        let [mask, lines] = [images.mask, images.lines].map(|image| VkDescriptorImageInfo {
-            sampler: VkSampler::NULL,
-            imageView: image.view,
-            imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        });
+        let [first, second] = images.map(|view| VkDescriptorImageInfo { sampler: VkSampler::NULL, imageView: view, imageLayout: layout });
         let write = VkWriteDescriptorSet { dstSet: bindings.set, descriptorCount: 1, ..VkWriteDescriptorSet::new() };
         let writes = [
             VkWriteDescriptorSet { descriptorType: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, pBufferInfo: &buffer, ..write },
-            VkWriteDescriptorSet { dstBinding: 1, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &mask, ..write },
-            VkWriteDescriptorSet { dstBinding: 2, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &lines, ..write },
+            VkWriteDescriptorSet { dstBinding: 1, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &first, ..write },
+            VkWriteDescriptorSet { dstBinding: 2, descriptorType: VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, pImageInfo: &second, ..write },
         ];
-        let count = 1 + [&images.mask, &images.lines].iter().take_while(|image| !image.view.is_null()).count() as u32;
+        let count = 1 + images.iter().take_while(|view| !view.is_null()).count() as u32;
         // SAFETY: per the contract above; pointers reference live locals.
         unsafe { (l.vkUpdateDescriptorSets)(self.device, count, writes.as_ptr(), 0, null()) };
     }

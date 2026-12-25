@@ -142,9 +142,11 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      a cube, which a pixel reads once, or four times from close by: from the upper left, as maps have it,
      and weaker on the floor of the sea than on land. To be measured on the first GPU
      (`docs/parts/relief.md`).
-   - 8c ◻ **A surface.** The same tiles as ground that is really there: corners that glide from level
-     to level, borders between levels that are closed exactly, the map on top of it, and depth, which
-     buildings need as well. Of several ways to do that a phone has to say which is the quickest.
+   - 8c ▶ **A surface.** The same tiles as ground that is really there, with depth, which buildings need as
+     well. There so far, and off unless somebody asks for it: one level for the whole globe, 12.5 km wide,
+     held against an eye in 64 bits (`docs/parts/ground.md`). Missing: levels, borders between them that are
+     closed, the map on top of it, buildings on it. Of several ways to do that a phone has to say
+     which is the quickest.
    - 8d ◻ **Over the ellipsoid.** The geoid EGM2008, of which up to 106 m are missing.
    - 8e ◻ **Finer ones.** Copernicus GLO-30, national LiDAR where licensed, in the world container.
 9. ▶ **Buildings and roads (the streets.gl port).** Assessed in

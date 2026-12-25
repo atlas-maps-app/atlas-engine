@@ -14,7 +14,9 @@ use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_vk::*;
 use e2e::failing::{command, fail_each_call};
 use e2e::land::World;
-use e2e::life::{SDR, Simple, fails_anywhere, fails_in_a_window, few_hills, few_stars, live, moves_to_another_format, norway, shown_as};
+use e2e::life::{
+    SDR, Simple, fails_anywhere, fails_in_a_window, few_hills, few_stars, live, moves_to_another_format, norway, shown_as, told,
+};
 use e2e::lines::LINES;
 use e2e::{Rng, decode_rgb8, engine, gpu_lock, surface_engine};
 use std::cell::{Cell, RefCell};
@@ -99,17 +101,6 @@ fn e2e_a_table_costs_what_it_says() {
             assert_eq!(render(&turned), filled, "step {step}, from another place, {tables} tables");
         }
     }
-}
-
-/// All that the driver is told about a frame, word for word, but for how much time is left to wait.
-fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
-    let journal = journal::record();
-    eng.render(frame).unwrap();
-    let without_time = |line: String| match command(&line) {
-        "vkWaitForFences" => line.rsplit_once(", ").expect("a time").0.to_string(),
-        _ => line,
-    };
-    journal.take().into_iter().map(without_time).collect()
 }
 
 /// Rule 6 for the table: where it is off, or there is no air, it is as if there had never been one, in what a frame consists

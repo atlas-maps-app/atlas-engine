@@ -1,0 +1,8 @@
+# Buildings stand on the ellipsoid, in a mountain or under it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test ground e2e_there_are_no_buildings_where_the_ground_has_a_surface
+--- find
+features = features.without(Features::LAND).without(Features::BUILDINGS);
+--- replace
+features = features.without(Features::LAND);
+--- end

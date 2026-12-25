@@ -2,7 +2,7 @@
 file: docs/parts/gpu.md
 killed-by: -p e2e --test programs e2e_the_document_says_what_a_flight_has_more_to_do
 --- find
-| land and ice | 568 | 578 |
+| land and ice | 570 | 580 |
 --- replace
-| land and ice | 567 | 577 |
+| land and ice | 569 | 579 |
 --- end

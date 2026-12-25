@@ -1,0 +1,8 @@
+# Corners against the clock, seen from above: else the GPU takes every piece for its own back.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib the_triangles_are_the_ground
+--- find
+[a, b, d, a, d, c]
+--- replace
+[a, d, b, a, c, d]
+--- end

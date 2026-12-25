@@ -13,6 +13,7 @@ atlas_land      land, lakes, ice, rivers, borders, roads      (no unsafe)
 atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
+atlas_ground    the ground as a surface with real heights     (no unsafe)
 atlas_buildings from outlines and heights to meshes           (no unsafe)
 atlas_houses    buildings that stand there, and their light   (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
@@ -112,7 +113,8 @@ The Earth is 6.4e6 m; `f32` resolves 0.5 m there. So:
   exact, small ones stay so in `f32`, and a place has the same numbers whatever tile it
   is taken from, so that nothing opens between two (`docs/parts/land.md`).
 - Houses count steps of 3 cm from the middle of their tile, in 16 bits. What the viewer is away from
-  there is taken off in `f64` (`docs/parts/houses.md`). The ground will do the same.
+  there is taken off in `f64` (`docs/parts/houses.md`). The ground with a surface counts whole steps of its grid
+  from a place that is close to the viewer (`docs/parts/ground.md`).
 
 ## Parts that are off are absent
 
@@ -253,7 +255,8 @@ view has to be read, exists as well, and so does what says for every picture whi
 read and which to forget (`atlas_store`). `atlas_land` and the engine draw what is there of it, and
 `atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
 the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
-`atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`).
+`atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`), and
+`atlas_ground` pieces of a surface (`docs/parts/ground.md`).
 Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights. `atlas_buildings`
 makes meshes of them when a tile is loaded (`docs/parts/buildings.md`), and `atlas_houses` draws them,
 those of one file and all of them at once so far (`docs/parts/houses.md`).

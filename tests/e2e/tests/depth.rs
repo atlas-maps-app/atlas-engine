@@ -18,7 +18,7 @@ use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::*;
 use e2e::failing::{FAILURE, command, fail_each_call};
 use e2e::land::{World, from};
-use e2e::life::{SDR, Simple, above, calls, few_hills, few_names, live, norway, shown_as};
+use e2e::life::{SDR, Simple, above, calls, few_hills, few_names, live, norway, shown_as, told};
 use e2e::lines::LINES;
 use e2e::middle::{by_the_middle, pixels_by_their_middle};
 use e2e::names::Named;
@@ -95,6 +95,7 @@ fn frame_with(relief: u32, view: &View, features: Features, tier: u8, kp: f32, o
         land: Some(&World::with_lines().land),
         names: Some(&Named::shipped().chosen),
         houses: None,
+        ground: None,
         moon: features.contains(Features::MOON).then(|| moon_ecef(NIGHT)),
         planets: if features.contains(Features::PLANETS) { &lights } else { &[] },
         stars: Some((sky::shipped(), to_ecef(NIGHT))),
@@ -303,17 +304,6 @@ fn e2e_depth_costs_what_it_says() {
         assert_eq!(eng.render(&frame).err(), Some(GpuError::FrameMismatch));
         eng.render(&flat).unwrap();
     }
-}
-
-/// All that the driver is told about a frame, word for word, but for how much time is left to wait.
-fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
-    let journal = journal::record();
-    eng.render(frame).unwrap();
-    let without_time = |line: String| match command(&line) {
-        "vkWaitForFences" => line.rsplit_once(", ").expect("a time").0.to_string(),
-        _ => line,
-    };
-    journal.take().into_iter().map(without_time).collect()
 }
 
 /// Rule 6 for depth: a frame in which nothing stands is drawn as if there were no such thing, in every word that the

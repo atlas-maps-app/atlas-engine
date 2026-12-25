@@ -1,0 +1,8 @@
+# The ellipsoid hides what is behind the horizon, but only after all of it has been drawn.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_in_sight_is_drawn
+--- find
+self.over.dot(place.way) >= self.horizon[0] * cos - self.horizon[1] * sin
+--- replace
+self.over.dot(place.way) >= -1.0
+--- end

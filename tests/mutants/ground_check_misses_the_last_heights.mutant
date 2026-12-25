@@ -1,0 +1,8 @@
+# The GPU's program would read behind the heights that there are.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib the_engine_is_told
+--- find
+as usize + WORDS <= words
+--- replace
+as usize <= words
+--- end

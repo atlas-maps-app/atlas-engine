@@ -1,0 +1,8 @@
+# The engine draws a frame out of the heights that it was made for. The same ones somewhere else are others.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_surface_has_the_heights
+--- find
+.chain(there)
+--- replace
+.chain(there.take(0))
+--- end
