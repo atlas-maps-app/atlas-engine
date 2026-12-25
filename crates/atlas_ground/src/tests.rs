@@ -691,29 +691,6 @@ fn too_much_to_see_is_drawn_coarser() {
     assert!((500..=MAX_PIECES).contains(&before), "{before}");
 }
 
-/// What is higher than 0 is land, by however little, and what is not is water. That is said before anything is rounded.
-#[test]
-fn land_is_land_however_low() {
-    let tile = Tile { level: 7, face: 1, x: 40, y: 50 };
-    // From a metre under the ellipsoid to a metre above it, in the smallest parts that a file can tell.
-    let height = |x: usize, y: usize| ((x + SIDE * y) % 129) as f64 / f64::from(METRE) - 1.0;
-    let mut maker = Maker::new(7);
-    maker.add(tile, &grid(height));
-    let (ground, surface) = maker.finish().unwrap();
-    let mut land = 0;
-    for (piece, place) in ground.places.iter().enumerate() {
-        let [left, below] = [place.at[0], place.at[1]].map(|at| at as usize % PIECES * CELLS);
-        for number in 0..SIDE * SIDE {
-            let [x, y] = [number % SIDE, number / SIDE];
-            let told = surface_at(surface.words(), piece, [x, y].map(|at| at as f64 / CELLS as f64));
-            let truth = height(left + x, below + y);
-            assert_eq!(told > 0.0, truth > 0.0, "{truth} m, and drawn at {told} m");
-            land += u32::from(truth > 0.0);
-        }
-    }
-    assert!((8000..9000).contains(&land), "{land}");
-}
-
 /// Land that is no higher than a metre is land everywhere, though its cells are flat and the Earth is not. And water stays water.
 #[test]
 fn low_land_is_not_under_water() {

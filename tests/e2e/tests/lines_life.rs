@@ -295,9 +295,9 @@ fn e2e_a_frame_with_lines_that_does_not_fit_is_refused() {
     let good = &frame_of(&norway(0, size), Some(world), WITH_ALL);
     let corners = world.corners.words().len() as u32;
     /// The same frame with other lines, and another program for the globe: whether that shows land,
-    /// ice, rivers and borders. (There are many of them at once: too much for the stack of a test.)
-    fn rebuilt(good: &Frame, lines: impl Fn(Line) -> Vec<TileDraw>, shows: [u32; 4]) -> Box<Frame> {
-        let mut frame = Box::new(Frame::new());
+    /// ice, rivers and borders.
+    fn rebuilt(good: &Frame, lines: impl Fn(Line) -> Vec<TileDraw>, shows: [u32; 4]) -> Frame {
+        let mut frame = Frame::new();
         (frame.target, frame.land) = (good.target, good.land);
         for layer in Layer::ALL {
             good.tiles_of(layer).iter().for_each(|tile| frame.push_tile_of(layer, *tile).unwrap());

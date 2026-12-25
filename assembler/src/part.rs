@@ -6,7 +6,7 @@
 //! Between the two is a wall, one cell wide.
 //!
 //! As for the whole Earth (`ground.rs`) heights are taken from the picture on the first level whose cells are as small as the
-//! picture's, and on every other one they are averages of the next finer one, wherever the picture has some of what is in them.
+//! picture's, and on every other one they are averages of the next finer one, as far as that has any.
 
 use crate::ground::{FINE, Window, finest_for};
 use crate::heights::{FINER, Level, Teller, farthest, steps_of};
@@ -17,9 +17,6 @@ use atlas_geo::{Geodetic, WGS84_A, WGS84_B, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::ops::Range;
 
-/// The longest step that a level may have, in metres. A coarse tile of a part has much around the part in it, and that is drawn from
-/// where whole countries are in sight. With longer steps low land there would be hills and holes.
-const LONGEST: u16 = 16;
 /// The longest notice that the reader takes, in bytes.
 const NOTICE: usize = 1000;
 
@@ -95,7 +92,7 @@ struct Heights {
 }
 
 /// Makes a file about a part of the Earth, with the levels from `first` to `last`, and says what became of each. `metres` is a step of
-/// the last one, and on every level before it is twice as long, up to 16. On every level land is land and water is water. `notice` says where the heights come from.
+/// the last one, and on every level before it is twice as long, up to 256. `notice` says where the heights come from.
 pub fn heights_of_a_part(
     cutout: &Cutout,
     around: Around<'_>,
@@ -117,11 +114,7 @@ pub fn heights_of_a_part(
     if notice.is_empty() || notice.len() > NOTICE || notice.contains(char::is_control) {
         return Err("nothing that says where the heights come from".into());
     }
-    let mut steps = steps_of(metres, last - first + 1)?;
-    if metres > f64::from(LONGEST) {
-        return Err(format!("steps of {metres} m, and {LONGEST} m are the longest"));
-    }
-    steps.iter_mut().for_each(|step| *step = (*step).min(LONGEST * METRE as u16));
+    let steps = steps_of(metres, last - first + 1)?;
     let (face, on) = cutout.on_a_face()?;
     let place = Place { first, face, areas: (first..=last).map(|level| tiles_on(&on, level)).collect() };
     let grounds = grounds(cutout, around, &place, &on, last, finest)?;
@@ -210,13 +203,11 @@ fn tiles_on(on: &[Range<f64>; 2], level: u8) -> [[u32; 2]; 2] {
 
 /// The heights of all levels, and at last those that were taken from the picture.
 fn grounds(cutout: &Cutout, around: Around<'_>, place: &Place, on: &[Range<f64>; 2], last: u8, finest: u8) -> Result<Vec<Heights>, String> {
-    // (And whether the picture has it.)
-    let mut take = |level: u8, column: usize, row: usize| -> Result<(i32, bool), String> {
+    let mut take = |level: u8, column: usize, row: usize| -> Result<i32, String> {
         let on_face = |at: usize| 2.0 * at as f64 / (CELLS << level) as f64 - 1.0;
         let s = from_face(place.face, DVec3::new(on_face(column), on_face(row), 1.0));
-        let own = cutout.height(s);
-        let metres = own.map_or_else(|| around(s), Ok)?;
-        Ok(((metres * f64::from(FINE)).round() as i32, own.is_some()))
+        let metres = cutout.height(s).map_or_else(|| around(s), Ok)?;
+        Ok((metres * f64::from(FINE)).round() as i32)
     };
     let of_tiles = |level: u8| {
         let [from, size] = place.areas[usize::from(level - place.first)];
@@ -232,12 +223,10 @@ fn grounds(cutout: &Cutout, around: Around<'_>, place: &Place, on: &[Range<f64>;
             (places[0].floor() as usize).saturating_sub(2)..(places[1].ceil() as usize + 3).min(end + 1)
         })
     };
-    let (mut heights, mut of_picture) = (Vec::with_capacity(columns.len() * rows.len()), Vec::new());
+    let mut heights = Vec::with_capacity(columns.len() * rows.len());
     for row in rows.clone() {
         for column in columns.clone() {
-            let (height, is_of_picture) = take(finest, column, row)?;
-            heights.push(height);
-            of_picture.push(is_of_picture);
+            heights.push(take(finest, column, row)?);
         }
     }
     let mut all = vec![Heights { level: finest, window: Window::new(columns, rows, heights) }];
@@ -250,21 +239,16 @@ fn grounds(cutout: &Cutout, around: Around<'_>, place: &Place, on: &[Range<f64>;
             of_tiles(level)
         };
         let known = |own: &Range<usize>, at: usize| (own.start..own.end).contains(&(2 * at).wrapping_sub(1)) && 2 * at + 1 < own.end;
-        // An average is for what the picture has. What is beside it somebody else has said, and that is not made smoother here.
-        let has_some = |column: usize, row: usize| {
-            let first = |row: usize| (row - finer.rows.start) * finer.columns.len() + 2 * column - 1 - finer.columns.start;
-            (2 * row - 1..2 * row + 2).any(|row| of_picture[first(row)..first(row) + 3].contains(&true))
-        };
-        let (mut heights, mut own) = (Vec::with_capacity(columns.len() * rows.len()), Vec::new());
+        let mut heights = Vec::with_capacity(columns.len() * rows.len());
         for row in rows.clone() {
             for column in columns.clone() {
-                let is_average = known(&finer.columns, column) && known(&finer.rows, row) && has_some(column, row);
-                let (height, is_of_picture) = if is_average { (finer.average(column, row), true) } else { take(level, column, row)? };
-                heights.push(height);
-                own.push(is_of_picture);
+                heights.push(if known(&finer.columns, column) && known(&finer.rows, row) {
+                    finer.average(column, row)
+                } else {
+                    take(level, column, row)?
+                });
             }
         }
-        of_picture = own;
         all.push(Heights { level, window: Window::new(columns, rows, heights) });
     }
     all.reverse();
@@ -281,7 +265,7 @@ fn walk<'a>(
     of_level: &impl Fn(u8) -> &'a Heights,
     mut each: impl FnMut(Tile, usize, &[crate::pack::Number], &Grid),
 ) -> Result<(), String> {
-    let mut teller = Teller::that_keeps_shores();
+    let mut teller = Teller::default();
     let mut grids = vec![Grid::flat(); steps.len()];
     let mut waiting: Vec<Tile> = place.tiles(place.first).collect();
     waiting.reverse();

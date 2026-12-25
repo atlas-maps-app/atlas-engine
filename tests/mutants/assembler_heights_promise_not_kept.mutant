@@ -2,7 +2,7 @@
 file: assembler/src/heights.rs
 killed-by: -p atlas_assembler --test heights e2e_what_cannot_be_made_is_refused
 --- find
-if !own.rows().iter().flatten().zip(heights).all(is_right) {
+if off.max().is_some_and(|off| 2 * off > step * FINER) {
 --- replace
-if own.rows().iter().flatten().zip(heights).map(|both| is_right(both)).count() == 0 {
+if off.max().is_none() {
 --- end

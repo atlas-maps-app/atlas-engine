@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground --lib a_surface_has_the_heights
 --- find
-nearest.min(-WATER)
+water => water.min(-WATER),
 --- replace
-nearest
+water => water,
 --- end

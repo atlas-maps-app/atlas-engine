@@ -1,8 +1,0 @@
-# Land that is closer to 0 than half a step is told as water.
-file: assembler/src/part.rs
-killed-by: -p atlas_assembler --test part e2e_on_every_level_of_a_part_land_is_land_and_water_is_water
---- find
-Teller::that_keeps_shores()
---- replace
-Teller::default()
---- end

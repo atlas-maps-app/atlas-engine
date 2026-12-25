@@ -299,7 +299,7 @@ mod tests {
         };
         let mut state = 11;
         let mut without = 0;
-        for _ in 0..12 {
+        for _ in 0..20 {
             let mut window = vec![UNKNOWN; WINDOW * WINDOW];
             // Of the window: the place of a cell that is so many from a corner of the tile, across and up, and beyond it below 0.
             let place = |corner: usize, [across, up]: [i64; 2]| {
@@ -311,7 +311,7 @@ mod tests {
                 let mut cells: Vec<u8> = Vec::new();
                 for i in 0..3 * SIDE * SIDE {
                     let beside = if i % SIDE > 0 { cells[i as usize - 1] } else { 1 };
-                    cells.push(if random(&mut state) % 2 > 0 { beside } else { 1 + (random(&mut state) % 4) as u8 });
+                    cells.push(if random(&mut state) % 2 > 0 { beside } else { 1 + (random(&mut state) % 7) as u8 });
                 }
                 // The tile is the first of them. As far as the window goes the second one lies to the side, and the last one above.
                 for (i, j) in (0..SIDE).flat_map(|j| (0..SIDE).map(move |i| (i, j))) {
