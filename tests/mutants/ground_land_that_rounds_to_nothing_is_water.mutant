@@ -1,0 +1,8 @@
+# Land lower than half a step is water.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib land_is_land_however_low
+--- find
+let height = if height > 0 {
+--- replace
+let height = if nearest > 0 {
+--- end

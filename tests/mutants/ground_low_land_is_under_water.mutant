@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground --lib low_land_is_not_under_water
 --- find
-land @ 1.. => land.max(least),
+nearest.max(least)
 --- replace
-land @ 1.. => land.max(1),
+nearest.max(1)
 --- end

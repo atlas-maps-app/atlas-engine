@@ -3072,3 +3072,10 @@ crates/atlas_android/tests/program.rs::e2e_on_android_quality_begins_low_and_cli
 crates/atlas_android/tests/program.rs::e2e_on_android_quality_follows_the_display @ 035c925b8428fb25
 xtask/src/validate.rs::whoever_plays_another_format_is_expected_to_be_heard @ cade9e0846add412
 crates/atlas_android/tests/program.rs::<helpers> @ 7147d4ea1e5c7ffc
+assembler/tests/part.rs::e2e_a_part_that_cannot_be_made_is_refused @ ec059d5ecc307587
+assembler/tests/part.rs::e2e_beside_its_picture_a_part_is_what_the_other_file_says @ 25d6b950bf82dd76
+assembler/tests/part.rs::e2e_on_every_level_of_a_part_land_is_land_and_water_is_water @ 028878ee9ee0ca13
+crates/atlas_app/tests/ground.rs::e2e_no_file_of_finer_ground_takes_all_memory @ dcf496652a4e443f
+crates/atlas_ground/src/tests.rs::land_is_land_however_low @ 9ebc8f09209c4ea7
+crates/atlas_app/tests/ground.rs::<helpers> @ 7a53a7da630b915f
+tests/e2e/src/ground.rs::<helpers> @ d2e995a789fd9e0e
