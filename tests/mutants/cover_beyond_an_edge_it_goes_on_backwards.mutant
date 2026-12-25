@@ -1,8 +1,0 @@
-# Beyond the edge of a face comes the outermost row of the next one, and not the one at its other end.
-file: assembler/src/cover.rs
-killed-by: -p atlas_assembler --test cover
---- find
-let edge = if face % 2 == 0 { n - 1 - depth } else { depth };
---- replace
-let edge = if face % 2 == 0 { depth } else { n - 1 - depth };
---- end

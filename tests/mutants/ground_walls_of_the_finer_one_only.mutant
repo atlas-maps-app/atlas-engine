@@ -1,0 +1,8 @@
+# Whoever stands on the finer ground sees through under the coarser one.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib no_gap_is_between_two_levels
+--- find
+[Some(i), Some(coarse), find(
+--- replace
+[Some(i), Some(i), find(
+--- end

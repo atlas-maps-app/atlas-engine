@@ -1,8 +1,0 @@
-# A map has latitudes as they stand on the ellipsoid. Those seen from the centre of the Earth are up to 21 km off.
-file: assembler/src/cover/sample.rs
-killed-by: -p atlas_assembler --test cover
---- find
-let north = (s.z * (WGS84_A / WGS84_B)).atan2(
---- replace
-let north = (s.z * (WGS84_B / WGS84_B)).atan2(
---- end

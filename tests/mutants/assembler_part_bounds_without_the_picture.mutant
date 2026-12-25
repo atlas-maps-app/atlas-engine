@@ -1,0 +1,8 @@
+# A peak that no level shows is not in the bounds of its tile.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_a_part_knows_what_its_tiles_leave_out
+--- find
+if let Some(at) = place.of(tile) {
+--- replace
+if let Some(at) = place.of(tile).filter(|at| *at > 9999) {
+--- end

@@ -1,0 +1,8 @@
+# What is closest of a large piece is much closer than its middle.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib every_place_is_drawn_once_and_as_fine
+--- find
+let far = (place.middle - self.eye).length() - place.reach;
+--- replace
+let far = (place.middle - self.eye).length();
+--- end

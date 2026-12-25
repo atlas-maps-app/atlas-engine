@@ -423,8 +423,9 @@ fn e2e_every_broken_rule_of_a_file_of_heights_is_named() {
     for (at, byte, why) in [
         (0, b'h', bad("something else than heights")),
         (6, b'T', bad("something else than heights")),
-        (7, 0, not("another version than 1")),
-        (7, 2, not("another version than 1")),
+        (7, 0, not("another version than 1 or 2")),
+        (7, 3, not("another version than 1 or 2")),
+        (7, 255, not("another version than 1 or 2")),
         (8, 0, bad("no such number of levels")),
         (8, 17, bad("no such number of levels")),
         (8, 255, bad("no such number of levels")),
@@ -768,5 +769,234 @@ fn e2e_heights_take_no_more_memory_than_they_may() {
             way.to(tile).unwrap();
         }
         assert_eq!(scope.allocs(), 0);
+    }
+}
+
+/// A file about a part of the Earth before it is written: the first level, the face, on every level the first column and row and how
+/// many there are of both, and what its heights are said to be from. `file` has the rest, and its tiles in this order.
+#[derive(Clone)]
+struct Part {
+    first: u8,
+    face: u8,
+    areas: Vec<[u16; 4]>,
+    notice: Vec<u8>,
+    file: File,
+}
+
+impl Part {
+    fn tiles(&self) -> Vec<Tile> {
+        let of_level = |(i, [left, below, columns, rows]): (usize, &[u16; 4])| {
+            let level = self.first + i as u8;
+            let (columns, rows) = (u32::from(*left)..u32::from(left + columns), u32::from(*below)..u32::from(below + rows));
+            let face = self.face;
+            rows.flat_map(move |y| columns.clone().map(move |x| Tile { level, face, x, y })).collect::<Vec<Tile>>()
+        };
+        self.areas.iter().enumerate().flat_map(of_level).collect()
+    }
+
+    /// Where its steps begin.
+    fn head(&self) -> usize {
+        14 + 8 * self.areas.len() + self.notice.len()
+    }
+
+    fn written(&self) -> Vec<u8> {
+        let mut out = b"HEIGHTS\x02".to_vec();
+        out.extend([self.areas.len() as u8, 1, self.first, self.face]);
+        out.extend((self.notice.len() as u16).to_le_bytes());
+        out.extend(self.areas.iter().flatten().flat_map(|number| number.to_le_bytes()));
+        out.extend(&self.notice);
+        out.extend(&self.file.beginning()[10..]);
+        out.extend(crc32(&out).to_le_bytes());
+        out.extend(self.file.tiles.iter().flat_map(|tile| &tile.0));
+        out
+    }
+}
+
+/// A part of the Earth, with other heights everywhere, and those.
+fn example_of_a_part(r: &mut Random, first: u8, face: u8, areas: Vec<[u16; 4]>) -> (Part, Vec<Rows>) {
+    let steps = areas.iter().map(|_| 1 + r.below(900) as u16).collect();
+    let file = File { steps, chances: chances(r), tiles: vec![] };
+    let mut part = Part { first, face, areas, notice: "Whoever measured it, 2026".into(), file };
+    let all = part.tiles();
+    let mut heights: Vec<Rows> = Vec::new();
+    let flat = vec![vec![0; SIDE]; SIDE];
+    let above: Vec<Option<(usize, u32)>> = all
+        .iter()
+        .map(|tile| tile.within().filter(|_| tile.level > first))
+        .map(|above| above.map(|(coarser, quarter)| (all.iter().position(|tile| *tile == coarser).unwrap(), quarter)))
+        .collect();
+    for (tile, above) in all.iter().zip(&above) {
+        let (coarse, quarter) = above.map_or((&flat, 0), |(above, quarter)| (&heights[above], quarter as usize));
+        let step = i64::from(part.file.steps[usize::from(tile.level - first)]);
+        let mut numbers = Vec::new();
+        let middle = r.within(2000 * 64);
+        let rows = told(coarse, quarter, step, &mut |place, expected, doubt| {
+            let steps = rounded((middle + r.within(500 * 64) - expected) as f64 / step as f64).clamp(-32_767, 32_767);
+            numbers.push((steps, doubt, place[0] / 2));
+            steps
+        });
+        part.file.tiles.push((packed(&part.file.chances, &numbers), bounds(&rows), 0));
+        heights.push(rows);
+    }
+    for i in (0..all.len()).rev() {
+        if let Some((above, _)) = above[i] {
+            let (own, coarser) = (part.file.tiles[i].1, &mut part.file.tiles[above].1);
+            *coarser = Bounds { lowest: coarser.lowest.min(own.lowest), highest: coarser.highest.max(own.highest) };
+        }
+    }
+    for (i, (_, bounds, off)) in part.file.tiles.iter_mut().enumerate() {
+        *off = (7919 * i % most_off(*bounds)) as u16;
+    }
+    (part, heights)
+}
+
+/// Rectangles that are each within the quarters of the one before: in a corner of a face, across the middle of one, and one that has
+/// all quarters.
+fn parts(r: &mut Random) -> Vec<(Part, Vec<Rows>)> {
+    vec![
+        example_of_a_part(r, 4, 2, vec![[7, 12, 1, 1], [14, 24, 2, 1], [29, 48, 2, 2]]),
+        example_of_a_part(r, 0, 5, vec![[0, 0, 1, 1], [0, 0, 2, 2], [1, 2, 3, 1]]),
+        example_of_a_part(r, 3, 0, vec![[6, 5, 2, 3]]),
+        example_of_a_part(r, 14, 1, vec![[16_382, 16_383, 2, 1], [32_766, 32_767, 2, 1]]),
+    ]
+}
+
+#[test]
+fn e2e_heights_of_a_part_of_the_earth_come_out_as_they_went_in() {
+    let mut r = Random(9);
+    for (part, expected) in parts(&mut r) {
+        let written = part.written();
+        let beginning = Heights::beginning(&written[..Heights::ENOUGH.min(written.len())], LIMIT).unwrap();
+        let tiles_at = part.head() + part.file.beginning().len() - 10 + 4;
+        assert_eq!(beginning, tiles_at);
+        let heights = Heights::new(&written[..beginning], written.len() as u64, LIMIT).unwrap();
+        let levels = part.first..part.first + part.areas.len() as u8;
+        assert_eq!((heights.first_level(), heights.levels()), (levels.start, levels.end));
+        assert_eq!(heights.notice().map(str::as_bytes), Some(&part.notice[..]));
+        for (level, step) in levels.clone().zip(&part.file.steps) {
+            assert_eq!(heights.error(level), Ok(f64::from(*step) / 128.0), "half a step");
+        }
+        let all = part.tiles();
+        assert!(levels.flat_map(|level| heights.tiles(level)).eq(all.iter().copied()));
+        let mut way = heights.way(&written);
+        let order: Vec<usize> = (0..all.len()).chain((0..3 * all.len()).map(|_| r.below(all.len() as u64) as usize)).collect();
+        for i in order {
+            assert!(same(way.to(all[i]).unwrap(), &expected[i]), "{:?}", all[i]);
+            let (_, bounds, off) = part.file.tiles[i];
+            assert_eq!((heights.bounds(all[i]), heights.off(all[i])), (Ok(bounds), Ok(f64::from(off) / 2.0)));
+            // What has to be read begins with the first level, and is where this tile's bytes are.
+            let parts: Vec<_> = heights.parts(all[i]).unwrap().collect();
+            assert_eq!((parts.len(), parts[0].0.level), (usize::from(all[i].level - part.first) + 1, part.first));
+            let begin = tiles_at + part.file.tiles[..i].iter().map(|tile| tile.0.len()).sum::<usize>();
+            assert_eq!(parts[parts.len() - 1], (all[i], begin as u64..(begin + part.file.tiles[i].0.len()) as u64));
+        }
+        // And there are no others.
+        for tile in &all {
+            let Tile { level, face, x, y } = *tile;
+            let mut others = vec![Tile { face: (face + 1) % 6, ..*tile }, Tile { x: x + 9, ..*tile }, Tile { y: y + 9, ..*tile }];
+            others.extend(tile.within().map(|above| above.0).filter(|_| level == part.first));
+            others.extend([Tile { x: x.wrapping_sub(9), ..*tile }, tile.quarter(3)].iter().filter(|other| !all.contains(other)));
+            for other in others.into_iter().filter(|other| !all.contains(other)) {
+                assert_eq!(way.to(other).err(), Some(Refused { at: 0, why: Why::Missing }), "{other:?}");
+                assert!(heights.bounds(other).is_err() && heights.range(other).is_err());
+            }
+        }
+    }
+    // Of the whole Earth nothing has to be said, and all tiles are there.
+    let (file, _) = example(&mut r, 2);
+    let heights = open(&file.written()).unwrap();
+    assert_eq!((heights.first_level(), heights.notice()), (0, None));
+    assert!((0..3).flat_map(|level| heights.tiles(level)).eq(tiles(2).into_iter().take(30)));
+}
+
+#[test]
+fn e2e_every_broken_rule_of_a_part_of_the_earth_is_named() {
+    let mut r = Random(10);
+    let all = parts(&mut r);
+    let (good, _) = &all[0];
+    let bad = Why::Malformed;
+    let with = |change: &dyn Fn(&mut Part)| {
+        let mut part = good.clone();
+        change(&mut part);
+        let written = part.written();
+        // Whoever has only as much as says how long the beginning is gets to know the same, but for what is in the notice.
+        let opened = open(&written).err();
+        if let Err(refused) = Heights::beginning(&written[..Heights::ENOUGH], LIMIT) {
+            assert_eq!(Some(refused), opened);
+        }
+        opened
+    };
+    let refuse = |at: usize, why: Why| Some(Refused { at, why });
+    assert_eq!(with(&|_| {}), None);
+    let nowhere = bad("a part of the Earth that is not on it");
+    assert_eq!(with(&|part| part.face = 6), refuse(10, nowhere));
+    assert_eq!(with(&|part| part.first = 14), refuse(10, nowhere));
+    assert_eq!(with(&|part| part.first = 255), refuse(10, nowhere));
+    let nobody = bad("nothing that says where the heights come from");
+    assert_eq!(with(&|part| part.notice = vec![]), refuse(12, nobody));
+    assert_eq!(with(&|part| part.notice = vec![b'a'; 1000]), None);
+    assert_eq!(with(&|part| part.notice = vec![b'a'; 1001]), refuse(12, nobody));
+    for notice in [&b"two\nlines"[..], b"\x1b[2J", b"\xff\xfe"] {
+        assert_eq!(with(&|part| part.notice = notice.to_vec()), refuse(14 + 3 * 8, nobody));
+    }
+    let astray = bad("tiles that are not on the face, or not in those of the level before");
+    for (level, area) in [
+        (0, [7, 12, 0, 1]),
+        (0, [7, 12, 1, 0]),
+        (0, [16, 12, 1, 1]),
+        (0, [7, 15, 1, 2]),
+        // One to the left, one below, one too many to the right and above.
+        (1, [13, 24, 2, 1]),
+        (1, [14, 23, 2, 1]),
+        (1, [14, 24, 3, 1]),
+        (1, [14, 24, 2, 3]),
+        (2, [27, 48, 2, 2]),
+        (2, [29, 48, 4, 2]),
+        (2, [65_535, 48, 65_535, 2]),
+    ] {
+        assert_eq!(with(&|part| part.areas[level] = area), refuse(14 + 8 * level, astray), "{area:?} on level {level}");
+    }
+    // More tiles than there is memory for.
+    let many = |part: &mut Part| (part.first, part.areas) = (13, vec![[0, 0, 8192, 8192]; 1]);
+    assert_eq!(with(&many), refuse(14, Why::TooLarge));
+    let more = |part: &mut Part| (part.first, part.areas) = (13, vec![[0, 0, 400, 400]; 1]);
+    assert_eq!(with(&more), refuse(8, Why::TooLarge));
+    // The last tile of all, a metre higher than the one that it is a quarter of. There are two on the second level.
+    let entries = good.head() + 6 + 2 * 13 * KINDS;
+    let last = good.file.tiles.len() - 1;
+    let beyond = with(&|part| {
+        let above = part.file.tiles[2].1;
+        part.file.tiles[last].1 = Bounds { lowest: above.highest, highest: above.highest + 1 };
+        part.file.tiles[last].2 = 0;
+    });
+    assert_eq!(beyond, refuse(entries + 12 * last + 2, bad("a tile beyond the heights of the one it is a quarter of")));
+    // Every single bit of its beginning.
+    let written = good.written();
+    for bit in 0..8 * (good.head() + 8) {
+        let mut damaged = written.clone();
+        damaged[bit / 8] ^= 1 << (bit % 8);
+        assert!(open(&damaged).is_err(), "bit {bit}");
+    }
+    for long in 0..good.head() + 8 {
+        assert_eq!(open(&written[..long]).err(), refuse(long, Why::Truncated), "{long} bytes");
+    }
+}
+
+#[test]
+fn e2e_a_part_of_the_earth_takes_no_more_memory_than_it_may() {
+    let mut r = Random(11);
+    for (part, _) in parts(&mut r) {
+        let written = part.written();
+        let beginning = &written[..Heights::beginning(&written, LIMIT).unwrap()];
+        let new = |limit: usize| {
+            let held = HeldScope::begin();
+            let is_there = Heights::new(beginning, written.len() as u64, limit).is_ok();
+            (is_there, held.peak() as usize)
+        };
+        let (is_there, needed) = new(LIMIT);
+        assert!(is_there && !new(needed - 1).0);
+        // (The rectangles, before anything is known.)
+        assert!(new(needed - 1).1 <= 20 * part.areas.len(), "{}", new(needed - 1).1);
+        assert!(new(needed + 100).0);
     }
 }

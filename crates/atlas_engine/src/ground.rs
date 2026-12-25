@@ -8,7 +8,7 @@
 use super::*;
 use atlas_frame::{FACE_WORDS, PIECE_WORDS};
 use atlas_gpu::{Bindings, LineImage};
-use atlas_ground::{NUMBERS, Surface};
+use atlas_ground::{NUMBERS, Surface, WALLS};
 
 pub(crate) struct GroundLayer {
     l: LayerFns,
@@ -182,8 +182,10 @@ impl GroundLayer {
                     push(0, &frame.ground.push[piece.face as usize], stats);
                 }
                 push(FACE_WORDS, &piece.push, stats);
-                (self.l.vkCmdDrawIndexed)(cmd, NUMBERS as u32, 1, 0, 0, 0);
-                stats.vertices += NUMBERS as u32;
+                // (Those of the walls come last.)
+                let numbers = if piece.has_walls { NUMBERS + WALLS } else { NUMBERS } as u32;
+                (self.l.vkCmdDrawIndexed)(cmd, numbers, 1, 0, 0, 0);
+                stats.vertices += numbers;
                 stats.draw_calls += 1;
             }
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);

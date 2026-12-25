@@ -5,8 +5,14 @@ them. Where the heights come from is [heights](heights.md). Light and shadow on 
 which works without a surface too.
 
 This is a first try, and it is being built step by step. It is off unless somebody asks for it (`atlas --ground`). So far
-there is one level of detail for the whole globe, and nothing on the ground but light and shadow: no land, no lakes, no lines and
-no buildings. What is above the ellipsoid has the colour of land, everything else that of the sea.
+there is one level of detail for the whole globe, and finer ones for a part of it if somebody has a file with these
+(`--finer FILE`, [how to make one](heights.md#a-part-of-the-earth)). All of it is read at the start. There is nothing on the ground but
+light and shadow: no land, no lakes, no lines and no buildings. What is above the ellipsoid has the colour of land, everything else
+that of the sea.
+
+**Whose heights they are** is in the file, and whoever sees something of it has to be told. The program says it at its start
+(`ground: © ...`), a picture that it writes has it inside (a text called "Copyright"), and in a package for a phone it is in a file
+of its own beside the heights. No package or picture of a release has any of it.
 
 ## Pieces
 
@@ -15,8 +21,9 @@ The ground is a grid on each face of a cube, as all tiles are (`atlas_geo::cube`
 lower left corner to its upper right one, which is where `Grid::ground` has the ground. So there is one list of corners for
 all of them, and of each piece nothing is kept but its 33 x 33 heights, 2,180 bytes.
 
-- **One level of detail.** `atlas_ground::Maker` takes tiles of one level. With the heights that come with the program that is
-  level 3, with cells of 12.5 km, and Everest is 5,970 m high.
+- **Levels of detail.** `atlas_ground::Maker` takes the tiles of one level for the whole globe. With the heights that come with the
+  program that is level 3, with cells of 12.5 km, and Everest is 5,970 m high. Finer tiles take the place of a piece of the level
+  before, four pieces for one, and all four have to be there.
 - **The ground ends at the ellipsoid.** What is lower is under it and not seen: that is the sea. A piece with nothing above is not
   kept. A program that wants the ground takes the closer one of the surface and the ellipsoid.
 - **Heights are steps of 25 cm**, in 16 bits, to the nearest one, from 1 km below the ellipsoid to 15 km above it. Two pieces have
@@ -24,9 +31,20 @@ all of them, and of each piece nothing is kept but its 33 x 33 heights, 2,180 by
 - **Between land and sea there is a gap in height**, so that a GPU never has to tell two surfaces from each other that are a few
   centimetres apart. Water is at least 4 m deep. And land is at least as high as the middle of a flat triangle is below a round Earth,
   6.25 m with cells of 12.5 km and nothing with fine ones: else half of every triangle in a plain would be under water.
+- **How far a piece is from the ground** is worked out when it is made: from what is drawn in its place on the finest level that there
+  is, corner by corner. (The file says it of a tile. Of 16 pieces that are in one, some are gentler.) If that is no more than half a
+  metre the finer ones are left out.
 - **For a picture** `Ground::emit` chooses the pieces that can be in it: those whose ball reaches into the picture, and whose
   highest place is not behind the horizon. The angle to the horizon is taken where the ellipsoid is a ball
   with a radius of 1, and there it is exact.
+- **Which level** a place is drawn with is chosen from the coarsest one on: a piece stands for all that is in it if it is off by no more
+  than one pixel, seen from where the closest of it can be. If that makes more than the 1,024 pieces that a frame has room for, it is
+  1.25 pixels for all of the picture, and so on.
+- **Walls.** Beside a coarser piece there would be gaps, as wide as the two are apart: up to some ten metres. So round each piece whose
+  neighbour may be of another level there are walls that go straight down from its border, as deep as the ground there differs between
+  any two levels that could meet, and as the ground that ships differs from that of the part. They are drawn only for these pieces,
+  add 256 triangles to the 2,048, and get the light of flat ground. That there is no gap is tested in `f64`, for all pairs of
+  levels.
 - **From above 2,000 km there are none.** Up to there no more than 950 are in sight though all of the globe were land, and a frame
   has room for 1,024.
 
@@ -71,6 +89,14 @@ known yet.
 pieces goes through the pass that it had before, in every word that the driver is told, whether nobody asked for the ground, or the
 engine has none, or the viewer is above 2,000 km (`e2e_a_ground_that_is_off_is_absent`).
 
+**Slopes as they are.** Light on a map comes from the upper left, wherever the sun is, and out of an image whose texels are kilometres wide
+([relief](relief.md)). From close by that is no light for a mountain. So where a pixel is narrower than 200 m at the ground, the sun and
+the Moon shine on the triangle that is there, as steep as it is, and where it is wider than 800 m all is as on a map; between the two it
+is a part of each. How a triangle lies is what the places of three pixels beside each other say (`dFdxFine`, `dFdyFine`): no
+corner needs a number more for it. 15 % of the light falls as on flat ground whatever the slope is, for the light that comes from all of the sky.
+That is a guess, the same for all slopes, until [the sky lights the ground](../ROADMAP.md). What is steeper than 81 degrees gets the light
+of flat ground, more and more from there to 87: a wall between two pieces is no part of the Earth.
+
 ## What exists when
 
 | | |
@@ -85,7 +111,7 @@ A frame costs a draw for each piece, 12 bytes of push constants for it, and 88 f
 the other.
 
 With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image of depth has 4 bytes for each pixel, so 5.8 MB for
-1600 x 900, and there is one for all pictures. `atlas` is 18.6 KB larger, which is one [step](app.md#how-large-it-is) of its file.
+1600 x 900, and there is one for all pictures. `atlas` is 33 KB larger, which is two [steps](app.md#how-large-it-is) of its file.
 
 ## Beside other parts
 
@@ -100,7 +126,8 @@ With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image o
   So in a picture with pieces every pixel goes through the air by itself, which is slower, and the northern lights come out of
   no image, as that needs the table.
 - **[Light and shadow](relief.md)** are on the surface as they were on the ellipsoid: as on a map, from the upper left, and out of
-  the same image. The surface's own slopes make no light yet, and mountains throw no shadow.
+  the same image, where pixels are wide. From close by [slopes](#the-picture) have the light that they get. Mountains throw no
+  shadow either way.
 - **Names** are over everything, as before. A mountain hides none.
 
 ## How it is tested
@@ -108,9 +135,14 @@ With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image o
 - `e2e_the_ground_is_where_64_bits_see_it`: six views of the Himalaya, Tibet, the Alps, the Andes and Sicily, from 2 m above the ground to
   300 km. An eye in `f64` walks along the ray of every pixel until it is under the ground, which it asks of the file's heights
   (`Grid::ground`): it knows no pieces, no triangles on a screen and no depth. Every pixel has to show sky, sea or land as that eye
-  does, and be as light as the place that it sees, so that it is that place. Left out are pixels where one ends and another begins.
+  does, and be as light as the place that it sees, on the slope of its triangle, so that it is that place. Left out are pixels where one
+  ends and another begins. (Off by 0.08 % of full sunlight at most.)
+- `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from four places around and in a made-up degree of Tibet
+  that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.3 % at most.)
 - `e2e_a_ground_that_is_off_is_absent`, `e2e_there_are_no_buildings_where_the_ground_has_a_surface`, `e2e_the_ground_costs_what_it_says`: what
   they say.
+- That each place in a picture is drawn once, by a piece that is off by no more than a pixel, and that walls close every gap between two
+  levels, is held against `f64` in `crates/atlas_ground/src/tests.rs`.
 - Which pieces are in sight is held against rays in `f64` that meet the ellipsoid or do not (`crates/atlas_ground/src/tests.rs`), and so
   is every corner.
 
@@ -121,7 +153,13 @@ With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image o
 - **Low plains are up to 6 m too high**, see above, and from far away a plain at the horizon can still be under water by a line of
   pixels: a GPU puts corners on a grid of a 16th to a 256th of a pixel, and at 170 km the first of these is 40 m.
 - **Everything above 0 is land**, lakes too, and nothing says where the sea ends but the heights.
-- **Cells are 12.5 km wide**, and mountains are soft hills. Everest is 5,970 m high.
+- **With what ships cells are 12.5 km wide**, and mountains are soft hills. Everest is 5,970 m high.
+- **Dots along ridges and seams.** Where pixels beside each other show different pieces, or what is before a ridge and what is behind it,
+  what they say together of a slope is wrong, and such a pixel is too light or too dark. Slopes also have one light for each triangle, so
+  from very close by it can be seen that they are triangles. Both go when a corner knows how steep the ground is there.
+- **Where a part of the Earth ends** there is a wall, as high as the ground that ships differs from it: some 2 km around Mount Everest.
+  And the four levels before its finest one are rounded to steps of 16 to 256 m, for the coarser ones are never seen from close by.
+- **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
 - **The camera** keeps 2 m from the ellipsoid, not from the ground. Whoever flies low flies into a mountain, and then sees through it
   from below, as its lower side is not drawn.
 - **No phone has drawn it.** Nobody knows what so many small triangles cost there.

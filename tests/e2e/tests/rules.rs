@@ -1869,8 +1869,9 @@ const PARTS: &[Part] = &[
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
 /// of its own: it is gone as soon as one of them is off. (These were pairs until 2026-12-24, when no part within another had
-/// anything to do with a third.) A surface of the ground ends the way of a ray through an aurora.
-const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21], &[5, 23]];
+/// anything to do with a third.) A surface of the ground ends the way of a ray through an aurora,
+/// moonlight falls on its slopes, and light and shadow as on a map get less where these have their own.
+const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21], &[5, 23], &[14, 23], &[18, 23]];
 /// Parts that share code which is there when either of them is on, by their switches: how much of a pixel borders
 /// cover and how much roads do is read at once.
 const EITHER: &[(u32, u32)] = &[(13, 20)];
@@ -2338,8 +2339,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
         2,
     ),
     // On a surface of the ground, where there is no land yet and no table.
-    (Features::GROUND, 108, 0),
-    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 613, 1),
+    (Features::GROUND, 142, 0),
+    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 648, 1),
 ];
 
 /// The same for the two programs that there are with an image of the aurora

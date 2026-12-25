@@ -1,8 +1,0 @@
-# The last tile of a row reaches beyond the picture. What stands there is nobody's class.
-file: crates/atlas_gate/src/tiff.rs
-killed-by: -p atlas_gate --test tiff
---- find
-room[row * columns + column] = class;
---- replace
-room[row * side + column] = class;
---- end

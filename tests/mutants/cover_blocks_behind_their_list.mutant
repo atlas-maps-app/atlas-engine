@@ -1,8 +1,0 @@
-# The blocks of quarters stand before the tile that tells of them. Without that a file can lead round in a circle.
-file: crates/atlas_gate/src/cover.rs
-killed-by: -p atlas_gate --test cover
---- find
-if at > before || none && at != 0 {
---- replace
-if none && at != 0 {
---- end

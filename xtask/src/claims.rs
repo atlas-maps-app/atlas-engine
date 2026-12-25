@@ -10,8 +10,8 @@ use std::path::Path;
 /// raises it, and says what for in `docs/parts/app.md`. (It was 453 before there were
 /// buildings. They take 63, more than half of that to read their file and to make their
 /// meshes, and the file grows in steps of 16. It was 519 before the ground had a surface, which
-/// takes one step.)
-const PROGRAM_KB: u64 = 536;
+/// takes one step, and 536 before that ground had finer levels, which take one more.)
+const PROGRAM_KB: u64 = 552;
 
 /// Numbers that a document has from another one: the words after the number, and then the document that says how
 /// it was counted, and the words after it there. All of these words are in their file once.

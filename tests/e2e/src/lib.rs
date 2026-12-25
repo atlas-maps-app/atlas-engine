@@ -11,6 +11,7 @@ pub mod aurora_reference;
 pub mod buildings;
 pub mod eye;
 pub mod failing;
+pub mod ground;
 pub mod land;
 pub mod life;
 pub mod lines;

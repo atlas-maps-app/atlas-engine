@@ -2,9 +2,9 @@
 file: crates/atlas_gate/src/heights.rs
 killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
 --- find
-if r.bytes(1)? != [1] {
-            return Err(Refused { at: 7,
+if !(1..=2).contains(&version) {
+            return refuse(7,
 --- replace
-if r.bytes(1)? < &[1] {
-            return Err(Refused { at: 7,
+if version < 1 {
+            return refuse(7,
 --- end

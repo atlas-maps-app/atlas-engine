@@ -1,8 +1,0 @@
-# A number that is no class must not come in: whoever draws it reads a colour that there is not.
-file: crates/atlas_gate/src/cover.rs
-killed-by: -p atlas_gate --test cover
---- find
-} else if what >= u32::from(CLASSES) {
---- replace
-} else if what > MORE {
---- end

@@ -85,6 +85,18 @@ fn encode(width: u32, height: u32, bit_depth: u8, row_bytes: usize, rows: &[u8],
     out
 }
 
+/// Adds to a picture whose work is in it, as programs that show pictures know to look for it: a text called "Copyright", in UTF-8.
+/// (PNG, third edition, 11.3.3.4.)
+pub fn with_copyright(mut png: Vec<u8>, whose: &str) -> Vec<u8> {
+    // The end is twelve bytes that are the same in every picture.
+    png.truncate(png.len().saturating_sub(12));
+    // (Its name; not compressed, twice; in no language, and so not translated.)
+    let text = [&b"Copyright\0\0\0\0\0"[..], whose.as_bytes()].concat();
+    chunk(&mut png, b"iTXt", &text);
+    chunk(&mut png, b"IEND", &[]);
+    png
+}
+
 /// 8-bit sRGB image from tightly packed RGB bytes.
 pub fn encode_rgb8(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
     encode(width, height, 8, width as usize * 3, rgb, None)
@@ -180,5 +192,14 @@ mod tests {
         assert_eq!(cs[0].1[8], 16);
         assert_eq!(&cs[1].1[..], &[9, 16, 0, 1]);
         assert_eq!(inflate_stored(&cs[2].1), [0, 0, 0, 0x12, 0x34, 0xff, 0xff, 0, 1, 0, 2, 0, 3]);
+    }
+
+    /// The rest of the picture stays as it was, and the text is in front of the end.
+    #[test]
+    fn a_picture_says_whose_work_is_in_it() {
+        let plain = encode_rgb8(1, 1, &[1, 2, 3]);
+        let (is, was) = (chunks(&with_copyright(plain.clone(), "© somebody")), chunks(&plain));
+        assert_eq!((is.len(), &is[..2], &is[3]), (4, &was[..2], &was[2]));
+        assert_eq!(is[2], ("iTXt".to_string(), "Copyright\0\0\0\0\0© somebody".as_bytes().to_vec()));
     }
 }

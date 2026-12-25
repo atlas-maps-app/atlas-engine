@@ -7,7 +7,6 @@
 
 extern crate alloc;
 
-pub mod cover;
 pub mod cube;
 pub mod heights;
 pub mod moon;

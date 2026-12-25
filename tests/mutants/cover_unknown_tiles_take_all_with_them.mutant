@@ -1,9 +1,0 @@
-# At the border of a map a coarser tile may be unknown altogether, and something is known of its quarters. If it goes
-# they cannot be found any more.
-file: assembler/src/cover.rs
-killed-by: -p atlas_assembler --test cover
---- find
-let level = tiles.into_iter().zip(made).collect();
---- replace
-let level = tiles.into_iter().zip(made).filter(known).collect();
---- end

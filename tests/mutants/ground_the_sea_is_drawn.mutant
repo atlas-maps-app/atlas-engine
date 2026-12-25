@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground --lib a_surface_has_the_heights
 --- find
-if highest <= u32::from(ZERO) {
+|height| *height > ZERO)
 --- replace
-if highest > 1_000_000 {
+|height| *height > 0)
 --- end

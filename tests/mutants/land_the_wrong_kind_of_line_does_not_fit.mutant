@@ -4,5 +4,5 @@ killed-by: -p atlas_land --lib lines_that_do_not_fit_are_refused
 --- find
 _ => Unfit { part: feature_of(kind), why },
 --- replace
-_ => Unfit { part: feature_of(if kind == LAYERS + 1 { LAYERS } else { kind }), why },
+_ => Unfit { part: feature_of(if kind == KINDS - 1 { LAYERS } else { kind }), why },
 --- end

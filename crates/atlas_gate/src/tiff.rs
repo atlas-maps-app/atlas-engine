@@ -1,5 +1,5 @@
 //! Heights of the ground out of GeoTIFF files, the kind in which NOAA gives away ETOPO 2022 and the
-//! European Union the Copernicus DEM; and what covers it, as ESA gives away WorldCover ([`Classes`]).
+//! European Union the Copernicus DEM.
 //!
 //! Such a file is a picture with one number in each of its cells: a height in metres, a 32-bit
 //! float. It is cut into square tiles that are packed one by one. A file may be far larger than
@@ -24,14 +24,11 @@
 //! in each. The number in a cell is the height itself, in metres. Any tag and any key that neither
 //! of them has is refused. Known and passed over are descriptions ([`PASSED_OVER`]), and pictures
 //! behind the first one that say that they are smaller copies of it.
-//!
-//! WorldCover's files are the same but for what is in a cell: one byte, the number of a class, as it is, without a
-//! predictor. They have a table of colours besides, which is passed over.
 
 use crate::reader::Reader;
 use crate::{DENSEST, Refused, Why, zlib};
 use alloc::vec::Vec;
-use atlas_geo::{cover, heights};
+use atlas_geo::heights;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
 use core::ops::Range;
@@ -66,29 +63,15 @@ const COPY: u16 = 254;
 const USED: [u16; 11] = [COLUMNS, ROWS, TILE_COLUMNS, TILE_ROWS, TILES_AT, TILE_BYTES, SCALE, TIE, KEYS, NOTES, NOTHING];
 
 /// Tags that can have one value only, and what is wrong if they have another one.
-type Fixed = [(u16, u32, Why); 6];
-const HEIGHTS: Fixed = [
+const FIXED: [(u16, u32, Why); 6] = [
     (258, 32, NO_FLOATS),
-    DEFLATE,
-    (277, 1, MORE_THAN_ONE),
-    (284, 1, MORE_THAN_ONE),
+    (259, 8, Why::Unsupported("another compression than DEFLATE")),
+    (277, 1, Why::Unsupported("more than one number in a cell")),
+    (284, 1, Why::Unsupported("more than one number in a cell")),
     (317, 3, Why::Unsupported("another predictor than the one for floats")),
     (339, 3, NO_FLOATS),
 ];
-const CLASSES: Fixed = [
-    (258, 8, NO_BYTES),
-    DEFLATE,
-    (277, 1, MORE_THAN_ONE),
-    (284, 1, MORE_THAN_ONE),
-    (317, 1, Why::Unsupported("classes that are told by the one before")),
-    (339, 1, NO_BYTES),
-];
-const DEFLATE: (u16, u32, Why) = (259, 8, Why::Unsupported("another compression than DEFLATE"));
-const MORE_THAN_ONE: Why = Why::Unsupported("more than one number in a cell");
 const NO_FLOATS: Why = Why::Unsupported("heights that are not 32-bit floats");
-const NO_BYTES: Why = Why::Unsupported("classes that are not one byte each");
-/// The colours in which a program should show the classes.
-const COLOURS: u16 = 320;
 
 /// Tags that say nothing about the heights: which end of the numbers is white, a description, when it
 /// was written, and whose it is, and the numbers and texts that keys point to.
@@ -250,21 +233,15 @@ impl Picture {
     /// `limit` is the most memory that it may take to know where the tiles are, to hold one of them
     /// as it is in the file, and to unpack it.
     pub fn new(head: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
-        Self::of(head, size, limit, &HEIGHTS, 4, &[])
-    }
-
-    /// The same for a picture with so many bytes in a cell, in which these tags have these values, and the `others` may be.
-    fn of(head: &[u8], size: u64, limit: usize, fixed: &Fixed, cell: u64, others: &[u16]) -> Result<Self, Refused> {
         let refuse = |at: usize, why: Why| Err(Refused { at, why });
         let all = Directory::first(head, size)?;
         for entry in &all.entries[..all.count] {
-            let known = [&USED[..], &PASSED_OVER, others].iter().any(|tags| tags.contains(&entry.tag));
-            let known = known || fixed.iter().any(|fixed| fixed.0 == entry.tag);
+            let known = USED.contains(&entry.tag) || PASSED_OVER.contains(&entry.tag) || FIXED.iter().any(|fixed| fixed.0 == entry.tag);
             if !known {
                 return refuse(entry.at, Why::Unsupported("a tag that is not known here"));
             }
         }
-        for (tag, value, why) in *fixed {
+        for (tag, value, why) in FIXED {
             let (at, number) = all.whole(tag)?;
             if number != value {
                 return refuse(at, why);
@@ -280,7 +257,7 @@ impl Picture {
         }
         // What one tile takes, unpacked, and at most in the file if whoever packed it was not
         // careless.
-        let unpacked = (cell * u64::from(side)).saturating_mul(u64::from(side));
+        let unpacked = (4 * u64::from(side)).saturating_mul(u64::from(side));
         let packed = unpacked.saturating_add(unpacked / 100 + 100);
         let tiles = u64::from(columns.div_ceil(side)) * u64::from(rows.div_ceil(side));
         let memory = (8 * tiles).saturating_add(unpacked.saturating_mul(2)).saturating_add(packed);
@@ -346,25 +323,6 @@ impl Picture {
         [lon + f64::from(column) / f64::from(self.per_degree[0]), lat - f64::from(row) / f64::from(self.per_degree[1])]
     }
 
-    /// Where the first cell of a tile is in the picture, and how many columns and rows of it are. The last tile of a row
-    /// and those of the last row reach beyond.
-    fn place(&self, tile: usize) -> ([u32; 2], [u32; 2]) {
-        let across = self.columns.div_ceil(self.side) as usize;
-        let at = [(tile % across) as u32 * self.side, (tile / across) as u32 * self.side];
-        (at, [(self.columns - at[0]).min(self.side), (self.rows - at[1]).min(self.side)])
-    }
-
-    /// All bytes of a tile that has so many in a cell.
-    fn unpacked(&self, tile: usize, bytes: &[u8], cell: usize, room: &mut Vec<u8>) -> Result<(), Refused> {
-        let at = self.parts[tile].0 as usize;
-        let long = cell * self.side as usize * self.side as usize;
-        // Exactly: on its own a list becomes twice as long if it was a little too short.
-        room.reserve_exact(long.saturating_sub(room.len()));
-        room.resize(long, 0);
-        let written = zlib(bytes, room).map_err(|refused| Refused { at: at.saturating_add(refused.at), ..refused })?;
-        if written != long { Err(Refused { at, why: Why::Malformed("a tile of another size than it says") }) } else { Ok(()) }
-    }
-
     /// Unpacks a tile, of which `bytes` are those that [`Picture::range`] says. Every height is
     /// one that ground can have. Panics if there is no such tile.
     ///
@@ -373,11 +331,20 @@ impl Picture {
         let at = self.parts[tile].0 as usize;
         let refuse = |why: Why| Err(Refused { at, why });
         let side = self.side as usize;
+        // Exactly: on its own a list becomes twice as long if it was a little too short.
+        room.bytes.reserve_exact((4 * side * side).saturating_sub(room.bytes.len()));
         room.heights.reserve_exact((side * side).saturating_sub(room.heights.len()));
+        room.bytes.resize(4 * side * side, 0);
         room.heights.resize(side * side, 0.0);
-        self.unpacked(tile, bytes, 4, &mut room.bytes)?;
-        // What is beyond the picture is nobody's height.
-        let ([column, row], [columns, rows]) = self.place(tile);
+        let written = zlib(bytes, &mut room.bytes).map_err(|refused| Refused { at: at.saturating_add(refused.at), ..refused })?;
+        if written != room.bytes.len() {
+            return refuse(Why::Malformed("a tile of another size than it says"));
+        }
+        // The last tile of a row and those of the last row reach beyond the picture. What is there
+        // is nobody's height.
+        let across = self.columns.div_ceil(self.side) as usize;
+        let (column, row) = ((tile % across) as u32 * self.side, (tile / across) as u32 * self.side);
+        let (columns, rows) = ((self.columns - column).min(self.side), (self.rows - row).min(self.side));
         let heights = &mut room.heights[..columns as usize * rows as usize];
         for (bytes, heights) in room.bytes.chunks_exact_mut(4 * side).zip(heights.chunks_exact_mut(columns as usize)) {
             // Each byte is what has to be added to the one before it in its row.
@@ -404,64 +371,6 @@ impl Picture {
         }
         Ok(Cells { column, row, columns, heights })
     }
-}
-
-/// A picture of what covers the ground, as in ESA's WorldCover.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Classes(Picture);
-
-impl Classes {
-    /// As [`Picture::new`].
-    pub fn new(head: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
-        Picture::of(head, size, limit, &CLASSES, 1, &[COLOURS]).map(Self)
-    }
-
-    /// Where its tiles are, and its cells on the Earth.
-    pub fn picture(&self) -> &Picture {
-        &self.0
-    }
-
-    /// Unpacks a tile, of which `bytes` are those that [`Picture::range`] says: row by row, as far as the picture reaches, and
-    /// each class by the number that it has in [`cover`]. [`cover::UNKNOWN`] is where WorldCover has none. That is on the open
-    /// sea. Panics if there is no such tile.
-    ///
-    /// Memory is reserved for it in `room`, and none if that has as much already.
-    pub fn read<'r>(&self, tile: usize, bytes: &[u8], room: &'r mut Vec<u8>) -> Result<&'r [u8], Refused> {
-        let at = self.0.parts[tile].0 as usize;
-        self.0.unpacked(tile, bytes, 1, room)?;
-        let side = self.0.side as usize;
-        let (_, [columns, rows]) = self.0.place(tile);
-        let [columns, rows] = [columns, rows].map(|cells| cells as usize);
-        for row in 0..rows {
-            for column in 0..columns {
-                let Some(class) = meant_by(room[row * side + column]) else {
-                    return Err(Refused { at, why: Why::Unsupported("a class that is not known here") });
-                };
-                // That is where it stands or before it.
-                room[row * columns + column] = class;
-            }
-        }
-        Ok(&room[..columns * rows])
-    }
-}
-
-/// Which class WorldCover means by a number.
-fn meant_by(number: u8) -> Option<u8> {
-    Some(match number {
-        0 => cover::UNKNOWN,
-        10 => cover::TREES,
-        20 => cover::SHRUBS,
-        30 => cover::GRASS,
-        40 => cover::CROPS,
-        50 => cover::BUILT,
-        60 => cover::BARE,
-        70 => cover::ICE,
-        80 => cover::WATER,
-        90 => cover::WETLAND,
-        95 => cover::MANGROVES,
-        100 => cover::MOSS,
-        _ => return None,
-    })
 }
 
 impl Directory<'_> {

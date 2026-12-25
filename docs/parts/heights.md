@@ -169,6 +169,41 @@ What to keep for how long is known only to whoever draws. If of every level just
 on a `Way`, 3.6 tiles have to be unpacked for each one that is wanted, for 7 x 7 tiles of level 6 around a
 place, the nearest first. If all stay that others are quarters of it is 1.6. (Counted for 2,000 places.)
 
+## A part of the Earth
+
+30 m for all of the Earth are far more than ships (below). So a file can also be about a part of it, and go on where the one
+of the whole Earth ends:
+
+```
+cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights --notice "NOTICE" Copernicus_DSM_COG_10_N27_00_E086_00_DEM.tif
+```
+
+- **The picture** is of any rectangle in degrees, with cells as wide as one likes from west to east and from south to north. What it
+  has at its cells it has at their middle or at their corner: that is in the file, and the Copernicus DEM has the middle of the first
+  cell on the whole degree.
+- **The levels** are those from 4 on, the one after the last that ships, up to `--levels`. Each has the tiles that the picture touches, a
+  rectangle of them on one face of the cube. A picture on two faces is refused.
+- **Beside the picture**, in a tile that it only touches, the ground is the one that ships. So whoever draws both sees the same
+  ground there, and between it and the picture's is a wall, one cell wide.
+- **The steps** double from the last level (`--step`, in metres) to the first. With 2 m no height is off by more than 1 m on the finest level.
+- **The file** is that of the whole Earth with a little more at its beginning: which tiles there are, and a notice, which has to be
+  shown to whoever sees something of it. A tile is told in the same way. On the first level there is nothing above, and it is told as
+  a whole face is. So the file can be read without the other one.
+- **`--check` is not for these files.** They do not ship. What is written is read back and held against what it was made of
+  in any case.
+
+**Mount Everest's degree** (43,039,634 bytes, 3,600 x 3,600 cells of 31 x 27 m) becomes a file of 2,743,681 bytes in 5 s, with steps of 2 m on level 11.
+The highest place of the picture has 8,737.8 m, 111 m less than the [8,848.86 m](https://en.wikipedia.org/wiki/Mount_Everest) that were
+surveyed: that is the satellites', not ours. It is at 27.9892 N 86.9256 E, and there the levels say:
+
+| level | 11 | 10 | 9 | 8 | 7 | 6 | 5 | 4 | 3, which ships |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| m | 8,733.5 | 8,715.4 | 8,680.3 | 8,617.2 | 8,405.2 | 8,025.7 | 7,252.2 | 6,815.3 | 5,970 |
+
+Drawn by [the ground](ground.md) and held against rays in `f64` through the picture that it was made of, not through the file: from 27.85 N 86.80 E in
+6,500 m, through a lens of 40 degrees, the skyline is in the same row of 900 in every column, or in the next one. The summit is in row 356, and
+in 355 by the rays. (Through a lens of 10 degrees up to three rows off: a cell of level 11 is up to 49 m wide, and has the average of what is in it.)
+
 ## How this was chosen
 
 In experiments outside of this repository, on grids of two kinds: Monaco's degree with cells of 24,
@@ -352,10 +387,10 @@ that it is so.
 
 ## What the whole Earth would take with 30 m
 
-**About 38 GB if no height may be off by more than 0.5 m (33 to 41), about 26 GB with 1 m (23 to 29).** That
-is an estimate out of seven degrees. Out of one it was 20 to 35 and 15 to 25: too little, for flat land and
-forests are not as smooth as they look from far away ([below](#seven-degrees)). Out of four it was 30 to 40
-and 21 to 28. The plan was 25 GB. [The budget](../DATA.md#3-the-budget-of-100-gb) counts with 23 to 29.
+**30 to 40 GB if no height may be off by more than 0.5 m, 21 to 28 GB with 1 m.** That is an estimate out
+of four degrees. Out of one it was 20 to 35 and 15 to 25: too little, for flat land and forests are not as
+smooth as they look from far away ([below](#four-degrees)). The plan was 25 GB. [The
+budget](../DATA.md#3-the-budget-of-100-gb) counts with 21 to 28.
 
 Level 11 has cells of 49 m in the middle of a face and of 35 m on average, which is close to what the
 Copernicus DEM has. On land that is 120,000 million heights. The land of Monaco's degree takes, with all
@@ -383,9 +418,9 @@ that ETOPO has are smoother. What the others take was reckoned in three ways bef
   With 3 to 5 m of noise a forest takes about what these mountains do. If all forests do, and the other two
   thirds are as ETOPO sees them, it is 26 to 35 GB with steps of 1 m and 19 to 25 GB with 2 m.
 
-### Seven degrees
+### Four degrees
 
-Six more degrees of the same source say more than any computation. All were measured in the same way: only
+Three more degrees of the same source say more than any computation. All were measured in the same way: only
 tiles of level 11 that lie wholly inside of the degree and are land for more than half, levels 10 and 9 with
 steps two and four times as long, everything above counted as dear as level 9, and bits as the chances allow
 them (rANS takes up to 0.9% more). Tiles that are mostly sea counted above; so Monaco's degree has 3.0 bits
@@ -397,18 +432,10 @@ there and 3.28 here.
 | S04 W061, Amazon: all forest | 23% | 2.85 | 2.02 | 43 | 30 |
 | N43 E007, the mountains behind Monaco | 3% | 3.28 | 2.33 | 49 | 35 |
 | N46 E007, the Alps | 4% | 3.37 | 2.41 | 51 | 36 |
-| N27 E086, Mount Everest | 0% | 4.71 | 3.50 | 71 | 53 |
-| N20 E051, dunes in the Empty Quarter | 22% | 1.78 | 1.17 | 27 | 18 |
-| N72 W040, the ice of Greenland | 56% | 1.68 | 1.14 | 25 | 17 |
 
-- **Flat land takes 0.7 of what the Alps take.** The picture has trees, houses, dams and the noise of
+- **The flattest takes 0.7 of what the steepest takes.** The picture has trees, houses, dams and the noise of
   the radar on it. So the first of the three ways above is out: ETOPO says that land takes 0.44 to 0.6 of
-  what Monaco's degree takes on average, and here flat land with towns takes 0.72. Only sand and ice are as
-  smooth as that, 0.54 and 0.51.
-- **The highest mountains take 1.4 times what the Alps take**, but there are few of them.
-- **Ice is no plane.** With steps of 1 m half of it is flat, and it costs nearly as much as dunes: the
-  finest cells have the noise of the radar on them, 1.49 bits, while the level above has 0.57. (No tile of
-  level 9 lies wholly inside of that narrow degree. It was counted as dear as level 10, which is too much.)
+  what Monaco's degree takes on average, and here the cheapest of four takes 0.72.
 - **The forest is as rough as was feared**, like a plain with 3 to 4 m of noise from cell to cell.
 - Heights are off by 0.29 m with steps of 1 m and by 0.56 m with 2 m (root of the mean square). The
   picture itself is off by [1.92 m](../DATA.md) on average.
@@ -416,10 +443,9 @@ there and 3.28 here.
   take 12% less in the mountains, and less than 1% less in the forest and on flat land.
 
 **For the Earth:** nearly a third is forest, and if a seventh is steep, a quarter flat with towns and fields,
-a tenth ice and the rest like dunes, it is 38 GB with steps of 1 m and 26 GB with 2 m. It is 33 and 23 if
-the forests of the north are a quarter less rough than this one, and 41 and 29 if steppes are half way
-between dunes and fields and the mountains half way between the Alps and Everest. That mixture is a guess.
-What each kind of ground takes no longer is.
+and the rest smoother than any of these four (deserts, steppes, ice), it is 30 to 40 GB with steps of 1 m
+and 21 to 28 GB with 2 m. That mixture is a guess, and nothing here says what dunes or ice take: a degree
+of each would.
 
 Level 12 has cells of 17 m on average and 24 m at most, less than the 31 m that the picture has from north
 to south, and four times as many of them. It would take two to three times as much, most of it for detail
@@ -430,7 +456,7 @@ cells of 15 seconds too, 16 times as many, which was not measured.
 
 - **Tiles that are not there.** Of the file that ships none has nothing to say. With 30 m seven of ten tiles
   are sea, for which that picture has nothing but 0. Each takes 28 bytes here, 12 at the beginning of the
-  file and 16 for its states: 0.5 GB of 23 to 41. The list alone would need 600 MB of memory, so for that
+  file and 16 for its states: 0.5 GB of 21 to 40. The list alone would need 600 MB of memory, so for that
   many tiles this file is the wrong one anyway ([below](#known-flaws)).
 - **Longer steps in the sea.** Tiles without any land take 29% of the file that ships and 55% of the one with
   all detail. If steps were twice as long there, 7.5% of the first would be saved and 15% of the second, with

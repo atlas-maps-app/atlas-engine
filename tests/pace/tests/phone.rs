@@ -52,27 +52,6 @@ fn a_picture_waits_for_those_before_it() {
 }
 
 #[test]
-fn no_picture_is_recorded_without_an_image() {
-    // The display keeps an image until it takes the next one. So of three images one is free again when the picture before the
-    // last has been taken, and of two when the last has. (With three or more the program waits for that anyway, before it reads
-    // the input. With two it does not know of it, and the image is what holds it up.)
-    for images in 2..=5 {
-        for (hertz, gpu) in [(60.0, 0.004), (120.0, 0.004), (60.0, 0.0002), (60.0, 0.020), (60.0, 0.4)] {
-            let phone = Phone { hertz, images, ..Phone::plain([gpu; 4]) };
-            let flown = fly(&ground(60), &phone, 1);
-            let what = format!("{hertz} Hz, {images} images, {gpu} s for a picture");
-            for (picture, before) in flown.pictures.iter().skip(images - 1).zip(&flown.pictures) {
-                let free = before.taken as f64 / hertz;
-                assert!(picture.given >= free, "{what}: recorded at {} s, and there is an image from {free} s on", picture.given);
-            }
-            // One of two is on the display while the GPU draws into the other: each second refresh has a new picture at the most.
-            let rate = Score::of(&flown).rate();
-            assert!(images > 2 || rate < hertz / 2.0 + 1.0e-6, "{what}: {rate} pictures a second");
-        }
-    }
-}
-
-#[test]
 fn what_comes_in_between_does_not_pile_up() {
     // After a picture that takes long the next is done right after it, and one more waits from then on. So it
     // would be until nothing moves any more. The reckoning knows of it. It holds, too, if a GPU says that it takes much longer than

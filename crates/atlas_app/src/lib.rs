@@ -81,6 +81,9 @@ atlas - globe renderer
   --ground               a first try: the ground as a surface with real heights, out of
                          the file of --heights, with cells of 12.5 km. So far without
                          land, its lines and buildings on it, and only up to 2000 km
+  --finer FILE           finer ground for a part of it, as `xtask heights` makes it of a
+                         map, and with that --ground. In a package that has one the name
+                         is finer
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -162,6 +165,8 @@ struct Args {
     stars: Option<String>,
     /// And the one with the heights of the ground.
     heights: Option<String>,
+    /// The file with finer heights of a part of the Earth. None come with the program.
+    finer: Option<String>,
     /// The file with buildings. None come with the program.
     buildings: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
@@ -283,6 +288,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         letters: None,
         stars: None,
         heights: None,
+        finer: None,
         buildings: None,
         program,
         bundled,
@@ -358,6 +364,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--heights" => a.heights = Some(value("--heights")?),
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
             "--ground" => ground = true,
+            "--finer" => (a.finer, ground) = (Some(value("--finer")?), true),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -418,7 +425,8 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     Ok(a)
 }
 
-fn save_png(path: &str, engine: &Engine) -> Result<(), String> {
+/// `notice`: whose work is in the picture, if somebody asks that to be said.
+fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
     let unsupported = |what: &str| format!("cannot store {what} as PNG");
@@ -448,6 +456,7 @@ fn save_png(path: &str, engine: &Engine) -> Result<(), String> {
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
+    let png = if let Some(notice) = notice { atlas_png::with_copyright(png, notice) } else { png };
     atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
 }
 
@@ -512,8 +521,18 @@ fn run(a: &Args) -> Result<(), String> {
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (names, planets, stars) = (names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
     // (Its land is `earth`.)
-    let scene =
-        Scene { sky, land: None, names, houses: houses.as_ref(), ground: ground.as_ref(), moon, planets, stars, relief, in_motion: false };
+    let scene = Scene {
+        sky,
+        land: None,
+        names,
+        houses: houses.as_ref(),
+        ground: ground.as_ref().map(|it| &it.ground),
+        moon,
+        planets,
+        stars,
+        relief,
+        in_motion: false,
+    };
     let mut settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
@@ -564,7 +583,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
 
     if let Some(path) = &a.out {
-        save_png(path, &engine).map_err(|e| format!("{path}: {e}"))?;
+        save_png(path, &engine, ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
     }
 
     if a.measure {

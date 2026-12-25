@@ -1,8 +1,0 @@
-# A tile is told after the one that it is a quarter of, out of the same file. After another one it comes out wrong.
-file: crates/atlas_gate/src/cover.rs
-killed-by: -p atlas_gate --test cover
---- find
-        if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
---- replace
-        if above.and_then(|above| above.is).map(|is| is.0) != coarser {
---- end

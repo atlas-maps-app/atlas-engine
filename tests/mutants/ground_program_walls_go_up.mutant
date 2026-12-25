@@ -1,0 +1,8 @@
+# The foot of a wall is as far above the ground as it should be below.
+file: shaders/ground.vert
+killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
+--- find
+- ZERO - deeper)
+--- replace
+- ZERO + deeper)
+--- end

@@ -16,21 +16,33 @@ layout(push_constant) uniform Ground {
     vec2 part;          // How much of a step the first place is beyond a whole one
     // The piece.
     vec2 corner;        // Whole steps from there to its lower left corner
+    float cell;         // How many steps its cells are wide: 1 on the finest level that there is
     uint first;         // The word with its first height
 } pc;
 
-// Two heights in each word, the first one in its lower half. They are counted from ZERO.
+// Two heights in each word, the first one in its lower half. They are counted from ZERO. A piece has an odd number of them. In the
+// place of one more is how far its walls go down.
 layout(set = 0, binding = 0, std430) readonly buffer Heights {
     uint two[];
 };
 
 const int SIDE = 33;
 const int ZERO = 4096; // keep in sync with atlas_ground
+const int CORNERS = SIDE * SIDE;
 
 void main() {
     int number = gl_VertexIndex;
-    float h = float(int((two[pc.first + uint(number >> 1)] >> (16 * (number & 1))) & 0xffffu) - ZERO) * pc.offset_metre.w;
-    vec3 d = vec3((pc.corner + vec2(number % SIDE, number / SIDE) - pc.part) * pc.right_unit.w, 0.0);
+    ivec2 at = ivec2(number % SIDE, number / SIDE);
+    int deeper = 0;
+    if (number >= CORNERS) {
+        // The foot of a wall, under a corner on the border: below, above, on the left and on the right side.
+        int side = at.y - SIDE;
+        at = side < 2 ? ivec2(at.x, side * (SIDE - 1)) : ivec2((side - 2) * (SIDE - 1), at.x);
+        number = at.y * SIDE + at.x;
+        deeper = int(two[pc.first + uint(CORNERS >> 1)] >> 16);
+    }
+    float h = float(int((two[pc.first + uint(number >> 1)] >> (16 * (number & 1))) & 0xffffu) - ZERO - deeper) * pc.offset_metre.w;
+    vec3 d = vec3((pc.corner + vec2(at) * pc.cell - pc.part) * pc.right_unit.w, 0.0);
     vec3 place = vec3(pc.down_u.w, pc.ahead_v.w, 1.0);
     vec3 squash = pc.squash_near.xyz;
 

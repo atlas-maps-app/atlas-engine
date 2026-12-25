@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_a_tile_without_a_height_is_refused
 --- find
-        if written != long {
+        if written != room.bytes.len() {
 --- replace
         if written == 0 {
 --- end

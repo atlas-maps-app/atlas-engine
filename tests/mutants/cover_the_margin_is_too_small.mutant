@@ -1,9 +1,0 @@
-# Whether a patch is small is known only if enough is known around it. With less two neighbours do not agree
-# about the cells on their border.
-file: assembler/src/cover/merge.rs
-killed-by: -p atlas_assembler --lib cover
---- find
-        reach += 2 * STEPS[i] - 2;
---- replace
-        reach += STEPS[i] / 4;
---- end

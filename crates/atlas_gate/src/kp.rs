@@ -47,15 +47,10 @@ impl KpIndex {
         self.begins
     }
 
-    /// When there can be a newer number at the earliest, or one that says more: once an interval is over. If the number of the
-    /// one that is running is there already, as it was in the first real answer, that is this one: what is said of three
-    /// hours before they are over is not all that there is to say of them. Or else it is the one that follows the last
-    /// one with a number. `None` if there is none.
-    pub fn next(&self, moment: i64) -> Option<i64> {
-        let end = self.last()?.begins + INTERVAL;
-        // (Also if there are numbers for what has not even begun.)
-        let running = moment.div_euclid(INTERVAL) * INTERVAL + INTERVAL;
-        Some(if end > moment { running } else { end + INTERVAL })
+    /// When there can be a newer number at the earliest: once the interval is over that follows the last one
+    /// with a number. `None` if there is none.
+    pub fn next(&self) -> Option<i64> {
+        self.last().map(|kp| kp.begins + 2 * INTERVAL)
     }
 
     /// The newest number at a moment, if it is not too old for that: it began less than nine hours
@@ -131,7 +126,7 @@ impl<'a> Json<'a> {
                 b"datetime" => 0,
                 b"Kp" => 1,
                 b"status" => 2,
-                // The description says `metadata`, and the first real answer said `meta`.
+                // The description says `metadata`, answers may say `meta`.
                 b"metadata" | b"meta" => 3,
                 _ => return self.no(at, Why::Unsupported("a key that is not known")),
             };

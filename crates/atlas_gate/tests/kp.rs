@@ -2,7 +2,7 @@
 //! wrong. What is let in is compared with what a reader of all of JSON finds in it.
 #![forbid(unsafe_code)]
 
-use atlas_gate::{HTTP_HEAD, Kp, KpIndex, Refused, Why, http, kp_index};
+use atlas_gate::{Kp, KpIndex, Refused, Why, kp_index};
 use atlas_measure::{AllocScope, CountingAlloc};
 
 #[global_allocator]
@@ -58,59 +58,6 @@ fn e2e_the_numbers_of_an_answer_come_out_in_thirds() {
             assert_eq!(kp_index(answer.as_bytes()).unwrap().at(EVE), Some(Kp { begins: EVE, thirds }), "{text}");
         }
     }
-}
-
-/// As the server really answers: every sign of the first real answer, but for the numbers, the days and the times, which are made
-/// up. (It was asked at 08:29. The last of these numbers is for three hours that were not over then.)
-const REAL_HEAD: &str = "HTTP/1.1 200 OK\r\nDate: Sun, 14 Mar 2027 08:29:31 GMT\r\nServer: Apache/2.4.99 (Debian)\r\n\
-    Content-Length: 466\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n";
-const REAL: &str = concat!(
-    r#"{"Kp":[2.667,4.0,3.333,5.667,1.0,0.333,6.333,2.0,1.667,3.667,7.333],"#,
-    r#""datetime":["2027-03-13T00:00:00Z","2027-03-13T03:00:00Z","2027-03-13T06:00:00Z","2027-03-13T09:00:00Z","#,
-    r#""2027-03-13T12:00:00Z","2027-03-13T15:00:00Z","2027-03-13T18:00:00Z","2027-03-13T21:00:00Z","#,
-    r#""2027-03-14T00:00:00Z","2027-03-14T03:00:00Z","2027-03-14T06:00:00Z"],"#,
-    r#""meta":{"license":"CC BY 4.0","source":"GFZ Potsdam"},"#,
-    r#""status":["pre","pre","pre","pre","pre","pre","pre","pre","pre","pre","pre"]}"#,
-    "\n"
-);
-
-#[test]
-fn e2e_an_answer_as_the_server_gives_it_is_read() {
-    let mut received = format!("{REAL_HEAD}{REAL}").into_bytes();
-    assert_eq!((REAL_HEAD.len(), REAL.len(), received.len()), (160, 466, 626));
-    let answer = http(&mut received, 4096).expect("an answer");
-    assert_eq!((answer.status, answer.pause, answer.length), (200, None, 466));
-    assert!(REAL_HEAD.len() < HTTP_HEAD);
-    let index = kp_index(&received[..answer.length]).expect("the index");
-    // 13 March 2027, as `date -u -j` has it.
-    let begins = 1_804_896_000;
-    assert_eq!(index.begins(), begins);
-    let thirds = [8, 12, 10, 17, 3, 1, 19, 6, 5, 11, 22];
-    let hours = (0..).step_by(3).map(|hour| begins + hour * HOUR);
-    for (begins, thirds) in hours.zip(thirds) {
-        assert_eq!(index.at(begins), Some(Kp { begins, thirds }));
-    }
-    let last = begins + 30 * HOUR;
-    assert_eq!(index.last(), Some(Kp { begins: last, thirds: 22 }));
-    // The number of the hours that are running is shown, and asked for again when they are over.
-    let asked = last + 2 * HOUR + 29 * 60;
-    assert_eq!((index.at(asked), index.next(asked)), (index.last(), Some(last + 3 * HOUR)));
-}
-
-/// It is asked again when an interval is over: the one that is running, if there is a number for it already, or
-/// else the one that follows the last one with a number.
-#[test]
-fn e2e_a_newer_number_is_there_when_an_interval_is_over() {
-    // The last number is that of 3 to 6 o'clock.
-    let index = kp_index(ANSWER.as_bytes()).unwrap();
-    let next = |hours: i64, seconds: i64| (index.next(EVE + hours * HOUR + seconds).unwrap() - EVE) / HOUR;
-    assert_eq!([next(3, 0), next(4, 0), next(6, -1)], [6, 6, 6], "it is a number for hours that are not over");
-    assert_eq!([next(6, 0), next(7, 0), next(9, -1)], [9, 9, 9], "they are over, and the next ones are not");
-    assert_eq!([next(9, 0), next(12, 0), next(40, 0)], [9, 9, 9], "it is late");
-    // Numbers for what has not begun make nobody wait for the end of that.
-    assert_eq!([next(0, 0), next(-1, 0), next(-3, -1)], [3, 0, -3]);
-    let none = kp_index(br#"{"datetime":["2026-12-24T00:00:00Z"],"Kp":[null]}"#).unwrap();
-    assert_eq!(none.next(EVE), None);
 }
 
 /// A number counts from the beginning of its interval until nine hours after that.

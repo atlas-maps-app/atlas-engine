@@ -320,7 +320,6 @@ dependencies = [
  "atlas_geo",
  "atlas_globe",
  "atlas_land",
- "atlas_math",
  "atlas_png",
  "atlas_spirv",
  "atlas_vk",

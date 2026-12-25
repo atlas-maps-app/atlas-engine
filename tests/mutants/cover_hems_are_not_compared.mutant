@@ -1,8 +1,0 @@
-# What is made is proved before it is written. The hem of a tile is what its neighbour has there.
-file: xtask/src/cover.rs
-killed-by: -p xtask cover::
---- find
-                    hem == theirs && own == their_hem
---- replace
-                    hem.len() == theirs.len() && own.len() == their_hem.len()
---- end

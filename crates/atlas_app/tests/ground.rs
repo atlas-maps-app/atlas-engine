@@ -2,11 +2,11 @@
 //! has to look like is drawn here by an engine that is given the same file.
 #![forbid(unsafe_code)]
 
+use atlas_assembler::{Cutout, heights_of_a_part};
 use atlas_camera::Camera;
 use atlas_engine::{Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_gate::Heights;
-use atlas_geo::cube::Tile;
 use atlas_geo::{Geodetic, sun::sun_direction_ecef};
 use atlas_ground::{Ground, Maker, Surface};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -37,15 +37,19 @@ fn draw(home: &Path, options: &[&str]) -> (bool, Option<Vec<u8>>, [String; 2]) {
     (run.status.success(), std::fs::read(&out).ok(), said)
 }
 
-/// The surface out of the last level of a file of heights.
-fn surface(file: &[u8]) -> (Ground, Surface) {
-    let heights = Heights::new(file, file.len() as u64, 1 << 20).expect("heights");
-    let level = heights.levels() - 1;
-    let (mut way, mut maker) = (heights.way(file), Maker::new(level));
-    for n in 0..6u32 << (2 * level) {
-        let (face, n) = ((n >> (2 * level)) as u8, n & ((1 << (2 * level)) - 1));
-        let tile = Tile { level, face, x: n & ((1 << level) - 1), y: n >> level };
-        maker.add(tile, way.to(tile).expect("a tile"));
+/// The surface out of the last level of a file of heights, and all of another one that has finer ones.
+fn surface(file: &[u8], finer: Option<&[u8]>) -> (Ground, Surface) {
+    let mut maker = Maker::new(3);
+    let mut add = |file: &[u8], from: u8| {
+        let heights = Heights::new(file, file.len() as u64, 4 << 20).expect("heights");
+        let mut way = heights.way(file);
+        for tile in (from..heights.levels()).flat_map(|level| heights.tiles(level)) {
+            maker.add(tile, way.to(tile).expect("a tile"));
+        }
+    };
+    add(file, 3);
+    if let Some(finer) = finer {
+        add(finer, 4);
     }
     maker.finish().expect("some ground")
 }
@@ -79,7 +83,7 @@ fn e2e_the_ground_has_a_surface_if_somebody_asks_for_it() {
     let (ended_well, seen, [said, complaint]) = draw(&home, &["--ground", "--heights", ships]);
     assert!(ended_well && complaint.is_empty(), "{said}{complaint}");
     assert!(said.contains(", land off, ") && said.contains(", ground on, buildings off, air table off, "), "{said}");
-    assert!(seen == Some(picture(&surface(&file))), "another picture");
+    assert!(seen == Some(picture(&surface(&file, None))), "another picture");
 
     // Nobody has it who does not ask, and from too far away there is none of it.
     let (ended_well, plain, [said, complaint]) = draw(&home, &["--no-land"]);
@@ -99,6 +103,43 @@ fn e2e_the_ground_has_a_surface_if_somebody_asks_for_it() {
         (&["--ground", "--heights", damaged], "damaged.heights"),
     ] {
         let (ended_well, seen, [_, complaint]) = draw(&home, options);
+        assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
+    }
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
+/// Finer ground for a part of the Earth comes out of a file that somebody names, and whoever sees it is told whose it is: by the program,
+/// and by the picture.
+#[test]
+fn e2e_finer_ground_comes_out_of_a_file_that_somebody_names() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("finer ground");
+    std::fs::create_dir_all(&home).expect("a folder");
+    let ships = e2e::source::root().join("assets/ground.heights");
+    let file = std::fs::read(&ships).expect("a file that ships");
+    let ships = ships.to_str().expect("a path of letters");
+    // A degree and a half in front of the viewer, with peaks that are not there.
+    let height = |i: usize| 4000.0 + 3000.0 * ((i % 91) as f32 * 0.35).sin() * ((i / 91) as f32 * 0.31).cos();
+    let part = Cutout { first: [86.6, 28.9], per_degree: [60, 60], columns: 91, heights: (0..91 * 91).map(height).collect() };
+    let notice = "© somebody who measured it";
+    let (finer, _) = heights_of_a_part(&part, &mut |_| Ok(4000.0), [4, 6], 1.0, notice).expect("a part");
+    let named = home.join("a part.heights");
+    std::fs::write(&named, &finer).expect("write");
+    let named = named.to_str().expect("a path of letters");
+
+    let (ended_well, seen, [said, complaint]) = draw(&home, &["--finer", named, "--heights", ships]);
+    assert!(ended_well && complaint.is_empty(), "{said}{complaint}");
+    assert!(said.starts_with(&format!("ground: {notice}\n")) && said.contains(", ground on, "), "{said}");
+    let with = picture(&surface(&file, Some(&finer)));
+    assert!(with != picture(&surface(&file, None)), "nothing of it is in the picture");
+    assert!(seen == Some(atlas_png::with_copyright(with, notice)), "another picture");
+
+    for (options, why) in [
+        (["--ground", "--heights", named], "a part.heights: heights of a part of the Earth: --finer takes them"),
+        (["--no-names", "--finer", ships], "ground.heights: not the heights of a part of the Earth"),
+        (["--no-names", "--finer", "/no/such/file"], "/no/such/file"),
+    ] {
+        let (ended_well, seen, [_, complaint]) = draw(&home, &options);
         assert!(!ended_well && seen.is_none() && complaint.contains(why), "{options:?}: {complaint}");
     }
     std::fs::remove_dir_all(&home).expect("clean up");

@@ -1,0 +1,8 @@
+# Whoever gets the picture does not get the notice that has to go with it.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test ground e2e_finer_ground_comes_out_of_a_file_that_somebody_names
+--- find
+atlas_png::with_copyright(png, notice)
+--- replace
+atlas_png::with_copyright(png, &notice[notice.len()..])
+--- end

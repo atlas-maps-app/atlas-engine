@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/heights.rs
 killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_file_of_heights_is_named
 --- find
-if level > 0 && !entries
+_ if level == 0 => None,
 --- replace
-if level > 1 && !entries
+_ if level <= 1 => None,
 --- end

@@ -214,7 +214,7 @@ impl<W: Wire> Rounds<W> {
                 answer = self.room[..length].to_vec();
                 // It is asked for the next number when that can be there. If it could be there already, and
                 // was not, it is late.
-                let next = index.next(now).filter(|next| *next > now);
+                let next = index.next().filter(|next| *next > now);
                 let again = next.map_or_else(|| after(about.period), |next| next + i64::from(LATER) + part(3 * LATER, chance));
                 Kept { again, answered: now, failures: 0, refusals: 0, answer: &answer, ..asked }
             }
@@ -311,7 +311,7 @@ impl<W: Wire> Rounds<W> {
             200 => match kp_index(&self.room[..answer.length]) {
                 // It is right, and does not say what was asked. What is known already is better.
                 Ok(index) if index.begins() != ask.begins() => Outcome::Failed("the answer is for another day".to_string(), 0),
-                Ok(index) if index.last().is_none() => Outcome::Failed("there is no number in the answer".to_string(), 0),
+                Ok(index) if index.next().is_none() => Outcome::Failed("there is no number in the answer".to_string(), 0),
                 Ok(index) => Outcome::Answer(answer.length, index),
                 Err(refused) => Outcome::Refused(refused.to_string()),
             },

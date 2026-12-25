@@ -1,8 +1,0 @@
-# A coarser cell has a class that is in it. Else a patch is there at 40 m, and gone when one comes closer.
-file: assembler/src/cover.rs
-killed-by: -p atlas_assembler --lib cover
---- find
-let own = |i: usize| fine[(2 * y + 1 + i / 2) * side + 2 * x + 1 + i % 2];
---- replace
-let own = |i: usize| fine[(2 * y + 3 * (i / 2)) * side + 2 * x + 3 * (i % 2)];
---- end

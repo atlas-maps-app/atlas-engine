@@ -1,0 +1,8 @@
+# Half of the picture is beside the face that the tiles are on.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_a_part_that_cannot_be_made_is_refused
+--- find
+if face_of(s) != face {
+--- replace
+if face_of(s) > 5 {
+--- end

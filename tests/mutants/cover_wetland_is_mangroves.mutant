@@ -1,8 +1,0 @@
-# The numbers of ESA are not those of the engine, and two of them are close to each other.
-file: crates/atlas_gate/src/tiff.rs
-killed-by: -p atlas_gate --test tiff
---- find
-        95 => cover::MANGROVES,
---- replace
-        95 => cover::WETLAND,
---- end

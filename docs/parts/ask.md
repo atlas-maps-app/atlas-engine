@@ -105,19 +105,10 @@ This is written and tested, and the program does not use it yet: it has no conne
 no option that switches it on. Whoever starts it brings something that carries a request (`Wire`);
 so far only tests have that, and theirs are functions.
 
-- **Once it is switched on, and then whenever three hours are over.** Each number is for three hours.
-  It is asked for a quarter of an hour after they are over at the earliest and an hour after at the
-  latest, by chance, so that those who have the program do not all ask at the same minute. That is
-  eight times a day.
-- **A number may be there before its three hours are over.** In the first real answer one was: at
-  08:29 in UTC it had one for the hours from 06:00 to 09:00. That is one answer, and whether it is
-  always so is not known. Such a number is shown at once, and is asked for again when its hours are
-  over, since it cannot have known them all. So a server that is early is asked eight times a day as
-  well, and never more, and what it said first is on show for an hour at most after its hours are
-  over. (Before, the program took such a number for the last word. It would have asked four times a
-  day only, and shown it for up to seven hours.)
-- **What is shown** is for hours that began seven hours ago at most, as long as the server answers
-  and has its numbers in time.
+- **Once it is switched on, and then when there can be a new number.** There is one for every three
+  hours, and not before they are over. It is asked for a quarter of an hour after that at the
+  earliest and an hour after it at the latest, by chance, so that those who have the program do not
+  all ask at the same minute. That is eight times a day.
 - **The number is not there yet**: again after an hour and up to twelve minutes, until it is.
 - **Nobody answers, the connection was cut, or the status is 5xx or 429**: again after 15 minutes,
   then 30, and so on up to six hours. So also if the answer is for another day than was asked for,
@@ -186,19 +177,20 @@ on.
 
 ## What has to be decided before the first question
 
-1. **One real answer, as a sample: there is one**, of 25 December 2026. It was fetched by hand, with
-   the 151 bytes above and nothing else. The reader, which was written after a description before
-   anybody here had seen an answer, took it as it is. Its form is in the tests of the gate, sign for
-   sign, with numbers and days that are made up.
-2. **The first connection**: that the program may ask `kp.gfz.de` once somebody has switched it on was
-   decided on the same day: at most 24 questions a day, without a name, on a Mac first. The first
-   question of the program itself will show what nothing here can: whether the way to the server is as
+1. **One real answer, as a sample.** Nobody has seen one here. The reader was written after a
+   description, and may refuse the first real one. Whoever opens the address above in a browser and
+   gives the file to `atlas --kp FILE` sees at once whether it is read. (A browser says much more
+   about its user than this program.)
+2. **The first connection**: whether the program may ask `kp.gfz.de` at all, once somebody has
+   switched it on. The first one would show what nothing here can: whether the server answers
+   somebody who does not say who they are, how late the numbers are, whether the way to it is as
    demanded above, and what the system does besides (whom it asks for the address, and whether for
    the certificate).
 
-**That the program does not say its name** (`User-Agent`) stays so: the server answered somebody who
-does not say it. What speaks for the name: whoever runs the server sees who asks if something goes
-wrong with this program, and could write to those who make it instead of shutting everybody out.
+**That the program does not say its name** (`User-Agent`) is decided for now, since the answer does
+not need it. What speaks for the name: whoever runs the server sees who asks if something goes wrong
+with this program, and could write to those who make it instead of shutting everybody out, and some
+servers refuse whoever does not say it. If this one does, the first answer shows it.
 
 ## What it costs
 
@@ -239,16 +231,15 @@ KB, to be fast with long texts), saved 3,300.
 - `crates/atlas_app/tests/requests.rs`: that this document has what the program prints; the picture
   for a file against the one for its number, and what is said of files that are wrong.
 - `crates/atlas_gate/tests/kp.rs` and `http.rs`: [the readers](gate.md#how-it-is-judged) of what
-  comes back. One answer in there has the form of the first real one.
+  comes back.
 - `crates/atlas_live/tests/rounds.rs`: when it asks, by a clock that the test sets, with servers
   that are functions. A year in which all goes well (eight questions a day, and the number that is
-  shown is the right one); the same with servers that have a number early, always or now and then
-  (eight a day as well, and how old what is shown may be at most); 100 days in which a server does
-  whatever it likes and two copies of the program end and start at any time; 100 days in which the
-  clock is set back and forth; 200 starts in two hours; how long it waits after each kind of answer,
-  with a new start each time; six copies that look at the same moment, a hundred times; answers that
-  are late, for another day, or without a number; no connection for three days; disks that keep
-  nothing, or not the answer; files that are damaged.
+  shown is the right one); 100 days in which a server does whatever it likes and two copies of the
+  program end and start at any time; 100 days in which the clock is set back and forth; 200 starts
+  in two hours; how long it waits after each kind of answer, with a new start each time; six copies
+  that look at the same moment, a hundred times; answers that are late, for another day, or without
+  a number; no connection for three days; disks that keep nothing, or not the answer; files that are
+  damaged.
 - `crates/atlas_live/tests/live.rs`: the thread, with a server that hangs.
 - `crates/atlas_gate/tests/kept.rs` and `crates/atlas_sys/tests/{files,alone,unseen}.rs`: the file,
   how it takes the place of the old one, and the lock.
@@ -260,15 +251,15 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 
 ## Known flaws
 
-- **One real answer has been seen, and no more.** It had a number everywhere, so how a missing one is
-  written is still not known: [GFZ's description](https://kp.gfz.de/app/format/json.txt) does not say
-  it, and [the text files](https://kp.gfz.de/app/format/Kp_ap.txt) have -1. (`-1` and `null` are let
-  in.) The description calls the first part `metadata`, and the answer called it `meta`. Both are
-  let in. An answer with something else in it is refused, and `Told::line` says where.
-- When GFZ puts a number out is not known here, but for the one that was there half an hour before its
-  hours were over. If it is mostly more than a quarter of an hour after that, some questions come too
-  early, and there are more than eight a day. Nor is it known how much a first number still changes.
-- Where a number is shown nothing says that its hours are not over yet, only when they began.
+- **Nobody has seen a real answer yet.** The reader was written after [GFZ's
+  description](https://kp.gfz.de/app/format/json.txt). That does not say how a missing number is
+  written ([the text files](https://kp.gfz.de/app/format/Kp_ap.txt) have -1), nor that there is
+  nothing else in an answer. It calls the first part `metadata`; `meta` is let in, too, because the
+  author remembers it so, which nobody has checked. One day has 359 bytes, says the server: an
+  answer as in the tests has that if its numbers have 4 characters on average, so it may well be
+  right. But the first real one may be refused.
+- How late GFZ puts a number out is not known here. If it is mostly more than a quarter of an hour,
+  some questions come too early, and there are more than eight a day.
 - The list ends with the year 2100.
 - **That nobody else in the program knows a server is found by looking at the texts in its source
   code**: for `://`, `HTTP/`, `Host:`, four numbers with points between them, and any word with a

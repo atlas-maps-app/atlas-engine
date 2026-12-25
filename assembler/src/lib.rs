@@ -28,10 +28,7 @@
 //! globe has to read only a few. `atlas_gate::world` reads it.
 //!
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
-//! `atlas_gate::Heights`.
-//!
-//! [`cover()`] makes a file of what covers the ground out of a map with a class in every cell. It is read by
-//! `atlas_gate::Cover`.
+//! `atlas_gate::Heights`. [`heights_of_a_part`] makes one of finer heights of a part of it.
 //!
 //! [`buildings()`] makes solids out of what is a building in OpenStreetMap.
 //!
@@ -41,7 +38,6 @@
 
 pub mod buildings;
 mod cells;
-mod cover;
 mod curve;
 mod edges;
 mod faces;
@@ -54,6 +50,7 @@ mod letters;
 mod mosaic;
 mod names;
 mod pack;
+mod part;
 mod repair;
 mod rim;
 mod rings;
@@ -72,13 +69,13 @@ use atlas_geo::mosaic::Mosaic;
 use atlas_geo::strokes::{Strokes, seen_from};
 use atlas_geo::{Areas, Lines};
 pub use buildings::buildings;
-pub use cover::{ClassMap, CoverLevel, LEAST, Sheet, cover};
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_stars, write_strokes};
 pub use ground::Picture;
 pub use heights::{Level, heights};
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
+pub use part::{Around, Cutout, heights_of_a_part};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use stars::stars;
