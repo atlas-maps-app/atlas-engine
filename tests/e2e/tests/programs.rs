@@ -371,6 +371,40 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     assert!(right.is_empty(), "docs/parts/spirv.md does not say:\n{}", right.join("\n"));
 }
 
+/// And what the one program for a whole flight has to do for a pixel, whatever is in sight, and what those would have
+/// that draw only that. (One more sum for the light of the sun made every number of that table wrong, and nobody saw it.)
+#[test]
+fn e2e_the_document_says_what_a_flight_has_more_to_do() {
+    let said = include_str!("../../../docs/parts/gpu.md").split_whitespace().collect::<Vec<_>>().join(" ");
+    let [land, ice, rivers, borders] = [Features::LAND, Features::ICE, Features::RIVERS, Features::BORDERS];
+    let rows = [
+        ("land, lakes, ice, rivers and borders", land.with(ice).with(rivers).with(borders)),
+        ("land and ice", land.with(ice)),
+        ("land and borders", land.with(borders)),
+        ("land", land),
+        ("nothing, as over an ocean", Features::NONE),
+    ];
+    let mut room = vec![0; GLOBE_FRAG.len()];
+    for tier in 0..=MAX_TIER {
+        let mut runs = |features: Features| {
+            let key = pipeline_key(features, tier, OutputMode::SdrSrgb);
+            let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+            Module::parse(program).unwrap().reachable(&[]).unwrap().instructions()
+        };
+        // All that the application has by itself, but for the lights in the sky, which are the same in each of them.
+        let others = Features::ALL.with(Features::SUN).with(Features::DITHER).with(Features::RELIEF);
+        let counted = rows.map(|(_, ground)| (runs(others.with(ground)), runs(others.with(ground).with(POINTS_AND_MOON))));
+        let (flight, with_lights) = counted[0];
+        let mut right = vec![format!("the Moon, the planets and the stars take {} more in each", with_lights - flight)];
+        for ((in_sight, _), (n, with_lights_too)) in rows.into_iter().zip(counted) {
+            assert_eq!(with_lights_too - n, with_lights - flight, "tier {tier}, {in_sight}: what the lights in the sky take");
+            right.push(format!("| {in_sight} | {n} | {flight} |"));
+        }
+        right.retain(|line| !said.contains(line));
+        assert!(right.is_empty(), "docs/parts/gpu.md does not say, for tier {tier}:\n{}", right.join("\n"));
+    }
+}
+
 /// What a program has to do with pictures that others have drawn: the types of such
 /// pictures, the variables that are one, and the places where it looks at one.
 fn of_images(program: &[u32]) -> (usize, usize, usize) {

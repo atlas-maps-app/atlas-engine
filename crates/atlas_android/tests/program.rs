@@ -442,14 +442,12 @@ fn e2e_on_android_fingers_move_the_ground() {
         activity.input(alone.after(1.0).up(0, 6.0, 8.0));
         stage.rests_with(&activity, &second);
 
-        // Two fingers move far enough to say what they want. That moves nothing yet, but for a
-        // moment something is in motion, which the log tells.
-        let moving = stage.said(" fps");
+        // Two fingers move far enough to say what they want, and a point further, which counts. Then they part, and go
+        // around each other. (That is no straight way, so the program is to see each of these places. Until 2026-12-24
+        // that point did not count, and the first place was not compared here.)
         activity.inputs(vec![alone.after(1.0).down(0, -14.0, 0.0), alone.down(1, 14.0, 0.0)]);
-        activity.input(alone.after(0.1).moved(&[(0, -14.0, -9.0), (1, 14.0, 9.0)]));
-        within("it has seen them", || stage.said(" fps") > moving);
-        // Then they part, and go around each other.
-        for places in [[(0, -6.0, -18.0), (1, 6.0, 18.0)], [(0, 7.0, -18.0), (1, -9.0, 18.0)]] {
+        let ways = [[(0, -14.0, -9.0), (1, 14.0, 9.0)], [(0, -6.0, -18.0), (1, 6.0, 18.0)], [(0, 7.0, -18.0), (1, -9.0, 18.0)]];
+        for places in ways {
             let before = alone.camera;
             activity.input(alone.after(0.1).moved(&places));
             assert_ne!(before, alone.camera, "nothing has moved");
@@ -503,23 +501,61 @@ fn e2e_on_android_fingers_hold_the_ground_of_a_stretched_picture() {
         stage.shows(&activity, &second);
         activity.input(alone.after(1.0).up(0, 9.0, 8.0));
         stage.rests_with(&activity, &second);
-        // Two of them go around each other. First they move far enough to say so, which moves nothing yet. The program
-        // has to have seen that before they go on, as above: from two moves that it finds at the same time it takes
-        // the last one, and that would be where they begin. (Until 2026-12-24 nobody waited for it here, and on a busy
-        // machine the globe stood still then where it should have moved.)
-        let moving = stage.said(" fps");
+        // Two of them go around each other, as above. The program has to have seen the first place before they go on:
+        // from two moves that it finds at the same time it takes the last one, as if they had gone straight there.
+        // (Until 2026-12-24 nobody waited for it here, and on a busy machine the globe stood still where it should
+        // have moved.)
         activity.inputs(vec![alone.after(1.0).down(0, -10.0, 0.0), alone.down(1, 10.0, 0.0)]);
-        activity.input(alone.after(0.1).moved(&[(0, -10.0, -9.0), (1, 10.0, 9.0)]));
-        within("it has seen them", || stage.said(" fps") > moving);
-        stage.shows(&activity, &second);
-        let before = alone.camera;
-        activity.input(alone.after(0.1).moved(&[(0, -4.0, -14.0), (1, 6.0, 13.0)]));
-        assert_ne!(before, alone.camera, "nothing has moved");
-        stage.shows(&activity, &beside.picture(alone.camera, drawn).stretched());
+        for places in [[(0, -10.0, -9.0), (1, 10.0, 9.0)], [(0, -4.0, -14.0), (1, 6.0, 13.0)]] {
+            let before = alone.camera;
+            activity.input(alone.after(0.1).moved(&places));
+            assert_ne!(before, alone.camera, "nothing has moved");
+            stage.shows(&activity, &beside.picture(alone.camera, drawn).stretched());
+        }
         let size = if shape == UPRIGHT { "64 x 114 at 2 pixels to a point" } else { "114 x 64 at 2 pixels to a point" };
         assert_eq!([stage.said("driver 0x400000 of 0x1010"), stage.said(size)], [1, 1], "{:#?}", stage.phone.log());
         stage.end(&activity);
     }
+}
+
+/// While a program is busy fingers go down, move, move again and are up, and it finds all of that at once. People see
+/// what they would have seen if it had looked after each of these: nothing that fingers have done is lost.
+#[test]
+fn e2e_on_android_what_fingers_have_done_meanwhile_counts() {
+    let _gpu = on_android();
+    let mut beside = Beside::new();
+    let stage = Stage::new(STILL);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    let mut alone = Alone::new(UPRIGHT);
+    stage.shows(&activity, &beside.picture(alone.camera, UPRIGHT));
+    // (Straight on, for nobody has seen where they were in between. They rest before they go, so nothing glides.)
+    let one = |alone: &mut Alone| {
+        let mut all = vec![alone.after(1.0).down(0, -5.0, -4.0)];
+        all.extend([(1.0, 2.0), (7.0, 8.0)].map(|(x, y)| alone.after(0.1).moved(&[(0, x, y)])));
+        all.push(alone.after(1.0).up(0, 7.0, 8.0));
+        all
+    };
+    let two = |alone: &mut Alone, [from, over, to]: [f32; 3]| {
+        let mut all = vec![alone.after(1.0).down(0, 0.0, -from), alone.down(1, 0.0, from)];
+        all.extend([over, to].map(|half| alone.after(0.1).moved(&[(0, 0.0, -half), (1, 0.0, half)])));
+        all.extend([alone.after(1.0).up(1, 0.0, to), alone.up(0, 0.0, -to)]);
+        all
+    };
+    for what in ["one finger", "two that part", "two that close"] {
+        let before = beside.picture(alone.camera, UPRIGHT);
+        let all = match what {
+            "one finger" => one(&mut alone),
+            "two that part" => two(&mut alone, [10.0, 19.0, 30.0]),
+            _ => two(&mut alone, [30.0, 21.0, 12.0]),
+        };
+        let after = beside.picture(alone.camera, UPRIGHT);
+        assert_ne!(before.pixels, after.pixels, "{what}: nothing has moved");
+        activity.inputs(all);
+        stage.shows(&activity, &after);
+        stage.rests_with(&activity, &after);
+    }
+    stage.end(&activity);
 }
 
 /// Let go in motion, the globe goes on for a moment, and then nothing is drawn any more.
@@ -1283,7 +1319,7 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
     stage.end(&activity);
 }
 
-/// The best picture takes a slow phone most of a second. A finger may come, go and be gone meanwhile, and the program
+/// The best picture takes a slow phone nearly half a second. A finger may come and be gone meanwhile, and the program
 /// finds all of that at once. It was a movement all the same: the next picture is a quick one, for the next stroke may
 /// follow, and the best one waits for a moment of rest again. (Until 2026-12-24 it was drawn at once, and whoever
 /// strokes again and again waited for one after the other. A test here failed now and then on a slow machine, for

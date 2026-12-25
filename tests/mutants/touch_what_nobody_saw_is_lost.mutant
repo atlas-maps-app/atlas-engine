@@ -1,0 +1,9 @@
+# Two fingers take hold where they are when somebody looks, and not where it was clear what they want: on a slow device
+# much of what they do is lost, and all of it if they are quick.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_two_fingers_do_the_same_however_often_somebody_looks
+--- find
+(far >= after).then(|| (raising, after / far))
+--- replace
+(far >= after).then_some((raising, 1.0))
+--- end

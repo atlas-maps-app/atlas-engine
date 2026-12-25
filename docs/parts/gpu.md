@@ -130,7 +130,7 @@ with it there are two for each tier. What is switched off is in none of them.
 **At rest** a desk has the program for exactly what is in sight, and so has a picture that goes to a file.
 A phone keeps the one of its flights. (Until 2026-12-24 it did not, and so made one after the other just
 when a finger had left, and the next stroke waited.) The one for what is there would save at most 34 of
-some 14,900 instructions for a pixel at tier 3, which is 0.2 %: on the weak one of the phones that are only
+some 7,500 instructions for a pixel at tier 3, which is 0.5 %: on the weak one of the phones that are only
 computed 1.4 ms of a picture that comes every 3 s. As long as northern lights are in sight there is no rest
 anywhere: they move, and the program is that of a flight.
 
@@ -141,15 +141,15 @@ there takes over. (Where a flight has the best tier already, given with `--tier`
 controller, its last picture stays on show until the sun has moved.)
 
 **What it costs.** So many instructions of `globe.frag` can run for a pixel, all sides of all branches, and
-each counted once:
+each counted once (the Moon, the planets and the stars take 215 more in each):
 
 | on the ground is in sight | at rest | in motion |
 |---|---:|---:|
-| land, lakes, ice, rivers and borders | 599 | 599 |
-| land and ice | 589 | 599 |
-| land and borders | 584 | 599 |
-| land | 579 | 599 |
-| nothing, as over an ocean | 565 | 599 |
+| land, lakes, ice, rivers and borders | 650 | 650 |
+| land and ice | 640 | 650 |
+| land and borders | 635 | 650 |
+| land | 630 | 650 |
+| nothing, as over an ocean | 616 | 650 |
 
 That is little beside the air, which the computed phones reckon with 1,231 instructions for a pixel at
 tier 0 and with 7,147 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every

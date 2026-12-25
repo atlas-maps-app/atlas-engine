@@ -81,7 +81,7 @@ const SLOPES_AT_ONCE: u32 = 6;
 /// And fewer if they would take longer than this. On an Apple M1 Pro it is five or six of them. A small processor does fewer:
 /// then more pictures have to come, but none of them comes late.
 const SLOPES_TIME: Duration = Duration::from_millis(2);
-/// Seconds without motion until the best picture is drawn. It takes a weak phone most of a second, for
+/// Seconds without motion until the best picture is drawn. It takes a weak phone nearly half a second, for
 /// which the next movement would have to wait, and the first time its GPU program has to be made too. Who
 /// moves on within this time does not wait for it, and it is so short that nobody misses it for long.
 const MOMENT: f64 = 0.3;

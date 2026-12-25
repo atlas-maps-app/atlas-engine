@@ -63,7 +63,7 @@ engine may outlive the window.
   is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
 - **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier. Until then it is the tier
   that motion has, and so it is for the very first picture and whenever the system wants another one. A
-  picture at the best tier takes a GPU many times as long: who begins to move, or strokes again, does not
+  picture at the best tier takes a GPU several times as long: who begins to move, or strokes again, does not
   have to wait for one that nobody would have looked at. A finger that lies on the screen holds it back as
   well, until 0.3 s after it has left, however long that takes. A stroke that came and went while a picture
   was being drawn is a movement like any other, though it is over when the program looks. If a finger comes

@@ -2540,3 +2540,10 @@ tests/e2e/tests/registers.rs::<helpers> @ 6ebebddd6a7849e3
 tests/e2e/tests/roads.rs::<helpers> @ 000b852f2281ab34
 tests/e2e/tests/rules.rs::<helpers> @ e54dd50c94acbdea
 tests/e2e/tests/soundness.rs::<helpers> @ c024d1134c135e4b
+crates/atlas_android/tests/program.rs::e2e_on_android_fingers_hold_the_ground_of_a_stretched_picture @ 3c48d3abd1c994c7
+crates/atlas_android/tests/program.rs::e2e_on_android_fingers_move_the_ground @ e9b43ea6d33662f9
+crates/atlas_android/tests/program.rs::e2e_on_android_what_fingers_have_done_meanwhile_counts @ 138d373e99b41ba5
+crates/atlas_camera/tests/touch.rs::e2e_touch_two_fingers_divide_the_height @ 0d48fd3fd556a490
+crates/atlas_camera/tests/touch.rs::e2e_touch_two_fingers_do_the_same_however_often_somebody_looks @ af55ef1739695b59
+crates/atlas_window/tests/android.rs::e2e_activity_does_not_sleep_over_what_it_has_not_seen @ 873b1dd41e9f600f
+tests/e2e/tests/programs.rs::e2e_the_document_says_what_a_flight_has_more_to_do @ 81b10199c1ee1a68

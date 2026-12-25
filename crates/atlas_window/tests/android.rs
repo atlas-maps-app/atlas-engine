@@ -542,6 +542,29 @@ fn e2e_activity_sleeps_while_it_cannot_be_seen() {
     assert_eq!(seen.events[events..], [Event::FocusLost]);
 }
 
+/// Whatever happens after it has looked, and before it lies down, wakes it at once: nothing is left lying there until
+/// something else happens.
+#[test]
+fn e2e_activity_does_not_sleep_over_what_it_has_not_seen() {
+    let phone = Phone::new(&Model::default());
+    let program = Program::default();
+    program.0.patient.store(true, Ordering::Relaxed); // without a window it sleeps for an hour
+    let activity = program.start(&phone);
+    activity.open(UPRIGHT);
+    program.until("a picture", |seen| !seen.pictures.is_empty());
+    activity.does(Do::TakeWindow);
+    let mut hand = Fingers::default();
+    for k in 0..20 {
+        // It stops right before it would lie down. (To get there it has to be woken up once.)
+        program.note(|seen| seen.stop = true);
+        activity.does_all(&[Do::Focus(false), Do::Focus(true)]);
+        let seen = program.until("it has stopped", |seen| seen.stopped);
+        activity.input(if k == 0 { hand.down(0, 10.0, 10.0) } else { hand.moved(&[(0, 10.0 + k as f32, 10.0)]) });
+        program.go_on();
+        program.until("it has seen the finger", |now| now.events.len() > seen.events.len());
+    }
+}
+
 /// Android 10 does not tell of the refresh rate. Later ones do, also when it changes.
 #[test]
 fn e2e_activity_knows_the_refresh_rate() {

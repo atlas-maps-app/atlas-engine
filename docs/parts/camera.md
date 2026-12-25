@@ -56,12 +56,17 @@ any device. Places are in points, times are those of the fingers.
 - **Two fingers** decide within 8 points what they are. If they part or close,
   the height is divided by as much as they part, between 2 m and 50,000 km, and
   the ground between them stays there. If they turn by more than 12 points along
-  their circle the picture turns with them. Going up, the view comes down to
-  what is below, so that the whole Earth is in the middle at the end.
+  their circle the picture turns with them, by what is beyond these. Going up, the
+  view comes down to what is below, so that the whole Earth is in the middle at the end.
 - Two fingers **side by side that go up or down together** raise and lower the
   view by 0.3 degrees a point, about the ground in the middle of the picture,
   which stays as far away as it is. It ends near the horizon, sooner the higher
   the camera is.
+
+What it takes to be sure of two fingers is the same on every device, however seldom
+it looks at them: they take hold where they were when it was clear, if they went at a steady
+pace to where they are now. (At first it was where they were when somebody looked. At ten
+pictures a second that was up to 50 points later, and of a short gesture nothing was left.)
 
 All of these ask one question: where is the camera of this height, and with this
 view of the horizon, that sees this ground at that point of the picture? `hold`

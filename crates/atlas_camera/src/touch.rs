@@ -292,9 +292,13 @@ impl Hand {
             Grip::Ground { ground, off } => *camera = hold(camera, view, *ground, a + *off, stand(camera).1, 0.0),
             Grip::Sky(direction) => look(camera, view, *direction, a),
             Grip::Two => {
-                if let Some(raising) = decide(self.from, [a, b]) {
-                    self.from = [a, b];
-                    self.grip = if raising { raise(camera, view, [a, b]) } else { pinch(camera, view, [a, b]) };
+                if let Some((raising, share)) = decide(self.from, [a, b]) {
+                    // They take hold where it was clear, and not where they are by now: a slow device looks only
+                    // now and then, and what they did meanwhile would be lost.
+                    self.from = on_the_way(self.from, [a, b], share);
+                    self.grip = if raising { raise(camera, view, self.from) } else { pinch(camera, view, self.from) };
+                    self.moved = true;
+                    self.follow(camera, view); // (only once more: it is another grip now)
                 }
             }
             Grip::Pinch(pinch) => pinch.follow(camera, view, [a, b]),
@@ -355,29 +359,36 @@ impl Finger {
 }
 
 /// Whether two fingers want to raise the view (or else to pinch and to turn), once they have moved
-/// far enough to tell.
-fn decide([a0, b0]: [Place; 2], [a, b]: [Place; 2]) -> Option<bool> {
+/// far enough to tell; and after which share of their way that was, if they went at a steady pace.
+fn decide([a0, b0]: [Place; 2], [a, b]: [Place; 2]) -> Option<(bool, f64)> {
     let (da, db) = (a - a0, b - b0);
     let far = da.length().max(db.length());
-    if far < UNDECIDED {
-        return None;
-    }
     let beside = (b0.x - a0.x).abs() > (b0.y - a0.y).abs();
     let upright = da.y.abs() + db.y.abs() > 2.0 * (da.x.abs() + db.x.abs());
-    if !(beside && upright) {
-        return Some(false);
-    }
     let (less, more) = (da.y.abs().min(db.y.abs()), da.y.abs().max(db.y.abs()));
-    match less * 4.0 >= more {
-        true => Some(da.y * db.y > 0.0),
+    let (raising, after) = match beside && upright {
+        false => (false, UNDECIDED),
+        true if less * 4.0 >= more => (da.y * db.y > 0.0, UNDECIDED),
         // One is ahead of the other. That may be all there is, or the other is about to follow.
-        false if far < 2.0 * UNDECIDED => None,
-        false => Some(false),
-    }
+        true => (false, 2.0 * UNDECIDED),
+    };
+    (far >= after).then(|| (raising, after / far))
 }
 
 fn between([a, b]: [Place; 2]) -> Place {
     (a + b).times(0.5)
+}
+
+/// Where two fingers were after this share of their way: at a steady pace in how far apart they are, in the
+/// direction from one to the other, and in where their middle is. (If each of them went straight, two that only go
+/// around each other would have been closer together on the way, and the height would change by that.)
+fn on_the_way(from: [Place; 2], to: [Place; 2], share: f64) -> [Place; 2] {
+    let apart = |[a, b]: [Place; 2]| ((b - a).length(), (b.y - a.y).atan2(b.x - a.x));
+    let ((far, angle), (far_now, angle_now)) = (apart(from), apart(to));
+    let (far, angle) = (far + (far_now - far) * share, angle + wrapped(angle_now - angle) * share);
+    let middle = between(from) + (between(to) - between(from)).times(share);
+    let half = Place { x: angle.cos(), y: angle.sin() }.times(0.5 * far);
+    [middle - half, middle + half]
 }
 
 fn pinch(camera: &Camera, view: View, places: [Place; 2]) -> Grip {
@@ -403,8 +414,13 @@ impl Pinch {
         let turn = wrapped(angle - self.angle);
         self.angle = angle;
         self.turned += turn;
-        let turn = if self.turning { turn } else { 0.0 };
-        self.turning |= self.turned.abs() * spread * 0.5 > TURNS_AFTER;
+        // (What it takes to be sure does not count, and all that they have turned beyond that does.)
+        let beyond = self.turned.abs() - TURNS_AFTER / (spread * 0.5);
+        let turn = match self.turning {
+            true => turn,
+            false => beyond.max(0.0).copysign(self.turned),
+        };
+        self.turning |= beyond > 0.0;
 
         // Going up, the view comes down: from far away it would be a view of the sky.
         let (up, _) = stand(camera);
