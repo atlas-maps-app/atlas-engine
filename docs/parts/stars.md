@@ -248,7 +248,9 @@ where it is.
 
 ## Known flaws
 
-- **No GPU has drawn them.** All that is said about time is from a driver that runs on the CPU. It has to read
+- **What they cost on a GPU is not known.** Two phones have run the program, in an older
+  version, and their logs do not tell the parts apart ([phones](../PHONES.md#what-the-first-phone-said)).
+  All that is said about time is from a driver that runs on the CPU. It has to read
   every star that is bright enough also when it looks the other way.
 - **They stand still among each other.** The list does not say how they move. By the end of 2026 that is most for
   61 Cygni, 141", then ε Indi, ο² Eridani, μ Cassiopeiae and α Centauri with 127" to 100"; Arcturus is 61" from here,

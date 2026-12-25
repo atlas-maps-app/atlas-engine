@@ -5,7 +5,8 @@
 // atmosphere, optional aurora, optional sun, optional Moon, optional points of
 // light in the sky, the output transform, and optional dithering. The atmosphere
 // is worked out here, or read from a table that is filled beforehand
-// (air_table.frag).
+// (air_table.frag). So is the aurora, or read from an image that this same program
+// has filled beforehand, with nothing but the aurora on.
 //
 // Every optional part is behind a specialization constant. With a part's
 // constant off no path in the SPIR-V leads to its code
@@ -45,14 +46,20 @@ layout(constant_id = 18) const bool F_RELIEF = true;
 layout(constant_id = 19) const float RELIEF_HALF = 512.0; // half of the texels along a face of u_relief
 layout(constant_id = 20) const bool F_ROADS = true;
 layout(constant_id = 21) const bool F_AIR_TABLE = true; // the air out of a table, and not in VIEW_STEPS along each ray
+// An image of the aurora. 0: there is none; 1: a pixel reads it, and works out no aurora; 2: this
+// fills it, and draws nothing else.
+layout(constant_id = 22) const int AURORA_IMAGE = 0;
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
                 // Of a viewer who is far away (w > FAR): the place straight ahead that is
                 // nearest to the Earth's centre, and how far ahead that is, plus AHEAD.
     vec4 cam_r; // xyz: right * tan(fov_x / 2)      w: exposure
-    vec4 cam_u; // xyz: up * tan(fov_y / 2)         w: angular size of one pixel
+                // (To fill the image of the aurora: the number of samples on the way of an Earth's
+                // radius.)
+    vec4 cam_u; // xyz: up * tan(fov_y / 2)         w: angular size of one pixel, or texel
     vec4 cam_f; // xyz: forward                     w: Kp and time (see atlas_globe::pack_sky)
+                // (To read the aurora from its image: how many of its texels a pixel is wide.)
     vec4 sun;   // xyz: direction to the sun (ECEF) w: sun illuminance
     // Only with the Moon. xyz: direction to it (ECEF), as long as the sine of its angular
     // radius  w: its radiance where sun and viewer are equally high above its ground
@@ -82,6 +89,10 @@ layout(set = 3, binding = 2) uniform sampler2D u_through;
 // And the light of the Moon in it, in a table of its own.
 layout(set = 3, binding = 3) uniform sampler2D u_moon_air;
 layout(set = 3, binding = 4) uniform sampler2D u_moon_haze;
+// The aurora of this picture, in kilorayleighs straight up and with fewer texels than there are
+// pixels: in front of the air that of the curtains and the red glow (xy), and the same behind it
+// (zw).
+layout(set = 3, binding = 5) uniform sampler2D u_aurora;
 
 // Where the middle of the picture is, in pixels (xy), and how far it is from one to the next if the
 // picture goes from -1 to 1 (zw).
@@ -514,13 +525,21 @@ void main() {
     if (F_AURORA) {
         // It comes first, as nothing of the ground and the air has to be kept then on its way. Only
         // its light has to wait for them. (Most rays into space are done with at once.)
+        vec2 light = vec2(0.0);
         if (disc > 1.0 - AURORA_TOP * AURORA_TOP) {
             vec2 midnight = -normalize(vec2(dot(l, EQUATOR_X), dot(l, EQUATOR_Y)));
             // Every pixel takes its samples a little earlier or later than its
             // neighbours do, by up to half a step. What few samples get wrong
             // then is fine grain instead of stripes across the picture.
             float shift = grain(gl_FragCoord.xy) - 0.5;
-            vec2 light = vec2(0.0);
+            bool ends = hit; // on the ground
+            if (AURORA_IMAGE == 2) {
+                // A pixel reads between four texels, and the edge of the Earth is none for that:
+                // the light behind it goes on for a texel and a half, as if there were no ground.
+                // Which pixels see it they say themselves.
+                float beside = 1.5 * pc.cam_u.w;
+                ends = hit && disc > beside * (beside - 2.0 * (b + eye));
+            }
             // The ray's way through the layer, from its lowest point up on both sides: first
             // towards the viewer, then away. Where that point lies below the layer the two do
             // not meet.
@@ -528,12 +547,12 @@ void main() {
                 // Where the ray is lowest, or where the ground ends it. The pixel sees half its
                 // height further up and down than this ray: from far away also a ray that
                 // passes above or below the layer stands for light from there.
-                float stop = hit ? c / (-b + sqrt(disc)) : -b;
+                float stop = ends ? c / (-b + sqrt(disc)) : -b;
                 float turn = max(stop, eye);
                 vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
                 shell = disc + (shell * shell - 1.0);
                 float far = sqrt(max(shell.y, 0.0));
-                float end = hit ? stop : -b + far;
+                float end = ends ? stop : -b + far;
                 float highest = side < 0.0 ? max(-b - far, eye) : end;
                 float lowest = turn;
                 if (shell.x > 0.0) {
@@ -574,6 +593,16 @@ void main() {
                     float from = lowest;
                     for (int i = 0; i <= AURORA_STEPS; ++i) {
                         float s = (float(i) + (i < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
+                        if (AURORA_IMAGE == 2) {
+                            // A texel gets as many as its ray's way is long, where they are, and
+                            // not always a whole number: the last one is at the end then. So
+                            // nothing leaps from a ray to the next, nor when a viewer climbs.
+                            float samples = max(len * pc.cam_r.w, 6.0);
+                            if (float(i) >= samples + 1.0) {
+                                break;
+                            }
+                            s = min(float(i) / samples, 1.0);
+                        }
                         float to = i > 0 ? start + stretch * s / (bend - s) : from;
                         vec4 next = aurora_at(o + d * to, midnight, w);
                         if (i > 0 && max(last.x, next.x) > 0.0) {
@@ -592,6 +621,10 @@ void main() {
                 light.y *= 0.02 + 0.015 * kp;
             }
             ground = light.x * KR_CURTAIN + light.y * KR_RED;
+        }
+        if (AURORA_IMAGE == 2) {
+            o_color = vec4(front, light);
+            return;
         }
     }
     // Where on the ray the ground is.
@@ -830,11 +863,22 @@ void main() {
         }
     }
 
+    if (AURORA_IMAGE == 1) {
+        // The first texel has its middle at the corner of the picture. (The image has room for one
+        // for 2 x 2 pixels, and there is one behind the last pixel: atlas_globe::aurora. How many
+        // of them are drawn on goes by how fine it has to be.)
+        vec2 size = floor(v_picture.xy) + 2.0;
+        vec4 there = textureLod(u_aurora, (gl_FragCoord.xy * pc.cam_f.w + 0.5) / size, 0.0) * (sun_e / PI);
+        front = there.xy;
+        if (!hit) {
+            ground = there.z * KR_CURTAIN + there.w * KR_RED;
+        }
+    }
     vec3 radiance = ground;
     if (F_ATMOSPHERE) {
         radiance = light + ground * air;
     }
-    if (F_AURORA) {
+    if (F_AURORA ? true : AURORA_IMAGE == 1) {
         radiance += front.x * KR_CURTAIN + front.y * KR_RED;
         if (OUTPUT_MODE == 1) {
             radiance = max(radiance, vec3(0.0)); // sRGB cannot show a spectral red

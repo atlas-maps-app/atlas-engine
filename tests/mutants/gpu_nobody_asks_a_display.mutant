@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test turned e2e_a_display_tells_when_it_has_shown_a_picture
 --- find
-        let display_tells = display_tells && surface.is_some_and(SurfaceSource::turns);
+        let display_tells = display_tells && surface.is_some_and(SurfaceSource::may_be_asked);
 --- replace
         let display_tells = display_tells && surface.is_none();
 --- end

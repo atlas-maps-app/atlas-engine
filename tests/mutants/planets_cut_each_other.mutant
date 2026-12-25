@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test planets e2e_lights_beside_each_other_do_not_cut_each_other
 --- find
-self.gpu.create_brightest_pipeline(&desc)
+if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) }
 --- replace
-self.gpu.create_screen_pipeline(&desc)
+if points { self.gpu.create_screen_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) }
 --- end

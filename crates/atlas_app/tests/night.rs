@@ -244,9 +244,11 @@ fn e2e_window_exposure_follows_the_light_and_the_keys() {
 fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     let _gpu = gpu_lock();
     let time = TIME.to_string();
-    // No northern lights: nothing but the eyes keeps the program awake.
-    let script = "press x\nrelease x\nlive 0.4\nframes 200\nlive 2.5\n";
-    let Some(out) = run("dark", &["--exposure", "1", "--time", &time, "--no-aurora"], &TROMSO, script) else { return };
+    // No northern lights: nothing but the eyes keeps the program awake. (The first picture makes the GPU's programs. Since
+    // one of them fills a table with the air that may take longer than these 0.4 seconds, so one comes before.)
+    let script = "frames 1\npress x\nrelease x\nlive 0.4\nframes 200\nlive 2.5\n";
+    let options = ["--exposure", "1", "--time", &time, "--no-aurora"];
+    let Some(out) = run("dark", &options, &TROMSO, script) else { return };
     let (adapting, rested) = (live(&out)[0], live(&out)[1]);
     assert!((2.0..0.5 * NIGHT_EXPOSURE).contains(&adapting.exposure) && adapting.frames >= 3, "{out}");
     // It begins with the quality of flight. (Here stood that the last picture has
@@ -255,14 +257,19 @@ fn e2e_window_hurries_while_eyes_adapt_and_sleeps_afterwards() {
     // nothing else to do drew 75 in this time and failed.)
     assert!(adapting.first_tier < 3, "a still picture's quality while everything changes:\n{out}");
     assert!(adapting.tier < 3 || adapting.frames > 30, "better all at once while everything changes:\n{out}");
-    // Then nothing moves any more: there is a picture as in flight, and a moment later the best one. (Until
-    // 2026-12-24 that was the only one. It takes a GPU many times as long, and whoever moves the camera
-    // meanwhile has to wait for it.)
-    assert!(rested.exposure == NIGHT_EXPOSURE && rested.frames == 2, "{out}");
-    assert_eq!((rested.first_tier, rested.tier), (2, 3), "{out}");
-    assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
-    // It wakes by itself once a second, unless there is always something else.
-    assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");
+    // Then nothing moves any more: there is a picture as in flight, and it stays, for out of a table the air is as good in
+    // every quality. Where each pixel works it out the best one follows a moment later. (This is what was expected here
+    // before there was a table. Until 2026-12-24 the best one came at once. It takes a GPU many times as long, and whoever
+    // moves the camera meanwhile has to wait for it.)
+    let each_pixel = [&options[..], &["--no-air-table"]].concat();
+    let Some(no_table) = run("dark_without_a_table", &each_pixel, &TROMSO, script) else { return };
+    for (out, rested, expected) in [(&out, rested, (1, 2, 2)), (&no_table, live(&no_table)[1], (2, 2, 3))] {
+        assert_eq!((rested.frames, rested.first_tier, rested.tier), expected, "{out}");
+        assert!(rested.exposure == NIGHT_EXPOSURE, "{out}");
+        assert!(rested.rounds <= 30, "asleep for a second at a time:\n{out}");
+        // It wakes by itself once a second, unless there is always something else.
+        assert!(rested.rounds >= 3 || rested.woken >= 20, "who wakes it?\n{out}");
+    }
 
     // A quarter of 1/15 s is plenty only if the picture is small enough for it:
     // the driver of the tests works on the CPU, with whatever else is going on

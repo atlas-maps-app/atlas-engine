@@ -1,8 +1,0 @@
-# The horizon is where it would be if the Earth were not flattened.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p atlas_houses --lib the_earth_hides_what_no_ray_gets_to
---- find
-let ball = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
---- replace
-let ball = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_A);
---- end

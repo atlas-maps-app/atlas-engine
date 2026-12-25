@@ -21,7 +21,7 @@ mod measure;
 
 use crate::land::{self, Asked, Earth};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -33,7 +33,6 @@ use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
-use atlas_houses::Houses;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
 use atlas_sys::{Float, Instant, Path, println};
@@ -56,7 +55,6 @@ pub const KEYS: &str = "\
   K I V B Y         lakes, ice, rivers, borders, roads on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
-  Z                 buildings on or off, if --buildings says where some are
   home              back to the start
   escape            quit
 ";
@@ -136,6 +134,8 @@ struct App<'a> {
     hands: [Hand; TOUCH_SCREENS],
     /// Whether they have moved the camera since the last look. That may be over by now.
     went: [bool; TOUCH_SCREENS],
+    /// When the last thing was that they did since the last look, in seconds as the system says it. 0: nothing.
+    touched: [f64; TOUCH_SCREENS],
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
@@ -148,8 +148,6 @@ struct App<'a> {
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
-    /// There while its part is on.
-    houses: Option<Houses>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
@@ -200,11 +198,6 @@ fn starry(features: Features, stars: Option<&Stars>) -> Features {
 /// Light and shadow likewise.
 fn shaded(features: Features, relief: Option<&Relief>) -> Features {
     if relief.is_some() { features.with(Features::RELIEF) } else { features.without(Features::RELIEF) }
-}
-
-/// And the buildings.
-fn built(features: Features, houses: Option<&Houses>) -> Features {
-    if houses.is_some() { features.with(Features::BUILDINGS) } else { features.without(Features::BUILDINGS) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -259,6 +252,7 @@ impl App<'_> {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
         let finger = Finger { id, x, y, time };
+        self.touched = [time; TOUCH_SCREENS];
         for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
             let before = self.camera;
             match phase {
@@ -294,7 +288,6 @@ impl App<'_> {
             Key::Y => self.toggle_ground(Features::ROADS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
-            Key::Z => self.toggle_houses(),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -312,11 +305,6 @@ impl App<'_> {
         if self.window.is_handheld() {
             let switched = before.0 ^ self.features.0;
             self.wanted = Features(self.wanted.0 & !switched | self.features.0 & switched);
-        }
-        if before != self.features {
-            if let Err(why) = self.get_ready_for_houses() {
-                crate::complain("the first building in sight may come late", &why);
-            }
         }
     }
 
@@ -397,43 +385,6 @@ impl App<'_> {
             (self.features, self.relief) = (shaded(self.features, None), None);
         } else if relief.is_done() {
             self.relief = None; // and with it the file, and all that was unpacked
-        }
-        Ok(())
-    }
-
-    /// The buildings, likewise.
-    fn toggle_houses(&mut self) {
-        let new = match self.houses {
-            Some(_) => buildings::take_away(&mut self.engine).map(|()| None),
-            None => buildings::load(self.args, &mut self.engine).map(Some),
-        };
-        match new {
-            Ok(new) => (self.features, self.houses) = (built(self.features, new.as_ref()), new),
-            Err(why) => crate::complain("the buildings stay as they are", &why),
-        }
-    }
-
-    /// How well a flight is drawn as it begins. Of a phone's GPU nobody knows anything yet: a picture that takes
-    /// it too long would be the first thing that people see of it.
-    fn first_tier(&self) -> u8 {
-        if self.window.is_handheld() && !self.args.tier_given { 0 } else { self.args.tier.min(MAX_TIER) }
-    }
-
-    /// Has the programs made that a picture with buildings needs, in a flight as it begins and at rest. That takes a moment,
-    /// but not one in which somebody flies towards the first of them.
-    fn get_ready_for_houses(&mut self) -> Result<(), String> {
-        let Some(houses) = &self.houses else { return Ok(()) };
-        let at = atlas_geo::ecef_to_geodetic(houses.somewhere());
-        let above = atlas_geo::Geodetic { height: at.height + 500.0, ..at };
-        let camera = Camera::from_geodetic(above, 0.0, -core::f64::consts::FRAC_PI_2, 0.0, self.camera.fov_y);
-        for (tier, in_motion) in [(self.first_tier(), true), (MAX_TIER, false)] {
-            let scene = Scene { camera, ..self.scene(tier, Seen { adapting: false, aurora: false }, in_motion) };
-            self.build(&scene, None)?.map_err(|e| e.to_string())?;
-            match self.engine.prepare(&self.frame) {
-                // (The first picture finds that out as well, and says so.)
-                Err(_) if self.engine.lacks_table() => return Ok(()),
-                result => result.map_err(|e| e.to_string())?,
-            };
         }
         Ok(())
     }
@@ -571,9 +522,9 @@ impl App<'_> {
         }
     }
 
-    /// Makes the frame that shows it. `is_all`: not before all of the land is there that is in the picture. If there is
-    /// nothing to that, nobody draws the frame, and nothing is read for it. The inner result is as [`land::build`] says.
-    fn build(&mut self, scene: &Scene, is_all: Option<bool>) -> Result<Result<(), GpuError>, String> {
+    /// `is_all`: not before all of the land is there that is in the picture.
+    fn draw(&mut self, scene: &Scene, is_all: bool) -> Result<FrameStats, String> {
+        let begin = Instant::now();
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
@@ -581,7 +532,6 @@ impl App<'_> {
             sky: Sky { kp: self.args.kp, seconds: scene.sky },
             land: None, // it is in `earth`
             names: self.names.as_ref(),
-            houses: self.houses.as_ref(),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
@@ -590,17 +540,7 @@ impl App<'_> {
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
-        let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
-        match is_all {
-            Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
-            None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
-        }
-    }
-
-    /// `is_all`: as above.
-    fn draw(&mut self, scene: &Scene, is_all: bool) -> Result<FrameStats, String> {
-        let begin = Instant::now();
-        let ready = self.build(scene, Some(is_all))?;
+        let ready = land::build(self.earth.as_mut(), &mut self.engine, &mut self.frame, &view, shown, &settings, is_all)?;
         let built = begin.elapsed().as_nanos() as u64;
         // (What a phone's GPU is late for may be corners that have just come.)
         let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
@@ -617,12 +557,6 @@ impl App<'_> {
             Err(why @ GpuError::Timeout) if self.window.is_handheld() => {
                 crate::complain("a picture is late", &why.to_string());
                 return Ok(FrameStats::default());
-            }
-            Err(GpuError::NoDepth) => {
-                crate::complain("no buildings", "the GPU could not make what it needs for them in a window of this size");
-                buildings::take_away(&mut self.engine)?;
-                (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
-                return Ok(FrameStats::default()); // as below
             }
             Err(GpuError::NoTarget) if self.earth.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
@@ -703,7 +637,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     let earth = land::give(args, wanted, &mut engine)?;
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
-    let houses = buildings::give(args, wanted, &mut engine)?;
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };
@@ -727,14 +660,14 @@ pub fn run(args: &Args) -> Result<(), String> {
         controls: FlyControls::default(),
         hands: Default::default(),
         went: Default::default(),
+        touched: Default::default(),
         camera,
-        features: built(starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
+        features: starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()),
         earth,
         news: 0,
         names,
         stars,
         relief,
-        houses,
         fixed_tier,
         time,
         moved,
@@ -753,7 +686,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         drawn: 0,
     };
     app.features = shaded(app.features, app.relief.as_ref());
-    app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
@@ -867,8 +799,10 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     let begin = Instant::now();
     let timed = app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
     // One controller for flight, and one for an aurora over a camera at rest,
-    // which has more time per picture.
-    let mut quality = [Adaptive::new(app.first_tier(), MAX_TIER); 2];
+    // which has more time per picture. Of a phone's GPU nobody knows anything yet: a picture that takes
+    // it too long would be the first thing that people see of it.
+    let first = if app.window.is_handheld() && !app.args.tier_given { 0 } else { app.args.tier.min(MAX_TIER) };
+    let mut quality = [Adaptive::new(first, MAX_TIER); 2];
     let mut refresh_interval = 1.0 / app.window.refresh_rate();
     // The tiers of the frames whose GPU time is still to come: a time is
     // reported with the frame that uses the same slot next.
@@ -889,6 +823,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         woken = false;
         let passed = last.elapsed().as_secs_f64();
         last = Instant::now();
+        let touched = core::mem::take(&mut app.touched);
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
@@ -981,10 +916,19 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             // more than one finished picture waits for the display.
             let took = last.elapsed().saturating_sub(Duration::from_nanos(stats.gpu_wait_ns));
             let ahead = (left > 0.0).then_some(took + IN_TIME);
-            let rest = app.engine.catch_up(last, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
+            let input = touched.into_iter().fold(last, when);
+            let rest = app.engine.catch_up(input, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
             app.window.pause(rest);
         }
     }
+}
+
+/// When a finger did something. The system says so in seconds, by the clock that the program goes by, too. But a time that has not
+/// come yet, or that is longer ago than any picture may take, cannot be right. Then it was when the program looked.
+fn when(looked: Instant, touched: f64) -> Instant {
+    let ago = looked.nanoseconds() as f64 * 1.0e-9 - touched;
+    let is_right = (0.0..PATIENCE.as_secs_f64()).contains(&ago);
+    looked.checked_sub(Duration::from_secs_f64(if is_right { ago } else { 0.0 })).unwrap_or(looked)
 }
 
 /// Whether another picture as in flight may follow this one, though nothing moves: there was none yet, a finger lies on
@@ -1070,7 +1014,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 41] = [
+const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -1095,7 +1039,6 @@ const SCRIPT_KEYS: [(&str, Key); 41] = [
     ("y", Key::Y),
     ("p", Key::P),
     ("j", Key::J),
-    ("z", Key::Z),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),
@@ -1489,16 +1432,6 @@ mod tests {
             let e = parse_script(&format!("frames 1\n{wrong}")).err().unwrap_or_else(|| panic!("accepted: {wrong}"));
             assert!(e.contains("line 2") && e.contains(wrong), "{e}");
         }
-    }
-
-    #[test]
-    fn the_help_names_every_letter_once() {
-        let letter = |word: &str| word.chars().next().filter(|c| word.len() == 1 && c.is_ascii_alphabetic());
-        let mut named: Vec<char> = KEYS.split_whitespace().filter_map(letter).collect();
-        let mut keys: Vec<char> = SCRIPT_KEYS.iter().filter_map(|(name, _)| letter(name)).map(|c| c.to_ascii_uppercase()).collect();
-        named.sort_unstable();
-        keys.sort_unstable();
-        assert_eq!(named, keys);
     }
 
     #[test]

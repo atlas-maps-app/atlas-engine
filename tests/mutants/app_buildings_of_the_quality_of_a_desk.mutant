@@ -1,9 +1,0 @@
-# The programs for buildings are made for the quality with which a flight begins on a desk. A phone begins lower, and makes
-# another one when the first building comes into sight.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_no_program_is_made_for_the_first_building
---- find
-        for (tier, in_motion) in [(self.first_tier(), true), (MAX_TIER, false)] {
---- replace
-        for (tier, in_motion) in [(self.args.tier.min(MAX_TIER), true), (MAX_TIER, false)] {
---- end

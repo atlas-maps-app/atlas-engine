@@ -4,9 +4,6 @@ file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test soundness e2e_a_frame_built_for_another_target_is_not_executed
 --- find
         if frame.target.output != self.output {
-            return Err(GpuError::FrameMismatch);
-        }
-        let scope
 --- replace
-        let scope
+        if false {
 --- end

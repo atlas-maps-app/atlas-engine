@@ -70,10 +70,7 @@ read back and judged. Four kinds of judgement, in order of preference:
      distances measured in squares, and the lowest of slabs on walls and tracks.
    - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
      ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it.
-   - `street.rs`: what light comes from there, through the air of `atmosphere_reference.rs`, and so what
-     each of the four samples of a pixel may show, between a least and a most. The engine's pictures
-     are held against it.
+     against it, and the engine's pictures can be as soon as there are any.
    - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
      asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
@@ -115,7 +112,7 @@ One real shapefile is in the repository (Natural Earth's coarsest land).
 
 ## Android without Android
 
-There is no phone to test on yet. `atlas_window` has a stand-in for the parts of Android that
+No test runs on a phone. `atlas_window` has a stand-in for the parts of Android that
 the program uses, for tests only: the code that would run on a phone runs here, and is driven
 through starts, turns, losses of its window and ends in thousands of orders. `atlas_vk` has
 one for what Android puts between a program and its Vulkan driver. With both the whole program
@@ -380,8 +377,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
   them each, and so has one in four of those with planets or stars.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
-  compiler makes of the checked-in words. Four tests in `programs.rs` look at all thirteen on their
-  way into the driver: they are those words again, or what is left of them where parts are off.
+  compiler makes of the checked-in words. Tests in `programs.rs` look at each of them on its
+  way into the driver: it is those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings that the engine can ask for, and has `spirv-val` check each result, so a
   shader that cannot be cut is never checked in. `spirv-val` is itself put to the
@@ -391,8 +388,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
-  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
+- **`unsafe`.** Only the crates that `rules.rs` lists may contain it (`UNSAFE_PACKAGES`), the file in
+  which the program starts, and that of another program that is like it, for tests (`tests/ends`). None may export a macro that contains
   it. Whether what is inside them is sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
@@ -402,18 +399,18 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out sixteen tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those sixteen, have to be complete (`rules.rs`).
+  leaves out the tests that have the driver answer something wrong (`ANSWERED` there): only a build for tests can
+  do that. Its lists, of the files with such tests and of those left out, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 519 KB fails. The numbers
+  verified, how large the program is. A program over 453 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
-  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md`,
-  `docs/parts/houses.md` and `docs/parts/pace.md` against them.
+  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
+  `docs/parts/pace.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
@@ -436,6 +433,7 @@ mapped) so a failure can be looked at.
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |
 | Atmosphere | `f64` reference (the model, and every tier by regime), the formula for the way to the sun against 128 steps, forward peak, Beer-Lambert on the ground, black planet shadow; limb colours day and night, orbital sunset by altitude, sky from the ground, 64 random poses finite and bounded; out of a table: the same reference in every regime and from everywhere, a thousand steps along each pixel's ray, when it is filled and for how much, no leap while the sun sets or night falls under a Moon, a picture without one where it cannot be made; random walks for light that turns more than once, themselves held against published numbers, for what comes next |
 | Aurora | `f64` reference (the whole pattern as documented, nine pictures from below, inside, above and behind the limb within 0.5% to 2.2%); on the oval around the magnetic pole and nowhere else, from above and from 40 random places; heights and colours of its lines; light per kilorayleigh; every tier against 512 samples, by pixel and by 4 x 4; as bright and as tall from far away as many exact rays per pixel say; grain that averages out in motion; no line along the limb, no seam at magnetic noon; dimmed by the air, in front of the limb and behind it, as the atmosphere's reference says; no samples taken where no oval is; colours outside BT.709; no jump in time; absent when off |
+| Aurora out of an image | how far it is off from rays followed in `f64`, near the ground and from 300 and 2,000 km; the ground at the edge of the Earth without its light, bit for bit, and each row of pixels beside the edge with as much as belongs there; no leap on a climb from 50 to 2,500 km, back bit for bit, or with another lens; where the image ends no more than a change of tier; the same at every tier; what it costs in memory, objects, commands and bytes, and no allocation after the first picture; the exact commands; none of it without an aurora, word for word; every call of it failing in turn; other sizes; in any order with land, stars, relief, Moon and size; the strongest storm |
 | Disc of the sun | against a circle in the sky, sampled 256 times per pixel: size, light, place, sharpness, also in the corners of a wide picture; it never goes out between two pixels; sets behind the edge of the Earth, from 2 m to 20 000 km; dimmed and reddened as the atmosphere's reference says; an edge without steps on SDR and HDR10; changes no pixel but its own |
 | The Moon | its place against the whole series that it is a part of and 137 published ones; in the picture against a ball in the sky, sampled 256 times per pixel: where it is lit and how brightly, at every phase, size and place, also in the corners of a wide picture; a month and two eclipses against published tables; no light lost between pixels; behind the Earth, dimmed and reddened by the air, before the sun, and the blue sky before it; the light of the Earth; edges without steps on SDR and HDR10; without points of light in the sky it changes no pixel but its own; absent when off |
 | Moonlight | on the ground as bright as published at every phase, and from where the Moon stands; on the ground and in the air what the `f64` reference makes of a sun there with that light, by night and together with the last light of a dusk, in every tier; none by day or when the Moon has set, and no leap when it begins, on every output; a night by full Moon half as bright as a day, and eyes that open further every night after it |

@@ -31,16 +31,12 @@ pub const MAX_NAMES: usize = 128;
 /// then those of the name.
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
-/// Hard cap on the tiles of houses in a frame.
-pub const MAX_HOUSES: usize = 128;
-/// Push constants of the houses, in words: first those that all tiles of a frame share, then those
-/// of the tile.
-pub const HOUSES_WORDS: usize = 15;
-pub const HOUSE_WORDS: usize = 17;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 22;
+pub const MAX_SPEC_WORDS: usize = 23;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
 pub const AIR_WORDS: usize = 8;
+/// And the image of its aurora (`atlas_globe::aurora`).
+pub const AURORA_WORDS: usize = 20;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -84,8 +80,6 @@ impl Features {
     /// The air of a picture comes out of a small table, which is filled when the viewer or the sun has moved,
     /// and not from a way of its own for every pixel. No effect without the atmosphere.
     pub const AIR_TABLE: Self = Self(1 << 16);
-    /// Buildings. No effect without the data (`atlas_houses`).
-    pub const BUILDINGS: Self = Self(1 << 17);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -345,32 +339,13 @@ impl NameDraw {
     pub const EMPTY: Self = Self { first: 0, count: 0, push: [0; NAME_WORDS] };
 }
 
-/// What all tiles of houses in a frame share. `atlas_houses` says what the push constants mean, here and
-/// in [`HouseDraw`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct HousesDraw {
-    /// Whose meshes they are: the engine draws them only out of those.
-    pub id: u64,
-    /// The program for flat faces. That for curved roofs follows from it.
-    pub key: PipelineKey,
-    pub push: [u32; HOUSES_WORDS],
-}
-
-impl HousesDraw {
-    pub const EMPTY: Self = Self { id: 0, key: PipelineKey { shader: 0, spec_len: 0, spec: [0; MAX_SPEC_WORDS] }, push: [0; HOUSES_WORDS] };
-}
-
-/// A tile of houses, or a part of one: which piece of the engine's meshes it is, whether that has curved
-/// roofs (which are drawn by themselves, after everything that is flat), and where it belongs.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct HouseDraw {
-    pub piece: u32,
-    pub curved: bool,
-    pub push: [u32; HOUSE_WORDS],
-}
-
-impl HouseDraw {
-    pub const EMPTY: Self = Self { piece: 0, curved: false, push: [0; HOUSE_WORDS] };
+/// An aurora that is drawn before the picture is: on an image with fewer texels than the picture
+/// has pixels, out of which the packets read it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct AuroraDraw {
+    pub push: [f32; AURORA_WORDS],
+    /// So many texels across and down are drawn on, from the image's upper left corner on.
+    pub size: [u32; 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -385,11 +360,6 @@ pub struct FrameTarget {
     pub height: u32,
     pub output: OutputMode,
 }
-
-/// A picture with depth ([`Frame::deep`]) begins so many metres before the viewer, along the way that he looks:
-/// what is closer cannot be seen. This is the one place that says so. The depth of a thing is this divided by
-/// how far ahead it is: 1 where the picture begins, and 0 infinitely far away.
-pub const NEAR: f64 = 0.1;
 
 /// A frame under construction. Allocate once, [`reset`](Frame::reset) per frame.
 pub struct Frame {
@@ -414,14 +384,10 @@ pub struct Frame {
     pub air: Option<[f32; AIR_WORDS]>,
     /// The same for the light of the Moon in that air, if there is any.
     pub moon_air: Option<[f32; AIR_WORDS]>,
-    standing_len: usize,
-    standing: [HouseDraw; MAX_HOUSES],
-    /// Of no meaning in a frame without houses.
-    pub houses: HousesDraw,
+    /// The aurora that the packets read, if they read one. (They read a table of the air as well
+    /// then.)
+    pub aurora: Option<AuroraDraw>,
     pub clear_color: [f32; 4],
-    /// Something stands in this picture: it is drawn with a depth buffer, and a pixel shows the mean of
-    /// four samples. Where nothing stands the picture is the same as without.
-    pub deep: bool,
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
     pub target: FrameTarget,
@@ -457,11 +423,8 @@ impl Frame {
             relief: 0,
             air: None,
             moon_air: None,
-            standing_len: 0,
-            standing: [HouseDraw::EMPTY; MAX_HOUSES],
-            houses: HousesDraw::EMPTY,
+            aurora: None,
             clear_color: [0.0, 0.0, 0.0, 1.0],
-            deep: false,
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             may_come: Features::NONE,
             turned: 0,
@@ -473,8 +436,7 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
-        (self.air, self.moon_air) = (None, None);
-        (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
+        (self.air, self.moon_air, self.aurora) = (None, None, None);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -570,20 +532,6 @@ impl Frame {
     pub fn drawn_names(&self) -> &[NameDraw] {
         &self.drawn[..self.drawn_len]
     }
-    /// Adds a tile of houses. The engine draws them before the packets, in this order: what comes first
-    /// hides what comes later and is farther away, and that costs nothing then. Now something stands in
-    /// this picture ([`Self::deep`]).
-    #[inline]
-    pub fn push_house(&mut self, house: HouseDraw) -> Result<(), FrameFull> {
-        *self.standing.get_mut(self.standing_len).ok_or(FrameFull)? = house;
-        self.standing_len += 1;
-        self.deep = true;
-        Ok(())
-    }
-    #[inline]
-    pub fn drawn_houses(&self) -> &[HouseDraw] {
-        &self.standing[..self.standing_len]
-    }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
         // (What all tiles share is sent once for the areas, and once for the lines. Where lines may come and
@@ -592,10 +540,7 @@ impl Frame {
         let kinds = [self.tile_count(), lines].into_iter().filter(|tiles| *tiles > 0);
         let land = kinds.map(|tiles| 4 * (LAND_WORDS + tiles * TILE_WORDS)).sum::<usize>();
         let names = if self.drawn_len == 0 { 0 } else { 4 * (NAMES_WORDS + self.drawn_len * NAME_WORDS) };
-        // (Those of a tile once more for its curved roofs.)
-        let draws = self.standing_len + self.drawn_houses().iter().filter(|house| house.curved).count();
-        let houses = if draws == 0 { 0 } else { 4 * (HOUSES_WORDS + draws * HOUSE_WORDS) };
-        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses) as u32
+        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names) as u32
     }
 }
 
@@ -746,33 +691,6 @@ mod tests {
         let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
         let more = [Features::ALL, Features::AURORA, Features::DITHER, Features::SUN, Features::NAMES];
         assert!(others.chain(more).all(|part| part.0 & Features::RELIEF.0 == 0));
-    }
-
-    #[test]
-    fn houses_are_bounded_and_gone_with_the_next_frame() {
-        let mut f = Frame::new();
-        assert_eq!((f.drawn_houses().len(), f.deep, f.push_bytes()), (0, false, 0));
-        f.houses = HousesDraw { id: 7, push: [1; HOUSES_WORDS], ..HousesDraw::EMPTY };
-        // Every third one has curved roofs, and is drawn in two goes.
-        let house = |i: usize| HouseDraw { piece: i as u32, curved: i % 3 == 2, push: [i as u32; HOUSE_WORDS] };
-        for i in 0..MAX_HOUSES {
-            assert_eq!(f.push_house(house(i)), Ok(()));
-            assert_eq!(f.push_bytes() as usize, 4 * HOUSES_WORDS + 4 * HOUSE_WORDS * (i + 1 + (i + 1) / 3));
-        }
-        assert_eq!(f.push_house(HouseDraw::EMPTY), Err(FrameFull));
-        assert!(f.drawn_houses().len() == MAX_HOUSES && f.drawn_houses().iter().enumerate().all(|(i, h)| *h == house(i)));
-        // They stand on the ground, and are none.
-        assert_eq!((f.deep, f.has_ground()), (true, false));
-        // One block has room for what all share and for one tile.
-        assert_eq!(4 * (HOUSES_WORDS + HOUSE_WORDS), MAX_PUSH_BYTES);
-        f.reset();
-        assert_eq!((f.drawn_houses().len(), f.houses, f.deep, f.push_bytes()), (0, HousesDraw::EMPTY, false, 0));
-        let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
-        assert!(
-            others
-                .chain([Features::ALL, Features::NAMES, Features::STARS, Features::RELIEF])
-                .all(|part| part.0 & Features::BUILDINGS.0 == 0)
-        );
     }
 
     #[test]

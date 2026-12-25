@@ -5,7 +5,7 @@ killed-by: -p e2e --test aurora e2e_aurora_that_is_off_is_absent
 --- find
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
-    }
 --- replace
     push[SKY_WORD] = pack_sky(sky);
+    if features.contains(Features::AURORA) {
 --- end

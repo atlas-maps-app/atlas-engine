@@ -11,13 +11,15 @@
 //! ```
 //!
 //! Before an archive gets its name it is unpacked in another place, by the system's own `tar`, and the program in
-//! it has to draw the picture that it draws in the repository, where every file is. So a file that is missing or
-//! damaged, or a program that does not start by itself, is noticed here and not by whoever fetched it.
+//! it has to draw the picture that it draws in the repository, where every file is. That has to be a picture, too, of
+//! [`VIEW`] and in many colours. So a file that is missing or damaged, or a program that does not start by itself or
+//! draws nothing, is noticed here and not by whoever fetched it.
 //!
 //! `.github/workflows/release.yml` runs this on GitHub's machines (`docs/RELEASES.md`).
 
 use crate::bundle::maps;
 use crate::{apk, cargo};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -30,12 +32,11 @@ Atlas @VERSION@, a map engine around an exact globe
   ./atlas --out globe.png --measure --time 1700045000     a picture of Africa by day, and what it cost
   ./atlas --help                                          everything else
 @WINDOW@
-It needs a driver for Vulkan 1.1. Where the system has none, or to use another one, name its library:
-
+It needs a driver for Vulkan 1.1. Where the system has none, or to use another one, name its library.
 @DRIVER@
 
-This is an early version. No real graphics chip has run it yet, as far as we know: every test used a driver that
-draws on the processor. What it does on yours is worth a report.
+This is an early version. Its tests use a driver that draws on the processor. Of real graphics chips we know of two
+that have run it, both in phones and in an older version. What it does on yours is worth a report.
 
 It sends nothing and asks for nothing. Without --time it is now, and a picture of a place where it is night is black.
 
@@ -49,26 +50,47 @@ the SIL Open Font License (open_sans.txt), and stars.txt says whose list the sta
 /// What differs between the systems: a window, and where a driver is.
 const MAC: [&str; 2] = [
     "  ./atlas --window                                        fly around in it; the keys are printed\n",
-    "  export ATLAS_VK_LIB=/path/to/libvulkan_kosmickrisp.dylib
-
-A browser made of Chromium has one that draws on the processor. This takes the first that it finds:
+    "A browser made of Chromium has one that draws on the processor. This takes the first that it finds:
 
   export ATLAS_VK_LIB=\"$(ls /Applications/*.app/Contents/Frameworks/*.framework/Versions/Current/Libraries/libvk_swiftshader.dylib | head -1)\"
 
-Apple has not checked this program. If a browser fetched the archive, macOS refuses to start what is in it until you
-say, in this folder, that you want it:
+KosmicKrisp (libvulkan_kosmickrisp.dylib) would draw on the graphics chip. As far as we know it has drawn nothing
+with this program yet.
 
-  xattr -dr com.apple.quarantine .",
+Apple has not checked this program. If a browser fetched the archive, macOS says of what is in it that it cannot be
+checked for malicious software, and offers to throw it away. Choose \"Done\". Then see whether you have what was
+published: beside the archive on the page of the release stands its SHA-256, and this has to print the same, in the
+folder in which the archive is:
+
+  shasum -a 256 atlas-@VERSION@-macos-aarch64.tar.gz
+
+And say, in this folder here, that you want it:
+
+  xattr -dr com.apple.quarantine .
+
+(Or, after it was refused: System Settings, Privacy & Security, \"Open Anyway\".) It is made for macOS 11 or later. As
+far as we know nobody has tried it on one before 26.",
 ];
 const LINUX: [&str; 2] = [
     "\nThere is no window on Linux yet.@NEEDS@\n",
-    "  export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
+    "This one draws on the processor. Debian and Ubuntu have it in the package mesa-vulkan-drivers:
 
-This one draws on the processor. Debian and Ubuntu have it in the package mesa-vulkan-drivers.",
+  export ATLAS_VK_LIB=/usr/lib/$(uname -m)-linux-gnu/libvulkan_lvp.so
+
+To see whether you have what was published: beside the archive on the page of the release stands its SHA-256, and this
+has to print the same, in the folder in which the archive is:
+
+  sha256sum atlas-@VERSION@-linux-$(uname -m).tar.gz",
 ];
 
-/// A view with land, lakes, ice, rivers, borders, names, and light and shadow on mountains: Europe by day.
-const VIEW: [&str; 10] = ["--lat", "48", "--lon", "12", "--alt", "3000", "--size", "640x400", "--time", "1782036000"];
+/// A view with land, lakes, ice, rivers, borders, names, and light and shadow on mountains: Europe by day, from 3,000 km.
+/// (The height is in metres. The first release was tried with a view from 3 km, on which there is nothing but a meadow.)
+const VIEW: [&str; 8] = ["--lat", "48", "--lon", "12", "--alt", "3000000", "--time", "1782036000"];
+/// How large that picture is.
+const SIZE: [usize; 2] = [640, 400];
+/// The fewest colours that it has. With SwiftShader it has 18,541. An Earth that is all sea has 2,249 there, the same
+/// place by night 2,183, the meadow 47, and a black picture one.
+const COLOURS: usize = 5_000;
 
 /// `release [--phone] [--program FILE] [--out DIRECTORY]`
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
@@ -108,7 +130,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     let archive = make(root, &program, time, &root.join("target/release-work"))?;
     let place = out.join(archive.file_name().expect("a file"));
     write(&place, &read(&archive)?)?;
-    println!("release: {}: {} bytes, and it draws what the program in the repository draws", place.display(), read(&place)?.len());
+    println!("release: {}: {} bytes, and its program draws Europe as in the repository", place.display(), read(&place)?.len());
     Ok(())
 }
 
@@ -203,9 +225,10 @@ fn check(archive: &Path, name: &str, files: &[(&str, Vec<u8>)], program: &Path, 
             return Err(wrong(format!("{file} is not what was put in")));
         }
     }
+    let size = SIZE.map(|side| side.to_string()).join("x");
     let draw = |program: &Path, picture: PathBuf| -> Result<(String, Vec<u8>), String> {
         // (Not from a folder in which it would find something by chance.)
-        let said = run(Command::new(program).current_dir("/").args(VIEW).arg("--out").arg(&picture))?;
+        let said = run(Command::new(program).current_dir("/").args(VIEW).args(["--size", &size, "--out"]).arg(&picture))?;
         Ok((said, read(&picture)?))
     };
     let (_, right) = draw(&absolute(program)?, absolute(&tried.join("right.png"))?)?;
@@ -216,7 +239,40 @@ fn check(archive: &Path, name: &str, files: &[(&str, Vec<u8>)], program: &Path, 
     if picture != right {
         return Err(wrong("its program draws another picture than the one in the repository".into()));
     }
+    // (Two that draw nothing draw the same.)
+    let found = colours(&picture).map_err(&wrong)?;
+    if found < COLOURS {
+        return Err(wrong(format!("the picture of its program has {found} colours, and Europe has more than {COLOURS}")));
+    }
     Ok(())
+}
+
+/// How many colours there are in a picture of [`SIZE`], written as the program writes it (PNG): a red, a green and a
+/// blue byte for each pixel.
+fn colours(picture: &[u8]) -> Result<usize, String> {
+    let [width, height] = SIZE;
+    let none = |why: &str| format!("its program has not drawn a picture of {width} x {height}: {why}");
+    let sides = SIZE.map(|side| (side as u32).to_be_bytes()).concat();
+    let head = [&b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..], &sides, &[8, 2, 0, 0, 0]].concat();
+    // Behind that, and behind each of the pieces that follow, there are four bytes of a sum. A piece begins with how
+    // long it is and of which kind.
+    let mut rest = picture.strip_prefix(&head[..]).and_then(|rest| rest.get(4..)).ok_or_else(|| none("it begins as another file"))?;
+    let mut packed = Vec::new();
+    while let Some((length, piece)) = rest.split_first_chunk() {
+        let length = u32::from_be_bytes(*length) as usize;
+        rest = piece.get(length + 8..).ok_or_else(|| none("it ends too early"))?;
+        if piece.starts_with(b"IDAT") {
+            packed.extend(&piece[4..length + 4]);
+        }
+    }
+    // In front of each row stands in which way it is written: 0, as it is.
+    let mut rows = vec![0; (1 + 3 * width) * height];
+    let written = atlas_gate::zlib(&packed, &mut rows).map_err(|refused| none(&refused.to_string()))?;
+    let rows = || rows.chunks_exact(1 + 3 * width);
+    if written != rows().len() * (1 + 3 * width) || rows().any(|row| row[0] != 0) {
+        return Err(none("its rows are not as the program writes them"));
+    }
+    Ok(rows().flat_map(|row| row[1..].chunks_exact(3)).collect::<HashSet<_>>().len())
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, String> {
@@ -255,16 +311,27 @@ mod tests {
         folder
     }
 
-    /// Plays the program: its picture is what it finds beside itself or else in the repository. `also` is what else it
-    /// does. (`$here` is where it has found something.)
+    /// A picture as the program writes it, of this size and with these bytes.
+    fn picture([width, height]: [usize; 2], bytes: impl Iterator<Item = u8>) -> Vec<u8> {
+        atlas_png::encode_rgb8(width as u32, height as u32, &bytes.take(3 * width * height).collect::<Vec<_>>())
+    }
+
+    /// Plays the program: it draws a picture in many colours if it finds the files of the repository, beside itself or
+    /// else there. `also` is what else it does. (`$here` is where it has found something, and `$out` is its picture.)
     fn play(folder: &Path, also: &str) -> PathBuf {
         let assets = crate::root().join("assets");
         let (text, program) = (folder.join("play.txt"), folder.join("play"));
+        let [files, drawn] = ["files", "drawn.png"].map(|name| folder.join(name));
+        let shell = |script: &str| run(Command::new("sh").arg("-c").arg(script).current_dir(&assets)).unwrap();
+        shell(&format!("cat ./*.mosaic stars.lights > '{}'", files.display()));
+        write(&drawn, &picture(SIZE, read(&files).unwrap().into_iter())).unwrap();
         let script = format!(
             "#!/bin/sh\nhere=$(dirname \"$0\")\n[ -e \"$here/README.txt\" ] || here='{}'\n\
              while [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\n\
-             cat \"$here\"/*.mosaic \"$here/stars.lights\" > \"$out\"\n{also}\n",
-            assets.display()
+             cat \"$here\"/*.mosaic \"$here/stars.lights\" | cmp -s - '{}' && cp '{}' \"$out\"\n{also}\n",
+            assets.display(),
+            files.display(),
+            drawn.display()
         );
         write(&text, script.as_bytes()).unwrap();
         // (Another process writes what will be started. What other tests start while this one writes has the file open
@@ -347,6 +414,54 @@ mod tests {
             let why = check(&archive, "a", &files, &program, &work.join("tried")).unwrap_err();
             assert!(why.contains(what), "{why}");
             fs::remove_dir_all(work.join("tried")).unwrap();
+        }
+    }
+
+    /// A program that draws nothing draws the same wherever it is. So the picture has to be one.
+    #[test]
+    fn a_program_that_draws_nothing_is_refused() {
+        let work = folder("nothing");
+        let refused = |name: &str, instead: &[u8]| {
+            let file = work.join(format!("{name}.png"));
+            write(&file, instead).unwrap();
+            let also = format!("cp '{}' \"$out\"", file.display());
+            make(&crate::root(), &play(&work, &also), 0, &work.join(name)).unwrap_err()
+        };
+        let why = refused("text", b"not a picture");
+        assert!(why.contains("has not drawn a picture of 640 x 400: it begins as another file"), "{why}");
+        let why = refused("black", &picture(SIZE, std::iter::repeat(0)));
+        assert!(why.contains("the picture of its program has 1 colours"), "{why}");
+        // One of another size, one that ends in the middle, and one whose bytes are not what their sum says.
+        let many = || (0..).flat_map(|n: u32| n.to_be_bytes().into_iter().skip(1));
+        let right = picture(SIZE, many());
+        assert_eq!(colours(&right), Ok(640 * 400));
+        let mut changed = right.clone();
+        changed[1000] ^= 1;
+        for (what, instead) in [("begins", &picture([400, 640], many())[..]), ("too early", &right[..right.len() / 2]), ("sum", &changed)] {
+            let why = colours(instead).unwrap_err();
+            assert!(why.contains(what), "{why}");
+        }
+    }
+
+    /// What an archive is tried with shows a continent: the land, and what is on it.
+    #[test]
+    fn an_archive_is_tried_with_a_view_of_europe() {
+        let number = |name: &str| VIEW[VIEW.iter().position(|word| *word == name).unwrap() + 1].parse::<f64>().unwrap();
+        // Straight down, with 45 degrees from the lower edge to the upper one, and flat ground.
+        let high = 2.0 * number("--alt") * 22.5_f64.to_radians().tan();
+        assert!((2e6..4e6).contains(&high), "{high} m of ground");
+        assert!((45.0..52.0).contains(&number("--lat")) && (5.0..20.0).contains(&number("--lon")));
+    }
+
+    /// Whoever fetches an archive learns how to see that it is the one that was published. (The page beside the program
+    /// names the archive as it is called.)
+    #[test]
+    fn an_archive_says_how_to_look_at_it() {
+        for (system, command) in
+            [(MAC, "shasum -a 256 atlas-@-macos-aarch64.tar.gz"), (LINUX, "sha256sum atlas-@-linux-$(uname -m).tar.gz")]
+        {
+            let page = readme(b"", system);
+            assert!(page.contains(&format!("\n  {}\n", command.replace('@', VERSION))), "{page}");
         }
     }
 

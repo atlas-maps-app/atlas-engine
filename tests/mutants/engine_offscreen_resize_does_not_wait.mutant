@@ -5,9 +5,9 @@ file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test sequences e2e_a_resize_waits_for_a_frame_that_timed_out
 --- find
         self.wait_for_all(&mut 0)?;
-        self.release_sized();
+        self.release_what_has_its_size();
         match &mut self.target {
 --- replace
-        self.release_sized();
+        self.release_what_has_its_size();
         match &mut self.target {
 --- end

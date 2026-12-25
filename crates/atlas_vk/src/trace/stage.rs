@@ -113,8 +113,6 @@ impl Stage {
                 vkUpdateDescriptorSets: update_descriptor_sets,
                 vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
                 vkCmdNextSubpass: cmd_next_subpass,
-                vkCmdBindIndexBuffer: cmd_bind_index_buffer,
-                vkCmdDrawIndexed: cmd_draw_indexed,
                 vkDestroyDescriptorPool: destroy,
                 ..l
             };
@@ -417,16 +415,6 @@ impl Stage {
         unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), vertices, 1, first, 0) }
     }
 
-    /// `buffer` has numbers of corners.
-    pub fn bind_numbers(&self, command: u64, buffer: u64) {
-        let (command, buffer) = (VkCommandBuffer(self.pointer(command)), VkBuffer(self.number(buffer)));
-        unsafe { (self.l.vkCmdBindIndexBuffer)(command, buffer, 0, VK_INDEX_TYPE_UINT16) }
-    }
-
-    pub fn draw_numbered(&self, command: u64) {
-        unsafe { (self.l.vkCmdDrawIndexed)(VkCommandBuffer(self.pointer(command)), 3, 1, 0, 0, 0) }
-    }
-
     pub fn copy(&self, command: u64, image: u64, buffer: u64) {
         let (image, buffer) = (VkImage(self.number(image)), VkBuffer(self.number(buffer)));
         let command = VkCommandBuffer(self.pointer(command));
@@ -659,8 +647,6 @@ unsafe extern "system" fn cmd_begin_render_pass(_: VkCommandBuffer, _: *const Vk
 unsafe extern "system" fn cmd_bind_pipeline(_: VkCommandBuffer, _: u32, _: VkPipeline) {}
 unsafe extern "system" fn cmd_draw(_: VkCommandBuffer, _: u32, _: u32, _: u32, _: u32) {}
 unsafe extern "system" fn cmd_next_subpass(_: VkCommandBuffer, _: u32) {}
-unsafe extern "system" fn cmd_bind_index_buffer(_: VkCommandBuffer, _: VkBuffer, _: VkDeviceSize, _: u32) {}
-unsafe extern "system" fn cmd_draw_indexed(_: VkCommandBuffer, _: u32, _: u32, _: u32, _: i32, _: u32) {}
 unsafe extern "system" fn cmd_copy_image_to_buffer(
     _: VkCommandBuffer,
     _: VkImage,

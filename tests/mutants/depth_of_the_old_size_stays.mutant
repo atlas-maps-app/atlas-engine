@@ -1,9 +1,0 @@
-# The target gets another size, and the images of depth keep theirs.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_depth_moves_to_other_sizes_and_formats
---- find
-            depth.release(&mut self.gpu);
-            depth.has_no_room = false;
---- replace
-            depth.has_no_room = false;
---- end

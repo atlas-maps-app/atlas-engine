@@ -8,10 +8,9 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1456,14 +1455,16 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs ready steps run", FETCH),
         ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
         ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
+        // (The page of the workflow offers every branch, and each has a `tests.yml` of its own.)
+        ("jobs ready steps run", "test \"$GITHUB_REF\" = refs/heads/main || { echo \"a release is made of main only\"; exit 1; }"),
         ("jobs ready steps run", VERSION),
         ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
-        ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
-        ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
+        ("jobs ready steps run", THERE),
+        ("jobs ready steps run", NOT_THERE),
         (
             "jobs ready steps run",
-            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
-             --json databaseId --jq length)\"",
+            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --branch main --event push \
+             --commit \"$GITHUB_SHA\" --status success --json databaseId --jq length)\"",
         ),
         ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
         ("jobs programs needs", "ready"),
@@ -1519,17 +1520,33 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs publish steps with merge-multiple", "true"),
         ("jobs publish steps env GH_TOKEN", "${{ github.token }}"),
         ("jobs publish steps run", VERSION),
-        ("jobs publish steps run", "sha256sum files/*"),
-        ("jobs publish steps run", "test \"$(ls files | grep -c \"^atlas-$version-\")\" -eq 4 || { echo \"not four files\"; exit 1; }"),
+        // (Somebody may have made one since the first job has asked.)
+        ("jobs publish steps run", THERE),
+        ("jobs publish steps run", NOT_THERE),
+        // These four, by their names, and nothing else.
         (
             "jobs publish steps run",
-            "gh release create \"v$version\" files/* --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
-             --title \"Atlas $version\" --notes-file \"docs/releases/$version.md\"",
+            "set -- \"atlas-$version-android-arm64.apk\" \"atlas-$version-linux-aarch64.tar.gz\" \
+             \"atlas-$version-linux-x86_64.tar.gz\" \"atlas-$version-macos-aarch64.tar.gz\"",
+        ),
+        (
+            "jobs publish steps run",
+            "test \"$(ls -A files)\" = \"$(printf '%s\\n' \"$@\")\" || { echo \"not these four files: $*\"; exit 1; }",
+        ),
+        ("jobs publish steps run", "cd files"),
+        ("jobs publish steps run", "sha256sum \"$@\""),
+        (
+            "jobs publish steps run",
+            "gh release create \"v$version\" \"$@\" --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
+             --title \"Atlas $version\" --notes-file \"../docs/releases/$version.md\"",
         ),
     ],
 );
 const FETCH: &str = "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"";
 const VERSION: &str = r#"version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)""#;
+/// Whether this version was published before.
+const THERE: &str = "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\"";
+const NOT_THERE: &str = "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }";
 /// A step of GitHub's own: there is no other way for a file from one of its machines to the next. It is named by the
 /// hash of what it was when it was looked at, so nobody can put something else in its place.
 const KEEP: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
@@ -1829,6 +1846,9 @@ const EITHER: &[(u32, u32)] = &[(13, 20)];
 /// many there are to the sun is still asked, for the light on the ground.)
 const INSTEAD: &[(u32, u32, u32)] = &[(21, 0, 2)];
 const OUTPUT_MODE: u32 = 4;
+/// What the program has to do with an image of the aurora. It is no switch: 0 without one, 1 to
+/// read it, 2 to fill it.
+const AURORA_IMAGE: u32 = 22;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
 /// leads to the part's code. (So it can be cut out, and is:
@@ -1842,8 +1862,12 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         switches,
         "every boolean specialization constant switches a part listed here"
     );
-    let reachable =
-        |fixed: &[(u32, u32)]| -> Reachable { module.reachable(fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}")) };
+    // (All of this is without an image of the aurora. With one there are two more programs, and the
+    // next test is about them.)
+    let reachable = |fixed: &[(u32, u32)]| -> Reachable {
+        let fixed = [fixed, &[(AURORA_IMAGE, 0)]].concat();
+        module.reachable(&fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}"))
+    };
 
     // What disappears with a part, while no other is on but the one it is a part of.
     let own = |part: &Part| -> BTreeSet<_> {
@@ -1973,6 +1997,51 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
     }
 }
 
+/// Rule 6 for the image of the aurora: the program that reads it has none of the code that works
+/// out an aurora, and does not ask how many steps that takes. It has the same few blocks more than
+/// one without any aurora, whatever else is on. The one that fills it has nothing of any other
+/// part. And neither is any more than the other two ways when there is no image.
+#[test]
+fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
+    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let switches: Vec<u32> = PARTS.iter().map(|part| part.switch).collect();
+    let aurora = PARTS.iter().find(|part| part.name == "aurora").expect("a part");
+    let with = |on: &dyn Fn(u32) -> bool, image: u32| {
+        let fixed: Vec<_> = switches.iter().map(|switch| (*switch, u32::from(on(*switch)))).chain([(AURORA_IMAGE, image)]).collect();
+        module.reachable(&fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}"))
+    };
+    let only = |a: &Reachable, b: &Reachable| -> BTreeSet<_> { a.blocks().difference(b.blocks()).copied().collect() };
+    let (nothing, works) = (with(&|_| false, 0), with(&|switch| switch == aurora.switch, 0));
+    let reads = only(&with(&|_| false, 1), &nothing);
+    // What both ways of getting at an aurora have: they add its light.
+    let adds: BTreeSet<_> = reads.intersection(works.blocks()).copied().collect();
+    assert!(!adds.is_empty() && adds.len() < reads.len(), "{} blocks add its light, and {} read it", adds.len(), reads.len());
+    let steps = aurora.settings;
+    assert!(!steps.is_empty() && steps.iter().all(|setting| works.reads_constant(*setting)));
+    // Whatever else is on.
+    for others in (0..1u32 << switches.len()).step_by(7) {
+        let on = |switch: u32| switch != aurora.switch && switches.iter().zip(0..).any(|(s, n)| *s == switch && others >> n & 1 == 1);
+        let (without, with_one) = (with(&on, 0), with(&on, 1));
+        assert_eq!(only(&with_one, &without), reads, "{others:b}: what reads an aurora depends on another part");
+        assert_eq!(only(&without, &with_one), [].into(), "{others:b}");
+        assert!(!steps.iter().any(|setting| with_one.reads_constant(*setting)), "{others:b}: it asks for samples along a ray");
+    }
+    // What fills it.
+    let fills = with(&|switch| switch == aurora.switch, 2);
+    for part in PARTS.iter().filter(|part| part.switch != aurora.switch) {
+        let is_with = |switch: u32| switch == part.switch || part.within == Some(switch);
+        let without = with(&|switch| part.within == Some(switch), 0);
+        let own = only(&with(&is_with, 0), &without);
+        assert!(!own.is_empty() && own.is_disjoint(fills.blocks()), "{}: what fills an image has some of it", part.name);
+    }
+    assert!(reads.is_disjoint(fills.blocks()), "what fills an image reads one");
+    // It has a few blocks of its own, and of those nobody else has any.
+    let own = only(&fills, &works);
+    assert!(!own.is_empty() && only(&works, &nothing).is_superset(&only(&fills, &nothing).difference(&own).copied().collect()));
+    let everything = with(&|_| true, 0);
+    assert!(own.is_disjoint(everything.blocks()) && own.is_disjoint(with(&|switch| switch != aurora.switch, 1).blocks()));
+}
+
 /// Sines, cosines, tangents and their inverses are as exact as a driver's makers like: Vulkan asks for
 /// no more than 4096 times the error of a rounding in the inverse ones, and 0.0005 in a sine. With Mesa's
 /// the aurora stood 1.4 km beside its place, and nothing here could tell, for SwiftShader's are good. So a
@@ -1986,7 +2055,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 17] = [
+    let programs: [(&str, &[u32], usize); 13] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2000,10 +2069,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("name.frag", &NAME_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
-        ("wall.vert", &WALL_VERT, 0),
-        ("wall.frag", &WALL_FRAG, 0),
-        ("house.vert", &HOUSE_VERT, 0),
-        ("house.frag", &HOUSE_FRAG, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
@@ -2230,9 +2295,38 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
     ),
 ];
 
+/// The same for the two programs that there are with an image of the aurora
+/// (`docs/parts/aurora.md`, "Out of an image"): what fills it has the code of the aurora and
+/// nothing else, and what reads it has so much more than the same without an aurora.
+const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
+    (Features::AURORA, 2, 631, 2),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 287, 0),
+    (
+        Features::ALL
+            .with(Features::AIR_TABLE)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF)
+            .with(Features::ROADS),
+        1,
+        812,
+        2,
+    ),
+];
+
 /// Instructions and loops of the shipped program that can run with these parts
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
+    can_run_with(features, 0, output)
+}
+
+/// The same with `image` for what it has to do with an image of the aurora.
+fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
     assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
@@ -2253,6 +2347,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (18, on(Features::RELIEF)),
         (20, on(Features::ROADS)),
         (21, on(Features::AIR_TABLE)),
+        (AURORA_IMAGE, image),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2270,6 +2365,16 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
     // A budget far above the truth would let things slip in.
     let tight = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| b.1 <= a.1 + a.1 / 50 && b.2 == a.2);
     assert!(tight, "the program shrank, lower the budget with it: {actual:?}, budget: {PROGRAM_BUDGET:?}");
+}
+
+/// Likewise.
+#[test]
+fn e2e_the_programs_for_an_image_of_the_aurora_stay_within_their_budget() {
+    let actual = IMAGE_BUDGET.map(|(features, image, ..)| {
+        let (instructions, loops) = can_run_with(features, image, OutputMode::LinearHdr);
+        (features, image, instructions, loops)
+    });
+    assert_eq!(actual, IMAGE_BUDGET, "(parts, image, instructions, loops) that can run");
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do

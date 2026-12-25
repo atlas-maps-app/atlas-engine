@@ -339,7 +339,9 @@ that Jupiter is in the middle of the picture when the almanac says so.
 
 ## Known flaws
 
-- **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
+- **What it costs on a GPU is not known.** Two phones have run the program, in an older
+  version, and their logs do not tell the parts apart ([phones](../PHONES.md#what-the-first-phone-said)).
+  What is said about costs is from a driver that runs on the CPU.
 - **On Mali the brightest may have to be worked out by a program**, for every pixel of the globe and not only
   of the points, and by day as well, because one pipeline draws both. Mesa's driver says that this hardware
   only adds and subtracts ([lines](lines.md#known-flaws)). If that costs too much there, an image of their

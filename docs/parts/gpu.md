@@ -123,10 +123,12 @@ waits. Three times around the Earth and from pole to pole, 200 km up, took 9 of 
 with an aurora.
 
 So a frame in motion (`Scene::in_motion`) has the program and the pass for all on the ground that is on
-and that there are data for, whether it is in sight or not. That is one program for each tier. An aurora
-that would not show is still left out: where there is one it is more work for a pixel than all the rest
-([pace](pace.md#the-phone)), and what a program with it takes where there is none nobody has measured. So
-with it there are two for each tier. What is switched off is in none of them.
+and that there are data for, whether it is in sight or not. That is one program for each tier, and the same
+for all of them if the air comes out of [a table](atmosphere.md#the-table). An aurora
+that would not show is still left out: where every pixel works it out it is more work than all the rest
+([pace](pace.md#the-phone)), and [an image of it](aurora.md#out-of-an-image) is a pass more. What a program with it takes where
+there is none nobody has measured. So with it there is one more for each tier, or one for all of them and one that
+fills the image. What is switched off is in none of them.
 
 **At rest** a desk has the program for exactly what is in sight, and so has a picture that goes to a file.
 A phone keeps the one of its flights. (Until 2026-12-24 it did not, and so made one after the other just
@@ -209,9 +211,6 @@ phone has [one program](#one-program-for-a-whole-flight). And the pictures that 
 85 or more, are drawn as in flight: while they come the controller finds its tier, and the programs up to
 there are made. Whether that is over before people touch the screen nobody has watched.
 
-Whoever knows what will come in sight need not wait for the answer: `Engine::prepare` makes the programs
-for a frame that is not drawn yet, while nobody waits for a picture ([depth](depth.md)).
-
 ## Images on the faces of a cube (`cube.rs`)
 
 For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
@@ -243,41 +242,27 @@ filled. The limits are the specification's too: a device may find a place and a 
 
 The [air](atmosphere.md#the-table) has one, and another one for the light of the Moon: three small images each, which a pass
 of its own draws to, all at once, and which the globe's program then reads between their texels, as the fourth of its
-descriptor sets. They are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
+descriptor sets. [Northern lights](aurora.md#out-of-an-image) have an image beside them, with a pass like theirs, which has room
+for a quarter of the picture's pixels and goes when the picture gets another size. These are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
 whoever fills a table for all who still read it, and whoever reads it for who fills it, fragments for fragments. Their
 format, four half floats, is one that every device can draw to and read in this way.
 
 A device has to have room for [four sets](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax) at a time
-and no more: land, stars, slopes, and these. So both tables are in one set. The second comes while frames are in flight
+and no more: land, stars, slopes, and these. So both tables are in one set, and the image of northern lights as well. The second table
+comes while frames are in flight
 that read the first, and a set must not be written then. So there are two: one leads to the first table in both places,
-and one to both of them. Where a program has no land, no stars or no slopes, its layout says that there could be one image,
+and one to both of them. Of each there is a second one, for a picture with northern lights: these are written when there is an
+image, and the engine waits for all frames before it gives one up. (In the others the first table is in its place, too.) Where a program has no land, no stars or no slopes, its layout says that there could be one image,
 and nobody binds one. (A cube's layout says there that there could be another cube. Four times the six images of these sets
 would be more than the 16 that every device can read in one stage.)
 
 The tests' watch over the order of commands knows images that are read with a sampler: nobody may read one that has never
 been written to (`e2e_what_programs_sample_has_been_written_before`).
 
-## What things are drawn with that stand (`depth.rs`)
-
-Two images with four samples for a pixel, of colour and of depth, and passes whose last part draws to
-them ([depth](depth.md)). They are the passes above but for that: `make_masked_pass` makes both kinds.
-A pipeline says with `ScreenPipelineDesc::deep` for which kind it is, and `create_standing_pipeline` makes
-one for what stands: it is drawn where nothing is closer, and hides what is farther away.
-`crates/atlas_gpu/tests/depth.rs` draws walls with it. `check_depth` asks the device whether it can draw to depth
-in 32 bits of float. Vulkan promises that or 24 bits in equal steps. With these a depth that begins 10 cm before the
-viewer (`atlas_frame::NEAR`) would be 60 cm coarse at 1 km and 15 m at 5 km.
-
-[Buildings](houses.md) are the first that have numbers for the corners of their triangles, so that a
-corner that several of them share is worked out once. `create_mesh_buffer` makes one buffer for corners
-and numbers. It is bound twice, as what the vertex program reads and as the numbers of indexed draws.
-Their pipelines (`create_standing_pipeline`) leave out what is seen from behind, keep the nearest and
-write depth.
-
 ## Known flaws
 
 - One `VkDeviceMemory` per resource. Fine for the thirteen there are with land, lines, names, stars, relief (whose
-  tiles are all in one image) and a table of the air, three more by moonlight, the two of depth and the one of
-  buildings; a sub-allocator is needed before there are images or buffers that come and go.
+  tiles are all in one image) and a table of the air, three more by moonlight, and one with northern lights; a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,

@@ -220,12 +220,12 @@ Without relief none of this exists. The globe's program does what it did, and on
 
 **The program**: 109 instructions that do work more, whatever else is on (from 1,273 to 1,382 with everything, from 77
 to 186 for the bare globe). A pixel does 71 of them and one read, which mixes 8 texels of 2 bytes, or, from close by, 106
-and four reads of 4 texels each. The program for the corners has 18 more, which say where light comes from. No other part
-reads through a sampler.
+and four reads of 4 texels each. The program for the corners has 18 more, which say where light comes from. Besides it
+only [the air](atmosphere.md#the-table) is read through a sampler.
 
-**What compilers for phones make of it.** No phone has drawn it yet. This is what Mesa's compilers (25.2.8) say of the
-whole program by day (`xtask phones`; [how to read it](../PHONES.md#what-compilers-say)). It is an estimate, and the makers of
-these GPUs have other compilers.
+**What compilers for phones make of it.** What it costs on a phone was not measured yet. This is what Mesa's
+compilers (25.2.8) say of the whole program by day (`xtask phones`; [how to read it](../PHONES.md#what-compilers-say)). It is an
+estimate, and the makers of these GPUs have other compilers.
 
 | | without relief | with it |
 |---|---:|---:|

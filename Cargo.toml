@@ -30,7 +30,6 @@ atlas_land = { path = "crates/atlas_land" }
 atlas_store = { path = "crates/atlas_store" }
 atlas_app = { path = "crates/atlas_app" }
 atlas_buildings = { path = "crates/atlas_buildings" }
-atlas_houses = { path = "crates/atlas_houses" }
 atlas_names = { path = "crates/atlas_names" }
 atlas_relief = { path = "crates/atlas_relief" }
 atlas_text = { path = "crates/atlas_text" }

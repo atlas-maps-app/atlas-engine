@@ -777,6 +777,11 @@ impl Window {
     /// says so in the log each time: Android 10 does ([its
     /// source](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android10-release/vulkan/libvulkan/swapchain.cpp)).
     pub fn waits_without_a_limit(&self) -> bool {
+        self.is_android_10()
+    }
+
+    /// The oldest one that this runs on, with two faults of its own ([`SurfaceSource::not_asked`] is about the other).
+    fn is_android_10(&self) -> bool {
         self.shared.level == 29
     }
 
@@ -870,12 +875,17 @@ impl Window {
         // SAFETY: a window has been given before this could be opened, and stays in memory until
         // this thread has ended, which a source cannot leave (see above). No other graphics
         // library is in this program.
-        unsafe { SurfaceSource::android(window as *mut c_void) }.at_most(self.most_across)
+        self.as_it_is_here(unsafe { SurfaceSource::android(window as *mut c_void) })
     }
 
     fn surface_of(&self, given: Given) -> SurfaceSource {
         // SAFETY: as in `surface`.
-        unsafe { SurfaceSource::android(given.window as *mut c_void) }.at_most(self.most_across)
+        self.as_it_is_here(unsafe { SurfaceSource::android(given.window as *mut c_void) })
+    }
+
+    fn as_it_is_here(&self, source: SurfaceSource) -> SurfaceSource {
+        let source = source.at_most(self.most_across);
+        if self.is_android_10() { source.not_asked() } else { source }
     }
 
     /// There is no title: what it would say goes to the log, when it is something new.

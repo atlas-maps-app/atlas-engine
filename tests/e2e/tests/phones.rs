@@ -23,12 +23,14 @@ use e2e::names::{Named, made_up};
 use e2e::phones::in_the_frame;
 use e2e::shim::{Shim, build, numbers_of};
 use e2e::sky::stars_of;
-use e2e::{engine, gpu_lock, street, vulkan_library};
+use e2e::{engine, gpu_lock, vulkan_library};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::{Arc, Mutex, OnceLock};
 
+/// So large that a pixel is narrow enough for northern lights out of an image.
+const SIZE: (u32, u32) = (640, 432);
 const SDR: OutputMode = OutputMode::SdrSrgb;
 const HDR: OutputMode = OutputMode::Hdr10Pq;
 
@@ -78,14 +80,15 @@ const GLOBE: [(&str, Features, u8, OutputMode); 31] = [
     ("globe.frag, at night, tier 0, without Moon, planets and stars", NIGHT.without(SKY), 0, SDR),
     ("globe.frag, by day, air from a table", DAY.with(TABLE), 0, SDR),
     ("globe.frag, by day, air from a table, without the Moon", DAY.with(TABLE).without(Features::MOON), 0, SDR),
-    ("globe.frag, at night, tier 0, air from a table", NIGHT.with(TABLE), 0, SDR),
+    ("globe.frag, at night, air from a table, northern lights from an image", NIGHT.with(TABLE), 0, SDR),
     ("globe.frag, nothing on it", Features::NONE, 0, SDR),
     ("globe.frag, by day, tier 0, HDR10", DAY, 0, HDR),
     ("globe.frag, by day, tier 0, with roads", DAY.with(Features::ROADS), 0, SDR),
 ];
 /// The programs for corners that go with these, in the order of the table. (One of them says where the light on the
-/// ground comes from. There were nine until then. And two say where in its tables the air is.)
-const CORNERS: [&str; 12] = [
+/// ground comes from. There were nine until then. And three say where in its tables the air is: one of them says as
+/// well that northern lights come out of an image, which makes no difference to what it does.)
+const CORNERS: [&str; 13] = [
     "globe.vert",
     "globe.vert, without air",
     "globe.vert, without the sun",
@@ -96,6 +99,7 @@ const CORNERS: [&str; 12] = [
     "globe.vert, without air, Moon, planets and stars",
     "globe.vert, air from a table",
     "globe.vert, air from a table, without the Moon",
+    "globe.vert, at night, air from a table, northern lights from an image",
     "globe.vert, nothing on it",
     "globe.vert, HDR10",
 ];
@@ -103,9 +107,10 @@ const CORNERS: [&str; 12] = [
 fn corners(features: Features, output: OutputMode) -> &'static str {
     let parts = [Features::ATMOSPHERE, Features::SUN, Features::RELIEF, Features::MOON, POINTS];
     CORNERS[match parts.map(|part| features.contains(part)) {
+        [true, true, true, true, true] if fills_lights(features) => 10,
         [true, true, true, true, true] if features.contains(TABLE) => 8,
         [true, true, true, false, true] if features.contains(TABLE) => 9,
-        [true, true, true, true, true] if output == HDR => 11,
+        [true, true, true, true, true] if output == HDR => 12,
         [true, true, true, true, true] => 0,
         [false, true, true, true, true] => 1,
         [true, false, true, true, true] => 2,
@@ -114,7 +119,7 @@ fn corners(features: Features, output: OutputMode) -> &'static str {
         [true, true, true, true, false] => 5,
         [true, true, true, false, false] => 6,
         [false, true, true, false, false] => 7,
-        _ => 10,
+        _ => 11,
     }]
 }
 /// The programs that draw land, in the order in which the engine hands them to the driver, twice (with lines
@@ -125,15 +130,15 @@ const LINE: [&str; 2] = ["line.vert", "line.frag"];
 /// Those for lines on a land that has roads.
 const LINE_WITH_ROADS: [&str; 2] = ["line.vert, with roads", "line.frag, with roads"];
 const NAME: [&str; 2] = ["name.vert", "name.frag"];
-/// Those for buildings with flat faces, and for curved roofs.
-const HOUSE: [&str; 4] = ["house.vert", "house.frag", "house.vert, curved roofs", "house.frag, curved roofs"];
 /// Those that fill the tables of the air. An engine makes them when it draws the first picture that has one.
 const AIR: [&str; 2] = ["air_table.vert", "air_table.frag"];
+/// Those that fill the image of northern lights, for the first picture that has them out of one.
+const LIGHTS: [&str; 2] = ["globe.vert, to fill an image of northern lights", "globe.frag, to fill an image of northern lights"];
 
 /// The order of the table.
 fn order() -> Vec<&'static str> {
     let land = ["land.vert", "cover.vert", "cover.frag, land alone", "cover.frag, land", "cover.frag, ice"];
-    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &AIR, &land, &LINE, &LINE_WITH_ROADS, &HOUSE, &NAME].concat()
+    [&CORNERS[..], &GLOBE.map(|(name, ..)| name), &AIR, &LIGHTS, &land, &LINE, &LINE_WITH_ROADS, &NAME].concat()
 }
 
 /// A country in Alaska, where there is all else that can be on the ground.
@@ -153,14 +158,13 @@ fn world_of(features: Features) -> &'static World {
 
 /// The Gulf of Alaska, with these parts: at night if northern lights are one of them, as they do not show by day.
 fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Frame {
-    let day = above(59.5, -142.0, 350_000.0, -0.35, (192, 128));
+    let day = View { density: 3.0, ..above(59.5, -142.0, 350_000.0, -0.35, SIZE) };
     let night = features.contains(Features::AURORA);
     let view = if night { View { sun_dir: day.sun_dir * -1.0, exposure: NIGHT_EXPOSURE, ..day } } else { day };
     let scene = Scene {
         sky: Sky { kp: 5.0, seconds: 1000.0 },
         land: Some(&world_of(features).land),
         names: Some(&names.chosen),
-        houses: None,
         moon: Some(moon_ecef(0.0)),
         planets: &planets(0.0),
         stars: Some((&a_star(), DQuat::IDENTITY)),
@@ -180,6 +184,10 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
 fn undrawn() -> Answering {
     let undrawn = |command| Answer { command, after: 0, times: u64::MAX, result: VK_SUCCESS, done: false };
     answer(&[undrawn("vkQueueSubmit"), undrawn("vkWaitForFences")])
+}
+
+fn fills_lights(features: Features) -> bool {
+    features.contains(TABLE.with(Features::AURORA))
 }
 
 /// The programs of the table, as an engine hands them to the driver when it is to draw frames.
@@ -204,7 +212,7 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
         };
         let names = a_name();
         for output in [SDR, HDR] {
-            let mut engine = engine(192, 128, output);
+            let mut engine = engine(SIZE.0, SIZE.1, output);
             engine.set_land(Some(&World::with_lines().corners)).unwrap();
             handed_over(&[&LAND[..], &LAND, &LINE].concat());
             engine.set_names(Some(&names.words)).unwrap();
@@ -224,18 +232,10 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
                 let part = [Features::LAND, Features::RIVERS, Features::BORDERS].map(|one| features.contains(one));
                 let first = features.contains(Features::NAMES) && with_names.insert((part[0], part[1] || part[2]));
                 let fills = features.contains(TABLE) && !std::mem::replace(&mut has_tables, true);
-                let before = [if first { &NAME[..] } else { &[] }, if fills { &AIR } else { &[] }];
+                // (There is one picture with northern lights and a table.)
+                let lights = fills_lights(features);
+                let before = [if first { &NAME[..] } else { &[] }, if fills { &AIR } else { &[] }, if lights { &LIGHTS } else { &[] }];
                 handed_over(&[&before.concat()[..], &[corners(features, output), name]].concat());
-            }
-            if output == SDR {
-                // Before the bare globe, which has the same programs in the pass that they stand in.
-                let (built, view) = street::in_sight((192, 128));
-                engine.set_depth(true).unwrap();
-                engine.set_houses(Some(&built.meshes)).unwrap();
-                let mut frame = frame(&names, Features::NONE, 0, output);
-                street::add_to(&mut frame, &built, &view, output);
-                engine.render(&frame).unwrap();
-                handed_over(&[&[corners(Features::NONE, output), "globe.frag, nothing on it"], &HOUSE[..]].concat());
             }
         }
         all
@@ -470,7 +470,7 @@ fn e2e_a_driver_without_costs_and_another_gpu_are_errors() {
 fn e2e_no_frame_asks_what_programs_cost() {
     let _gpu = gpu_lock();
     let (journal, _undrawn, names) = (journal::record(), undrawn(), a_name());
-    let mut engine = engine(192, 128, SDR);
+    let mut engine = engine(SIZE.0, SIZE.1, SDR);
     engine.set_land(Some(&World::with_lines().corners)).unwrap();
     engine.set_names(Some(&names.words)).unwrap();
     engine.set_stars(Some(&a_star())).unwrap();

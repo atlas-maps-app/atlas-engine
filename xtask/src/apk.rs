@@ -112,6 +112,9 @@ struct Tools {
 /// nobody has tried this.)
 const MADE_HERE: bool = cfg!(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")));
 
+/// What to do where there is no NDK. (`docs/TESTING.md` says the same, and what else it takes.)
+const NDK: &str = "install r30 (30.0.16248370), which Android Studio can do, or set ANDROID_NDK_HOME to where it is";
+
 /// Says what is not here, and what to do about it.
 fn missing(what: &str, remedy: &str, made_here: bool) -> String {
     let elsewhere = "make the package on a Mac, or on Linux on an Intel processor";
@@ -127,7 +130,7 @@ impl Tools {
     fn find() -> Result<Self, String> {
         let program = find_in_ndk("toolchains/llvm/prebuilt/*/bin", "llvm-readelf");
         let ndk = program.as_deref().and_then(Path::parent).map(PathBuf::from);
-        let ndk = ndk.ok_or_else(|| missing("Android NDK", "set ANDROID_NDK_HOME", MADE_HERE))?;
+        let ndk = ndk.ok_or_else(|| missing("Android NDK", NDK, MADE_HERE))?;
         let in_the_sdk = |folder: &str, file: &str, made_here: bool| {
             let found = sdk_roots().iter().find_map(|sdk| newest(&sdk.join(folder), file));
             let what = format!("{folder}/*/{file} of an Android SDK");
@@ -243,7 +246,8 @@ fn contents(root: &Path, manifest: Vec<u8>, library: Vec<u8>) -> Result<Vec<File
 /// The manifest as Android reads it, which is not as text.
 fn compiled(tools: &Tools, manifest: &str, parts: &Path) -> Result<Vec<u8>, String> {
     let version = env!("CARGO_PKG_VERSION");
-    // Of two versions the newer one has the larger number: 0.1.0 has 100, and 1.0.0 has 10,000.
+    // Of two versions the newer one has the larger number: 0.1.0 has 100, and 1.0.0 has 10,000. That ends at 99:
+    // 0.1.100 would have the number of 0.2.0.
     let code = version.split('.').fold(0, |code, part| code * 100 + part.parse::<u32>().unwrap_or(0));
     let text = manifest.replace("@VERSION@", version).replace("@CODE@", &code.to_string()).replace("@OLDEST@", &OLDEST.to_string());
     let [source, linked] = ["AndroidManifest.xml", "manifest.apk"].map(|name| parts.join(name));
@@ -333,8 +337,10 @@ mod tests {
 
     #[test]
     fn whoever_has_no_tools_learns_why() {
-        let said = |made_here| missing("Android NDK", "set ANDROID_NDK_HOME", made_here);
-        assert_eq!(said(true), "apk: there is no Android NDK: set ANDROID_NDK_HOME");
+        let said = |made_here| missing("Android NDK", NDK, made_here);
+        let remedy = "install r30 (30.0.16248370), which Android Studio can do, or set ANDROID_NDK_HOME to where it is";
+        assert_eq!(said(true), format!("apk: there is no Android NDK: {remedy}"));
+        assert!(fs::read_to_string(crate::root().join("docs/TESTING.md")).unwrap().contains("r30 (30.0.16248370)"));
         let here = format!("apk: there is no Android NDK: Google makes none for {} on {}", env::consts::OS, env::consts::ARCH);
         assert!(said(false).starts_with(&here), "{}", said(false));
     }

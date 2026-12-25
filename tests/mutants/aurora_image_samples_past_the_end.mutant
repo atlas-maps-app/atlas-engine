@@ -1,0 +1,16 @@
+# What fills the image goes on past the end of a ray, by a dozen samples, which lie elsewhere on the
+# line that the ray is a part of. (One that is a part of a step past the end is seen by nobody but a
+# viewer among the curtains, and no test looks at them from there.)
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_is_what_many_rays_see
+--- find
+samples + 1.0) {
+                                break;
+                            }
+                            s = min(float(i) / samples, 1.0);
+--- replace
+samples + 12.0) {
+                                break;
+                            }
+                            s = float(i) / samples;
+--- end

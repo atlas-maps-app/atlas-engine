@@ -345,12 +345,17 @@ fn e2e_window_at_rest_has_all_of_the_relief() {
     // (No tier is given: the program chooses. It begins with 2, and a picture at rest has 3. The first one is as in motion, for
     // it is there sooner. That of a rest would be the same, for out of a table the air is, and is not drawn: each time the
     // second picture is what the key does.)
+    //
+    // The last picture of tiles that the key has brought is as in motion, too, and as good as the program has found out by
+    // then that it can be: 3 as a rule, and still 2 on a machine that is busy. It was 3 for certain as long as the best one
+    // followed, and this went on asking for that until a whole check in which much else was going on.
     let Some((out, complaint)) = fly("rest", &shipped_heights(), &["--no-land"], &pressed(&["j", "j", "g", "j"]), "") else { return };
     assert!(complaint.is_empty(), "{complaint}");
     // All of them and then none; none and then all of them; and twice the one that is on show, and another.
     let [come, come_again, still @ ..] = &rests(&out)[..] else { panic!("{out}") };
     assert!([come, come_again].iter().all(|times| ALL_HAVE_COME.contains(&times[0])), "{out}");
-    assert_eq!([&come[1..], &come_again[1..]], [[2, 3]; 2], "{out}");
+    assert_eq!((&come[1..], come_again[1]), (&[2, 3][..], 2), "{out}");
+    assert!([2, 3].contains(&come_again[2]), "{out}");
     assert_eq!(still, [[2, 2, 3]; 2], "{out}");
 }
 
@@ -365,7 +370,9 @@ fn e2e_window_at_rest_shows_relief_that_comes_late() {
     let Some((out, complaint)) = flown else { return };
     assert!(complaint.starts_with("no relief: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     let [come, still] = rests(&out)[..] else { panic!("{out}") };
-    assert!(ALL_HAVE_COME.contains(&come[0]) && [come[1], come[2]] == [2, 3] && still == [2, 2, 3], "begun without memory for them: {out}");
+    // (The last one is 2 or 3 for the reason given above.)
+    let all_come = ALL_HAVE_COME.contains(&come[0]) && come[1] == 2 && [2, 3].contains(&come[2]);
+    assert!(all_come && still == [2, 2, 3], "begun without memory for them: {out}");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

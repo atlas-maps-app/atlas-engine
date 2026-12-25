@@ -28,7 +28,6 @@ use e2e::land::World;
 use e2e::names::Named;
 use e2e::relief::Relief;
 use e2e::sky::shipped as shipped_stars;
-use e2e::street::{file_of, village};
 use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, vulkan_library};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -42,6 +41,8 @@ const TIME: f64 = 1.75e9;
 /// Long enough for whatever has to happen, on a machine that others use too: so many looks, a
 /// millisecond or more apart. (If all of this has to stand still for a while, that does not count.)
 const LOOKS: u32 = 30_000;
+/// The same for 600 pictures. They come as the display takes them, and thirty in a second are 20 s for all.
+const FOR_600_PICTURES: u32 = 4 * LOOKS;
 /// Long enough for something that must not happen to happen.
 const A_MOMENT: Duration = Duration::from_millis(100);
 
@@ -54,6 +55,19 @@ fn steady_clock() -> u64 {
 fn thrown() -> Vec<Input> {
     let mut alone = Alone::new(UPRIGHT);
     vec![alone.down(0, -20.0, 0.0), alone.after(0.02).moved(&[(0, 0.0, 0.0)]), alone.after(0.02).up(0, 20.0, 0.0)]
+}
+
+/// The globe turns until this is so, however slow the machine is. (Thrown once it is at rest after two and a half seconds.)
+fn turns_until(activity: &Activity<'_>, what: &str, done: impl Fn() -> bool) {
+    let mut looks = 0;
+    while !done() {
+        if looks % 500 == 0 {
+            activity.inputs(thrown());
+        }
+        looks += 1;
+        assert!(looks < LOOKS, "it does not come to this: {what}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// This process is on Android from now on, as far as Vulkan is concerned. Every test begins with
@@ -75,10 +89,15 @@ struct Stage {
 }
 
 fn within(what: &str, done: impl Fn() -> bool) {
+    within_looks(LOOKS, what, done);
+}
+
+/// The same with another number of looks, for what takes long wherever it happens.
+fn within_looks(most: u32, what: &str, done: impl Fn() -> bool) {
     let mut looks = 0;
     while !done() {
         looks += 1;
-        assert!(looks < LOOKS, "it does not come to this: {what}");
+        assert!(looks < most, "it does not come to this: {what}");
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -288,8 +307,7 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene =
-            Scene { sky, land: self.land, names: self.names, houses: None, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -581,6 +599,36 @@ fn e2e_on_android_a_dense_display_enlarges_the_picture() {
         assert_eq!(stage.said(&size), 1, "{:#?}", stage.phone.log());
         stage.end(&activity);
     }
+}
+
+/// Such a phone is turned while the program runs, a finger drags on it, and people go away and come back. Each time the
+/// picture has as many pixels as before, and the ground stays under the finger.
+#[test]
+fn e2e_on_android_a_dense_display_is_turned_meanwhile() {
+    let _gpu = on_android();
+    let shape = |width, height| Shape { width, height, turns: 0 };
+    let (window, drawn, density) = (shape(1200, 1300), shape(1080, 1170), 3.15);
+    let mut beside = Beside::new();
+    let mut picture = |alone: &Alone| {
+        let view = View { density: alone.density as f32, ..seen_from(alone.camera, alone.shape, TIME) };
+        beside.draw(&view, TIME, Sky::default(), with_a_sky(Features::ALL), 0).stretched()
+    };
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither".into();
+    let stage = Stage { phone: Phone::new(&Model { options, dots: 560, ..Model::default() }) };
+    let activity = stage.launch();
+    activity.open(window);
+    stage.shows(&activity, &picture(&Alone { window, density, ..Alone::new(drawn) }));
+    let (window, drawn) = (window.turned(), drawn.turned());
+    activity.reshape(window);
+    let mut alone = Alone { window, density, ..Alone::new(drawn) };
+    stage.shows(&activity, &picture(&alone));
+    activity.inputs(vec![alone.down(0, -50.0, -40.0), alone.after(0.1).moved(&[(0, 60.0, 80.0)])]);
+    stage.shows(&activity, &picture(&alone));
+    activity.input(alone.after(1.0).up(0, 60.0, 80.0));
+    activity.leave();
+    activity.come_back(window);
+    stage.shows(&activity, &picture(&alone));
+    stage.end(&activity);
 }
 
 /// While a program is busy fingers go down, move, move again and are up, and it finds all of that at once. People see
@@ -1422,6 +1470,10 @@ fn e2e_on_android_10_has_no_reason_to_complain() {
         let limits: Vec<u64> = asks.filter_map(|line| line.split(", ").nth(2)?.parse().ok()).collect();
         assert!(!limits.is_empty(), "{lines:#?}");
         assert!(limits.iter().all(|limit| if limited { *limit <= 2_000_000_000 } else { *limit == u64::MAX }), "level {level}: {limits:?}");
+        // Nor is its display asked when it has shown a picture. If it was, Android 10 would call a window that is none as soon
+        // as a swapchain goes that another one has replaced.
+        let asked = lines.iter().any(|line| line.starts_with("vkGetPastPresentationTimingGOOGLE("));
+        assert_eq!(asked, limited, "level {level}: {lines:#?}");
         stage.end(&activity);
     }
 }
@@ -1475,7 +1527,7 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
         let before = counts();
         stage.lets_time_fly(&activity);
         // (One tier more takes 30 pictures. If this machine stands still it takes more.)
-        within("pictures, and lines about them", || {
+        within_looks(FOR_600_PICTURES, "pictures, and lines about them", || {
             let pictures = calls(&before, "vkQueuePresentKHR");
             stage.tiers().len() > 2 && (pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last)))
         });
@@ -1734,7 +1786,8 @@ fn e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was() {
 }
 
 /// Before a picture the program waits for a quarter of a second at the most. The best one takes a weak phone longer. That
-/// is no GPU that hangs, and whoever leaves just then gets all of its memory back.
+/// is no GPU that hangs, and whoever leaves just then gets all of its memory back. Here somebody has pressed the key for
+/// that before the program begins to wait, so nothing comes between this wait and its end.
 #[test]
 fn e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs() {
     let _gpu = on_android();
@@ -1746,11 +1799,15 @@ fn e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs() {
     stage.shows(&activity, &beside.picture(alone.camera, UPRIGHT));
     stage.rests();
     activity.input(alone.down(0, -5.0, -4.0));
-    let (before, journal) = (counts(), journal::record());
-    let takes_long = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 1, result: VK_TIMEOUT, done: false }]);
+    let (before, journal, images) = (counts(), journal::record(), vulkan::ration(0));
     activity.input(alone.after(0.1).moved(&[(0, 6.0, 8.0)]));
-    within("it has waited in vain", || takes_long.given() == 1);
-    assert_eq!(calls(&before, "vkQueuePresentKHR"), 1, "the wait is one after a picture");
+    within("it is in the middle of a picture", vulkan::somebody_waits);
+    let takes_long = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 1, result: VK_TIMEOUT, done: false }]);
+    let code = code_from_key(Key::Escape);
+    activity.input(Input::Key { code, action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
+    images.more(1);
+    within("it wants to end", || activity.life().finishing);
+    assert_eq!((takes_long.given(), calls(&before, "vkQueuePresentKHR")), (1, 1), "the wait is one after a picture");
     drop(takes_long);
     stage.end(&activity);
     assert!(journal.take().iter().any(|line| line.starts_with("vkDestroyDevice(")), "all of it stays behind");
@@ -1774,10 +1831,8 @@ fn e2e_on_android_pictures_do_not_queue_up_for_the_display() {
         activity.open(UPRIGHT);
         within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
         stage.rests();
-        // The globe is thrown, and glides on for some seconds.
-        activity.inputs(thrown());
         let before = display.given().len();
-        within("it glides on", || {
+        turns_until(&activity, "many pictures", || {
             // (There is always news from the system. The program looks at it when it is time to.)
             stage.phone.set_refresh_rate(30.0);
             display.given().len() > before + 40
@@ -1806,13 +1861,15 @@ fn e2e_on_android_the_log_says_how_late_a_picture_is_seen() {
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
     stage.rests();
+    // The display tells of a picture when four have come after it. So after some of them it is about one of a globe that turns.
+    let first = display.given().len();
+    turns_until(&activity, "some pictures", || display.given().len() > first + 9);
     let before = stage.phone.log().len();
-    activity.inputs(thrown());
     let said = || -> Vec<f64> {
         let after = |line: &String| line.split_once("  seen after ")?.1.strip_suffix(" ms")?.parse().ok();
         stage.phone.log()[before..].iter().filter_map(after).collect()
     };
-    within("it says so a few times", || said().len() > 3);
+    turns_until(&activity, "it says so a few times", || said().len() > 3);
     // Each time it speaks of a picture that the display has shown. The input is newer than the picture before that one, and
     // the processor had yet to do all of its work.
     let given = display.given();
@@ -1824,6 +1881,65 @@ fn e2e_on_android_the_log_says_how_late_a_picture_is_seen() {
         assert!(given.windows(2).any(|pair| of(pair).contains(&time)), "{time} ms, of {given:?}");
     }
     drop((slow, display));
+    stage.end(&activity);
+}
+
+/// The system keeps what a finger does for a while before the program gets it. A picture is as much older then, and the log
+/// says so, for with each event comes when it was. But some times cannot be right: one that has not come yet, none at all, and one
+/// so long ago that nobody can have waited since. Then the log counts from when the program looked.
+#[test]
+fn e2e_on_android_the_log_counts_from_when_the_finger_was_there() {
+    const SECOND: i64 = 1_000_000_000;
+    const KEPT: i64 = 7 * SECOND / 10;
+    /// What the system says of an event that comes now.
+    type Says = fn(i64) -> i64;
+    let _gpu = on_android();
+    let stage = Stage { phone: Phone::new(&Model { refresh_rate: 50.0, options: STILL.into(), ..Model::default() }) };
+    let display = vulkan::refreshing(Duration::from_millis(20), steady_clock);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
+    let mut fingers = Fingers::default();
+    activity.input(fingers.down(0, 45.0, 80.0));
+    // And how much older a picture is than the program's look then.
+    let cases: [(i64, Says); 4] = [(KEPT, |now| now - KEPT), (0, |now| now + 10 * SECOND), (0, |_| 0), (0, |now| now - 10 * SECOND)];
+    for (case, (older, says)) in cases.iter().enumerate() {
+        let (first, mut before, mut longest) = (display.given().len(), steady_clock() as i64, 0);
+        let (mut from, mut said) = (None, Vec::new());
+        for look in 0..LOOKS {
+            // The finger goes round and round.
+            let (x, y) = (0.1 * look as f32).sin_cos();
+            let (mut event, now) = (fingers.moved(&[(0, 45.0 + 20.0 * x, 80.0 + 20.0 * y)]), steady_clock() as i64);
+            let Input::Motion { time, .. } = &mut event else { unreachable!() };
+            *time = says(now);
+            activity.input(event);
+            (before, longest) = (now, longest.max(now - before));
+            std::thread::sleep(Duration::from_millis(4));
+            // The display tells of a picture when four have come after it. So after some of them it is about these events.
+            let is_so = display.given().len() > first + 9;
+            let log = stage.phone.log();
+            if from.is_none() && is_so {
+                from = Some(log.len());
+            }
+            let after = |line: &String| line.split_once("  seen after ")?.1.strip_suffix(" ms")?.parse::<f64>().ok();
+            said = log[from.unwrap_or(log.len())..].iter().filter_map(after).collect();
+            if said.len() > 1 {
+                break;
+            }
+        }
+        assert!(said.len() > 1, "case {case}: the log does not say so twice");
+        // The program has looked after the picture before was given to the display, and before this one was. Then the last event was
+        // no older than what lies between three of them.
+        let given = display.given();
+        let of = |pair: &[vulkan::Given]| {
+            let ms = |from: u64, more: i64| (pair[1].seen as i64 - from as i64 + more) as f64 * 1.0e-6;
+            ms(pair[1].done, *older) - 0.5..=ms(pair[0].done, older + if *older > 0 { 2 * longest } else { 0 }) + 0.5
+        };
+        for time in said {
+            assert!(given[first..].windows(2).any(|pair| of(pair).contains(&time)), "case {case}: {time} ms, of {given:?}");
+        }
+    }
+    drop(display);
     stage.end(&activity);
 }
 
@@ -1879,43 +1995,6 @@ fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     }
     assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
     stage.end(&activity);
-}
-
-/// Nor for the first building in sight, though it takes other programs than a picture without one: they are there before
-/// the first picture, for a flight as a phone begins it and for a rest. Here somebody flies north from 5.7 km away, and
-/// buildings are drawn from 5 km on. With the air out of a table, as the program begins, a flight and a rest have the same
-/// program. Without one they have two.
-#[test]
-fn e2e_on_android_no_program_is_made_for_the_first_building() {
-    const DRAWN: &str = "vkCmdDrawIndexed";
-    let _gpu = on_android();
-    // (A GPU that does not say how long it takes: so no other quality is tried in flight.)
-    let _clock = change_reports(|report| {
-        if let Report::Device(device) = report {
-            device.limits.timestampPeriod = 0.0;
-        }
-    });
-    let map = village(atlas_geo::Place::from_degrees(47.0, 8.0).expect("a place"), 3);
-    let file: Arc<[u8]> = file_of(&map).into();
-    for air in ["", " --no-air-table"] {
-        // (A phone takes 91 characters of them.)
-        let options = format!("--time 1.75e9 --buildings village --lat 46.9487 --lon 8 --alt 300 --pitch -5{air}");
-        let stage = Stage::with(&options, vec![Packed { name: "village", bytes: file.clone(), breaks_after: None }]);
-        let (begun, activity) = (counts(), stage.launch());
-        activity.open(UPRIGHT);
-        within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
-        stage.rests();
-        assert_eq!(calls(&begun, DRAWN), 0, "they are in sight already");
-        let far = counts();
-        let keys =
-            |action| [Key::W, Key::Shift].map(|key| Input::Key { code: code_from_key(key), action, repeats: 0, keyboard_first: false });
-        activity.inputs(keys(ndk::AKEY_EVENT_ACTION_DOWN).into());
-        within("the first building", || calls(&far, DRAWN) > 0);
-        activity.inputs(keys(ndk::AKEY_EVENT_ACTION_UP).into());
-        stage.rests();
-        assert_eq!(calls(&far, "vkCreateGraphicsPipelines"), 0, "programs were made for it{air}: {:#?}", stage.phone.log());
-        stage.end(&activity);
-    }
 }
 
 /// Nor is one made when a finger has brought something new into sight and leaves: the next stroke would have to wait for it.
@@ -1987,7 +2066,7 @@ fn e2e_on_android_quality_follows_the_display() {
     for (rate, tier) in [(60.0, 1), (30.0, 4), (120.0, 1)] {
         stage.phone.set_refresh_rate(rate);
         let (before, lines) = (counts(), stage.tiers().len());
-        within("pictures, and lines about them", || {
+        within_looks(FOR_600_PICTURES, "pictures, and lines about them", || {
             let pictures = calls(&before, "vkQueuePresentKHR");
             stage.tiers().len() > lines + 2 && (pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier)))
         });

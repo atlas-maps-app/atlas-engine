@@ -1,0 +1,8 @@
+# The system keeps what a finger does for a while. Whoever counts from when the program looked does not see that.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_counts_from_when_the_finger_was_there
+--- find
+            let input = touched.into_iter().fold(last, when);
+--- replace
+            let (input, _) = (last, touched.into_iter().fold(last, when));
+--- end

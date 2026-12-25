@@ -1,8 +1,0 @@
-# A ray that has gone into a house stays there, also where it comes out of a roof and goes into the next one.
-file: tests/e2e/src/eye.rs
-killed-by: -p e2e --test eye e2e_a_mesh_is_where_an_eye_sees_the_house
---- find
-is_in = is_in && below <= 0.0 && end[2] >= self.bottom;
---- replace
-is_in &= end[2] >= self.bottom;
---- end

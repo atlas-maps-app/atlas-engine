@@ -1,0 +1,8 @@
+# The rays for the image go through the corners of its texels, and pixels take them for the middles.
+file: shaders/globe.vert
+killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_is_what_many_rays_see
+--- find
+v_picture = vec4(middle + 0.5, 1.0 / middle);
+--- replace
+v_picture = vec4(middle, 1.0 / middle);
+--- end

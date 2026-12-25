@@ -651,7 +651,9 @@ And one looked at edges that are raised for somebody far away in a way of their 
 
 ## Known flaws
 
-- **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
+- **What it costs on a GPU is not known.** Two phones have run the program, in an older
+  version, and their logs do not tell the parts apart ([phones](../PHONES.md#what-the-first-phone-said)).
+  What is said about costs is from a driver that runs on the CPU.
 - **On Mali the most of all edges may have to be worked out by a program.** Mesa's driver for
   these GPUs says that their hardware [only adds and
   subtracts](https://github.com/chaotic-cx/mesa-mirror/blob/main/src/panfrost/lib/pan_blend.c),

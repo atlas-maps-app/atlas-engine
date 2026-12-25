@@ -1,0 +1,8 @@
+# Whoever has never made a package for Android learns only which variable to set, and not to what.
+file: xtask/src/apk.rs
+killed-by: -p xtask whoever_has_no_tools_learns_why
+--- find
+const NDK: &str = "install r30 (30.0.16248370), which Android Studio can do, or set ANDROID_NDK_HOME to where it is";
+--- replace
+const NDK: &str = "set ANDROID_NDK_HOME";
+--- end

@@ -124,10 +124,9 @@ unchanged; which of the two an engine does is fixed when it is created
   its slot has succeeded, so a timeout cannot make a later frame skip the
   wait that protects an evicted pipeline.
 - **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
-  packet), `SurfaceLost`, `TargetTooLarge`, `NoTarget` and `NoDepth` leave the engine
+  packet), `SurfaceLost`, `TargetTooLarge` and `NoTarget` leave the engine
   usable. (`NoTarget`: something of the target's size could not be made. If that is only
-  the mask of [the land](land.md), frames without that are drawn all the same. `NoDepth`: it was
-  what a frame takes in which [something stands](depth.md), and all others are drawn.) Any
+  the mask of [the land](land.md), frames without that are drawn all the same.) Any
   other error is final: later calls return `GpuError::Failed`, and
   dropping the engine still releases everything, unless waiting for the GPU
   fails: then everything is left behind rather than destroyed while in use.
@@ -244,13 +243,13 @@ it names.
 
 - **One kind of window.** The Metal path has presented to real windows on
   macOS, through the CPU driver (`docs/parts/window.md`). The Android path has
-  run on one phone, once and in an older version, and else against a stand-in
+  run on two phones, in an older version, and else against a stand-in
   for Android ([android](android.md)).
 - **HDR surfaces are untested.** SwiftShader has no
   `VK_EXT_swapchain_colorspace`. The tests play a surface that offers HDR10 and
   scRGB and check that format, colour space and output are chosen together and
   reach the driver, not what a display makes of the pixels.
-- **Hardly a real GPU.** One phone has shown frames in turn, with an older version
+- **Hardly a real GPU.** Two phones have shown frames in turn, with an older version
   ([phones](../PHONES.md#what-the-first-phone-said)). Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
   benefit of two frames in flight are unmeasured. What a phone's driver
   answers is known from documentation and played by the tests.

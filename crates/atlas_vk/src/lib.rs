@@ -477,10 +477,8 @@ vk_consts! {
     VK_CULL_MODE_BACK_BIT: u32 = 0x2;
     VK_FRONT_FACE_COUNTER_CLOCKWISE: u32 = 0;
     VK_FRONT_FACE_CLOCKWISE: u32 = 1;
-    VK_INDEX_TYPE_UINT16: u32 = 0;
 
     VK_COMPARE_OP_NOT_EQUAL: u32 = 5;
-    VK_COMPARE_OP_GREATER_OR_EQUAL: u32 = 6;
     VK_COMPARE_OP_ALWAYS: u32 = 7;
     VK_STENCIL_OP_KEEP: u32 = 0;
     VK_STENCIL_OP_REPLACE: u32 = 2;
@@ -1050,8 +1048,6 @@ vk_fns! {
         vkUpdateDescriptorSets: fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const VkCopyDescriptorSet);
         vkCmdBindDescriptorSets: fn(VkCommandBuffer, u32, VkPipelineLayout, u32, u32, *const VkDescriptorSet, u32, *const u32);
         vkCmdNextSubpass: fn(VkCommandBuffer, u32);
-        vkCmdBindIndexBuffer: fn(VkCommandBuffer, VkBuffer, VkDeviceSize, u32);
-        vkCmdDrawIndexed: fn(VkCommandBuffer, u32, u32, u32, i32, u32);
     }
 }
 

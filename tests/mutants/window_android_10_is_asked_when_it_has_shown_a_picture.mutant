@@ -1,0 +1,9 @@
+# Android 10 is asked, too, when it has shown a picture. From then on it calls a window through a null pointer when a
+# swapchain goes that another one has replaced.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_10_has_no_reason_to_complain
+--- find
+        if self.is_android_10() { source.not_asked() } else { source }
+--- replace
+        source
+--- end

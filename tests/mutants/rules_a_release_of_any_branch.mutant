@@ -1,0 +1,8 @@
+# Whatever branch somebody chooses on the page of the workflow is published, also one for a trial.
+file: .github/workflows/release.yml
+killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
+--- find
+          test "$GITHUB_REF" = refs/heads/main || { echo "a release is made of main only"; exit 1; }
+--- replace
+          echo "$GITHUB_REF"
+--- end

@@ -1,9 +1,0 @@
-# Buildings are drawn for the picture as people see it, and not for the image, which is turned where a display is. There they
-# lie on their side.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test turned e2e_a_turned_display_has_the_same_buildings
---- find
-        houses.emit(frame, image, moon, features, settings.output);
---- replace
-        houses.emit(frame, view, moon, features, settings.output);
---- end

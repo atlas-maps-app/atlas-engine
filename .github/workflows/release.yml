@@ -1,6 +1,6 @@
 # Programs for others. It makes them on GitHub's machines, tries each one there, and publishes them as
-# a release. Nothing starts it but somebody of the project, by hand, and it takes only a commit of which
-# `tests.yml` has passed. `docs/RELEASES.md` says how, and what is in a release.
+# a release. Nothing starts it but somebody of the project, by hand, and it takes only a commit on `main` of
+# which `tests.yml` has passed there. `docs/RELEASES.md` says how, and what is in a release.
 #
 # What makes the programs may do nothing to the repository. The last job may add a release. It
 # makes nothing itself, and starts no program of this repository. `tests/e2e/tests/rules.rs` holds this file to that.
@@ -25,11 +25,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "a release is made of main only"; exit 1; }
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
           test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
           there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
           test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
-          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
+          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
           test "$passed" -gt 0 || { echo "the tests of $GITHUB_SHA have not passed, or not yet"; exit 1; }
 
   programs:
@@ -113,6 +114,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
-          sha256sum files/*
-          test "$(ls files | grep -c "^atlas-$version-")" -eq 4 || { echo "not four files"; exit 1; }
-          gh release create "v$version" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "docs/releases/$version.md"
+          there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
+          test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
+          set -- "atlas-$version-android-arm64.apk" "atlas-$version-linux-aarch64.tar.gz" "atlas-$version-linux-x86_64.tar.gz" "atlas-$version-macos-aarch64.tar.gz"
+          test "$(ls -A files)" = "$(printf '%s\n' "$@")" || { echo "not these four files: $*"; exit 1; }
+          cd files
+          sha256sum "$@"
+          gh release create "v$version" "$@" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "../docs/releases/$version.md"
