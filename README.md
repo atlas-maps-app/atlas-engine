@@ -68,16 +68,17 @@ before relying on anything.
 - **[A window to fly in](docs/parts/window.md)** (macOS on Apple silicon so far), from orbit down to two metres
   above the ground. A frame is drawn only when it would differ from the one on show, so at rest the program
   sleeps. In motion the quality follows the time that the GPU needs, and the exposure follows the light as eyes do.
-- **[A package for Android phones](docs/parts/android.md)**, without Gradle and without a line of Java, that **has
-  never run on a phone**. It is tested against a stand-in for Android.
+- **[A package for Android phones](docs/parts/android.md)**, without Gradle and without a line of Java. **One phone has
+  run it so far**, and [what that said](docs/PHONES.md#what-the-first-phone-said) is being mended. It is tested against
+  a stand-in for Android.
 - **[Frames with a budget](docs/parts/frame.md)**: one draw and 80 bytes for the globe. A steady frame allocates
   nothing and creates nothing, which is counted at the driver. The code of a part that is off is cut out of the
   GPU program before the driver sees it, and what is left has [a limit](docs/parts/spirv.md).
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
-  518 field types, 95 function signatures. The release binary has about 452 KB on a Mac (`ci` refuses one over
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 925 layouts and constants,
+  529 field types, 96 function signatures. The release binary has about 452 KB on a Mac (`ci` refuses one over
   453 KB).
 
 **The data**
@@ -97,8 +98,8 @@ before relying on anything.
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1675 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3499 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1689 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3535 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -151,7 +152,7 @@ in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing
 | run them several files at a time: `cargo run -p xtask -- tests` | the same | less |
 | see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt, clippy and [tools for Android](docs/TESTING.md#what-ci-needs) | half an hour |
 | see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
-| see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | nobody has done it yet |
+| see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | two phones have shown it yet |
 
 (The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
 command, until it is told `setopt interactive_comments`.)

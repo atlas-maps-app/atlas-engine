@@ -47,6 +47,7 @@ pub mod surface;
 
 use air::AirLayer;
 use alloc::{string::String, vec::Vec};
+use atlas_frame::queue::Queue;
 use atlas_frame::{
     DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
 };
@@ -72,7 +73,7 @@ use relief::ReliefLayer;
 use stars::StarLayer;
 use surface::Turn;
 
-pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource};
+pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource, size_at_most};
 /// Counts of every Vulkan command issued so far (tests only; see
 /// `atlas_vk::trace`).
 #[cfg(feature = "trace")]
@@ -360,10 +361,12 @@ struct FrameSlot {
     acquired: VkSemaphore,
     /// The fence was handed to a submission and not waited for since.
     pending: bool,
+    /// On a phone: the number of the picture ([`Queue::given`]).
+    picture: u32,
 }
 
 impl FrameSlot {
-    const NULL: Self = Self { cmd: VkCommandBuffer::NULL, fence: VkFence::NULL, acquired: VkSemaphore::NULL, pending: false };
+    const NULL: Self = Self { cmd: VkCommandBuffer::NULL, fence: VkFence::NULL, acquired: VkSemaphore::NULL, pending: false, picture: 0 };
 }
 
 /// Who may touch the readback buffer.
@@ -420,6 +423,8 @@ struct PresentState {
     w: SwapchainFns,
     /// See [`turns`](Self::turns).
     turns: bool,
+    /// [`SurfaceSource::most_across`], where a surface turns.
+    most_across: u32,
     /// What the application asked for, to choose again for another surface.
     wanted: (OutputMode, bool),
     surface_format: VkSurfaceFormatKHR,
@@ -549,6 +554,8 @@ pub struct Engine {
     layout: VkPipelineLayout,
     pool: VkCommandPool,
     slots: [FrameSlot; FRAMES_IN_FLIGHT],
+    /// On a phone: the frames that wait for its display.
+    queue: Queue,
     pipelines: [Option<CachedPipeline>; MAX_PIPELINES],
     /// Evicted pipelines and the frame that evicted them.
     retired: [(VkPipeline, u64); MAX_RETIRED],
@@ -605,6 +612,7 @@ impl Engine {
             layout: VkPipelineLayout::NULL,
             pool: VkCommandPool::NULL,
             slots: [FrameSlot::NULL; FRAMES_IN_FLIGHT],
+            queue: Queue::default(),
             pipelines: [None; MAX_PIPELINES],
             retired: [(VkPipeline::NULL, 0); MAX_RETIRED],
             retired_len: 0,
@@ -644,6 +652,7 @@ impl Engine {
                 Some(PresentState {
                     w: *e.gpu.swapchain_fns().expect("a Gpu with a surface has the swapchain commands"),
                     turns: source.turns(),
+                    most_across: if surface::TURNS { source.most_across() } else { u32::MAX },
                     wanted,
                     surface_format: choice.format,
                     present_mode,
@@ -708,8 +717,9 @@ impl Engine {
     /// has no area (a minimised window) or was taken away.
     ///
     /// It is the size that people see. Where a display can be turned, a frame has to be built for
-    /// its [`turn`](Self::turn) as well. With some old drivers of phones it is a little less than
-    /// that of the window, and the system stretches what is drawn ([`surface::size_for_driver`]).
+    /// its [`turn`](Self::turn) as well. On a phone it may be less than that of the window, and the system stretches
+    /// what is drawn: if the surface wants no more pixels ([`SurfaceSource::at_most`]), and a little with some
+    /// old drivers ([`surface::size_for_driver`]).
     #[inline]
     pub fn size(&self) -> (u32, u32) {
         self.turn.size((self.width, self.height))
@@ -862,7 +872,7 @@ impl Engine {
     pub fn attach_surface(&mut self, source: SurfaceSource) -> Result<(), GpuError> {
         self.detach_surface()?;
         self.gpu.create_surface(source)?;
-        let taken = self.take_surface();
+        let taken = self.take_surface(source.most_across());
         if taken.is_err() {
             // Nothing else can be shown in its window for as long as it is there.
             // SAFETY: no swapchain of it has been made yet.
@@ -871,9 +881,12 @@ impl Engine {
         taken
     }
 
-    /// Makes what is to be drawn with fit a surface that is new.
-    fn take_surface(&mut self) -> Result<(), GpuError> {
+    /// Makes what is to be drawn with fit a surface that is new, whose pictures have so many pixels across at the most.
+    fn take_surface(&mut self, most_across: u32) -> Result<(), GpuError> {
         let Target::Present(p) = &mut self.target else { return Err(GpuError::NoTarget) };
+        if surface::TURNS {
+            p.most_across = most_across;
+        }
         let (choice, present_mode) = choose_for_surface(&self.gpu, p.wanted)?;
         (p.surface_format, p.present_mode) = (choice.format, present_mode);
         if choice.format.format != self.format || self.render_pass.is_null() {
@@ -1796,6 +1809,108 @@ impl Engine {
         Ok(stats)
     }
 
+    /// Waits until the GPU is nearly done with what it was given. Whoever draws one frame after the other and shows
+    /// in each where a finger is calls this between two, and looks at the finger then. For a frame that is built
+    /// first waits for those before it, and is as old as that when it is seen.
+    ///
+    /// Returns how much longer to wait, so that no more than one finished frame waits for the display when the next
+    /// is begun ([`Queue`]). `refresh` is how long the display shows each at the least. If nobody knows, or if there is no
+    /// display that this holds for (only phones have one), it is no time.
+    ///
+    /// `input` is when the finger was where the last frame shows it, as far as the caller knows
+    /// ([`seen_after`](Self::seen_after)).
+    ///
+    /// `ahead` is the time that the caller needs from here until the next frame is with the GPU: so long before the
+    /// last one should be done this returns, and the GPU goes on without a gap. How long a frame takes it is said by
+    /// the newest one that is known ([`FrameStats::gpu_ns`]). `None` waits until the last one is done.
+    ///
+    /// It never takes longer than an eighth of the limit of a frame ([`set_frame_timeout`](Self::set_frame_timeout)), and that this
+    /// was not enough is no error: the next frame waits on.
+    pub fn catch_up(&mut self, input: Instant, ahead: Option<Duration>, refresh: Option<Duration>) -> Result<Duration, GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        let longest = self.timeout_ns / 8;
+        self.deadline = Instant::now().checked_add(Duration::from_nanos(longest));
+        // The next frame has to wait for this one anyway. When it is done the GPU goes on with the last one.
+        let slot = ((self.frame_index + 1) % FRAMES_IN_FLIGHT as u64) as usize;
+        let FrameSlot { pending, picture, .. } = self.slots[slot];
+        let on_a_phone = matches!(&self.target, Target::Present(p) if p.turns());
+        if on_a_phone {
+            self.queue.shows(input.nanoseconds());
+        }
+        let mut taken = 0;
+        let result = match self.wait_slot(slot, &mut 0) {
+            Ok(()) => {
+                if on_a_phone {
+                    let refresh = refresh.map_or(0, |refresh| refresh.as_nanos() as u64);
+                    self.ask_the_display(refresh);
+                    if pending && refresh > 0 {
+                        let took = self.timing.as_ref().and_then(|t| t.newest_ns).unwrap_or(0);
+                        taken = self.queue.done(picture, Instant::now().nanoseconds(), took, refresh);
+                    }
+                }
+                self.wait_for_last(ahead)
+            }
+            Err(GpuError::Timeout) => {
+                self.in_vain = false;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        };
+        self.failed |= result.is_err();
+        result.map(|()| Duration::from_nanos(taken.saturating_sub(Instant::now().nanoseconds()).min(longest)))
+    }
+
+    /// Asks the display when it has shown pictures, if it is one that tells. (That is some pictures late.)
+    fn ask_the_display(&mut self, refresh: u64) {
+        let (Some(fns), Target::Present(p)) = (self.gpu.display_timing_fns(), &self.target) else { return };
+        let (ask, device, swapchain) = (fns.vkGetPastPresentationTimingGOOGLE, self.gpu.device(), p.swapchain);
+        if swapchain.is_null() {
+            return;
+        }
+        let mut pictures = [VkPastPresentationTimingGOOGLE::zeroed(); 10];
+        let mut count = 0;
+        // SAFETY: the engine's live swapchain, and room for as many as it says.
+        let result = unsafe {
+            // (Android looks for news when it is asked how many there are. Version 10 does so only then.)
+            let result = ask(device, swapchain, &mut count, core::ptr::null_mut());
+            count = count.min(pictures.len() as u32);
+            if result == VK_SUCCESS && count > 0 { ask(device, swapchain, &mut count, pictures.as_mut_ptr()) } else { VK_NOT_READY }
+        };
+        if result != VK_SUCCESS && result != VK_INCOMPLETE {
+            return; // If something is wrong the next frame finds out.
+        }
+        let now = Instant::now().nanoseconds();
+        for told in pictures.iter().take(count as usize).filter(|told| (1..=now).contains(&told.actualPresentTime)) {
+            // (A margin that is less than nothing looks like very much.)
+            let (seen, early, margin) = (told.actualPresentTime, told.earliestPresentTime, told.presentMargin as i64);
+            self.queue.told(told.presentID, seen, early, margin, refresh);
+        }
+    }
+
+    /// How long after its input a frame was seen, if the display tells: the last one that it has told of, which is some frames
+    /// ago. `None` but on phones, and before [`catch_up`](Self::catch_up) was called after some frames.
+    pub fn seen_after(&self) -> Option<Duration> {
+        if surface::TURNS { self.queue.seen_after().map(Duration::from_nanos) } else { None }
+    }
+
+    /// The last part of [`catch_up`](Self::catch_up). The slot of that frame stays as it is.
+    fn wait_for_last(&mut self, ahead: Option<Duration>) -> Result<(), GpuError> {
+        let slot = self.slots[(self.frame_index % FRAMES_IN_FLIGHT as u64) as usize];
+        let takes = self.timing.as_ref().and_then(|t| t.newest_ns).unwrap_or(0);
+        let enough = ahead.map_or(u64::MAX, |ahead| takes.saturating_sub(ahead.as_nanos() as u64));
+        let limit = enough.min(self.patience());
+        if !slot.pending || limit == 0 {
+            return Ok(());
+        }
+        // SAFETY: the fence is the slot's live fence and was given to a submission.
+        match unsafe { (self.gpu.fns().vkWaitForFences)(self.gpu.device(), 1, &slot.fence, VK_TRUE, limit) } {
+            VK_SUCCESS | VK_TIMEOUT => Ok(()),
+            result => Err(GpuError::Vk { call: "vkWaitForFences", result }),
+        }
+    }
+
     fn render_offscreen(&mut self, frame: &Frame, stats: &mut FrameStats, blocked_ns: &mut u64) -> Result<(), GpuError> {
         if (frame.target.width, frame.target.height) != (self.width, self.height) {
             return Err(GpuError::FrameMismatch);
@@ -2012,6 +2127,9 @@ impl Engine {
                 pSignalSemaphores: &rendered,
                 ..VkSubmitInfo::new()
             };
+            if surface::TURNS {
+                self.slots[slot_index].picture = self.queue.given(Instant::now().nanoseconds());
+            }
             submitted = vk("vkQueueSubmit", (d.vkQueueSubmit)(self.gpu.queue(), 1, &submit, slot.fence));
         }
         submitted?;
@@ -2020,7 +2138,11 @@ impl Engine {
             self.readback_state = Readback::Pending(slot_index);
         }
 
+        let time = VkPresentTimeGOOGLE { presentID: self.slots[slot_index].picture, desiredPresentTime: 0 };
+        let times = VkPresentTimesInfoGOOGLE { swapchainCount: 1, pTimes: &time, ..VkPresentTimesInfoGOOGLE::new() };
         let info = VkPresentInfoKHR {
+            // If the display tells of pictures it has to know which one this is.
+            pNext: if self.gpu.display_timing_fns().is_some() { (&raw const times).cast() } else { null() },
             waitSemaphoreCount: 1,
             pWaitSemaphores: &rendered,
             swapchainCount: 1,
@@ -2268,7 +2390,7 @@ fn image_for(caps: &VkSurfaceCapabilitiesKHR, p: &PresentState, device: &DeviceI
         return (extent, Turn::None);
     }
     let turn = Turn::of(caps);
-    let size = turn.size((extent.width, extent.height));
+    let size = size_at_most(turn.size((extent.width, extent.height)), p.most_across);
     let (width, height) = surface::size_for_driver(size, device.vendor, device.driver_version);
     (VkExtent2D { width, height }, turn)
 }

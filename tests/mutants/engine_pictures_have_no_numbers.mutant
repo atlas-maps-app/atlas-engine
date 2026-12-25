@@ -1,0 +1,8 @@
+# A display tells of the pictures that came with a number, and of no others.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_display_tells_when_it_has_shown_a_picture
+--- find
+            pNext: if self.gpu.display_timing_fns().is_some() { (&raw const times).cast() } else { null() },
+--- replace
+            pNext: null(),
+--- end

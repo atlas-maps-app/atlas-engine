@@ -1,0 +1,12 @@
+# While nobody has said it a display may be twice as quick as what is taken for it.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --test android e2e_activity_does_not_guess
+--- find
+    pub fn refresh(&self) -> Option<Duration> {
+        self.refresh
+
+--- replace
+    pub fn refresh(&self) -> Option<Duration> {
+        self.refresh.or(Some(Duration::from_nanos(16_666_667)))
+
+--- end

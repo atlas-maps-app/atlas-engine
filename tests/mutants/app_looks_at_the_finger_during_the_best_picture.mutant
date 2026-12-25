@@ -1,0 +1,8 @@
+# The best picture takes much longer than those before it. A finger that comes meanwhile is looked at when it is done.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was
+--- find
+            let ahead = (left > 0.0).then_some(took + IN_TIME);
+--- replace
+            let ahead = Some(took + IN_TIME);
+--- end

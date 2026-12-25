@@ -1,0 +1,8 @@
+# Another picture stands in the place of one that is long gone.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_display_is_never_taken_to_be_later_than_it_is
+--- find
+        ((self.last.wrapping_sub(number) as usize) < KEPT).then_some(number as usize % KEPT)
+--- replace
+        ((self.last.wrapping_sub(number) as usize) < 2 * KEPT).then_some(number as usize % KEPT)
+--- end

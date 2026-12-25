@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod adaptive;
+pub mod queue;
 
 use atlas_camera::Camera;
 #[cfg(not(test))] // std has its own

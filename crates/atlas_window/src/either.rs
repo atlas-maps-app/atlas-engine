@@ -80,6 +80,12 @@ impl Window {
     pub fn refresh_rate(&self) -> f64 {
         either!(self, w => w.refresh_rate())
     }
+    pub fn refresh(&self) -> Option<Duration> {
+        either!(self, w => w.refresh())
+    }
+    pub fn pause(&self, time: Duration) {
+        either!(self, w => w.pause(time));
+    }
     pub fn size(&self) -> (u32, u32) {
         either!(self, w => w.size())
     }

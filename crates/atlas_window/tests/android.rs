@@ -42,6 +42,7 @@ struct Seen {
     /// Size and density of each picture.
     pictures: Vec<((u32, u32), f64)>,
     refresh_rate: f64,
+    refresh: Option<Duration>,
     visible: bool,
     /// What it has found that somebody before it had kept, and the last round that it has kept itself.
     found: Option<Vec<u8>>,
@@ -197,6 +198,7 @@ impl Program {
             self.note(|seen| {
                 seen.rounds += 1;
                 (seen.refresh_rate, seen.visible) = (window.refresh_rate(), window.is_visible());
+                seen.refresh = window.refresh();
             });
             self.stop();
             if !there {
@@ -586,6 +588,23 @@ fn e2e_activity_knows_the_refresh_rate() {
     activity.open(UPRIGHT);
     assert_eq!(program.shown(&phone, is_of(UPRIGHT)).refresh_rate, 60.0);
     activity.end();
+}
+
+/// Who begins a picture for each refresh has to know how long one takes. What is taken for it while nobody has said it would
+/// keep a quicker display from half of its pictures.
+#[test]
+fn e2e_activity_does_not_guess_how_long_a_picture_is_shown() {
+    for (level, no_choreographer, says) in [(29, false, None), (34, true, None), (34, false, Some(Duration::from_nanos(8_333_333)))] {
+        let phone = Phone::new(&Model { level, refresh_rate: 120.0, no_choreographer, ..Model::default() });
+        let program = Program::default();
+        let activity = program.start(&phone);
+        activity.open(UPRIGHT);
+        if says.is_some() {
+            program.until("the refresh of the display", |seen| seen.refresh.is_some());
+        }
+        assert_eq!(program.shown(&phone, is_of(UPRIGHT)).refresh, says, "API level {level}");
+        activity.end();
+    }
 }
 
 /// The screen of a phone goes dark after a while if nobody touches it, unless a window asks for

@@ -1,0 +1,8 @@
+# Without that every picture seems to have been taken long ago.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_pictures_do_not_queue_up_for_the_display
+--- find
+                self.slots[slot_index].picture = self.queue.given(Instant::now().nanoseconds());
+--- replace
+                self.slots[slot_index].picture = self.queue.given(0);
+--- end

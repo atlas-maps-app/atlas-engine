@@ -18,7 +18,8 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
 - **Elsewhere** `Window::open` returns `Unsupported`.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
-  on most. `Window::density` says how many there are along a point, and
+  on most. (A phone draws up to 1080 pixels across without it: [android](android.md#vulkan-on-android).)
+  `Window::density` says how many there are along a point, and
   [lines](lines.md) are as many times as wide and [names](names.md) as large, so that they look the
   same.
 

@@ -1,7 +1,8 @@
 # Android (`atlas_window::android`)
 
-**None of this has ever run on Android.** There is no phone and no emulator where
-it was written. What is said here about Android is taken from its documentation
+**Two phones have run this so far, and an older version of it.** It started, drew, and followed a finger
+([what their logs said](../PHONES.md#what-the-first-phone-said)). There is no phone and no emulator where this
+was written. What is said here about Android is taken from its documentation
 and its sources ([links](#sources)). What was tested was tested on a Mac, against a
 stand-in for Android that is written after the same sources
 ([below](#the-stand-in)).
@@ -253,6 +254,13 @@ a Mali-G72 going from 30 to 60 frames per second with the third.
 lists. Frames are shown in turn (`FIFO`), one for each refresh of the display. The one way to put
 a window over others that Android offers is `INHERIT`; every pixel is opaque.
 
+**At most 1080 pixels across.** Where the screen has more along its shorter side, the picture has 1080, and as many
+fewer along the other: 1080 x 2340 for a window of 1440 x 3120. That is 44 % less for the GPU. Android enlarges it,
+like the pictures of the old drivers below, and most displays can do that without the GPU. A point stays
+as large as it was on the glass, and so do lines, names, the choice of tiles and the way that a finger goes. The option
+`--high-density` has every pixel drawn. (The first real phone has 1440 x 3120 at 120 Hz. An older package drew them
+all, and its GPU took 20 ms wherever ground filled the screen. What it takes now nobody has measured yet.)
+
 **Old drivers of PowerVR's** (before 1.386.1368) show garbage if an image is not so many times 32 pixels
 wide, and hardly a phone's display is. They get the next narrower ones that are, and lower ones in the
 same proportion: 704 x 1564 pixels for a window of 720 x 1600. Android stretches them to the window, by
@@ -283,6 +291,23 @@ of each is kept, and nothing is lost by that: what two fingers do begins where i
 if nobody has looked just then ([camera](camera.md#fingers-touchhand)). If the program does not look for so long
 that 256 events are waiting, they are all forgotten, and nothing counts as held.
 
+**The program looks at them last.** A finger goes on while a picture waits for those before it. So the program waits
+first, until the GPU is nearly done, and then looks where the finger is
+([pace](pace.md#how-old-the-input-is)). Until 2026-12-24 it was the other way round, and the first log of a real phone
+came with the words that dragging lags. By the model a picture that takes 20 ms was seen 53 ms after the
+program had looked, and is seen after 38 now. If the GPU is quick the program waits for the display, too: it begins a picture
+when no more than one finished one waits. And it asks the display when it has shown each. `seen after 47 ms` in the log
+means that so much time went by, by the phone's own clock, from when the finger was there until a picture of that was on
+the display. With each event Android says when it was. Without a new one, when the Earth goes on by itself, this counts from when the
+program looked. It does so, too, if what Android says has not come yet or was more than two seconds ago, for that cannot be right.
+It is more than the model says, also if all is as reckoned: that ends when the display takes a picture, and by Android's
+own account the glass shows it one or two refreshes later. And the first line of a movement may still speak of a picture from before it.
+
+**A finger that lies still may go on at any time.** As long as one does nothing better is drawn, and nothing at all if
+nothing changes: the best picture comes 0.3 s after it has left. In that log the finger lay still for a moment 150 times in
+five minutes. The program was one of before, which drew the best picture at once. It took the GPU 0.11 to 0.16 s each time,
+and whoever dragged on waited for it.
+
 Keys come from a keyboard, if there is one, and are the same as on a Mac. All others, like
 the volume or the key for back, are left to the system, which does what they are for.
 
@@ -303,7 +328,9 @@ library that Android loads, and has nothing in it but the function that Android 
   engine is still being made.
 - **No frame waits for longer than two seconds**, for the GPU or for the display. Then the log says so,
   the program looks what the system wants meanwhile, and tries again. (On a desk that would be half a
-  minute.) Its last wait, when it ends, has the same limit.
+  minute.) Before a picture it may also wait a quarter of a second for the GPU and another one for the display. Its last wait,
+  when it ends, has the same limit of two seconds. So if all of these come together it is 4.5 of the five seconds after which
+  Android asks people whether the program should go.
 - **In motion the first pictures are the cheapest ones.** What a GPU can do is only known when it has
   drawn something, and better pictures come as soon as it has shown that it has the time for them
   ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
@@ -318,9 +345,9 @@ library that Android loads, and has nothing in it but the function that Android 
   [crash](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/vulkan/PhysicalDeviceVk.cpp)
   over one that others take, and the last line says then which it was. With the first picture, how long people
   waited for it, and for how much of that programs were made. Twice a second while something moves, where
-  that is, how good and how many the pictures are, and how long the GPU works on one. What went wrong has the
-  priority of an error (`ANDROID_LOG_ERROR`), and all else that of an information. A program for desks has
-  nothing of this.
+  that is, how good and how many the pictures are, how long the GPU works on one, and, where the display tells, how
+  long after the finger was there one was seen. What went wrong has the priority of an error (`ANDROID_LOG_ERROR`), and
+  all else that of an information. A program for desks has nothing of this.
 - **It measures itself** if it is asked to with `--measure` ([above](#the-first-run-on-a-phone)).
   That is a program of its own in `crates/atlas_app/src/fly/measure.rs`, about 9 KB of the library. A
   line takes 1.2 seconds, of which the first 0.3 do not count. Light and shadow on the ground, which come
@@ -372,18 +399,20 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 503,888 |
-| gaps, the directory, the signature | 14,057 |
-| all of it (budget: 10,100,000, of which the library 510,000) | 10,097,588 |
+| `lib/arm64-v8a/libatlas_android.so` | 510,040 |
+| gaps, the directory, the signature | 12,001 |
+| all of it (budget: 10,120,000, of which the library 520,000) | 10,101,684 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
-table](atmosphere.md#the-table), which takes 20,648 here, and 19,365 on a Mac.
+table](atmosphere.md#the-table), which takes 20,648 here, and 19,365 on a Mac. What [the first phone's
+log](../PHONES.md#what-the-first-phone-said) asked for takes 6,152, and nothing on a Mac. That was 40 bytes over 510,000, and
+all of it was over its 10,100,000. So both budgets are larger now, with room for what comes next.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 46,224
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 46,872
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 
@@ -440,7 +469,8 @@ are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
 
 - **The refresh rate**, by `AChoreographer_registerRefreshRateCallback`. It is there from
   Android 11 on, so it is looked for by name when the program starts. Before that, and until
-  it has called, the rate is taken to be 60, and also if there should be nobody to ask.
+  it has called, the rate is taken to be 60, and also if there should be nobody to ask. Pictures
+  are begun by it only if it was said ([pace](pace.md#how-old-the-input-is)).
 - **Options**, which a phone has no command line for: the property `debug.atlas`, which `adb` may
   [write](https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/main/private/shell.te)
   and every program may
@@ -492,7 +522,13 @@ and does what Android's own layer does, on top of a surface without a window:
   Android's lists, and a swapchain that asks for anything else is a broken rule;
 - whatever is done with a window that is gone is a broken rule, and fails the test;
 - a test can look at what people would see: the picture that is presented, turned back as the
-  display does it.
+  display does it;
+- a test can hold the GPU, which is then done with nothing that it is given: whoever waits for it waits until the test
+  lets it go on, also if they wanted to wait for less. Vulkan allows that;
+- a display may have refreshes, as many in a second as a test wants and not as many as Android says. Then it takes one picture at each,
+  gives an image back when it takes the next, and tells of a picture as Android does: when four others have come after it, in
+  Android's numbers, and to somebody who has asked how many there are. (Android 10 [looks for news only
+  then](https://github.com/LineageOS/android_frameworks_native/blob/lineage-17.1/vulkan/libvulkan/swapchain.cpp).)
 
 Where it could differ from a phone:
 
@@ -505,7 +541,8 @@ Where it could differ from a phone:
 - The driver under it is one for the CPU, and draws into its own images. What a phone's driver
   does with the engine's programs, how it shares memory with the display, and whether its
   tiles, its compression or its clock like what they are given is not known.
-- Pictures are on show at once. On a phone they wait for the display, and for the system.
+- Pictures are on show at once, but in the tests of that. On a phone they wait for the display, and for the system. How long
+  it is from when a display takes a picture until it is seen is a guess: two refreshes.
 - Its main thread has nothing else to do. On a phone the same thread also lays out the window,
   and has a limit: when it does not come back for about five seconds people are asked whether
   they want to end the program.
@@ -532,6 +569,8 @@ display at all:
 - after Android has made it anew, for another wallpaper, for a larger density with the phone turned
   meanwhile, and when the process had ended: the very first picture is the last one of before, and it
   goes on from there;
+- after a finger has gone on while the program waited for the GPU: the next picture has its last place. And after it
+  has lain still for 0.1, 0.5 and 3 s without anything being drawn;
 - with what keys have changed, and with the sun where it should be after half a day of sleep;
 - whatever the driver refuses to make: the log has the GPU and the name of that program by then;
 - with the land, all that is on it and the stars out of the package, and with one of its files damaged;
@@ -564,7 +603,19 @@ files passed as well (once, in December 2026).
 
 ## Known flaws
 
-- Never run on Android (above).
+- What has changed since the logs of the first two phones has not run on any (above).
+- On Android 10 the log does not say after how long a picture was seen. That system would tell, but from then on it calls a
+  window through a null pointer when a swapchain is replaced, as when the phone is turned upside down, and the program is
+  gone. So its display is not asked. (A reviewer found this in [its
+  source](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android10-release/vulkan/libvulkan/swapchain.cpp),
+  `DestroySwapchainKHR`, before it had happened to anybody.)
+- **What Android says of the refresh rate is believed.** If it named a lower one than the display has there would be fewer
+  pictures, for none is begun while more than one finished one waits: with a quick GPU and 120 Hz 107 in a second if it said 100, and 75 if it said
+  60, by a reviewer's simulation around this queue. Whether that ever happens is not known here.
+- At 120 Hz the processor and the GPU have to be done within two refreshes together, for the program looks at the fingers only when
+  the GPU is nearly done. By the same simulation 8 ms for each make 111 pictures in a second, where it was 120 before.
+- No test notices if the time in which the system takes a picture counts as the program's own work, or if a display that
+  says 0 for "when" is believed.
 - A finger that begins at the left or right edge of the screen may belong to the system: there it
   means "back".
 - Where the camera of the phone is cut out of the screen, Android 10 to 14 leave a black bar: the
@@ -572,7 +623,17 @@ files passed as well (once, in December 2026).
   From Android 15 on it is all of the screen.
 - Only the ground goes on when a finger lets go in motion. Pinching, turning and raising stop at
   once.
-- A picture shows where the fingers were when it was begun, not where they will be when it is seen.
+- **Where a finger is the program learns 5 ms late, and up to one refresh more.** Android keeps moves until the next refresh, and
+  then says where the finger was 5 ms before that. So the place is 5 to 13 ms old at 120 Hz when the program looks, and 5 to 22 at 60 Hz.
+  (Both were read in a public copy of Android 14:
+  [ViewRootImpl](https://github.com/LineageOS/android_frameworks_base/blob/lineage-21.0/core/java/android/view/ViewRootImpl.java),
+  through which the events of an activity without Java go as well, and
+  [InputTransport](https://github.com/LineageOS/android_frameworks_native/blob/lineage-21.0/libs/input/InputTransport.cpp).) The log counts it,
+  the model of a phone does not. What the touch screen itself needs neither has. Since Android 11 a view can ask for moves as they come
+  (`requestUnbufferedDispatch`). Here nobody asks, for that is a call into Java, and no log has shown yet what it would be worth.
+- A picture shows where the fingers were when it was begun, not where they will be when it is seen. That is as long as it
+  takes the GPU, and one or two refreshes of the display more. With a GPU that is quick it is three refreshes, for one finished picture
+  always waits, so that none is missing if the next takes longer ([pace](pace.md#how-old-the-input-is)).
 - Nothing can be switched on or off by touch (above).
 - If the GPU stops working (`VK_ERROR_DEVICE_LOST`) the program ends, and has to be started again.
 - In motion the quality may stay the lowest one on phones that could do better. Many GPUs slow down until
@@ -599,10 +660,14 @@ files passed as well (once, in December 2026).
   phone that may be long enough for Android to ask whether the program should be ended.
 - A mouse is a finger while its button is down. Its wheel does nothing.
 - One activity has one window. Presentations on a second display are not known to it.
-- Every pixel of the screen is drawn. Phones have more of them than their GPUs like; a smaller
-  image that the system stretches is something to measure first ([roadmap](../ROADMAP.md), 2e).
-- Frames follow the display and nothing else. Neither the system's own frame pacing nor its hints
-  about heat are used.
+- 1080 pixels across are a number for all phones, and for tablets: one with 1600 x 2560 pixels gets 1080 x 1728, and a phone that
+  unfolds to 1840 x 2208 gets 1080 x 1296, where names get soft. How many a GPU can fill in time depends on the phone, and
+  should be measured there ([roadmap](../ROADMAP.md), 2e). On a screen with more, names and thin lines are a little
+  less sharp. And if a display cannot enlarge a picture by itself, Android does it with the GPU, which costs a part of
+  what was saved.
+- Frames follow the display and nothing else. The system's hints about heat are not used, and neither are those about when to
+  begin a picture (`Choreographer`): the program reckons that by itself. On Android 10 it does not, for there it does not know
+  how long a refresh is.
 
 ## Sources
 

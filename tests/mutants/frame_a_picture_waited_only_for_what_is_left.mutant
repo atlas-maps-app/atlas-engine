@@ -1,0 +1,8 @@
+# The whole refreshes that a picture waited are told as an earlier time at which it could have been seen.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_display_is_never_taken_to_be_later_than_it_is
+--- find
+        let waited = (seen.saturating_sub(early) as i64).saturating_add(margin).max(0) as u64;
+--- replace
+        let (waited, _) = (margin.max(0) as u64, early);
+--- end

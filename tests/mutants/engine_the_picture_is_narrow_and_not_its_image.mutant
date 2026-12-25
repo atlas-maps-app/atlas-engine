@@ -3,9 +3,10 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test turned e2e_an_old_driver_gets_images
 --- find
-    let size = turn.size((extent.width, extent.height));
+    let size = size_at_most(turn.size((extent.width, extent.height)), p.most_across);
     let (width, height) = surface::size_for_driver(size, device.vendor, device.driver_version);
 --- replace
-    let seen = surface::size_for_driver((extent.width, extent.height), device.vendor, device.driver_version);
+    let seen = size_at_most((extent.width, extent.height), p.most_across);
+    let seen = surface::size_for_driver(seen, device.vendor, device.driver_version);
     let (width, height) = turn.size(seen);
 --- end

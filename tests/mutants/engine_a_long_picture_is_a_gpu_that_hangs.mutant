@@ -1,0 +1,14 @@
+# A picture that takes longer than the wait before the next one is no error.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs
+--- find
+            Err(GpuError::Timeout) => {
+                self.in_vain = false;
+                Ok(())
+            }
+--- replace
+            Err(GpuError::Timeout) => {
+                self.in_vain = false;
+                Err(GpuError::Timeout)
+            }
+--- end

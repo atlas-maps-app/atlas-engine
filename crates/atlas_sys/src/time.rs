@@ -26,6 +26,11 @@ impl Instant {
         Self(since_start())
     }
 
+    /// Nanoseconds since that clock began, wherever that was. They say something next to each other only.
+    pub fn nanoseconds(&self) -> u64 {
+        self.0.as_nanos() as u64
+    }
+
     /// How long ago it was.
     pub fn elapsed(&self) -> Duration {
         Self::now().saturating_duration_since(*self)

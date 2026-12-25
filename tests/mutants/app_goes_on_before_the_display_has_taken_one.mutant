@@ -1,0 +1,8 @@
+# The engine says how long the display still needs. If nobody waits so long all images are full.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_pictures_do_not_queue_up_for_the_display
+--- find
+            app.window.pause(rest);
+--- replace
+            let _ = rest;
+--- end

@@ -35,10 +35,12 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
      window coming and going, the flight that goes on when it is made anew,
      touch, pictures drawn turned, maps out of the package, the package itself
-     (`docs/parts/android.md`). Established against a stand-in for Android;
-     nothing of it has run on a phone. Next the first start on one and numbers
-     from Mali and Adreno, for which the program flies and measures by itself,
-     then frame pacing and resolution as a second axis of the controller.
+     (`docs/parts/android.md`). Established against a stand-in for Android.
+     Two phones have run it, and what their logs said is mended by reckoning
+     alone (`docs/PHONES.md`, "What the first phone said"). Next their word on
+     the mends, and numbers from Mali and Adreno, for which the program
+     flies and measures by itself, then resolution as a second axis of the
+     controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to

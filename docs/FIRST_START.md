@@ -1,6 +1,7 @@
 # The first start on a real phone
 
-Atlas has never run on a phone. So whatever happens is news, and the log is worth having even if nothing is seen.
+One phone has run Atlas so far, and [what it said](PHONES.md#what-the-first-phone-said) has changed the program. So whatever happens is news, and
+the log is worth having even if nothing is seen.
 
 **Which phone?** One with Android 10 or later that is not older than about 2021. Best is a GPU called Mali-G57 or later, or Adreno 660 or
 later. A phone with a "PowerVR" should not be the first one: other programs have had to give up on those.
@@ -68,5 +69,5 @@ long the first picture took, what a picture costs with every part and without, a
 `atlas.png` is a picture of the whole screen eight seconds after the start, and `atlas.log` may also name other programs that crashed: look at
 both before they go to anybody.
 
-**Only two minutes?** The switches, step 1 and step 5, and look at the phone while it flies. That answers the three questions that nobody
-can answer today: does it start on a real phone, does the picture look right, and what does it cost on a real GPU.
+**Only two minutes?** The switches, step 1 and step 5, and look at the phone while it flies. That answers three questions that only one phone
+has been asked yet, and with an older version: does it start, does the picture look right, and what does it cost on a real GPU.

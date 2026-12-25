@@ -1,0 +1,8 @@
+# The GPU has nothing to do while the next picture is built, if the wait for it does not end earlier by that time.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was
+--- find
+            let ahead = (left > 0.0).then_some(took + IN_TIME);
+--- replace
+            let ahead = (left > 0.0).then_some(took.min(IN_TIME));
+--- end

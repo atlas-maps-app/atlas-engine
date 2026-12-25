@@ -1,0 +1,11 @@
+# The program goes on to take the window's size for the picture's when a dense display has been turned: the ground runs away
+# from under a finger.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_is_turned_meanwhile
+--- find
+        self.fits(given.size);
+        match change(Some(self.surface_of(given))) {
+--- replace
+        self.size = given.size;
+        match change(Some(self.surface_of(given))) {
+--- end

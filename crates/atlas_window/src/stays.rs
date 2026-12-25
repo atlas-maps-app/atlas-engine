@@ -5,6 +5,7 @@ use crate::desktop::Window;
 use alloc::vec::Vec;
 use atlas_gpu::SurfaceSource;
 use core::fmt;
+use core::time::Duration;
 
 /// How many touch screens a window has at most.
 pub const TOUCH_SCREENS: usize = 0;
@@ -49,6 +50,16 @@ impl Window {
     pub fn waits_without_a_limit(&self) -> bool {
         false
     }
+
+    /// How long the display shows a picture at the least, if the system tells of every change. It does not.
+    #[inline(always)]
+    pub fn refresh(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Does nothing for so long. Nobody asks for it here.
+    #[inline(always)]
+    pub fn pause(&self, _: Duration) {}
 
     /// Whether the system waits for a picture, also for one that it has had already.
     #[inline(always)]

@@ -88,6 +88,10 @@ const MOMENT: f64 = 0.3;
 /// its window back meanwhile, and asks people whether they want to end a program that has not
 /// answered for five seconds.
 const PATIENCE: Duration = Duration::from_secs(2);
+/// So much earlier than it has to be a picture is with the GPU of a phone, while something moves. A picture shows where
+/// a finger was when this began, so the program looks at it as late as it can. With less to spare the GPU would often
+/// have nothing to do, for no picture takes it as long as the one before (docs/parts/pace.md).
+const IN_TIME: Duration = Duration::from_millis(2);
 /// A sun that moved less than this (as a cosine: 0.01 degrees) is the same.
 const SAME_SUN: f64 = 1.0 - 1.5e-8;
 
@@ -130,6 +134,8 @@ struct App<'a> {
     hands: [Hand; TOUCH_SCREENS],
     /// Whether they have moved the camera since the last look. That may be over by now.
     went: [bool; TOUCH_SCREENS],
+    /// When the last thing was that they did since the last look, in seconds as the system says it. 0: nothing.
+    touched: [f64; TOUCH_SCREENS],
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
@@ -246,6 +252,7 @@ impl App<'_> {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
         let finger = Finger { id, x, y, time };
+        self.touched = [time; TOUCH_SCREENS];
         for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
             let before = self.camera;
             match phase {
@@ -653,6 +660,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         controls: FlyControls::default(),
         hands: Default::default(),
         went: Default::default(),
+        touched: Default::default(),
         camera,
         features: starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()),
         earth,
@@ -815,6 +823,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         woken = false;
         let passed = last.elapsed().as_secs_f64();
         last = Instant::now();
+        let touched = core::mem::take(&mut app.touched);
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
@@ -901,7 +910,25 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));
         }
         title.show(app, tier, stats.gpu_ns, moving);
+        if app.window.is_handheld() {
+            // A finger goes on while a picture waits for those before it. So first this waits, and then the next round
+            // looks at the finger: when the GPU is nearly done, or after the best picture when it is done, and when no
+            // more than one finished picture waits for the display.
+            let took = last.elapsed().saturating_sub(Duration::from_nanos(stats.gpu_wait_ns));
+            let ahead = (left > 0.0).then_some(took + IN_TIME);
+            let input = touched.into_iter().fold(last, when);
+            let rest = app.engine.catch_up(input, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
+            app.window.pause(rest);
+        }
     }
+}
+
+/// When a finger did something. The system says so in seconds, by the clock that the program goes by, too. But a time that has not
+/// come yet, or that is longer ago than any picture may take, cannot be right. Then it was when the program looked.
+fn when(looked: Instant, touched: f64) -> Instant {
+    let ago = looked.nanoseconds() as f64 * 1.0e-9 - touched;
+    let is_right = (0.0..PATIENCE.as_secs_f64()).contains(&ago);
+    looked.checked_sub(Duration::from_secs_f64(if is_right { ago } else { 0.0 })).unwrap_or(looked)
 }
 
 /// Whether another picture as in flight may follow this one, though nothing moves: there was none yet, a finger lies on
@@ -958,6 +985,10 @@ impl Title {
         }
         if let Some(ns) = gpu_ns {
             let _ = write!(self.text, "  GPU {:.1} ms", ns as f64 * 1.0e-6);
+        }
+        // (On a phone whose display tells: how long after the finger was there.)
+        if let (true, Some(after)) = (moving, app.engine.seen_after()) {
+            let _ = write!(self.text, "  seen after {:.0} ms", after.as_secs_f64() * 1.0e3);
         }
         app.window.set_title(&self.text);
     }

@@ -1,0 +1,8 @@
+# A wait until the last picture is done leaves the GPU without work until the next one is there.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was
+--- find
+        let limit = enough.min(self.patience());
+--- replace
+        let limit = if enough > 0 { self.patience() } else { 0 };
+--- end

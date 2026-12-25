@@ -1,0 +1,8 @@
+# After a picture that takes long one more waits than before, and so it stays if nobody reckons with it.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_display_is_never_taken_to_be_later_than_it_is
+--- find
+        picture.taken = picture.done.max(before.taken.saturating_add(refresh));
+--- replace
+        picture.taken = if before.taken == 0 { picture.done } else { before.taken.saturating_add(refresh) };
+--- end

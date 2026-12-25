@@ -29,6 +29,16 @@ unchanged; which of the two an engine does is fixed when it is created
   buffer, a fence and the semaphore that says "the image may be drawn to".
   `render` returns after handing the frame to the display; it waits only for
   the frame that used the same slot two frames ago.
+- **`catch_up`** is for whoever draws one frame after the other and shows where a finger is. It waits between two
+  frames for the one before last, and then for the last one until shortly before that should be done. So `render` does
+  not wait for them any more after the caller has looked at the finger. On phones the program calls it after every
+  picture ([pace](pace.md#how-old-the-input-is)); on a desk nobody does. It makes one or two calls that wait, and it
+  records and allocates nothing. The timestamps of the one before last are read there, a little earlier than otherwise,
+  and mean the same.
+- **What waits for the display.** `catch_up` also says how much longer to wait until no more than one finished frame waits
+  for the display. When the display takes one is reckoned. On nearly all phones it also tells, some frames later
+  (`VK_GOOGLE_display_timing`): each frame has a number there when it is presented, and `catch_up` asks once or twice
+  which ones have been seen, and when. So it is known, too, how old the input of a frame was then (`Engine::seen_after`).
 - **The semaphore a present waits for belongs to the swapchain image**, not to
   the slot. A slot's fence covers the rendering, not the present after it;
   only acquiring the image again shows that the display is done with both.
@@ -57,10 +67,11 @@ unchanged; which of the two an engine does is fixed when it is created
   (`set_vsync`): the next frame gets another swapchain if that takes another present mode, and
   surfaces that come later follow it. It says whether they do wait, because a surface need not
   offer anything else. Only whoever measures has a reason to change it.
-- **The images are as large as the surface**, but for old drivers of PowerVR's: they get the next
-  lower multiple of 32 pixels as the width, because they show garbage otherwise, and the height that
-  goes with it, and Android stretches the picture ([android](android.md#vulkan-on-android)).
-  `Engine::size` says how large it is.
+- **The images are as large as the surface**, with two exceptions on phones, where Android stretches the
+  picture ([android](android.md#vulkan-on-android)). A surface may want no more than so many pixels across
+  (`SurfaceSource::at_most`). And old drivers of PowerVR's get the next lower multiple of 32 pixels as
+  the width, because they show garbage otherwise, and the height that goes with it. `Engine::size`
+  says how large the picture is.
 - **A surface without area** (a minimised window) has no swapchain: frames
   report `presents = 0`, the size is (0, 0), and a frame costs one question to
   the surface.
@@ -232,14 +243,16 @@ it names.
 
 - **One kind of window.** The Metal path has presented to real windows on
   macOS, through the CPU driver (`docs/parts/window.md`). The Android path has
-  run against a stand-in for Android, never on it ([android](android.md)).
+  run on two phones, in an older version, and else against a stand-in
+  for Android ([android](android.md)).
 - **HDR surfaces are untested.** SwiftShader has no
   `VK_EXT_swapchain_colorspace`. The tests play a surface that offers HDR10 and
   scRGB and check that format, colour space and output are chosen together and
   reach the driver, not what a display makes of the pixels.
-- **No real GPU.** Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
+- **Hardly a real GPU.** One phone has shown frames in turn, with an older version
+  ([phones](../PHONES.md#what-the-first-phone-said)). Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
   benefit of two frames in flight are unmeasured. What a phone's driver
-  answers is known from documentation and played by the tests, not observed.
+  answers is known from documentation and played by the tests.
 - **More than 8 swapchain images** is an error at start-up
   (`GpuError::TooManySwapchainImages`), before anything is written.
 - **The command pool lets single buffers be reset**, which Arm advises

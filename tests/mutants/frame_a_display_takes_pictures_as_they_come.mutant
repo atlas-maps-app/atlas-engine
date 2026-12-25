@@ -1,0 +1,8 @@
+# A display takes one picture at a refresh, and not all that are done.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_picture_waits_for_those_before_it
+--- find
+        picture.taken = picture.done.max(before.taken.saturating_add(refresh));
+--- replace
+        picture.taken = picture.done.max(before.taken.saturating_add(refresh / 1_000));
+--- end

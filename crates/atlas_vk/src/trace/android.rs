@@ -25,6 +25,7 @@ use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
+use std::thread::sleep;
 use std::time::Instant;
 
 /// A native window as it is at this moment.
@@ -57,6 +58,9 @@ pub struct Shown {
 
 /// `VK_FORMAT_R5G6B5_UNORM_PACK16`.
 const RGB565: u32 = 4;
+
+/// With this a display tells of its pictures.
+const DISPLAY_TIMING: &CStr = c"VK_GOOGLE_display_timing";
 
 /// What Android offers. (The numbers are those of Android 13 with a window that has its usual
 /// number of buffers.)
@@ -98,6 +102,7 @@ struct Swapchain {
     extent: VkExtent2D,
     /// Quarter turns of its pictures.
     turns: u32,
+    images: usize,
 }
 
 struct State {
@@ -105,12 +110,14 @@ struct State {
     there: Option<(Ask, &'static str)>,
     surfaces: Vec<Surface>,
     swapchains: Vec<Swapchain>,
+    /// The devices that were made to ask what a display tells.
+    asking: Vec<usize>,
     looking: bool,
     shown: Vec<Shown>,
 }
 
 static STATE: Mutex<State> =
-    Mutex::new(State { there: None, surfaces: Vec::new(), swapchains: Vec::new(), looking: false, shown: Vec::new() });
+    Mutex::new(State { there: None, surfaces: Vec::new(), swapchains: Vec::new(), asking: Vec::new(), looking: false, shown: Vec::new() });
 
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -193,6 +200,189 @@ pub fn somebody_waits() -> bool {
     WAITING.load(Ordering::Relaxed)
 }
 
+/// What the GPU was given since somebody has it.
+static HELD: Mutex<Option<Vec<VkFence>>> = Mutex::new(None);
+static FOR_THE_GPU: AtomicBool = AtomicBool::new(false);
+
+fn held() -> MutexGuard<'static, Option<Vec<VkFence>>> {
+    HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// As long as somebody has this the GPU is done with nothing that it is given, as far as those can tell who wait for
+/// it: they do so until then. (Vulkan allows that a wait takes longer than it was meant to.)
+pub struct Held(());
+
+pub fn hold_the_gpu() -> Held {
+    *held() = Some(Vec::new());
+    Held(())
+}
+
+impl Held {
+    /// Whether somebody waits for it.
+    pub fn somebody_waits(&self) -> bool {
+        FOR_THE_GPU.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        *held() = None;
+    }
+}
+
+/// How long it takes a program to hand something over to the GPU, in nanoseconds: a driver's own work.
+static HANDING_OVER: AtomicU64 = AtomicU64::new(0);
+
+/// As long as somebody has this a program needs at least so long for each picture itself.
+pub struct Slow(());
+
+pub fn slow_to_hand_over(time: Duration) -> Slow {
+    HANDING_OVER.store(time.as_nanos() as u64, Ordering::Relaxed);
+    Slow(())
+}
+
+impl Drop for Slow {
+    fn drop(&mut self) {
+        HANDING_OVER.store(0, Ordering::Relaxed);
+    }
+}
+
+/// A picture that the display was given. Times are nanoseconds.
+#[derive(Clone, Copy, Debug)]
+pub struct Given {
+    /// Its number, if it has one.
+    pub number: Option<u32>,
+    /// When it was finished, when the display takes it, and when it is seen.
+    pub done: u64,
+    pub taken: u64,
+    pub seen: u64,
+    /// How many finished ones waited for the display when it came, with this one.
+    pub waited: usize,
+}
+
+/// So many refreshes after it was taken a picture is seen. (The system puts it together with what else is on the display.)
+const SEEN_AFTER: u64 = 2;
+/// A display tells of a picture when so many others have come after it, and forgets it when there are so many.
+const TOLD_AFTER: usize = 4;
+const FORGOTTEN_AFTER: usize = 10;
+
+/// A display that takes a picture at a refresh, if one is finished, in the order in which they came. It gives an image back when
+/// it takes the picture after the one in it.
+struct Clock {
+    /// What time it is, by the clock of the program.
+    now: fn() -> u64,
+    every: u64,
+    begin: u64,
+    given: Vec<Given>,
+    /// How many of them were for swapchains that there are no more, how many it has told of or forgotten, and how many it
+    /// can tell of since somebody has asked for their number.
+    before: usize,
+    told: usize,
+    known: usize,
+}
+
+static CLOCK: Mutex<Option<Clock>> = Mutex::new(None);
+
+fn clock() -> MutexGuard<'static, Option<Clock>> {
+    CLOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// As long as somebody has this the display has refreshes. Else it takes every picture at once, and tells of none.
+pub struct Refreshing(());
+
+/// One so often, by a clock that says nanoseconds: the one of the program. This is for one window, and for swapchains that are
+/// made from now on.
+pub fn refreshing(every: Duration, now: fn() -> u64) -> Refreshing {
+    let every = every.as_nanos() as u64;
+    *clock() = Some(Clock { now, every, begin: now(), given: Vec::new(), before: 0, told: 0, known: 0 });
+    Refreshing(())
+}
+
+impl Refreshing {
+    /// The pictures that the display was given.
+    pub fn given(&self) -> Vec<Given> {
+        clock().as_ref().map(|clock| clock.given.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for Refreshing {
+    fn drop(&mut self) {
+        *clock() = None;
+    }
+}
+
+impl Clock {
+    fn is_given(&mut self, number: Option<u32>) {
+        let done = (self.now)();
+        let next = done + self.every - (done - self.begin) % self.every;
+        let taken = self.given.last().map_or(0, |last| last.taken + self.every).max(next);
+        let waited = 1 + self.given.iter().filter(|before| before.taken > done).count();
+        self.given.push(Given { number, done, taken, seen: taken + SEEN_AFTER * self.every, waited });
+        self.told = self.told.max(self.given.len().saturating_sub(FORGOTTEN_AFTER));
+    }
+
+    /// How long it takes until one of so many images is free.
+    fn gives_one_back_in(&self, images: usize) -> Duration {
+        let given = &self.given[self.before..];
+        let taken = (given.len() + 1).checked_sub(images).map_or(0, |after| given[after].taken);
+        Duration::from_nanos(taken.saturating_sub((self.now)()))
+    }
+
+    /// For a new swapchain.
+    fn begins_anew(&mut self) {
+        self.before = self.given.len();
+        (self.told, self.known) = (self.before, self.before);
+    }
+
+    /// How many pictures it can tell of now.
+    fn looks_for_news(&mut self) -> usize {
+        let now = (self.now)();
+        let late = self.given.len().saturating_sub(TOLD_AFTER);
+        self.known = self.known.max(self.told);
+        while self.known < late && self.given[self.known].seen <= now {
+            self.known += 1;
+        }
+        self.known - self.told
+    }
+
+    /// What it tells, as Android reckons it: when a picture was seen, when it could have been, whole refreshes earlier, and
+    /// how long it would have waited for the display then. That is less than nothing if it was not finished in time.
+    fn tells(&self) -> Vec<VkPastPresentationTimingGOOGLE> {
+        let of = |picture: &Given| {
+            let (mut early, mut waited) = (picture.seen, picture.taken as i64 - picture.done as i64);
+            while waited > self.every as i64 && early - self.every > picture.taken {
+                early -= self.every;
+                waited -= self.every as i64;
+            }
+            Some(VkPastPresentationTimingGOOGLE {
+                presentID: picture.number?,
+                actualPresentTime: picture.seen,
+                earliestPresentTime: early,
+                presentMargin: waited as u64,
+                ..VkPastPresentationTimingGOOGLE::zeroed()
+            })
+        };
+        self.given[self.told..self.known.max(self.told)].iter().filter_map(of).collect()
+    }
+}
+
+/// Whether displays tell nothing.
+static SILENT: AtomicBool = AtomicBool::new(false);
+
+/// As long as somebody has this, devices are found that cannot say when their display has shown a picture.
+pub struct Silent(());
+
+pub fn silent_displays() -> Silent {
+    SILENT.store(true, Ordering::Relaxed);
+    Silent(())
+}
+
+impl Drop for Silent {
+    fn drop(&mut self) {
+        SILENT.store(false, Ordering::Relaxed);
+    }
+}
+
 /// Whether surfaces say their old size.
 static OLD_SIZES: AtomicBool = AtomicBool::new(false);
 
@@ -239,7 +429,7 @@ fn display_is_ready(timeout: u64) -> bool {
         if !waits {
             return has_one;
         }
-        std::thread::sleep(Duration::from_micros(200));
+        sleep(Duration::from_micros(200));
     }
 }
 
@@ -305,6 +495,8 @@ unsafe extern "system" fn get_instance_proc_addr(instance: VkInstance, name: *co
         b"vkGetPhysicalDeviceSurfaceCapabilitiesKHR" => capabilities as *const c_void,
         b"vkGetPhysicalDeviceSurfaceFormatsKHR" => formats as *const c_void,
         b"vkGetPhysicalDeviceSurfacePresentModesKHR" => present_modes as *const c_void,
+        b"vkEnumerateDeviceExtensionProperties" => device_extensions as *const c_void,
+        b"vkCreateDevice" => create_device as *const c_void,
         b"vkGetDeviceProcAddr" => get_device_proc_addr as *const c_void,
         _ => real,
     }
@@ -327,6 +519,9 @@ unsafe extern "system" fn get_device_proc_addr(device: VkDevice, name: *const c_
         b"vkDestroySwapchainKHR" => destroy_swapchain as *const c_void,
         b"vkAcquireNextImageKHR" => acquire as *const c_void,
         b"vkQueuePresentKHR" => present as *const c_void,
+        b"vkGetPastPresentationTimingGOOGLE" if state().asking.contains(&(device.0 as usize)) => past_timing as *const c_void,
+        b"vkQueueSubmit" => submit as *const c_void,
+        b"vkWaitForFences" => wait_for_fences as *const c_void,
         _ => real,
     }
 }
@@ -350,12 +545,70 @@ unsafe extern "system" fn instance_extensions(layer: *const c_char, count: *mut 
             let name = CStr::from_ptr(e.extensionName.as_ptr()).to_bytes();
             !name.ends_with(b"_surface") || name == b"VK_KHR_surface"
         });
-        let mut ours = VkExtensionProperties { specVersion: 6, ..VkExtensionProperties::zeroed() };
-        for (to, from) in ours.extensionName.iter_mut().zip(ANDROID_SURFACE.to_bytes()) {
-            *to = *from as c_char;
-        }
-        list.push(ours);
+        list.push(extension(ANDROID_SURFACE, 6));
         if hand_over(&list, count, out) { VK_SUCCESS } else { VK_INCOMPLETE }
+    }
+}
+
+fn extension(name: &CStr, version: u32) -> VkExtensionProperties {
+    let mut properties = VkExtensionProperties { specVersion: version, ..VkExtensionProperties::zeroed() };
+    for (to, from) in properties.extensionName.iter_mut().zip(name.to_bytes()) {
+        *to = *from as c_char;
+    }
+    properties
+}
+
+unsafe extern "system" fn device_extensions(
+    physical: VkPhysicalDevice,
+    layer: *const c_char,
+    count: *mut u32,
+    out: *mut VkExtensionProperties,
+) -> VkResult {
+    let ask = below(&INSTANCE).vkEnumerateDeviceExtensionProperties;
+    let mut n = 0;
+    // SAFETY: see above; the list has the length the driver asked for, and names end.
+    unsafe {
+        let mut result = ask(physical, layer, &mut n, core::ptr::null_mut());
+        let mut list = vec![VkExtensionProperties::zeroed(); n as usize];
+        if result == VK_SUCCESS {
+            result = ask(physical, layer, &mut n, list.as_mut_ptr());
+        }
+        if result != VK_SUCCESS {
+            return result;
+        }
+        // (It is the loader that has this one, whatever the driver says.)
+        list.retain(|e| CStr::from_ptr(e.extensionName.as_ptr()) != DISPLAY_TIMING);
+        if !SILENT.load(Ordering::Relaxed) {
+            list.push(extension(DISPLAY_TIMING, 1));
+        }
+        if hand_over(&list, count, out) { VK_SUCCESS } else { VK_INCOMPLETE }
+    }
+}
+
+unsafe extern "system" fn create_device(
+    physical: VkPhysicalDevice,
+    info: *const VkDeviceCreateInfo,
+    alloc: *const c_void,
+    out: *mut VkDevice,
+) -> VkResult {
+    // SAFETY: see above; there are as many names as it says, and they end.
+    unsafe {
+        let info = &*info;
+        let mut names: Vec<_> = (0..info.enabledExtensionCount as usize).map(|k| *info.ppEnabledExtensionNames.add(k)).collect();
+        names.retain(|name| CStr::from_ptr(*name) != DISPLAY_TIMING);
+        let asks = names.len() != info.enabledExtensionCount as usize;
+        rule(!(asks && SILENT.load(Ordering::Relaxed)), "vkCreateDevice: an extension that the device has not");
+        let ours = VkDeviceCreateInfo { enabledExtensionCount: names.len() as u32, ppEnabledExtensionNames: names.as_ptr(), ..*info };
+        let result = (below(&INSTANCE).vkCreateDevice)(physical, &ours, alloc, out);
+        if result == VK_SUCCESS {
+            // (It may have the address of one that is gone.)
+            let (mut state, made) = (state(), (*out).0 as usize);
+            state.asking.retain(|device| *device != made);
+            if asks {
+                state.asking.push(made);
+            }
+        }
+        result
     }
 }
 
@@ -504,7 +757,11 @@ unsafe extern "system" fn create_swapchain(
             // (Mirrors are none of what is played here.)
             let turns = info.preTransform.trailing_zeros() % 4;
             let device = device.0 as usize;
-            state.swapchains.push(Swapchain { handle: *out, device, surface: info.surface, extent: info.imageExtent, turns });
+            let images = info.minImageCount as usize;
+            state.swapchains.push(Swapchain { handle: *out, device, surface: info.surface, extent: info.imageExtent, turns, images });
+            if let Some(clock) = clock().as_mut() {
+                clock.begins_anew();
+            }
         }
         result
     }
@@ -549,12 +806,22 @@ unsafe extern "system" fn acquire(
     fence: VkFence,
     index: *mut u32,
 ) -> VkResult {
-    if state().behind(swapchain, "vkAcquireNextImageKHR").is_none() {
-        return VK_ERROR_SURFACE_LOST_KHR;
-    }
+    let images = {
+        let mut state = state();
+        if state.behind(swapchain, "vkAcquireNextImageKHR").is_none() {
+            return VK_ERROR_SURFACE_LOST_KHR;
+        }
+        state.swapchains.iter().find(|there| there.handle == swapchain).map_or(1, |there| there.images)
+    };
     if !display_is_ready(timeout) {
         return VK_TIMEOUT;
     }
+    let needs = clock().as_ref().map_or(Duration::ZERO, |clock| clock.gives_one_back_in(images));
+    if needs > Duration::from_nanos(timeout) {
+        sleep(Duration::from_nanos(timeout));
+        return VK_TIMEOUT;
+    }
+    sleep(needs);
     // SAFETY: see above.
     unsafe { (below(&SWAPCHAIN).vkAcquireNextImageKHR)(device, swapchain, timeout, semaphore, fence, index) }
 }
@@ -566,7 +833,11 @@ unsafe extern "system" fn present(queue: VkQueue, info: *const VkPresentInfoKHR)
     rule(info.swapchainCount == 1, "vkQueuePresentKHR: this knows of one swapchain at a time");
     let mut state = state();
     let Some((place, now)) = state.behind(swapchain, who) else { return VK_ERROR_SURFACE_LOST_KHR };
-    let mut ours = *info;
+    let device = state.swapchains.iter().find(|there| there.handle == swapchain).map(|there| there.device);
+    let asks = device.is_some_and(|device| state.asking.contains(&device));
+    // SAFETY: see above.
+    let number = unsafe { number(info, asks) };
+    let mut ours = VkPresentInfoKHR { pNext: core::ptr::null(), ..*info };
     if state.looking {
         // SAFETY: see above; what the present would wait for has been waited for when this returns.
         unsafe { state.keep(queue, info, swapchain, image, now) };
@@ -577,10 +848,84 @@ unsafe extern "system" fn present(queue: VkQueue, info: *const VkPresentInfoKHR)
     if result != VK_SUCCESS {
         return result;
     }
+    if let Some(clock) = clock().as_mut() {
+        clock.is_given(number); // (A driver on the CPU is done with it when it has been given it.)
+    }
     // The window has a picture more, and says how it is.
     state.surfaces[place].known = learned(state.surfaces[place].known, now);
     let turns = state.swapchains.iter().find(|there| there.handle == swapchain).map(|there| there.turns);
     if turns == Some(now.turns % 4) { VK_SUCCESS } else { VK_SUBOPTIMAL_KHR }
+}
+
+/// The number of the picture that is presented, for the display to tell of it later.
+///
+/// # Safety
+/// `info` is one that Vulkan allows: what follows it is a structure, or nothing.
+unsafe fn number(info: &VkPresentInfoKHR, asks: bool) -> Option<u32> {
+    // SAFETY: per the contract above. Every structure begins with what it is.
+    unsafe {
+        let times = info.pNext.cast::<VkPresentTimesInfoGOOGLE>();
+        if times.is_null() || (*times).sType != VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE {
+            return None;
+        }
+        rule(asks, "vkQueuePresentKHR: the picture has a number, and the device was not made for that");
+        rule((*times).swapchainCount == 1, "vkQueuePresentKHR: as many numbers as swapchains");
+        let VkPresentTimeGOOGLE { presentID, desiredPresentTime } = *(*times).pTimes;
+        rule(desiredPresentTime == 0, "vkQueuePresentKHR: a picture that is to be shown later");
+        Some(presentID)
+    }
+}
+
+/// What the display tells of the pictures that it has shown.
+unsafe extern "system" fn past_timing(
+    _: VkDevice,
+    swapchain: VkSwapchainKHR,
+    count: *mut u32,
+    out: *mut VkPastPresentationTimingGOOGLE,
+) -> VkResult {
+    if state().behind(swapchain, "vkGetPastPresentationTimingGOOGLE").is_none() {
+        return VK_ERROR_SURFACE_LOST_KHR;
+    }
+    let mut clock = clock();
+    let list = clock.as_mut().map_or(Vec::new(), |clock| {
+        // It looks for news only when somebody asks how many there are. (Android's does so since a few years either way.)
+        if out.is_null() {
+            clock.looks_for_news();
+        }
+        clock.tells()
+    });
+    // SAFETY: see above.
+    let all = unsafe { hand_over(&list, count, out) };
+    if let (Some(clock), false) = (clock.as_mut(), out.is_null()) {
+        // SAFETY: it was just written.
+        clock.told += unsafe { *count } as usize;
+    }
+    if all { VK_SUCCESS } else { VK_INCOMPLETE }
+}
+
+unsafe extern "system" fn submit(queue: VkQueue, count: u32, infos: *const VkSubmitInfo, fence: VkFence) -> VkResult {
+    let takes = HANDING_OVER.load(Ordering::Relaxed);
+    if takes > 0 {
+        sleep(Duration::from_nanos(takes));
+    }
+    if let Some(fences) = held().as_mut() {
+        fences.push(fence);
+    }
+    // SAFETY: see above.
+    unsafe { (below(&DEVICE).vkQueueSubmit)(queue, count, infos, fence) }
+}
+
+unsafe extern "system" fn wait_for_fences(device: VkDevice, count: u32, fences: *const VkFence, all: VkBool32, timeout: u64) -> VkResult {
+    // SAFETY: see above; there are as many as it says.
+    let waits_for = unsafe { core::slice::from_raw_parts(fences, count as usize) };
+    let is_held = || held().as_ref().is_some_and(|held| waits_for.iter().any(|fence| held.contains(fence)));
+    while is_held() {
+        FOR_THE_GPU.store(true, Ordering::Relaxed);
+        sleep(Duration::from_micros(200));
+    }
+    FOR_THE_GPU.store(false, Ordering::Relaxed);
+    // SAFETY: see above.
+    unsafe { (below(&DEVICE).vkWaitForFences)(device, count, fences, all, timeout) }
 }
 
 /// Where the pixel of a picture is after so many quarter turns clockwise.

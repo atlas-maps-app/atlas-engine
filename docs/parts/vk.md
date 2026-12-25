@@ -178,7 +178,7 @@ asserted from the journal instead, and a real validation layer looks at them whe
 
 `src/trace/android.rs` stands before the driver and does what Android's own part of
 Vulkan does with a native window: it offers its kind of surface, says what a phone would
-say of the window, turns what it shows, and writes down among the broken rules what is
+say of the window, turns what it shows, tells when that was seen, and writes down among the broken rules what is
 done with a window that is gone. A test that wants to be on Android says so before it
 opens a driver (`enter`). What it plays, and where it could differ, is in
 [android](android.md#the-stand-in).

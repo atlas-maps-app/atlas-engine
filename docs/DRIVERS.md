@@ -15,7 +15,8 @@ real GPU.
 | KosmicKrisp (Metal 4) | Apple silicon, macOS 26 or later | opened, but has drawn nothing: no device here, see below |
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
 | PanVK (Mali) and Turnip (Adreno), Mesa 25.2.8 | GitHub's machines, Linux on ARM, with GPUs that are only played | they compile the engine's programs and say what these cost ([phones](PHONES.md#what-compilers-say)); nothing can be drawn there |
-| Android drivers (Mali, Adreno, PowerVR, ...) | devices | **never run**. What Android itself does between a program and its driver is played by the tests ([android](parts/android.md)) |
+| Arm's own for a Mali-G710 (0xd803000, Vulkan 1.4.343) | a phone, once, with an older version | drew for five minutes, with no error in the log ([phones](PHONES.md#what-the-first-phone-said)) |
+| All other Android drivers (Mali, Adreno, PowerVR, ...) | devices | **never run**. What Android itself does between a program and its driver is played by the tests ([android](parts/android.md)) |
 
 The development machine is a virtual Mac. Its only Metal device is the
 paravirtual one, which reports Metal families up to Apple5 and neither Metal 3

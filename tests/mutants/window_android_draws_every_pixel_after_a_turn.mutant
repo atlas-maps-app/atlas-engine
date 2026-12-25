@@ -1,0 +1,8 @@
+# A dense display gets smaller pictures at the start, and from the first turn on they are as large as the window.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_is_turned_meanwhile
+--- find
+        self.as_it_is_here(unsafe { SurfaceSource::android(given.window as *mut c_void) })
+--- replace
+        unsafe { SurfaceSource::android(given.window as *mut c_void) }
+--- end

@@ -3,7 +3,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test unusual e2e_suboptimal_means_a_rebuild
 --- find
-        matches!(self.0, Native::Android(_))
+        matches!(self.0, Native::Android(..))
 --- replace
-        matches!(self.0, Native::Android(_) | Native::Headless)
+        matches!(self.0, Native::Android(..) | Native::Headless)
 --- end

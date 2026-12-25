@@ -1,0 +1,8 @@
+# A finger that moves is news several hundred times a second. No pause would last then.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_pictures_do_not_queue_up_for_the_display
+--- find
+        while let Some(rest) = time.checked_sub(begin.elapsed()).filter(|rest| !rest.is_zero()) {
+--- replace
+        if let Some(rest) = time.checked_sub(begin.elapsed()).filter(|rest| !rest.is_zero()) {
+--- end

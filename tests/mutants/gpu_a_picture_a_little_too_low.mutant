@@ -1,0 +1,8 @@
+# The longer side is rounded to the nearest pixel, or a circle is less round than it could be.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_picture_has_no_more_pixels_across_than_its_surface_wants
+--- find
+side as u64 * across as u64 + shorter as u64 / 2
+--- replace
+side as u64 * across as u64
+--- end

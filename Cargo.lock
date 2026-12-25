@@ -259,6 +259,7 @@ dependencies = [
  "atlas_png",
  "atlas_relief",
  "atlas_spirv",
+ "atlas_sys",
  "atlas_text",
  "atlas_vk",
 ]

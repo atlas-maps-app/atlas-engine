@@ -8,7 +8,7 @@ use atlas_globe::MAX_TIER;
 use pace::flights::{ALL_RAYS, Flight, Moment, flights};
 use pace::phone::{Governor, PHONES, Phone, Prices};
 use pace::score::Score;
-use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, MOMENT, Picture, SUN_MOVED, fly};
+use pace::today::{FRAMES_IN_FLIGHT, GPU_SHARE, IN_TIME, LONGEST_WAIT, MOMENT, Picture, SUN_MOVED, fly};
 
 /// The controller's T on a display of 60 Hz, in seconds.
 const T: f64 = 0.85 / 60.0;
@@ -221,6 +221,8 @@ fn the_program_still_does_what_the_model_does() {
     // (Until 2026-12-24 the best picture came as soon as nothing moved: `if moving` stood where `if left > 0.0`
     // stands now. A phone made programs for what was in sight, too, of which these phones knew nothing.)
     let moment = format!("const MOMENT: f64 = {MOMENT};");
+    let in_time = format!("const IN_TIME: Duration = Duration::from_millis({});", IN_TIME * 1.0e3);
+    let patience = format!("const PATIENCE: Duration = Duration::from_secs({});", LONGEST_WAIT * 8.0);
     let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
     has(
         "fly.rs",
@@ -228,6 +230,15 @@ fn the_program_still_does_what_the_model_does() {
         &[
             &share,
             &moment,
+            &in_time,
+            &patience,
+            "moved = Instant::now(); // however long this one took",
+            "let took = last.elapsed().saturating_sub(Duration::from_nanos(stats.gpu_wait_ns));",
+            "let ahead = (left > 0.0).then_some(took + IN_TIME);",
+            // (Here stood `last`, which is when the program looks at the finger. Now it is when the finger was there, for the log.
+            // That changes what the log says, and not when anything happens. The model counts from the look.)
+            "let rest = app.engine.catch_up(input, ahead, app.window.refresh())",
+            "app.window.pause(rest);",
             "let seconds = if flying { GPU_SHARE.0 * refresh_interval }",
             &first,
             "Adaptive::new(first, MAX_TIER)",
@@ -241,7 +252,10 @@ fn the_program_still_does_what_the_model_does() {
     );
     let engine = include_str!("../../../crates/atlas_engine/src/lib.rs");
     let in_flight = format!("pub const FRAMES_IN_FLIGHT: usize = {FRAMES_IN_FLIGHT};");
-    has("lib.rs", engine, &[&in_flight, "t.newest_ns = (ns > 0).then_some(ns);"]);
+    let longest = "let longest = self.timeout_ns / 8;";
+    let enough = "let enough = ahead.map_or(u64::MAX, |ahead| takes.saturating_sub(ahead.as_nanos() as u64));";
+    let taken = "taken = self.queue.done(picture, Instant::now().nanoseconds(), took, refresh);";
+    has("lib.rs", engine, &[&in_flight, "t.newest_ns = (ns > 0).then_some(ns);", longest, enough, taken]);
     // The waits of a picture on a display, in this order.
     let waits = engine.split("fn render_surface").nth(1).unwrap();
     let places =

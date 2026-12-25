@@ -1,9 +1,10 @@
 # Phones: what their GPUs will do with this engine
 
-**Read and reckoned, not measured: no number here comes from a phone.** This engine draws the Earth with Vulkan, for phones first, but so far it has run only
-on drivers that draw with the CPU. This page speaks of commit a209576. It was written on 2026-12-24 from the engine's code, the guides of those who make GPUs,
-and the source of open drivers. **(r)** marks what is reckoned here, and may be off by a factor of 2. A title in quotes after a guide is that of a page in it.
-What [compilers](#what-compilers-say) for such GPUs make of the engine's programs came later on the same day.
+**Read and reckoned, not measured: but for the logs of [one phone](#what-the-first-phone-said) and [another](#what-the-second-phone-said) no number here comes
+from a phone.** This engine draws the Earth with Vulkan, for phones first, but nearly all that is known of it comes from drivers that draw with the CPU. This
+page speaks of commit a209576. It was written on 2026-12-24 from the engine's code, the guides of those who make GPUs, and the source of open drivers. **(r)**
+marks what is reckoned here, and may be off by a factor of 2. A title in quotes after a guide is that of a page in it. What [compilers](#what-compilers-say)
+for such GPUs make of the engine's programs came later on the same day.
 
 **How a picture is made:** in one render pass of two or three parts (subpasses). The first counts the land in the stencil, four samples to a pixel, and paints
 a *mask*: how much of a pixel is land or ice. The second, if any are in sight, draws rivers and borders. The last runs the globe's program for every pixel:
@@ -37,7 +38,49 @@ numbers and three reads, in every tier. So the table says 597 now, 11 to 19 cycl
 - On Mali two programs needed more numbers at a time than there are registers: that for lines, and the globe's with northern lights. Memory then took 3 to
   45 times as long as all else, by [Mesa's compilers](#what-compilers-say). Both are mended.
 - What is known least is how good the drivers of cheap phones are (3, 12, and the table of driver bugs).
-- On the first phone, in this order: the two tests named in 12, the pictures of all other tests, GPU times (4), tiers (1), then the rest.
+- On a phone, in this order: the two tests named in 12, the pictures of all other tests, GPU times (4), tiers (1), then the rest.
+
+## What the first phone said
+
+On 2026-12-24 a phone ran Atlas for the first time. It started within a second, showed the Earth, and followed a finger for five minutes. But dragging lagged.
+It has a Mali-G710 (driver 0xd803000, Vulkan 1.4.343) and a display of 1440 x 3120 pixels at 120 Hz, shows pictures in turn (`FIFO`), and wants five images at
+the least.
+
+| what was in sight | the GPU's time for a picture |
+|---|---:|
+| in motion, at tier 0: all of the globe, from above 6,000 km | 7 to 10 ms |
+| ground that filled the screen | 20 ms |
+| the same at the edge of northern lights | 26 ms |
+| under them | 50 ms, up to 64 |
+| at rest, at tier 3 | 111 to 162 ms, half of them more than 135 |
+
+**That was an older version** (before commit 1f8cf6f3). This has come of its log, and **none of it has been measured on a phone yet**:
+
+| what it did | what it does now | by reckoning |
+|---|---|---|
+| It drew tier 3 as soon as a finger lay still, 150 times in 318 seconds. Whoever dragged on waited for that | It does so when no finger has been there for 0.3 seconds ([pace](parts/pace.md#how-long-to-wait-at-rest)) | nobody waits for it in the middle of a drag |
+| It looked where the finger is, and then waited for the GPU | It waits first ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 20 ms it is seen 38 ms after the program has looked, and not 53 |
+| It drew each of 4.5 million pixels, and worked out the air anew for each | At most 1080 across, and the display enlarges them ([android](parts/android.md#vulkan-on-android)). The air is read from [a small table](parts/atmosphere.md#the-table) | 44 % fewer pixels, and by day 672 numbers for each instead of 1,677 |
+| It began a picture as soon as one of the five images was free. With less to draw all of them would have been full | It begins one when no more than one finished picture waits. The display tells when it has taken them ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 5 ms it is seen after 25 ms, and not 45 |
+
+Its log now also says how long after the finger was there a picture was seen. That is a little more than these numbers, for the program learns
+of a finger [some milliseconds late](parts/android.md#known-flaws).
+
+## What the second phone said
+
+Later that day another phone ran it, with a GPU of another family: a PowerVR D-Series DXT-48-1536 (driver 0x6a5136, Vulkan 1.4.344) and a display of
+1344 x 2992 pixels at 120 Hz. That, too, shows pictures in turn and wants five images at the least. Its log is short, a start and 15 seconds of dragging. It names no
+error, and only a look at the screen could say whether the pictures were right. It is of **an older version, too**, without anything of what the first log has changed.
+
+| what was in sight | the GPU's time for a picture |
+|---|---:|
+| in motion, at tier 0: all of the globe at the start, and ground from 7 km above it | 4 to 9 ms, mostly 6.5 |
+| in motion, at tier 1: from 560 to 4,300 km above Antarctica and the sea around it | 10.5 ms, up to 15 |
+| the same from above 5,600 km | 7.5 to 9.5 ms |
+| at rest, at tier 3 | 34 to 58 ms, half of them more than 48 |
+
+**It lagged for the same reason.** 79 times in those 15 seconds a finger held still for one picture. Then the best one was drawn, and the next one came 48 ms later:
+21 pictures in a second, where the GPU had time for ninety. So the first row of the table above is the mend for this phone as well.
 
 ## What has come of this page
 
@@ -66,7 +109,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      mode](https://developer.android.com/games/optimize/adpf/fixed-performance-mode). Without a phone Arm's [offline compiler][moc] tells the cycles, and
      so do [Mesa's compilers](#what-compilers-say).
    - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
-     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left.
+     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left. And of the second a part: a phone
+     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)).
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
@@ -130,6 +174,9 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
    - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 is given none, so it has nothing to warn of.
+     The program waits first and then reads the input, and begins a picture when no more than one finished one waits for the display, which tells
+     when it has taken them. By the model that makes 25 ms from the finger to the light at 120 Hz where it was 45, with a GPU that
+     takes 5 and a display with five images ([pace](parts/pace.md#how-old-the-input-is)).
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -155,7 +202,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
 
 ## What compilers say
 
-No phone has said anything yet, but compilers have. [Mesa](https://docs.mesa3d.org/drivers/panfrost.html) has drivers of its own for Mali (PanVK) and for
+A phone has said how long a whole picture takes it, and not yet what for. Compilers do. [Mesa](https://docs.mesa3d.org/drivers/panfrost.html) has drivers of its own for Mali (PanVK) and for
 Adreno (Turnip), and they say what they make of a program. `cargo run -p xtask -- phones` has the engine make its pipelines on them, for GPUs that are only
 played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they are in the commit that changed this table last:
 
@@ -393,6 +440,7 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 
 ## Not known
 
+- If the first phone's other numbers are as they should be. Its log has no word of how long its programs were in the making, nor of how old a finger was.
 - The drivers of Arm, Qualcomm and Imagination are closed. What is said of them follows from their guides, and from Mesa's drivers for the same GPUs.
 - If GPU times are good enough to steer by: corners worked out beside the last picture's pixels are missing ([measure.md](parts/measure.md#known-flaws)).
 - What a GPU's clock does when a controller aims at 85% ([frame.md](parts/frame.md#known-flaws)), and what dithering costs where pictures are compressed.

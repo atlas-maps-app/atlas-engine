@@ -77,7 +77,8 @@ the error names the reason that helps most.
 Handles the macOS portability cases: enables
 `VK_KHR_portability_enumeration` when the loader offers it and
 `VK_KHR_portability_subset` when the device does (MoltenVK). Conformant
-drivers such as KosmicKrisp need neither.
+drivers such as KosmicKrisp need neither. On a phone it enables `VK_GOOGLE_display_timing` where the device has it, and goes on
+without where it has not.
 
 Memory comes from the first type that fits and is of the ordinary kind:
 protected memory and AMD's coherent, uncached and RDMA types need features that
