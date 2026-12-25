@@ -229,6 +229,8 @@ fn e2e_buildings_that_are_not_in_the_picture_are_not_there() {
 ///
 /// (A pixel in which a wall ends is partly globe, and there both kinds of air may be a little apart. So it may be as far from the one
 /// with the other air as the globe behind it is, and no farther: what is mixed cannot be further apart than what it is mixed of.
+/// That holds for light. Of each of the four pictures there are steps, and each may be off by half a one: so it is two steps more.
+/// Where a wall fills the pixel nothing is mixed, and nearly all of them are such: there it is one.
 /// On Mesa's driver a pixel of the sky may be a step brighter as well if there are four samples for it.)
 #[test]
 fn e2e_buildings_stand_before_air_out_of_a_table() {
@@ -249,18 +251,24 @@ fn e2e_buildings_stand_before_air_out_of_a_table() {
     let stands = picture(&mut eng, Some(there()), all.with(Features::AIR_TABLE));
     let bare = picture(&mut innocent, None, all.with(Features::AIR_TABLE));
     let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(&mut eng, built, all));
-    let mut covered = 0;
+    let (mut covered, mut same) = (0, 0);
     for pixel in 0..stands.len() {
         let is_covered = in_steps[pixel] != bare_in_steps[pixel];
         for channel in 0..3 {
             let [stands, bare, in_steps, bare_in_steps] =
                 [&stands, &bare, &in_steps, &bare_in_steps].map(|picture| picture[pixel][channel]);
-            let (right, off) = if is_covered { (in_steps, 1 + bare.abs_diff(bare_in_steps)) } else { (bare, 1) };
-            assert!(stands.abs_diff(right) <= off, "pixel {pixel}, {channel}, covered: {is_covered}: {stands}, not {right}");
+            let (right, off) = if is_covered { (in_steps, 2 + bare.abs_diff(bare_in_steps)) } else { (bare, 1) };
+            assert!(
+                stands.abs_diff(right) <= off,
+                "pixel {pixel}, {channel}, covered: {is_covered}: {stands}, not {right}; without buildings {bare}, and {bare_in_steps}"
+            );
         }
         covered += usize::from(is_covered);
+        same += usize::from(is_covered && (0..3).all(|channel| stands[pixel][channel].abs_diff(in_steps[pixel][channel]) <= 1));
     }
     assert!((1_000..15_000).contains(&covered), "{covered} pixels show buildings");
+    println!("{same} of {covered} pixels with buildings are the same with either air, to a step");
+    assert!(same * 20 >= covered * 19, "only {same} of {covered} pixels with buildings are the same with either air");
 }
 
 /// Nor do buildings and northern lights [out of an image](../../../docs/parts/aurora.md) know of each other. Nobody sees the
