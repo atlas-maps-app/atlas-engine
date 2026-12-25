@@ -26,6 +26,8 @@
 //!   cargo run -p xtask -- world --check FILE     prove that it was made of them
 //!   cargo run -p xtask -- buildings FILE.osm.pbf [TO.houses NOTICE]   what would be drawn of the
 //!                                            buildings in it, and a file with them for the engine
+//!   cargo run --release -p xtask -- cover --to FILE ESA_WorldCover...tif...   tiles of what covers the ground
+//!   cargo run --release -p xtask -- cover --of FILE ESA_WorldCover...tif...   how much of the map is in them
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -38,6 +40,7 @@ mod beside;
 mod buildings;
 mod bundle;
 mod claims;
+mod cover;
 mod heights;
 mod history;
 mod lines;
@@ -86,6 +89,7 @@ fn main() {
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["roads", ref options @ ..] => roads::command(&root, options),
+        ["cover", ref options @ ..] => cover::command(options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
         ["stars", ref options @ ..] => stars::command(&root, options),
@@ -93,7 +97,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }

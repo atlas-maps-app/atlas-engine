@@ -19,6 +19,7 @@ cargo run -p xtask -- names ne_10m_populated_places_simple.zip ne_10m_admin_0_la
                                                      # assets/places.names, assets/open_sans.letters
 cargo run -p xtask -- roads ne_10m_roads.zip FILE    # roads, which do not ship
 cargo run -p xtask -- stars stars.csv                # assets/stars.lights
+cargo run --release -p xtask -- cover --to FILE ESA_WorldCover_10m_2021_v200_N42E006_Map.tif  # what covers the ground
 cargo run -p xtask -- world earth.world              # areas and lines in one file, which does not ship yet
 ```
 
@@ -28,6 +29,8 @@ lines will be in one day. Heights have nothing to do with any of
 these: [they are in a document of their own](heights.md), also where they come from, how they are made,
 what they take, and what is refused. What is made of the list of stars, and when two of them are one, is
 in [their own document](stars.md#where-they-come-from), too.
+What covers the ground comes out of ESA's WorldCover, does not ship, and has
+[a document of its own](cover.md) for the same reasons.
 Buildings come out of OpenStreetMap, and are about something else as well:
 [they have their own document](buildings.md) too.
 

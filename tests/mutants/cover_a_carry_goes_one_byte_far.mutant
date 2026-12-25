@@ -1,0 +1,10 @@
+# The number that packs the answers is one number. A carry goes on as long as there are bytes of 255.
+file: assembler/src/cover/pack.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+                if *byte != 0 {
+                    break;
+                }
+--- replace
+                break;
+--- end

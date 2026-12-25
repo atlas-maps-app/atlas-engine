@@ -21,6 +21,7 @@ extern crate alloc;
 
 pub mod ask;
 pub mod buildings;
+mod cover;
 mod flight;
 mod heights;
 mod http;
@@ -43,6 +44,7 @@ mod typeface;
 mod world;
 mod zip;
 
+pub use cover::{Cover, CoverWay, Covered, Ground, Place as CoverPlace, UnpackedCover};
 pub use flight::{FLIGHT, Flight, flight};
 pub use heights::{Heights, Unpacked, Way};
 pub use http::{Answer, HTTP_HEAD, http};

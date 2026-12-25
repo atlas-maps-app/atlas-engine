@@ -1,0 +1,9 @@
+# The four cells of a coarser one are told alike, each as if its own side were to the right and above. With the
+# corners left as they are the numbers in a file speak for something else than its maker learned.
+file: crates/atlas_geo/src/cover.rs
+killed-by: -p atlas_gate --test cover
+--- find
+[[0, 3], [2, 5], [6, 7]]
+--- replace
+[[0, 3], [2, 5], [6, 6]]
+--- end

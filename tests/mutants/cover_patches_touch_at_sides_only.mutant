@@ -1,0 +1,8 @@
+# Cells that touch at a corner belong to one patch. Else narrow slanting ones, a river or a road, are cut to pieces and go.
+file: assembler/src/cover/merge.rs
+killed-by: -p atlas_assembler --lib cover
+--- find
+for column in x.saturating_sub(1)..(x + 2).min(side) {
+--- replace
+for column in if row == y { x.saturating_sub(1)..(x + 2).min(side) } else { x..x + 1 } {
+--- end

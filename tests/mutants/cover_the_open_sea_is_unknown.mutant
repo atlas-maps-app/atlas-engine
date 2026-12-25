@@ -1,0 +1,8 @@
+# ESA's files have nothing where they are on the open sea. That is water, and no hole in the map.
+file: xtask/src/cover.rs
+killed-by: -p xtask cover::
+--- find
+if *class == UNKNOWN { WATER } else { *class }
+--- replace
+*class
+--- end
