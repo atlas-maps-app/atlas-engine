@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: debug_a_copy_of_each_line_takes_memory,debug_a_crash_asks_for_a_lock,debug_a_crash_asks_for_memory,debug_a_crash_comes_round_for_ever,debug_a_crash_is_everywhere,debug_a_crash_is_said_on_a_stack_that_may_be_full,debug_a_crash_waits_for_ever,debug_a_file_ends_without_a_word,debug_a_file_has_no_end,debug_a_full_file_has_no_room_for_a_crash,debug_a_line_in_the_file_takes_memory,debug_a_line_is_written_over_and_still_counts,debug_a_reader_keeps_the_lines_to_himself,debug_a_signal_that_was_sent_is_lost,debug_a_start_takes_the_place_of_all_before,debug_all_starts_have_no_end,debug_each_activity_is_a_start,debug_has_only_what_the_program_says,debug_is_in_every_window,debug_tests_of_a_package_are_forgotten,debug_the_second_crash_ends_the_first_ones_words,debug_the_time_of_day_is_that_of_greenwich,debug_the_title_is_all_there_is,debug_titles_fill_the_file,debug_two_lines_have_one_place,debug_two_threads_write_down_their_crash_at_once,debug_what_is_wrong_looks_like_the_rest,harness_ci_does_without_what_ships,sys_a_file_that_does_not_go_is_not_said,sys_a_file_that_grows_may_be_somebody_elses,sys_all_may_read_what_grows,sys_what_is_added_is_written_over
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
