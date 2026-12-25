@@ -1,0 +1,8 @@
+# A coarser piece is taken where people see that it is one.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib every_place_is_drawn_once_and_as_fine
+--- find
+lens.off(place) > pixels)
+--- replace
+lens.off(place) > 4.0 * pixels)
+--- end

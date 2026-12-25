@@ -6,9 +6,9 @@ use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::heights::{Bounds, CELLS, Grid, METRE, Room, SIDE, Steps, finer};
 
 /// The largest step, in 64ths of a metre: 256 m.
-const LARGEST: u32 = 256 * METRE as u32;
+pub const LARGEST: u32 = 256 * METRE as u32;
 /// From a 64th of a metre to the unit of what the picture was made to.
-const FINER: i32 = FINE / METRE;
+pub const FINER: i32 = FINE / METRE;
 
 /// What became of a level.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,16 +28,12 @@ pub struct Level {
 /// Makes the file that the engine reads, with so many levels, and says what became of each. A step
 /// of the last one is so many metres, and on every level before it twice as many, up to 256.
 pub fn heights(picture: Picture<'_>, levels: u8, metres: f64) -> Result<(Vec<u8>, Vec<Level>), String> {
-    let step = (metres * f64::from(METRE)).round();
-    if !(1.0..=f64::from(LARGEST)).contains(&step) {
-        return Err(format!("steps of {metres} m"));
-    }
+    let steps = steps_of(metres, levels)?;
     let mut ground = Ground::new(picture)?;
     let finest = ground.finest();
     if levels == 0 || levels > finest + 1 {
         return Err(format!("{levels} levels, and the cells of the picture are for 1 to {}", finest + 1));
     }
-    let steps: Vec<u16> = (0..levels).rev().map(|coarser| ((step as u32) << coarser).min(LARGEST) as u16).collect();
 
     // Once to count the numbers and once to pack them. All of them would take more memory than
     // anything else here.
@@ -99,7 +95,18 @@ pub fn heights(picture: Picture<'_>, levels: u8, metres: f64) -> Result<(Vec<u8>
     }
     let tiles = packed.into_iter().flatten().zip(bounds.into_iter().rev().flatten()).zip(off.into_iter().flatten());
     let tiles: Vec<Packed> = tiles.map(|((bytes, bounds), off)| Packed { bytes, bounds, off }).collect();
-    Ok((file(&steps, &chances, &tiles), made))
+    Ok((file(None, &steps, &chances, &tiles), made))
+}
+
+/// The steps of so many levels, in 64ths of a metre: the last one is so many metres, and the one before it always twice as long, up to
+/// [`LARGEST`].
+pub fn steps_of(metres: f64, levels: u8) -> Result<Vec<u16>, String> {
+    let step = (metres * f64::from(METRE)).round();
+    if !(1.0..=f64::from(LARGEST)).contains(&step) {
+        return Err(format!("steps of {metres} m"));
+    }
+    // (More than 14 times as long as a 64th of a metre is the largest one already.)
+    Ok((0..levels).rev().map(|coarser| ((step as u32) << coarser.min(14)).min(LARGEST) as u16).collect())
 }
 
 /// How far heights of the finest level are above or below a tile that they are in, at most, in halves
@@ -109,7 +116,7 @@ pub fn heights(picture: Picture<'_>, levels: u8, metres: f64) -> Result<(Vec<u8>
 /// accident only, so there are two of these surfaces: the cell is cut into two triangles from one of
 /// its corners to the opposite one, or between the other two. What [`Grid::height`] says is between
 /// both. Here the one counts that is farther off.
-fn farthest(ground: &Window, finest: u8, tile: Tile, grid: &Grid) -> u16 {
+pub fn farthest(ground: &Window, finest: u8, tile: Tile, grid: &Grid) -> u16 {
     // Places of the finest level along a side of a cell. All is counted in as many parts of a height.
     let finer = finest - tile.level;
     let side = 1i64 << finer;
@@ -144,29 +151,51 @@ fn walk<'a>(
     steps: &[u16],
     mut each: impl FnMut(&mut Ground<'a>, Tile, &[Number], &[Grid]) -> Result<(), String>,
 ) -> Result<(), String> {
-    let mut room = Room::default();
-    let mut numbers = Vec::with_capacity(SIDE * SIDE);
+    let mut teller = Teller::default();
     let mut grids = vec![Grid::flat(); steps.len()];
     let mut waiting: Vec<(Tile, u32)> = (0..FACES).rev().map(|face| (Tile::whole(face), 0)).collect();
     while let Some((tile, quarter)) = waiting.pop() {
         let level = usize::from(tile.level);
-        let step = i32::from(steps[level]);
         let heights = ground.tile(tile)?;
-        numbers.clear();
-        let mut told = Told { heights: &heights, step: step * FINER, numbers: &mut numbers };
         let (coarser, own) = grids.split_at_mut(level);
-        finer(coarser.last(), quarter, step, &mut told, &mut room, &mut own[0]);
-        // This is what is promised. (It fails where a number is too large to be told.)
-        let off = own[0].rows().iter().flatten().zip(&heights).map(|(own, height)| (own * FINER - height).abs());
-        if off.max().is_some_and(|off| 2 * off > step * FINER) {
-            return Err(format!("{tile:?} has a height that is too many steps away from the others"));
-        }
-        each(ground, tile, &numbers, &grids[..=level])?;
+        let numbers = teller.tell(tile, &heights, coarser.last().map(|coarser| (coarser, quarter)), steps[level], &mut own[0])?;
+        each(ground, tile, numbers, &grids[..=level])?;
         if level + 1 < steps.len() {
             waiting.extend([3, 2, 1, 0].map(|i| (tile.quarter(i), i)));
         }
     }
     Ok(())
+}
+
+/// Tells one tile after the other.
+#[derive(Default)]
+pub struct Teller {
+    room: Room,
+    numbers: Vec<Number>,
+}
+
+impl Teller {
+    /// The numbers that tell the heights of a tile, for whoever has the one that it is a quarter of, and what he gets to know then.
+    /// `quarter` is [`Tile::within`]'s.
+    pub fn tell(
+        &mut self,
+        tile: Tile,
+        heights: &[i32],
+        above: Option<(&Grid, u32)>,
+        step: u16,
+        own: &mut Grid,
+    ) -> Result<&[Number], String> {
+        self.numbers.clear();
+        let step = i32::from(step);
+        let mut told = Told { heights, step: step * FINER, numbers: &mut self.numbers };
+        finer(above.map(|above| above.0), above.map_or(0, |above| above.1), step, &mut told, &mut self.room, own);
+        // This is what is promised. (It fails where a number is too large to be told.)
+        let off = own.rows().iter().flatten().zip(heights).map(|(own, height)| (own * FINER - height).abs());
+        if off.max().is_some_and(|off| 2 * off > step * FINER) {
+            return Err(format!("{tile:?} has a height that is too many steps away from the others"));
+        }
+        Ok(&self.numbers)
+    }
 }
 
 /// Says how many steps the heights of a tile are off, and keeps the numbers.

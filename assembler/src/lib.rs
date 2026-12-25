@@ -28,7 +28,7 @@
 //! globe has to read only a few. `atlas_gate::world` reads it.
 //!
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
-//! `atlas_gate::Heights`.
+//! `atlas_gate::Heights`. [`heights_of_a_part`] makes one of finer heights of a part of it.
 //!
 //! [`cover()`] makes a file of what covers the ground out of a map with a class in every cell. It is read by
 //! `atlas_gate::Cover`.
@@ -54,6 +54,7 @@ mod letters;
 mod mosaic;
 mod names;
 mod pack;
+mod part;
 mod repair;
 mod rim;
 mod rings;
@@ -79,6 +80,7 @@ pub use ground::Picture;
 pub use heights::{Level, heights};
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
+pub use part::{Around, Cutout, heights_of_a_part};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use stars::stars;

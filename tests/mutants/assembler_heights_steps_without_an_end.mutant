@@ -2,7 +2,7 @@
 file: assembler/src/heights.rs
 killed-by: -p atlas_assembler --test heights e2e_the_bounds_of_a_tile_hold_all_that_is_in_it
 --- find
-((step as u32) << coarser).min(LARGEST) as u16
+((step as u32) << coarser.min(14)).min(LARGEST) as u16
 --- replace
-((step as u32) << coarser) as u16
+((step as u32) << coarser.min(14)) as u16
 --- end

@@ -1,0 +1,8 @@
+# A coarser level has the heights of the picture at its places, and what is between them is lost.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_heights_of_a_part_are_those_of_its_picture
+--- find
+finer.average(column, row)
+--- replace
+take(level, column, row)?
+--- end

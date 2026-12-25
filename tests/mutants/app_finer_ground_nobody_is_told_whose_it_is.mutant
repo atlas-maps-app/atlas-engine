@@ -1,0 +1,8 @@
+# The notice has to be shown to whoever sees something of it.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --test ground e2e_finer_ground_comes_out_of_a_file_that_somebody_names
+--- find
+crate::say(format_args!("ground: {said}"));
+--- replace
+crate::say(format_args!("ground: finer ({})", said.len()));
+--- end

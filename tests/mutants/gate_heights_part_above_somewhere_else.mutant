@@ -1,0 +1,8 @@
+# A tile in a part is held against another one than the one that it is a quarter of.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_part_of_the_earth_is_named
+--- find
+areas[0].place(x / 2, y / 2)
+--- replace
+areas[0].place(x, y)
+--- end

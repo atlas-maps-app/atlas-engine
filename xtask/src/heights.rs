@@ -1,11 +1,14 @@
 //! `heights`: makes the heights of the ground that ship out of NOAA's ETOPO 2022, or finer ones that
-//! do not ship.
+//! do not ship. Out of a picture of a part of the Earth, as the Copernicus DEM has one for every degree, it makes those of that
+//! part, from the level on after the last one that ships.
 
 use crate::areas::ship;
-use atlas_assembler::Picture;
+use atlas_assembler::{Cutout, Level, Picture};
 use atlas_gate::{Heights, tiff};
-use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile};
+use atlas_geo::cube::{ABOVE, BELOW, LEFT, RIGHT, Tile, to_unit};
 use atlas_geo::heights::CELLS;
+use atlas_geo::{Geodetic, geodetic_to_ecef};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
@@ -28,12 +31,14 @@ struct Options<'a> {
     levels: u8,
     step: f64,
     to: &'a str,
+    /// What has to be said about a part of the Earth to whoever sees it.
+    notice: Option<&'a str>,
     picture: &'a str,
 }
 
 /// What is asked for, or `None` if that cannot be made out.
 fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
-    let mut options = Options { check: false, levels: LEVELS, step: STEP, to: SHIPS, picture: "" };
+    let mut options = Options { check: false, levels: LEVELS, step: STEP, to: SHIPS, notice: None, picture: "" };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match *arg {
@@ -41,18 +46,20 @@ fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
             "--levels" => options.levels = args.next()?.parse().ok()?,
             "--step" => options.step = args.next()?.parse().ok()?,
             "--to" => options.to = args.next()?,
+            "--notice" => options.notice = Some(args.next()?),
             picture if options.picture.is_empty() && !picture.starts_with("--") => options.picture = picture,
             _ => return None,
         }
     }
     // What ships is made in one way only.
-    let other = options.levels != LEVELS || options.step != STEP;
+    let other = options.levels != LEVELS || options.step != STEP || options.notice.is_some();
     (!options.picture.is_empty() && !(other && options.to == SHIPS)).then_some(options)
 }
 
 pub fn command(root: &Path, args: &[&str]) -> Result<(), String> {
     let options = options(args).ok_or(
-        "usage: cargo run --release -p xtask -- heights [--check] [--levels N --step METRES --to FILE] <ETOPO_2022_v1_60s_N90W180_surface.tif>",
+        "usage: cargo run --release -p xtask -- heights [--check] [--levels N --step METRES --to FILE] <ETOPO_2022_v1_60s_N90W180_surface.tif>\n\
+         or, for a part of the Earth: heights --levels N --step METRES --to FILE --notice TEXT <picture.tif>, where TEXT says whose heights they are",
     )?;
     let name = |why: String| format!("heights: {why}");
     let path = Path::new(options.picture);
@@ -60,6 +67,11 @@ pub fn command(root: &Path, args: &[&str]) -> Result<(), String> {
     let size = file.metadata().map_err(|e| name(e.to_string()))?.len();
     let picture = tiff::Picture::new(&part(&mut file, 0..size.min(HEAD)).map_err(name)?, size, LIMIT);
     let picture = picture.map_err(|refused| name(format!("{}: {refused}", path.display())))?;
+    if let Some(notice) = options.notice {
+        let (made, levels) = of_a_part(root, &options, &mut file, &picture, notice).map_err(name)?;
+        say(LEVELS, &levels);
+        return finished(root, &options, &made, &path.file_name().unwrap_or_default().to_string_lossy());
+    }
     let per_degree = picture.whole_earth().ok_or("heights: a picture that is not of the whole Earth")?;
     println!("heights: {} x {} cells, {per_degree} to a degree, in {} parts", picture.columns, picture.rows, picture.tiles());
 
@@ -70,7 +82,13 @@ pub fn command(root: &Path, args: &[&str]) -> Result<(), String> {
     };
     let cells = Picture { per_degree, side: picture.side, kept: LIMIT, part: &mut read };
     let (made, levels) = atlas_assembler::heights(cells, options.levels, options.step).map_err(name)?;
-    for (level, of) in levels.iter().enumerate() {
+    say(0, &levels);
+    finished(root, &options, &made, &path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+/// What became of every level.
+fn say(first: u8, levels: &[Level]) {
+    for (level, of) in (first..).zip(levels) {
         println!(
             "heights: level {level}: {} tiles in {} bytes, {:.2} bits for a cell; from {:.1} m to {:.1} m; none is off its average by more than {} m, and the ground is up to {} m away",
             of.tiles,
@@ -82,7 +100,58 @@ pub fn command(root: &Path, args: &[&str]) -> Result<(), String> {
             of.off
         );
     }
-    finished(root, &options, &made, &path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+/// Finer heights of the part of the Earth that a picture is of. Beside it the ground is the one that ships.
+fn of_a_part(
+    root: &Path,
+    options: &Options<'_>,
+    file: &mut File,
+    picture: &tiff::Picture,
+    notice: &str,
+) -> Result<(Vec<u8>, Vec<Level>), String> {
+    let [columns, rows] = [picture.columns, picture.rows].map(|cells| cells as usize);
+    if picture.whole_earth().is_some() || 4 * columns * rows > LIMIT {
+        return Err("a picture of more than a part of the Earth, and of that all is in memory at once".into());
+    }
+    println!("heights: {columns} x {rows} cells, {:?} to a degree, from {:?} degrees on", picture.per_degree, picture.centre(0, 0));
+    let (mut heights, mut room) = (vec![0.0; columns * rows], tiff::Room::default());
+    for i in 0..picture.tiles() {
+        let bytes = part(file, picture.range(i))?;
+        let cells = picture.read(i, &bytes, &mut room).map_err(|refused| refused.to_string())?;
+        for (row, of_row) in cells.heights.chunks(cells.columns as usize).enumerate() {
+            let at = (cells.row as usize + row) * columns + cells.column as usize;
+            heights[at..at + of_row.len()].copy_from_slice(of_row);
+        }
+    }
+    let ships = std::fs::read(root.join(SHIPS)).map_err(|e| format!("{SHIPS}: {e}"))?;
+    let refused = |refused: atlas_gate::Refused| format!("{SHIPS}: {refused}");
+    let coarse = Heights::new(&ships, ships.len() as u64, LIMIT).map_err(refused)?;
+    let mut way = coarse.way(&ships);
+    let mut around = |s| {
+        let (tile, [x, y]) = Tile::seen(s, LEVELS - 1);
+        Ok(way.to(tile).map_err(refused)?.ground(x, y))
+    };
+    let highest = (0..heights.len()).max_by(|a, b| heights[*a].total_cmp(&heights[*b])).unwrap_or(0);
+    let cutout = Cutout { first: picture.centre(0, 0), per_degree: picture.per_degree, columns, heights };
+    let last = options.levels.checked_sub(1).map(|more| LEVELS + more).ok_or("no levels")?;
+    let (made, levels) = atlas_assembler::heights_of_a_part(&cutout, &mut around, [LEVELS, last], options.step, notice)?;
+
+    // What becomes of the highest place that the picture has.
+    let [lon, lat] = picture.centre((highest % columns) as u32, (highest / columns) as u32);
+    let summit = to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat, lon, 0.0)));
+    let own = Heights::new(&made, made.len() as u64, LIMIT).map_err(|refused| format!("what was made is refused: {refused}"))?;
+    let mut way = own.way(&made);
+    for level in LEVELS..=last {
+        let (tile, [x, y]) = Tile::seen(summit, level);
+        let there = way.to(tile).map_err(|refused| refused.to_string())?.ground(x, y);
+        println!(
+            "heights: the highest place of the picture has {:.1} m, at {lat:.4}, {lon:.4}; level {level} has {there:.1} m there, and says up to {} m",
+            cutout.heights[highest],
+            own.bounds(tile).map_err(|refused| refused.to_string())?.highest
+        );
+    }
+    Ok((made, levels))
 }
 
 /// Puts a file where it is wanted, or compares it with what is there, but only if it is right.
@@ -99,18 +168,15 @@ fn part(file: &mut File, range: Range<u64>) -> Result<Vec<u8>, String> {
 }
 
 /// Reads every tile as the engine will, and compares what neighbours have on their border. Says how
-/// many borders there are.
+/// many borders there are. (In a part of the Earth not every tile has neighbours on all sides.)
 fn proved(file: &[u8]) -> Result<usize, String> {
     let refused = |refused: atlas_gate::Refused| format!("what was made is refused: {refused}");
     let heights = Heights::new(file, file.len() as u64, LIMIT).map_err(refused)?;
     let mut way = heights.way(file);
     let mut borders = 0;
-    for level in 0..heights.levels() {
-        let tiles = || {
-            (0..FACES).flat_map(|face| (0..1 << (2 * level)).map(move |i| Tile { level, face, x: i & ((1 << level) - 1), y: i >> level }))
-        };
-        let mut sides = vec![Vec::new(); usize::from(FACES) << (2 * level)];
-        for tile in tiles() {
+    for level in heights.first_level()..heights.levels() {
+        let mut sides: HashMap<Tile, Vec<Vec<i32>>> = HashMap::new();
+        for tile in heights.tiles(level) {
             let rows = way.to(tile).map_err(refused)?.rows();
             let side = |side: u8| -> Vec<i32> {
                 match side {
@@ -120,12 +186,18 @@ fn proved(file: &[u8]) -> Result<usize, String> {
                     _ => rows[0].to_vec(),
                 }
             };
-            sides[tile.number() as usize] = [RIGHT, LEFT, ABOVE, BELOW].map(side).to_vec();
+            sides.insert(tile, [RIGHT, LEFT, ABOVE, BELOW].map(side).to_vec());
         }
-        for tile in tiles() {
+        for tile in heights.tiles(level) {
             for side in [RIGHT, LEFT, ABOVE, BELOW] {
                 let (other, back) = tile.beside(side);
-                if sides[tile.number() as usize][usize::from(side)] != sides[other.number() as usize][usize::from(back)] {
+                let Some(others) = sides.get(&other) else {
+                    if heights.notice().is_some() {
+                        continue;
+                    }
+                    return Err(format!("{other:?} is not there"));
+                };
+                if sides[&tile][usize::from(side)] != others[usize::from(back)] {
                     return Err(format!("{tile:?} and {other:?} do not have the same heights on their border"));
                 }
                 borders += 1;
@@ -296,7 +368,7 @@ mod tests {
         assert!(why.contains("level: 1") && why.ends_with(crack), "{why}");
 
         // Such a file goes nowhere, and one that is right goes where it should.
-        let options = Options { check: false, levels: 2, step: 100.0, to: "made/two.heights", picture: "" };
+        let options = Options { check: false, levels: 2, step: 100.0, to: "made/two.heights", notice: None, picture: "" };
         let there = || fs::read(folder.0.join(options.to)).ok();
         assert_eq!(finished(&folder.0, &options, &quarters, "a hill"), Err(format!("heights: {why}")));
         assert_eq!(there(), None);

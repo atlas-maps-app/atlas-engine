@@ -1,0 +1,8 @@
+# A wall ends halfway to the ground beside it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib no_gap_is_between_two_levels
+--- find
+let walls = (apart + sag(above) + 1.0)
+--- replace
+let walls = (0.5 * apart + sag(above) + 1.0)
+--- end

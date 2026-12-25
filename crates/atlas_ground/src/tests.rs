@@ -68,10 +68,18 @@ fn corner(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], number: 
     let (unit, metre, near) = (word(3), word(15), word(19));
     let (offset, squash) = (row(3), row(4));
 
-    let two = heights[piece.push[2] as usize + number / 2];
-    let h = (((two >> (16 * (number % 2))) & 0xffff) as i32 - i32::from(ZERO)) as f32 * metre;
-    let at = [number % SIDE, number / SIDE].map(|at| at as f32);
-    let d: V = [0, 1, 2].map(|i| if i < 2 { ((f32::from_bits(piece.push[i]) + at[i]) - word(20 + i)) * unit } else { 0.0 });
+    let first = piece.push[3] as usize;
+    let mut at = [number % SIDE, number / SIDE];
+    let mut deeper = 0;
+    if number >= SIDE * SIDE {
+        let side = at[1] - SIDE;
+        at = if side < 2 { [at[0], side * CELLS] } else { [(side - 2) * CELLS, at[0]] };
+        deeper = (heights[first + SIDE * SIDE / 2] >> 16) as i32;
+    }
+    let number = at[1] * SIDE + at[0];
+    let h = (((heights[first + number / 2] >> (16 * (number % 2))) & 0xffff) as i32 - i32::from(ZERO) - deeper) as f32 * metre;
+    let cell = f32::from_bits(piece.push[2]);
+    let d: V = [0, 1, 2].map(|i| if i < 2 { ((f32::from_bits(piece.push[i]) + at[i] as f32 * cell) - word(20 + i)) * unit } else { 0.0 });
     let place: V = [word(7), word(11), 1.0];
 
     let long = dot(place, place).sqrt();
@@ -116,7 +124,7 @@ fn a_corner_stays_in_its_place_in_32_bits() {
             let tan = [0.4f64.tan() * 1600.0 / 900.0, 0.4f64.tan()];
             for piece in frame.pieces() {
                 faces[piece.face as usize] += 1;
-                let place = ground.places[piece.push[2] as usize / WORDS];
+                let place = ground.places[piece.push[3] as usize / WORDS];
                 for number in 0..SIDE * SIDE {
                     let [column, row] = [(number % SIDE) as f64, (number / SIDE) as f64].map(|at| at / CELLS as f64);
                     let of_tile = [0, 1].map(|i| (place.at[i] % PIECES as u32) as usize * CELLS);
@@ -151,7 +159,8 @@ fn a_corner_stays_in_its_place_in_32_bits() {
 #[test]
 fn the_triangles_are_the_ground() {
     let numbers: Vec<usize> = numbers().map(usize::from).collect();
-    assert_eq!(numbers.len(), NUMBERS);
+    assert_eq!(numbers.len(), NUMBERS + WALLS);
+    let numbers = &numbers[..NUMBERS];
     let mut some = always_the_same(3);
     let heights = grid(|x, y| ((x * 37 + y * 91) % 64) as f64 * 16.0);
     let at = |corner: usize| [corner % SIDE, corner / SIDE].map(|at| at as f64);
@@ -210,6 +219,12 @@ fn a_surface_has_the_heights_that_it_was_given() {
             assert!(off.abs() <= 0.5 * STEP + 0.5 / f64::from(METRE), "{off} m off");
         }
     }
+    // Nothing is finer than the finest level: from there on numbers of 32 bits do not tell one corner from the next.
+    let fine = Tile { level: FINEST, face: 4, x: 1000, y: 2000 };
+    let mut maker = Maker::new(FINEST);
+    maker.add(fine, &grid(|_, _| 100.0));
+    maker.add(Tile { level: FINEST + 1, x: 2000, y: 4000, ..fine }, &grid(|x, y| 100.0 + ((x + y) % 2) as f64 * 50.0));
+    assert_eq!(maker.finish().unwrap().0.pieces(), 16);
     // Others are others, and the same somewhere else are, too.
     let id = |tile: Tile, height: f64| {
         let mut maker = Maker::new(3);
@@ -252,7 +267,7 @@ fn what_is_in_sight_is_drawn() {
         frame.reset();
         ground.emit(&mut frame, &view);
         let mut is_drawn = vec![false; ground.pieces()];
-        frame.pieces().iter().for_each(|piece| is_drawn[piece.push[2] as usize / WORDS] = true);
+        frame.pieces().iter().for_each(|piece| is_drawn[piece.push[3] as usize / WORDS] = true);
         drawn += frame.pieces().len();
         most = most.max(frame.pieces().len());
         let tan_y = (0.5 * view.camera.fov_y).tan();
@@ -330,7 +345,7 @@ fn the_engine_is_told_what_is_wrong_with_a_piece() {
     ground.emit(&mut frame, &looking(metres(over, 1e5), -over, 0.8));
     let words = ground.pieces() * WORDS;
     assert_eq!(check(&frame.ground, frame.pieces(), words), Ok(()));
-    let last = frame.pieces().iter().map(|piece| piece.push[2] as usize).max().unwrap();
+    let last = frame.pieces().iter().map(|piece| piece.push[3] as usize).max().unwrap();
     assert!(check(&frame.ground, frame.pieces(), last + WORDS).is_ok() && check(&frame.ground, frame.pieces(), last + WORDS - 1).is_err());
     let mut piece = frame.pieces()[0];
     piece.face = 6;
@@ -344,6 +359,67 @@ fn the_engine_is_told_what_is_wrong_with_a_piece() {
     const { assert!(4 * (FACE_WORDS + PIECE_WORDS) <= MAX_PUSH_BYTES) };
 }
 
+/// Walls hang down from all four sides of a piece without a hole, and are seen from outside.
+#[test]
+fn walls_are_around_a_piece() {
+    let numbers: Vec<usize> = numbers().skip(NUMBERS).map(usize::from).collect();
+    // A corner of the border, and whether it is one at the foot of the wall.
+    let at = |number: usize| -> DVec3 {
+        if number < SIDE * SIDE {
+            return DVec3::new((number % SIDE) as f64, (number / SIDE) as f64, 0.0);
+        }
+        let [side, i] = [(number - SIDE * SIDE) / SIDE, (number - SIDE * SIDE) % SIDE].map(|n| n as f64);
+        let end = CELLS as f64;
+        let [x, y] = [[i, 0.0], [i, end], [0.0, i], [end, i]][side as usize];
+        DVec3::new(x, y, -1.0)
+    };
+    let mut area = [0.0; 4];
+    for three in numbers.chunks_exact(3) {
+        let [a, b, c] = [three[0], three[1], three[2]].map(at);
+        let out = (b - a).cross(c - a);
+        assert!(out.z == 0.0 && out.length() == 1.0, "a triangle that does not stand upright: {three:?}");
+        let middle = (a + b + c) * (1.0 / 3.0);
+        assert!((middle - DVec3::new(16.0, 16.0, middle.z)).dot(out) == 16.0, "a wall seen from inside: {three:?}");
+        area[if out.y != 0.0 { usize::from(out.y > 0.0) } else { 2 + usize::from(out.x > 0.0) }] += 0.5;
+    }
+    assert_eq!(area, [CELLS as f64; 4]);
+}
+
+/// Mountains that are rougher on every finer level and stand somewhere else there: the heights of a tile. What two of one level share is
+/// the same for both.
+fn hills(tile: Tile) -> Grid {
+    let whole = (TILE_CELLS as u32) << tile.level;
+    let level = f64::from(tile.level);
+    grid(|x, y| {
+        let s = tile.at(x as f64 / TILE_CELLS as f64, y as f64 / TILE_CELLS as f64).normalize();
+        let slow = 3000.0 + 1200.0 * (9.0 * s.x + 1.0).sin() * (7.0 * s.y).cos() + 60.0 * level * (30.0 * s.z + level).sin();
+        let [x, y] = [tile.x * TILE_CELLS as u32 + x as u32, tile.y * TILE_CELLS as u32 + y as u32];
+        // (Nothing on the edge of a face, where another one counts otherwise.)
+        if x % whole == 0 || y % whole == 0 {
+            return slow;
+        }
+        let mut some = always_the_same(u64::from(tile.level) << 58 ^ u64::from(tile.face) << 50 ^ u64::from(x) << 25 ^ u64::from(y));
+        slow + 1000.0 / f64::from(1u32 << (tile.level - 3)) * (some() - 0.5)
+    })
+}
+
+/// A globe of mountains, a part of which is there up to level 7: a rectangle of tiles on each of them.
+fn mountains() -> (Ground, Surface) {
+    let mut maker = Maker::new(3);
+    for (face, y, x) in (0..6).flat_map(|face| (0..8).flat_map(move |y| (0..8).map(move |x| (face, y, x)))) {
+        let tile = Tile { level: 3, face, x, y };
+        maker.add(tile, &hills(tile));
+    }
+    // (At the lower edge of the face the tiles of another one are beside them.)
+    for (level, columns, rows) in [(4, 6..8, 0..2), (5, 13..15, 0..3), (6, 27..29, 0..5), (7, 55..57, 0..9)] {
+        for (y, x) in rows.flat_map(|y| columns.clone().map(move |x| (y, x))) {
+            let tile = Tile { level, face: 2, x, y };
+            maker.add(tile, &hills(tile));
+        }
+    }
+    maker.finish().unwrap()
+}
+
 /// How high the surface of a piece is at a place of its own, from 0 to 1, in metres.
 fn surface_at(words: &[u32], piece: usize, [x, y]: [f64; 2]) -> f64 {
     let [x, y] = [x, y].map(|at| at * CELLS as f64);
@@ -355,6 +431,264 @@ fn surface_at(words: &[u32], piece: usize, [x, y]: [f64; 2]) -> f64 {
     };
     let (a, d) = (at(i, j), at(i + 1, j + 1));
     if x > y { a + (at(i + 1, j) - a) * x + (d - at(i + 1, j)) * y } else { a + (d - at(i, j + 1)) * x + (at(i, j + 1) - a) * y }
+}
+
+/// Where a direction is on a piece, if it is on it.
+fn on(place: &Place, s: DVec3) -> Option<[f64; 2]> {
+    let (tile, at) = Tile::seen(s, place.level);
+    (tile == Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] }).then_some(at)
+}
+
+/// Every place in sight is drawn by one piece, and by one that is off the finest heights there by less than a pixel. If there is room
+/// for so many.
+#[test]
+fn every_place_is_drawn_once_and_as_fine_as_it_is_seen() {
+    let (ground, surface) = mountains();
+    let mut some = always_the_same(41);
+    let mut frame = Frame::new();
+    let (mut seen, mut on_level, mut most, mut worst) = (0, [0u32; 10], 0, 0f64);
+    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
+    // The finest piece at a place.
+    let finest = |s: DVec3| ground.places.iter().enumerate().rev().find_map(|(i, place)| on(place, s).map(|at| (i, at))).unwrap();
+    for turn in 0..60 {
+        let over = part.at(3.0 * some() - 1.0, 9.0 * some() - 4.0);
+        let up = 10f64.powf(3.8 + 2.0 * some());
+        let eye = metres(over, up);
+        let to = metres(part.at(2.0 * some(), 9.0 * some() - 4.0), 3000.0) - eye;
+        let mut view = looking(eye, to, 0.3 + 0.7 * some());
+        // (On such small pictures there is room, so that nothing is left to be coarser than it has to be.)
+        (view.width, view.height) = (640, 360);
+        frame.reset();
+        ground.emit(&mut frame, &view);
+        most = most.max(frame.pieces().len());
+        assert!(check(&frame.ground, frame.pieces(), surface.words().len()).is_ok());
+        let drawn: Vec<usize> = frame.pieces().iter().map(|piece| piece.push[3] as usize / WORDS).collect();
+        let tan_y = (0.5 * view.camera.fov_y).tan();
+        let pixels = 180.0 / tan_y;
+        for _ in 0..200 {
+            let s = part.at(4.0 * some() - 1.5, 13.0 * some() - 6.0);
+            let (own, at) = finest(s);
+            let height = surface_at(surface.words(), own, at);
+            let to = metres(s, height) - eye;
+            let camera = &view.camera;
+            let [x, y, w] = [camera.right(), camera.up(), camera.forward()].map(|axis| axis.dot(to));
+            if w < NEAR || x.abs() > w * tan_y * 16.0 / 9.0 || y.abs() > w * tan_y {
+                continue;
+            }
+            if ray_ellipsoid(eye, to.normalize()).is_some_and(|(near, _)| near > 0.0 && near < to.length()) {
+                continue;
+            }
+            seen += 1;
+            let there: Vec<(usize, [f64; 2])> = drawn.iter().filter_map(|i| on(&ground.places[*i], s).map(|at| (*i, at))).collect();
+            assert_eq!(there.len(), 1, "turn {turn}: so many pieces at a place in sight");
+            let (piece, at) = there[0];
+            on_level[usize::from(ground.places[piece].level)] += 1;
+            let off = (surface_at(surface.words(), piece, at) - height).abs() * pixels / to.length();
+            worst = worst.max(off);
+            assert!(off <= PIXELS, "turn {turn}: {off} pixels off, from {up} m");
+        }
+    }
+    println!("{seen} places in sight, on the levels {on_level:?}, {most} pieces at most, {worst} pixels off at most");
+    assert!(most < MAX_PIECES && seen > 2000 && on_level[5..].iter().all(|count| *count > 20), "{seen} {on_level:?} {most}");
+}
+
+/// All that is drawn in the place of a piece is in its ball, also what is finer there: what is beside the ball is in no picture. And
+/// what of the ball is closest to the viewer says how fine it has to be, not its middle.
+#[test]
+fn a_ball_has_all_that_is_in_the_place_of_a_piece() {
+    // Low land, on which only a finer level knows of peaks.
+    let mut maker = Maker::new(3);
+    let land = Tile { level: 3, face: 1, x: 3, y: 4 };
+    maker.add(land, &grid(|_, _| 100.0));
+    maker.add(Tile { level: 4, x: 6, y: 8, ..land }, &grid(|x, y| if (x % 32, y % 32) == (0, 0) { 8000.0 } else { 100.0 }));
+    let peaks = maker.finish().unwrap();
+    let mut some = always_the_same(53);
+    for (ground, surface) in [mountains(), peaks] {
+        let mut seen = 0;
+        for (i, place) in ground.places.iter().enumerate().filter(|(_, place)| place.level > 5) {
+            let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
+            // It, and all that it is in the place of.
+            let above: Vec<&Place> = (5..=place.level)
+                .map(|up| (up, place.at.map(|at| at >> (place.level - up))))
+                .map(|(up, at)| ground.places.iter().find(|one| (one.level, one.face, one.at) == (up, place.face, at)).unwrap())
+                .collect();
+            for number in 0..SIDE * SIDE {
+                let [x, y] = [number % SIDE, number / SIDE].map(|at| at as f64 / CELLS as f64);
+                let height = surface_at(surface.words(), i, [x, y]);
+                let s = tile.at(x, y);
+                let corner = metres(s, height);
+                for one in &above {
+                    assert!((corner - one.middle).length() <= one.reach && height <= one.highest, "{height} m, above level {}", one.level);
+                }
+                if number % 97 == 0 {
+                    let eye = corner + metres(s, 0.0).normalize() * 10f64.powf(2.0 + 3.0 * some());
+                    let lens = Lens::of(&looking(eye, eye * -1.0, 1.0)).unwrap();
+                    for one in &above {
+                        let least = lens.pixels * one.off / (corner - eye).length();
+                        assert!(lens.off(one) >= least * (1.0 - 1e-9), "{} pixels off, not {least}", lens.off(one));
+                        seen += u32::from(one.off > 0.0);
+                    }
+                }
+            }
+        }
+        assert!(seen >= 16 * 12, "{seen}");
+    }
+}
+
+/// Where two pieces meet that do not have the same heights a wall reaches from the higher one to the lower one, whichever of them is
+/// drawn finer. That is so on the edge of a face of the cube, too.
+#[test]
+fn no_gap_is_between_two_levels() {
+    let (ground, surface) = mountains();
+    let mut some = always_the_same(43);
+    let mut frame = Frame::new();
+    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
+    let (mut met, mut over_an_edge, mut widest) = (0, 0, 0f64);
+    for _ in 0..40 {
+        let eye = metres(part.at(3.0 * some() - 1.0, 9.0 * some() - 4.5), 10f64.powf(3.8 + 1.5 * some()));
+        let view = looking(eye, eye * -1.0, 1.9);
+        frame.reset();
+        ground.emit(&mut frame, &view);
+        let drawn: Vec<(usize, bool)> = frame.pieces().iter().map(|piece| (piece.push[3] as usize / WORDS, piece.has_walls)).collect();
+        for (own, own_walls) in &drawn {
+            let place = &ground.places[*own];
+            let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
+            for side in 0..4 {
+                let along = some();
+                // A little to this side of the border and to the other one.
+                let way = |out: f64| match side {
+                    0 => [along, -out],
+                    1 => [along, 1.0 + out],
+                    2 => [-out, along],
+                    _ => [1.0 + out, along],
+                };
+                let [here, there] = [way(-1e-7), way(1e-7)].map(|[x, y]| tile.at(x, y));
+                let Some((other, other_walls, at)) =
+                    drawn.iter().find_map(|(i, walls)| on(&ground.places[*i], there).map(|at| (*i, *walls, at)))
+                else {
+                    continue;
+                };
+                let heights = [surface_at(surface.words(), *own, on(place, here).unwrap()), surface_at(surface.words(), other, at)];
+                let apart = (heights[0] - heights[1]).abs();
+                if ground.places[other].level == place.level {
+                    // (The heights are a step along the border away from each other, a ten millionth of a piece.)
+                    assert!(apart < 0.01, "neighbours of one level are {apart} m apart");
+                    continue;
+                }
+                met += 1;
+                over_an_edge += u32::from(ground.places[other].face != place.face);
+                widest = widest.max(apart);
+                let (higher, has_walls) = if heights[0] > heights[1] { (*own, *own_walls) } else { (other, other_walls) };
+                let deep = f64::from(surface.words()[higher * WORDS + WORDS - 1] >> 16) * STEP;
+                assert!(apart < 0.01 || has_walls && deep > apart, "a gap of {apart} m, and a wall of {deep} m, {has_walls}");
+            }
+        }
+    }
+    println!("{met} places where two levels meet, {over_an_edge} on the edge of a face, up to {widest} m apart");
+    assert!(met > 1000 && over_an_edge > 20 && widest > 100.0, "{met} {over_an_edge} {widest}");
+}
+
+/// The foot of a wall is right below its top, in 32 bits as well.
+#[test]
+fn walls_go_straight_down() {
+    let (ground, surface) = mountains();
+    let mut frame = Frame::new();
+    let part = Tile { level: 7, face: 2, x: 55, y: 1 };
+    let eye = metres(part.at(0.3, 0.2), 9000.0);
+    let view = looking(eye, metres(part.at(1.0, 3.0), 3000.0) - eye, 1.0);
+    ground.emit(&mut frame, &view);
+    let mut feet = 0;
+    for piece in frame.pieces().iter().filter(|piece| piece.has_walls) {
+        let place = &ground.places[piece.push[3] as usize / WORDS];
+        let deep = f64::from(surface.words()[piece.push[3] as usize + WORDS - 1] >> 16) * STEP;
+        assert!(deep > 0.0);
+        let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
+        for i in 0..4 * SIDE {
+            let (side, i) = (i / SIDE, i % SIDE);
+            let at = [[i, 0], [i, CELLS], [0, i], [CELLS, i]][side].map(|at| at as f64 / CELLS as f64);
+            let foot = metres(tile.at(at[0], at[1]), surface_at(surface.words(), piece.push[3] as usize / WORDS, at) - deep) - eye;
+            let camera = &view.camera;
+            let ahead = camera.forward().dot(foot);
+            if ahead < 1.0 {
+                continue;
+            }
+            let number = SIDE * SIDE + side * SIDE + i;
+            let [x, y, _, w] = corner(&frame.ground.push[piece.face as usize], piece, surface.words(), number).map(f64::from);
+            let tan = [0.5f64.tan() * 1600.0 / 900.0, 0.5f64.tan()];
+            let off = [x * tan[0] - camera.right().dot(foot) / WGS84_A, y * tan[1] + camera.up().dot(foot) / WGS84_A, w - ahead / WGS84_A];
+            let off = off.iter().map(|off| off * off).sum::<f64>().sqrt() * WGS84_A / foot.length();
+            assert!(off < 1e-4, "a foot is {off} of its distance beside its place");
+            feet += 1;
+        }
+    }
+    assert!(feet > 1000, "{feet}");
+}
+
+/// Finer heights that say nothing new take no room, and those without the piece that they are a quarter of are left out.
+#[test]
+fn what_makes_no_difference_is_left_out() {
+    let slope = |tile: Tile, bump: f64| {
+        let cell = 1usize << (5 - tile.level);
+        grid(move |x, y| {
+            let [x, y] = [(tile.x, x), (tile.y, y)].map(|(tile, at)| (tile as usize * TILE_CELLS + at) * cell);
+            (x + 2 * y) as f64 + if (x, y) == (2601, 2301) { bump } else { 0.0 }
+        })
+    };
+    let made = |bump: f64, without: u32| {
+        let coarse = Tile { level: 3, face: 1, x: 5, y: 4 };
+        let mut maker = Maker::new(3);
+        maker.add(coarse, &slope(coarse, 0.0));
+        for tile in [0, 1, 2, 3].map(|quarter| coarse.quarter(quarter)) {
+            maker.add(tile, &slope(tile, 0.0));
+            for finer in [0, 1, 2, 3].map(|quarter| tile.quarter(quarter)).into_iter().filter(|finer| finer.number() as u32 % 16 != without)
+            {
+                maker.add(finer, &slope(finer, bump));
+            }
+        }
+        maker.finish().unwrap().0
+    };
+    // 16 pieces a tile. With a bump of 8 m on the last level the one that it is on is there, and with it the other three that are in
+    // the place of the same one. So it is on the level before.
+    assert_eq!(made(0.0, 99).pieces(), 16);
+    assert_eq!(made(8.0, 99).pieces(), 16 + 4 + 4);
+    let holes: Vec<usize> = (0..16).map(|without| made(8.0, without).pieces()).collect();
+    assert_eq!(holes.iter().filter(|pieces| **pieces == 16).count(), 1, "{holes:?}");
+    assert_eq!(holes.iter().filter(|pieces| **pieces == 24).count(), 15, "{holes:?}");
+}
+
+/// However much there is to see, a frame has room for it: then some of it is coarser, and nothing is missing.
+#[test]
+fn too_much_to_see_is_drawn_coarser() {
+    let mut maker = Maker::new(3);
+    let mut add = |tile: Tile| maker.add(tile, &hills(tile));
+    add(Tile { level: 3, face: 0, x: 3, y: 3 });
+    // The lower left quarter of that, on every level.
+    for (level, n) in [(4, 1u32), (5, 2), (6, 4), (7, 8)] {
+        for (y, x) in (0..n).flat_map(|y| (0..n).map(move |x| (y, x))) {
+            add(Tile { level, face: 0, x: 6 * n + x, y: 6 * n + y });
+        }
+    }
+    let (ground, _) = maker.finish().unwrap();
+    assert_eq!(ground.pieces(), 16 * (1 + 1 + 4 + 16 + 64));
+    let eye = metres(Tile { level: 3, face: 0, x: 3, y: 3 }.at(0.5, 0.5), 1.6e6);
+    let mut view = looking(eye, eye * -1.0, 1.2);
+    let mut frame = Frame::new();
+    let mut before = 0;
+    // From a picture in which nobody sees more than the coarsest pieces to one with pixels of two metres.
+    for height in [90, 9000, 90_000, 900_000] {
+        (view.width, view.height) = (height / 9 * 16, height);
+        frame.reset();
+        ground.emit(&mut frame, &view);
+        let pieces = frame.pieces().len();
+        println!("{pieces} pieces of {} in a picture {height} pixels high", ground.pieces());
+        // All of the tile is there: 4 x 4 pieces of its own, each as wide as 16 of the finest ones.
+        let area: f64 = frame.pieces().iter().map(|piece| f64::from(f32::from_bits(piece.push[2])).powi(2)).sum();
+        assert_eq!(area, 16.0 * 256.0);
+        assert!(pieces >= before);
+        before = pieces;
+    }
+    // (All of the finest ones would be 1,036 with the twelve that have no finer ones.)
+    assert!((500..=MAX_PIECES).contains(&before), "{before}");
 }
 
 /// Land that is no higher than a metre is land everywhere, though its cells are flat and the Earth is not. And water stays water.

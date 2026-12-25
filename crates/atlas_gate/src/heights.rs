@@ -2,9 +2,16 @@
 //! it.
 //!
 //! ```text
-//! file    "HEIGHTS", 1 (the version)                          8 bytes
+//! file    "HEIGHTS", 1: of the whole Earth, 2: of a part      8 bytes
 //!         levels                                              1 byte
 //!         what the heights are over: 1, the geoid EGM2008     1 byte
+//!         of a part of the Earth only:
+//!             its first level, and the face that it is on     2 bytes
+//!             how many bytes the notice has                   u16
+//!             for each level the tiles that there are:
+//!             the column and the row of the first one,
+//!             and how many columns and rows                   4 u16
+//!             the notice: where the heights come from         UTF-8
 //!         the step of every level, in 64ths of a metre        u16 each
 //!         for every doubt the chances of the kinds, in 1024ths    13 x 63 u16
 //!         every tile: how many bytes it has                   u16
@@ -20,6 +27,10 @@
 //!
 //! All numbers have their lowest byte first. The tiles are in order level by level: the six faces,
 //! then the quarters of the first face, those of the second, and so on.
+//!
+//! **A part of the Earth** has fewer: on each level a rectangle of tiles on one face, row by row from its lower left one.
+//! Each is a quarter of one on the level before. Those of the first level have nothing above them and are told as whole faces
+//! are. So such a file can be read without any other. With the one of the whole Earth it goes on where that ends.
 //!
 //! A tile says a number for each of its places, by how many steps it is off what is expected there.
 //! [`atlas_geo::heights`] has it exactly: in which order the places come, what is expected, and how
@@ -42,9 +53,10 @@
 //!
 //! In the end all four states are 65536, and there is no word left.
 
+use crate::buildings::NOTICE;
 use crate::reader::Reader;
 use crate::{Refused, Why, sums};
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::heights::{Bounds, DOUBTS, Grid, MAX_LEVELS, METRE, POSSIBLE, Room, Steps, finer};
 use core::borrow::Borrow;
@@ -62,6 +74,10 @@ const FULL: u32 = 1 << 16;
 const HEAD: usize = 10;
 /// Bytes that say something about a tile.
 const ENTRY: usize = 12;
+/// Bytes more in a file about a part of the Earth, before those that there are more of if there are more levels, and how many of
+/// those for each level.
+const PART: usize = 4;
+const AREA: usize = 8;
 
 /// The first number of each kind. (One more, so that no number of six digits is beyond the end.)
 static FIRST: [i32; KINDS + 1] = {
@@ -89,6 +105,41 @@ struct Entry {
     at: u64,
     sum: u32,
     bounds: Bounds,
+}
+
+/// The tiles of a level in a file about a part of the Earth: a rectangle of them on one face.
+#[derive(Clone, Copy, Debug)]
+struct Area {
+    /// Column and row of the lower left one, and how many columns and rows there are.
+    from: [u32; 2],
+    size: [u32; 2],
+    /// How many tiles there are on all levels before.
+    before: u32,
+}
+
+impl Area {
+    /// Where a tile stands among all.
+    fn place(&self, x: u32, y: u32) -> Option<usize> {
+        let [right, up] = [x.wrapping_sub(self.from[0]), y.wrapping_sub(self.from[1])];
+        (right < self.size[0] && up < self.size[1]).then(|| (self.before + up * self.size[0] + right) as usize)
+    }
+
+    /// Column and row of one of them.
+    fn at(&self, i: u32) -> [u32; 2] {
+        [self.from[0] + i % self.size[0], self.from[1] + i / self.size[0]]
+    }
+
+    fn count(&self) -> u32 {
+        self.size[0] * self.size[1]
+    }
+}
+
+/// What a file says about the part of the Earth that it is about.
+struct Part {
+    first: u8,
+    face: u8,
+    areas: Vec<Area>,
+    notice: String,
 }
 
 /// What the beginning of a file says about the heights of the ground in it, in metres over the geoid
@@ -132,6 +183,8 @@ struct Entry {
 /// # }
 /// ```
 pub struct Heights {
+    /// `None`: it is about the whole Earth.
+    part: Option<Part>,
     /// Of each level, in 64ths of a metre.
     steps: Vec<i32>,
     tiles: Vec<Entry>,
@@ -144,36 +197,86 @@ pub struct Heights {
     chances: Vec<Chances>,
 }
 
+/// How long the beginning of a file is, how many tiles there are, and if it is about a part of the Earth which one that is, but for its
+/// notice, and where that is.
+type Beginning = (usize, usize, Option<(Part, Range<usize>)>);
+
 /// How many tiles there are before this level.
 fn before(level: u8) -> u64 {
     2 * ((1 << (2 * level)) - 1)
 }
 
 impl Heights {
-    /// How long the beginning of a file is. Its first ten bytes say that. `limit` is the most memory
+    /// How long the beginning of a file is. Its first [`Heights::ENOUGH`] bytes say that, or all of it. `limit` is the most memory
     /// that may be taken to know what is in it. That is always more than what has to be read here.
     pub fn beginning(file: &[u8], limit: usize) -> Result<usize, Refused> {
+        Self::first(file, limit).map(|(length, ..)| length)
+    }
+
+    /// So many bytes say how long the beginning is, whatever is in the file.
+    pub const ENOUGH: usize = HEAD + PART + AREA * MAX_LEVELS as usize;
+
+    /// All that these say.
+    fn first(file: &[u8], limit: usize) -> Result<Beginning, Refused> {
+        let refuse = |at: usize, why: Why| Err(Refused { at, why });
         let mut r = Reader { input: file, at: 0, short: Why::Truncated };
         if r.bytes(7)? != b"HEIGHTS" {
-            return Err(Refused { at: 0, why: Why::Malformed("something else than heights") });
+            return refuse(0, Why::Malformed("something else than heights"));
         }
-        if r.bytes(1)? != [1] {
-            return Err(Refused { at: 7, why: Why::Unsupported("another version than 1") });
+        let version = r.bytes(1)?[0];
+        if !(1..=2).contains(&version) {
+            return refuse(7, Why::Unsupported("another version than 1 or 2"));
         }
         let levels = r.bytes(1)?[0];
         if levels == 0 || levels > MAX_LEVELS {
-            return Err(Refused { at: 8, why: Why::Malformed("no such number of levels") });
+            return refuse(8, Why::Malformed("no such number of levels"));
         }
         if r.bytes(1)? != [1] {
-            return Err(Refused { at: 9, why: Why::Unsupported("heights that are not over the geoid EGM2008") });
+            return refuse(9, Why::Unsupported("heights that are not over the geoid EGM2008"));
         }
-        let (tiles, levels) = (before(levels), usize::from(levels));
+        let mut part = None;
+        let mut tiles = before(levels);
+        if version == 2 {
+            let &[first, face] = r.bytes(2)? else { return refuse(HEAD, Why::Truncated) };
+            if first > MAX_LEVELS - levels || face >= FACES {
+                return refuse(HEAD, Why::Malformed("a part of the Earth that is not on it"));
+            }
+            let notice = usize::from(r.u16()?);
+            if notice == 0 || notice > NOTICE {
+                return refuse(HEAD + 2, NO_NOTICE);
+            }
+            let mut areas: Vec<Area> = Vec::with_capacity(levels.into());
+            tiles = 0;
+            for level in first..first + levels {
+                let start = r.at;
+                let [x, y, across, up] = [r.u16()?, r.u16()?, r.u16()?, r.u16()?].map(u32::from);
+                let area = Area { from: [x, y], size: [across, up], before: tiles as u32 };
+                let ends = [x + across, y + up];
+                // Every one of them has one above it, or is on the first level.
+                let within = areas.last().is_none_or(|above| {
+                    (0..2).all(|i| area.from[i] / 2 >= above.from[i] && ends[i].div_ceil(2) <= above.from[i] + above.size[i])
+                });
+                if across == 0 || up == 0 || ends.iter().any(|end| *end > 1 << level) || !within {
+                    return refuse(start, Why::Malformed("tiles that are not on the face, or not in those of the level before"));
+                }
+                tiles += u64::from(area.count());
+                // (So no number of tiles here goes beyond 32 bits.)
+                if tiles > limit as u64 {
+                    return refuse(start, Why::TooLarge);
+                }
+                areas.push(area);
+            }
+            part = Some((Part { first, face, areas, notice: String::new() }, r.at..r.at + notice));
+        }
         let of_tile = size_of::<Entry>() + size_of::<u16>();
-        let memory = tiles * of_tile as u64 + (size_of::<Chances>() + levels * size_of::<i32>()) as u64;
-        if memory > limit as u64 {
-            return Err(Refused { at: 8, why: Why::TooLarge });
+        let of_part = part.as_ref().map_or(0, |(_, notice)| notice.len() + usize::from(levels) * size_of::<Area>());
+        let of_levels = usize::from(levels) * size_of::<i32>() + of_part;
+        if tiles * of_tile as u64 + (size_of::<Chances>() + of_levels) as u64 > limit as u64 {
+            return refuse(8, Why::TooLarge);
         }
-        Ok(tiles as usize * ENTRY + HEAD + 2 * levels + 2 * DOUBTS * KINDS + 4)
+        let start = part.as_ref().map_or(HEAD, |(_, notice)| notice.end);
+        let tiles = tiles as usize;
+        Ok((tiles * ENTRY + start + 2 * usize::from(levels) + 2 * DOUBTS * KINDS + 4, tiles, part))
     }
 
     /// Reads the beginning of a file that has `size` bytes. `file` may be more than that, or all of
@@ -182,7 +285,7 @@ impl Heights {
     /// Whether neighbours agree about the heights on their border is not looked at.
     pub fn new(file: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
         let refuse = |at: usize, why: Why| Err(Refused { at, why });
-        let end = Self::beginning(file, limit)?;
+        let (end, count, part) = Self::first(file, limit)?;
         let Some(head) = file.get(..end) else { return refuse(file.len(), Why::Truncated) };
         let levels = head[8];
         let sum = sums::crc32(&head[..end - 4]);
@@ -190,7 +293,17 @@ impl Heights {
             return refuse(end - 4, Why::Damaged);
         }
 
-        let mut r = Reader { input: head, at: HEAD, short: Why::Truncated };
+        let mut start = HEAD;
+        let part = match part {
+            None => None,
+            Some((part, notice)) => {
+                start = notice.end;
+                let text = core::str::from_utf8(&head[notice.clone()]).ok().filter(|text| !text.contains(char::is_control));
+                let Some(text) = text else { return refuse(notice.start, NO_NOTICE) };
+                Some(Part { notice: text.into(), ..part })
+            }
+        };
+        let mut r = Reader { input: head, at: start, short: Why::Truncated };
         let mut steps = Vec::with_capacity(usize::from(levels));
         for _ in 0..levels {
             match r.u16()? {
@@ -214,11 +327,13 @@ impl Heights {
                 return refuse(start, OTHER_CHANCES);
             }
         }
-        let mut entries: Vec<Entry> = Vec::with_capacity(before(levels) as usize);
-        let mut all_off = Vec::with_capacity(before(levels) as usize);
+        let mut entries: Vec<Entry> = Vec::with_capacity(count);
+        let mut all_off = Vec::with_capacity(count);
         let mut at = end as u64;
         for level in 0..levels {
-            for i in 0..before(level + 1) - before(level) {
+            let areas = part.as_ref().map(|part| &part.areas[usize::from(level.max(1) - 1)..=usize::from(level)]);
+            let of_level = areas.map_or(before(level + 1) - before(level), |areas| areas[areas.len() - 1].count().into());
+            for i in 0..of_level {
                 let start = r.at;
                 let bytes = r.u16()?;
                 let [lowest, highest] = [r.u16()?, r.u16()?].map(|metres| metres as i16);
@@ -226,7 +341,16 @@ impl Heights {
                 if lowest > highest || !POSSIBLE.contains(&lowest) || !POSSIBLE.contains(&highest) {
                     return refuse(start + 2, Why::Malformed("no possible heights"));
                 }
-                if level > 0 && !entries[(before(level - 1) + i / 4) as usize].bounds.hold(bounds) {
+                // Where the one stands that it is a quarter of. (It is there: `first` has seen to that.)
+                let above = match areas {
+                    _ if level == 0 => None,
+                    None => Some((before(level - 1) + i / 4) as usize),
+                    Some(areas) => {
+                        let [x, y] = areas[1].at(i as u32);
+                        areas[0].place(x / 2, y / 2)
+                    }
+                };
+                if above.is_some_and(|above| !entries[above].bounds.hold(bounds)) {
                     return refuse(start + 2, Why::Malformed("a tile beyond the heights of the one it is a quarter of"));
                 }
                 let off = r.u16()?;
@@ -244,17 +368,45 @@ impl Heights {
         if at < size {
             return refuse(usize::try_from(at).unwrap_or(usize::MAX), Why::Malformed("more after the end"));
         }
-        Ok(Self { steps, tiles: entries, off: all_off, size, sum, chances })
+        Ok(Self { part, steps, tiles: entries, off: all_off, size, sum, chances })
     }
 
+    /// One more than the last level that there is.
     pub fn levels(&self) -> u8 {
-        self.steps.len() as u8
+        self.first_level() + self.steps.len() as u8
+    }
+
+    /// The first level that there is: 0, the whole faces, but for a part of the Earth.
+    pub fn first_level(&self) -> u8 {
+        self.part.as_ref().map_or(0, |part| part.first)
+    }
+
+    /// What has to be said about a part of the Earth to whoever sees something of it: where its heights come from. About the whole
+    /// Earth nothing has to be.
+    pub fn notice(&self) -> Option<&str> {
+        self.part.as_ref().map(|part| part.notice.as_str())
+    }
+
+    /// All tiles that there are on a level: face by face and row by row, from the lower left one on.
+    pub fn tiles(&self, level: u8) -> impl Iterator<Item = Tile> + '_ {
+        let there = (self.first_level()..self.levels()).contains(&level);
+        let (faces, area) = match &self.part {
+            _ if !there => (0..0, Area { from: [0; 2], size: [0; 2], before: 0 }),
+            None => (0..FACES, Area { from: [0; 2], size: [1 << level; 2], before: 0 }),
+            Some(part) => (part.face..part.face + 1, part.areas[usize::from(level - part.first)]),
+        };
+        faces.flat_map(move |face| {
+            (0..area.count()).map(move |i| {
+                let [x, y] = area.at(i);
+                Tile { level, face, x, y }
+            })
+        })
     }
 
     /// How far a height of this level can be off what it was made of, in metres. That is half a step
     /// of the level.
     pub fn error(&self, level: u8) -> Result<f64, Refused> {
-        let step = self.steps.get(usize::from(level)).ok_or(MISSING)?;
+        let step = self.steps.get(usize::from(level.wrapping_sub(self.first_level()))).ok_or(MISSING)?;
         Ok(0.5 * f64::from(*step) / f64::from(METRE))
     }
 
@@ -277,11 +429,11 @@ impl Heights {
     }
 
     /// All that has to be read to have a tile, for somebody who has nothing yet: the whole face that
-    /// it is on, the quarter of that, and so on, down to the tile itself. These are few and small, and
-    /// known at once.
+    /// it is on, the quarter of that, and so on, down to the tile itself. (In a part of the Earth the one on its first level comes
+    /// first.) These are few and small, and known at once.
     pub fn parts(&self, tile: Tile) -> Result<impl DoubleEndedIterator<Item = (Tile, Range<u64>)> + ExactSizeIterator + Clone, Refused> {
         self.place(tile)?;
-        Ok((0..=tile.level).map(move |level| {
+        Ok((self.first_level()..=tile.level).map(move |level| {
             let up = tile.level - level;
             let part = Tile { level, x: tile.x >> up, y: tile.y >> up, ..tile };
             (part, self.range(part).unwrap_or_default())
@@ -289,7 +441,7 @@ impl Heights {
     }
 
     /// Unpacks a tile. `bytes` are those in its [`Heights::range`], and `above` is the tile that it is
-    /// a quarter of. A whole face has none. What comes out is in `out`, which is nothing if the tile
+    /// a quarter of. One on the first level has none. What comes out is in `out`, which is nothing if the tile
     /// is refused.
     ///
     /// No memory is taken.
@@ -304,7 +456,7 @@ impl Heights {
         out.is = None;
         let range = self.range(tile)?;
         let entry = &self.tiles[self.place(tile)?];
-        let (coarser, quarter) = tile.within().unzip();
+        let (coarser, quarter) = tile.within().filter(|_| tile.level > self.first_level()).unzip();
         // With another tile, or with one of another file, nothing right would come out.
         if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
             return Err(MISSING);
@@ -328,7 +480,7 @@ impl Heights {
         }
         let mut numbers = Numbers { chances: &self.chances[0], words: Words { input: bytes, at: r.at }, states };
         let coarse = coarser.and(above).map(|above| &above.grid);
-        finer(coarse, quarter.unwrap_or(0), self.steps[usize::from(tile.level)], &mut numbers, room, &mut out.grid);
+        finer(coarse, quarter.unwrap_or(0), self.steps[usize::from(tile.level - self.first_level())], &mut numbers, room, &mut out.grid);
         if numbers.words.at != long || numbers.states != [FULL; 4] {
             return refuse(numbers.words.at.min(long), Why::Malformed("numbers that end elsewhere than their bytes"));
         }
@@ -349,6 +501,10 @@ impl Heights {
     fn place(&self, tile: Tile) -> Result<usize, Refused> {
         if tile.level >= self.levels() || tile.face >= FACES || tile.x >> tile.level != 0 || tile.y >> tile.level != 0 {
             return Err(MISSING);
+        }
+        if let Some(part) = &self.part {
+            let area = tile.level.checked_sub(part.first).filter(|_| tile.face == part.face).map(|level| &part.areas[usize::from(level)]);
+            return area.and_then(|area| area.place(tile.x, tile.y)).ok_or(MISSING);
         }
         Ok((before(tile.level) + tile.number()) as usize)
     }
@@ -414,6 +570,7 @@ impl<H: Borrow<Heights>, F: AsRef<[u8]>> Way<H, F> {
 }
 
 const OTHER_CHANCES: Why = Why::Malformed("chances that are not 1024 together");
+const NO_NOTICE: Why = Why::Malformed("nothing that says where the heights come from");
 const MISSING: Refused = Refused { at: 0, why: Why::Missing };
 
 /// Takes the numbers of steps out of the bytes of a tile.

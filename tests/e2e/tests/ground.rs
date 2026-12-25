@@ -7,17 +7,18 @@ use atlas_camera::Camera;
 use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_gate::Heights;
-use atlas_geo::cube::{Tile, to_unit};
-use atlas_geo::heights::{CELLS, Grid};
-use atlas_geo::{Geodetic, Place, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid, surface_normal};
-use atlas_globe::{ALBEDO, LAND_ALBEDO};
+use atlas_geo::cube::Tile;
+use atlas_geo::{Geodetic, Place, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
+use atlas_globe::LAND_ALBEDO;
 use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_measure::{AllocScope, heap_tracking_active};
+use e2e::ground::{Globe, Look, Seen, rough_degree, whole_globe};
 use e2e::land::{World, from};
 use e2e::life::told;
 use e2e::reference::pixel_ray;
 use e2e::street::{build, village};
 use e2e::{Shot, engine, gpu_lock, light_of};
+use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 /// The finest level of the file that ships.
@@ -26,8 +27,7 @@ const LEVEL: u8 = 3;
 struct Shipped {
     ground: Ground,
     surface: Surface,
-    /// Face by face, and row by row on each.
-    grids: Vec<Grid>,
+    globe: Globe,
 }
 
 fn shipped() -> &'static Shipped {
@@ -35,42 +35,20 @@ fn shipped() -> &'static Shipped {
     SHIPPED.get_or_init(|| {
         let file = std::fs::read(e2e::source::root().join("assets/ground.heights")).expect("a file that ships");
         let heights = Heights::new(&file, file.len() as u64, 1 << 20).expect("a file with nothing wrong in it");
-        let (mut way, mut maker, mut grids) = (heights.way(&file), Maker::new(LEVEL), Vec::new());
+        let (mut way, mut maker, mut globe) = (heights.way(&file), Maker::new(LEVEL), Globe::default());
         for n in 0..6 << (2 * LEVEL) {
             let tile = Tile { level: LEVEL, face: (n >> (2 * LEVEL)) as u8, x: n & 7, y: n >> LEVEL & 7 };
             let grid = way.to(tile).expect("a tile with nothing wrong in it");
             maker.add(tile, grid);
-            grids.push(grid.clone());
+            globe.add(tile, grid);
         }
         let (ground, surface) = maker.finish().expect("some ground");
-        Shipped { ground, surface, grids }
+        Shipped { ground, surface, globe }
     })
 }
 
-/// How high the surface is under a place, in metres over the ellipsoid. (Water is at least 4 m deep, and land at least as high as the
-/// middle of a triangle is below a round Earth: docs/parts/ground.md.)
-fn surface_under(at: Geodetic) -> f64 {
-    let (tile, [x, y]) = Tile::seen(to_unit(geodetic_to_ecef(Geodetic { height: 0.0, ..at })), LEVEL);
-    let n = usize::from(tile.face) << (2 * LEVEL) | (tile.y << LEVEL | tile.x) as usize;
-    let rows = shipped().grids[n].rows();
-    let [i, j] = [x, y].map(|at| ((at * CELLS as f64) as usize).min(CELLS - 1));
-    let [x, y] = [x * CELLS as f64 - i as f64, y * CELLS as f64 - j as f64];
-    let corner = |i: usize, j: usize| match (f64::from(rows[j][i]) / 64.0 / STEP + 0.5).floor() * STEP {
-        land if land > 0.0 => land.max(6.25),
-        water => water.clamp(-1024.0, -4.0),
-    };
-    let (first, last) = (corner(i, j), corner(i + 1, j + 1));
-    // The cell is cut from its lower left corner to its upper right one.
-    if x > y {
-        first + (corner(i + 1, j) - first) * x + (last - corner(i + 1, j)) * y
-    } else {
-        first + (last - corner(i, j + 1)) * x + (corner(i, j + 1) - first) * y
-    }
-}
-
-/// What is drawn of it: nothing is lower than the ellipsoid.
 fn ground_under(at: Geodetic) -> f64 {
-    surface_under(at).max(0.0)
+    shipped().globe.ground_under(at)
 }
 
 /// Whoever stands over a place and looks along a heading (clockwise from north), so far up from the horizon. All in degrees.
@@ -85,64 +63,6 @@ fn standing(lat: f64, lon: f64, over: f64, heading: f64, pitch: f64, fov: f64, (
     let sun_dir = ((north * cos + east * sin) * 0.98 + up * 0.2).normalize();
     let camera = Camera::look_at(eye, eye + ahead, if pitch < -80.0 { north } else { up }, fov.to_radians());
     View { camera, width, height, density: 1.0, sun_dir, sun_illuminance: 20.0, exposure: 1.0 }
-}
-
-/// What is at the end of a ray.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Seen {
-    Sky,
-    Sea,
-    Land,
-}
-
-/// What the eye in `f64` sees along a ray, and how light it is (red, green and blue).
-fn look(view: &View, x: u32, y: u32) -> (Seen, [f64; 3]) {
-    let (eye, way) = (view.camera.pos, pixel_ray(view, x, y).normalize());
-    let sea = ray_ellipsoid(eye, way).map(|(near, _)| near).filter(|near| *near > 0.0);
-    // How far a place on the ray is over the ground.
-    let over = |t: f64| {
-        let at = ecef_to_geodetic(eye + way * t);
-        (at.height - ground_under(at), at.height)
-    };
-    // (No ground is higher than 9 km. Cells are 9 km wide at least, so that few of them have a peak between two steps.)
-    let (mut before, mut t, step) = (0.0, 0.0, 700.0);
-    let mut land = None;
-    let end = sea.unwrap_or(f64::MAX);
-    while land.is_none() && t < end {
-        // (Where the ray comes down to the ellipsoid it is under all ground that is higher, however low that is.)
-        t = (t + step).min(end);
-        let (above, height) = over(t);
-        // (And what is less than a millimetre above it is as good as not there.)
-        if above < -1e-3 {
-            let (mut from, mut to) = (before, t);
-            for _ in 0..30 {
-                let half = 0.5 * (from + to);
-                if over(half).0 < 0.0 { to = half } else { from = half }
-            }
-            land = Some(to);
-        }
-        // On the way up, and higher than all of it.
-        let at = ecef_to_geodetic(eye + way * t);
-        let up = surface_normal(at.lat, at.lon);
-        if height > 9e3 {
-            if way.dot(up) >= 0.0 {
-                break;
-            }
-            // Far above it there is nothing to be missed.
-            t += 0.9 * (height - 9e3);
-        }
-        before = t;
-    }
-    let lit = |t: f64, albedo: [f64; 3]| {
-        let at = ecef_to_geodetic(eye + way * t);
-        let light = f64::from(view.sun_illuminance) / std::f64::consts::PI * surface_normal(at.lat, at.lon).dot(view.sun_dir).max(0.0);
-        albedo.map(|part| part * light)
-    };
-    match (land, sea) {
-        (Some(t), _) => (Seen::Land, lit(t, LAND_ALBEDO)),
-        (None, Some(t)) => (Seen::Sea, lit(t, ALBEDO)),
-        (None, None) => (Seen::Sky, [0.0; 3]),
-    }
 }
 
 fn frame_of(view: &View, features: Features, output: OutputMode) -> Frame {
@@ -164,7 +84,11 @@ fn fill(frame: &mut Frame, view: &View, features: Features, output: OutputMode) 
 }
 
 fn shoot(engine: &mut Engine, view: &View, features: Features) -> Shot {
-    let stats = engine.render(&frame_of(view, features, OutputMode::LinearHdr)).expect("a picture");
+    picture_of(engine, view, &frame_of(view, features, OutputMode::LinearHdr))
+}
+
+fn picture_of(engine: &mut Engine, view: &View, frame: &Frame) -> Shot {
+    let stats = engine.render(frame).expect("a picture");
     let rgba = engine.pixels().chunks_exact(8).map(|p| [0, 2, 4, 6].map(|i| light_of([p[i], p[i + 1]]))).collect();
     Shot { width: view.width, height: view.height, rgba, stats }
 }
@@ -187,71 +111,129 @@ fn places() -> [(&'static str, View); 6] {
 /// away is up to half a step of that beside its place. Seen flat along the ground, that is higher or lower: so many metres for a view.
 const HALF_A_STEP: f64 = 1.1 / 32.0;
 
-/// Every pixel shows sky, sea or land as the eye in 64 bits does, and as light, so that it is as far away. Only where one of
-/// these ends and another begins may a pixel show the other one, and where land is so little higher than the ellipsoid that the GPU
-/// cannot tell, or water so little lower.
+/// What a picture shows is held against the eye in 64 bits, pixel by pixel. Each has to show sky, sea or land as that does. Only where
+/// one of these ends and another begins may it be the other one, and where land is so little higher than the ellipsoid that the GPU
+/// cannot tell, or water so little lower. And it has to be as light. As a slope's light is that of its triangle, pixels between two
+/// of them are left out, but where the ground is lit as if it were flat light says how far away a place is, and there it is as light
+/// as those around it or something between them. Says how many pixels were judged by their light on a slope, and on land in all.
+fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64) -> [u32; 2] {
+    let looks: Vec<Look> = (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).map(|(x, y)| globe.look(view, x, y, step)).collect();
+    let at = |x: u32, y: u32| looks[(y * SIZE.0 + x) as usize];
+    let (mut others, mut judged, mut low, mut land, mut worst) = (0, 0, 0, 0, 0f64);
+    let (mut slopes, mut worst_slope) = (0, 0f64);
+    for (x, y) in (1..SIZE.1 - 1).flat_map(|y| (1..SIZE.0 - 1).map(move |x| (x, y))) {
+        let own = at(x, y);
+        let seen = own.seen;
+        let around = (y - 1..=y + 1).flat_map(|y| (x - 1..=x + 1).map(move |x| (x, y)));
+        land += u32::from(seen == Seen::Land);
+        if around.clone().any(|(x, y)| at(x, y).seen != seen) {
+            continue;
+        }
+        judged += 1;
+        let shown = shot.at(x, y).map(f64::from);
+        let is_same = match seen {
+            Seen::Sky => shown[1] == 0.0,
+            // (The sea is bluer than green, and the land greener than blue.)
+            Seen::Sea => shown[2] > shown[1],
+            Seen::Land => shown[1] > shown[2],
+        };
+        let pixel = view.camera.fov_y / f64::from(SIZE.1);
+        // (Water beside a coast is as little lower.)
+        if !is_same && seen != Seen::Sky && shown[1] > 0.0 {
+            let (eye, way) = (view.camera.pos, pixel_ray(view, x, y).normalize());
+            let far = ray_ellipsoid(eye, way).map_or(f64::MAX, |(near, _)| near);
+            if globe.surface_under(ecef_to_geodetic(eye + way * far)).abs() < far * pixel * HALF_A_STEP {
+                low += 1;
+                continue;
+            }
+        }
+        if !is_same {
+            others += 1;
+            println!("{name}: at {x}, {y} is {own:?}, and shown is {shown:?}");
+            continue;
+        }
+        let light = own.light[1];
+        let off = |least: f64, most: f64| (least - shown[1]).max(shown[1] - most).max(0.0) / light.max(1e-2);
+        if around.clone().all(|(x, y)| at(x, y).triangle == own.triangle) && seen != Seen::Sky {
+            slopes += u32::from(seen == Seen::Land);
+            // (In parts of what ground gets that the sun is right above. A triangle that is a few pixels wide leans a little more or
+            // less when its corners are put on a GPU's grid.)
+            worst_slope = worst_slope.max((shown[1] - light).abs() / (LAND_ALBEDO[1] * f64::from(view.sun_illuminance) / PI));
+        } else if seen == Seen::Land && own.far * pixel > 800.0 {
+            let lights = around.map(|(x, y)| at(x, y).light[1]);
+            let (least, most) = lights.fold((f64::MAX, 0f64), |(least, most), light| (least.min(light), most.max(light)));
+            worst = worst.max(off(least, most));
+        }
+    }
+    println!(
+        "{name}: {judged} pixels judged, {land} of land, {low} too low to tell, {others} show something else; light is {worst_slope:.5} off \
+         at most in {slopes} pixels of a slope, and {worst:.5} from far away"
+    );
+    assert!(others == 0 && low < 20, "{name}: {others} and {low}");
+    assert!(worst < 0.003 && worst_slope < 0.005, "{name}: the light is {worst} off, and {worst_slope} on slopes");
+    assert!(judged > 10_000, "{name}: only {judged} pixels say anything");
+    [slopes, land]
+}
+
 #[test]
 fn e2e_the_ground_is_where_64_bits_see_it() {
     let _gpu = gpu_lock();
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
     eng.set_ground(Some(&shipped().surface)).unwrap();
-    let mut land_in_all = 0;
-    for (name, view) in places() {
+    let mut sum = [0; 2];
+    for (i, (name, view)) in places().into_iter().enumerate() {
         let shot = shoot(&mut eng, &view, Features::GROUND);
-        if land_in_all == 0 {
+        if i == 0 {
             shot.save("the ground from the plain");
         }
-        let truth: Vec<_> = (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).map(|(x, y)| look(&view, x, y)).collect();
-        let at = |x: u32, y: u32| truth[(y * SIZE.0 + x) as usize];
-        let (mut others, mut judged, mut low, mut land, mut worst) = (0, 0, 0, 0, 0f64);
-        for (x, y) in (1..SIZE.1 - 1).flat_map(|y| (1..SIZE.0 - 1).map(move |x| (x, y))) {
-            let (seen, light) = at(x, y);
-            let around = (y - 1..=y + 1).flat_map(|y| (x - 1..=x + 1).map(move |x| (x, y)));
-            // Between two of these pixels is an edge: of the land, or of one mountain before another.
-            let is_edge = around.clone().any(|(x, y)| at(x, y).0 != seen);
-            let lights = around.map(|(x, y)| at(x, y).1[1]);
-            let (least, most) = lights.fold((f64::MAX, 0f64), |(least, most), light| (least.min(light), most.max(light)));
-            land += u32::from(seen == Seen::Land);
-            if is_edge {
-                continue;
-            }
-            judged += 1;
-            let shown = shot.at(x, y).map(f64::from);
-            let is_same = match seen {
-                Seen::Sky => shown[1] == 0.0,
-                // (The sea is bluer than green, and the land greener than blue.)
-                Seen::Sea => shown[2] > shown[1],
-                Seen::Land => shown[1] > shown[2],
-            };
-            // (Water beside a coast is as little lower.)
-            if !is_same && seen != Seen::Sky && shown[1] > 0.0 {
-                let (eye, way) = (view.camera.pos, pixel_ray(&view, x, y).normalize());
-                let far = ray_ellipsoid(eye, way).map_or(f64::MAX, |(near, _)| near);
-                let under = surface_under(ecef_to_geodetic(eye + way * far));
-                if under.abs() < far * view.camera.fov_y / f64::from(SIZE.1) * HALF_A_STEP {
-                    low += 1;
-                    continue;
-                }
-            }
-            others += u32::from(!is_same);
-            if !is_same {
-                println!("{name}: at {x}, {y} is {seen:?}, as light as {light:?}, and shown is {shown:?}");
-            }
-            if is_same && seen != Seen::Sky {
-                // As light as its neighbours are, or as something between them.
-                let off = (least - shown[1]).max(shown[1] - most).max(0.0) / light[1].max(1e-3);
-                worst = worst.max(off);
-            }
-        }
-        println!(
-            "{name}: {judged} pixels judged, {land} of land, {low} too low to tell, {others} show something else, light is {worst:.5} off at most"
-        );
-        assert!(others == 0 && low < 20, "{name}: {others} and {low}");
-        assert!(worst < 0.003, "{name}: the light is {worst} off");
-        assert!(judged > 10_000, "{name}: only {judged} pixels say anything");
-        land_in_all += land;
+        // (Cells are 9 km wide at least.)
+        let more = judge(name, &view, &shot, &shipped().globe, 700.0);
+        sum = [sum[0] + more[0], sum[1] + more[1]];
     }
-    assert!(land_in_all > 30_000, "{land_in_all} pixels of land");
+    assert!(sum[0] > 10_000 && sum[1] > 30_000, "{sum:?} pixels of slopes, and of land");
+}
+
+/// The same with finer ground for a part of the Earth, which is so rough that nothing coarser will do. All around it is the ground that
+/// ships, up to 1,500 m higher or lower, and between the two is a wall and no gap.
+#[test]
+fn e2e_finer_ground_and_its_walls_are_where_64_bits_see_them() {
+    let _gpu = gpu_lock();
+    // A degree of Tibet.
+    let (ship, file) = (whole_globe(), rough_degree([87.0, 30.0]));
+    let [whole, finer] =
+        [&ship, &file].map(|file| Heights::new(file, file.len() as u64, 1 << 20).expect("a file with nothing wrong in it"));
+    let (mut maker, mut globe) = (Maker::new(LEVEL), Globe::default());
+    for (heights, bytes, levels) in [(&whole, &ship, LEVEL..LEVEL + 1), (&finer, &file, 4..6)] {
+        let mut way = heights.way(bytes);
+        for tile in levels.flat_map(|level| heights.tiles(level)) {
+            let grid = way.to(tile).expect("a tile");
+            maker.add(tile, grid);
+            globe.add(tile, grid);
+        }
+    }
+    let (ground, surface) = maker.finish().expect("some ground");
+    let mut eng = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
+    eng.set_ground(Some(&surface)).unwrap();
+    let mut sum = [0; 2];
+    for (name, [lat, lon, height], heading, pitch) in [
+        ("from the south, before the wall", [28.85, 87.5, 7000.0], 0.0, -4.0),
+        ("from the middle", [29.5, 87.5, 7500.0], 60.0, -10.0),
+        ("over the edge", [29.6, 87.1, 9000.0], 250.0, -12.0),
+        ("from above", [29.3, 87.7, 40_000.0], 0.0, -85.0),
+    ] {
+        let view = from(lat, lon, height, [heading, pitch, 50.0], SIZE);
+        let view = View { sun_illuminance: 20.0, sun_dir: standing(lat, lon, 0.0, heading + 70.0, 0.0, 50.0, SIZE).sun_dir, ..view };
+        let mut frame = Frame::new();
+        let settings = Settings { features: Features::GROUND, tier: 1, output: OutputMode::LinearHdr };
+        build_frame_with(&mut frame, &view, &Scene { ground: Some(&ground), ..Scene::default() }, &settings).expect("a frame");
+        let shot = picture_of(&mut eng, &view, &frame);
+        if sum[0] == 0 {
+            shot.save("finer ground from its south");
+        }
+        let more = judge(name, &view, &shot, &globe, 100.0);
+        sum = [sum[0] + more[0], sum[1] + more[1]];
+    }
+    assert!(sum[0] > 5_000 && sum[1] > 30_000, "{sum:?} pixels of slopes, and of land");
 }
 
 /// An engine that has no ground refuses a frame with some, and one that has it draws a frame without as if there were none: to the
@@ -378,7 +360,6 @@ fn e2e_the_ground_costs_what_it_says() {
     // The heights of all pieces, the list of corners, and an image of depth. (Drivers may round it up.)
     let bytes = 4 * shipped().surface.words().len() as u64 + 2 * atlas_ground::NUMBERS as u64 + 4 * u64::from(SIZE.0 * SIZE.1);
     let more = with.live_bytes - bare.live_bytes;
-    println!("the heights of {} pieces are {} bytes", shipped().ground.pieces(), 4 * shipped().surface.words().len());
     assert!((bytes..bytes + 256 * 1024).contains(&more), "{more} bytes instead of {bytes}");
     let (_, view) = places()[1];
     let features = Features::ALL.with(Features::GROUND);

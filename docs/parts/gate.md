@@ -134,7 +134,9 @@ asked for is not in it).
   a quarter, is handed in, and has to be the right one of the same file. What heights are over is
   said in the file, and only the geoid EGM2008 is known. Every tile has its own checksum. Its numbers
   have to end where its bytes do, and none of its heights may be beyond what the beginning says about
-  it.
+  it. A file about a part of the Earth begins with a finer level than the first, and says which tiles it has: a rectangle of them
+  on one face of the cube, on each level no more than what the one before is cut into, and all inside of it. It has a notice, of one
+  line and up to 1,000 bytes of text, that has to be shown with what is made of it.
 - **What covers the ground out of a GeoTIFF**, as ESA writes WorldCover: the same kind of picture with one byte in each
   cell, which has to be one of its eleven classes or nothing. Other numbers are refused, and not taken for ground that
   nobody knows. The table of colours that such a file has is passed over. Read as heights such a file is refused, and

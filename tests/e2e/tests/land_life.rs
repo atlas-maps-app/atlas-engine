@@ -219,9 +219,10 @@ fn e2e_a_frame_with_land_that_does_not_fit_is_refused() {
     let world = World::shipped();
     let good = frame_of(&norway(0, size), Some(world), WITH_LAND);
     let corners = world.corners.words().len() as u32;
-    /// The same frame with other tiles, and packets changed by `edit`.
-    fn rebuilt(good: &Frame, tiles: &[TileDraw], edit: impl Fn(&mut DrawPacket)) -> Frame {
-        let mut frame = Frame::new();
+    /// The same frame with other tiles, and packets changed by `edit`. (There are many of them at once: too much for the
+    /// stack of a test.)
+    fn rebuilt(good: &Frame, tiles: &[TileDraw], edit: impl Fn(&mut DrawPacket)) -> Box<Frame> {
+        let mut frame = Box::new(Frame::new());
         (frame.target, frame.land) = (good.target, good.land);
         tiles.iter().for_each(|tile| frame.push_tile(*tile).unwrap());
         for packet in good.packets() {
@@ -240,7 +241,7 @@ fn e2e_a_frame_with_land_that_does_not_fit_is_refused() {
     foreign.land.id ^= 1;
     let mut nobodys = rebuilt(&good, good.tiles(), |_| ());
     nobodys.land.id = 0;
-    let coarse = frame_of(&norway(0, size), Some(World::coarse()), WITH_LAND);
+    let coarse = Box::new(frame_of(&norway(0, size), Some(World::coarse()), WITH_LAND));
     assert!(coarse.tiles().iter().all(|tile| tile.first + tile.count <= corners), "nothing else is wrong with it");
     let mismatch = [("tiles with another number", foreign), ("tiles of no land", nobodys), ("the tiles of another land", coarse)];
     let wrong = [

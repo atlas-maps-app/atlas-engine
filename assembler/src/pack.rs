@@ -1,6 +1,7 @@
 //! Packs heights in tiles. What is in the file, and how a number comes out of it again:
 //! `crates/atlas_gate/src/heights.rs`.
 
+use atlas_geo::cube::Tile;
 use atlas_geo::heights::{Bounds, DOUBTS};
 
 /// Kinds of numbers.
@@ -112,11 +113,48 @@ pub struct Packed {
     pub off: u16,
 }
 
-/// The file that the engine reads: the steps of its levels, the chances, and every tile in order.
-pub fn file(steps: &[u16], chances: &Chances, tiles: &[Packed]) -> Vec<u8> {
-    let mut out = b"HEIGHTS\x01".to_vec();
+/// Which tiles there are in a file about a part of the Earth: those on one face, from this level on, and on each a rectangle of them,
+/// its first column and row, and how many columns and rows it has.
+pub struct Place {
+    pub first: u8,
+    pub face: u8,
+    pub areas: Vec<[[u32; 2]; 2]>,
+}
+
+impl Place {
+    /// How many tiles a level has.
+    pub fn count(&self, level: u8) -> usize {
+        let [_, [columns, rows]] = self.areas[usize::from(level - self.first)];
+        (columns * rows) as usize
+    }
+
+    /// The tiles of a level, in the order in which they are in the file.
+    pub fn tiles(&self, level: u8) -> impl Iterator<Item = Tile> + use<> {
+        let ([[left, below], [columns, rows]], face) = (self.areas[usize::from(level - self.first)], self.face);
+        (0..columns * rows).map(move |i| Tile { level, face, x: left + i % columns, y: below + i / columns })
+    }
+
+    /// Where a tile stands among those of its level.
+    pub fn of(&self, tile: Tile) -> Option<usize> {
+        let area = self.areas.get(usize::from(tile.level.checked_sub(self.first)?)).filter(|_| tile.face == self.face)?;
+        let [[left, below], [columns, rows]] = *area;
+        let [x, y] = [tile.x.wrapping_sub(left), tile.y.wrapping_sub(below)];
+        (x < columns && y < rows).then(|| (y * columns + x) as usize)
+    }
+}
+
+/// The file that the engine reads: the steps of its levels, the chances, and every tile in order. If it is only about a part of the
+/// Earth it says which tiles there are, and where their heights come from.
+pub fn file(part: Option<(&Place, &str)>, steps: &[u16], chances: &Chances, tiles: &[Packed]) -> Vec<u8> {
+    let mut out = b"HEIGHTS".to_vec();
     // The last one says that heights are over the geoid EGM2008.
-    out.extend([steps.len() as u8, 1]);
+    out.extend([if part.is_some() { 2 } else { 1 }, steps.len() as u8, 1]);
+    if let Some((place, notice)) = part {
+        out.extend([place.first, place.face]);
+        out.extend((notice.len() as u16).to_le_bytes());
+        out.extend(place.areas.iter().flatten().flatten().flat_map(|number| (*number as u16).to_le_bytes()));
+        out.extend(notice.as_bytes());
+    }
     out.extend(steps.iter().flat_map(|step| step.to_le_bytes()));
     out.extend(chances.0.iter().flatten().flat_map(|chance| (*chance as u16).to_le_bytes()));
     for tile in tiles {

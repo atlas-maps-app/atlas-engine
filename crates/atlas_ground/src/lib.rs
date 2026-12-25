@@ -8,9 +8,10 @@
 //! what is kept of each is nothing but its heights. Where its corners are on the globe the GPU's program
 //! works out by itself (`shaders/ground.vert`), in 32 bits, from numbers that are taken off in 64 here.
 //!
-//! So far there is one level of detail for the whole globe, and the ground ends at the ellipsoid: what is lower is not drawn,
-//! and a program that wants the ground takes the closer one of this surface and the ellipsoid.
-//! `docs/parts/ground.md` has the rest.
+//! There is one level of detail for the whole globe, and finer ones where somebody has them. A picture takes of each place the
+//! coarsest piece that is off the finest there by less than anybody would see. Where two levels meet, neighbours do not have the
+//! same border, so there a wall hangs down from it. And the ground ends at the ellipsoid: what is lower is not drawn, and a program
+//! that wants the ground takes the closer one of this surface and the ellipsoid. `docs/parts/ground.md` has the rest.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -19,14 +20,13 @@ extern crate alloc;
 pub mod shaders_gen;
 
 use alloc::vec::Vec;
-use atlas_frame::{FACE_WORDS, Frame, GroundDraw, NEAR, PIECE_WORDS, PieceDraw, View};
-use atlas_geo::cube::{FACES, Tile, from_face, to_face, to_unit};
+use atlas_frame::{FACE_WORDS, Frame, GroundDraw, MAX_PIECES, NEAR, PIECE_WORDS, PieceDraw, View};
+use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile, from_face, to_face, to_unit};
 use atlas_geo::heights::{CELLS as TILE_CELLS, Grid, METRE};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
-use core::f64::consts::SQRT_2;
 
 /// Cells along a side of a piece, and heights.
 pub const CELLS: usize = 32;
@@ -41,22 +41,46 @@ const WATER: i32 = 16;
 /// Words that the heights of a piece take, two of them in each: row by row from its lower left corner, the first
 /// one in the lower half of a word.
 pub const WORDS: usize = (SIDE * SIDE).div_ceil(2);
-/// Numbers of corners that the triangles of a piece consist of.
+/// Numbers of corners that the triangles of a piece consist of, and those of the walls around it, which come after them.
 pub const NUMBERS: usize = 6 * CELLS * CELLS;
+pub const WALLS: usize = 4 * 6 * CELLS;
 /// Pieces along a side of a tile.
 const PIECES: usize = TILE_CELLS / CELLS;
 /// From higher up the ground is not drawn: a mountain is no higher than a few pixels then, and there would be more pieces
 /// in sight than a frame has room for. In metres over the ellipsoid.
 pub const HIGHEST: f64 = 2_000_000.0;
+/// So many pixels of the picture the ground may be off the finest there is, if a frame has room for all the pieces that this takes.
+/// If not, it is so much more that there is.
+const PIXELS: f64 = 1.0;
+/// Finer pieces that change nothing by more than so many steps are left out.
+const NOTHING: f64 = 2.0;
+/// The finest level of tiles that there can be, with cells of 24 m in the middle of a face.
+const FINEST: u8 = 12;
+/// The sides of a piece in the order in which its walls are.
+const SIDES: [u8; 4] = [BELOW, ABOVE, LEFT, RIGHT];
+/// No child.
+const NONE: u32 = u32::MAX;
 
 /// Which corners the triangles of every piece consist of, counted row by row: against the clock, seen from above.
 /// A cell is cut from its lower left corner to its upper right one, as `Grid::ground` has it.
+///
+/// Then come those of the walls: below, above, to the left and to the right of it, each seen from outside. The corners at their feet
+/// are counted behind all others, side by side, 33 for each, from the left and from below.
 pub fn numbers() -> impl Iterator<Item = u16> {
-    (0..CELLS * CELLS).flat_map(|cell| {
+    let ground = (0..CELLS * CELLS).flat_map(|cell| {
         let a = cell / CELLS * SIDE + cell % CELLS;
         let (b, c, d) = (a + 1, a + SIDE, a + SIDE + 1);
-        [a, b, d, a, d, c].map(|corner| corner as u16)
-    })
+        [a, b, d, a, d, c]
+    });
+    let walls = (0..4 * CELLS).flat_map(|wall| {
+        let (side, i) = (wall / CELLS, wall % CELLS);
+        let top = |i: usize| [i, CELLS * SIDE + i, i * SIDE, i * SIDE + CELLS][side];
+        let foot = |i: usize| SIDE * SIDE + side * SIDE + i;
+        // From outside one looks to the right along the lower side and the right one, and to the left along the others.
+        let [a, b] = if side == 0 || side == 3 { [i, i + 1] } else { [i + 1, i] };
+        [foot(a), foot(b), top(b), foot(a), top(b), top(a)]
+    });
+    ground.chain(walls).map(|corner| corner as u16)
 }
 
 /// The heights of all pieces, for the GPU's memory. The engine takes a copy; nothing else needs them.
@@ -80,6 +104,8 @@ impl Surface {
 /// Where a piece is, and what is around it.
 #[derive(Clone, Copy, Debug)]
 struct Place {
+    /// Pieces along a side of a face are two to the power of this.
+    level: u8,
     face: u8,
     /// Pieces to the left of it on its face, and below it.
     at: [u32; 2],
@@ -90,21 +116,48 @@ struct Place {
     /// the horizon may be short of it: there the highest place that it may have in the closest of its corners goes down.
     way: DVec3,
     beyond: [f64; 2],
+    /// How wide it is, as the angle from its middle to its farthest corner, and its highest place, in metres.
+    wide: f64,
+    highest: f64,
+    /// How far its surface is off the finest there is in its place, in metres.
+    off: f64,
+    /// Its four quarters, or none of them. One that has nothing above the ellipsoid is [`NONE`] for itself.
+    finer: Option<[u32; 4]>,
+    /// Whether its walls have any height.
+    has_walls: bool,
 }
 
-/// The ground of the whole globe, at one level of detail.
+/// The ground of the whole globe.
 pub struct Ground {
-    /// Pieces along a side of a face.
-    along: u32,
+    /// Those of the coarsest level come first.
     places: Vec<Place>,
+    coarsest: usize,
+    /// The level of the finest pieces. All steps along a face are counted in cells of these.
+    finest: u8,
     id: u64,
+    /// So many pieces in every picture, for a measurement.
+    so_many: Option<usize>,
+}
+
+/// Which piece it is: level, face, row and column. In this order they stand in memory.
+type Which = (u8, u8, u32, u32);
+
+/// A piece while they are made.
+struct Raw {
+    which: Which,
+    /// In steps, row by row.
+    heights: Vec<u16>,
+    /// How far its surface is off all that is finer in its place, in steps.
+    off: f64,
+    has_finer: bool,
+    /// How far its walls go down, in steps.
+    walls: u16,
 }
 
 /// Takes the heights of one tile after the other.
 pub struct Maker {
     level: u8,
-    words: Vec<u32>,
-    places: Vec<Place>,
+    pieces: Vec<Raw>,
 }
 
 /// A place in unit space on the globe, so many metres over the ellipsoid.
@@ -113,66 +166,181 @@ fn metres(s: DVec3, height: f64) -> DVec3 {
     on_it + s.mul_elem(DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B)).normalize() * height
 }
 
-/// How far the Earth is above the longest side of a triangle on pieces of a level, in steps, where that is most.
+/// How far the middle of a straight line as long as a cell is below a round Earth, in steps. (On pieces of this level, where cells
+/// are largest. From corner to corner of a cell it is twice as much.)
 fn sag(level: u8) -> f64 {
-    let side = 2.0 * SQRT_2 * WGS84_A / f64::from((CELLS as u32) << level);
-    side * side / (8.0 * WGS84_A) / STEP
+    let cell = 2.0 * WGS84_A / f64::from((CELLS as u32) << level);
+    cell * cell / (8.0 * WGS84_A) / STEP
+}
+
+impl Raw {
+    /// How high its surface is at a place, counted in halves of its cells: in halves of a step.
+    fn between(&self, x: usize, y: usize) -> i32 {
+        // Every line from corner to corner goes up to the right.
+        let at = |x: usize, y: usize| i32::from(self.heights[y * SIDE + x]);
+        at(x / 2, y / 2) + at(x.div_ceil(2), y.div_ceil(2))
+    }
+
+    /// The heights along one of its sides (below, above, left, right).
+    fn side(&self, side: usize, i: usize) -> u16 {
+        self.heights[[i, CELLS * SIDE + i, i * SIDE, i * SIDE + CELLS][side]]
+    }
+}
+
+/// Where a piece is among all.
+fn find(pieces: &[Raw], which: Which) -> Option<usize> {
+    pieces.binary_search_by(|raw| raw.which.cmp(&which)).ok()
+}
+
+/// The quarters of a piece: lower left, lower right, upper left, upper right.
+fn quarters((level, face, y, x): Which) -> [Which; 4] {
+    [0, 1, 2, 3].map(|i| (level + 1, face, 2 * y + (i >> 1), 2 * x + (i & 1)))
 }
 
 impl Maker {
-    /// For tiles of this level (12 at most).
+    /// For a globe of tiles of this level (12 at most).
     pub fn new(level: u8) -> Self {
-        Self { level: level.min(12), words: Vec::new(), places: Vec::new() }
+        Self { level: level.min(FINEST), pieces: Vec::new() }
     }
 
-    /// Adds what is above the ellipsoid of a tile. Those of the same face should come one after the other. A tile of
-    /// another level is left out, and so is a tile that is not there.
+    /// Adds what is above the ellipsoid of a tile, once. One of the maker's level is a part of the globe. Finer ones take the
+    /// place of a piece of the level before, where all of that is in them. A tile that is coarser, or finer than level 12, or not
+    /// on the globe, is left out.
     pub fn add(&mut self, tile: Tile, heights: &Grid) {
-        if tile.level != self.level || tile.face >= FACES || tile.x.max(tile.y) >> tile.level != 0 {
+        if !(self.level..=FINEST).contains(&tile.level) || tile.face >= FACES || tile.x.max(tile.y) >> tile.level != 0 {
             return;
         }
+        let level = tile.level + PIECES.ilog2() as u8;
         for piece in 0..PIECES * PIECES {
             let [left, below] = [piece % PIECES, piece / PIECES].map(|at| at * CELLS);
             // (To the nearest step. Neighbours have the same heights where they touch, and so the same steps.)
             let step = (STEP * f64::from(METRE)) as i32;
             // Between its corners a triangle is flat, and the Earth is not. So low land would be under the ellipsoid there, and that
-            // is drawn as water. So land is at least so high: 6 m on the level of the file that ships.
-            let least = sag(tile.level + PIECES.ilog2() as u8).ceil() as i32;
+            // is drawn as water. So land is at least so high: 6 m on the level of the file that ships, and nothing on the finest one.
+            let least = (2.0 * sag(level)).ceil() as i32;
             let steps = |i: usize| {
                 let height = heights.rows()[below + i / SIDE][left + i % SIDE];
                 let height = match (height + step / 2).div_euclid(step) {
                     land @ 1.. => land.max(least),
                     water => water.min(-WATER),
                 };
-                (height + i32::from(ZERO)).clamp(0, i32::from(u16::MAX)) as u32
+                (height + i32::from(ZERO)).clamp(0, i32::from(u16::MAX)) as u16
             };
-            let highest = (0..SIDE * SIDE).map(steps).max().unwrap_or(0);
-            if highest <= u32::from(ZERO) {
-                continue;
-            }
-            let highest = highest - u32::from(ZERO);
-            self.words.extend((0..WORDS).map(|word| {
-                let second = if 2 * word + 1 < SIDE * SIDE { steps(2 * word + 1) } else { 0 };
-                steps(2 * word) | second << 16
-            }));
-            let at = [tile.x * PIECES as u32 + (piece % PIECES) as u32, tile.y * PIECES as u32 + (piece / PIECES) as u32];
-            self.places.push(Place::of(tile.level + PIECES.ilog2() as u8, tile.face, at, f64::from(highest) * STEP));
+            let [x, y] = [tile.x * PIECES as u32 + (piece % PIECES) as u32, tile.y * PIECES as u32 + (piece / PIECES) as u32];
+            let which = (level, tile.face, y, x);
+            self.pieces.push(Raw { which, heights: (0..SIDE * SIDE).map(steps).collect(), off: 0.0, has_finer: false, walls: 0 });
         }
     }
 
     /// `None` if nothing is above the ellipsoid.
     pub fn finish(self) -> Option<(Ground, Surface)> {
-        let Self { level, words, places } = self;
+        let mut pieces = self.pieces;
+        pieces.sort_unstable_by_key(|raw| raw.which);
+        let coarsest = self.level + PIECES.ilog2() as u8;
+        measure(&mut pieces, coarsest);
+        build_walls(&mut pieces, coarsest);
+        // Where nothing is above the ellipsoid the globe itself is drawn.
+        pieces.retain(|raw| raw.has_finer || raw.heights.iter().any(|height| *height > ZERO));
+
+        let mut words = Vec::with_capacity(pieces.len() * WORDS);
+        let mut places: Vec<Place> = Vec::with_capacity(pieces.len());
+        for raw in &pieces {
+            // (There is an odd number of heights, and so room for one more number.)
+            words.extend(raw.heights.chunks(2).map(|two| u32::from(two[0]) | u32::from(*two.get(1).unwrap_or(&raw.walls)) << 16));
+            let (level, face, y, x) = raw.which;
+            let highest = raw.heights.iter().max().copied().unwrap_or(0).saturating_sub(ZERO);
+            let of_one = |which: Which| find(&pieces, which).map_or(NONE, |at| at as u32);
+            places.push(Place {
+                off: if raw.has_finer { (raw.off + 2.0 * sag(level)) * STEP } else { 0.0 },
+                finer: raw.has_finer.then(|| quarters(raw.which).map(of_one)),
+                has_walls: raw.walls > 0,
+                ..Place::of(level, face, [x, y], f64::from(highest) * STEP)
+            });
+        }
+        // Whoever leaves out a piece leaves out all that is finer in its place, so that has to be in its ball.
+        for i in (0..places.len()).rev() {
+            for finer in places[i].finer.into_iter().flatten().filter(|finer| *finer != NONE) {
+                let finer = places[finer as usize];
+                let own = &mut places[i];
+                own.reach = own.reach.max((finer.middle - own.middle).length() + finer.reach);
+                own.highest = own.highest.max(finer.highest);
+                own.beyond = own.over_the_horizon();
+            }
+        }
         // (FNV-1a, but by whole words. Never 0. Where the pieces are on the globe is a part of it.)
-        let there = places.iter().flat_map(|place| [u32::from(place.face), place.at[0], place.at[1]]);
+        let there = places.iter().flat_map(|place| [u32::from(place.level) << 8 | u32::from(place.face), place.at[0], place.at[1]]);
         let id = words
             .iter()
             .copied()
             .chain(there)
             .fold(0xcbf2_9ce4_8422_2325u64, |id, word| (id ^ u64::from(word)).wrapping_mul(0x100_0000_01b3))
             .max(1);
-        let along = (PIECES as u32) << level;
-        (!places.is_empty()).then_some((Ground { along, places, id }, Surface { words, id }))
+        let finest = places.last()?.level;
+        let of_the_globe = places.partition_point(|place| place.level == coarsest);
+        Some((Ground { places, coarsest: of_the_globe, finest, id, so_many: None }, Surface { words, id }))
+    }
+}
+
+/// How far each piece is off what is finer in its place, from the finest ones up. What makes no difference goes, and so do those that
+/// are in the place of none.
+fn measure(pieces: &mut Vec<Raw>, coarsest: u8) {
+    for i in (0..pieces.len()).rev() {
+        let [Some(a), Some(b), Some(c), Some(d)] = quarters(pieces[i].which).map(|which| find(pieces, which)) else { continue };
+        let (mut apart, mut beyond) = (0i32, 0f64);
+        for (n, quarter) in [a, b, c, d].into_iter().enumerate() {
+            let quarter = &pieces[quarter];
+            let [left, below] = [n % 2 * CELLS, n / 2 * CELLS];
+            for (at, height) in quarter.heights.iter().enumerate() {
+                let surface = pieces[i].between(left + at % SIDE, below + at / SIDE);
+                apart = apart.max((surface - 2 * i32::from(*height)).abs());
+            }
+            beyond = beyond.max(quarter.off);
+        }
+        let off = 0.5 * f64::from(apart) + beyond;
+        pieces[i].has_finer = off > NOTHING;
+        pieces[i].off = if off > NOTHING { off } else { 0.0 };
+    }
+    // From the coarsest ones down: is there one that it is a quarter of, and does that need it?
+    let mut is_there = Vec::with_capacity(pieces.len());
+    for raw in pieces.iter() {
+        let (level, face, y, x) = raw.which;
+        let above = if level == coarsest { None } else { Some(find(pieces, (level - 1, face, y / 2, x / 2))) };
+        is_there.push(above.is_none_or(|above| above.is_some_and(|above| is_there[above] && pieces[above].has_finer)));
+    }
+    let mut there = is_there.into_iter();
+    pieces.retain(|_| there.next() == Some(true));
+}
+
+/// How far walls have to go down. Two pieces of one level have the same heights where they touch. So what is beside a piece on
+/// any coarser level has there what the piece of that level has in which it lies, if both end there. From this border to that
+/// one a wall has to reach, whichever is the higher one. (And the coarser one is below the round Earth between its corners.)
+///
+/// Both have one, this piece and the one beside it: whoever stands on the lower ground sees the one of the higher.
+fn build_walls(pieces: &mut [Raw], coarsest: u8) {
+    for i in 0..pieces.len() {
+        let (level, face, y, x) = pieces[i].which;
+        for above in coarsest..level {
+            let up = level - above;
+            let last = (1u32 << up) - 1;
+            let ends = [y & last == 0, y & last == last, x & last == 0, x & last == last];
+            let Some(coarse) = find(pieces, (above, face, y >> up, x >> up)).filter(|_| ends.contains(&true)) else { continue };
+            for side in (0..4).filter(|side| ends[*side]) {
+                let mut apart = 0f64;
+                let first = (if side < 2 { x } else { y } & last) as usize * CELLS;
+                for n in 0..SIDE {
+                    let at = (first + n) as f64 / f64::from(1u32 << up);
+                    let cell = (at as usize).min(CELLS - 1);
+                    let [a, b] = [cell, cell + 1].map(|cell| f64::from(pieces[coarse].side(side, cell)));
+                    let surface = a + (b - a) * (at - cell as f64);
+                    apart = apart.max((surface - f64::from(pieces[i].side(side, n))).abs());
+                }
+                let walls = (apart + sag(above) + 1.0).ceil().min(f64::from(u16::MAX)) as u16;
+                let (beside, _) = Tile { level: above, face, x: x >> up, y: y >> up }.beside(SIDES[side]);
+                for one in [Some(i), find(pieces, (above, beside.face, beside.y, beside.x))].into_iter().flatten() {
+                    pieces[one].walls = pieces[one].walls.max(walls);
+                }
+            }
+        }
     }
 }
 
@@ -187,10 +355,17 @@ impl Place {
         let away = |height: f64| corners.iter().map(|s| (metres(*s, height) - middle).length()).fold(0.0, f64::max);
         let wide = corners.iter().map(|s| (*s - way).length()).fold(0.0, f64::max);
         let wide = 2.0 * (0.5 * wide).asin() + 1e-5;
+        let reach = away(0.0).max(away(highest)) * 1.0001;
+        let one = Self { level, face, at, middle, reach, way, beyond: [0.0; 2], wide, highest, off: 0.0, finer: None, has_walls: false };
+        Self { beyond: one.over_the_horizon(), ..one }
+    }
+
+    /// Cosine and sine of the angle that the horizon may be short of its middle.
+    fn over_the_horizon(&self) -> [f64; 2] {
         // Where the Earth is a ball with a radius of 1, a place that is so high goes down so far behind the horizon.
-        let behind = (1.0 / (1.0 + highest / WGS84_B)).acos();
-        let (sin, cos) = (wide + behind).sin_cos();
-        Self { face, at, middle, reach: away(0.0).max(away(highest)) * 1.0001, way, beyond: [cos, sin] }
+        let behind = (1.0 / (1.0 + self.highest / WGS84_B)).acos();
+        let (sin, cos) = (self.wide + behind).sin_cos();
+        [cos, sin]
     }
 }
 
@@ -206,6 +381,8 @@ struct Lens {
     /// horizon.
     over: DVec3,
     horizon: [f64; 2],
+    /// How many pixels something is wide that is as wide as it is far away.
+    pixels: f64,
 }
 
 impl Lens {
@@ -225,7 +402,8 @@ impl Lens {
         let sides = [ahead + axes[0], ahead - axes[0], ahead + axes[1], ahead - axes[1], ahead].map(DVec3::normalize);
         let cos = (1.0 / far).min(1.0);
         let horizon = [cos, (1.0 - cos * cos).max(0.0).sqrt()];
-        sides.iter().all(|side| side.is_finite()).then_some(Self { eye: camera.pos, sides, axes, over: from * (1.0 / far), horizon })
+        let (over, pixels) = (from * (1.0 / far), 0.5 * f64::from(view.height) / upright);
+        sides.iter().all(|side| side.is_finite()).then_some(Self { eye: camera.pos, sides, axes, over, horizon, pixels })
     }
 
     /// Whether some of a piece can be in the picture. (Some of its ball can be, and all of the piece be beside it. Then it is
@@ -237,6 +415,12 @@ impl Lens {
             && self.sides.iter().all(|side| side.dot(to) >= -place.reach)
     }
 
+    /// How many pixels a piece may be off the finest ground at the place in its ball that is closest to the viewer.
+    fn off(&self, place: &Place) -> f64 {
+        let far = (place.middle - self.eye).length() - place.reach;
+        if place.off == 0.0 { 0.0 } else { self.pixels * place.off / far.max(NEAR) }
+    }
+
     /// The push constants that all pieces on a face share, in the order of shaders/ground.vert. Here, and in
     /// [`Ground::emit`], the ground is narrowed to `f32`. All lengths are parts of the Earth's radius at the equator,
     /// and all ways are in the axes of the face, so that a step along it changes two numbers of the three.
@@ -244,6 +428,8 @@ impl Lens {
     /// Every place is counted from one that is under the viewer, or as close to that as the face goes: how many steps of the grid
     /// it is from there. From that the program works out how far beside the first place it is, and never
     /// how far it is from the centre of the Earth.
+    ///
+    /// `along` is how many pieces of the finest level are along a side of the face.
     fn face(&self, face: u8, along: u32) -> ([f64; 2], [u32; FACE_WORDS]) {
         let q = to_face(face, self.over);
         // (Seen from the other side of the Earth a face has no such place, and no piece in sight either.)
@@ -274,29 +460,76 @@ impl Ground {
         self.places.len()
     }
 
+    /// From now on a picture with some of it has so many pieces, for a measurement of what triangles cost: the first ones that are in
+    /// sight, and if there are fewer the same ones again. `None`: as many as there are to see.
+    pub fn measure(&mut self, so_many: Option<usize>) {
+        self.so_many = so_many;
+    }
+
+    /// Goes over the pieces that can be in the picture, of each place the coarsest one that is off by no more than so many pixels.
+    fn choose(&self, lens: &Lens, pixels: f64, each: &mut dyn FnMut(usize, &Place)) {
+        // (Of each level three wait at the most, and there are fewer than 16.)
+        let mut waiting = [NONE; 48];
+        for i in 0..self.coarsest {
+            let mut count = 1;
+            waiting[0] = i as u32;
+            while count > 0 {
+                count -= 1;
+                let at = waiting[count] as usize;
+                let Some(place) = self.places.get(at).filter(|place| lens.has(place)) else { continue };
+                match place.finer.filter(|_| lens.off(place) > pixels) {
+                    Some(finer) => finer.into_iter().filter(|finer| *finer != NONE).for_each(|finer| {
+                        waiting[count] = finer;
+                        count += 1;
+                    }),
+                    None => each(at, place),
+                }
+            }
+        }
+    }
+
     /// Adds the pieces to a frame that can be in the picture. Whether there are any. From above [`HIGHEST`] there are none.
     ///
     /// (The one who calls it is compiled to be small. Made a part of that, this would be, too, and take longer.)
     #[inline(never)]
     pub fn emit(&self, frame: &mut Frame, view: &View) -> bool {
         let Some(lens) = Lens::of(view) else { return false };
+        let mut pixels = PIXELS;
+        // (There is room for all of the coarsest level that can be in sight from `HIGHEST`; a test counts them. So this ends, if not
+        // with a frame that has room, then with the coarsest ones.)
+        while pixels < 1e6 {
+            let mut count = 0;
+            self.choose(&lens, pixels, &mut |_, _| count += 1);
+            if count <= MAX_PIECES {
+                break;
+            }
+            pixels *= 1.25;
+        }
         let mut ground = GroundDraw { id: self.id, ..GroundDraw::EMPTY };
-        let faces: [_; FACES as usize] = core::array::from_fn(|face| lens.face(face as u8, self.along));
+        let faces: [_; FACES as usize] = core::array::from_fn(|face| lens.face(face as u8, 1 << self.finest));
         for (words, (_, face)) in ground.push.iter_mut().zip(&faces) {
             *words = *face;
         }
-        for (piece, place) in self.places.iter().enumerate().filter(|(_, place)| lens.has(place)) {
+        let most = self.so_many.unwrap_or(MAX_PIECES);
+        self.choose(&lens, pixels, &mut |piece, place| {
+            if frame.pieces().len() >= most {
+                return;
+            }
             let (whole, _) = faces[usize::from(place.face)];
             // (These are whole numbers below 2^24, so nothing is lost.)
-            let from = [0, 1].map(|i| (f64::from(place.at[i] * CELLS as u32) - whole[i]) as f32);
-            let push = [from[0].to_bits(), from[1].to_bits(), (piece * WORDS) as u32];
-            // (There is room for as many as can be in sight from `HIGHEST`; a test counts them.)
-            if frame.push_piece(PieceDraw { face: u32::from(place.face), push }).is_err() {
-                break;
-            }
-        }
-        if frame.pieces().is_empty() {
+            let cell = 1u32 << (self.finest - place.level);
+            let from = [0, 1].map(|i| (f64::from(place.at[i] * CELLS as u32 * cell) - whole[i]) as f32);
+            let push = [from[0].to_bits(), from[1].to_bits(), (cell as f32).to_bits(), (piece * WORDS) as u32];
+            // (If there is no room there are holes.)
+            let _ = frame.push_piece(PieceDraw { face: u32::from(place.face), has_walls: place.has_walls, push });
+        });
+        let seen = frame.pieces().len();
+        if seen == 0 {
             return false;
+        }
+        for i in seen..self.so_many.unwrap_or(0).min(MAX_PIECES) {
+            let again = frame.pieces()[i % seen];
+            let _ = frame.push_piece(again);
         }
         frame.ground = ground;
         true

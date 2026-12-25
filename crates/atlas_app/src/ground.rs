@@ -1,35 +1,68 @@
 //! The ground as a surface with real heights (`--ground`), out of the same file as light and shadow on it: the way in
-//! leads through the gate (`atlas_gate`), and all of it is read once, at one level of detail.
+//! leads through the gate (`atlas_gate`), and all of it is read once. That is one level of detail for the whole globe, and finer
+//! ones for a part of it out of a file that somebody names (`--finer`): none comes with the program.
 
 use crate::Args;
 use crate::land::{LARGEST, bytes, named_file, wrong};
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use atlas_engine::Engine;
 use atlas_frame::Features;
 use atlas_gate::Heights;
-use atlas_geo::cube::{FACES, Tile};
 use atlas_ground::{Ground, Maker};
+use atlas_sys::Path;
+use core::ops::RangeInclusive;
 
-/// The finest level of a file that is taken: 6 MB for the GPU, with cells of 12.5 km. (It is the last one of the file that
+/// The finest level that is taken of the whole globe: 6 MB for the GPU, with cells of 12.5 km. (It is the last one of the file that
 /// ships. One more would be four times as much, for all of the globe at once.)
 const LEVEL: u8 = 3;
 
-/// Gives the engine the ground, if somebody asked for it, and returns what frames need of it. Then it is an error if they
-/// cannot have it.
-pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Option<Ground>, String> {
+/// What frames need of it, and what has to be said to whoever sees something of it.
+pub struct Given {
+    pub ground: Ground,
+    pub notice: Option<String>,
+}
+
+/// Gives the engine the ground, if somebody asked for it. Then it is an error if they cannot have it.
+pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Option<Given>, String> {
     if !features.contains(Features::GROUND) {
         return Ok(None);
     }
     let path = named_file(args, &args.heights, "--heights", "ground.heights")?;
-    let file = bytes(&path)?;
-    let heights = Heights::new(&file, file.len() as u64, LARGEST).map_err(|refused| wrong(&path, &refused))?;
-    let level = LEVEL.min(heights.levels() - 1);
-    let (mut way, mut maker, along) = (heights.way(&file), Maker::new(level), 1u32 << level);
-    for (face, y, x) in (0..FACES).flat_map(|face| (0..along).flat_map(move |y| (0..along).map(move |x| (face, y, x)))) {
-        let tile = Tile { level, face, x, y };
-        maker.add(tile, way.to(tile).map_err(|refused| wrong(&path, &refused))?);
+    let (file, whole) = open(&path)?;
+    if whole.first_level() > 0 {
+        return Err(wrong(&path, &"heights of a part of the Earth: --finer takes them"));
+    }
+    let level = LEVEL.min(whole.levels() - 1);
+    let mut maker = Maker::new(level);
+    add(&mut maker, &path, &file, &whole, level..=level)?;
+    let mut notice = None;
+    if let Some(named) = &args.finer {
+        let path = Path::from(named);
+        let (file, finer) = open(&path)?;
+        // (Only a part of the Earth has a notice.)
+        notice = finer.notice().filter(|_| finer.first_level() == level + 1).map(ToString::to_string);
+        let said = notice.as_ref().ok_or_else(|| wrong(&path, &"not the heights of a part of the Earth from the next level on"))?;
+        add(&mut maker, &path, &file, &finer, level + 1..=finer.levels() - 1)?;
+        crate::say(format_args!("ground: {said}"));
     }
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;
     engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
-    Ok(Some(ground))
+    Ok(Some(Given { ground, notice }))
+}
+
+/// A file of heights, and what is where in it.
+fn open(path: &Path) -> Result<(Vec<u8>, Heights), String> {
+    let file = bytes(path)?;
+    let heights = Heights::new(&file, file.len() as u64, LARGEST).map_err(|refused| wrong(path, &refused))?;
+    Ok((file, heights))
+}
+
+/// Adds all that a file has on these levels.
+fn add(maker: &mut Maker, path: &Path, file: &[u8], heights: &Heights, levels: RangeInclusive<u8>) -> Result<(), String> {
+    let mut way = heights.way(file);
+    for tile in levels.flat_map(|level| heights.tiles(level)) {
+        maker.add(tile, way.to(tile).map_err(|refused| wrong(path, &refused))?);
+    }
+    Ok(())
 }

@@ -1,0 +1,8 @@
+# A notice with a line of its own in it could say anything in the log.
+file: crates/atlas_gate/src/heights.rs
+killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_part_of_the_earth_is_named
+--- find
+.filter(|text| !text.contains(char::is_control));
+--- replace
+.filter(|text| !text.contains(char::is_alphabetic) || !text.is_empty());
+--- end

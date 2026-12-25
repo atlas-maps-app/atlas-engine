@@ -137,6 +137,10 @@ const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of groun
 // to find the globe's edge are about as exact (docs/parts/globe.md).
 const float FAR = 1.0;
 const float AHEAD = 2.0; // (keep in sync with atlas_globe)
+// Where the ground has a surface, slopes are lit by the sun as they are if a pixel is no wider there than the first of these, and as on
+// a map from the second one on. And so much of the light comes from the sky (docs/parts/ground.md).
+const vec2 REAL_SLOPES = vec2(200.0, 800.0); // m
+const float SKY_LIGHT = 0.15;
 const float NEAR = 0.1 / WGS84_A; // where a picture with depth begins (atlas_frame::NEAR)
 
 // Aurora (docs/parts/aurora.md). Radiance of one kilorayleigh, in linear BT.709
@@ -742,12 +746,28 @@ void main() {
         vec3 albedo = ALBEDO;
         float land = 0.0; // how much of the pixel is land or ice
         vec2 there = vec2(1.0); // how dense air and haze are where the light meets the ground
+        vec3 up = n; // away from the ground, for the light
+        float shade = 1.0; // how much of light and shadow is as on a map
         if (F_GROUND) {
+            // Which way the triangle goes that the pixel shows: that is what the pixels beside it say, together with this one. (From
+            // the viewer on, where numbers are exact enough for that.)
+            vec3 way = d * (t_ground * WGS84_A) * vec3(1.0, 1.0, B_OVER_A); // metres
+            vec3 to_x = dFdxFine(way), to_y = dFdyFine(way);
             // Whatever is above the ellipsoid is land.
             if (is_raised) {
                 land = 1.0;
                 albedo = LAND_ALBEDO;
                 there = density(altitude(s)).xy;
+                // (No ground hangs over. Where the pixels beside it show what is behind a ridge, this comes out as the way that is
+                // up from the ridge's line, which is as good as any there.)
+                vec3 own = cross(to_x, to_y);
+                own *= inversesqrt(max(dot(own, own), 1e-30)) * (dot(own, n) < 0.0 ? -1.0 : 1.0);
+                // From close by the sun shines on slopes as they are, and from far away light is as on a map: by how wide the pixel
+                // is there. And what is as steep as a wall is none of the ground's slopes.
+                float wide = (t_ground - eye) * WGS84_A * pc.cam_u.w / dir_len;
+                float real = (1.0 - smoothstep(REAL_SLOPES.x, REAL_SLOPES.y, wide)) * smoothstep(0.05, 0.15, dot(own, n));
+                up = normalize(mix(n, own, real));
+                shade = 1.0 - real;
             }
         }
         if (F_LAND) {
@@ -820,6 +840,9 @@ void main() {
             float steeper = max(inversesqrt(piece) * inversesqrt(RELIEF_TRUE), 1.0);
             // On the floor of the sea slopes are steeper than on land. Half as steep they are quieter.
             vec2 slope = root * abs(root) * (RELIEF_MOST * steeper * (0.5 + 0.5 * land));
+            if (F_GROUND) {
+                slope *= shade;
+            }
             // As on maps, light comes from the upper left of the picture, half way up the sky. It is
             // a factor on the light that there is: how much more or less of it the ground gets than if
             // it were flat. So flat ground looks as ever, and the sun makes day and night as ever.
@@ -859,6 +882,14 @@ void main() {
         float falls = max(dot(n, l), 0.0); // how much of the sun's light the ground gets
         if (F_MOON) { // and of the Moon's
             falls += pc.moonlight.w * max(dot(n, pc.moonlight.xyz), 0.0);
+        }
+        if (F_GROUND) {
+            // Some of the light comes from all of the sky, and that a slope gets too that looks away from the sun.
+            float slope_gets = max(dot(up, l), 0.0);
+            if (F_MOON) {
+                slope_gets += pc.moonlight.w * max(dot(up, pc.moonlight.xyz), 0.0);
+            }
+            falls = mix(slope_gets, falls, max(shade, SKY_LIGHT));
         }
         ground = albedo * (sun_e / PI) * falls;
         if (F_ATMOSPHERE) {

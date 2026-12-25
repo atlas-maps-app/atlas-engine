@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fourteen programs have 163,228 bytes. In the application they take 54,138 (`pack.rs`). A word
+The fourteen programs have 165,432 bytes. In the application they take 54,882 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -141,30 +141,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 14,588 | |
-| all | 11,456 | 1,390 |
-| all but the roads | 11,414 | 1,384 |
-| nor relief | 10,701 | 1,275 |
-| nor the planets | 10,418 | 1,238 |
-| nor the Moon | 9,257 | 1,068 |
-| nor rivers and borders | 9,155 | 1,058 |
-| nor ice | 9,087 | 1,048 |
-| nor any land | 8,936 | 1,034 |
-| nor the sun | 8,629 | 991 |
-| aurora | 6,225 | 638 |
-| atmosphere and graticule | 4,930 | 431 |
-| atmosphere | 4,343 | 337 |
-| atmosphere out of a table | 3,939 | 265 |
-| relief | 3,239 | 187 |
-| Moon | 3,442 | 218 |
-| planets | 2,809 | 115 |
-| sun | 2,833 | 121 |
-| graticule | 3,113 | 172 |
-| land, rivers, borders and roads | 2,821 | 108 |
-| land, rivers and borders | 2,779 | 102 |
-| land and ice | 2,745 | 102 |
-| land | 2,677 | 92 |
-| none | 2,526 | 78 |
+| the whole shader | 14,941 | |
+| all | 11,502 | 1,390 |
+| all but the roads | 11,460 | 1,384 |
+| nor relief | 10,738 | 1,275 |
+| nor the planets | 10,455 | 1,238 |
+| nor the Moon | 9,294 | 1,068 |
+| nor rivers and borders | 9,192 | 1,058 |
+| nor ice | 9,124 | 1,048 |
+| nor any land | 8,973 | 1,034 |
+| nor the sun | 8,666 | 991 |
+| aurora | 6,262 | 638 |
+| atmosphere and graticule | 4,967 | 431 |
+| atmosphere | 4,380 | 337 |
+| atmosphere out of a table | 3,976 | 265 |
+| relief | 3,285 | 187 |
+| Moon | 3,479 | 218 |
+| planets | 2,846 | 115 |
+| sun | 2,870 | 121 |
+| graticule | 3,150 | 172 |
+| land, rivers, borders and roads | 2,858 | 108 |
+| land, rivers and borders | 2,816 | 102 |
+| land and ice | 2,782 | 102 |
+| land | 2,714 | 92 |
+| none | 2,563 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and

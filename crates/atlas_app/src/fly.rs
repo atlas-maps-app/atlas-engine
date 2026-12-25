@@ -19,9 +19,10 @@
 mod again;
 mod measure;
 
+use crate::ground::{self, Given};
 use crate::land::{self, Asked, Earth};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, ground, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -33,7 +34,6 @@ use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
-use atlas_ground::Ground;
 use atlas_houses::Houses;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
@@ -154,7 +154,7 @@ struct App<'a> {
     /// There while its part is on.
     houses: Option<Houses>,
     /// The ground, if it has a surface.
-    ground: Option<Ground>,
+    ground: Option<Given>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
@@ -588,7 +588,7 @@ impl App<'_> {
             land: None, // it is in `earth`
             names: self.names.as_ref(),
             houses: self.houses.as_ref(),
-            ground: self.ground.as_ref(),
+            ground: self.ground.as_ref().map(|it| &it.ground),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
@@ -1225,7 +1225,7 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                save_png(path, &app.engine).map_err(|e| format!("{path}: {e}"))?;
+                save_png(path, &app.engine, app.ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
             Step::Memory => {

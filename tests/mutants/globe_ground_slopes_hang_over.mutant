@@ -1,0 +1,8 @@
+# Which way a slope looks comes out of two ways on it, and in the wrong order it looks into the ground.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
+--- find
+(dot(own, n) < 0.0 ? -1.0 : 1.0)
+--- replace
+(dot(own, n) < 0.0 ? 1.0 : -1.0)
+--- end

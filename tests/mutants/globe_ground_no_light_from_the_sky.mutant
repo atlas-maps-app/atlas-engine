@@ -1,0 +1,8 @@
+# A slope that looks away from the sun is black.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
+--- find
+max(shade, SKY_LIGHT)
+--- replace
+shade
+--- end

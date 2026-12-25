@@ -169,6 +169,41 @@ What to keep for how long is known only to whoever draws. If of every level just
 on a `Way`, 3.6 tiles have to be unpacked for each one that is wanted, for 7 x 7 tiles of level 6 around a
 place, the nearest first. If all stay that others are quarters of it is 1.6. (Counted for 2,000 places.)
 
+## A part of the Earth
+
+30 m for all of the Earth are far more than ships (below). So a file can also be about a part of it, and go on where the one
+of the whole Earth ends:
+
+```
+cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights --notice "NOTICE" Copernicus_DSM_COG_10_N27_00_E086_00_DEM.tif
+```
+
+- **The picture** is of any rectangle in degrees, with cells as wide as one likes from west to east and from south to north. What it
+  has at its cells it has at their middle or at their corner: that is in the file, and the Copernicus DEM has the middle of the first
+  cell on the whole degree.
+- **The levels** are those from 4 on, the one after the last that ships, up to `--levels`. Each has the tiles that the picture touches, a
+  rectangle of them on one face of the cube. A picture on two faces is refused.
+- **Beside the picture**, in a tile that it only touches, the ground is the one that ships. So whoever draws both sees the same
+  ground there, and between it and the picture's is a wall, one cell wide.
+- **The steps** double from the last level (`--step`, in metres) to the first. With 2 m no height is off by more than 1 m on the finest level.
+- **The file** is that of the whole Earth with a little more at its beginning: which tiles there are, and a notice, which has to be
+  shown to whoever sees something of it. A tile is told in the same way. On the first level there is nothing above, and it is told as
+  a whole face is. So the file can be read without the other one.
+- **`--check` is not for these files.** They do not ship. What is written is read back and held against what it was made of
+  in any case.
+
+**Mount Everest's degree** (43,039,634 bytes, 3,600 x 3,600 cells of 31 x 27 m) becomes a file of 2,743,681 bytes in 5 s, with steps of 2 m on level 11.
+The highest place of the picture has 8,737.8 m, 111 m less than the [8,848.86 m](https://en.wikipedia.org/wiki/Mount_Everest) that were
+surveyed: that is the satellites', not ours. It is at 27.9892 N 86.9256 E, and there the levels say:
+
+| level | 11 | 10 | 9 | 8 | 7 | 6 | 5 | 4 | 3, which ships |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| m | 8,733.5 | 8,715.4 | 8,680.3 | 8,617.2 | 8,405.2 | 8,025.7 | 7,252.2 | 6,815.3 | 5,970 |
+
+Drawn by [the ground](ground.md) and held against rays in `f64` through the picture that it was made of, not through the file: from 27.85 N 86.80 E in
+6,500 m, through a lens of 40 degrees, the skyline is in the same row of 900 in every column, or in the next one. The summit is in row 356, and
+in 355 by the rays. (Through a lens of 10 degrees up to three rows off: a cell of level 11 is up to 49 m wide, and has the average of what is in it.)
+
 ## How this was chosen
 
 In experiments outside of this repository, on grids of two kinds: Monaco's degree with cells of 24,

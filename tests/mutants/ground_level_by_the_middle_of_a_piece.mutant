@@ -1,0 +1,8 @@
+# What is closest of a large piece is much closer than its middle.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_ball_has_all_that_is_in_the_place_of_a_piece
+--- find
+let far = (place.middle - self.eye).length() - place.reach;
+--- replace
+let far = (place.middle - self.eye).length();
+--- end

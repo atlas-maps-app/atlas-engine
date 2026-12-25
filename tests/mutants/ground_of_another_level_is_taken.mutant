@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground --lib a_surface_has_the_heights
 --- find
-tile.level != self.level || 
+!(self.level..=FINEST).contains(&tile.level) || 
 --- replace
 
 --- end

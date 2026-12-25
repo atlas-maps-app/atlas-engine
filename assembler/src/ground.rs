@@ -226,6 +226,13 @@ impl<'a> Parts<'a> {
     }
 }
 
+/// The first level whose cells are as small as those of a picture with so many to a degree.
+pub fn finest_for(per_degree: u32) -> Result<u8, String> {
+    // In the middle of a face, where they are largest.
+    let cell = (1.0 / f64::from(per_degree)).to_radians();
+    Ok((0..MAX_LEVELS).find(|level| 2.0 / (CELLS << level) as f64 <= cell).ok_or("a picture with cells of less than 3 m")?)
+}
+
 /// Heights of a part of a face on one level: of so many columns and rows of places, row by row.
 pub struct Window {
     pub columns: Range<usize>,
@@ -244,10 +251,25 @@ impl Window {
         within(&self.columns, columns) && within(&self.rows, rows)
     }
 
-    fn part(&self, columns: Range<usize>, rows: Range<usize>) -> Self {
+    pub fn new(columns: Range<usize>, rows: Range<usize>, heights: Vec<i32>) -> Self {
+        assert_eq!(heights.len(), columns.len() * rows.len());
+        Self { columns, rows, heights }
+    }
+
+    /// All of them, row by row.
+    pub fn all(&self) -> &[i32] {
+        &self.heights
+    }
+
+    pub fn part(&self, columns: Range<usize>, rows: Range<usize>) -> Self {
         let from = columns.start - self.columns.start;
         let heights = rows.clone().flat_map(|row| &self.row(row)[from..from + columns.len()]).copied().collect();
         Self { columns, rows, heights }
+    }
+
+    /// The average at a place of the next coarser level that has all nine around it here.
+    pub fn average(&self, column: usize, row: usize) -> i32 {
+        self.averages(column..column + 1, row..row + 1, usize::MAX).heights[0]
     }
 
     /// The averages at these places of the next coarser level. `last` is the last column and row of
@@ -291,9 +313,7 @@ impl<'a> Ground<'a> {
         if picture.per_degree == 0 || picture.side == 0 {
             return Err("a picture without cells".into());
         }
-        // In the middle of a face, where they are largest.
-        let cell = (1.0 / f64::from(picture.per_degree)).to_radians();
-        let finest = (0..MAX_LEVELS).find(|level| 2.0 / (CELLS << level) as f64 <= cell).ok_or("a picture with cells of less than 3 m")?;
+        let finest = finest_for(picture.per_degree)?;
         let nothing = Window { columns: 0..0, rows: 0..0, heights: Vec::new() };
         let mut ground = Self { parts: Parts::new(picture, finest)?, finest, levels: Vec::new(), edges: Vec::new(), taken: (0, nothing) };
         if finest >= 2 {

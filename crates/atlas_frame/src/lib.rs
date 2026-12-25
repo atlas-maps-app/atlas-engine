@@ -42,7 +42,7 @@ pub const MAX_PIECES: usize = 1024;
 /// Push constants of the ground's surface, in words: first those that all pieces on a face of the cube share,
 /// then those of the piece.
 pub const FACE_WORDS: usize = 22;
-pub const PIECE_WORDS: usize = 3;
+pub const PIECE_WORDS: usize = 4;
 /// 32-bit specialization constants per pipeline.
 pub const MAX_SPEC_WORDS: usize = 24;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
@@ -401,11 +401,13 @@ impl GroundDraw {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PieceDraw {
     pub face: u32,
+    /// Whether walls hang down from its border, because what is beside it may be another level of detail.
+    pub has_walls: bool,
     pub push: [u32; PIECE_WORDS],
 }
 
 impl PieceDraw {
-    pub const EMPTY: Self = Self { face: 0, push: [0; PIECE_WORDS] };
+    pub const EMPTY: Self = Self { face: 0, has_walls: false, push: [0; PIECE_WORDS] };
 }
 
 /// An aurora that is drawn before the picture is: on an image with fewer texels than the picture
@@ -828,7 +830,7 @@ mod tests {
         f.ground = GroundDraw { id: 7, push: [[1; FACE_WORDS]; 6] };
         // The first half on one face, then two that take turns: what a face shares is said whenever it changes.
         let face = |i: usize| if i < MAX_PIECES / 2 { 3 } else { i as u32 % 2 };
-        let piece = |i: usize| PieceDraw { face: face(i), push: [i as u32; PIECE_WORDS] };
+        let piece = |i: usize| PieceDraw { face: face(i), has_walls: false, push: [i as u32; PIECE_WORDS] };
         for i in 0..MAX_PIECES {
             assert_eq!(f.push_piece(piece(i)), Ok(()));
             let changes = 1 + (i + 1).saturating_sub(MAX_PIECES / 2);

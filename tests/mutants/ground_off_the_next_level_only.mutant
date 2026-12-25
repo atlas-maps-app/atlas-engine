@@ -1,0 +1,8 @@
+# A piece is as far from the finest ground as from the next finer one, and that one is off as well.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib every_place_is_drawn_once_and_as_fine
+--- find
+let off = 0.5 * f64::from(apart) + beyond;
+--- replace
+let off = 0.5 * f64::from(apart) + 0.0 * beyond;
+--- end

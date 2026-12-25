@@ -1,0 +1,8 @@
+# The first row of a picture is its northern one.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_heights_of_a_part_are_those_of_its_picture
+--- find
+(self.first[1] - north) * f64::from(self.per_degree[1])]
+--- replace
+(north - self.first[1] + (self.rows() - 1) as f64 / f64::from(self.per_degree[1])) * f64::from(self.per_degree[1])]
+--- end
