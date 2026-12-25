@@ -1,0 +1,8 @@
+# Programs for houses get another place where a picture begins than all else that has depth.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+spec[5] = (NEAR as f32).to_bits();
+--- replace
+spec[5] = (40.0 * NEAR as f32).to_bits();
+--- end

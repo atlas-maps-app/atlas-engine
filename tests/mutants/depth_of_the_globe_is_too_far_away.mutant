@@ -1,0 +1,9 @@
+# What is infinitely far away is not drawn where nothing stands: that is as far away. (4 is VK_COMPARE_OP_GREATER, which
+# `atlas_vk` has no name for.)
+file: crates/atlas_gpu/src/depth.rs
+killed-by: -p atlas_gpu --test depth e2e_what_is_closer_hides_what_is_farther_away
+--- find
+if is_behind { VK_COMPARE_OP_GREATER_OR_EQUAL }
+--- replace
+if is_behind { 4 }
+--- end

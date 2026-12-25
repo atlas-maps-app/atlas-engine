@@ -2,7 +2,7 @@
 file: tests/e2e/src/eye.rs
 killed-by: -p e2e --test eye e2e_an_eye_sees
 --- find
-met.filter(|met| first.is_none_or(|first| met.0 < first.far))
+if first.is_none_or(|first| seen.far < first.far) {
 --- replace
-met.filter(|_| first.is_none())
+if first.is_none() {
 --- end

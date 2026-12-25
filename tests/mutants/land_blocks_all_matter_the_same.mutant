@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --test blocks e2e_what_most_of_the_picture_waits_for_is_read_first
 --- find
-self.want_of(eye.parts, *tile, *here, weight);
+self.want_of(eye.parts, *tile, *here, weight.max(1));
 --- replace
 self.want_of(eye.parts, *tile, *here, weight.min(1));
 --- end

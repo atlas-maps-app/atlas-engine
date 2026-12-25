@@ -1,0 +1,10 @@
+# The time in which the system does not take a picture is taken for the program's own work.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_present_that_blocks_is_waiting_and_no_work
+--- find
+        let presented = unsafe { (w.vkQueuePresentKHR)(self.gpu.queue(), &info) };
+        *blocked_ns += before.elapsed().as_nanos() as u64;
+--- replace
+        let presented = unsafe { (w.vkQueuePresentKHR)(self.gpu.queue(), &info) };
+        *blocked_ns += 0 * before.elapsed().as_nanos() as u64;
+--- end

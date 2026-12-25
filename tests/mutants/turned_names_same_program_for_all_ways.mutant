@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/names.rs
 killed-by: -p e2e --test turned e2e_names_have_a_program_for_each_way_a_display_is_turned
 --- find
-    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize)
+    (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize + if to.deep { KINDS } else { 0 })
 --- replace
-    (0, to.subpass as usize)
+    (0, to.subpass as usize + if to.deep { KINDS } else { 0 })
 --- end

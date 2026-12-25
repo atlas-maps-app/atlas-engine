@@ -23,6 +23,7 @@ atlas_sys.workspace = true
 # Makes tiles of the map that the pictures are held against.
 atlas_assembler.workspace = true
 atlas_buildings.workspace = true
+atlas_houses.workspace = true
 # `trace`: every Vulkan command is counted, so budgets are checked against
 # what really reached the driver and not only against the engine's own numbers.
 atlas_engine = { workspace = true, features = ["trace"] }

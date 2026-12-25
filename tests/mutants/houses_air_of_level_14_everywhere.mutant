@@ -1,0 +1,9 @@
+# The program takes a step for as long as one of level 14. Before what is in a tile of a lower level there is half of the air that
+# should be there, or a quarter.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_what_is_too_large_for_a_small_tile_stands_among_small_houses
+--- find
+        float metres = length(pc.ahead.xyz);
+--- replace
+        float metres = 0.03125;
+--- end

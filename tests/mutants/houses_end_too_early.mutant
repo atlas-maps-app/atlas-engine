@@ -1,0 +1,8 @@
+# Houses are drawn up to 4.9 km only.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_buildings_are_seen_from_five_kilometres
+--- find
+pub const REACH: f64 = 5_000.0;
+--- replace
+pub const REACH: f64 = 4_900.0;
+--- end

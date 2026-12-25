@@ -247,6 +247,23 @@ impl Drop for Slow {
     }
 }
 
+/// Whether displays say 0 for every time. Android does that of a picture whose times it has lost.
+static WITHOUT_TIMES: AtomicBool = AtomicBool::new(false);
+
+/// As long as somebody has this a display tells of its pictures, and says 0 for when it was.
+pub struct WithoutTimes(());
+
+pub fn displays_without_times() -> WithoutTimes {
+    WITHOUT_TIMES.store(true, Ordering::Relaxed);
+    WithoutTimes(())
+}
+
+impl Drop for WithoutTimes {
+    fn drop(&mut self) {
+        WITHOUT_TIMES.store(false, Ordering::Relaxed);
+    }
+}
+
 /// A picture that the display was given. Times are nanoseconds.
 #[derive(Clone, Copy, Debug)]
 pub struct Given {
@@ -349,6 +366,9 @@ impl Clock {
     /// how long it would have waited for the display then. That is less than nothing if it was not finished in time.
     fn tells(&self) -> Vec<VkPastPresentationTimingGOOGLE> {
         let of = |picture: &Given| {
+            if WITHOUT_TIMES.load(Ordering::Relaxed) {
+                return Some(VkPastPresentationTimingGOOGLE { presentID: picture.number?, ..VkPastPresentationTimingGOOGLE::zeroed() });
+            }
             let (mut early, mut waited) = (picture.seen, picture.taken as i64 - picture.done as i64);
             while waited > self.every as i64 && early - self.every > picture.taken {
                 early -= self.every;

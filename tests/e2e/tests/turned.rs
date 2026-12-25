@@ -10,7 +10,7 @@
 use atlas_camera::Camera;
 use atlas_engine::surface::Turn;
 use atlas_engine::vulkan_trace::android::{self, Shown, Window};
-use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports, change_surface_capabilities};
+use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports, change_surface_capabilities, hold};
 use atlas_engine::vulkan_trace::journal;
 use atlas_engine::vulkan_trace::order::take_violations;
 use atlas_engine::{Engine, EngineConfig, GpuError, Scene, Settings, SurfaceSource, build_frame_turned, size_at_most};
@@ -28,12 +28,13 @@ use atlas_vk::{
 };
 use e2e::land::World;
 use e2e::life::{SDR, above, calls, few_names, live, norway};
+use e2e::middle::pixels_by_their_middle;
 use e2e::names::Named;
 use e2e::reference::screen_ray;
 use e2e::relief::{Hills, Relief};
 use e2e::sky::{Heaven, Point, from, in_space, stars_of};
 use e2e::spirv::Module;
-use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, orbit_view, vulkan_library};
+use e2e::{GpuLock, Rng, decode_rgb8, engine, gpu_lock, orbit_view, street, vulkan_library};
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -971,6 +972,54 @@ fn e2e_a_phone_is_asked_for_images_with_one_limit() {
     assert!(Duration::ZERO < left && left <= all - most, "{left:?}");
 }
 
+/// While the system does not take a picture the program waits, and does nothing. Android lets it wait for the picture before. If that counted
+/// as its own work it would begin the next one so much sooner, and what a finger does would be seen as late as before.
+#[test]
+fn e2e_a_present_that_blocks_is_waiting_and_no_work() {
+    const HELD: Duration = Duration::from_secs(1);
+    let _gpu = on_android();
+    place(1, window((64, 64), 0));
+    let mut eng = engine_on(1);
+    let mut round = || eng.render(&frame_of(&globe(eng.size()), eng.turn(), GLOBE)).unwrap();
+    (0..3).for_each(|_| assert_eq!(round().presents, 1));
+    let _slow = hold("vkQueuePresentKHR", HELD);
+    let begin = Instant::now();
+    let stats = round();
+    let (took, waited) = (begin.elapsed(), Duration::from_nanos(stats.gpu_wait_ns));
+    assert!(waited >= HELD && took >= waited, "{waited:?} of {took:?}");
+    // (That is what is taken for the work of the program: `fly.rs`.)
+    assert!(Duration::from_nanos(stats.cpu_record_ns) <= took - HELD, "{stats:?}");
+}
+
+/// Android says 0 for the times of a picture that it knows nothing of. That is no time: nobody has seen it then, and nothing is
+/// reckoned with it.
+#[test]
+fn e2e_a_display_that_says_zero_says_nothing() {
+    let _gpu = on_android();
+    place(1, window((64, 64), 0));
+    let mut eng = engine_on(1);
+    let refresh = Duration::from_millis(10);
+    let _display = android::refreshing(refresh, || Instant::now().nanoseconds());
+    let asked = |eng: &mut Engine| {
+        let calls = calls(|| {
+            for _ in 0..24 {
+                let input = Instant::now();
+                assert_eq!(eng.render(&frame_of(&globe(eng.size()), eng.turn(), GLOBE)).unwrap().presents, 1);
+                std::thread::sleep(eng.catch_up(input, None, Some(refresh)).unwrap());
+            }
+        });
+        calls.iter().filter(|(name, _)| *name == "vkGetPastPresentationTimingGOOGLE").map(|(_, count)| *count).sum::<u64>()
+    };
+    {
+        let _nothing = android::displays_without_times();
+        // (Twice for each picture that it has something to tell of, and else once.)
+        assert!(asked(&mut eng) > 24, "it was not told of any picture");
+        assert_eq!(eng.seen_after(), None);
+    }
+    asked(&mut eng);
+    assert!(eng.seen_after().is_some_and(|after| after > Duration::ZERO), "{:?}", eng.seen_after());
+}
+
 /// A display takes one picture at each refresh, and the engine says how much longer it needs for the one before the last. That is
 /// never too long. Here the display is slower than anybody has said, by 2 ms at each refresh. But it tells of the pictures that it
 /// has shown, so no more is missing than what a few of them come to. And the engine knows how old the input of a picture was
@@ -1167,6 +1216,117 @@ fn e2e_land_fits_a_size_that_is_learned_late() {
         drop(eng);
         assert_eq!(android::surfaces(1), 0);
     }
+}
+
+/// So are the images that a picture takes in which something stands, with land in it and without.
+#[test]
+fn e2e_depth_fits_a_size_that_is_learned_late() {
+    let _gpu = on_android();
+    let _middle = pixels_by_their_middle();
+    let (before, after) = ((96, 60), (120, 50));
+    android::look(true);
+    let mut off = engine(before.0, before.1, SDR);
+    off.set_land(Some(&World::with_lines().corners)).unwrap();
+    for land in [false, true] {
+        let what = format!("land: {land}");
+        place(1, window(before, 1));
+        let mut eng = engine_on(1);
+        eng.set_land(land.then_some(&World::with_lines().corners)).unwrap();
+        eng.set_depth(true).unwrap();
+        let features = if land { GLOBE.with(Features::LAND).with(Features::RIVERS) } else { GLOBE };
+        let round = |eng: &mut Engine| {
+            let mut frame = frame_of(&globe(eng.size()), eng.turn(), features);
+            frame.deep = true;
+            let stats = eng.render(&frame).unwrap_or_else(|e| panic!("{what}: {e}"));
+            (stats.presents, stats.swapchain_recreations)
+        };
+        assert_eq!([round(&mut eng), round(&mut eng)], [(1, 0); 2], "{what}");
+        place(1, window(after, 1));
+        eng.resize(after.0, after.1).unwrap();
+        // The next swapchain still has the old size, and so has the frame that is drawn to it.
+        assert_eq!((round(&mut eng), eng.size()), ((1, 1), before), "{what}");
+        assert!(android::shown(1).unwrap().was_stretched, "{what}");
+        assert_eq!(round(&mut eng), (0, 1), "{what}");
+        assert_eq!((eng.size(), round(&mut eng)), (after, (1, 0)), "{what}");
+        let shown = android::shown(1).unwrap();
+        assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (after.0, after.1, false, false), "{what}");
+        let found = apart(&rgb(&shown), &upright(&mut off, &globe(after), features));
+        // (At the coast, and at the edge of the Earth, a picture that is turned has other samples.)
+        assert!(found.1 < 0.03, "{what}: {found:?}");
+        drop(eng);
+        assert_eq!(android::surfaces(1), 0);
+    }
+}
+
+/// Buildings are drawn the way that a display is turned, and with no more pixels than its surface wants, as all else is. What
+/// they take for that, samples of colour and of depth, is as large as the picture, and not as the window. (On a display that
+/// is turned the edge of a wall goes through other samples of a pixel.)
+#[test]
+fn e2e_a_turned_display_has_the_same_buildings() {
+    let _gpu = on_android();
+    let _middle = pixels_by_their_middle();
+    android::look(true);
+    let (built, view) = street::in_sight((1, 1));
+    let give = |eng: &mut Engine| {
+        eng.set_depth(true).unwrap();
+        eng.set_houses(Some(&built.meshes)).unwrap();
+    };
+    let frame = |view: &View, turn, features| {
+        let mut frame = Frame::new();
+        let scene = Scene { houses: Some(&built.houses), ..Scene::default() };
+        build_frame_turned(&mut frame, view, turn, &scene, &Settings { features, tier: 1, output: SDR }).expect("frame");
+        frame
+    };
+    let bare = GLOBE.with(Features::AIR_TABLE);
+    let features = bare.with(Features::BUILDINGS);
+    let mut off = engine(1, 1, SDR);
+    give(&mut off);
+    for turn in TURNS {
+        place(1, window(turn.size((90, 160)), turn as u32));
+        let surface = Some(SurfaceSource::played(1).at_most(64));
+        let mut eng = Engine::new(&EngineConfig { surface, ..EngineConfig::offscreen(1, 1, SDR, None) }).expect("an engine");
+        let size = turn.size((64, 114));
+        assert_eq!((eng.size(), eng.turn()), (size, turn));
+        give(&mut eng);
+        let view = View { width: size.0, height: size.1, ..view };
+        for _ in 0..2 {
+            assert_eq!(eng.render(&frame(&view, turn, features)).unwrap().presents, 1, "{turn:?}");
+        }
+        let shown = android::shown(1).expect("a picture");
+        assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, true), "{turn:?}");
+        off.resize(size.0, size.1).unwrap();
+        let [without, right] = [bare, features].map(|features| {
+            off.render(&frame(&view, Turn::None, features)).unwrap();
+            decode_rgb8(off.pixel_layout(), off.pixels())
+        });
+        let others = |a: &[[u8; 3]]| a.iter().zip(&right).filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 2)).count();
+        let (covered, wrong) = (others(&without), others(&rgb(&shown)));
+        assert!(covered > 1_000, "{turn:?}: {covered} pixels show buildings");
+        assert!(wrong <= if turn == Turn::None { 0 } else { covered / 10 }, "{turn:?}: {wrong} pixels are others, of {covered}");
+    }
+}
+
+/// Programs for names belong to one way in which a display can be turned. A frame that was built for another one is
+/// not drawn, and nothing is prepared for it either.
+#[test]
+fn e2e_nothing_is_prepared_for_a_display_that_was_turned_since() {
+    let _gpu = on_android();
+    let size = (160, 100);
+    place(1, window(size, 1));
+    let mut eng = engine_on(1);
+    eng.set_names(Some(&few_names().words)).unwrap();
+    let [now, before] = [eng.turn(), Turn::None].map(|turn| frame_of(&norway(0, size), turn, NAMED));
+    assert_ne!(now.turned, before.turned);
+    let sent = calls(|| assert_eq!(eng.prepare(&before), Ok(0)));
+    assert_eq!(sent, [], "for a display that is not turned like that");
+    // The globe and the names.
+    assert_eq!(eng.prepare(&now), Ok(2));
+    let stats = eng.render(&now).unwrap();
+    assert_eq!((stats.presents, stats.pipelines_created), (1, 0));
+    // On no display nothing is turned.
+    let mut off = engine(size.0, size.1, SDR);
+    assert_eq!(off.prepare(&now).err(), Some(GpuError::FrameMismatch));
+    assert_eq!(off.render(&now).err(), Some(GpuError::FrameMismatch));
 }
 
 /// Everything asked for is on Android's list. (The rest of it is watched: whoever breaks a rule of

@@ -1,7 +1,7 @@
 # streets.gl as the first 3D-world reference
 
 Status: **the port has begun** (roadmap increment 9): of the order below, steps 1 to 4 are
-there as geometry, and nothing draws it yet (`docs/parts/buildings.md`).
+there as geometry (`docs/parts/buildings.md`), and the engine draws it (`docs/parts/houses.md`).
 Studied on 2026-12-21 from the public repositories, by a research agent that
 read the sources and issue threads. No code of streets.gl is in this
 repository. Rules that follow it are written anew and name the file they follow; its

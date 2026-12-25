@@ -766,7 +766,33 @@ made, after reading it, that it fits: a file for which that is not so is not wri
   one or two rows that show ground: in 251 pixels together, 107 at most in one picture. Never where nothing is missing.
 - **Where a picture would need more than 128 tiles** those with dashes could be others than they are with the land as a
   whole. Whether there are dashes in the quarters of a tile is not known here if these are in another block, so more tiles
-  are looked at. No view is known in which that shows.
+  are looked at. (Another difference was seen there, in every layer. A tile that stays too large may have no quarter that is in
+  the picture. It counted for nothing then, was never read, and a much coarser one was drawn for it and for all others in that.
+  At 7680 x 4320 that was so in 3 of 250 views, though beside the picture, and in a view that was looked for 2.4% of the picture
+  were up to three levels too coarse. Now it is read. With room for
+  all blocks none of 1,250 views from 2880 x 1800 to 7680 x 4320 differs.)
+- **96 blocks are too few for a display with 5K or more**, and the program does not say so. Then some of the picture stays
+  coarser than it is with the five files, however long somebody stands still. Of 400 views each over land, straight down
+  or not, from 100 to 20,000 km up, 45 degrees high:
+
+  | | views without room for all | tiles missing in the worst | levels too coarse, at most | blocks wanted, at most |
+  |---|---:|---:|---:|---:|
+  | 2880 x 1800 | 0 | 0 | 0 | |
+  | 3840 x 2160 | 1 | 3 | 1 | 99 |
+  | 5120 x 2880 | 8 | 17 | 2 | 107 |
+  | 6016 x 3384 | 10 | 71 | 3 | 118 |
+  | 7680 x 4320 | 19 | 70 | 3 | 118 |
+
+- **The program refuses a file that is longer than its head says**, though that is what one is while somebody adds to it,
+  and for good if that breaks off before the head is written. It cannot tell such a file from one that is damaged.
+- In little room a block that went for another does not come back while the view stays the same, not even if the other one
+  cannot be read. Then a slot is free, and `counts` says that there is no room.
+- **A disk that never answers is not spoken of.** The program says something when a block is refused, and
+  here none is: what is new just stays coarse.
+- The head of a file is read once. If somebody writes a file anew in its place, and not beside it to give it the name afterwards,
+  all that has not been read yet is refused, until the land is switched off and on.
+- While anything is refused the window looks four times a second whether something has come, though it is tried again
+  only every 4 s.
 - With the five files of the program nobody has a thread: whoever switches the ground on with a key waits for the disk, however
   long that takes.
 - The reader is almost four times as large as it was meant to be.
@@ -802,3 +828,21 @@ made, after reading it, that it fits: a file for which that is not so is not wri
 - An odd bit in a file, or a block that belongs elsewhere, is noticed by a sum of 32 bits. That is
   meant for accidents, and lets one in 4.3 billion of them through. Whoever wants to change a file can
   make the sum fit. What comes out is still checked, but it is what they wrote.
+
+### Before the first large file is made
+
+None of this matters for 2.3 MB that come with the program. Once there are files of 100 GB it cannot be changed without
+making them again, or can only with two ways to read them.
+
+- **The size of a slot belongs into the head.** A block is cut so that its corners fit into 128 KB, and the largest one here takes
+  130,644 of these 131,072 bytes. The file does not say for which size it was made. If corners ever take 0.4% more, or a phone
+  is to have smaller slots, its blocks are refused one by one, in flight.
+- **Two heads, each with a number**, of which the newer one holds whose sum fits. There is one, and it is written over: if that
+  breaks off nothing in the file can be found any more.
+- **The first block at byte 4096**, where the longest head ends. It stands right behind the head now. With one more layer the head is
+  longer, and is written over a block that others are still reading.
+- **Room behind what is in a block**, with its length, that a program may skip. Whatever is there now is "more after the end".
+  So a line that is to have a name, or to be a tunnel, needs a new version of its layer, and older programs lose all of that.
+- **Longer names.** They have 8 letters, and "buildings" has 9.
+- **Layers of different depth.** The format has room for them, and `atlas_land::blocks` refuses the whole file: land with 7
+  levels cannot be shown with roads that have 16. That can be mended without another format.

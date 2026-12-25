@@ -800,8 +800,7 @@ fn same(drawer: &Drawer, frame: &Frame, whole: &Frame, what: &str) {
         let one: Vec<_> = drawn(frame, kind).iter().map(|tile| (tile.push, drawer.words(tile))).collect();
         let other: Vec<_> =
             drawn(whole, kind).iter().map(|tile| (tile.push, &corners[tile.first as usize..][..tile.count as usize])).collect();
-        // (In what order they were found does not matter. That is another one if something is missing in a large
-        // tile of which nothing is in the picture, as its quarters show: that is not read.)
+        // (In what order they were found does not matter, and it is not always the same.)
         let [a, b] = [&one, &other].map(|tiles| tiles.iter().collect::<HashSet<_>>());
         assert!(a == b, "{what}, {}", NAMES[kind]);
     }
@@ -829,6 +828,32 @@ fn e2e_what_is_there_is_drawn_as_if_all_were_there() {
     }
     println!("{tiles:?} tiles");
     assert!(tiles.iter().all(|n| *n > 300), "{tiles:?}");
+}
+
+/// On a very large display there is no room for all tiles that are small enough, and some of those that stay large have no
+/// quarter that is in the picture. They are read all the same. Else a much coarser one is drawn in place of each, and of
+/// all others that are in it, for as long as somebody stands still, and nothing says that anything is missing.
+#[test]
+fn e2e_a_large_tile_is_read_though_none_of_its_quarters_is_in_the_picture() {
+    let world = earth();
+    let views: [(&str, [f64; 6]); 2] = [
+        ("over the North Sea", [53.76130144214406, 4.161211154259645, 3587659.88, 178.89156, -88.900528, 43.581369]),
+        ("over Germany", [52.0, 10.0, 3.0e6, 0.0, -90.0, 45.0]),
+    ];
+    for (what, [lat, lon, height, heading, pitch, fov]) in views {
+        let [heading, pitch, fov] = [heading, pitch, fov].map(f64::to_radians);
+        let camera = Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), heading, pitch, 0.0, fov);
+        let view = View { camera, width: 7680, height: 4320, density: 1.0, ..over(DVec3::X, height) };
+        // There is room for everything, so nothing is coarser for want of that.
+        let mut drawer = Drawer::new(world, world.blocks.len() as u32, 4);
+        let (frame, whole) = (drawer.finish(&view, on(0..5)), whole(world, &view, on(0..5)));
+        for kind in AREAS.chain(LINES) {
+            let [got, wanted] = [&frame, &whole].map(|frame| tiles_of(world, &view, frame, kind).into_iter().collect::<HashSet<_>>());
+            let coarser: Vec<_> = got.difference(&wanted).collect();
+            assert!(coarser.is_empty(), "{what}, {}: {coarser:?} in place of others", NAMES[kind]);
+        }
+        same(&drawer, &frame, &whole, what);
+    }
 }
 
 /// In a world that has something of everything everywhere it is known what has to be drawn, whatever is there: of lines the

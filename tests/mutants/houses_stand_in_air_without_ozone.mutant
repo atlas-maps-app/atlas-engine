@@ -1,0 +1,8 @@
+# The sunlight on houses comes through air without ozone, and that on the ground does not.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_a_building_stands_in_the_light_of_sun_and_sky
+--- find
+[0.650e-6, 1.881e-6, 0.085e-6]];
+--- replace
+[0.0; 3]];
+--- end

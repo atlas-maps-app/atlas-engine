@@ -2,7 +2,7 @@
 file: tests/e2e/src/eye.rs
 killed-by: -p e2e --test eye e2e_an_eye_sees
 --- find
-return Some((from + part * (to - from), [0.0, 0.0, -1.0], What::Floor));
+if !goes_on((from + part * (to - from), [0.0, 0.0, -1.0], What::Floor)) {
 --- replace
-return Some((from + part * (to - from), [0.0, 0.0, 1.0], What::Floor));
+if !goes_on((from + part * (to - from), [0.0, 0.0, 1.0], What::Floor)) {
 --- end

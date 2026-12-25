@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: window_android_10_is_asked_when_it_has_shown_a_picture,window_android_draws_every_pixel_after_a_turn,window_android_fingers_are_off_after_a_turn,gpu_nobody_asks_a_display,aurora_image_and_another_aurora,aurora_image_samples_past_the_end,aurora_image_where_the_moons_haze_is,apk_nobody_says_that_the_ndk_is_to_be_installed,release_a_black_picture,release_a_program_that_draws_nothing,release_tried_over_a_meadow,rules_a_release_by_tests_that_no_push_began,rules_a_release_by_the_tests_of_another_branch,rules_a_release_of_any_branch,rules_a_release_with_whatever_is_there
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
