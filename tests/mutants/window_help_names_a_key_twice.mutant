@@ -1,0 +1,8 @@
+# The help gives buildings the key of the roads, so whoever presses it sees nothing of what it says.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --lib the_help_names_every_letter_once
+--- find
+  Z                 buildings on or off, if --buildings says where some are
+--- replace
+  Y                 buildings on or off, if --buildings says where some are
+--- end

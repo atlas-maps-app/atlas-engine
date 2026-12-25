@@ -3,10 +3,10 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p atlas_engine a_program_that_cannot_be_cut_is_an_error
 --- find
-    let frag = atlas_spirv::cut(&frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
+    let frag = atlas_spirv::cut(frag, settings, for_frag).map_err(GpuError::InvalidArgument)?;
     Ok((vert, frag))
 --- replace
-    let whole: &'r [u32] = alloc::boxed::Box::leak(alloc::boxed::Box::new(frag));
-    let frag = atlas_spirv::cut(&frag, settings, for_frag).unwrap_or(whole);
+    let whole: &'r [u32] = Vec::leak(frag.to_vec());
+    let frag = atlas_spirv::cut(frag, settings, for_frag).unwrap_or(whole);
     Ok((vert, frag))
 --- end

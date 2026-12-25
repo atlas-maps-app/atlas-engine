@@ -1,0 +1,8 @@
+# What looks straight down is taken for something that looks aside, too.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_the_floor_of_a_house_on_stilts_looks_down
+--- find
+    n.x += n.x < 0.0 ? under : -under;
+
+--- replace
+--- end

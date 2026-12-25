@@ -1,0 +1,9 @@
+# A command buffer that is recorded anew still has the numbers of corners that were bound in it before.
+file: crates/atlas_vk/src/trace/order.rs
+killed-by: -p e2e --test order_stage e2e_corners_are_numbered_before_they_are_drawn
+--- find
+        self.numbered.retain(|c| *c != command);
+        self.draws.retain(|(c, _)| *c != command);
+--- replace
+        self.draws.retain(|(c, _)| *c != command);
+--- end

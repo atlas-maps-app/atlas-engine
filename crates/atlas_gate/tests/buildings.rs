@@ -674,7 +674,17 @@ fn e2e_every_broken_rule_of_solids_is_named() {
     fn curve(n: usize) -> Vec<Steps> {
         (0..n as i64).map(|i| [i, i * i / 5000]).collect()
     }
-    let broken: [Broken; 45] = [
+    /// An outline with as many corners as there may be, and a roof with so many faces that go round all of it.
+    fn all_round(w: &mut Writer, faces: usize) {
+        w.symbol(SIZE, SPECIAL).bits(3, 1).way(&curve(10_000), true);
+        w.height([0, 100]).bits(3, 0).count(0).count(faces);
+        for i in 0..faces {
+            // (Its first number is 0. That needs saying where 10,000 would be the next.)
+            _ = if i == 0 { w.size(10_000).bits(1, 1) } else { w.size(10_000).bits(1, 0).bits(14, 0) };
+            (1..10_000).for_each(|_| _ = w.bits(1, 1));
+        }
+    }
+    let broken: [Broken; 46] = [
         ("a way without a size", |w| _ = w.symbol(SIZE, SPECIAL).bits(3, 2).symbol(SIZE, SPECIAL)),
         ("a way without a size", |w| _ = w.symbol(SIZE, SPECIAL).bits(3, 2).symbol(SIZE, END)),
         ("a way without a size", |w| _ = roof(w, 0).count(1).symbol(PLACE, 0).bits(2, 0).symbol(HIGH, 0).count(1).symbol(SIZE, END)),
@@ -715,6 +725,8 @@ fn e2e_every_broken_rule_of_solids_is_named() {
                 });
             }
         }),
+        // Four times the square of 10,000. (Three times are let in, as is seen below.)
+        ("more to cut into triangles than anything has", |w| all_round(w, 3)),
         ("a corner that is out of reach", |w| _ = w.size(4).place([32_767, 0]).turn(TURN_1, 0, 0).far(1)),
         ("a corner that is out of reach", |w| _ = w.size(4).place([0, -32_768]).turn(TURN_1, 3, 0).far(1)),
         ("a corner that is there twice", |w| _ = w.size(4).place([0, 0]).turn(TURN_1, 0, 0).far(0)),
@@ -793,7 +805,7 @@ fn e2e_every_broken_rule_of_solids_is_named() {
         ("more after the end", |w| _ = w.symbol(SIZE, END).bits(1, 1)),
         ("more after the end", |w| _ = w.symbol(SIZE, END).bits(8, 0)),
     ];
-    let mut room = Room::of(&Size { corners: 10_001, walks: 10, nodes: 65_535, around: 20_002, ways: 10, faces: 10 });
+    let mut room = Room::of(&Size { corners: 10_001, walks: 10, nodes: 65_535, around: 30_000, ways: 10, faces: 10 });
     for (i, (what, write)) in broken.iter().enumerate() {
         for seed in 0..20 {
             let mut writer = Writer::new(seed);
@@ -804,6 +816,11 @@ fn e2e_every_broken_rule_of_solids_is_named() {
             assert!(refused.at <= bytes.len(), "{i}: {refused}");
         }
     }
+
+    let mut writer = Writer::new(5);
+    all_round(&mut writer, 2);
+    let bytes = writer.done();
+    assert_eq!(read(&writer.table(), &bytes, &mut room).map(|solids| solids.len()), Ok(1));
 
     // What is right, cut off anywhere, and in a room that is too small by one of anything.
     let mut r = Random(77);

@@ -1,0 +1,8 @@
+# A program for what stands is made for a pass that has no depth, which Vulkan forbids.
+file: crates/atlas_gpu/src/depth.rs
+killed-by: -p atlas_gpu --test depth e2e_a_wall_is_seen_from_one_side
+--- find
+if !desc.deep {
+--- replace
+if desc.layout.is_null() {
+--- end

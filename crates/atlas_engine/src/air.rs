@@ -63,7 +63,7 @@ impl AirLayer {
     fn make(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout) -> Result<(), GpuError> {
         let (vert, frag) = (packed::whole(&packed::AIR_TABLE_VERT)?, packed::whole(&packed::AIR_TABLE_FRAG)?);
         let what = &"what fills the table of the air";
-        let desc = ScreenPipelineDesc { what, vert: &vert, frag: &frag, layout, render_pass: self.tables.pass, subpass: 0 };
+        let desc = ScreenPipelineDesc { what, vert: &vert, frag: &frag, layout, render_pass: self.tables.pass, subpass: 0, deep: false };
         // SAFETY: the tables' own live pass, and a live layout. The programs are what `glslc` produced from
         // this repository's shaders for Vulkan 1.1. They use only the push constants, and write to each of the
         // table's images.
@@ -90,7 +90,7 @@ impl AirLayer {
         let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
         let (vert, frag) = programs(&atlas_globe::aurora::FILLER, &mut room)?;
         let what = &"what fills the image of the aurora";
-        let desc = ScreenPipelineDesc { what, vert, frag, layout, render_pass: self.tables.beside_pass, subpass: 0 };
+        let desc = ScreenPipelineDesc { what, vert, frag, layout, render_pass: self.tables.beside_pass, subpass: 0, deep: false };
         // SAFETY: that image's own live pass, and a live layout. The programs are what `glslc`
         // produced from this repository's shaders for Vulkan 1.1, cut as `xtask shaders` has had it
         // checked. They use only the push constants, and write one color.

@@ -2,6 +2,6 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test stars_life e2e_stars_that_are_off_are_not_there
 --- find
-        self.forget_programs(atlas_globe::reads_stars);
+        self.forget_programs(|c| atlas_globe::reads_stars(&c.key));
 --- replace
 --- end

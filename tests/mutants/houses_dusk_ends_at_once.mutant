@@ -1,0 +1,8 @@
+# At the end of the dusk what the sun has left in one side of the sky is gone at once.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_dusk_comes_without_a_step
+--- find
+(-dusk).clamp(0.0, 1.0)
+--- replace
+1.0
+--- end

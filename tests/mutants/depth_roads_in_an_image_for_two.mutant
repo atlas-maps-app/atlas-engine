@@ -1,0 +1,8 @@
+# Where something stands the image for lines has no room for roads, in a land that has some.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test depth e2e_roads_do_not_change_where_nothing_stands
+--- find
+        let lines = if lines { self.lines } else { LineImage::None };
+--- replace
+        let lines = if lines { LineImage::Two } else { LineImage::None };
+--- end

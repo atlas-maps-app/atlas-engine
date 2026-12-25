@@ -14,6 +14,7 @@ pub mod failing;
 pub mod land;
 pub mod life;
 pub mod lines;
+pub mod middle;
 pub mod names;
 pub mod northern_lights;
 pub mod osm;
@@ -28,6 +29,7 @@ pub mod sky;
 pub mod slopes;
 pub mod source;
 pub mod spirv;
+pub mod street;
 pub mod walks;
 
 use atlas_camera::Camera;

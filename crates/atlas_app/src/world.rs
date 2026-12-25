@@ -219,6 +219,18 @@ impl World {
         }
     }
 
+    /// Builds a frame of what is there. What is missing is noted, until the next one.
+    pub fn sketch(
+        &mut self,
+        engine: &Engine,
+        frame: &mut Frame,
+        view: &View,
+        scene: &Scene<'_>,
+        settings: &Settings,
+    ) -> Result<(), String> {
+        build_frame_of_blocks(frame, view, engine.turn(), scene, &mut self.blocks, settings).map_err(|_| "frame full".to_string())
+    }
+
     /// Builds a frame of what is there, and has what is missing read. `is_all`: not before all is there. The first one
     /// waits for that, too, but not for long: what has not come then is shown when it comes. The inner result is as
     /// [`land::build`] says. If the GPU was late the next frame goes on where this one was.
@@ -238,8 +250,7 @@ impl World {
             if copied.is_err() {
                 return Ok(copied);
             }
-            let built = build_frame_of_blocks(frame, view, engine.turn(), scene, &mut self.blocks, settings);
-            built.map_err(|_| "frame full".to_string())?;
+            self.sketch(engine, frame, view, scene, settings)?;
             let mut both = self.reader.0.lock();
             while let Some(job) = self.blocks.to_read() {
                 both.to_read.push(job);

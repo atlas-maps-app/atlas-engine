@@ -1,0 +1,9 @@
+# The image of the northern lights is bound only for a picture in which nothing stands. The globe around buildings reads
+# something else in its place.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test houses_life e2e_buildings_stand_before_northern_lights_out_of_an_image
+--- find
+                        air.bind(cmd, layout, &air::numbers(frame), frame.aurora.is_some());
+--- replace
+                        air.bind(cmd, layout, &air::numbers(frame), frame.aurora.is_some() && !frame.deep);
+--- end

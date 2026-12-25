@@ -1,0 +1,9 @@
+# The names of a frame that was built before the phone was turned get the program for the way it
+# is held now, which nobody asked for.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_nothing_is_prepared_for_a_display_that_was_turned_since
+--- find
+if surface::TURNS && self.turn as u32 != frame.turned {
+--- replace
+if surface::TURNS && is_offscreen && self.turn as u32 != frame.turned {
+--- end

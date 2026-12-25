@@ -7,6 +7,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, aurora, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
@@ -69,7 +70,7 @@ const EXCEPTIONS: [(&str, usize); 13] = [
 /// What each half of a program for corners keeps where that is most: the one that says where a corner is, and the one
 /// that says the rest. Compilers for Arm's GPUs make two programs of every one, and each has to find room by itself. As
 /// above, one that gets better is to be written down as that.
-const HALVES: [(&str, [usize; 2]); 9] = [
+const HALVES: [(&str, [usize; 2]); 10] = [
     // It hands on sixteen numbers that are the same for all of a table: it has three corners.
     ("air_table.vert", [8, 21]),
     ("cover.vert", [2, 0]),
@@ -81,6 +82,7 @@ const HALVES: [(&str, [usize; 2]); 9] = [
     // Where in both tables of the air which ray is. (So a G52 has one thread for it, and a G610 as well: that counts for
     // stars. Without them there are three corners.)
     (CORNERS_WITH_TABLE, [25, 43]),
+    ("house.vert", [5, 20]),
     // It hands nothing on.
     ("land.vert", [32, 0]),
     ("line.vert", [50, 50]),
@@ -135,6 +137,11 @@ fn count_all() -> Vec<(&'static str, usize)> {
         count(&mut most, "name.turned.frag", atlas_spirv::cut(&NAME_TURNED_FRAG, &[quarters], &mut room).unwrap());
     }
 
+    for (corners, pixels) in houses() {
+        count(&mut most, "house.vert", &corners);
+        count(&mut most, "house.frag", &pixels);
+    }
+
     // The globe's, with every set of parts that makes others of them.
     let mut keys = BTreeSet::new();
     let sets: Vec<Features> =
@@ -153,6 +160,23 @@ fn count_all() -> Vec<(&'static str, usize)> {
         *most = keeps.max(*most);
     }
     most.into_iter().collect()
+}
+
+/// Those of buildings, with air and without, for flat faces and for curved ones, on every output.
+fn houses() -> Vec<(Vec<u32>, Vec<u32>)> {
+    let mut all = Vec::new();
+    for output in [OutputMode::LinearHdr, OutputMode::SdrSrgb, OutputMode::Hdr10Pq, OutputMode::SdrSrgb10] {
+        for features in [Features::NONE, Features::ATMOSPHERE].map(|air| air.with(Features::DITHER)) {
+            let flat = atlas_houses::pipeline_key(features, output);
+            all.extend([flat, atlas_houses::curved(flat)].map(|key| {
+                let cut = |program: &[u32]| {
+                    atlas_spirv::cut(program, &key.spec[..key.spec_len as usize], &mut vec![0; program.len()]).unwrap().to_vec()
+                };
+                (cut(&HOUSE_VERT), cut(&HOUSE_FRAG))
+            }));
+        }
+    }
+    all
 }
 
 /// The globe's two programs for one output, each set of parts at another tier in its turn. (That is a number of
@@ -210,6 +234,7 @@ fn halves() -> BTreeMap<&'static str, [usize; 2]> {
         count("name.turned.vert", atlas_spirv::cut(&NAME_TURNED_VERT, &[quarters], &mut room).unwrap());
     }
     count(CORNERS_OF_IMAGE, atlas_spirv::cut(&GLOBE_VERT, &aurora::FILLER.spec[..aurora::FILLER.spec_len as usize], &mut room).unwrap());
+    houses().iter().for_each(|(corners, _)| count("house.vert", corners));
     // (Of the settings only those count that the program knows. One is the light that nobody sees any more, a number.)
     let known: Vec<usize> = Module::parse(&GLOBE_VERT).unwrap().switches().into_iter().map(|switch| switch as usize).collect();
     let mut kinds = BTreeSet::new();

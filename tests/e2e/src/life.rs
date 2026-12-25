@@ -464,6 +464,7 @@ pub fn moves_to_another_format(simple: Simple) {
         }
         // It has none, and says so before it draws with what is not there.
         assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::SurfaceLost), "{line}");
+        assert_eq!(eng.prepare(&simple.picture(&eng)).err(), Some(GpuError::SurfaceLost), "{line}");
         assert_eq!(eng.resize(160, 120).err(), Some(GpuError::SurfaceLost), "{line}");
         eng.attach_surface(SurfaceSource::HEADLESS).unwrap_or_else(|e| panic!("{e} after {line}"));
         assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "another picture after {line}");

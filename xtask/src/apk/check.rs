@@ -15,9 +15,10 @@ use std::{env, fmt};
 /// could show the Earth out of one file, and 490,000 until the air came out of a table, which takes 20,648. Then a phone
 /// looked at the finger last and waited for its display, which takes 5,560. That left 552 bytes of 510,000 for the library, and
 /// was 1,684 more than the 10,100,000 that all of it had: a package grows by 4,096 at a time, for its signature begins at a
-/// multiple of that. So both got room again, for northern lights in an image of their own, which come next.)
-pub const LARGEST_LIBRARY: usize = 520_000;
-pub const LARGEST_PACKAGE: usize = 10_120_000;
+/// multiple of that. So both got room again, for northern lights in an image of their own, which came next. That was 520,000 and
+/// 10,120,000 until there were buildings. What reads and draws them takes 70,616 of the library.)
+pub const LARGEST_LIBRARY: usize = 592_000;
+pub const LARGEST_PACKAGE: usize = 10_190_000;
 
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.

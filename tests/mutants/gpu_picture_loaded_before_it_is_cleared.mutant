@@ -3,7 +3,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p e2e --test commands e2e_render_passes_say_what_comes_before_and_after
 --- find
-loadOp: VK_ATTACHMENT_LOAD_OP_CLEAR,
+loadOp: if deep { VK_ATTACHMENT_LOAD_OP_DONT_CARE } else { VK_ATTACHMENT_LOAD_OP_CLEAR },
 --- replace
 loadOp: VK_ATTACHMENT_LOAD_OP_DONT_CARE,
 --- end

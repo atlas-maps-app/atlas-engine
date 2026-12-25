@@ -1,0 +1,8 @@
+# The buildings of a file may be twice as much to cut into triangles as is written.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p atlas_houses --lib no_more_work_than
+--- find
+if self.work > WORK * 
+--- replace
+if self.work > 2 * WORK * 
+--- end

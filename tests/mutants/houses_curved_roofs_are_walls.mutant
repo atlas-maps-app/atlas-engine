@@ -1,0 +1,8 @@
+# Where a curved roof should be its walls are drawn once more.
+file: crates/atlas_engine/src/houses.rs
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+if curved { (first + flat, round) } else { (first, flat) };
+--- replace
+if curved { (first, round) } else { (first, flat) };
+--- end

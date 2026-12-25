@@ -223,7 +223,9 @@ fn the_program_still_does_what_the_model_does() {
     let moment = format!("const MOMENT: f64 = {MOMENT};");
     let in_time = format!("const IN_TIME: Duration = Duration::from_millis({});", IN_TIME * 1.0e3);
     let patience = format!("const PATIENCE: Duration = Duration::from_secs({});", LONGEST_WAIT * 8.0);
-    let first = format!("let first = if app.window.is_handheld() && !app.args.tier_given {{ {} }} else", PHONES[1].first_tier);
+    // (This stood in the loop itself until there were buildings. Programs are made for them before the first picture, and those have to
+    // be the ones for the quality with which it begins: so it is a function now, and says the same.)
+    let first = format!("if self.window.is_handheld() && !self.args.tier_given {{ {} }} else {{ self.args.tier.min(", PHONES[1].first_tier);
     has(
         "fly.rs",
         include_str!("../../../crates/atlas_app/src/fly.rs"),
@@ -241,7 +243,7 @@ fn the_program_still_does_what_the_model_does() {
             "app.window.pause(rest);",
             "let seconds = if flying { GPU_SHARE.0 * refresh_interval }",
             &first,
-            "Adaptive::new(first, MAX_TIER)",
+            "Adaptive::new(app.first_tier(), MAX_TIER)",
             "if left > 0.0 { quality[pace].tier() } else { MAX_TIER }",
             "_ if better_follows => left,",
             "in_motion: scene.in_motion || self.window.is_handheld(),",

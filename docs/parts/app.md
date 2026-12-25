@@ -38,9 +38,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 453,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 452,288. The file grows in steps of 16 KB, and there is room
-for 8.1 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 519,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 518,560. The file grows in steps of 16 KB, and there is room
+for 7.5 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -70,23 +70,40 @@ It was 437,000 before [the air of a picture came out of a table](atmosphere.md#t
 machine code, and 11.4 KB of programs for the GPU, the two that fill the table and what the globe's have more. There was
 room for 11.1 KB then, so that is one step.
 
+It was 453,000 before there were [buildings](houses.md). They take four steps:
+
+| what buildings take | bytes |
+|---|---:|
+| reading their file, and making a mesh of each | 35,200 |
+| which of them are in the picture, and in what light | 9,900 |
+| the engine: a pass with depth and four samples, their corners, programs that are made before they are needed | 6,800 |
+| the window: a key, and what to do without memory for them | 1,500 |
+| pieces of Rust and of other parts that nobody needed before, or that stand alone now | 3,000 |
+| constants: two programs for the GPU (3,400), the light of the sky, the codes of the file | 6,400 |
+| texts, and how functions use the stack | 400 |
+| together | 63,100 |
+
+(If the two crates that make meshes of them were compiled to be small, they would have 6,500 bytes less, and the file would
+be as large, for it grows in steps. They are compiled to be quick, as all is that works through thousands of corners.)
+
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure, and what it gives the engine of heights | 92,600 |
-| the engine, and what is said to the driver | 67,700 |
+| the application: options, files, flying, exposure, and what it gives the engine of heights | 94,000 |
+| the engine, and what is said to the driver | 76,800 |
 | land, lines, names, and what they are read into | 47,300 |
-| what comes with Rust: texts, sorting, memory | 38,100 |
-| and to write and read numbers | 15,300 |
+| [buildings](houses.md): reading their file, their meshes, their light, and which are in the picture | 44,200 |
+| what comes with Rust: texts, sorting, memory | 38,500 |
+| and to write and read numbers | 16,200 |
 | [what is asked of the system](sys.md), and the thread that unpacks blocks | 12,800 |
-| the globe, the sky, frames, the camera | 11,900 |
+| the globe, the sky, frames, the camera | 12,900 |
 | the window, pictures, the gate | 10,100 |
-| pieces that the compiler found in several of these, and wrote down once | 7,100 |
-| together | 303,000 |
+| pieces that the compiler found in several of these, and wrote down once | 8,700 |
+| together | 361,500 |
 
-There are 91 KB of constants besides (49 of them are [the GPU's programs](spirv.md#packed)), 10 KB
-of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
+There are 99 KB of constants besides (53 of them are [the GPU's programs](spirv.md#packed)), 10 KB
+of texts, 6 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**
 

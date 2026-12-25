@@ -399,21 +399,22 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 513,608 |
-| gaps, the directory, the signature | 12,529 |
-| all of it (budget: 10,120,000, of which the library 520,000) | 10,105,780 |
+| `lib/arm64-v8a/libatlas_android.so` | 584,224 |
+| gaps, the directory, the signature | 11,545 |
+| all of it (budget: 10,190,000, of which the library 592,000) | 10,175,412 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
 table](atmosphere.md#the-table), which takes 20,648 here, and 19,365 on a Mac. What [the first phone's
 log](../PHONES.md#what-the-first-phone-said) asked for takes 6,152, and nothing on a Mac. That was 40 bytes over 510,000, and
-all of it was over its 10,100,000. So both budgets are larger now, with room for what comes next. The image for
-[northern lights](aurora.md#out-of-an-image) has taken 3,568 of that.
+all of it was over its 10,100,000. So both budgets became larger, 520,000 and 10,120,000. The image for
+[northern lights](aurora.md#out-of-an-image) has taken 3,568 of that. And they are 592,000 and 10,190,000 since there are
+[buildings](houses.md): what reads and draws them takes 70,616 here, and 63,100 on a Mac, though none come with it.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 46,992
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 52,592
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 

@@ -1,8 +1,8 @@
 # Buildings (`atlas_buildings`, `assembler/src/buildings`)
 
 From what OpenStreetMap says about buildings to the triangles that a GPU gets. This is the
-geometry and the data. **Nothing draws them yet.** The rules follow streets.gl where
-[its study](../port/streets-gl.md) says so.
+geometry and the data. What draws them is on [a page of its own](houses.md). The rules follow
+streets.gl where [its study](../port/streets-gl.md) says so.
 
 ```
 cargo run --release -p xtask -- buildings FILE.osm.pbf                     # what would be drawn of it
@@ -328,7 +328,7 @@ something is, what it is, and which way it looks.
   Walls and flat roofs are at their places to the step, a slope is up to 0.80 steps off and a curve
   0.52, and they look up to 0.6, 0.9 and 3.1 degrees another way.
 
-Pictures of the engine can be judged by it as soon as there are any. Here it was used to look at
+Pictures of the engine are judged by it, too ([houses](houses.md#how-it-is-tested)). Here it was used to look at
 Monaco: at the tower Odéon with its grooves on its wider foot, at a house with a bent wing whose
 ridge goes around with it and ends at a pyramid on each side, at a round hall with a tent, and at
 their shadows. What looks odd there is in the map: some quays are mapped as buildings, so they stand
@@ -390,8 +390,8 @@ would say where it ends. So whatever is new gets another version, and all files 
 of the map, which is what the assembler is for. How long a step is stands in the head (1/8, 1/16 or
 1/32 m on level 14; it is 1/32 as long as no picture shows that 1/16 is as good, which would save
 9%). No file is meant to last yet. How far the buildings of a tile reach out, how high they are, and
-how many vertices each class of size has will come in before any is given out, when something draws
-them.
+how many vertices each class of size has will come in before any is given out. What draws them now
+reads a whole file at once, and finds all of that out by itself.
 
 **The large ones come first.** The buildings of a tile are written by powers of two of their size:
 their height with the roof, or the side of a square of the same area, whichever is more, of all
@@ -454,7 +454,8 @@ it. Where the ground is higher than that the tile itself has to be, and whoever 
 
 Nothing is allocated after the first line. Whatever is in a file, each way that comes out goes
 round something, on the right side, all numbers are of things that are there, and nothing that is cut
-at once has more than 10,000 corners. That ways do not cross each other is not looked at. `Mesh::add`
+at once has more than 10,000 corners, nor is a solid [more to cut](gate.md#what-exists) than three
+outlines of so many. That ways do not cross each other is not looked at. `Mesh::add`
 refuses some of those that do, and nothing of them is there. Of others it makes triangles that lie on
 each other: that is not pretty, but does no harm. What is refused in the middle of a tile is the end
 of it. Whoever asks for the next solid all the same hears that again.
@@ -633,7 +634,6 @@ building of Monaco.
 
 ## Known flaws
 
-- Nothing is drawn yet. The light, the depth buffer and what is seen from afar come with that.
 - Two thirds of what there is in Monaco say nothing about their height. They are as high as others
   of their kind are on the Earth, which is a guess: most of them are too low.
 - Two buildings that share a wall, but are in different tiles, are up to 4.4 cm apart or in each
@@ -651,6 +651,10 @@ building of Monaco.
   nave is as high as that.
 - If two wings are equally high, and only one of them is mapped as a part, the other one looks like the
   block round a tower. If it is more than half of the building, it is as high as others of its kind.
+- `roof:levels` has no limit of its own: 200 of them on a house that is 8 m wide make a roof of 700 m. What a map says of the
+  whole height is not believed beyond 1,020 m, but nobody looks at a sum.
+- Two ways that cross each other all along (two combs of 2,000 corners in one relation) become 500,000 solids, with 482 MB and
+  4.6 s of a processor, and 3,000 parts on one outline take 15.6 s. That is the assembler, which nobody waits for in a window.
 - A building with `building:levels=0` is in the ground, but a part of it that does not say how high it
   is stands there, as high as a house.
 - A way that is an outline in two relations gives what it says to the first of them only.
@@ -659,7 +663,13 @@ building of Monaco.
   their building, thin walls of it stay between them, as high as the lower one beside them. (In
   Monaco 14 of 689 corners of parts are within 1 m of another edge, but not on it.)
 - What parts leave of a building has one height, also if it is in several pieces.
-- Finding parts needs all buildings of a file in memory.
+- Finding parts needs all buildings of a file in memory: 426 MB for a made-up country of 250,000
+  houses, whose map has 11 MB.
+- Where a part takes a piece of a house, and one of its corners lies in the middle of a wall, that corner
+  goes to a whole step beside the wall. What is left of the house gets a needle along the part's wall
+  then, closed and at most a step (3 cm) wide, and two corners too many. Of the 15 buildings of Monaco
+  with several solids one has such a needle. Of 4,992 houses of a made-up country with a part in a
+  corner, all of them turned some way, 1,614 have one.
 - Shapes of which nobody has said how they look are flat, and counted: `many`, `gabled_row`,
   `round_row`, `sawtooth`, `crosspitched` and hundreds of others that are rare. That is one of 100.
 - Round and saltbox roofs go over all of the smallest rectangle around the outline, whatever that

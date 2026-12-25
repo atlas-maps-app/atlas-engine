@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_assembler::buildings::{Buildings, Id, Kind, Solid};
-use atlas_buildings::{CORNERS, steps};
+use atlas_buildings::{CORNERS, WORK, steps};
 use atlas_geo::Place;
 use e2e::Rng;
 use e2e::buildings::{Metres, Shell, all, from_edges, in_tile, only, places, places_off_the_poles, read, round};
@@ -553,6 +553,19 @@ fn e2e_what_has_too_many_corners_for_a_roof_has_a_flat_one() {
         assert_eq!((building.solids.len(), counts.plain), (1, plain), "{shape} on {n} teeth");
         assert!(building.solids[0].corners.len() <= CORNERS);
     }
+}
+
+/// The gate refuses what takes too long to cut into triangles. No roof comes to more than half of that: with a ridge along
+/// the back of a comb its outline has as many corners as there may be, and one face two of three of them.
+#[test]
+fn e2e_the_largest_roof_is_not_too_much_to_cut() {
+    let n = 1666;
+    let teeth = (0..n).flat_map(|i| [[0.0, 0.0], [0.0, 95.0], [0.5, 95.0], [0.5, 0.0]].map(|[x, y]| [x + f64::from(i), y]));
+    let comb: Vec<[f64; 2]> = teeth.chain([[f64::from(n) - 0.5, 100.0], [0.0, 100.0]]).skip(1).collect();
+    let (building, _, counts) = only(&comb, &[("height", "30"), ("roof:shape", "gabled"), ("roof:height", "10")]);
+    let solid = building.solids[0].view();
+    assert!(building.solids.len() == 1 && counts.plain == 0 && solid.corners.len() > CORNERS - 10, "{}", solid.corners.len());
+    assert!((WORK / 3..WORK / 2).contains(&solid.work()), "{}", solid.work());
 }
 
 /// An onion is wider than its walls: by 0.176 of the way from its middle. If that is more than the numbers

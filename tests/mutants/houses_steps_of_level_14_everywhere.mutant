@@ -1,0 +1,9 @@
+# A step is as long in every tile as in one of level 14. What is too large for one of those is drawn half as large, or a quarter,
+# and in another place.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p e2e --test street e2e_what_is_too_large_for_a_small_tile_stands_among_small_houses
+--- find
+        let step = 1.0 / steps;
+--- replace
+        let step = 1.0 / 32.0;
+--- end

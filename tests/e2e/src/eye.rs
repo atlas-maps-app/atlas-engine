@@ -25,6 +25,10 @@ pub struct Seen {
     /// goes from corner to corner.
     pub looks: DVec3,
     pub what: What,
+    pub kind: Kind,
+    /// Between the corners of a curved roof: how long the mean of the ways is that it looks there. (They go from length 1 to
+    /// length 1 on a straight line.) Everywhere else 1.
+    pub full: f64,
     /// Which solid it is, in the order in which they were added.
     pub solid: usize,
 }
@@ -34,6 +38,16 @@ pub enum What {
     Wall,
     Roof,
     Floor,
+}
+
+/// What sort of face it is. A mesh knows less well which way a slope looks than it knows that of a wall, and even less
+/// which way a curved roof does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A wall, a floor or a flat roof.
+    Plain,
+    Slope,
+    Curved,
 }
 
 /// A face of a roof.
@@ -59,6 +73,8 @@ struct House {
     faces: Vec<Face>,
     /// Whether there is a face that does not look up.
     hangs_over: bool,
+    /// Of its roof.
+    kind: Kind,
 }
 
 /// Buildings on the Earth.
@@ -120,7 +136,7 @@ impl Face {
     }
 
     /// Which way it looks in a place. Between the corners of a curved one that goes on evenly, by
-    /// their mean value coordinates (M. S. Floater, "Mean value coordinates", 2003).
+    /// their mean value coordinates (M. S. Floater, "Mean value coordinates", 2003), and is as long as their mean.
     fn looks(&self, p: Point) -> Point {
         if self.looks.is_empty() {
             return [-self.plane[1], -self.plane[2], 1.0];
@@ -146,12 +162,13 @@ impl Face {
                 turn / (far[i] * far[k] + along)
             })
             .collect();
-        let mut sum = [0.0; 3];
+        let (mut sum, mut parts) = ([0.0; 3], 0.0);
         for (i, looks) in self.looks.iter().enumerate() {
             let part = (half[i] + half[(i + way.len() - 1) % way.len()]) / far[i];
             sum = [0, 1, 2].map(|axis| sum[axis] + part * looks[axis]);
+            parts += part;
         }
-        sum
+        sum.map(|sum| sum / parts)
     }
 }
 
@@ -179,6 +196,16 @@ impl House {
         let faces: Vec<Face> = if faces.is_empty() { vec![Face::new(outline.clone(), vec![])] } else { each(faces).map(face).collect() };
         let area = |face: &Face| pairs(&face.ways[0]).map(|[a, b]| a[0] * b[1] - a[1] * b[0]).sum::<f64>();
         let hangs_over = faces.iter().any(|face| area(face) <= 0.0);
+        let kind = match (faces.iter().any(|face| !face.looks.is_empty()), faces.len() > 1 || !rises.is_empty()) {
+            (true, _) => Kind::Curved,
+            (false, is_sloped) => {
+                if is_sloped {
+                    Kind::Slope
+                } else {
+                    Kind::Plain
+                }
+            }
+        };
 
         let bottom = ground + f64::from(solid.bottom) / steps;
         let all = || faces.iter().flat_map(|face| face.ways.iter().flatten()).chain(outline.iter().flatten());
@@ -187,11 +214,12 @@ impl House {
         let low = [x, y, bottom];
         let middle = plane.to_world(DVec3::new(low[0] + high[0], low[1] + high[1], low[2] + high[2]) * 0.5);
         let walls = outline.iter().flat_map(|way| pairs(way)).collect();
-        Self { plane, middle, reach: 0.5 * length(less(high, low)) + 0.01, walls, bottom, faces, hangs_over }
+        Self { plane, middle, reach: 0.5 * length(less(high, low)) + 0.01, walls, bottom, faces, hangs_over, kind }
     }
 
-    /// What of it a ray meets first, from `o` on in the direction `d`.
-    fn meet(&self, o: Point, d: Point) -> Option<Met> {
+    /// What of it a ray meets, from `o` on in the direction `d`: each place where it comes in from outside, the nearest first,
+    /// as long as `goes_on` says so.
+    fn meet(&self, o: Point, d: Point, goes_on: &mut dyn FnMut(Met) -> bool) {
         // The places where it passes over something: how far along they are, and how high the wall
         // is there and how it looks, if it is one.
         let mut over: Vec<(f64, Option<(f64, Point)>)> = vec![(0.0, None)];
@@ -217,60 +245,78 @@ impl House {
         let mut is_inside = inside(self.walls.iter().copied(), [o[0], o[1]]);
         // What it was over before the last of these places, or the wall there.
         let mut before: Option<(Point, What)> = None;
+        // Whether it has come in and is not out again.
+        let mut is_in = false;
         for (i, (from, wall)) in over.iter().enumerate() {
             let start = at(*from);
             if let Some((top, looks)) = wall {
                 is_inside = !is_inside;
                 if is_inside && (self.bottom..=*top).contains(&start[2]) {
-                    return Some((*from, *looks, What::Wall));
+                    if !goes_on((*from, *looks, What::Wall)) {
+                        return;
+                    }
+                    is_in = true;
                 }
                 before = Some((*looks, What::Wall));
             }
             if !is_inside {
+                is_in = false;
                 continue;
             }
             // (Only one that goes straight down or up is never over anything else.)
             let to = over.get(i + 1).map_or(from + 1e5 / d[2].abs().max(1e-6), |next| next.0);
             let end = at(to);
+            let face = self.faces.iter().find(|face| face.holds(at(0.5 * (from + to))));
             if start[2] < self.bottom {
                 if end[2] >= self.bottom {
                     let part = (self.bottom - start[2]) / (end[2] - start[2]);
-                    return Some((from + part * (to - from), [0.0, 0.0, -1.0], What::Floor));
+                    if !goes_on((from + part * (to - from), [0.0, 0.0, -1.0], What::Floor)) {
+                        return;
+                    }
+                    is_in = face.is_some_and(|face| face.above(end) <= 0.0);
                 }
                 continue;
             }
-            let Some(face) = self.faces.iter().find(|face| face.holds(at(0.5 * (from + to)))) else { continue };
+            let Some(face) = face else { continue };
             let [above, below] = [face.above(start), face.above(end)];
             // Planes do not meet their neighbours exactly. What comes to the other side between two
             // of them has met the edge, and sees there what is turned to it: this face, or what was
             // before it. (Of a ridge the face behind it is not seen.) If neither is, it goes past.
-            if above <= 0.0 {
+            let met = if is_in {
+                None
+            } else if above <= 0.0 {
                 let own = (face.looks(start), What::Roof);
                 let met = [Some(own), before].into_iter().flatten().find(|(looks, _)| dot(*looks, d) < 0.0);
-                if let Some((looks, what)) = met {
-                    return Some((*from, looks, what));
-                }
+                met.map(|(looks, what)| (*from, looks, what))
             } else if below < 0.0 {
                 let far = from + (to - from) * above / (above - below);
-                return Some((far, face.looks(at(far)), What::Roof));
+                Some((far, face.looks(at(far)), What::Roof))
+            } else {
+                None
+            };
+            if let Some(met) = met {
+                if !goes_on(met) {
+                    return;
+                }
+                is_in = true;
             }
+            is_in = is_in && below <= 0.0 && end[2] >= self.bottom;
             before = Some((face.looks(end), What::Roof));
         }
-        None
     }
 
-    /// The same for one that has a face which hangs over, as an onion has. These have no holes and
+    /// The same for one that has a face which hangs over, as an onion has, in no order. These have no holes and
     /// no inward corners: a face is what lies between its middle and its sides.
-    fn meet_any(&self, o: Point, d: Point) -> Option<Met> {
-        let mut first: Option<Met> = None;
-        let mut nearer = |met: Met| {
-            if met.0 > 0.0 && first.is_none_or(|first| met.0 < first.0) {
-                first = Some(met);
+    fn meet_any(&self, o: Point, d: Point) -> Vec<Met> {
+        let mut all: Vec<Met> = Vec::new();
+        let mut meets = |met: Met| {
+            if met.0 > 0.0 {
+                all.push(met);
             }
         };
         let far = (self.bottom - o[2]) / d[2];
         if d[2] > 0.0 && inside(self.walls.iter().copied(), [o[0] + far * d[0], o[1] + far * d[1]]) {
-            nearer((far, [0.0, 0.0, -1.0], What::Floor));
+            meets((far, [0.0, 0.0, -1.0], What::Floor));
         }
         for [a, b] in &self.walls {
             let looks = [b[1] - a[1], a[0] - b[0], 0.0];
@@ -278,7 +324,7 @@ impl House {
             let p = [0, 1, 2].map(|i| o[i] + far * d[i]);
             let along = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / dot(looks, looks);
             if dot(d, looks) < 0.0 && (0.0..=1.0).contains(&along) && (self.bottom..=a[2] + along * (b[2] - a[2])).contains(&p[2]) {
-                nearer((far, looks, What::Wall));
+                meets((far, looks, What::Wall));
             }
         }
         for face in &self.faces {
@@ -296,14 +342,15 @@ impl House {
                         all => {
                             let middle = [0, 1, 2].map(|axis| all.iter().map(|looks| looks[axis]).sum::<f64>() / all.len() as f64);
                             let corners = [all[i], all[(i + 1) % all.len()], middle];
-                            [0, 1, 2].map(|axis| (0..3).map(|k| -parts[k] * corners[k][axis]).sum())
+                            let all: f64 = parts.iter().sum();
+                            [0, 1, 2].map(|axis| (0..3).map(|k| parts[k] / all * corners[k][axis]).sum())
                         }
                     };
-                    nearer((dot(a, own) / dot(d, own), looks, What::Roof));
+                    meets((dot(a, own) / dot(d, own), looks, What::Roof));
                 }
             }
         }
-        first
+        all
     }
 }
 
@@ -318,23 +365,66 @@ impl Town {
     pub fn seen(&self, from: DVec3, way: DVec3) -> Option<Seen> {
         let way = way.normalize();
         let mut first: Option<Seen> = None;
-        for (solid, house) in self.houses.iter().enumerate() {
-            let to = house.middle - from;
-            let along = to.dot(way);
-            let is_behind = first.is_some_and(|first| along - house.reach > first.far);
-            if is_behind || along < -house.reach || (to - way * along).length() > house.reach {
-                continue;
-            }
-            let plane = &house.plane;
-            let [o, d] = [plane.from_world(from), DVec3::new(way.dot(plane.east), way.dot(plane.north), way.dot(plane.up))];
-            let [o, d] = [o, d].map(|p| [p.x, p.y, p.z]);
-            let met = if house.hangs_over { house.meet_any(o, d) } else { house.meet(o, d) };
-            if let Some((far, [x, y, z], what)) = met.filter(|met| first.is_none_or(|first| met.0 < first.far)) {
-                let looks = (plane.east * x + plane.north * y + plane.up * z).normalize();
-                first = Some(Seen { far, looks, what, solid });
+        for solid in 0..self.houses.len() {
+            let most = first.map_or(f64::INFINITY, |first| first.far);
+            for seen in self.seen_of(solid, from, way, most, true) {
+                if first.is_none_or(|first| seen.far < first.far) {
+                    first = Some(seen);
+                }
             }
         }
         first
+    }
+
+    /// All that a ray meets that goes this `way` from a place, whatever is in front of it: each wall and each piece of a roof
+    /// that is turned to it. In no order.
+    pub fn all_seen(&self, from: DVec3, way: DVec3) -> Vec<Seen> {
+        let way = way.normalize();
+        (0..self.houses.len()).flat_map(|solid| self.seen_of(solid, from, way, f64::INFINITY, false)).collect()
+    }
+
+    /// How far away the two ends of a wall are that a ray has met, as high up as it has met it. `None` if that is no wall.
+    pub fn ends(&self, seen: &Seen, from: DVec3, way: DVec3) -> Option<[f64; 2]> {
+        let house = &self.houses[seen.solid];
+        let place = house.plane.from_world(from + way.normalize() * seen.far);
+        // How far beside a wall the place is, seen from above.
+        let beside = |[a, b]: &[Point; 2]| {
+            let ([x, y], [to_x, to_y]) = ([place.x - a[0], place.y - a[1]], [b[0] - a[0], b[1] - a[1]]);
+            let part = ((x * to_x + y * to_y) / (to_x * to_x + to_y * to_y)).clamp(0.0, 1.0);
+            (x - part * to_x).hypot(y - part * to_y)
+        };
+        let wall = house.walls.iter().filter(|_| seen.what == What::Wall).min_by(|a, b| beside(a).total_cmp(&beside(b)))?;
+        Some(wall.map(|[x, y, _]| (house.plane.to_world(DVec3::new(x, y, place.z)) - from).length()))
+    }
+
+    /// What of one solid a ray meets, if that is not all farther away than `most`. `first`: nobody asks for more than the first.
+    fn seen_of(&self, solid: usize, from: DVec3, way: DVec3, most: f64, first: bool) -> Vec<Seen> {
+        let house = &self.houses[solid];
+        let to = house.middle - from;
+        let along = to.dot(way);
+        if along - house.reach > most || along < -house.reach || (to - way * along).length() > house.reach {
+            return Vec::new();
+        }
+        let plane = &house.plane;
+        let [o, d] = [plane.from_world(from), DVec3::new(way.dot(plane.east), way.dot(plane.north), way.dot(plane.up))];
+        let [o, d] = [o, d].map(|p| [p.x, p.y, p.z]);
+        let met = if house.hangs_over {
+            house.meet_any(o, d)
+        } else {
+            let mut all = Vec::new();
+            house.meet(o, d, &mut |met| {
+                all.push(met);
+                !first
+            });
+            all
+        };
+        let seen = |(far, [x, y, z], what): Met| {
+            let looks = plane.east * x + plane.north * y + plane.up * z;
+            let kind = if what == What::Roof { house.kind } else { Kind::Plain };
+            let full = if kind == Kind::Curved { looks.length() } else { 1.0 };
+            Seen { far, looks: looks.normalize(), what, kind, full, solid }
+        };
+        met.into_iter().map(seen).collect()
     }
 
     /// A picture of them on the bare ellipsoid, in the light of the sun and of a clear sky, with

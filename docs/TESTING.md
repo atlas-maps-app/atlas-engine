@@ -70,7 +70,10 @@ read back and judged. Four kinds of judgement, in order of preference:
      distances measured in squares, and the lowest of slabs on walls and tracks.
    - `eye.rs`: what somebody sees of buildings: rays that meet walls and the planes of roofs on the
      ellipsoid. It knows no triangles, and is held against closed forms itself. The meshes are held
-     against it, and the engine's pictures can be as soon as there are any.
+     against it.
+   - `street.rs`: what light comes from there, through the air of `atmosphere_reference.rs`, and so what
+     each of the four samples of a pixel may show, between a least and a most. The engine's pictures
+     are held against it.
    - `roofs.rs`: roofs as formulas that say of any place whether it is below them. The meshes are
      asked the same at places all around, how high they are, and how the light falls on them.
    - `reference.rs` renders whole pictures with colours. It shares no code
@@ -407,10 +410,10 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 453 KB fails. The numbers
+  verified, how large the program is. A program over 519 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
-  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md` and
-  `docs/parts/pace.md` against them.
+  the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md`,
+  `docs/parts/houses.md` and `docs/parts/pace.md` against them.
 - **Dependencies.** Every manifest entry must be a path inside the repository.
   Foreign code pasted into a crate would not be noticed.
 - **Minimum Rust version.** `rust-version = "1.85"` is the minimum of the 2024
