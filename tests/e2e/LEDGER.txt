@@ -2998,3 +2998,4 @@ tests/e2e/tests/phones.rs::<helpers> @ 0ceb5173ef73a6c0
 tests/e2e/tests/programs.rs::<helpers> @ 896e2f5ccdf9ef12
 tests/e2e/tests/registers.rs::<helpers> @ 6746fdccca8209d5
 tests/e2e/tests/rules.rs::<helpers> @ fd67fcc7748510ba
+tests/pace/tests/phone.rs::no_picture_is_recorded_without_an_image @ 063ab01b6d01fc60

@@ -5,5 +5,5 @@ killed-by: -p atlas_assembler --test union areas_in_each_other_take_no_more_memo
 --- find
 Passed { from, to, beyond: areas }
 --- replace
-Passed { from, to, beyond: vec![1u32; areas as usize].leak().iter().sum() }
+Passed { from, to, beyond: vec![1i32; areas as usize].leak().iter().sum() }
 --- end
