@@ -1,0 +1,8 @@
+# Where there is sea beyond the sheets a tile that is all sea can have land in its hem. Not made, it is sea to its very end.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+    if beyond != UNKNOWN {
+--- replace
+    if beyond == UNKNOWN {
+--- end

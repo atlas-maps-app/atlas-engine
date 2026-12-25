@@ -1,0 +1,9 @@
+# If two classes weigh the same the first one wins, as the face counts that the cell is on. By the order in which they stand for a
+# neighbour over the edge of the cube, which can be another one, it comes to another patch.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+(Reverse(weights[usize::from(class(*i))]), place(*i))
+--- replace
+(Reverse(weights[usize::from(class(*i))]), *i)
+--- end

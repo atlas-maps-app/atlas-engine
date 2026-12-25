@@ -1547,10 +1547,14 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
         // (One tier more takes 30 pictures. If this machine stands still it takes more. Until 2026-12-25 this waited for three
         // lines as well. But a line comes only when there is something new to say, and on a machine with nothing else to do
         // there were sixty pictures in every second, and never a third one.)
-        within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
-            let pictures = calls(&before, "vkQueuePresentKHR");
-            pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last))
-        });
+        within_looks(
+            FOR_600_PICTURES,
+            || stage.pictures_and_lines(&before),
+            || {
+                let pictures = calls(&before, "vkQueuePresentKHR");
+                pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last))
+            },
+        );
         let tiers = stage.tiers();
         assert_eq!((tiers[0], tiers.iter().max()), (first, Some(&last)), "{tiers:?}: {:#?}", stage.phone.log());
         stage.end(&activity);
@@ -2127,10 +2131,14 @@ fn e2e_on_android_quality_follows_the_display() {
         let before = counts();
         // (So many pictures take a second or more, and what is new is in the log after half of one. Until 2026-12-25 this waited
         // for three more lines as well, and those need not come: see `e2e_on_android_quality_begins_low_and_climbs`.)
-        within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
-            let pictures = calls(&before, "vkQueuePresentKHR");
-            pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier))
-        });
+        within_looks(
+            FOR_600_PICTURES,
+            || stage.pictures_and_lines(&before),
+            || {
+                let pictures = calls(&before, "vkQueuePresentKHR");
+                pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier))
+            },
+        );
         assert_eq!(stage.tiers().last(), Some(&tier), "{rate} Hz: {:#?}", stage.phone.log());
     }
     stage.end(&activity);

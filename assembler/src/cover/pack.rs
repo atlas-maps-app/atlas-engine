@@ -4,7 +4,7 @@
 use super::learn::told;
 use super::{CoverLevel, Level, each, hemmed, in_order};
 use crate::file::crc32;
-use atlas_geo::cover::{CELLS, Room, UNKNOWN, WHOLE, Weights, chance};
+use atlas_geo::cover::{CELLS, Room, WHOLE, Weights, chance};
 use atlas_geo::cube::{FACES, Tile};
 use std::collections::HashMap;
 
@@ -75,6 +75,8 @@ struct File<'a> {
     answers: Vec<HashMap<Tile, Vec<u8>>>,
     out: Vec<u8>,
     made: Vec<CoverLevel>,
+    /// What stands in the blocks of these tiles about their quarters, once those are written.
+    lists: HashMap<Tile, Vec<u8>>,
 }
 
 fn u40(out: &mut Vec<u8>, number: u64) {
@@ -82,6 +84,31 @@ fn u40(out: &mut Vec<u8>, number: u64) {
 }
 
 impl File<'_> {
+    /// The quarters of a tile, if one of them is made.
+    fn finer(&self, tile: Tile) -> Option<[Tile; 4]> {
+        let quarters = [0, 1, 2, 3].map(|i| tile.quarter(i));
+        let finer = self.levels.get(usize::from(tile.level) + 1)?;
+        quarters.iter().any(|quarter| finer.tiles.contains_key(quarter)).then_some(quarters)
+    }
+
+    /// Writes the blocks of these tiles, and before them those of all that is finer in their places. Two levels stand together:
+    /// right before these are the blocks of their quarters. Whoever reads a little more before a block than it has gets the
+    /// next one with it, and has to wait half as often.
+    fn piece(&mut self, tiles: &[Tile]) -> Result<Vec<u8>, String> {
+        let quarters: Vec<(Tile, [Tile; 4])> = tiles.iter().filter_map(|tile| Some((*tile, self.finer(*tile)?))).collect();
+        for quarter in quarters.iter().flat_map(|(_, quarters)| quarters) {
+            if let Some(finer) = self.finer(*quarter) {
+                let list = self.piece(&finer)?;
+                self.lists.insert(*quarter, list);
+            }
+        }
+        for (tile, quarters) in &quarters {
+            let list = self.together(quarters)?;
+            self.lists.insert(*tile, list);
+        }
+        self.together(tiles)
+    }
+
     /// Writes the blocks of these tiles, one after the other, and gives back what their list says of them.
     fn together(&mut self, tiles: &[Tile]) -> Result<Vec<u8>, String> {
         let mut packed = Vec::with_capacity(tiles.len());
@@ -98,8 +125,8 @@ impl File<'_> {
                     (bytes.len() as u32 + 16, crc32(&bytes))
                 }
             };
-            if what >> 24 != 0 {
-                return Err("a tile that takes 16 MB".into());
+            if what > 16 + atlas_gate::Cover::LONGEST {
+                return Err(format!("a tile that takes {} bytes", what - 16));
             }
             list.extend_from_slice(&what.to_le_bytes()[..3]);
             list.extend_from_slice(&sum.to_le_bytes());
@@ -107,18 +134,16 @@ impl File<'_> {
         Ok(list)
     }
 
-    /// What stands in the file for a tile. The blocks of all that is finer in its place are written.
+    /// What stands in the file for a tile. The blocks of all that is finer in its place are written by now.
     fn packed(&mut self, tile: Tile) -> Result<Packed, String> {
         let level = usize::from(tile.level);
-        let Some(kept) = self.levels[level].get(&tile) else { return Ok(Packed::All(UNKNOWN)) };
+        let Some(kept) = self.levels[level].tiles.get(&tile) else { return Ok(Packed::All(self.levels[level].beyond)) };
         let own = &mut self.made[level];
         own.tiles += 1;
         for (x, y) in (0..CELLS).flat_map(|y| (0..CELLS).map(move |x| (x, y))) {
             own.cells[usize::from(kept.at(x, y))] += 1;
         }
-        let quarters = [0, 1, 2, 3].map(|i| tile.quarter(i));
-        let finer = self.levels.get(level + 1).is_some_and(|finer| quarters.iter().any(|quarter| finer.contains_key(quarter)));
-        let list = if finer { Some(self.together(&quarters)?) } else { None };
+        let list = self.lists.remove(&tile);
         let Some(answers) = self.answers[level].remove(&tile) else {
             // All of its quarters have to be as it is.
             let class = kept.at(0, 0);
@@ -129,7 +154,7 @@ impl File<'_> {
             }
             return Err(format!("{tile:?} has something finer in it than its answers say"));
         };
-        let block = [&[u8::from(finer)][..], &list.unwrap_or_default(), &answers].concat();
+        let block = [&[u8::from(list.is_some())][..], &list.unwrap_or_default(), &answers].concat();
         self.made[level].bytes += block.len();
         Ok(Packed::Block(block))
     }
@@ -141,14 +166,16 @@ pub fn file(levels: &[Level], weights: &Weights, notice: &str, threads: usize) -
     let mut answers: Vec<HashMap<Tile, Vec<u8>>> = Vec::new();
     for (number, level) in levels.iter().enumerate().rev() {
         let finer = answers.last();
-        let tiles = in_order(level.keys().copied().collect());
+        let tiles = in_order(level.tiles.keys().copied().collect());
         let packed = each(&tiles, threads, Room::default, |room, tile| {
             let cells = hemmed(level, *tile);
-            // A level that ends at the border of the map is not known beyond it: there is no quarter then.
-            let whole =
-                |quarter: Tile| levels[number + 1].contains_key(&quarter) && !finer.is_some_and(|finer| finer.contains_key(&quarter));
+            // One that has no answers is of one class with its hem and all that is finer in it, and so is one that was not made.
+            let whole = |quarter: Tile| !finer.is_some_and(|finer| finer.contains_key(&quarter));
+            let same = |quarter: Tile| {
+                let level = &levels[number + 1];
+                Some(level.tiles.get(&quarter).map_or(level.beyond, |kept| kept.at(0, 0))) == cells.one()
+            };
             let quarters = [0, 1, 2, 3].map(|i| tile.quarter(i));
-            let same = |quarter: Tile| levels[number + 1].get(&quarter).is_some_and(|kept| Some(kept.at(0, 0)) == cells.one());
             if cells.one().is_some() && (finer.is_none() || quarters.iter().all(|quarter| whole(*quarter) && same(*quarter))) {
                 return Ok(None);
             }
@@ -168,9 +195,9 @@ pub fn file(levels: &[Level], weights: &Weights, notice: &str, threads: usize) -
     out.extend(notice.as_bytes());
     out.extend(weights.iter().map(|weight| *weight as u8));
     let head = out.len();
-    let mut file = File { levels, answers, out, made: vec![CoverLevel::default(); levels.len()] };
+    let mut file = File { levels, answers, out, made: vec![CoverLevel::default(); levels.len()], lists: HashMap::new() };
     let faces: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
-    let list = file.together(&faces)?;
+    let list = file.piece(&faces)?;
     let sum = crc32(&[&file.out[..head], &list].concat());
     file.out.extend_from_slice(&list);
     file.out.extend(sum.to_le_bytes());

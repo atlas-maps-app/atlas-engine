@@ -1,0 +1,9 @@
+# Woods have the lowest number. If they win every time that two classes weigh the same they grow on every level, and towns
+# vanish: on level 4 of the Riviera woods have 31.3 % then and not 29.8, and towns 0.04 and not 0.17.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --lib cover
+--- find
+(Reverse(weights[usize::from(class(*i))]), place(*i))
+--- replace
+(Reverse(weights[usize::from(class(*i))]), class(*i))
+--- end

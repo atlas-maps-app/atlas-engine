@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 
 use atlas_assembler::{ClassMap, CoverLevel, LEAST, Sheet, cover};
-use atlas_gate::{Cover, CoverWay, Covered};
-use atlas_geo::cover::{CELLS, Cells, SIDE};
+use atlas_gate::{Cover, CoverWay, Covered, Ground, UnpackedCover};
+use atlas_geo::cover::{CELLS, Cells, Room, SIDE};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
@@ -16,10 +16,21 @@ const PER_DEGREE: u32 = 24;
 const SHEET: u32 = 15 * PER_DEGREE;
 const PART: u32 = 100;
 
-/// A map on which the class at a place is known: longitude and latitude in degrees.
+/// A map on which the class at a place is known: longitude and latitude in degrees. Beyond its sheets nothing is.
 fn made(
     ground: &(dyn Fn(f64, f64) -> u8 + Sync),
     sheets: &[Sheet],
+    levels: u8,
+    threads: usize,
+) -> Result<(Vec<u8>, Vec<CoverLevel>), String> {
+    made_with(ground, sheets, 0, levels, threads)
+}
+
+/// The same with another class beyond them.
+fn made_with(
+    ground: &(dyn Fn(f64, f64) -> u8 + Sync),
+    sheets: &[Sheet],
+    beyond: u8,
     levels: u8,
     threads: usize,
 ) -> Result<(Vec<u8>, Vec<CoverLevel>), String> {
@@ -34,7 +45,7 @@ fn made(
             .flat_map(|row| columns().map(move |column| ground(at(0, column) - 180.0, 90.0 - at(1, row))))
             .collect())
     };
-    cover(&ClassMap { per_degree: PER_DEGREE, cells: SHEET, side: PART, sheets, part: &part, threads }, levels, NOTICE)
+    cover(&ClassMap { per_degree: PER_DEGREE, cells: SHEET, side: PART, sheets, beyond, part: &part, threads }, levels, NOTICE)
 }
 
 fn earth() -> Vec<Sheet> {
@@ -278,7 +289,7 @@ fn what_is_no_map_is_refused() {
     assert_eq!(why(&[Sheet { place: [0, 12] }], 2).as_deref(), Some("sheet 0 is not on the Earth"));
 
     let with = |part: &(dyn Fn(usize, usize) -> Result<Vec<u8>, String> + Sync), notice: &str, cells: u32| {
-        cover(&ClassMap { per_degree: PER_DEGREE, cells, side: PART, sheets: &one, part, threads: 3 }, 2, notice).err()
+        cover(&ClassMap { per_degree: PER_DEGREE, cells, side: PART, sheets: &one, beyond: 0, part, threads: 3 }, 2, notice).err()
     };
     let nothing = |_, _| Ok(vec![0; 100]);
     let has_not = "has not the cells that it should have";
@@ -304,7 +315,7 @@ fn what_is_known_is_found_under_tiles_of_which_nothing_is() {
         let at = |i: usize| (i as f64 + 0.5) / 100.0;
         Ok((0..100 * 100).map(|i| ground(from[0] + at(i % 100), from[1] + 1.0 - at(i / 100))).collect())
     };
-    let map = ClassMap { per_degree: 100, cells: 100, side: 100, sheets: &sheets, part: &part, threads: 2 };
+    let map = ClassMap { per_degree: 100, cells: 100, side: 100, sheets: &sheets, beyond: 0, part: &part, threads: 2 };
     let (file, _) = cover(&map, 7, NOTICE).unwrap();
     let mut way = CoverWay::new(Cover::whole(&file).unwrap(), &file);
     let mut tile_at = |lon: f64, lat: f64, level: u8| {
@@ -327,4 +338,307 @@ fn what_is_known_is_found_under_tiles_of_which_nothing_is() {
             assert_eq!(tile_at(lon, lat, 6).0, ground(lon, lat), "{lon} {lat}");
         }
     }
+}
+
+/// All cells of a level on the whole globe, made in another way than the assembler makes them: slowly, face by face, without any tile,
+/// window or margin.
+struct Globe {
+    /// Cells along a side of a face.
+    n: i64,
+    /// Face by face, row by row.
+    cells: Vec<u8>,
+}
+
+/// The axes of space that go across a face and up it, so that they are right-handed with the one that goes out of it.
+fn axes(face: usize) -> [usize; 3] {
+    let out = face / 2;
+    let two = [(out + 1) % 3, (out + 2) % 3];
+    if face % 2 == 0 { [two[0], two[1], out] } else { [two[1], two[0], out] }
+}
+
+impl Globe {
+    /// Where the cell is that is so many cells across and up on a face, or beyond one of its edges. The cube is 2 n high here,
+    /// so the middle of each cell has whole numbers, and what sticks out over an edge is folded down there.
+    fn cell(&self, face: usize, x: i64, y: i64) -> Option<usize> {
+        let n = self.n;
+        let index = |face: usize, x: i64, y: i64| Some(((face as i64 * n + y) * n + x) as usize);
+        let (u, v) = (2 * x + 1 - n, 2 * y + 1 - n);
+        let (u, v, out) = match (u.abs() > n, v.abs() > n) {
+            (false, false) => return index(face, x, y),
+            (true, true) => return None,
+            (true, false) => (n * u.signum(), v, 2 * n - u.abs()),
+            (false, true) => (u, n * v.signum(), 2 * n - v.abs()),
+        };
+        let mut place = [0; 3];
+        for (axis, at) in axes(face).into_iter().zip([u, v, if face % 2 == 0 { out } else { -out }]) {
+            place[axis] = at;
+        }
+        let on = (0..3).find(|axis| place[*axis].abs() == n)?;
+        let face = 2 * on + usize::from(place[on] < 0);
+        let [across, up, _] = axes(face);
+        index(face, (place[across] + n - 1) / 2, (place[up] + n - 1) / 2)
+    }
+
+    /// Of 16 places in a cell each has a vote, and the centre half of one. `map` knows the class of a cell of the map by its column and
+    /// its row. On the other faces nothing is looked for: there is `beyond`.
+    fn seen(n: i64, faces: &[usize], beyond: u8, map: &dyn Fn(i64, i64) -> u8) -> Self {
+        let per_degree = f64::from(PER_DEGREE);
+        let mut cells = Vec::new();
+        for (face, y) in (0..6).flat_map(|face| (0..n).map(move |y| (face, y))) {
+            if !faces.contains(&face) {
+                cells.extend((0..n).map(|_| beyond));
+                continue;
+            }
+            let axes = axes(face);
+            for x in 0..n {
+                let class = |a: f64, b: f64| {
+                    let mut s = [0.0; 3];
+                    s[axes[0]] = 2.0 * (x as f64 + a) / n as f64 - 1.0;
+                    s[axes[1]] = 2.0 * (y as f64 + b) / n as f64 - 1.0;
+                    s[axes[2]] = if face % 2 == 0 { 1.0 } else { -1.0 };
+                    let (lon, lat) = (s[1].atan2(s[0]).to_degrees(), (WGS84_A * s[2]).atan2(WGS84_B * s[0].hypot(s[1])).to_degrees());
+                    map((((lon + 180.0) * per_degree) as i64) % (360 * i64::from(PER_DEGREE)), ((90.0 - lat) * per_degree) as i64)
+                };
+                let places: Vec<u8> =
+                    [1.0, 3.0, 5.0, 7.0].iter().flat_map(|b| [1.0, 3.0, 5.0, 7.0].map(|a| class(a / 8.0, b / 8.0))).collect();
+                let centre = class(0.5, 0.5);
+                let votes = |class: u8| 2 * places.iter().filter(|place| **place == class).count() + usize::from(centre == class);
+                cells.push((0..12).rev().max_by_key(|class| votes(*class)).unwrap());
+            }
+        }
+        Self { n, cells }
+    }
+
+    /// Those around a cell, with it: eight and itself, or fewer at a corner of the cube.
+    fn around(&self, at: usize) -> impl Iterator<Item = (bool, usize)> + '_ {
+        let n = self.n as usize;
+        let (face, x, y) = (at / n / n, (at % n) as i64, (at / n % n) as i64);
+        // The first word says whether they have a side in common.
+        (-1..2).flat_map(move |b: i64| (-1..2).filter_map(move |a: i64| Some((a.abs() + b.abs() == 1, self.cell(face, x + a, y + b)?))))
+    }
+
+    /// Patches that are too small go to that of those beside them which they have most sides in common with.
+    fn merged(mut self) -> Self {
+        // Who has more than that stays. The last step comes twice.
+        for least in [2, 4, 8, 8] {
+            // Every cell belongs to one with a lower number, and the first of a patch to itself.
+            let mut first: Vec<usize> = (0..self.cells.len()).collect();
+            fn of(first: &mut [usize], mut at: usize) -> usize {
+                while first[at] != at {
+                    first[at] = first[first[at]];
+                    at = first[at];
+                }
+                at
+            }
+            for at in 0..self.cells.len() {
+                for (_, other) in self.around(at).filter(|(_, other)| self.cells[*other] == self.cells[at]) {
+                    let (one, two) = (of(&mut first, at), of(&mut first, other));
+                    first[one.max(two)] = one.min(two);
+                }
+            }
+            let mut many = vec![0; self.cells.len()];
+            (0..self.cells.len()).for_each(|at| many[of(&mut first, at)] += 1);
+            let small: Vec<bool> = (0..self.cells.len()).map(|at| self.cells[at] != 0 && many[of(&mut first, at)] < least).collect();
+            let mut sides: HashMap<usize, [i32; 12]> = HashMap::new();
+            for at in (0..self.cells.len()).filter(|at| small[*at]) {
+                for (_, other) in self.around(at).filter(|(beside, other)| *beside && !small[*other] && self.cells[*other] != 0) {
+                    sides.entry(of(&mut first, at)).or_default()[usize::from(self.cells[other])] += 1;
+                }
+            }
+            for at in (0..self.cells.len()).filter(|at| small[*at]) {
+                if let Some(sides) = sides.get(&of(&mut first, at)) {
+                    self.cells[at] = (1..12).rev().max_by_key(|class| sides[usize::from(*class)]).unwrap();
+                }
+            }
+        }
+        self
+    }
+
+    /// The next coarser level: of the four classes in a cell the one that weighs most in 4 x 4 cells.
+    fn coarser(&self) -> Self {
+        let n = self.n / 2;
+        let mut cells = Vec::new();
+        for (face, y, x) in (0..6).flat_map(|face| (0..n).flat_map(move |y| (0..n).map(move |x| (face, y, x)))) {
+            let fine: Vec<(bool, u32, u8)> = (0..16)
+                .map(|i| {
+                    let (a, b) = (i % 4 - 1, i / 4 - 1);
+                    let near = |at: i64| (0..2).contains(&at);
+                    let class = self.cell(face, 2 * x + a, 2 * y + b).map_or(0, |at| self.cells[at]);
+                    (near(a) && near(b), if near(a) { 3 } else { 1 } * if near(b) { 3 } else { 1 }, class)
+                })
+                .collect();
+            let weighs = |class: u8| {
+                let of_it = || fine.iter().filter(move |(.., other)| *other == class);
+                (of_it().map(|(_, weight, _)| weight).sum::<u32>(), of_it().filter(|(inside, ..)| *inside).count())
+            };
+            // Of several that weigh the same the last counts here: the lower left one.
+            let inside = fine.iter().rev().filter(|(inside, ..)| *inside).map(|(.., class)| *class);
+            cells.push(inside.max_by_key(|class| weighs(*class)).unwrap());
+        }
+        Self { n, cells }.merged()
+    }
+}
+
+/// How many cells of a file are others than those of the second maker, hems and their corners included, of how many.
+fn different(file: &[u8], finest: Globe) -> [usize; 2] {
+    let cover = Cover::whole(file).unwrap();
+    let mut way = CoverWay::new(&cover, file);
+    let (mut looked, mut different) = (0, 0);
+    let mut globe = finest;
+    for level in (0..cover.levels()).rev() {
+        let tiles = 1 << level;
+        assert_eq!(globe.n, 256 * i64::from(tiles));
+        for (face, x, y) in (0..FACES).flat_map(|face| (0..tiles).flat_map(move |y| (0..tiles).map(move |x| (face, x, y)))) {
+            let is = way.to(Tile { level, face, x, y }).unwrap();
+            for (i, j) in (0..258).flat_map(|j| (0..258).map(move |i| (i, j))) {
+                let hem = [i, j].iter().any(|at| *at == 0 || *at == 257);
+                let own = match is {
+                    Covered::Cells(cells) => cells.rows()[j][i],
+                    // One of which nothing is known is not made, whatever is in its hem.
+                    Covered::All(0) if hem => continue,
+                    Covered::All(class) => class,
+                    Covered::Coarser(_) => panic!("a tile that is not there"),
+                };
+                let at = |i: usize, j: usize| {
+                    let [column, row] = [(x, i), (y, j)].map(|(tile, at)| 256 * i64::from(tile) + at as i64 - 1);
+                    globe.cell(usize::from(face), column, row).map(|at| globe.cells[at])
+                };
+                // Beyond a corner of the cube the hem has the cell at that corner once more.
+                let there = at(i, j).unwrap_or_else(|| at(i.clamp(1, 256), j.clamp(1, 256)).unwrap());
+                looked += 1;
+                different += usize::from(own != there);
+            }
+        }
+        if level > 0 {
+            globe = globe.coarser();
+        }
+    }
+    [different, looked]
+}
+
+/// Two that know nothing of each other come to the same cells: on the whole Earth, and with some sheets around a corner of the cube,
+/// of which one has unknown ground in it. Beyond these is nothing, or water.
+#[test]
+fn a_second_maker_comes_to_the_same() {
+    let same = |what: &str, [different, looked]: [usize; 2]| {
+        assert!(looked > 1_000_000 && different == 0, "{what}: {different} of {looked} cells are different");
+    };
+    let degrees = |column: i64, row: i64| {
+        let at = |cell: i64| (cell as f64 + 0.5) / f64::from(PER_DEGREE);
+        (at(column) - 180.0, 90.0 - at(row))
+    };
+    let whole = |column: i64, row: i64| {
+        let (lon, lat) = degrees(column, row);
+        speckled(lon, lat)
+    };
+    let file = made(&speckled, &earth(), 2, 4).unwrap().0;
+    same("the Earth", different(&file, Globe::seen(512, &[0, 1, 2, 3, 4, 5], 0, &whole).merged()));
+
+    // The corner is at 45 degrees east and 35.4 north, in the first of these. The last one ends where a tile and the face do, and
+    // beyond both ends there is no other: the tiles there have some of its ground in their hems, and nothing else.
+    let sheets = [[15, 3], [14, 3], [14, 4], [15, 2], [20, 5]];
+    let holes = |lon: f64, lat: f64| if (50.0..53.0).contains(&lon) && (lat + lon + 0.01) % 3.0 < 1.4 { 0 } else { speckled(lon, lat) };
+    for beyond in [0, 8] {
+        let all: Vec<Sheet> = sheets.iter().map(|place| Sheet { place: *place }).collect();
+        let file = made_with(&holes, &all, beyond, 2, 4).unwrap().0;
+        let part = |column: i64, row: i64| {
+            let (lon, lat) = degrees(column, row);
+            let sheet = [column, row].map(|cell| (cell / i64::from(SHEET)) as u32);
+            if sheets.contains(&sheet) { holes(lon, lat) } else { beyond }
+        };
+        same(&format!("with {beyond} beyond"), different(&file, Globe::seen(512, &[0, 2, 4], beyond, &part).merged()));
+    }
+}
+
+/// Which tiles there are does not hang on the order in which the sheets are named, and what is known at the rim of a sheet is in them.
+#[test]
+fn sheets_can_be_named_in_any_order() {
+    // Small sheets, about as large as a tile of the last level: of 3 degrees and 2.8.
+    const LEVELS: u8 = 6;
+    let part = |_: usize, _: usize| Ok(vec![3; 30 * 30]);
+    let made = |sheets: &[Sheet]| {
+        let map = ClassMap { per_degree: 10, cells: 30, side: 30, sheets, beyond: 0, part: &part, threads: 4 };
+        cover(&map, LEVELS, NOTICE).unwrap().0
+    };
+    let mut state = 5u64;
+    let mut random = |below: usize| {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize % below
+    };
+    let mut looked = 0;
+    for _ in 0..4 {
+        let [west, north] = [random(118) as u32, 2 + random(53) as u32];
+        let mut sheets: Vec<Sheet> = (0..9).map(|i| Sheet { place: [west + i % 3, north + i / 3] }).collect();
+        let file = made(&sheets);
+        (1..9).for_each(|i| sheets.swap(i, random(i + 1)));
+        assert!(made(&sheets) == file, "{sheets:?}");
+        // One and a half cells inside of the outer border. A cell of that level is 0.011 degrees wide.
+        let mut way = CoverWay::new(Cover::whole(&file).unwrap(), &file);
+        let ([left, top], inside) = ([f64::from(west) * 3.0 - 180.0, 90.0 - f64::from(north) * 3.0], 0.017);
+        for step in 0..900 {
+            let (along, wide) = (inside + f64::from(step) * (9.0 - 2.0 * inside) / 899.0, |lat: f64| inside / lat.to_radians().cos());
+            let across = |lat: f64| [left + wide(lat), left + 9.0 - wide(lat)].map(|lon| (lon, lat));
+            for (lon, lat) in [(left + along, top - inside), (left + along, top - 9.0 + inside)].into_iter().chain(across(top - along)) {
+                if (left + wide(lat)..left + 9.0 - wide(lat)).contains(&(lon + 1e-9)) {
+                    let (lon, beta) = (lon.to_radians(), (lat.to_radians().tan() * WGS84_B / WGS84_A).atan());
+                    let (tile, [x, y]) = Tile::seen(DVec3::new(beta.cos() * lon.cos(), beta.cos() * lon.sin(), beta.sin()), LEVELS - 1);
+                    let class = match way.to(tile).unwrap() {
+                        Covered::All(class) => class,
+                        Covered::Cells(cells) => cells.at(x, y),
+                        Covered::Coarser(_) => 0,
+                    };
+                    assert_eq!(class, 3, "{lon} {lat} in {tile:?}");
+                    looked += 1;
+                }
+            }
+        }
+    }
+    assert!(looked > 10_000, "{looked} places");
+}
+
+/// Two levels stand side by side: right before the faces, and before the quarters of a tile of every second level, is all that they have
+/// for quarters, and nothing else. So whoever reads the file from outside has two levels with each read, if they are small.
+#[test]
+fn quarters_stand_right_before_their_tiles() {
+    let (file, _) = made(&speckled, &earth(), 4, 4).unwrap();
+    let cover = Cover::whole(&file).unwrap();
+    let (mut room, mut groups) = (Room::default(), 0);
+    // Where the blocks of these begin and end, and what is in each.
+    let mut read = |tiles: &[Tile], above: Option<&UnpackedCover>| {
+        let (mut place, mut all) = ([u64::MAX, 0], Vec::new());
+        for tile in tiles {
+            if let Some(Ground::Block(block)) = cover.ground(*tile, above).unwrap() {
+                let block = block.range();
+                let mut own = UnpackedCover::default();
+                cover.read(*tile, &file[block.start as usize..block.end as usize], above, &mut room, &mut own).unwrap();
+                place = [place[0].min(block.start), place[1].max(block.end)];
+                all.push(own);
+            }
+        }
+        (place, all)
+    };
+    let faces: Vec<Tile> = (0..FACES).map(Tile::whole).collect();
+    let mut waiting = vec![read(&faces, None)];
+    while let Some(([start, _], tiles)) = waiting.pop() {
+        let mut before = Vec::new();
+        for tile in tiles.iter().filter(|tile| tile.quarters().is_some()) {
+            let quarters = [0, 1, 2, 3].map(|i| tile.tile().unwrap().quarter(i));
+            let (place, finer) = read(&quarters, Some(tile));
+            if !finer.is_empty() {
+                before.push(place);
+            }
+            for tile in finer.iter().filter(|tile| tile.quarters().is_some()) {
+                let next = read(&[0, 1, 2, 3].map(|i| tile.tile().unwrap().quarter(i)), Some(tile));
+                if !next.1.is_empty() {
+                    waiting.push(next);
+                }
+            }
+        }
+        // Each begins where the one before it ends.
+        before.sort();
+        let ends = before.iter().skip(1).map(|place| place[0]).chain([start]);
+        assert!(before.iter().zip(ends).all(|(place, end)| place[1] == end), "{before:?} before {start}");
+        groups += usize::from(before.len() > 1);
+    }
+    assert!(groups > 15, "{groups} groups");
 }

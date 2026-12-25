@@ -314,8 +314,8 @@ was then, and found one mistake: in a pass with lines, the second part keeps the
 the first one has made, and nothing said that it comes after it. SwiftShader does not mind.
 Nothing was missing on the three devices. (A reviewer undid the mistake's repair in a copy:
 the command did not notice it in the tests of the program, whose output it did not hear then.)
-On 2026-12-25 it ran over what had come since: air out of a table, northern lights, buildings, depth,
-the ground, and land from blocks. Nothing was wrong there.
+On 2026-12-25 it ran over what had come since: air out of a table, northern lights, buildings, depth
+and the ground. Nothing was wrong there.
 
 It does not see what a program does on the GPU: that part of the layer wants to know where
 buffers are, which Vulkan 1.1 cannot say, and the engine asks for no later one. (With 1.3 it

@@ -1,0 +1,8 @@
+# No answers about a tile take more than 1.2 MB. Whoever believes a file that says so fetches 16 MB for nothing.
+file: crates/atlas_gate/src/cover.rs
+killed-by: -p atlas_gate --test cover
+--- find
+*ground = if what > MORE + Cover::LONGEST {
+--- replace
+*ground = if what == u32::MAX {
+--- end

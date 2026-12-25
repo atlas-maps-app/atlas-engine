@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/cover.rs
 killed-by: -p atlas_gate --test cover
 --- find
-        if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
+if above.map(|above| above.is) != coarser.map(|coarser| Some((coarser, self.sum))) {
 --- replace
-        if above.and_then(|above| above.is).map(|is| is.0) != coarser {
+if above.map(|above| above.is.map(|is| is.0)) != coarser.map(Some) {
 --- end

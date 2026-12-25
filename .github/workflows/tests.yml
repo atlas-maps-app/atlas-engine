@@ -16,17 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - machine: ubuntu-24.04
+            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
           - machine: ubuntu-24.04-arm
             driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
-            number: 1
-          - machine: ubuntu-24.04-arm
-            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
-            number: 2
+          - machine: ubuntu-24.04
+            driver: /opt/google/chrome/libvk_swiftshader.so
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     env:
       ATLAS_VK_LIB: ${{ matrix.driver }}
-      N: ${{ matrix.number }}
     steps:
       - name: Fetch the commit
         run: |
@@ -40,4 +39,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: for i in 1 2 3; do date; cargo test -q -p atlas_android --test program || echo "round $i failed"; done; date
+        run: cargo run -q -p xtask -- tests

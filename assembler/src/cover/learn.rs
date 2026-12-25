@@ -44,7 +44,7 @@ pub fn told(levels: &[Level], tile: Tile, cells: &Cells, room: &mut Room, each: 
 pub fn learned(levels: &[Level]) -> Result<Box<Weights>, String> {
     // Tiles without borders teach nothing. The others come in an order that has nothing to do with where they are.
     let mut tiles: Vec<Tile> =
-        levels.iter().flat_map(|level| level.iter().filter(|(_, kept)| !kept.is_plain()).map(|(tile, _)| *tile)).collect();
+        levels.iter().flat_map(|level| level.tiles.iter().filter(|(_, kept)| !kept.is_plain()).map(|(tile, _)| *tile)).collect();
     let mixed = |tile: &Tile| {
         let z = (tile.number() << 5 | u64::from(tile.level)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let z = (z ^ z >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);

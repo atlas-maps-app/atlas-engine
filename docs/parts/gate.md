@@ -42,8 +42,8 @@ Heights::new(beginning, size, limit)        -> Result<Heights, Refused>
 Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 Cover::new(first, last, size)               -> Result<Cover, Refused>
-Cover::ground(tile, above)                  -> Result<Ground::{All(class), Block(place)}, Refused>
-Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<(), Refused>
+Cover::ground(tile, above)                  -> Result<Option<Ground::{All(class), Block(place)}>, Refused>
+Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::cover::Cells, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
 flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, tier }, Refused>
@@ -144,8 +144,9 @@ asked for is not in it).
 - **What covers the ground in tiles**, the engine's own format ([cover.md](cover.md)), described in
   `crates/atlas_gate/src/cover.rs`. First its beginning and its end are read, then block by block what somebody asks
   for. As with heights, the tile above is handed in and has to be the right one of the same file. The blocks of quarters
-  stand before the one that names them, so nothing leads round in a circle. Every block has its checksum, its answers
-  have to be as many as there are questions, and each tile can be written in one way only for the numbers in the file. Whether
+  stand before the one that names them, so nothing leads round in a circle. No block may have more than 1.2 MB, which is more than
+  all answers about a tile can take, so nobody fetches 16 MB for nothing. Every block has its checksum, and no bytes that
+  its answers cannot need. (The last four can be others than its maker wrote, if they say the same: a tile can be written in more than one way.) Whether
   the hem of a tile is what its neighbour has is not looked at here.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
   a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
