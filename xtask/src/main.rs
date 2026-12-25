@@ -939,7 +939,7 @@ mod libtest {
 /// reality (every test in it ran, and passed). What the ledger's own test
 /// (`tests/e2e/tests/ledger.rs`) cannot know: that test only reads sources.
 mod ledger {
-    use super::beside::{self, Run};
+    use super::beside::{self, Again, Run};
     use super::json::{self, Json};
     use super::libtest::Outcome;
     use std::collections::{BTreeMap, BTreeSet};
@@ -1109,6 +1109,10 @@ mod ledger {
         binaries(&String::from_utf8_lossy(&built.stdout), root)
     }
 
+    /// So many programs that run alone may fail at first and then pass twice in a row. If it is more, a whole check says
+    /// something about the machine and nothing about what was checked.
+    const MOST_DISTURBED: usize = 2;
+
     /// `cargo test --workspace`, binary by binary, so that each result line is
     /// known to come from one crate: two crates may have tests, or whole test
     /// files, of the same name. Several of them run [beside each other](beside::run),
@@ -1149,9 +1153,21 @@ mod ledger {
         let elsewhere = if super::A_MAC { BTreeSet::new() } else { only_on_a_mac(&ledger) };
         broken.extend(problems(&ledger.difference(&elsewhere).cloned().collect(), &ran));
         // That is no defect. But it takes time, and whoever sees the same file here again and again should know.
-        let alone: Vec<&str> = came.iter().filter(|file| file.again && file.success).map(|file| file.name.as_str()).collect();
-        let warning =
-            if alone.is_empty() { String::new() } else { format!("\nWARNING: failed beside others, passes alone: {}", alone.join(", ")) };
+        let mut warning = String::new();
+        for (when, what) in
+            [(Again::Alone, "failed beside others, passes alone"), (Again::Twice, "failed alone, then passes twice in a row")]
+        {
+            let names: Vec<&str> = came.iter().filter(|f| f.again == when && f.success).map(|f| f.name.as_str()).collect();
+            if !names.is_empty() {
+                warning += &format!("\nWARNING: {what}: {}", names.join(", "));
+            }
+            if when == Again::Twice && names.len() > MOST_DISTURBED {
+                broken.push(format!(
+                    "{} failed alone at first: this machine has too much else to do to judge what measures time",
+                    names.len()
+                ));
+            }
+        }
         if !broken.is_empty() {
             return Err(format!("\ntests: what ran is not what the ledger lists:\n  {}{warning}", broken.join("\n  ")));
         }
@@ -1995,6 +2011,27 @@ mod tests {
         };
         assert_eq!(suite("good", ships("ok")).unwrap(), format!("{found}; what ships passed as it ships; 2"));
         assert_eq!(suite("good", ships("FAILED")).unwrap_err(), format!("{begin}tests/good.rs as it ships failed"));
+
+        // What runs alone and fails there at first, one or some of them.
+        let disturbed = |names: &[&str]| {
+            let once = |name: &&str| {
+                let (there, passes) = (format!("{name}_there"), "echo running 1 test; echo 'test a ... ok'; echo test result: 1");
+                let mut command = Command::new("sh");
+                command.args(["-c", &format!("if [ -e {there} ]; then {passes}; else touch {there}; exit 1; fi")]).current_dir(&root);
+                beside::Run { name: format!("{name}{AS_IT_SHIPS}"), command, alone: true, long: 0 }
+            };
+            suite("good", names.iter().map(once).collect())
+        };
+        let twice = "WARNING: failed alone, then passes twice in a row";
+        assert_eq!(
+            disturbed(&["a", "b"]).unwrap(),
+            format!("{found}; what ships passed as it ships; 2\n{twice}: a as it ships, b as it ships")
+        );
+        let why = disturbed(&["c", "d", "e"]).unwrap_err();
+        assert!(
+            why.contains("  3 failed alone at first: ") && why.ends_with(&format!("{twice}: c as it ships, d as it ships, e as it ships")),
+            "{why}"
+        );
         write("tests/e2e/LEDGER.txt", "tests/flaky.rs::c @ 1\ntests/good.rs::a @ 2\ntests/good.rs::b @ 3\n");
         let why = suite("good", vec![]).unwrap_err();
         assert!(why.ends_with("\n  ran, but is not in the ledger: tests/odd.rs::d"), "{why}");

@@ -95,7 +95,7 @@ before relying on anything.
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
 **1584 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3302 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**3304 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

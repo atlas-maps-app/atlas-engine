@@ -2573,3 +2573,7 @@ tests/e2e/tests/roads.rs::e2e_what_is_over_what_where_lines_cross @ acac90bf63fc
 tests/e2e/src/lines.rs::<helpers> @ d5c890fb5923a71c
 tests/e2e/tests/lines_anywhere.rs::<helpers> @ 785273a1bf7ef6b2
 tests/e2e/tests/roads.rs::<helpers> @ 401c215897d7e5ce
+xtask/src/beside.rs::every_file_runs_once_however_many_run_at_a_time @ ee5626aedd43110c
+xtask/src/beside.rs::two_run_at_a_time_and_do_not_get_into_each_others_words @ 0eeb85394450ccbc
+xtask/src/beside.rs::who_fails_beside_others_runs_once_more_and_that_counts @ e3b3183afe121884
+xtask/src/main.rs::a_suite_is_judged_by_what_ran_beside_others_or_alone @ 2688a390a05899b0

@@ -192,6 +192,12 @@ not keep eight processors busy with that.
   may need more than the 30 seconds after which a test gives up waiting for a picture, and that is no defect. The
   last lines name such files: `WARNING: failed beside others, passes alone: ...`. If it is always the same
   one, something is wrong with it.
+- **What fails alone has to pass twice in a row.** Until 2026-12-24 it had failed for good, for nothing ran
+  beside it. But nobody here can stop what a system does besides, or what a virtual machine stands on: that day three
+  whole checks of four ended with a failure that nobody could repeat, each time of another expectation. In one of
+  them two pictures of the same work had taken 37 and 55 ms, each the fastest of five. So such a program begins
+  anew, and one failure more is one too many. The last lines say so: `WARNING: failed alone, then passes twice in
+  a row: ...`. If it is more than two of them, the check has failed: such a machine cannot judge what takes time.
 - **What a file prints** comes in one piece, when it is done.
 - **No two of them write the same file** (`e2e_no_two_test_files_write_to_the_same_place`). Those that start
   the program run twice, with what cargo builds for tests and with what ships, and leave their files in

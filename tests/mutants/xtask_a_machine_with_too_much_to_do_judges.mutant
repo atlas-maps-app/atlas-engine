@@ -1,0 +1,8 @@
+# Three programs that run alone failed at first, and the whole check says that all is well.
+file: xtask/src/main.rs
+killed-by: -p xtask a_suite_is_judged_by_what_ran_beside_others_or_alone
+--- find
+names.len() > MOST_DISTURBED
+--- replace
+names.len() > 2 * MOST_DISTURBED
+--- end
